@@ -656,6 +656,27 @@
     "https://careers.gudel.com/job/Langenthal-Senior-Accountant-%28mwd%29/1429998633/"
    ],
    "signature": "posting>account>posting>account>posting>account>posting>account@career5.successfactors.eu#form"
+  },
+  {
+   "shape": "Discovery: knplabs.com",
+   "urls": [
+    "https://knplabs.com/en/career/project/"
+   ],
+   "signature": "posting@knplabs.com#posting"
+  },
+  {
+   "shape": "Discovery: baggenstos.ch",
+   "urls": [
+    "https://www.baggenstos.ch/jobs/ai-solution-architekt"
+   ],
+   "signature": "form@www.baggenstos.ch#form"
+  },
+  {
+   "shape": "Discovery: bitsoflove.be",
+   "urls": [
+    "https://www.bitsoflove.be/careers/full-stack-developer"
+   ],
+   "signature": "form@www.bitsoflove.be#form"
   }
  ]
 }
