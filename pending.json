@@ -4,16 +4,16 @@
   "label": "Build a CV with the AI"
  },
  {
+  "group": "App",
+  "label": "Read the app in another language"
+ },
+ {
   "group": "Settings",
   "label": "Experience sources: Add another CV version"
  },
  {
   "group": "Jobs",
   "label": "Jobs filter: Applying"
- },
- {
-  "group": "App",
-  "label": "Read the app in another language"
  },
  {
   "group": "Strategy",
