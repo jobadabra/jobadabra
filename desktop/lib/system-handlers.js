@@ -100,8 +100,9 @@ export function registerSystemHandlers(ctx) {
     if (answer !== 1) return {ok: false};
     try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }
     catch (error) { return error.code === 'cancelled' ? {ok: false, cancelled: true} : {ok: false, error: error.message}; }
-    // The data set aside leaves Always on, unless the import brings the same key (this Mac's own export): then it is the same Always on, kept.
-    if (!DEMO && hosted.keyOf(storage.at(reset.stagedOf(storage.dir))) !== hosted.keyOf(storage)) appLog('data', 'import: Always on left', await hosted.leave(storage));
+    // The data set aside leaves Always on, unless the import brings the same key with Always on on (this Mac's own export): then it is the same Always on, kept.
+    const staged = DEMO ? null : storage.at(reset.stagedOf(storage.dir));
+    if (!DEMO && !(hosted.keyOf(staged) === hosted.keyOf(storage) && hosted.state(staged).on)) appLog('data', 'import: Always on left', await hosted.leave(storage));
     restartApp('import');
     return {ok: true};
   });

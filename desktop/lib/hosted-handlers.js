@@ -55,4 +55,5 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   });
   if (!DEMO && hosted.state(storage).on) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
+  if (!DEMO) hosted.retryLeft(storage).catch(() => {});   // an Always on a reset or import could not turn off (offline then): tried again at each start
 }

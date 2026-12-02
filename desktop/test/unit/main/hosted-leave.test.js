@@ -5,13 +5,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {leave, state} from '../../../lib/hosted-search.js';
-import {strictSetSecret} from '../../strict-set-secret.js';
+import {leave, leftoverOf, retryLeft, state} from '../../../lib/hosted-search.js';
 
 const FREE = 'JPF1.install-aaaa1.0123456789abcdef0123456789abcdef';
 function store(settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-leave-')), mine = {...settings};
-  return {dir, settings: () => mine, saveSettings: patch => Object.assign(mine, patch), secret: name => (name === 'ANTHROPIC_API_KEY' ? FREE : ''), setSecret: strictSetSecret(), path: name => path.join(dir, name)};
+  return box(dir, mine, {ANTHROPIC_API_KEY: FREE});
+}
+// A storage over one folder: settings and secrets kept in files there, so a folder opened again with at() sees what was saved.
+function box(dir, mine = null, keys = null) {
+  fs.mkdirSync(dir, {recursive: true});
+  const file = name => path.join(dir, name), read = name => { try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return {}; } };
+  if (mine) fs.writeFileSync(file('settings.json'), JSON.stringify(mine));
+  if (keys) fs.writeFileSync(file('secrets.json'), JSON.stringify(keys));
+  return {dir, settings: () => read('settings.json'), saveSettings: patch => fs.writeFileSync(file('settings.json'), JSON.stringify({...read('settings.json'), ...patch})),
+    secret: name => read('secrets.json')[name] || '', setSecret: (name, value) => fs.writeFileSync(file('secrets.json'), JSON.stringify({...read('secrets.json'), [name]: value})),
+    path: file, at: other => box(other)};
 }
 function site(routes) {
   const calls = [];
@@ -40,8 +49,22 @@ test('data that never used Always on calls nothing', async () => {
 test('a site that does not answer never holds the reset: leave gives up after its wait', async () => {
   const st = store({hostedSearch: {on: true, email: 'a@example.com'}}), started = Date.now();
   const done = await leave(st, {wait: 50, fetcher: () => new Promise(() => {})});
-  assert.deepEqual(done, {ok: false, error: 'no answer in time'});
+  assert.deepEqual(done, {ok: false, error: 'no answer in time', kept: true});
   assert.ok(Date.now() - started < 2000);
+});
+
+test('a leave that failed keeps the key beside the data and a later start turns it off, then forgets the key', async () => {
+  const st = store({hostedSearch: {on: true, email: 'a@example.com'}});
+  const down = site({});
+  assert.equal((await leave(st, {fetcher: down.fetcher})).kept, true);
+  assert.ok(fs.existsSync(leftoverOf(st.dir)));
+  assert.equal((await retryLeft(st, {fetcher: down.fetcher})).ok, false);   // still down: kept for the next start
+  assert.ok(fs.existsSync(leftoverOf(st.dir)));
+  const up = site({'DELETE /api/hosted/data': {ok: true, receipt: 'r2'}, 'PUT /api/hosted/schedule': {ok: true}});
+  assert.equal((await retryLeft(st, {fetcher: up.fetcher})).ok, true);
+  assert.deepEqual(up.calls.map(c => c.key), ['DELETE /api/hosted/data', 'PUT /api/hosted/schedule']);
+  assert.equal(fs.existsSync(leftoverOf(st.dir)), false);
+  assert.deepEqual(await retryLeft(st, {fetcher: up.fetcher}), {ok: true, skipped: true});
 });
 
 test('the reset and the import call leave before the restart; the import keeps an Always on with the same key', () => {
@@ -50,5 +73,6 @@ test('the reset and the import call leave before the restart; the import keeps a
   const leaves = [...source.matchAll(/hosted\.leave\(storage\)/g)].map(m => m.index);
   assert.equal(leaves.length, 2);
   assert.ok(leaves[0] < resetAt && leaves[1] > resetAt && leaves[1] < importAt);
-  assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /keyOf\(storage\.at\(reset\.stagedOf\(storage\.dir\)\)\) !== hosted\.keyOf\(storage\)/);
+  assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /hosted\.keyOf\(staged\) === hosted\.keyOf\(storage\) && hosted\.state\(staged\)\.on/);
+  assert.match(fs.readFileSync(new URL('../../../lib/hosted-handlers.js', import.meta.url), 'utf8'), /hosted\.retryLeft\(storage\)/);
 });

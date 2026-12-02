@@ -107,8 +107,11 @@ export async function turnOff(storage, options = {}) {
 // -> {ok, receipt?, nothing?, error?}
 // Why (owner, 2 Dec 2026): an import set the old data aside with Always on still on, and our servers mailed its stale test profile's jobs for two
 // weeks; nothing on this Mac could turn it off any more, because its key went into the backup folder. So the data that is leaving turns it off and erases it first.
-/** Turns off and erases this data's Always on before the data folder is reset or replaced. -> {ok, skipped?, error?}; never throws, waits at most `wait` ms. */
-export async function leave(storage, {wait = 5000, ...options} = {}) {
+// A leave that fails (offline, the site down; Gitar on #4463) is not dropped: the leaving key, sealed like every key, waits in a folder beside the data
+// folder and every start tries again (retryLeft) until our servers answer. No question to the person: the reset or import goes on either way.
+/** The folder beside the data folder that holds a leaving Always on's key until our servers confirm it is off. -> path */
+export const leftoverOf = dir => `${dir} (Always on to turn off)`;
+async function tryLeave(storage, {wait = 5000, ...options} = {}) {
   const now = state(storage);
   if (!now.on && !now.copiedAt) return {ok: true, skipped: true};
   let timer;
@@ -116,6 +119,23 @@ export async function leave(storage, {wait = 5000, ...options} = {}) {
   try { return await Promise.race([deleteData(storage, options), late]); }
   catch (error) { return {ok: false, error: error.message}; }
   finally { clearTimeout(timer); }
+}
+/** Turns off and erases this data's Always on before the data folder is reset or replaced; on failure keeps its key for retryLeft. -> {ok, skipped?, kept?, error?}; never throws. */
+export async function leave(storage, options = {}) {
+  const done = await tryLeave(storage, options);
+  if (done.ok || isTwin() || !keyOf(storage)) return done;
+  const box = storage.at(leftoverOf(storage.dir));
+  box.setSecret(TRIAL_KEY, keyOf(storage));
+  box.saveSettings({hostedSearch: state(storage)});
+  return {...done, kept: true};
+}
+/** At start: turns off an Always on that a reset or import could not reach, and forgets its key once our servers answered. -> {ok, skipped?, error?} */
+export async function retryLeft(storage, options = {}) {
+  const dir = leftoverOf(storage.dir);
+  if (!fs.existsSync(dir)) return {ok: true, skipped: true};
+  const done = await tryLeave(storage.at(dir), options);
+  if (done.ok) fs.rmSync(dir, {recursive: true, force: true});
+  return done;
 }
 export async function deleteData(storage, options = {}) {
   if (!keyOf(storage) && !options.key) return {ok: true, nothing: true};   // no install key: this Mac never sent anything
