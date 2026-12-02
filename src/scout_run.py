@@ -33,11 +33,11 @@ def name_budget(scout, db, harvest_sources, budget):
     deadline = scout.time.monotonic() + budget if budget else None
     run_exit.until(None if scout_core.CENTRAL else deadline)   # the app's scout exits at it (the central one: scout_overrun)
     may_add = budget_tape.until('scout names', deadline - budget / 2 if budget else None)
-    # Central + Mac only when thin (owner, 20 Oct 2026): a search the shared list already covers adds no names; only the person's own are checked.
+    # Central + Mac only when thin (owner, 20 Oct 2026): coverage stops general name discovery; queued names are still checked.
     have = None if scout_core.CENTRAL or harvest_sources is not None else scout_need.covered(db=db)
     if have:
         print(f'Scout: the shared list already has {have} employers for your kind of work in your places, so no new names today; '
-              'checking only the ones you added.')
+              'checking the names already queued.')
         may_add = lambda: False   # noqa: E731
     return deadline, may_add, have
 

@@ -1,6 +1,6 @@
 """An install's scout adds new names only when the shared list is thin for its search (owner, 20 Oct 2026: "Central + Mac only when thin"):
 when the downloaded employer list already has scout_cells.FLOOR employers that mostly hire for the search's kind of work in its places, the
-install skips the name-finding steps and checks only the names the person added. No network."""
+install skips general name-finding and still checks its queued names. No network."""
 import json
 import sqlite3
 import tempfile
@@ -88,6 +88,7 @@ class RunTest(unittest.TestCase):
         steps, checked, summary = self.run_scout(covered=FLOOR + 5, pending=3106)
         self.assertEqual(steps, ['LinkedIn employers'])
         self.assertEqual(len(checked), 100, '3,106 waiting employers and a month-old last check still produce a batch')
+        self.assertEqual(summary['checked'], 100)
         self.assertTrue(all(name.startswith('Waiting Co ') for name in checked))
         self.assertEqual(summary.get('covered'), FLOOR + 5)
 
