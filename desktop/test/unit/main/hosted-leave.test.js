@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {leave, leftoverOf, retryLeft, state} from '../../../lib/hosted-search.js';
+import {leave, leftoverOf, reconcile, retryLeft, state} from '../../../lib/hosted-search.js';
 
 const FREE = 'JPF1.install-aaaa1.0123456789abcdef0123456789abcdef';
 function store(settings = {}) {
@@ -27,7 +27,8 @@ function site(routes) {
   const fetcher = async (url, init = {}) => {
     const key = `${init.method || 'GET'} ${new URL(url).pathname}`;
     calls.push({key, body: init.body && JSON.parse(init.body)});
-    return routes[key] ? Response.json(routes[key]) : Response.json({ok: false}, {status: 404});
+    const answer = typeof routes[key] === 'function' ? routes[key]() : routes[key];
+    return answer ? Response.json(answer) : Response.json({ok: false}, {status: 404});
   };
   return {calls, fetcher};
 }
@@ -58,6 +59,7 @@ test('a leave that failed keeps the key beside the data and a later start turns 
   const down = site({});
   assert.equal((await leave(st, {fetcher: down.fetcher})).kept, true);
   assert.ok(fs.existsSync(leftoverOf(st.dir)));
+  st.saveSettings({hostedSearch: {on: false}});   // the folder now holds the new data (an import or a fresh setup)
   assert.equal((await retryLeft(st, {fetcher: down.fetcher})).ok, false);   // still down: kept for the next start
   assert.ok(fs.existsSync(leftoverOf(st.dir)));
   const up = site({'DELETE /api/hosted/data': {ok: true, receipt: 'r2'}, 'PUT /api/hosted/schedule': {ok: true}});
@@ -75,4 +77,28 @@ test('the reset and the import call leave before the restart; the import keeps a
   assert.ok(leaves[0] < resetAt && leaves[1] > resetAt && leaves[1] < importAt);
   assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /hosted\.keyOf\(staged\) === hosted\.keyOf\(storage\) && hosted\.state\(staged\)\.on/);
   assert.match(fs.readFileSync(new URL('../../../lib/hosted-handlers.js', import.meta.url), 'utf8'), /hosted\.retryLeft\(storage\)/);
+});
+
+test('data that says on while our servers hold nothing (reset, then its own export imported) is switched on again at start', async () => {
+  const st = store({hostedSearch: {on: true, email: 'a@example.com', hoursSent: 24}});
+  const s = site({'GET /api/hosted/schedule': {ok: true, schedule: null}, 'PUT /api/hosted/schedule': {ok: true}, 'PUT /api/hosted/config': {ok: true}});
+  assert.equal((await reconcile(st, {fetcher: s.fetcher})).restored, true);
+  assert.deepEqual(s.calls.map(c => c.key), ['GET /api/hosted/schedule', 'PUT /api/hosted/schedule', 'PUT /api/hosted/config']);
+  assert.equal(s.calls[1].body.email, 'a@example.com');
+  const live = site({'GET /api/hosted/schedule': {ok: true, schedule: {state: 'on'}}});
+  assert.deepEqual(await reconcile(st, {fetcher: live.fetcher}), {ok: true});
+  assert.equal(live.calls.length, 1);
+  const down = site({});
+  assert.equal((await reconcile(st, {fetcher: down.fetcher})).ok, false);   // no answer: nothing switched
+  assert.deepEqual(await reconcile(store(), {fetcher: down.fetcher}), {ok: true, skipped: true});
+});
+
+test('a kept turn-off for the same key is dropped, not sent, once that data is back and on', async () => {
+  const st = store({hostedSearch: {on: true, email: 'a@example.com'}});
+  await leave(st, {fetcher: site({}).fetcher});   // offline: kept
+  assert.ok(fs.existsSync(leftoverOf(st.dir)));
+  const s = site({'DELETE /api/hosted/data': {ok: true}, 'PUT /api/hosted/schedule': {ok: true}});
+  assert.equal((await retryLeft(st, {fetcher: s.fetcher})).same, true);
+  assert.equal(s.calls.length, 0);
+  assert.equal(fs.existsSync(leftoverOf(st.dir)), false);
 });

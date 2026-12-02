@@ -129,11 +129,24 @@ export async function leave(storage, options = {}) {
   box.saveSettings({hostedSearch: state(storage)});
   return {...done, kept: true};
 }
+// Why (Gitar on #4464): a reset erases Always on; importing this Mac's own export afterwards brings settings that say "on" with the same key, while our
+// servers hold nothing, and pushSchedule skips unchanged hours: on in the app, dead on the servers. So the app checks at start and switches it on again.
+/** At start, while this data says Always on is on: switches it on again on our servers when they hold no schedule or an "off" one. -> {ok, skipped?, restored?, error?} */
+export async function reconcile(storage, options = {}) {
+  const mine = state(storage);
+  if (!mine.on || !mine.email) return {ok: true, skipped: true};
+  const got = await call(storage, '/api/hosted/schedule', options);
+  if (!got.ok) return got;   // no answer: asked again at the next start
+  if (got.schedule && got.schedule.state !== 'off') return {ok: true};
+  return {...await turnOn(storage, {email: mine.email}, options), restored: true};
+}
 /** At start: turns off an Always on that a reset or import could not reach, and forgets its key once our servers answered. -> {ok, skipped?, error?} */
 export async function retryLeft(storage, options = {}) {
   const dir = leftoverOf(storage.dir);
   if (!fs.existsSync(dir)) return {ok: true, skipped: true};
-  const done = await tryLeave(storage.at(dir), options);
+  const box = storage.at(dir);
+  if (state(storage).on && keyOf(box) === keyOf(storage)) { fs.rmSync(dir, {recursive: true, force: true}); return {ok: true, skipped: true, same: true}; }   // this data came back (its own export) and is on: keep it
+  const done = await tryLeave(box, options);
   if (done.ok) fs.rmSync(dir, {recursive: true, force: true});
   return done;
 }
