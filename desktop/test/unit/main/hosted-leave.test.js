@@ -75,6 +75,7 @@ test('the reset and the import call leave before the restart; the import keeps a
   const leaves = [...source.matchAll(/hosted\.leave\(storage\)/g)].map(m => m.index);
   assert.equal(leaves.length, 2);
   assert.ok(leaves[0] < resetAt && leaves[1] > resetAt && leaves[1] < importAt);
+  assert.match(source, /plain\[name\] \|\| sealed\.secret\(name\)/);   // an export's plain keys.json counts
   assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /hosted\.keyOf\(staged\) === hosted\.keyOf\(storage\) && hosted\.state\(staged\)\.on/);
   assert.match(fs.readFileSync(new URL('../../../lib/hosted-handlers.js', import.meta.url), 'utf8'), /hosted\.retryLeft\(storage\)/);
 });
