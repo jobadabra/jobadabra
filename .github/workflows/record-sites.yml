@@ -2,7 +2,7 @@
 # (desktop/e2e/discovery-pick.mjs, lib/discovery-pick.mjs) ranks up to 5 sites from four real signals (real fills that missed, stuck applications, new shapes in matches, platform gaps; never
 # random sites; none already recorded) and records them here (rows file as RECORD_SITES, the same recorder, held, never Submit). Cap: $3 a calendar week counted from the batch's own spend
 # lines (discovery-state artifacts); at the cap no run, one Telegram note a week. No new candidate: the recording job does not start. The AI judge marks each row (fields left / wrong / stopped
-# early) and ONE Telegram message lists new failures (discovery-report.mjs); rows that reached a new shape join smoke-sites.json by a PR the owner merges (never merged here).
+# early) and ONE Telegram message lists new failures (discovery-report.mjs); no PR: the batch's new shapes stay in its report (owner, 2 Dec 2026: only the watch rows run daily, so a pool row nobody runs added nothing; 12 such PRs piled up). A row joins smoke-sites.json by hand (discovery-pool-add.mjs).
 # Record sites: this workflow's ONE job is recording (owner, 14 Oct 2026: record each site once, then test offline; renamed from "Pool smoke" on 15 Oct 2026, spec
 # docs/superpowers/specs/2026-10-15-record-once.md). It visits the pool's sites on a GitHub runner, started BY HAND (owner, 12 Oct 2026: this changes the 11 Oct rule "the pool runs locally only, never in CI";
 # start simple, grow it over time, report to the coordinator before growing it). By hand, plus the daily batch above: never another schedule, a push or a pull request (owner, 13 Oct 2026:
@@ -281,60 +281,3 @@ jobs:
             record-sites-out/smoke-reports/
           retention-days: 14
           if-no-files-found: warn
-
-  # Rows that reached a new flow shape join the pool by a PR (never merged here: the owner merges every PR by hand).
-  pool-pr:
-    needs: smoke
-    if: ${{ always() && github.event_name == 'schedule' && needs.smoke.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - name: The batch's new shapes
-        uses: actions/download-artifact@v7
-        with:
-          name: discovery-state-${{ github.run_id }}
-          path: discovery-out
-      # GitHub starts no workflow for a push or PR made with GITHUB_TOKEN, so the PR would sit without checks: push and open it with the CI GitHub App's token (else the workflow token, and no checks).
-      - name: The App token, so the PR's checks start
-        id: pr_app
-        continue-on-error: true   # a failed mint falls back to the workflow token, never a red job
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.CI_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - name: Add them to smoke-sites.json and open the PR
-        env:
-          PR_TOKEN: ${{ steps.pr_app.outputs.token }}
-          # Why (1 Nov 2026, owner: "let's fix this"): the push below named $REPO and nothing defined it, so every day the batch found a new shape died with "repository 'https://github.com/.git/' not found"
-          # (red from 28 Oct, tests/test_record_sites_pool_pr.py). The workflow's own repo, never a hardcoded owner (it moves into an org).
-          REPO: ${{ github.repository }}
-        run: |
-          [ -s discovery-out/pool-add.json ] || { echo "no new shape"; exit 0; }
-          added=$(node desktop/e2e/discovery-pool-add.mjs discovery-out/pool-add.json)
-          echo "$added"
-          git diff --quiet -- desktop/e2e/smoke-sites.json && { echo "nothing to add"; exit 0; }
-          branch="discovery/$(date -u +%Y-%m-%d)"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout -b "$branch"
-          git add desktop/e2e/smoke-sites.json
-          tools/bot-commit.sh "Add the daily discovery batch's new shapes to the pool" "a pool list entry, no code the app runs" "$added"
-          tools/bot-onto-main.sh   # one commit on main as it is now, or the App is refused for workflow files main changed since this run started (7 Nov 2026)
-          [ -n "$PR_TOKEN" ] || echo "::warning title=Pool PR opened without checks::the CI App token was not minted (see the 'The App token' step's log for why), so the push and the PR use the workflow token and the PR's checks will not start"
-          git push -q "https://x-access-token:${PR_TOKEN:-$GH_TOKEN}@github.com/$REPO.git" "$branch"
-          printf '%s\n\nOpened by record-sites.yml (daily discovery batch). The owner merges it; nothing here merges.\n' "$added" > pr-detail.md
-          tools/bot-pr-body.sh HEAD~1 --verdict='🟢 The daily discovery batch reached new flow shapes: they join the pool.' --why='the daily discovery batch (record-sites.yml) found sites with shapes the pool lacks' \
-            --unblocks='the pool tests those shapes from tomorrow, once the owner merges' --label='Pool shapes' --before='not in the pool' --after='in desktop/e2e/smoke-sites.json' \
-            --rate='Form filling=🟡 Medium|new shapes get tested' --rate='Offline replays=🟡 Medium|new rows to record' --rate='Tests & harness=🟡 Medium|a wider pool' --detail=pr-detail.md > pr-body.md
-          GH_TOKEN="${PR_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$branch" --title "Add the daily discovery batch's new shapes to the pool" --body-file pr-body.md || true
