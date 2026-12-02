@@ -1,12 +1,16 @@
 """Track Notion connectivity failures for one run and notify once per 24-hour outage streak."""
 import json
 import contextlib
+import http.client
 import socket
 import ssl
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
 from .paths import DATA, write_whole
+
+# Why (PR #4458): callers handle transport failures without catching unrelated errors.
+TRANSPORT_ERRORS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, ssl.SSLError, ConnectionError, socket.gaierror)
 
 _unreachable = False
 
@@ -20,7 +24,7 @@ def is_unreachable(error):
     """True for a transport, TLS handshake or server-side 5xx failure; false for client refusals and application bugs."""
     if isinstance(error, urllib.error.HTTPError):
         return 500 <= error.code < 600
-    return isinstance(error, (urllib.error.URLError, ssl.SSLError, socket.gaierror, ConnectionError, TimeoutError))
+    return isinstance(error, TRANSPORT_ERRORS)
 
 
 def mark(error):

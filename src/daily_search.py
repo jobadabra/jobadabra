@@ -392,9 +392,7 @@ def contribute_sources(args, stores, db, feed_list, report, stages):
         try:  # opt-in (src/contribute.py); the pool never affects a run
             contribute.maybe_send(feed_list, report, stores, db=db, stages=stages)
         except Exception as error:  # noqa: BLE001
-            reason = type(error).__name__
-            run['warnings'].append(f'Pool contribution skipped: {reason}')
-            print(f'Warning: pool contribution skipped: {reason}')
+            print(f'Warning: pool contribution skipped: {type(error).__name__}: {error}')
 
 
 # Expire jobs only after a full crawl and a valid employer index.
@@ -450,7 +448,7 @@ def save_matches(args, stores, db, run, report, hidden, dismissed, started):
             scored = for_job_matches(db, hidden)
             open_urls = {j['url'].strip() for j in store.digest_jobs(db, limit=10_000) if j.get('url')}
             run['top_new'] = top_new(report, scored)
-        except Exception as error:
+        except notion_outage.TRANSPORT_ERRORS as error:
             reason = type(error).__name__
             print(f'Warning: Job Matches preparation skipped: {reason}')
             run['warnings'].append(f'Job Matches preparation skipped: {reason}')
@@ -459,7 +457,7 @@ def save_matches(args, stores, db, run, report, hidden, dismissed, started):
             try:
                 run['matches'] = stores.matches.sync(db, scored, hidden - dismissed, open_urls, dismissed)
                 print(run['matches'])
-            except Exception as error:
+            except notion_outage.TRANSPORT_ERRORS as error:
                 reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
                 print(f'Warning: Job Matches sync skipped: {reason}')
                 run['warnings'].append(f'Job Matches sync skipped: {reason}')
