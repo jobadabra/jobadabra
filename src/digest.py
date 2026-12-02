@@ -289,6 +289,17 @@ def mark_shown(db, job_ids, seed, now=None):
     db.commit()
 
 
+def unshown_ids(db, job_ids):
+    """Return requested jobs absent from the digest ledger, so a later sender never repeats a job already delivered."""
+    ids = set(job_ids)
+    if not ids:
+        return set()
+    db.executescript(SHOWN_TABLE)
+    placeholders = ','.join('?' for _ in ids)
+    shown = {row[0] for row in db.execute(f'SELECT job_id FROM shown WHERE job_id IN ({placeholders})', tuple(ids))}
+    return ids - shown
+
+
 BEST_MATCH_SCORE = 70   # Older jobs at or above this fit score are grouped as best matches.
 UNSCORED_SCORE = 45     # Where unscored jobs sit among scored ones.
 ROTATION_PENALTY = 15   # Points a job loses if it was shown in the last ROTATION_HOURS.
@@ -321,7 +332,7 @@ def waiting_for_score(job):
 
 
 def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=None, shown_ids=None,
-                 saved_urls=frozenset(), hide_unscored=False):
+                 saved_urls=frozenset(), hide_unscored=False, only_ids=None):
     """Return (messages, new_count, keyboards) for one page of the digest.
 
     All eligible jobs are ranked once (new first, then "more to explore", shuffled
@@ -331,11 +342,13 @@ def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=N
 
     Rotation: among older jobs, those sent in the last ROTATION_HOURS go after the
     ones not seen yet, so consecutive digests don't open with the same ten.
-    The ids of the jobs on this page are appended to shown_ids when given.
+    The ids of the jobs on this page are appended to shown_ids when given. only_ids, when given, limits the same builder to those jobs.
     """
     seed = seed if seed is not None else random.randrange(1, 10**9)
     rng = rng or random.Random(seed)
     everything, blocked = eligible_jobs(db, hidden_urls)
+    if only_ids is not None:
+        everything = [job for job in everything if job['id'] in only_ids]
     fits = score.load(db)
     for job in everything:
         job['fit'] = fits.get(job['id'])

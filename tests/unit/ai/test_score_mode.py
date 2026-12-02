@@ -51,6 +51,65 @@ class ScoreModeTests(unittest.TestCase):
             code = score_mode(args, self.stores)
         return code, said.getvalue().splitlines()
 
+    def test_send_digest_lists_only_good_jobs_scored_by_this_run_then_nothing_on_repeat(self):
+        from types import SimpleNamespace
+
+        replies = iter([80, 40])
+        client = Client()
+        run_statuses = []
+        client.create = lambda **params: SimpleNamespace(stop_reason='end_turn', content=[SimpleNamespace(type='text', text=json.dumps(fit(next(replies))))],
+                                                          usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0))
+        sent = []
+        with mock.patch.object(engine, 'client', return_value=client), \
+                mock.patch('src.daily_search_reporting.send_messages', side_effect=lambda messages, keyboards, token, chat: sent.extend(messages) or None), \
+                mock.patch('src.telegram.credentials', return_value=('token', 'chat')), \
+                mock.patch('src.daily_helpers.save_run', side_effect=lambda run: run_statuses.append(run.get('telegram'))):
+            args = build_parser('test').parse_args(['--mode', 'score', '--score-max', '2', '--db', str(self.db_path), '--send'])
+            with contextlib.redirect_stdout(io.StringIO()):
+                score_mode(args, self.stores)
+            self.assertEqual(len(sent), 1)
+            self.assertIn(self.jobs[1]['title'], sent[0])
+            self.assertNotIn(self.jobs[2]['title'], sent[0])
+            sent.clear()
+            with contextlib.redirect_stdout(io.StringIO()):
+                score_mode(args, self.stores)
+        self.assertEqual(sent, [], 'a second queue run has no newly scored jobs to send')
+        self.assertEqual(run_statuses[0], 'sent 1 message(s), 1 new')
+        self.assertEqual(run_statuses[1], 'nothing new; not sent')
+        with store.connect(self.db_path) as db:
+            marked = {row[0] for row in db.execute('SELECT job_id FROM shown')}
+        self.assertIn(self.jobs[1]['id'], marked)
+        self.assertNotIn(self.jobs[2]['id'], marked)
+
+    def test_refused_queue_digest_does_not_mark_jobs_shown(self):
+        statuses = []
+        with mock.patch('src.daily_search_reporting.send_messages', return_value='Telegram refused it') as sender, \
+                mock.patch('src.telegram.credentials', return_value=('token', 'chat')), \
+                mock.patch('src.daily_helpers.save_run', side_effect=lambda run: statuses.append(run.get('telegram'))):
+            args = build_parser('test').parse_args(['--mode', 'score', '--score-max', '1', '--db', str(self.db_path), '--send'])
+            with contextlib.redirect_stdout(io.StringIO()):
+                score_mode(args, self.stores)
+        sender.assert_called_once()
+        self.assertEqual(statuses, ['not sent: Telegram refused it'])
+        with store.connect(self.db_path) as db:
+            table = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='shown'").fetchone()
+            self.assertFalse(table and db.execute('SELECT COUNT(*) FROM shown').fetchone()[0], 'refused delivery must leave all queue jobs unshown')
+
+    def test_search_digest_shown_job_is_not_repeated_by_the_scoring_queue(self):
+        from src import digest
+
+        with store.connect(self.db_path) as db:
+            digest.mark_shown(db, [self.jobs[1]['id']], seed=123)
+        sent = []
+        with mock.patch('src.daily_search_reporting.send_messages', side_effect=lambda messages, keyboards, token, chat: sent.extend(messages) or None), \
+                mock.patch('src.telegram.credentials', return_value=('token', 'chat')):
+            args = build_parser('test').parse_args(['--mode', 'score', '--score-max', '1', '--db', str(self.db_path), '--send'])
+            with contextlib.redirect_stdout(io.StringIO()):
+                score_mode(args, self.stores)
+        self.assertEqual(sent, [], 'the search digest already told the person about this queue job')
+        with store.connect(self.db_path) as db:
+            self.assertEqual(db.execute('SELECT times FROM shown WHERE job_id=?', (self.jobs[1]['id'],)).fetchone()[0], 1)
+
     def fits(self):
         with store.connect(self.db_path) as db:
             return {job['title']: (score.load(db).get(job['id']) or {}).get('score') for job in self.jobs}
