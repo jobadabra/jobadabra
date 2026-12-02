@@ -29,7 +29,9 @@ export const TEXT = {
     short: t('helperMore.payOwnKeyShort')},
   codex: {title: t('helperMore.yourOpenAiPlan'), text: t('helperMore.useCodexPlan'),
     short: t('helperMore.usePaidPlan')},
+  // Built-in AI (owner, 2 Dec 2026: "'Free AI' isn't true when the user is on Pro"): one name; the line under it says what it costs on this plan.
   free: {title: t('helperMore.free'), text: t('helperMore.freeDescription', {quality: FREE_WEAKER}), short: t('helperMore.freeShort', {quality: FREE_WEAKER_SHORT[0].toUpperCase() + FREE_WEAKER_SHORT.slice(1)})},
+  freePro: {title: t('helperMore.free'), text: t('helperMore.freeDescriptionPro'), short: t('helperMore.freeShortPro')},
   // Why (2 Nov 2026, owner; localized 7 Nov 2026): Always on uses Jobadabra's AI on our servers, so translated plan notes never claim it "uses an API key".
   note: t('helperMore.claudeNote'),
   codexNote: t('helperMore.codexNote'),
@@ -42,8 +44,11 @@ export const TEXT = {
 };
 
 // ⌘K: one entry per engine choice (the cards of pages/ai-engine.js, pressed by data-choice): [card, label, hint, search words, the family card to open first].
+// The Built-in AI card's words for this plan ('pro' or anything else: the trial and the free plan).
+export const builtInText = plan => (plan === 'pro' ? TEXT.freePro : TEXT.free);
+
 export const ENGINE_CHOICES = [
-  ['free', t('helpers.useFree'), t('helperMore.freeShort', {quality: FREE_WEAKER_SHORT[0].toUpperCase() + FREE_WEAKER_SHORT.slice(1)}), 'free no key'],
+  ['free', t('helpers.useFree'), t('helperMore.freeNeutral'), 'built-in free no key'],   // the palette does not know the plan: no price words
   ['family-claude', t('helperMore.useOwnClaude'), t('helperMore.claudePlanKey'), 'claude anthropic own key api'],
   ['family-openai', t('helperMore.useOwnOpenAi'), t('helperMore.chatgptPlanKey'), 'openai chatgpt codex own key api'],
   ['cli', t('helperMore.useClaudeCode'), t('helperMore.claudeTasksMac'), 'claude code cli subscription', 'family-claude'],

@@ -39,13 +39,13 @@ test('every chooser engine, Free AI included, has a name and model names; an unk
     assert.ok(windowNames.NAMES[engine], `renderer/ai-name.js NAMES.${engine}`);
     assert.ok(appNames.NAMES[engine], `lib/ai/names.js NAMES.${engine}`);
   }
-  assert.equal(windowNames.ai('{AI} is filling the application', 'free'), 'Free AI is filling the application');
-  assert.equal(windowNames.ai('{AI:big}', 'free'), 'Free AI');
+  assert.equal(windowNames.ai('{AI} is filling the application', 'free'), 'Built-in AI is filling the application');
+  assert.equal(windowNames.ai('{AI:big}', 'free'), 'Built-in AI');
   assert.equal(windowNames.ai('{AI}', 'unknown'), 'AI');
   assert.equal(appNames.nameOfClient({engine: 'nope'}), 'AI');
   const store = settings => ({settings: () => settings, secret: () => ''});
-  assert.equal(appNames.aiText(store({aiFree: true}), '{AI} answered'), 'Free AI answered');
-  assert.equal(appNames.aiText(store({aiTrial: true}), '{AI} answered'), 'Free AI answered');
+  assert.equal(appNames.aiText(store({aiFree: true}), '{AI} answered'), 'Built-in AI answered');
+  assert.equal(appNames.aiText(store({aiTrial: true}), '{AI} answered'), 'Built-in AI answered');
   assert.equal(appNames.aiText(store({aiFree: true, aiEngine: 'cli'}), '{AI}'), 'Claude', 'a later pick of another engine wins over a stale Free flag');
   assert.equal(appNames.aiText(store({}), '{AI} is filling the application'), 'AI is filling the application', 'nothing chosen, no key: generic');
   assert.equal(windowNames.ai('{AI} is filling ({AI:big})', 'none'), 'AI is filling (AI)');
@@ -54,7 +54,7 @@ test('every chooser engine, Free AI included, has a name and model names; an unk
   assert.equal(windowNames.engineNamed('api', {aiFree: true}), 'free');
   assert.equal(windowNames.engineNamed(undefined, {aiTrial: true}), 'free');
   assert.equal(windowNames.engineNamed('codex', {aiFree: true}), 'codex');
-  assert.equal(appNames.nameOfClient({engine: 'api', sdk: {apiKey: 'JPF1.abc.def'}}), 'Free AI');
+  assert.equal(appNames.nameOfClient({engine: 'api', sdk: {apiKey: 'JPF1.abc.def'}}), 'Built-in AI');
   assert.equal(appNames.nameOfClient({engine: 'api', sdk: {apiKey: 'sk-ant-1'}}), 'Claude');
 });
 

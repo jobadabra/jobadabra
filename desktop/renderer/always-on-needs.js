@@ -4,6 +4,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {ownKeys} from './ai-engine-view.js';
+import {aiName} from './ai-name.js';
 
 /** state: the window's state ({secrets, ownSecrets}); key: the chosen family's {name, provider, cli}. -> rows {id, title, why, button, alt?}, empty when Always on can be turned on. */
 export function alwaysOnNeeds(state, key) {
@@ -12,7 +13,7 @@ export function alwaysOnNeeds(state, key) {
     !secrets.NOTION_TOKEN && {id: 'notion', title: t('helperMore.connectNotion'), why: t('helperMore.jobsSavedThere'), button: t('helperMore.connectNotionArrow')}, // about Notion
     // Always on runs the chosen family's API engine (lib/ai/index.js alwaysOnEngine): Anthropic's key for Claude, OpenAI's for OpenAI.
     !own[key.name] && {id: 'ai', title: t('helperMore.addProviderKey', {provider: key.provider}),
-      why: t('helperMore.githubOwnKeyWhy', {engine: freeAi ? 'Free AI' : key.cli}),
+      why: t('helperMore.githubOwnKeyWhy', {engine: freeAi ? aiName('free') : key.cli}),
       button: t('helperMore.addApiKeyArrow'), alt: {setting: 'hosted', button: t('helperMore.useOurServersArrow')}},
   ].filter(Boolean);
 }
