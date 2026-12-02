@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 import urllib.error
@@ -157,6 +158,26 @@ class NotionOfflineTests(unittest.TestCase):
             self.assertEqual(daily_search.save_matches(args, stores, object(), run, {}, frozenset(), frozenset(), 'start'), set())
         self.assertEqual(len(run['warnings']), 1)
         self.assertEqual(cron_report.status({'warnings': run['warnings']}), 'Warnings')
+
+    def test_non_transport_job_matches_errors_warn_and_leave_search_running(self):
+        args = SimpleNamespace(mode='scheduled', auto_kit_max=0)
+        for prepare_error, sync_error, expected in (
+            (sqlite3.OperationalError(), None, 'Job Matches preparation skipped: OperationalError'),
+            (None, ValueError(), 'Job Matches sync skipped: ValueError'),
+        ):
+            with self.subTest(warning=expected):
+                sync = mock.Mock(side_effect=sync_error)
+                stores = SimpleNamespace(name='notion', matches=SimpleNamespace(sync=sync))
+                run = {'warnings': []}
+                with mock.patch.object(daily_search, 'for_job_matches', return_value=[], side_effect=prepare_error), \
+                        mock.patch.object(daily_search.store, 'digest_jobs', return_value=[]), \
+                        mock.patch.object(daily_search.source_yield, 'run') as source_yield, \
+                        mock.patch.object(daily_search.step_yield, 'run'):
+                    daily_search.save_matches(args, stores, object(), run, {}, frozenset(), frozenset(), 'start')
+                source_yield.assert_called_once()
+                self.assertEqual(sync.call_count, int(prepare_error is None))
+                self.assertEqual(run['warnings'], [expected])
+                self.assertFalse(notion_outage.seen())
 
     def test_scheduled_ledger_write_failure_becomes_a_run_warning(self):
         stores = SimpleNamespace(name='notion')

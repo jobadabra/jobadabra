@@ -444,21 +444,20 @@ def backfill_descriptions(db):
 def save_matches(args, stores, db, run, report, hidden, dismissed, started):
     open_urls = None   # the crawl's open jobs, set by the Job Matches sync below; None checks every saved job
     if args.mode in ('scheduled', 'run', 'today'):
-        try:
+        with stage.guard('Job Matches preparation') as preparation:
             scored = for_job_matches(db, hidden)
             open_urls = {j['url'].strip() for j in store.digest_jobs(db, limit=10_000) if j.get('url')}
             run['top_new'] = top_new(report, scored)
-        except notion_outage.TRANSPORT_ERRORS as error:
-            reason = type(error).__name__
-            print(f'Warning: Job Matches preparation skipped: {reason}')
-            run['warnings'].append(f'Job Matches preparation skipped: {reason}')
+        if preparation:
+            print(f'Warning: Job Matches preparation skipped: {preparation.reason}')
+            run['warnings'].append(f'Job Matches preparation skipped: {preparation.reason}')
         else:
             # Scored jobs into the store's Job Matches (src/stores Matches.sync); a store problem never blocks the digest.
-            try:
+            with stage.guard('Job Matches sync') as sync:
                 run['matches'] = stores.matches.sync(db, scored, hidden - dismissed, open_urls, dismissed)
                 print(run['matches'])
-            except notion_outage.TRANSPORT_ERRORS as error:
-                reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
+            if sync:
+                reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(sync.error) else sync.reason
                 print(f'Warning: Job Matches sync skipped: {reason}')
                 run['warnings'].append(f'Job Matches sync skipped: {reason}')
             else:
