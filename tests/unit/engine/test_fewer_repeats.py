@@ -24,6 +24,17 @@ class FocusOncePerContent(unittest.TestCase):
         self.assertFalse(focus.already_sent_today('🧭 Your focus · 3 wait', noon), 'a changed card goes at once')
         self.assertFalse(focus.already_sent_today('🧭 Your focus · 2 wait', tomorrow), 'the same card goes again the next day')
 
+    def test_remind_retries_a_refused_card_and_never_repeats_a_delivered_one(self):
+        state = {'today': {'applied': 0, 'target': 5}, 'items': [{'kind': 'reply', 'company': 'Acme', 'priority': 1}]}
+        answers = [None, {'ok': True}]   # Telegram refuses the first send, takes the second
+        with mock.patch.object(focus, 'load', return_value=state), mock.patch('src.stores.open_stores'), \
+                mock.patch('src.features.disabled', return_value=False), \
+                mock.patch.object(focus.telegram, 'credentials', return_value=('token', 42)), \
+                mock.patch.object(focus.telegram, 'deliver', side_effect=lambda *_, **__: answers.pop(0) if answers else {'ok': True}) as deliver:
+            for _ in range(3):
+                focus.main(['remind', '--send'])
+        self.assertEqual(deliver.call_count, 2, 'refused once, delivered once, then the same card is not sent again today')
+
     def test_no_file_means_not_sent(self):
         self.assertFalse(focus.already_sent_today('anything'))
 
