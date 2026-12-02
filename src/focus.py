@@ -392,6 +392,31 @@ def history(stores, days=90):
     return wire(sorted(items, key=lambda item: item['at'], reverse=True))
 
 
+def _last_sent_file():
+    """Where the last Focus card sent is kept: <data folder>/focus-last-sent.json ({"day": local YYYY-MM-DD, "text": the card})."""
+    from .paths import DATA
+    return DATA / 'focus-last-sent.json'
+
+
+def already_sent_today(message, now=None):
+    """True when this exact Focus card already went out today (this Mac's day): the reminder runs several times a day and repeats only what changed.
+    Why (owner, 2 Dec 2026): the same "Your focus" card came up to 4 times a day for two weeks; chosen: "only when it changed (or once a day)".
+    A missing or unreadable file means not sent."""
+    try:
+        last = json.loads(_last_sent_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return last.get('day') == (now or datetime.now()).date().isoformat() and last.get('text') == message
+
+
+def remember_sent(message, now=None):
+    """Keeps the card just delivered as today's last; a write that fails only means the next run may send it again."""
+    try:
+        _last_sent_file().write_text(json.dumps({'day': (now or datetime.now()).date().isoformat(), 'text': message}), encoding='utf-8')
+    except OSError:
+        pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', nargs='?', default='list', choices=('list', 'done', 'remind', 'history'))
@@ -429,7 +454,9 @@ def main(argv=None):
             if not disabled('telegram'):
                 token, chat_id = telegram.credentials()   # (None, None) = e-mail only
                 message = reminder_card(focus)
-                telegram.deliver(message, token, chat_id, **cards.delivery(message))
+                if not already_sent_today(message):
+                    if telegram.deliver(message, token, chat_id, **cards.delivery(message)) is not None:
+                        remember_sent(message)
         print(json.dumps({'text': text}))
         return 0
     print(json.dumps(focus, ensure_ascii=False))

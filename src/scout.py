@@ -105,6 +105,13 @@ def run(db, batch=DEFAULT_BATCH, stores=None, seeds=None, probe=ats.probe, harve
     return scout_run.finish_run(scout, db, candidates, outcomes, note_site, unread, shared, skip, left, added, ideas, have)
 
 
+def worth_sending(summary, results):
+    """Whether the run's summary goes to Telegram: only when it checked an employer or found a feed. A run that checked nothing
+    still shows its summary in the app and its run row. Why (owner, 2 Dec 2026, after two weeks of daily "0 checked · 0 new" cards:
+    "no 'New employer sources' when nothing was checked")."""
+    return bool(summary.get('checked')) or any(outcome['status'] == 'found' for _, outcome in results)
+
+
 def telegram_summary(summary, results):
     found = sorted([(c, o) for c, o in results if o['status'] == 'found'], key=lambda x: -x[1]['quality'])
     counts = {s: sum(1 for _, o in results if o['status'] == s) for s in ('none', 'low', 'manual', 'duplicate', 'watch')}
@@ -375,7 +382,7 @@ def main():
     message = telegram_summary(summary, results)
     log['headline'] = run_headline(message)
     log['subject'] = cron_runs.counted(sum(1 for _, outcome in results if outcome['status'] == 'found'), 'new feed')
-    if args.send and not disabled('telegram'):
+    if args.send and not disabled('telegram') and worth_sending(summary, results):
         print(message)
         telegram.deliver(message, *telegram.credentials(), **cards.delivery(message))
     else:
