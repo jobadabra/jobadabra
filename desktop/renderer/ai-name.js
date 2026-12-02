@@ -16,7 +16,7 @@ export const MODELS = {
 };
 export const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');   // 'free' is the Claude family's API engine: Claude-only features stay as they were
 const modelsOf = engine => (engine === 'free' || engine === 'none' ? engine : familyOf(engine));
-// Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named "Free AI", never "Claude".
+// Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named Built-in AI in the app's language (helperMore.builtInAi), never "Claude".
 // Nothing chosen and no Anthropic key: 'none', named "AI".
 export const engineNamed = (engine, settings, hasKey = true) => {
   const free = !!(settings?.aiFree || settings?.aiTrial);
