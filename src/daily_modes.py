@@ -222,16 +222,18 @@ def score_mode(args, stores=None):
                 if unshown:
                     import random
                     seed = random.randrange(1, 10**9)
+                    since = digest.last_sent(db, exclude_seed=seed)
+                    recent_ids = digest.recently_shown(db, seed)
                     shown_ids = []
                     messages, new_count, keyboards = digest.build_digest(db, max(args.limit, len(unshown)), hidden_urls=hidden, page=args.page,
                         seed=seed, shown_ids=shown_ids, saved_urls=frozenset(u for u, stage in (stages or {}).items() if stage == 'Saved'),
-                        hide_unscored=True, only_ids=unshown)
+                        hide_unscored=True, only_ids=unshown, since_override=since, recent_override=recent_ids)
                     if shown_ids:
                         from .daily_search_reporting import _has_next, deliver_digest
                         has_next = _has_next(keyboards)
-                        # Why (Gitar on #4457): a Next callback carries only the ranking seed and page, so its queue id scope must persist.
+                        # Why (Gitar on #4457): Next carries only a seed and page, so its queue filter and first-page ranking inputs must persist.
                         if has_next:
-                            digest.save_page_scope(db, seed, unshown)
+                            digest.save_page_scope(db, seed, unshown, since=since, recent_ids=recent_ids)
                         token, chat_id = telegram.credentials()
                         deliver_digest(args, run, [], messages, new_count, keyboards, shown_ids, seed, token, chat_id)
                         if not has_next or run.get('telegram', '').startswith('not sent'):

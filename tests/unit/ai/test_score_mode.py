@@ -137,7 +137,7 @@ class ScoreModeTests(unittest.TestCase):
         _, raw_seed, page = next_button.split(':')
         self.assertEqual(page, '2')
         with store.connect(self.db_path) as db:
-            self.assertEqual(digest.page_scope(db, int(raw_seed)), queue_ids)
+            self.assertEqual(set(digest.page_scope(db, int(raw_seed))['ids']), queue_ids)
 
     def test_queue_digest_page_order_stays_stable_after_first_page_is_marked(self):
         from src import digest
@@ -156,6 +156,38 @@ class ScoreModeTests(unittest.TestCase):
         self.assertEqual(len(first), 10)
         self.assertEqual(set(first) & set(second), set(), 'the Next page cannot repeat jobs from the first queue page')
         self.assertEqual(set(first) | set(second), ids, 'the remaining queue jobs stay reachable on the Next page')
+
+    def test_queue_next_keeps_its_ranking_after_another_digest_is_sent(self):
+        from src import digest
+
+        with store.connect(self.db_path) as db:
+            store.import_watch_report(db, {'jobs': [job_row(n) for n in range(8, 20)]})
+            jobs = [job for job in store.digest_jobs(db, limit=100, only_new=False) if 8 <= int(job['title'].split()[-1]) <= 19]
+            ids = {job['id'] for job in jobs}
+            for job in jobs:
+                score.save(db, job, 'm', fit(80), score.scoring_profile(PROFILE))
+            seed = 777
+            since = digest.last_sent(db, exclude_seed=seed)
+            recent = digest.recently_shown(db, seed)
+            first = []
+            digest.build_digest(db, limit=50, page=1, seed=seed, shown_ids=first, hide_unscored=True,
+                                only_ids=ids, since_override=since, recent_override=recent)
+            digest.save_page_scope(db, seed, ids, since=since, recent_ids=recent)
+            expected_second = []
+            digest.build_digest(db, limit=50, page=2, seed=seed, shown_ids=expected_second, hide_unscored=True,
+                                only_ids=ids, since_override=since, recent_override=recent)
+            digest.mark_shown(db, first, seed=seed)
+            # A separate digest marks the queue jobs meanwhile, changing both the new/older split and rotation.
+            digest.mark_shown(db, [sorted(ids - set(first))[0]], seed=888)
+            scope = digest.page_scope(db, seed)
+            second = []
+            digest.build_digest(db, limit=50, page=2, seed=seed, shown_ids=second, hide_unscored=True,
+                                only_ids=set(scope['ids']), since_override=scope['since'],
+                                recent_override=set(scope['recent']))
+        overlap = set(first) & set(second)
+        self.assertEqual(overlap, set(), 'a separate digest cannot reorder the queue continuation')
+        self.assertEqual(set(first) | set(second), ids, 'every queued job remains reachable exactly once')
+        self.assertEqual(second, expected_second, 'the saved first-page ranking must survive another digest send')
 
     def fits(self):
         with store.connect(self.db_path) as db:

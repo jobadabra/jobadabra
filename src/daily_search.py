@@ -83,13 +83,16 @@ def search(args, stores=None):
         scheduled_updates(args, stores, run, open_urls, datetime)
         seed = args.seed or random.randrange(1, 10**9)
         shown_ids = []
-        only_ids = digest.page_scope(db, args.seed) if args.mode == 'more' and args.seed else None
+        page_scope = digest.page_scope(db, args.seed) if args.mode == 'more' and args.seed else None
+        only_ids = set(page_scope['ids']) if page_scope is not None else None
         if only_ids is not None:
             args.queue_digest_scope = True
         digest_limit = max(args.limit, len(only_ids or ()))
         messages, new_count, keyboards = digest.build_digest(db, digest_limit, hidden_urls=hidden, page=args.page,
                                                       seed=seed, shown_ids=shown_ids, saved_urls=saved,
-                                                      hide_unscored=ai_ready(), only_ids=only_ids)
+                                                      hide_unscored=ai_ready(), only_ids=only_ids,
+                                                      since_override=page_scope['since'] if page_scope else None,
+                                                      recent_override=set(page_scope['recent']) if page_scope and page_scope['recent'] is not None else None)
     leave_early_reads(args)
     resume.save()   # what each step left for the next run, as counts for the planner (src/press/resume.py); the items stay in their own files
     try:   # the plan after this run, which its card says as "Next: ..." (src/press/plan.py next_steps): AFTER resume.save, which zeroes the steps that finished (review, #P3); log only
