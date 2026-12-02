@@ -60,6 +60,7 @@ class ScoreModeTests(unittest.TestCase):
         client.create = lambda **params: SimpleNamespace(stop_reason='end_turn', content=[SimpleNamespace(type='text', text=json.dumps(fit(next(replies))))],
                                                           usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0))
         sent = []
+        before = self.fits()
         with mock.patch.object(engine, 'client', return_value=client), \
                 mock.patch('src.daily_search_reporting.send_messages', side_effect=lambda messages, keyboards, token, chat: sent.extend(messages) or None), \
                 mock.patch('src.telegram.credentials', return_value=('token', 'chat')), \
@@ -68,8 +69,11 @@ class ScoreModeTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 score_mode(args, self.stores)
             self.assertEqual(len(sent), 1)
-            self.assertIn(self.jobs[1]['title'], sent[0])
-            self.assertNotIn(self.jobs[2]['title'], sent[0])
+            fits = self.fits()
+            good_title = next(title for title, value in fits.items() if value == 80 and before[title] is None)
+            low_title = next(title for title, value in fits.items() if value == 40 and before[title] is None)
+            self.assertIn(good_title, sent[0])
+            self.assertNotIn(low_title, sent[0])
             sent.clear()
             with contextlib.redirect_stdout(io.StringIO()):
                 score_mode(args, self.stores)
@@ -78,8 +82,8 @@ class ScoreModeTests(unittest.TestCase):
         self.assertEqual(run_statuses[1], 'nothing new; not sent')
         with store.connect(self.db_path) as db:
             marked = {row[0] for row in db.execute('SELECT job_id FROM shown')}
-        self.assertIn(self.jobs[1]['id'], marked)
-        self.assertNotIn(self.jobs[2]['id'], marked)
+        self.assertIn(next(job['id'] for job in self.jobs if job['title'] == good_title), marked)
+        self.assertNotIn(next(job['id'] for job in self.jobs if job['title'] == low_title), marked)
 
     def test_refused_queue_digest_does_not_mark_jobs_shown(self):
         statuses = []
@@ -109,6 +113,49 @@ class ScoreModeTests(unittest.TestCase):
         self.assertEqual(sent, [], 'the search digest already told the person about this queue job')
         with store.connect(self.db_path) as db:
             self.assertEqual(db.execute('SELECT times FROM shown WHERE job_id=?', (self.jobs[1]['id'],)).fetchone()[0], 1)
+
+    def test_queue_next_button_saves_its_scored_job_scope(self):
+        from types import SimpleNamespace
+        from src import digest
+
+        with store.connect(self.db_path) as db:
+            store.import_watch_report(db, {'jobs': [job_row(n) for n in range(8, 21)]})
+            jobs = store.digest_jobs(db, limit=100, only_new=False)
+            queue_ids = {job['id'] for job in score.queue(db, jobs, PROFILE, scope='new')[:12]}
+        client = Client()
+        client.create = lambda **params: SimpleNamespace(stop_reason='end_turn', content=[SimpleNamespace(type='text', text=json.dumps(fit(80)))],
+                                                          usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0))
+        sent = []
+        with mock.patch.object(engine, 'client', return_value=client), \
+                mock.patch('src.daily_search_reporting.send_messages', side_effect=lambda messages, keyboards, token, chat: sent.append((messages, keyboards)) or None), \
+                mock.patch('src.telegram.credentials', return_value=('token', 'chat')):
+            args = build_parser('test').parse_args(['--mode', 'score', '--score-max', '12', '--db', str(self.db_path), '--send'])
+            with contextlib.redirect_stdout(io.StringIO()):
+                score_mode(args, self.stores)
+        self.assertEqual(len(sent), 1)
+        next_button = sent[0][1][0]['inline_keyboard'][-1][0]['callback_data']
+        _, raw_seed, page = next_button.split(':')
+        self.assertEqual(page, '2')
+        with store.connect(self.db_path) as db:
+            self.assertEqual(digest.page_scope(db, int(raw_seed)), queue_ids)
+
+    def test_queue_digest_page_order_stays_stable_after_first_page_is_marked(self):
+        from src import digest
+
+        with store.connect(self.db_path) as db:
+            store.import_watch_report(db, {'jobs': [job_row(n) for n in range(8, 20)]})
+            jobs = [job for job in store.digest_jobs(db, limit=100, only_new=False) if 8 <= int(job['title'].split()[-1]) <= 19]
+            ids = {job['id'] for job in jobs}
+            for job in jobs:
+                score.save(db, job, 'm', fit(80), score.scoring_profile(PROFILE))
+            first = []
+            digest.build_digest(db, limit=50, page=1, seed=777, shown_ids=first, hide_unscored=True, only_ids=ids)
+            digest.mark_shown(db, first, seed=777)
+            second = []
+            digest.build_digest(db, limit=50, page=2, seed=777, shown_ids=second, hide_unscored=True, only_ids=ids)
+        self.assertEqual(len(first), 10)
+        self.assertEqual(set(first) & set(second), set(), 'the Next page cannot repeat jobs from the first queue page')
+        self.assertEqual(set(first) | set(second), ids, 'the remaining queue jobs stay reachable on the Next page')
 
     def fits(self):
         with store.connect(self.db_path) as db:

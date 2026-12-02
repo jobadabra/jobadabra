@@ -223,13 +223,19 @@ def score_mode(args, stores=None):
                     import random
                     seed = random.randrange(1, 10**9)
                     shown_ids = []
-                    messages, new_count, keyboards = digest.build_digest(db, args.limit, hidden_urls=hidden, page=args.page,
+                    messages, new_count, keyboards = digest.build_digest(db, max(args.limit, len(unshown)), hidden_urls=hidden, page=args.page,
                         seed=seed, shown_ids=shown_ids, saved_urls=frozenset(u for u, stage in (stages or {}).items() if stage == 'Saved'),
                         hide_unscored=True, only_ids=unshown)
                     if shown_ids:
-                        from .daily_search_reporting import deliver_digest
+                        from .daily_search_reporting import _has_next, deliver_digest
+                        has_next = _has_next(keyboards)
+                        # Why (Gitar on #4457): a Next callback carries only the ranking seed and page, so its queue id scope must persist.
+                        if has_next:
+                            digest.save_page_scope(db, seed, unshown)
                         token, chat_id = telegram.credentials()
                         deliver_digest(args, run, [], messages, new_count, keyboards, shown_ids, seed, token, chat_id)
+                        if not has_next or run.get('telegram', '').startswith('not sent'):
+                            digest.clear_page_scope(db, seed)
         done = run['score'].get('done') or 0
         run['headline'] = f"Scored {done} found job{'' if done == 1 else 's'}"
         print(f"Scored {done} of {len(mine)} job(s)", flush=True)

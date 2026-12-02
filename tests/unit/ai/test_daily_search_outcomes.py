@@ -66,6 +66,21 @@ class SearchOutcomes(phases.SearchCharacterization):
         self.assertEqual(self.stores.matches.list(), [])
         self.assert_order('descriptions', 'enrich', 'score', 'digest', 'app')
 
+    def test_next_page_of_queue_digest_keeps_the_saved_job_scope(self):
+        from src import digest, store
+
+        jobs = [{**JOB, 'id': f'queue-{n}', 'url': f'https://example.test/jobs/queue-{n}', 'title': f'Queue SRE {n}'} for n in range(12)]
+        self.import_report(self.db, {'jobs': jobs})
+        saved = store.digest_jobs(self.db, limit=100, only_new=False)
+        scope = {job['id'] for job in saved[10:]}
+        digest.save_page_scope(self.db, seed=7, job_ids=scope)
+        self.args.mode = 'more'
+        self.args.send = True
+        out = self.run_search(page=2)
+        self.assertEqual(self.digest_scope, scope, 'the Next button must continue within the queue digest, not the general digest')
+        self.assertIn('Sent 1 Telegram message(s)', out)
+        self.assertIn('shown', self.calls)
+
     def test_only_visits_does_not_start_web_or_close_jobs(self):
         self.sources.append({'company': 'Browser', 'ats': 'visit', 'slug': 'browser'})
         out = self.run_search(mode='today', only_visits=True)

@@ -261,7 +261,35 @@ CREATE TABLE IF NOT EXISTS shown (
     times INTEGER NOT NULL DEFAULT 1
 );
 """
+PAGE_SCOPES_TABLE = """
+CREATE TABLE IF NOT EXISTS digest_page_scopes (
+    seed INTEGER PRIMARY KEY,
+    job_ids TEXT NOT NULL
+);
+"""
 ROTATION_HOURS = 24
+
+
+def save_page_scope(db, seed, job_ids):
+    """Keep a digest's job ids by its Next-button seed so later pages stay on the same list."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    db.execute('INSERT OR REPLACE INTO digest_page_scopes (seed, job_ids) VALUES (?, ?)',
+               (seed, json.dumps(sorted(set(job_ids)))))
+    db.commit()
+
+
+def page_scope(db, seed):
+    """Return the job ids saved for a Next-button seed, or None for an ordinary digest page."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    row = db.execute('SELECT job_ids FROM digest_page_scopes WHERE seed=?', (seed,)).fetchone()
+    return set(json.loads(row[0])) if row else None
+
+
+def clear_page_scope(db, seed):
+    """Forget a saved digest list after its last page was delivered or its first send failed."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    db.execute('DELETE FROM digest_page_scopes WHERE seed=?', (seed,))
+    db.commit()
 
 
 def recently_shown(db, seed, now=None):
@@ -274,9 +302,11 @@ def recently_shown(db, seed, now=None):
         'SELECT job_id FROM shown WHERE last_shown_at >= ? AND last_seed != ?', (cutoff, seed))}
 
 
-def last_sent(db):
-    """When the last digest was sent (None if never): jobs first seen after it are the new ones."""
+def last_sent(db, exclude_seed=None):
+    """When the last digest was sent (None if never): jobs first seen after it are the new ones; exclude_seed freezes a paged digest after its own first page."""
     db.executescript(SHOWN_TABLE)
+    if exclude_seed is not None:
+        return db.execute('SELECT MAX(last_shown_at) FROM shown WHERE last_seed != ?', (exclude_seed,)).fetchone()[0]
     return db.execute('SELECT MAX(last_shown_at) FROM shown').fetchone()[0]
 
 
@@ -361,7 +391,7 @@ def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=N
     if hide_unscored:   # an AI is ready: list what the app's Jobs list lists (16 Oct 2026: "506 new" in Telegram, 487 jobs in the app)
         everything = [j for j in everything if not waiting_for_score(j)]
     # New = added since the last digest was sent (the newest mark in the shown table); with none sent yet, everything is new.
-    since = last_sent(db)
+    since = last_sent(db, exclude_seed=seed if only_ids is not None else None)
     new_ids = {j['id'] for j in everything if since is None or (j.get('first_seen_at') or '') > since}
     recent = recently_shown(db, seed)
     new = rank_jobs([j for j in everything if j['id'] in new_ids], rng)
