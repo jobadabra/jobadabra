@@ -63,12 +63,14 @@ def harvest_names(scout, db, seeds, stores, harvest_sources, skip, budget, deadl
 
 
 # Expire low-yield lists and replace shared dead ends with the next queued names.
-def plan_candidates(scout, db, batch, skip, have):
+def plan_candidates(scout, db, batch, skip):
     expired = scout_queue.expire(db)
     if expired:
         print('Scout: no longer waiting on ' + ', '.join(f'{n} from {kind} (no feed in its first checks)' for kind, n in expired.items()) + '.')
     batch = scout.batch_for(scout.pending_count(db), batch)
-    candidates, left = [c for c in scout.next_batch(db, batch, skip) if not have or scout.counts_when_covered(c)], 0
+    # Why (owner, 2 Dec 2026, Employer finder stuck (4)): coverage stops finding names, but must not discard queued candidates; the filter removed
+    # every candidate before probing despite 3,106 pending and left the last check stuck at 20 Oct.
+    candidates, left = scout.next_batch(db, batch, skip), 0
     # Employers some install (or the central scout) found with no readable job site lately are not probed again here; the next names take
     # their places, so a run probes its whole batch (7 Oct 2026: 52 of 92 were left out and the run checked 40).
     dead = scout_core.SHARED_DEAD if scout_core.CENTRAL else employer_index.central_nofeed()
@@ -82,7 +84,7 @@ def plan_candidates(scout, db, batch, skip, have):
                        (scout.now().isoformat(timespec='seconds'), later, scout.READERS, c['key']))
         db.commit()
         left += len(skipped)
-        candidates = [c for c in scout.next_batch(db, batch, skip) if not have or scout.counts_when_covered(c)]   # those left out wait 30 days; the next come in
+        candidates = scout.next_batch(db, batch, skip)   # those left out wait 30 days; the next come in
     if left and not scout_core.CENTRAL:
         from . import pool_served
         pool_served.count('names_tried', left)   # steps skipped thanks to other installs (owner's number)
