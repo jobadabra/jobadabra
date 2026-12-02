@@ -20,10 +20,7 @@ def is_unreachable(error):
     """True for a transport, TLS handshake or server-side 5xx failure; false for client refusals and application bugs."""
     if isinstance(error, urllib.error.HTTPError):
         return 500 <= error.code < 600
-    if isinstance(error, urllib.error.URLError):
-        return True
-    reason = error.reason if isinstance(error, urllib.error.URLError) and not isinstance(error, urllib.error.HTTPError) else error
-    return isinstance(reason, (urllib.error.URLError, ssl.SSLError, socket.gaierror, ConnectionError, TimeoutError))
+    return isinstance(error, (urllib.error.URLError, ssl.SSLError, socket.gaierror, ConnectionError, TimeoutError))
 
 
 def mark(error):
@@ -35,13 +32,11 @@ def mark(error):
 
 
 def answered():
-    """Clear this process's failure marker after any successful Notion API response."""
+    """Clear the process marker and saved outage streak after any successful Notion API response."""
     global _unreachable
-    recovered = _unreachable
     _unreachable = False
-    if recovered:
-        with contextlib.suppress(OSError):
-            state_path().unlink(missing_ok=True)
+    with contextlib.suppress(OSError):
+        state_path().unlink(missing_ok=True)
 
 
 def seen():

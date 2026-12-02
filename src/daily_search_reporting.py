@@ -16,9 +16,7 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
         try:
             print(ledger_store.sync(stores))
         except Exception as error:
-            if stores.name == 'notion':
-                notion_outage.mark(error)
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else f'{type(error).__name__}: {error}'
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: ledger sync skipped: {reason}')
             run['warnings'].append(f'ledger sync skipped: {reason}')
         # Saved / Kit ready jobs whose posting was taken down (their board confirms it) → Closed, named in the report.
@@ -26,19 +24,15 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
             summary, run['gone_titles'] = ledger_store.close_gone(stores, open_urls)
             print(summary)
         except Exception as error:
-            if stores.name == 'notion':
-                notion_outage.mark(error)
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else f'{type(error).__name__}: {error}'
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: taken-down check skipped: {reason}')
             run['warnings'].append(f'taken-down check skipped: {reason}')
         # A recorded interview whose application still says Interview scheduled (saved before the app moved it on).
         try:
             print(interviews.sweep(stores=stores))
         except Exception as error:
-            if stores.name == 'notion':
-                notion_outage.mark(error)
-            print(f'Warning: interview sweep skipped: {type(error).__name__}: {error}')
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else type(error).__name__
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
+            print(f'Warning: interview sweep skipped: {reason}')
             run['warnings'].append(f'interview sweep skipped: {reason}')
     if args.mode == 'scheduled' and stores.name == 'notion' and not features.disabled('notion'):
         # 🎯 Pipeline page: conversion between funnel steps and the step to improve (no AI). Notion only: the notion adapter writes it.
@@ -46,9 +40,7 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
             funnel.write(stores, funnel.funnel(funnel.reached(stores)),
                          datetime.now(timezone.utc).strftime('%d %b %H:%M UTC'))
         except Exception as error:
-            if stores.name == 'notion':
-                notion_outage.mark(error)
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else f'{type(error).__name__}: {error}'
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: funnel update skipped: {reason}')
             run['warnings'].append(f'funnel update skipped: {reason}')
 
@@ -130,9 +122,7 @@ def after_delivery(args, stores, run, spend, token, chat_id, datetime):
         try:
             print(doctor.alert(stores, lambda text: telegram.deliver(text, token, chat_id, **cards.delivery(text))))
         except Exception as error:
-            if stores.name == 'notion':
-                notion_outage.mark(error)
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else type(error).__name__
+            reason = type(error).__name__
             run['warnings'].append(f'health check skipped: {reason}')
             print(f'Warning: health check skipped: {type(error).__name__}: {error}')
     if args.insight and args.mode == 'scheduled':

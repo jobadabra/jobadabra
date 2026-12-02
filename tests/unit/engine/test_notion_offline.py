@@ -10,8 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from src import daily_helpers, daily_search, daily_search_reporting, daily_search_scoring, focus, notion_outage, run_log, store_access
-from src.notion import cron_report
+from src import daily_helpers, daily_search, daily_search_reporting, daily_search_scoring, field_redraft, focus, notion_outage, run_log, store_access
+from src.notion import client, cron_report
 
 
 class NotionOfflineTests(unittest.TestCase):
@@ -31,12 +31,12 @@ class NotionOfflineTests(unittest.TestCase):
     def test_search_scores_against_the_last_profile_copy_when_notion_is_unreachable(self):
         offline = urllib.error.URLError('temporary failure')
         stores = SimpleNamespace(name='notion', texts=SimpleNamespace(plain=mock.Mock(side_effect=offline)))
-        args = SimpleNamespace(score_max=5)
         run = {'warnings': []}
+        args = SimpleNamespace(score_max=5, _run_report=run)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(store_access, 'profile_copy_path', return_value=Path(folder) / 'profile-copy.json'):
             store_access.profile_copy_path().write_text(json.dumps({'text': 'A saved profile used for scoring.', 'saved_at': '2026-11-24T08:00:00+00:00'}), encoding='utf-8')
             with contextlib.redirect_stdout(io.StringIO()):
-                profile = daily_helpers.scoring_plan(args, stores, run)
+                profile = daily_helpers.scoring_plan(args, stores)
             self.assertEqual(profile(), 'A saved profile used for scoring.')
         self.assertIn('Profile from the last copy (', run['warnings'][0])
         self.assertIn('Notion could not be reached', run['warnings'][0])
@@ -52,14 +52,56 @@ class NotionOfflineTests(unittest.TestCase):
     def test_search_without_profile_copy_warns_and_returns_no_profile(self):
         stores = SimpleNamespace(name='notion', texts=SimpleNamespace(plain=mock.Mock(side_effect=urllib.error.URLError('offline'))))
         run = {'warnings': []}
-        args = SimpleNamespace(score_max=5)
+        args = SimpleNamespace(score_max=5, _run_report=run)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(store_access, 'profile_copy_path', return_value=Path(folder) / 'profile-copy.json'), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
-            profile = daily_helpers.scoring_plan(args, stores, run)
+            profile = daily_helpers.scoring_plan(args, stores)
         self.assertIsNone(profile)
         self.assertEqual(len(output.getvalue().splitlines()), 1)
         self.assertIn('Profile could not be read from Notion', output.getvalue())
         self.assertEqual(len(run['warnings']), 1)
+
+    def test_search_without_profile_copy_exits_cleanly_and_reports_one_line(self):
+        stores = SimpleNamespace(name='notion', texts=SimpleNamespace(plain=mock.Mock(side_effect=urllib.error.URLError('offline'))))
+        args = SimpleNamespace(mode='more', score_max=5, db=':memory:', only_visits=False, first_jobs=False,
+                               seed=1, limit=10, page=1, log_run=False, send=False)
+        run = {'warnings': []}
+        context = mock.MagicMock()
+        context.__enter__.return_value = object()
+        scored_with = []
+        finished_with = []
+        def finish(*values):
+            finished_with.append(values[2])
+            return 0
+        patches = [
+            mock.patch.object(daily_search, 'new_cron_run', return_value=run),
+            mock.patch.object(daily_search, 'check_budget', return_value=None),
+            mock.patch.object(daily_search, 'start_sources'),
+            mock.patch.object(daily_search, 'application_stages', return_value=(frozenset(), frozenset(), frozenset(), {})),
+            mock.patch.object(daily_search, 'starter_sources', return_value=[]),
+            mock.patch.object(daily_search.store, 'connect', return_value=context),
+            mock.patch.object(daily_search, 'filter_jobs', return_value=[]),
+            mock.patch.object(daily_search, 'backfill_descriptions'),
+            mock.patch.object(daily_search, 'score_jobs', side_effect=lambda *values: scored_with.append(values[4])),
+            mock.patch.object(daily_search, 'keep_late_apis'),
+            mock.patch.object(daily_search, 'keep_late_boards'),
+            mock.patch.object(daily_search, 'save_matches', return_value=None),
+            mock.patch.object(daily_search, 'scheduled_updates'),
+            mock.patch.object(daily_search.digest, 'build_digest', return_value=([], 0, [])),
+            mock.patch.object(daily_search, 'leave_early_reads'),
+            mock.patch.object(daily_search.resume, 'save'),
+            mock.patch.object(daily_search, 'finish_search', side_effect=finish),
+        ]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(store_access, 'profile_copy_path', return_value=Path(folder) / 'profile-copy.json'), \
+                contextlib.redirect_stdout(io.StringIO()) as output, contextlib.ExitStack() as stack:
+            for patcher in patches:
+                stack.enter_context(patcher)
+            code = daily_search.search(args, stores)
+        self.assertEqual(code, 0)
+        self.assertEqual(scored_with, [None])
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+        self.assertNotIn('Traceback', output.getvalue())
+        self.assertEqual(len(finished_with[0]['warnings']), 1)
 
     def test_outage_message_is_sent_once_after_a_day_and_resets_when_notion_answers(self):
         sent = []
@@ -86,11 +128,24 @@ class NotionOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(notion_outage, 'state_path', return_value=Path(folder) / 'outage.json'):
             sender = lambda message: sent.append(message) or {'ok': True}
             notion_outage.record(True, first, sender)
-            notion_outage.mark(urllib.error.URLError('offline'))
+            notion_outage.reset_process()
             notion_outage.answered()
             self.assertFalse(notion_outage.seen())
             self.assertFalse(notion_outage.record(True, first.replace(day=25, hour=14), sender))
             self.assertEqual(sent, [])
+
+    def test_notion_client_marks_a_real_transport_failure(self):
+        def offline(_request, timeout):
+            raise urllib.error.URLError('temporary failure')
+        with self.assertRaises(urllib.error.URLError):
+            client.Tracker('test', 'db', opener=offline, sleep=lambda _seconds: None)._request('GET', 'pages/profile')
+        self.assertTrue(notion_outage.seen())
+
+    def test_non_notion_network_failure_does_not_start_the_notion_outage_streak(self):
+        error = urllib.error.URLError('site lookup failed')
+        with mock.patch.object(field_redraft, 'refresh', side_effect=error), contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(field_redraft.refresh_quietly())
+        self.assertFalse(notion_outage.seen())
 
     def test_job_matches_write_failure_is_a_warning_and_does_not_stop_the_search(self):
         stores = SimpleNamespace(name='notion', matches=SimpleNamespace(sync=mock.Mock(side_effect=urllib.error.URLError('offline'))))
@@ -100,7 +155,6 @@ class NotionOfflineTests(unittest.TestCase):
                 mock.patch.object(daily_search.store, 'digest_jobs', return_value=[]), \
                 mock.patch.object(daily_search.source_yield, 'run'), mock.patch.object(daily_search.step_yield, 'run'):
             self.assertEqual(daily_search.save_matches(args, stores, object(), run, {}, frozenset(), frozenset(), 'start'), set())
-        self.assertTrue(notion_outage.seen())
         self.assertEqual(len(run['warnings']), 1)
         self.assertEqual(cron_report.status({'warnings': run['warnings']}), 'Warnings')
 
@@ -113,7 +167,6 @@ class NotionOfflineTests(unittest.TestCase):
                 mock.patch.object(daily_search_reporting.interviews, 'sweep', return_value='No interviews to update'):
             daily_search_reporting.scheduled_updates(args, stores, run, set(), datetime)
         self.assertIn('ledger sync skipped', run['warnings'][0])
-        self.assertTrue(notion_outage.seen())
         self.assertEqual(cron_report.status({'warnings': run['warnings']}), 'Warnings')
 
     def test_run_history_write_failure_is_recorded_and_does_not_raise(self):
@@ -125,7 +178,6 @@ class NotionOfflineTests(unittest.TestCase):
                 mock.patch.object(run_log.run_result, 'publish'):
             self.assertIsNone(run_log.begin(stores, run))
             self.assertIsNone(run_log.log_run(stores, run))
-        self.assertTrue(notion_outage.seen())
         self.assertTrue(any('Run history' in warning for warning in run['warnings']))
 
     def test_focus_reminder_reports_unreachable_notion_and_exits_cleanly(self):

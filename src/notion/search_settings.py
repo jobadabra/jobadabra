@@ -378,8 +378,6 @@ def sync_quietly():
     try:
         sync()
     except Exception as error:  # noqa: BLE001 — Notion down: the last cached settings are used
-        from .. import notion_outage
-        notion_outage.mark(error)
         print(f'Warning: search settings not read from Notion ({type(error).__name__}); using the last copy.')
 
 

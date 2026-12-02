@@ -145,8 +145,6 @@ def refresh_quietly(**kwargs):
     try:
         return refresh(**kwargs)
     except Exception as error:  # noqa: BLE001 — the search goes on with the lists it has; the next run tries again
-        from . import notion_outage
-        notion_outage.mark(error)
         print(f'Field change: the words were not redrafted ({type(error).__name__}).', file=sys.stderr)
         return False
 

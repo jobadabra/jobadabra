@@ -115,11 +115,7 @@ def begin(stores, run):
     try:
         row = stores.cron_runs.begin(run['mode'], where(), _fields(run, final=False))
     except Exception as error:  # noqa: BLE001 - the run goes on without its row
-        if stores.name == 'notion':
-            notion_outage.mark(error)
-            offline = notion_outage.is_unreachable(error)
-        else:
-            offline = False
+        offline = stores.name == 'notion' and notion_outage.is_unreachable(error)
         reason = 'Notion could not be reached' if offline else type(error).__name__
         run.setdefault('warnings', []).append(f'Run history row not opened: {reason}')
         print(f'Warning: run history row not opened: {reason}')
@@ -146,8 +142,10 @@ def _heartbeat(run):
             try:
                 _open['stores'].cron_runs.touch(_open['id'], {'duration_s': round(time.time() - began)})
             except Exception as error:  # noqa: BLE001 - best effort, like progress
-                if _open['stores'].name == 'notion':
-                    notion_outage.mark(error)
+                if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
+                    warning = 'Run history heartbeat skipped: Notion could not be reached'
+                    if warning not in run.setdefault('warnings', []):
+                        run['warnings'].append(warning)
     threading.Thread(target=beat, name='run-row-heartbeat', daemon=True).start()
 
 
@@ -163,8 +161,10 @@ def _progress(line):
     try:
         _open['stores'].cron_runs.progress(_open['id'], line)
     except Exception as error:  # noqa: BLE001 - progress is best effort
-        if _open['stores'].name == 'notion':
-            notion_outage.mark(error)
+        if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
+            warning = 'Run history progress skipped: Notion could not be reached'
+            if warning not in _open['run'].setdefault('warnings', []):
+                _open['run']['warnings'].append(warning)
 
 
 def stats_of(properties):
@@ -225,8 +225,6 @@ def log_run(stores, run, failed=False):
                 print(f"Warning: the run's row {row_id} was deleted during the run; writing a new row")
                 row_id = None
             except Exception as error:
-                if stores.name == 'notion':
-                    notion_outage.mark(error)
                 run.setdefault('warnings', []).append(f'Run history update skipped: {type(error).__name__}')
                 print(f'Warning: run history update skipped: {type(error).__name__}')
                 row_id = 'failed-write'
@@ -241,10 +239,7 @@ def log_run(stores, run, failed=False):
         run_result.publish(run, failed=failed)
         return stores.link_or_ref('cron_runs', row_id) if row_id != 'failed-write' else None
     except Exception as error:  # noqa: BLE001
-        offline = False
-        if stores.name == 'notion':
-            notion_outage.mark(error)
-            offline = notion_outage.is_unreachable(error)
+        offline = stores.name == 'notion' and notion_outage.is_unreachable(error)
         run.setdefault('warnings', []).append(f'Run history update skipped: {type(error).__name__}')
         run_result.publish(run, failed=failed)
         reason = 'Notion could not be reached' if offline else f'{type(error).__name__}: {error}'

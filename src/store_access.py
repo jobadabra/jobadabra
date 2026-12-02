@@ -60,7 +60,6 @@ def profile_source(stores, run=None):
         # Why (owner's PR #27 brief, 2 Dec 2026): this Profile read was the uncaught failure that stopped every scheduled search before scoring.
         if stores.name != 'notion' or not notion_outage.is_unreachable(error):
             raise
-        notion_outage.mark(error)
         text, saved = _profile_copy()
         if text.strip():
             message = f'Profile from the last copy ({saved or "unknown date"}): Notion could not be reached'
