@@ -66,9 +66,47 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
             lane.woken.set()
             for thread in lane.threads:
                 thread.join(timeout=10)
-                self.assertFalse(thread.is_alive(), f'{thread.name} survived fixture cleanup')
+            alive = [thread.name for thread in lane.threads if thread.is_alive()]
+            self.assertFalse(alive, f'{alive} survived fixture cleanup')
         self.addCleanup(finish)
         return lane
+
+    def test_cleanup_ends_an_expired_lane_before_the_next_cases_clock(self):
+        from src.sources import read_budget
+        publishing, release = threading.Event(), threading.Event()
+        pass_at = read_budget.pass_at
+        join = threading.Thread.join
+
+        def held_publication(*, started=None, published=False):
+            if started is not None:
+                publishing.set()
+                if not release.wait(10):
+                    raise TimeoutError('expired board pass was not released')
+            return pass_at(started=started, published=published)
+
+        def release_on_join(thread, timeout=None):
+            release.set()
+            return join(thread, timeout)
+
+        time_budget.start(BUDGET, now=time.monotonic() - BUDGET)
+        with mock.patch.object(read_budget, 'pass_at', side_effect=held_publication):
+            lane = self.lane()
+            try:
+                self.assertTrue(publishing.wait(10), 'expired worker is held before publishing its cutoff')
+                with mock.patch.object(threading.Thread, 'join', release_on_join):
+                    self.assertTrue(self.doCleanups())
+                time_budget.start(BUDGET)
+                release.set()   # an unjoined old worker would now publish into the new clock
+                for thread in lane.threads:
+                    thread.join(timeout=10)
+                self.assertIsNone(read_budget.pass_at(published=True), 'the next case has no stale published cutoff')
+            finally:
+                release.set()
+                lane.now.set()
+                lane.woken.set()
+                for thread in lane.threads:
+                    thread.join(timeout=10)
+                time_budget.start(None)
 
     def test_the_last_hand_over_waits_for_a_lane_still_reading(self):
         with redirect_stdout(io.StringIO()) as said:
