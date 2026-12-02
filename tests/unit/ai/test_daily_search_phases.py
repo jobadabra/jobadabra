@@ -206,11 +206,7 @@ class SearchCharacterization(unittest.TestCase):
 
     def digest(self, db, limit, shown_ids, **kwargs):
         self.event('digest')
-        scope = kwargs.get('only_ids')
-        self.digest_scope = scope
-        rows = store.digest_jobs(db, limit=10_000 if scope is not None else 10, only_new=False)
-        if scope is not None:
-            rows = [job for job in rows if job['id'] in scope]
+        rows = store.digest_jobs(db, only_new=False)
         shown_ids.extend(j['id'] for j in rows)
         return [f'Digest: {len(rows)} jobs'], len(rows), [None]
 
@@ -222,8 +218,7 @@ class SearchCharacterization(unittest.TestCase):
             result = daily_search.search(self.args, self.stores)
         self.join_scorer()   # what the search left the scorer to finish alone
         self.assertEqual(result, 0)
-        count = len(self.digest_scope) if self.digest_scope is not None else self.db.execute("SELECT count(*) FROM jobs").fetchone()[0]
-        self.assertEqual((self.root / 'daily-latest.txt').read_text(), f'Digest: {count} jobs\n')
+        self.assertEqual((self.root / 'daily-latest.txt').read_text(), f'Digest: {self.db.execute("SELECT count(*) FROM jobs").fetchone()[0]} jobs\n')
         self.report = json.loads((self.root / 'daily-latest.json').read_text())
         return output.getvalue()
 
