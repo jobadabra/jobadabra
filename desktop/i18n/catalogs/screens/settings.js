@@ -100,4 +100,5 @@ export default {namespace: "screenStaticSettings", messages: {
   "text648": ["Show 100 older lines", "100 ältere Zeilen anzeigen", "Afficher 100 lignes précédentes", "Mostra 100 righe precedenti", "Mostrar 100 líneas anteriores", "Arată 100 de linii mai vechi", "Показать 100 предыдущих строк"],
   "text649": ["View all →", "Alle ansehen →", "Tout voir →", "Vedi tutto →", "Ver todo →", "Vezi tot →", "Посмотреть всё →"],
   "text650": ["← Back to runs", "← Zurück zu Durchläufen", "← Retour aux exécutions", "← Torna alle esecuzioni", "← Volver a ejecuciones", "← Înapoi la rulări", "← Назад к запускам"],
+  "text651": ["Telegram sent", "An Telegram gesendet", "Envoyés sur Telegram", "Inviati su Telegram", "Enviados a Telegram", "Trimise pe Telegram", "Отправлено в Telegram"],
 }};

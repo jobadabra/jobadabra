@@ -4,8 +4,10 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 
 from . import notify, secret_store
 
@@ -66,11 +68,46 @@ def send(text, token, chat_id, reply_markup=None, urgent=False, kind='activity',
         fields['reply_markup'] = json.dumps(outbound_markup)
     body = urllib.parse.urlencode(fields).encode()
     request = urllib.request.Request(endpoint, data=body, method='POST')
-    with urllib.request.urlopen(request, timeout=20) as response:
-        payload = json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.load(response)
+    except urllib.error.HTTPError as error:   # Telegram's refusals (403 blocked bot, 400 bad chat or HTML, 401 bad token) come as HTTP errors
+        log_sent(outbound_text, f'failed: {_refusal(error)}')
+        raise
+    except Exception as error:  # noqa: BLE001  (logged, then raised as before: deliver() and the digest decide what the person is told)
+        log_sent(outbound_text, f'failed: {type(error).__name__}')
+        raise
+    log_sent(outbound_text, 'ok' if payload.get('ok') else f"failed: {payload.get('description', '')}")
     if not payload.get('ok'):
         raise RuntimeError(payload.get('description', 'Telegram API rejected the message'))
     return payload
+
+
+def _refusal(error):
+    """Telegram's own reason for an HTTP refusal (the "description" of its JSON body), else "HTTP <code>"; failure_words() reads
+    only the code, so reading the body here takes nothing from it."""
+    try:
+        return json.loads(error.read() or b'{}').get('description') or f'HTTP {error.code}'
+    except (OSError, ValueError, AttributeError):
+        return f'HTTP {getattr(error, "code", "?")}'
+
+
+def log_sent(text, outcome, method='sendMessage'):
+    """One line per message sent to Telegram in the app's telegram-sent.log (desktop/lib/sent-log.js has the format), when the app gave
+    its path (JOBADABRA_SENT_LOG). Appends only: the app rolls the file by day and caps it (desktop/lib/log-days.js).
+    Why (owner, 2 Dec 2026): \"do we have a way to see all the notifications sent?\" The Telegram chat was the only record."""
+    target = os.getenv('JOBADABRA_SENT_LOG')
+    if not target:
+        return
+    flat = re.sub(r'<[^>]+>', '', re.sub(r'<br\s*/?>', '\n', str(text or '')))
+    flat = re.sub(r'\s*\n\s*', ' ⏎ ', flat).replace('\t', ' ').replace('\r', ' ').strip()
+    flat = flat if len(flat) <= 2000 else flat[:2000] + '…'
+    stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+    try:
+        with open(target, 'a', encoding='utf-8') as handle:
+            handle.write('\t'.join([stamp, 'engine', method, str(outcome).replace('\t', ' ').replace('\n', ' '), flat]) + '\n')
+    except OSError:
+        pass
 
 
 def deliver(text, token, chat_id, *args, **kwargs):

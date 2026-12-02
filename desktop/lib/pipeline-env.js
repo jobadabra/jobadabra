@@ -8,6 +8,8 @@ import * as aiFree from './ai-free.js';
 import * as notionGate from './notion-gate.js';
 import {TEXT_FILES} from './store/text-files.js';
 import * as requestLog from './request-log.js';
+import * as sentLog from './sent-log.js';
+
 import * as pageRender from './page-render.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,6 +82,11 @@ export const setInstalledBuild = (packaged, demo = false) => { installedBuild = 
 export const euresIsOn = (env = process.env) => euresOn(env, {packaged: installedBuild});
 /** The engine's EURES switch for one run, `{JOBADABRA_EURES: '1'}` or nothing: kept out of pipelineEnv, whose complexity may not grow (clean-code gate). */
 const euresEnv = parent => (euresIsOn(parent) ? {JOBADABRA_EURES: '1'} : {});
+/** The app's log files the engine appends to, when the app set them: Notion requests (lib/request-log.js) and Telegram messages sent (lib/sent-log.js). */
+const logFiles = () => ({
+  ...(requestLog.logPath() ? {JOBADABRA_NOTION_LOG: requestLog.logPath()} : {}),
+  ...(sentLog.logPath() ? {JOBADABRA_SENT_LOG: sentLog.logPath()} : {}),
+});
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */
 export const ENV_VERSION = 1;
 export function pipelineEnv(storage, parent = process.env) {
@@ -101,7 +108,7 @@ export function pipelineEnv(storage, parent = process.env) {
     JOBADABRA_DATA_DIR: storage.path('data'),
     JOBADABRA_CV_PATH: storage.path('cv.pdf'),
     JOBADABRA_LETTER_STYLE_FILE: storage.path('cover-letter/style.json'),   // the cover letter style (lib/letter-style.js): a kit's letter follows it
-    ...(requestLog.logPath() ? {JOBADABRA_NOTION_LOG: requestLog.logPath()} : {}),  // Python's Notion requests: same file
+    ...logFiles(),  // the logs the engine appends to, the same files as the app's
     // Pages that only exist after their scripts run, rendered in the app's own Chromium (lib/page-render.js, src/sources/render.py).
     ...(pageRender.address() ? {JOBADABRA_RENDER_URL: pageRender.address(), JOBADABRA_RENDER_TOKEN: pageRender.TOKEN} : {}),
     ...euresEnv(parent),   // EURES only in an installed beta or stable build, never from source or on CI (lib/eures-on.js)
