@@ -12,7 +12,7 @@ from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
 from .mail_lines import _head, _job_name, _label, _short, _who, ask
 from .mail_match import ENDED, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org
-from .mail_read import _field, _unread_invitation, _when, classify, extra_query, query, verified_feedback
+from .mail_read import _field, _people, _unread_invitation, _when, classify, extra_query, query, verified_feedback
 from .mail_record import changes_readable, gmail_link, record
 
 
@@ -170,7 +170,7 @@ def without_ai(apps, emails):
         if not email.get('invite_at') or not sender or re.search(r'cancel|declin', email.get('subject', ''), re.I):
             continue
         jobs = [n for n, row in enumerate(apps) if _field(row, 'stage') not in ENDED
-                and sender in re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _field(row, 'contact').lower())]
+                and sender in re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _people(row).lower())]
         if jobs:
             one = len(jobs) == 1
             results[i] = {'relevant': True, 'application': jobs[0] if one else -1,

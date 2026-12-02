@@ -2,7 +2,7 @@
 Guarded by tests/unit/ai/test_mail_match.py."""
 import re
 
-from .mail_read import _field, _role
+from .mail_read import _field, _is_calendar_address, _people, _role
 
 
 ENDED = {'Rejected', 'Withdrawn', 'Closed', 'Dismissed', 'No response', 'Not seen'}
@@ -41,7 +41,7 @@ PLATFORMS = {'linkedin', 'gmail', 'googlemail', 'google', 'outlook', 'hotmail', 
 
 def _contact_names(row):
     """Full names written in the Contact field ("Alex Morgan · alex@yupe.io" -> "alex morgan")."""
-    return {m.lower() for m in re.findall(r"\b[A-Z][a-zà-ÿ'-]+ [A-Z][a-zà-ÿ'-]+\b", _field(row, 'contact'))}
+    return {m.lower() for m in re.findall(r"\b[A-Z][a-zà-ÿ'-]+ [A-Z][a-zà-ÿ'-]+\b", _people(row))}
 
 
 def person_name(value):
@@ -56,7 +56,7 @@ def person_name(value):
 def _names_person(row, text):
     """True if the text names this job's contact person: first and last name both, in any order or format."""
     words = set(re.findall(r'[a-zà-ÿ]+', text.lower()))
-    for person in _field(row, 'contact').split(' · '):
+    for person in _people(row).split(' · '):
         if '@' in person:
             continue
         parts = {w for w in re.findall(r'[a-zà-ÿ]+', person_name(person).lower()) if len(w) >= 3}
@@ -86,7 +86,7 @@ def _names_it(row, email):
     text = f"{email.get('from', '')} {email.get('subject', '')} {email.get('body', '')[:6000]}"
     if _matches(row, text):
         return True
-    domains = {d for d in re.findall(r'@([\w-]+\.[\w.-]+)', _field(row, 'contact').lower())}
+    domains = {d for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())}
     sender = (re.search(r'@([\w.-]+)', email.get('from', '')) or [None, ''])[1].lower()
     squash = lambda value: re.sub(r'[^a-z0-9]', '', value.lower())
     orgs = [squash(n) for n in (_field(row, 'company'), _field(row, 'via')) if len(squash(n)) > 3]
@@ -101,14 +101,14 @@ def _matches(row, text):
     names = [n.lower() for n in (_field(row, 'company'), _field(row, 'via')) if len(n) > 2]
     names += [n.split()[0].lower() for n in names if len(n.split()[0]) >= 5]
     names += sorted(_contact_names(row))
-    emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _field(row, 'contact').lower())
+    emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _people(row).lower())
     return (any(re.search(rf'(?<![\w]){re.escape(n)}(?![\w])', text) for n in names) or any(e in text for e in emails)
             or _names_person(row, text))
 
 
 def _same_person(row, text):
     """True if the text carries a contact's email address of this application, or names one of its contacts."""
-    emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _field(row, 'contact').lower())
+    emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _people(row).lower())
     return any(e in text.lower() for e in emails) or _names_person(row, text)
 
 
@@ -123,12 +123,13 @@ def _about_tracked(apps, text):
     unmatched email isn't a new, untracked application."""
     if any(_matches(row, text) for row in apps):
         return True
-    domains = {d.split('.')[0] for row in apps for d in re.findall(r'@([\w-]+\.[\w.-]+)', _field(row, 'contact').lower())}
+    domains = {d.split('.')[0] for row in apps for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())}
     return any(d and d in text.lower() for d in domains)
 
 
 def _event_text(event):
-    people = [f"{a.get('displayName', '')} {a.get('email', '')}" for a in event.get('attendees', [])]
+    address = lambda person: '' if _is_calendar_address(person.get('email')) else person.get('email', '')
+    people = [f"{a.get('displayName', '')} {address(a)}" for a in event.get('attendees', [])]
     organizer = event.get('organizer') or {}
     return ' '.join([event.get('summary', ''), event.get('description', ''), event.get('location', ''),
-                     organizer.get('email', ''), organizer.get('displayName', ''), *people])
+                     address(organizer), organizer.get('displayName', ''), *people])

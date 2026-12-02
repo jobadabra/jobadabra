@@ -85,10 +85,24 @@ def extra_query(days):
     return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {{{" ".join(terms)}}}'
 
 
+def _is_calendar_address(address):
+    """True for Google Calendar's own senders and organizers: they name no person or employer."""
+    address = (address or '').lower()
+    host = address.rpartition('@')[2]
+    return address == 'calendar-notification@google.com' or host == 'calendar.google.com' or host.endswith('.calendar.google.com')
+
+
+def _people(row):
+    """The Contact field without Google Calendar's own entry. Why (owner, 23 Nov 2026): a job read from a calendar email had the contact
+    "Google Calendar · calendar-notification@google.com", and every flight Gmail put on the calendar became its "Interview tomorrow"."""
+    entries = _field(row, 'contact').split(';')
+    return ';'.join(e for e in entries if not any(_is_calendar_address(a) for a in re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', e)))
+
+
 def listing(apps):
     return '\n'.join(f"{i}. {_field(r, 'company') or '(employer not named)'} — {_role(r)} (stage {_field(r, 'stage')}"
                      f"{', via ' + _field(r, 'via') if _field(r, 'via') else ''}"
-                     f"{', recruiter ' + _field(r, 'contact') if _field(r, 'contact') else ''}, applied {_field(r, 'applied_on') or '?'})"
+                     f"{', recruiter ' + _people(r) if _people(r) else ''}, applied {_field(r, 'applied_on') or '?'})"
                      for i, r in enumerate(apps))
 
 

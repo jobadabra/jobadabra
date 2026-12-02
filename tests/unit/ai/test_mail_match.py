@@ -8,7 +8,9 @@ import sys
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from src.ai import mail
+from datetime import timedelta
+
+from src.ai import mail, mail_calendar, mail_read
 from src.notion import cron_report
 from src.notion import ledger
 from src.sources import google as google_api
@@ -296,6 +298,44 @@ class OneJobNameTests(MailCase):
         [update] = stats['updates']
         [read] = stats['emails']
         self.assertEqual((update.split(' · ', 1)[1], read['label']), ('R&D Talent — Lab Lead', 'R&D Talent — Lab Lead'))
+
+
+class CalendarSystemNamesTests(MailCase):
+    """Guard: a flight Gmail put on the calendar became "Interview tomorrow" on a job record named "Google Calendar" (owner, 23 Nov 2026)."""
+    FLIGHT = {'summary': 'Flight to Lisbon (XX 100)', 'location': 'Geneva GVA', 'organizer': {'email': 'unknownorganizer@calendar.google.com'}}
+
+    def test_a_job_whose_contact_is_the_calendar_does_not_claim_its_events(self):
+        job = record_of(app('p1', '', 'Notification: a call', contact='Google Calendar · calendar-notification@google.com'))
+        for event in (self.FLIGHT, {**self.FLIGHT, 'description': 'View in Google Calendar'}):
+            self.assertFalse(mail._matches(job, mail._event_text(event)))
+
+    def test_only_the_calendar_host_itself_is_hidden(self):
+        self.assertTrue(mail_read._is_calendar_address('x@group.calendar.google.com'))
+        self.assertFalse(mail_read._is_calendar_address('sam@notcalendar.google.com'))
+
+    def test_the_ai_never_sees_the_calendar_as_a_recruiter_or_a_sender(self):
+        job = record_of(app('p1', '', 'Notification: a call', contact='Google Calendar · calendar-notification@google.com'))
+        self.assertNotIn('calendar', mail.listing([job]).lower())
+        flight = {**self.FLIGHT, 'id': 'f1', 'status': 'confirmed', 'start': {'dateTime': (NOW + timedelta(hours=20)).isoformat()},
+                  'end': {'dateTime': (NOW + timedelta(hours=22)).isoformat()}}
+        seen = []
+        with mock.patch('src.ai.mail_calendar.meanings.job_events', lambda events, text_of: events), \
+             mock.patch('src.ai.mail_calendar.classify', lambda client, model, apps, items, stats: seen.extend(items) or {}):
+            lines, notes = mail_calendar.calendar_pass(None, FakeGoogle(events=[flight]), None, 'm', [job], [set()], {'notified': []}, {}, now=NOW)
+        self.assertEqual(([i['from'] for i in seen], lines, list(notes)), ([''], [], []))
+
+    def test_a_real_person_beside_the_calendar_entry_still_matches(self):
+        job = record_of(app('p4', '', 'SRE', contact='Google Calendar · calendar-notification@google.com; Alex Morgan · alex@yupe.io'))
+        self.assertTrue(mail._matches(job, 'Call with Alex Morgan'))
+
+    def test_a_real_google_job_needs_the_event_to_name_google(self):
+        job = record_of(app('p2', 'Google', 'SRE'))
+        self.assertFalse(mail._matches(job, mail._event_text(self.FLIGHT)))
+        self.assertTrue(mail._matches(job, mail._event_text({**self.FLIGHT, 'summary': 'Google SRE interview'})))
+
+    def test_a_person_at_the_company_still_matches(self):
+        event = {'summary': 'Call', 'organizer': {'email': 'sam@google.com'}}
+        self.assertTrue(mail._matches(record_of(app('p3', 'Google', 'SRE')), mail._event_text(event)))
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ from .insights_data import interview_stats
 from .mail_config import TZ
 from .mail_lines import _head, _short, _who
 from .mail_match import _event_text, _matches
-from .mail_read import _field, _when, classify
+from .mail_read import _field, _is_calendar_address, _when, classify
 from .mail_record import record
 
 
@@ -28,7 +28,7 @@ def calendar_pass(stores, google, client, model, apps, index, state, stats, now=
             maybe.append(event)
     unmatched = meanings.job_events(maybe, _event_text)   # interviews in any language (AI), the English rule first for free
     if unmatched:
-        items = [{'from': (e.get('organizer') or {}).get('email', ''), 'subject': e.get('summary', ''),
+        items = [{'from': '' if _is_calendar_address((e.get('organizer') or {}).get('email')) else (e.get('organizer') or {}).get('email', ''), 'subject': e.get('summary', ''),
                   'date': e['start']['dateTime'], 'body': _event_text(e)} for e in unmatched]
         try:
             unmatched_results = classify(client, model, apps, items, stats)
