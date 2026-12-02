@@ -55,13 +55,14 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def test_the_last_hand_over_waits_for_a_lane_still_reading(self):
-        with redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()) as said:
             time_budget.start(BUDGET)
             lane, so_far = boards_first.Beside(SEARCH), SoFar()
             threading.Timer(0.2, self.later.set).start()
             daily_search.keep_late_boards(lane, so_far, wait=True)
         self.assertTrue(lane.done.is_set(), 'the lane ended before the search did')
-        self.assertEqual([job['url'] for job in so_far.jobs], [JOB['url'], LATE['url']])
+        # Why (2 Dec 2026, #4451): this failed 3 times in one CI shard and never alone, with its output swallowed; the run's lines say why
+        self.assertEqual([job['url'] for job in so_far.jobs], [JOB['url'], LATE['url']], said.getvalue())
 
     def test_it_never_waits_past_the_runs_end(self):
         with redirect_stdout(io.StringIO()):

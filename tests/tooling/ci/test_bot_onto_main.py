@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 HELPER = ROOT / 'tools' / 'bot-onto-main.sh'
-BOT_WORKFLOWS = ['record-sites', 'sentry-fix', 'ui-fix', 'finder-review']
+BOT_WORKFLOWS = ['sentry-fix', 'ui-fix', 'finder-review']
 
 
 def git(cwd, *args, check=True):
