@@ -45,6 +45,14 @@ class SentLogTest(unittest.TestCase):
                 telegram.send('hello', 'token', 42)
         self.assertEqual(self.fields()[0][3], 'failed: OSError')
 
+    def test_a_refusal_keeps_telegrams_reason(self):
+        body = io.BytesIO(json.dumps({'ok': False, 'description': 'Forbidden: bot was blocked by the user'}).encode())
+        refusal = telegram.urllib.error.HTTPError('https://api.telegram.org', 403, 'Forbidden', {}, body)
+        with mock.patch.object(telegram.urllib.request, 'urlopen', side_effect=refusal):
+            with self.assertRaises(telegram.urllib.error.HTTPError):
+                telegram.send('hello', 'token', 42)
+        self.assertEqual(self.fields()[0][3], 'failed: Forbidden: bot was blocked by the user')
+
     def test_nothing_is_written_without_the_apps_path(self):
         os.environ.pop('JOBADABRA_SENT_LOG')
         telegram.log_sent('hello', 'ok')

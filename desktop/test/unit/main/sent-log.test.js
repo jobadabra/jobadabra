@@ -42,3 +42,11 @@ test('only what lands in the chat is logged: no getUpdates, no tap answers', asy
 test('Settings → Logs lists the sent log', () => {
   assert.equal(LOGS.telegram.file, 'telegram-sent.log');
 });
+
+test('a message lost to the network is logged as failed, and the caller still gets the error', async () => {
+  const file = fresh();
+  setFile(file);
+  await assert.rejects(api('t', 'sendMessage', {chat_id: 1, text: 'hi'}, async () => { throw new Error('getaddrinfo ENOTFOUND api.telegram.org'); }));
+  assert.equal(lines(file)[0][3], 'failed: getaddrinfo ENOTFOUND api.telegram.org');
+  setFile(null);
+});

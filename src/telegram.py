@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -70,6 +71,9 @@ def send(text, token, chat_id, reply_markup=None, urgent=False, kind='activity',
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             payload = json.load(response)
+    except urllib.error.HTTPError as error:   # Telegram's refusals (403 blocked bot, 400 bad chat or HTML, 401 bad token) come as HTTP errors
+        log_sent(outbound_text, f'failed: {_refusal(error)}')
+        raise
     except Exception as error:  # noqa: BLE001  (logged, then raised as before: deliver() and the digest decide what the person is told)
         log_sent(outbound_text, f'failed: {type(error).__name__}')
         raise
@@ -77,6 +81,15 @@ def send(text, token, chat_id, reply_markup=None, urgent=False, kind='activity',
     if not payload.get('ok'):
         raise RuntimeError(payload.get('description', 'Telegram API rejected the message'))
     return payload
+
+
+def _refusal(error):
+    """Telegram's own reason for an HTTP refusal (the "description" of its JSON body), else "HTTP <code>"; failure_words() reads
+    only the code, so reading the body here takes nothing from it."""
+    try:
+        return json.loads(error.read() or b'{}').get('description') or f'HTTP {error.code}'
+    except (OSError, ValueError, AttributeError):
+        return f'HTTP {getattr(error, "code", "?")}'
 
 
 def log_sent(text, outcome, method='sendMessage'):
