@@ -57,8 +57,10 @@ export const SCOUT_BUDGET_S = 180;
 // The queue's own clock after a search: the jobs it checks, the postings it reads and its scores stop at 10 minutes; what is left continues after the next search or on "Score".
 // Why (12 Nov 2026, owner, asked via AskUserQuestion: "All checked, 60 scored, 10 min (Recommended)"; it was 900, a hang guard for scores only).
 export const SCORE_QUEUE_S = 600;
-/** The scoring queue's command (src/daily_modes.py score_mode): scores for the jobs a search found and did not reach, `max` at most, on its own clock; no digest is sent. */
-export const scoreQueueArgs = (storage, max = 60) => dailyArgs(storage, {mode: 'score', scoreMax: max, budget: SCORE_QUEUE_S}).filter(arg => arg !== '--send');
+/** The scoring queue's command (src/daily_modes.py score_mode): scores for the jobs a search found and did not reach, `max` at most, on its own clock; an automatic queue may send the remaining digest. */
+// Why (2 Dec 2026, owner, asked via AskUserQuestion: "Scoring run sends digest (Recommended)"): the shared shown ledger prevents the duplicate the old --send filter guarded against.
+export const scoreQueueArgs = (storage, max = 60, {send = false} = {}) => dailyArgs(storage, {mode: 'score', scoreMax: max, budget: SCORE_QUEUE_S})
+  .filter(arg => arg !== '--send').concat(send && deliveryReady(storage) ? ['--send'] : []);
 export const syncMatchesArgs = () => ['src', 'daily', '--mode', 'today', '--log-run', '--enrich-max', '0', '--score-max', '0', '--auto-kit-max', '0'];
 // Gmail and Calendar check (src/ai/mail.py): confirmations, replies, rejections and interviews -> Notion.
 // `updates` = what it recorded (the lines it prints under "Updates:"), shown in the app and the notification.

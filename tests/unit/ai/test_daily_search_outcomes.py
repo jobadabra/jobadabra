@@ -1,6 +1,8 @@
 """What a Find jobs run reports and delivers at its end: an empty or failed search, a cut gather, nothing new, the More preview, a visits-only run,
 warned errors and the digest. The harness is tests/unit/ai/test_daily_search_phases.py's (its own tests are not run again here); moved out of that
 file as is (#3798: it passed 500 lines)."""
+import contextlib
+import io
 import unittest
 from unittest import mock
 
@@ -65,6 +67,29 @@ class SearchOutcomes(phases.SearchCharacterization):
         self.assertIn('Scored 1', out)
         self.assertEqual(self.stores.matches.list(), [])
         self.assert_order('descriptions', 'enrich', 'score', 'digest', 'app')
+
+    def test_next_page_of_queue_digest_keeps_the_saved_job_scope(self):
+        from src import digest, store
+
+        jobs = [{**JOB, 'id': f'queue-{n}', 'url': f'https://example.test/jobs/queue-{n}', 'title': f'Queue SRE {n}'} for n in range(12)]
+        self.import_report(self.db, {'jobs': jobs})
+        saved = store.digest_jobs(self.db, limit=100, only_new=False)
+        scope = {job['id'] for job in saved[10:]}
+        digest.save_page_scope(self.db, seed=7, job_ids=scope)
+
+        def scoped_digest(db, limit, shown_ids, *, only_ids, **kwargs):
+            self.assertEqual(only_ids, scope)
+            shown_ids.extend(job['id'] for job in store.digest_jobs(db, limit=100, only_new=False) if job['id'] in only_ids)
+            return [f'Digest: {len(shown_ids)} jobs'], len(shown_ids), [None]
+
+        self.args.mode = 'more'
+        self.args.send = True
+        self.args.page = 2
+        out = io.StringIO()
+        with mock.patch.object(digest, 'build_digest', side_effect=scoped_digest), contextlib.redirect_stdout(out):
+            self.assertEqual(daily_search.search(self.args, self.stores), 0)
+        self.assertIn('Sent 1 Telegram message(s)', out.getvalue())
+        self.assertEqual(set(digest.mark_shown.call_args.args[1]), scope)
 
     def test_only_visits_does_not_start_web_or_close_jobs(self):
         self.sources.append({'company': 'Browser', 'ats': 'visit', 'slug': 'browser'})

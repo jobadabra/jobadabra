@@ -77,12 +77,21 @@ def deliver_digest(args, run, imported, messages, new_count, keyboards, shown_id
             print(f'Warning: {refused}')
             run['telegram'] = 'not sent: the e-mail was refused' if not token else 'not sent: Telegram refused it'
         else:
-            if args.mode != 'more':
-                # '➕ Next' runs don't save the database, so only first pages count for rotation.
+            # Why (2 Dec 2026, owner): a queue's Next pages need stable shown state and no duplicate job across its pages.
+            if args.mode != 'more' or getattr(args, 'queue_digest_scope', False):
+                # Ordinary '➕ Next' pages leave rotation alone; queue-scoped pages mark each delivered slice.
                 with store.connect(args.db) as db:
                     digest.mark_shown(db, shown_ids, seed)
+            if args.mode == 'more' and getattr(args, 'queue_digest_scope', False) and not _has_next(keyboards):
+                with store.connect(args.db) as db:
+                    digest.clear_page_scope(db, seed)
             print(f"\nSent {len(messages)} {'Telegram message(s)' if token else 'message(s) by e-mail'}; imported {len(imported)} jobs.")
             run['telegram'] = f'sent {len(messages)} message(s), {new_count} new'
+
+
+def _has_next(keyboards):
+    return any(str(button.get('callback_data') or '').startswith('more:')
+               for keyboard in keyboards for row in (keyboard or {}).get('inline_keyboard', []) for button in row)
 
 
 # Send messages and flush email, returning the original refusal words.

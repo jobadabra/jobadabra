@@ -27,6 +27,7 @@ const searchSummary = storage => (record, log) => {
 };
 // note: what this search is for beyond a refresh ("Search wider"), shown on its row from queued to finished.
 export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = '', employers = false} = {}) {
+  const send = deliveryReady(storage);   // Why (2 Dec 2026, owner): the queue inherits the search's channel choice captured when that search starts.
   // A Find jobs press ends the scoring queue of the search before it: the engine runs one process at a time, and the new search scores the waiting jobs first itself.
   if (running()?.note === SCORE_QUEUE_NOTE) stopTask();
   let left = 0, waits = false;   // found jobs this search said it did not score; whether it kept jobs or postings waiting for the check after it
@@ -34,7 +35,7 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   return tracked(storage, 'search', trigger, onLine, (tee, signal) => searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}), {mode}, searchSummary(storage), {note})
     .then(done => {
       const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped, ai: aiReadyOf(storage)}) : 0;
-      if (max) scoreQueue(storage, onLine, trigger, {max}).catch(() => {});
+      if (max) scoreQueue(storage, onLine, trigger, {max, send}).catch(() => {});
       return done;
     });
 }
@@ -58,16 +59,16 @@ export const SCORE_QUEUE_NOTE = 'Scoring the jobs it found';
 export const SCORE_QUEUE_END = 'Score queue: done';
 /**
  * The scoring queue: when a Find jobs run ends with found jobs it did not score, their scores go on by themselves, best places first (engine mode score), up to the
- * run's ceiling of 60 with the search's own scores; the jobs past it stay listed with "Score". Its own run row, no notification, stoppable like any task.
+ * run's ceiling of 60 with the search's own scores; the jobs past it stay listed with "Score". The automatic queue inherits search delivery; a person's Score press stays local.
  * Why (11 Nov 2026, owner, asked via AskUserQuestion: "After the run, own queue (Recommended)"; "Keep 60, rest show 'Score' (Recommended)"): a search finds 170-280
  * jobs in a person's places and scored 9-32 of them in its 3 minutes; the rest waited for another press.
  * Invariant: its last line is SCORE_QUEUE_END however it ended (done, stopped, failed), so the window's queue state (renderer/pages/score-queue.js) always clears.
  * Its row is of kind 'today' (a list refresh) but it is its own task (key 'score'): it waits its turn behind a visits read, never joins one, and none joins it.
  */
-export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILING} = {}) {
+export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILING, send = false} = {}) {
   return tracked(storage, 'today', trigger, onLine, async tee => {
     try {
-      const {code, result} = await run(storage, scoreQueueArgs(storage, max), tee, triggerEnv(trigger));
+      const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), tee, triggerEnv(trigger));
       return {ok: code === 0, result};
     } finally { tee(SCORE_QUEUE_END); }
   }, null, () => ({scoreQueue: true}), {note: SCORE_QUEUE_NOTE, key: 'score'});

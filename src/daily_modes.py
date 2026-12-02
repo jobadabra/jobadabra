@@ -182,6 +182,7 @@ def score_mode(args, stores=None):
     `Scoring now: code,code` before each round."""
     _gate(stores, '--mode score requires NOTION_TOKEN', on_store=True)
     from .ai import score
+    from . import digest
     from .daily_helpers import to_score, save_run
     from .daily_search import application_stages
     from .daily_search_scoring import BATCH, _stay, add_stats, sync_partial
@@ -189,7 +190,8 @@ def score_mode(args, stores=None):
     run = new_cron_run('score')
     run['score'] = {}
     read_profile = profile_source(stores) if args.score_max else None
-    hidden, _, dismissed, _ = application_stages(stores, run)
+    hidden, _, dismissed, stages = application_stages(stores, run)
+    scored_ids = set()
     if read_profile:
         from . import time_budget
         with store.connect(args.db) as db:
@@ -211,15 +213,39 @@ def score_mode(args, stores=None):
                 print(score.run(db, candidates, profile, score.DEFAULT_MODEL, len(batch), stats=more, on_scored=to_app, scope='new',
                                 only_ids={job['id'] for job in batch}), flush=True)
                 add_stats(run['score'], more)
+                scored_ids.update(job['id'] for job in batch if (score.load(db).get(job['id']) or {}).get('score') is not None)
                 if not more.get('done'):   # a paused Profile, the AI down, a spent limit: the next round would score nothing either
                     break
             to_app()
+            if args.send and scored_ids:
+                unshown = digest.unshown_ids(db, scored_ids)
+                if unshown:
+                    import random
+                    seed = random.randrange(1, 10**9)
+                    since = digest.last_sent(db, exclude_seed=seed)
+                    recent_ids = digest.recently_shown(db, seed)
+                    shown_ids = []
+                    messages, new_count, keyboards = digest.build_digest(db, max(args.limit, len(unshown)), hidden_urls=hidden, page=args.page,
+                        seed=seed, shown_ids=shown_ids, saved_urls=frozenset(u for u, stage in (stages or {}).items() if stage == 'Saved'),
+                        hide_unscored=True, only_ids=unshown, since_override=since, recent_override=recent_ids)
+                    if shown_ids:
+                        from .daily_search_reporting import _has_next, deliver_digest
+                        has_next = _has_next(keyboards)
+                        # Why (Gitar on #4457): Next carries only a seed and page, so its queue filter and first-page ranking inputs must persist.
+                        if has_next:
+                            digest.save_page_scope(db, seed, unshown, since=since, recent_ids=recent_ids)
+                        token, chat_id = telegram.credentials()
+                        deliver_digest(args, run, [], messages, new_count, keyboards, shown_ids, seed, token, chat_id)
+                        if not has_next or run.get('telegram', '').startswith('not sent'):
+                            digest.clear_page_scope(db, seed)
         done = run['score'].get('done') or 0
         run['headline'] = f"Scored {done} found job{'' if done == 1 else 's'}"
         print(f"Scored {done} of {len(mine)} job(s)", flush=True)
     else:
         run['headline'] = 'Scoring needs an AI'
         print(run['headline'])
+    if args.send and not run.get('telegram'):
+        run['telegram'] = 'nothing new; not sent'
     save_run(run)
     log_ai_run(stores, run, args)
     return 0

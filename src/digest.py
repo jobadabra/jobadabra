@@ -261,7 +261,38 @@ CREATE TABLE IF NOT EXISTS shown (
     times INTEGER NOT NULL DEFAULT 1
 );
 """
+PAGE_SCOPES_TABLE = """
+CREATE TABLE IF NOT EXISTS digest_page_scopes (
+    seed INTEGER PRIMARY KEY,
+    job_ids TEXT NOT NULL
+);
+"""
 ROTATION_HOURS = 24
+
+
+def save_page_scope(db, seed, job_ids, since=None, recent_ids=()):
+    """Keep a digest's jobs and ranking inputs by its Next-button seed so later pages stay stable."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    db.execute('INSERT OR REPLACE INTO digest_page_scopes (seed, job_ids) VALUES (?, ?)',
+               (seed, json.dumps({'ids': sorted(set(job_ids)), 'since': since, 'recent': sorted(set(recent_ids))})))
+    db.commit()
+
+
+def page_scope(db, seed):
+    """Return the job ids saved for a Next-button seed, or None for an ordinary digest page."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    row = db.execute('SELECT job_ids FROM digest_page_scopes WHERE seed=?', (seed,)).fetchone()
+    if not row:
+        return None
+    saved = json.loads(row[0])
+    return saved if isinstance(saved, dict) else {'ids': saved, 'since': None, 'recent': None}
+
+
+def clear_page_scope(db, seed):
+    """Forget a saved digest list after its last page was delivered or its first send failed."""
+    db.executescript(PAGE_SCOPES_TABLE)
+    db.execute('DELETE FROM digest_page_scopes WHERE seed=?', (seed,))
+    db.commit()
 
 
 def recently_shown(db, seed, now=None):
@@ -274,9 +305,11 @@ def recently_shown(db, seed, now=None):
         'SELECT job_id FROM shown WHERE last_shown_at >= ? AND last_seed != ?', (cutoff, seed))}
 
 
-def last_sent(db):
-    """When the last digest was sent (None if never): jobs first seen after it are the new ones."""
+def last_sent(db, exclude_seed=None):
+    """When the last digest was sent (None if never): jobs first seen after it are the new ones; exclude_seed freezes a paged digest after its own first page."""
     db.executescript(SHOWN_TABLE)
+    if exclude_seed is not None:
+        return db.execute('SELECT MAX(last_shown_at) FROM shown WHERE last_seed != ?', (exclude_seed,)).fetchone()[0]
     return db.execute('SELECT MAX(last_shown_at) FROM shown').fetchone()[0]
 
 
@@ -289,11 +322,23 @@ def mark_shown(db, job_ids, seed, now=None):
     db.commit()
 
 
+def unshown_ids(db, job_ids):
+    """Return requested jobs absent from the digest ledger, so a later sender never repeats a job already delivered."""
+    ids = set(job_ids)
+    if not ids:
+        return set()
+    db.executescript(SHOWN_TABLE)
+    placeholders = ','.join('?' for _ in ids)
+    shown = {row[0] for row in db.execute(f'SELECT job_id FROM shown WHERE job_id IN ({placeholders})', tuple(ids))}
+    return ids - shown
+
+
 BEST_MATCH_SCORE = 70   # Older jobs at or above this fit score are grouped as best matches.
 UNSCORED_SCORE = 45     # Where unscored jobs sit among scored ones.
 ROTATION_PENALTY = 15   # Points a job loses if it was shown in the last ROTATION_HOURS.
 ROTATION_JITTER = 8     # Random points added per digest, so near-equal matches take turns.
 SAVED_BONUS = 10        # Saved (⭐) jobs rank higher until applied or dismissed.
+_AUTO_SINCE = object()
 
 
 def eligible_jobs(db, hidden_urls=frozenset()):
@@ -321,7 +366,8 @@ def waiting_for_score(job):
 
 
 def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=None, shown_ids=None,
-                 saved_urls=frozenset(), hide_unscored=False):
+                 saved_urls=frozenset(), hide_unscored=False, only_ids=None, since_override=_AUTO_SINCE,
+                 recent_override=None):
     """Return (messages, new_count, keyboards) for one page of the digest.
 
     All eligible jobs are ranked once (new first, then "more to explore", shuffled
@@ -331,11 +377,13 @@ def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=N
 
     Rotation: among older jobs, those sent in the last ROTATION_HOURS go after the
     ones not seen yet, so consecutive digests don't open with the same ten.
-    The ids of the jobs on this page are appended to shown_ids when given.
+    The ids of the jobs on this page are appended to shown_ids when given. only_ids, when given, limits the same builder to those jobs.
     """
     seed = seed if seed is not None else random.randrange(1, 10**9)
     rng = rng or random.Random(seed)
     everything, blocked = eligible_jobs(db, hidden_urls)
+    if only_ids is not None:
+        everything = [job for job in everything if job['id'] in only_ids]
     fits = score.load(db)
     for job in everything:
         job['fit'] = fits.get(job['id'])
@@ -348,9 +396,9 @@ def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=N
     if hide_unscored:   # an AI is ready: list what the app's Jobs list lists (16 Oct 2026: "506 new" in Telegram, 487 jobs in the app)
         everything = [j for j in everything if not waiting_for_score(j)]
     # New = added since the last digest was sent (the newest mark in the shown table); with none sent yet, everything is new.
-    since = last_sent(db)
+    since = last_sent(db, exclude_seed=seed if only_ids is not None else None) if since_override is _AUTO_SINCE else since_override
     new_ids = {j['id'] for j in everything if since is None or (j.get('first_seen_at') or '') > since}
-    recent = recently_shown(db, seed)
+    recent = recent_override if recent_override is not None else recently_shown(db, seed)
     new = rank_jobs([j for j in everything if j['id'] in new_ids], rng)
     new.sort(key=lambda j: -(j['fit'] or {}).get('score', -1))   # stable: unscored keep rule order
     older = rank_jobs([j for j in everything if j['id'] not in new_ids], rng)

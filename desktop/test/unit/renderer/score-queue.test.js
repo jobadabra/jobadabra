@@ -124,5 +124,9 @@ test('the queue\'s command scores and nothing else, and its end sends no second 
   assert.deepEqual(args.slice(0, 4), ['src', 'daily', '--mode', 'score']);
   assert.equal(args[args.indexOf('--score-max') + 1], '52');
   assert.ok(!args.includes('--send') && !args.includes('--first-jobs') && !args.includes('--enrich-max'), args.join(' '));
+  const deliveryStorage = {...storage, secret: name => name === 'TELEGRAM_BOT_TOKEN' ? 'token' : '', settings: () => ({aiEngine: 'claude-code', telegramChatId: '1'})};
+  const sending = scoreQueueArgs(deliveryStorage, 52, {send: true});
+  assert.ok(sending.includes('--send'), 'an automatic queue can inherit the search delivery choice');
+  assert.ok(!scoreQueueArgs(storage, 52).includes('--send'), 'a person pressing Score keeps the local-only behavior');
   assert.equal(notice({id: 1, kind: 'today', ok: true, scoreQueue: true}), null);
 });
