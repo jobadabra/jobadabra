@@ -50,6 +50,7 @@ import * as github from './lib/github.js';
 import * as reminders from './lib/interview-reminders.js';
 import * as engineLog from './lib/engine-log.js';
 import * as requestLog from './lib/request-log.js';
+import * as sentLog from './lib/sent-log.js';
 import {googleSecrets} from './lib/google-keys.js';
 import * as targets from './renderer/targets.js';
 import {clearlyTechnical} from './renderer/audience.js';   // pure (no DOM), the same rule as src/coverage.py   // pure (no DOM), shared with the window
@@ -394,6 +395,7 @@ startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(),
   logTo(path.join(app.getPath('userData'), 'logs'), electronLog); appLog('app', 'start', {version: app.getVersion(), os: `${process.platform} ${process.arch} ${os.release()}`, packaged: app.isPackaged});
   if (resetDone) appLog('data', resetDone.failed ? `reset or import not applied: ${resetDone.failed}` : `applied at start: ${resetDone.imported ? 'import' : resetDone.deleted ? 'reset (deleted)' : 'reset'}`, {backup: resetDone.backup || '', waitedMs: resetDone.waited || 0});   // waitedMs: Windows still held the folder after the old app quit
   requestLog.setFile(path.join(app.getPath('userData'), 'logs', 'notion-requests.log'));  // every Notion request, one line
+  sentLog.setFile(path.join(app.getPath('userData'), 'logs', 'telegram-sent.log'));  // every message sent to Telegram, one line (lib/sent-log.js)
   engineLog.setFile(path.join(app.getPath('userData'), 'logs', 'engine.log'));  // everything a run printed, in full
   // E2E on a Linux CI runner only (no keyring there): Electron's safeStorage refuses the basic store unless told to. A user's app never takes this path.
   if (process.platform === 'linux' && process.env.JOBADABRA_E2E && process.env.CI) safeStorage.setUsePlainTextEncryption?.(true);

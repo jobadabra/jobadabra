@@ -10,6 +10,7 @@ export const LOGS = {
   app: {file: 'app.log'},
   engine: {file: 'engine.log'},
   notion: {file: 'notion-requests.log'},
+  telegram: {file: 'telegram-sent.log'},
 };
 export const PAGE = 100, MATCHES = 100, MAX_SHOWN = 1000, LINE_CHARS = 1000;
 const CHUNK = 64 * 1024;

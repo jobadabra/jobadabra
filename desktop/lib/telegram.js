@@ -8,6 +8,7 @@ import * as github from './github.js';
 import * as pipeline from './pipeline.js';
 import * as notionGate from './notion-gate.js';
 import {telegramStore} from './store/telegram-store.js';
+import * as sentLog from './sent-log.js';
 
 // The end-to-end tests' fake Bot API (desktop/e2e/lib/telegram-fake.mjs), honoured only in a test run.
 export const BASE = process.env.JOBADABRA_E2E && process.env.JOBADABRA_E2E_TELEGRAM_BASE_URL ? process.env.JOBADABRA_E2E_TELEGRAM_BASE_URL.replace(/\/$/, '') : 'https://api.telegram.org';
@@ -16,6 +17,7 @@ export async function api(token, method, body = {}, fetcher = globalThis.fetch) 
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
+  if (sentLog.sends(method)) sentLog.write({method, text: body.text ?? body.caption ?? '', outcome: data.ok ? 'ok' : `failed: ${data.description || response.status}`});
   if (!data.ok) throw Object.assign(new Error(data.description || `Telegram ${response.status}`), {code: data.error_code});
   return data.result;
 }

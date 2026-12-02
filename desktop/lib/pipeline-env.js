@@ -8,6 +8,7 @@ import * as aiFree from './ai-free.js';
 import * as notionGate from './notion-gate.js';
 import {TEXT_FILES} from './store/text-files.js';
 import * as requestLog from './request-log.js';
+import * as sentLog from './sent-log.js';
 import * as pageRender from './page-render.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,6 +103,7 @@ export function pipelineEnv(storage, parent = process.env) {
     JOBADABRA_CV_PATH: storage.path('cv.pdf'),
     JOBADABRA_LETTER_STYLE_FILE: storage.path('cover-letter/style.json'),   // the cover letter style (lib/letter-style.js): a kit's letter follows it
     ...(requestLog.logPath() ? {JOBADABRA_NOTION_LOG: requestLog.logPath()} : {}),  // Python's Notion requests: same file
+    ...(sentLog.logPath() ? {JOBADABRA_SENT_LOG: sentLog.logPath()} : {}),  // the engine's Telegram messages: same file (lib/sent-log.js)
     // Pages that only exist after their scripts run, rendered in the app's own Chromium (lib/page-render.js, src/sources/render.py).
     ...(pageRender.address() ? {JOBADABRA_RENDER_URL: pageRender.address(), JOBADABRA_RENDER_TOKEN: pageRender.TOKEN} : {}),
     ...euresEnv(parent),   // EURES only in an installed beta or stable build, never from source or on CI (lib/eures-on.js)
