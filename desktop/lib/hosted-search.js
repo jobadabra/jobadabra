@@ -105,6 +105,18 @@ export async function turnOff(storage, options = {}) {
 // Delete my data, at any time, also while Always on is off (owner, 27 Oct 2026: "give at any time this option. But also when the user disabled the
 // 'Always on'"): our servers are asked even when this Mac thinks nothing is there (an earlier install, a delete that failed). 401 = no account there: nothing held.
 // -> {ok, receipt?, nothing?, error?}
+// Why (owner, 2 Dec 2026): an import set the old data aside with Always on still on, and our servers mailed its stale test profile's jobs for two
+// weeks; nothing on this Mac could turn it off any more, because its key went into the backup folder. So the data that is leaving turns it off and erases it first.
+/** Turns off and erases this data's Always on before the data folder is reset or replaced. -> {ok, skipped?, error?}; never throws, waits at most `wait` ms. */
+export async function leave(storage, {wait = 5000, ...options} = {}) {
+  const now = state(storage);
+  if (!now.on && !now.copiedAt) return {ok: true, skipped: true};
+  let timer;
+  const late = new Promise(done => { timer = setTimeout(() => done({ok: false, error: 'no answer in time'}), wait); });
+  try { return await Promise.race([deleteData(storage, options), late]); }
+  catch (error) { return {ok: false, error: error.message}; }
+  finally { clearTimeout(timer); }
+}
 export async function deleteData(storage, options = {}) {
   if (!keyOf(storage) && !options.key) return {ok: true, nothing: true};   // no install key: this Mac never sent anything
   return erase(storage, options);

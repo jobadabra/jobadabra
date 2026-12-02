@@ -29,6 +29,8 @@ export function createStorage(dir, crypto) {
 
   return {
     dir,
+    /** The same kind of storage for another folder, opened with this one's seal (an import staged beside it). -> storage */
+    at: other => createStorage(other, crypto),
     path: file,
     settings: () => readJson('settings.json', {}),
     saveSettings: patch => {

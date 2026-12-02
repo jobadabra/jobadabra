@@ -69,8 +69,10 @@ export async function exportTo(dir, file, {keys = null, accounts = null, version
 }
 
 // Import: unpack next to the data folder and check it's a Jobadabra export; the swap happens at the next start.
+/** The folder an import is unpacked into before the swap at the next start. -> path */
+export const stagedOf = dir => `${dir} (import)`;
 export async function stageImport(dir, file, {onProgress, signal} = {}) {
-  const staged = `${dir} (import)`;
+  const staged = stagedOf(dir);
   fs.rmSync(staged, {recursive: true, force: true});
   fs.mkdirSync(staged, {recursive: true});
   try { await archive.unpack(file, staged, {onProgress, signal}); } catch (error) { fs.rmSync(staged, {recursive: true, force: true}); throw error; }

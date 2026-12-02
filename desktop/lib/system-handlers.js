@@ -4,6 +4,7 @@
 import {t} from '../i18n/native.js';
 import * as backup from './backup.js';
 import * as contactDetails from './contact.js';
+import * as hosted from './hosted-search.js';
 import * as pipeline from './pipeline.js';
 import * as reset from './reset.js';
 import * as viewCache from './view-cache.js';
@@ -39,6 +40,7 @@ export function registerSystemHandlers(ctx) {
     }
     const removed = profileAccounts.onReset(profileAccounts.profileId(storage));   // this profile's job-site accounts go; the export with accounts ticked brings them back
     appLog('data', 'reset: job-site accounts removed', {count: removed});
+    if (!DEMO) appLog('data', 'reset: Always on left', await hosted.leave(storage));   // the data goes, so its Always on goes too
     reset.request(storage.dir);
     restartApp('reset');
     return {ok: true};
@@ -98,6 +100,8 @@ export function registerSystemHandlers(ctx) {
     if (answer !== 1) return {ok: false};
     try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }
     catch (error) { return error.code === 'cancelled' ? {ok: false, cancelled: true} : {ok: false, error: error.message}; }
+    // The data set aside leaves Always on, unless the import brings the same key (this Mac's own export): then it is the same Always on, kept.
+    if (!DEMO && hosted.keyOf(storage.at(reset.stagedOf(storage.dir))) !== hosted.keyOf(storage)) appLog('data', 'import: Always on left', await hosted.leave(storage));
     restartApp('import');
     return {ok: true};
   });
