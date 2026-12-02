@@ -63,6 +63,7 @@ on:
       - 'tools/pool-rows.mjs'
       - 'tools/pr-assets.mjs'
       - 'tools/persona-search/codex.mjs'
+      - 'tools/persona-search/free-chain.mjs'
       - 'tools/record-env.mjs'
       - 'tools/red-main-verdict.mjs'
       - 'tools/rung-trailer.mjs'

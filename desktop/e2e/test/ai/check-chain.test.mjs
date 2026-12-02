@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {checkChain, proofRequest, timedRelay} from '../../../../tools/persona-search/codex.mjs';
+import {chainFor} from '../../../../tools/persona-search/free-chain.mjs';
 import {toBrokerCall} from '../../lib/broker-client.mjs';
 
 const ASK = {model: 'claude-haiku-5-5', max_tokens: 16, messages: [{role: 'user', content: 'Is this job in Lyon?'}]};
@@ -54,4 +55,19 @@ test('search-personas.yml sets the chain once at the workflow level, so the pres
   const nightOnly = workflow.split('\n').filter(line => line.includes("inputs.personas == ''"));
   assert.ok(nightOnly.length >= 4);
   for (const line of nightOnly) assert.match(line, /\(inputs\.chain \|\| 'codex,claude'\) == 'codex,claude'/, line.trim().slice(0, 80));
+});
+
+test('a call answered after another engine failed says so on its relay line, so the pair leaves that wait out (#4453, 2 Dec 2026)', async () => {
+  const lines = [];
+  const relay = timedRelay({env: {JOBADABRA_CHECK_CHAIN: 'codex,claude'}, ask: async () => ({...answered('claude'), fellBack: [{engine: 'codex', why: 'failed'}]}), log: line => lines.push(line)});
+  await relay(ASK, 'score');
+  assert.match(lines[0], / status 200 .* fell-back codex engine claude$/);
+});
+
+test('the pair puts first the subscription with more of its week free, Codex on a tie or when the broker cannot say (owner, 2 Dec 2026)', () => {
+  const health = (codexUsed, claudeUsed) => ({limits: {usedPercent: codexUsed}, lines: {week: {pr: 100}, claude: 90}, chain: [{name: 'codex'}, {name: 'claude', limits: {sevenDay: {utilization: claudeUsed}}}]});
+  assert.equal(chainFor(health(60, 0.02)), 'claude,codex', 'Codex 40 points left, Claude 88');
+  assert.equal(chainFor(health(0, 0.02)), 'codex,claude', 'Codex 100 left, Claude 88');
+  assert.equal(chainFor(health(10, 0)), 'codex,claude', 'a tie (90 and 90): Codex, the broker\'s own order');
+  assert.equal(chainFor(null), 'codex,claude', 'no health: the chain as before');
 });
