@@ -34,10 +34,11 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
     def setUp(self):
         self.addCleanup(time_budget.start, None)
         self.later = threading.Event()
-        self.addCleanup(self.later.set)
+        self.reading = threading.Event()
 
         def read(run, search, **kwargs):   # one group at once, a second one only when the test lets it
             yield 'the 1 that worked before', [dict(JOB)]
+            self.reading.set()
             self.later.wait(10)
             yield 'the web search found', [dict(LATE)]
 
@@ -54,12 +55,34 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
+    def lane(self):
+        """Own the lane's threads until they end, before the fixture restores its readers and shared clock."""
+        lane = boards_first.Beside(SEARCH)
+
+        def finish():
+            # Why (2 Dec 2026, board-lane flake): an expired test's pass could publish its cutoff into the next test's reset clock.
+            self.later.set()
+            lane.now.set()
+            lane.woken.set()
+            for thread in lane.threads:
+                thread.join(timeout=10)
+                self.assertFalse(thread.is_alive(), f'{thread.name} survived fixture cleanup')
+        self.addCleanup(finish)
+        return lane
+
     def test_the_last_hand_over_waits_for_a_lane_still_reading(self):
         with redirect_stdout(io.StringIO()) as said:
             time_budget.start(BUDGET)
-            lane, so_far = boards_first.Beside(SEARCH), SoFar()
-            threading.Timer(0.2, self.later.set).start()
-            daily_search.keep_late_boards(lane, so_far, wait=True)
+            lane, so_far = self.lane(), SoFar()
+            self.assertTrue(self.reading.wait(10), 'the first group landed and the second is held')
+            wait = lane.done.wait
+
+            def release(timeout=None):
+                self.later.set()   # the second group lands only once the hand-over waits on the lane
+                return wait(timeout)
+
+            with mock.patch.object(lane.done, 'wait', side_effect=release):
+                daily_search.keep_late_boards(lane, so_far, wait=True)
         self.assertTrue(lane.done.is_set(), 'the lane ended before the search did')
         # Why (2 Dec 2026, #4451): this failed 3 times in one CI shard and never alone, with its output swallowed; the run's lines say why
         self.assertEqual([job['url'] for job in so_far.jobs], [JOB['url'], LATE['url']], said.getvalue())
@@ -67,7 +90,7 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
     def test_it_never_waits_past_the_runs_end(self):
         with redirect_stdout(io.StringIO()):
             time_budget.start(BUDGET, now=time.monotonic() - BUDGET)   # the run's time is over; the lane's second group never lands
-            lane, so_far = boards_first.Beside(SEARCH), SoFar()
+            lane, so_far = self.lane(), SoFar()
             started = time.monotonic()
             daily_search.keep_late_boards(lane, so_far, wait=True)
         self.assertLess(time.monotonic() - started, 2, 'no wait once the run has ended')
@@ -76,10 +99,8 @@ class TheSearchWaitsForItsBoards(unittest.TestCase):
     def test_between_the_stages_it_still_takes_only_what_landed(self):
         with redirect_stdout(io.StringIO()):
             time_budget.start(BUDGET)
-            lane, so_far = boards_first.Beside(SEARCH), SoFar()
-            deadline = time.monotonic() + 2
-            while lane.groups.empty() and time.monotonic() < deadline:   # the first group has landed
-                lane.done.wait(0.01)
+            lane, so_far = self.lane(), SoFar()
+            self.assertTrue(self.reading.wait(10), 'the first group landed and the second is held')
             started = time.monotonic()
             daily_search.keep_late_boards(lane, so_far)
         self.assertLess(time.monotonic() - started, 1)
