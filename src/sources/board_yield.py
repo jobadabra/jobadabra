@@ -170,6 +170,17 @@ def pick(boards, kept, retry_due=lambda entry: False, dropped=frozenset(), remem
     return tried + (untried[:MAX_UNTRIED] if total_relevant(kept) < enough else [])
 
 
+def for_places(boards, kept, retry_due=lambda entry: False, dropped=frozenset()):
+    """The boards to read in places a read already holds (the first-jobs read's free places and its spares, found_boards.read): pick's, with
+    no ENOUGH limit (the places cost no extra time), and a board read before that gave this person no relevant job after the untried ones.
+    Why (2 Dec 2026, benchmark rounds 44916785365 and 46038984376, Krakow chef): the proven praca.pl gave 11 and 14 relevant jobs, so the 5
+    free places took none of the boards the AI named, Aplikuj.pl (40 Krakow jobs on 15 Nov) among them; boards ranked by other cities' jobs
+    (horecapraca.pl reads all of Poland, 0 relevant) took the places in the other rounds. Test: tests/unit/sources/test_free_places_named.py."""
+    chosen = pick(boards, kept, retry_due, dropped, remember=False, enough=float('inf'))
+    gave_none = [board for board in chosen if (entry := kept.get(board['host'])) and entry.get('last_read') and not int(entry.get('relevant') or 0)]
+    return [board for board in chosen if board not in gave_none] + gave_none
+
+
 def _read_after(entry, since):
     """The board's last read is at or after `since` (None: never)."""
     try:
