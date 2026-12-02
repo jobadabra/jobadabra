@@ -77,7 +77,9 @@ export function registerSetupHandlers(ctx) {
   // The AI engine (Settings → Connections → AI, the wizard's AI step; lib/claude-code.js): the user's own choice.
   ipcMain.handle('setAiEngine', (_, choice, options = {}) => {
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
-    if (choice === 'api') aiFree.leave(storage);   // Free is stored as 'api': pressing the API key card must leave it (#1017)
+    // Free is stored as 'api': pressing the API key card must leave it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
+    // that had Claude or OpenAI picked pressed Free, startFreeAi turned it on, and this save turned it off again at once.
+    if (choice === 'api' && !options.free) aiFree.leave(storage);
     storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {}),
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
     return forWindow(storage.settings());

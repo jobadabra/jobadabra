@@ -176,7 +176,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     ({picked, family} = afterClick({picked, family}, id));
     if (context === 'settings') {
       const wasFree = chosen(shared.state?.settings, hasKey(), context) === 'free';
-      shared.state.settings = await window.pilot.setAiEngine(id === 'free' ? 'api' : id);  // instant, reversible
+      shared.state.settings = await window.pilot.setAiEngine(id === 'free' ? 'api' : id, id === 'free' ? {free: true} : {});  // instant, reversible; the Free card keeps Free on
       if (wasFree && id === 'api') shared.state.secrets = {...shared.state.secrets, ANTHROPIC_API_KEY: false};   // leaving Free forgot its token: the key box is empty
     }
     else if (id === 'cli') shared.state.settings = {...shared.state.settings, claudeCodeNotice: true};
