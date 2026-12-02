@@ -7,20 +7,30 @@ import {BROKER_URL} from '../../desktop/e2e/lib/broker-client.mjs';
 
 export const DEFAULT_CHAIN = 'codex,claude';   // the pair's chain before this choice, kept when the broker's health cannot be read
 
+/** Claude's week used, in percent, read as tools/persona-search/recording_room.py claude_week reads it: the broker's lines.claudeWeek first, else the
+ * CLI's sevenDay window while it has not reset; unknown or reset = 0 (Claude may start, as the broker reads it); NaN when the broker says nothing of Claude. */
+export function claudeUsed(health, now = Date.now()) {
+  const lines = health?.lines || {};
+  if (lines.claudeWeek) return Number.isFinite(lines.claudeWeek.usedPercent) ? lines.claudeWeek.usedPercent : 0;
+  const claude = (health?.chain || []).find(engine => engine?.name === 'claude');
+  if (!claude?.configured || !claude.limits) return NaN;
+  const {utilization, resetsAt} = claude.limits.sevenDay || {};
+  return Number.isFinite(utilization) && utilization >= 0 && utilization <= 1 && Number.isFinite(resetsAt) && resetsAt * 1000 > now ? 100 * utilization : 0;
+}
+
 /** Room left in each subscription's week, in percent points of its line, from the broker's GET /health body; null when the body does not say. */
-export function room(health) {
+export function room(health, now = Date.now()) {
   const codexUsed = Number(health?.limits?.usedPercent);
   const codexLine = Number(health?.lines?.week?.pr ?? 100);
-  const claude = (health?.chain || []).find(engine => engine?.name === 'claude');
-  const claudeUsed = 100 * Number(claude?.limits?.sevenDay?.utilization);
+  const claudeNow = claudeUsed(health, now);
   const claudeLine = Number(health?.lines?.claude ?? 90);
-  if (![codexUsed, codexLine, claudeUsed, claudeLine].every(Number.isFinite)) return null;
-  return {codex: codexLine - codexUsed, claude: claudeLine - claudeUsed};
+  if (![codexUsed, codexLine, claudeNow, claudeLine].every(Number.isFinite)) return null;
+  return {codex: codexLine - codexUsed, claude: claudeLine - claudeNow};
 }
 
 /** The chain whose first engine has more room; Codex first on a tie (the broker's own order) or when the room is unknown. */
-export function chainFor(health) {
-  const left = room(health);
+export function chainFor(health, now = Date.now()) {
+  const left = room(health, now);
   return left && left.claude > left.codex ? 'claude,codex' : DEFAULT_CHAIN;
 }
 

@@ -65,9 +65,18 @@ test('a call answered after another engine failed says so on its relay line, so 
 });
 
 test('the pair puts first the subscription with more of its week free, Codex on a tie or when the broker cannot say (owner, 2 Dec 2026)', () => {
-  const health = (codexUsed, claudeUsed) => ({limits: {usedPercent: codexUsed}, lines: {week: {pr: 100}, claude: 90}, chain: [{name: 'codex'}, {name: 'claude', limits: {sevenDay: {utilization: claudeUsed}}}]});
+  const health = (codexUsed, claudeUsed) => ({limits: {usedPercent: codexUsed}, lines: {week: {pr: 100}, claude: 90, claudeWeek: {usedPercent: 100 * claudeUsed}}, chain: [{name: 'codex'}, {name: 'claude'}]});
   assert.equal(chainFor(health(60, 0.02)), 'claude,codex', 'Codex 40 points left, Claude 88');
   assert.equal(chainFor(health(0, 0.02)), 'codex,claude', 'Codex 100 left, Claude 88');
   assert.equal(chainFor(health(10, 0)), 'codex,claude', 'a tie (90 and 90): Codex, the broker\'s own order');
   assert.equal(chainFor(null), 'codex,claude', 'no health: the chain as before');
+});
+
+test('Claude\'s week is read as recording_room.py reads it: lines.claudeWeek first, a reset sevenDay window counts as free (Gitar on #4455)', () => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  const base = {limits: {usedPercent: 60}, lines: {week: {pr: 100}, claude: 90}};
+  assert.equal(chainFor({...base, lines: {...base.lines, claudeWeek: {usedPercent: 2}}, chain: [{name: 'claude'}]}, now), 'claude,codex', 'claudeWeek alone, no sevenDay: Claude has 88 points, Codex 40');
+  const stale = {...base, chain: [{name: 'claude', configured: true, limits: {sevenDay: {utilization: 0.85, resetsAt: now / 1000 - 60}}}]};
+  assert.equal(chainFor(stale, now), 'claude,codex', 'a window past its reset is not 85% used');
+  assert.equal(chainFor({...base, chain: []}, now), 'codex,claude', 'the broker says nothing of Claude: the chain as before');
 });
