@@ -122,7 +122,7 @@ test('Claude Code is chosen (confirmed once, then checked) and the AI step conti
 });
 
 test('Free AI is chosen and the AI step offers to continue on it', live, () => {
-  assert.deepEqual(ai.result.free, {button: 'Use Free AI', note: true});   // what Free AI does once pressed: setup-ai-handlers.test.js
+  assert.deepEqual(ai.result.free, {button: 'Use Built-in AI', note: true});   // what Free AI does once pressed: setup-ai-handlers.test.js
 });
 
 test('the AI step will not continue without a key', live, () => {

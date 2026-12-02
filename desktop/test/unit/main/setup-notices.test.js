@@ -100,7 +100,7 @@ test('actual setup validators use fake SDK models only; 401 copy follows invocat
 test('Free AI canonical failures have private invocation-time presentation without changing successful token or credit writes', async t => {
   const storage = memory(t), env = {}, calls = [];
   const failed = await free.start(storage, env, async (url, init) => {calls.push([url, JSON.parse(init.body)]); return Response.json({ok: false}, {status: 503});});
-  assert.deepEqual(failed, {ok: false, error: 'Free AI could not start just now. Check your connection and try again.'});
+  assert.deepEqual(failed, {ok: false, error: 'Built-in AI could not start just now. Check your connection and try again.'});
   assert.deepEqual(Reflect.ownKeys(failed), ['ok', 'error']);
   for (const locale of SUPPORTED_LOCALES) {setLocale(locale); assert.equal(displayText(failed, failed.error), locale === 'en' ? failed.error : text('freeStartFailed'));}
   assert.deepEqual(storage.writes, []); assert.deepEqual(storage.secretWrites, []); assert.deepEqual(env, {});
@@ -122,14 +122,14 @@ test('Free AI setup callback projects only failures and keeps registration, succ
     };
     setLocale(locale);
     const failed = await call('startFreeAi');
-    const canonical = 'Free AI could not start just now. Check your connection and try again.';
+    const canonical = 'Built-in AI could not start just now. Check your connection and try again.';
     assert.deepEqual(failed, {ok: false, error: locale === 'en' ? canonical : text('freeStartFailed')});
     assert.deepEqual(storage.writes, []); assert.deepEqual(storage.secretWrites, []);
     assert.equal(calls.length, 1);
     setSiteOff('fictional nonregular install');
     try {
       const refused = await call('startFreeAi');
-      assert.deepEqual(refused, {ok: false, error: locale === 'en' ? 'This is not a regular install, so Free AI is not asked.' : text('freeNotRegular')});
+      assert.deepEqual(refused, {ok: false, error: locale === 'en' ? 'This is not a regular install, so Built-in AI is not asked.' : text('freeNotRegular')});
       assert.equal(calls.length, 1, 'nonregular installation never requests a token');
     } finally { setSiteOff(''); }
   }

@@ -83,7 +83,7 @@ export async function runWizard(ctx) {
       await page.click('#ai-save');
       await ctx.expectStep('cv');
       const settings = await page.evaluate(() => window.pilot.state().then(state => state.settings));
-      if (!settings.aiFree || settings.aiEngine !== 'api') throw new Error(`after "Use Free AI" the app is on ${JSON.stringify({aiFree: settings.aiFree, aiEngine: settings.aiEngine})}, not Free AI`);
+      if (!settings.aiFree || settings.aiEngine !== 'api') throw new Error(`after "Use Built-in AI" the app is on ${JSON.stringify({aiFree: settings.aiFree, aiEngine: settings.aiEngine})}, not Free AI`);
     }, {needs: ctx.needsKey});
   } else {
     // The step will not continue without a key, and an invalid key is rejected without saving: integration/app/screen-wizard.test.js and setup-ai-handlers.test.js (moved 1 Nov 2026).
