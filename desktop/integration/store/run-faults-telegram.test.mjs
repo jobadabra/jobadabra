@@ -4,6 +4,7 @@
 // Why (1 Nov 2026, owner: "We can build 10-20 more journeys. for the integrations"; Trello journey 27 "Receive and act on Telegram digests"): the store-level half of "Telegram refuses the digest" had no
 // test: only the window's drawing of it did, from a hand-made run. This plays the cause: the real engine sends to a fake Telegram that answers the failures lib/telegram-fake.mjs lists.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {after, before, test} from 'node:test';
 import {TELEGRAM_FAILURES} from '../../e2e/lib/telegram-fake.mjs';
 import {assertNothingRunning, commonProblems, whatARunShows} from './engine-support.mjs';
@@ -14,6 +15,15 @@ let kit;
 // traceback with home-folder paths in the Technical log. Every send now goes through telegram.deliver, so this journey plays that first press as it is: no setting hides the finder.
 before(async () => { kit = await startEngineKit({telegram: true}); });
 after(async () => { await kit?.close(); });
+
+// One more employer for the finder to check, named after the case: the cases share one kit, so the fixture's own new employer is checked by the first case only.
+// Why (2 Dec 2026, #4460): the finder no longer sends a "0 checked" summary (owner: "no 'New employer sources' when nothing was checked"); the 2nd and 3rd cases then had no finder send to refuse.
+function newEmployer(fault) {
+  const file = kit.storage.path('config/scout_seeds.json');
+  const seeds = JSON.parse(fs.readFileSync(file, 'utf8'));
+  seeds.tier1_known.push({name: `E2E Refusal ${fault}`, ats: 'greenhouse', slug: `e2e-refusal-${fault}`});
+  fs.writeFileSync(file, JSON.stringify(seeds, null, 1));
+}
 
 const REFUSALS = [
   {fault: 'blocked', what: 'Telegram says the bot was blocked by the person'},
@@ -27,6 +37,7 @@ for (const {fault, what} of REFUSALS) {
     kit.feed([`Senior Site Reliability Engineer, telegram ${fault}`]);
     const failedBefore = kit.telegram.stats.failed;
     kit.storage.saveSettings({lastScoutAt: ''});   // the employer finder is due again, as on a fresh install's first press: its digest send meets the refusal too (#2908)
+    newEmployer(fault);   // an employer the finder has not checked yet: a run that checks nothing sends nothing (src/scout.py worth_sending), so each case brings its own
     kit.telegram.fail(fault);
     let done;
     try { done = await kit.runTask('refresh', 'run', 'you'); } finally { kit.telegram.pass(); }
