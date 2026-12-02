@@ -89,6 +89,7 @@ class NotionOfflineTests(unittest.TestCase):
             mock.patch.object(daily_search, 'save_matches', return_value=None),
             mock.patch.object(daily_search, 'scheduled_updates'),
             mock.patch.object(daily_search.digest, 'build_digest', return_value=([], 0, [])),
+            mock.patch.object(daily_search.digest, 'page_scope', return_value=None),   # the stub db has no tables; the Next-page scope (#4457) is read here
             mock.patch.object(daily_search, 'leave_early_reads'),
             mock.patch.object(daily_search.resume, 'save'),
             mock.patch.object(daily_search, 'finish_search', side_effect=finish),
