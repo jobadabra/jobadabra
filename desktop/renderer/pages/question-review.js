@@ -194,6 +194,7 @@ async function dismiss(q, on) {
 async function answer(q, value) {
   state.busy = true;
   state.error = '';
+  state.readFailed = false;   // each answer reads again: an earlier failed read does not skip this one (#4426 Gitar)
   draw();
   const result = await window.pilot.answerQuestion(q.key, value, markFor(q.format), ...(q.also?.length ? [{also: alsoKeys(q)}] : [])).catch(error => ({ok: false, error: error.message}));
   state.busy = false;
@@ -206,7 +207,8 @@ async function answer(q, value) {
   else { state.queue = state.queue.filter(each => each !== q); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
   // The finish card counts the other open questions: read them without this answer. Why (15 Nov 2026, #4424/#4425 Gitar): a failed read is logged and named on the card,
   // which then offers only Back (it reads the job's check again), never Continue from a list that still holds the answered question.
-  if (state.scope && !state.queue.length) state.readFailed = !(await loadQuestions({force: true}).then(() => true, readFailed));
+  // The store unreachable does not reject: the read resolves with questionsNow().error set (jobs-questions.js readQuestions), so that is a failed read too (#4426 Gitar).
+  if (state.scope && !state.queue.length) state.readFailed = !(await loadQuestions({force: true}).then(() => !questionsNow().error || readFailed(questionsNow().error), readFailed));
   draw();
   if (!state.readFailed) loadQuestions({force: true}).catch(readFailed);   // Jobs' card counts again
 }

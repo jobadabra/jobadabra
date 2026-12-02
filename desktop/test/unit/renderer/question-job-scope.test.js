@@ -12,9 +12,10 @@ globalThis.localStorage = {getItem: () => null, setItem: () => {}};
 const answered = new Set();
 let DETAILS = [];   // Your details items (the job-wide scope test sets one)
 let failRead = false;   // the store's read rejects (the IPC failed)
+let storeDown = false;   // the store answers {error} (unreachable): the read resolves, it does not reject
 let reads = 0;   // the store's reads, failed ones included
 globalThis.window.pilot = new Proxy({
-  openQuestions: async () => { reads += 1; if (failRead) throw new Error('ipc down'); return {details: DETAILS.filter(q => !answered.has(q.key)).map(q => ({...q})), learned: LIST.filter(q => !answered.has(q.key)).map(q => ({...q})), hidden: [], consent: 0, dismissed: {details: [], learned: []}}; },
+  openQuestions: async () => { reads += 1; if (failRead) throw new Error('ipc down'); if (storeDown) return {error: 'store unreachable'}; return {details: DETAILS.filter(q => !answered.has(q.key)).map(q => ({...q})), learned: LIST.filter(q => !answered.has(q.key)).map(q => ({...q})), hidden: [], consent: 0, dismissed: {details: [], learned: []}}; },
   answerQuestion: async key => { answered.add(key); return {ok: true, homeName: 'What we learned'}; },
 }, {get: (all, key) => all[key] || (() => null)});
 const {loadQuestions} = await import('../../../renderer/pages/jobs-questions.js');
@@ -113,4 +114,18 @@ test('a failed read after the job\'s last answer still shows the finish card: on
   assert.match(panel().textContent, /could not be read again/);
   assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness'], 'no Continue from a list that still holds the answered question');
   review.closeQuestionReview();
+});
+
+test('the store unreachable after the job\'s last answer is a failed read too: only Back, the failure named (#4426 Gitar)', async () => {
+  answered.clear();
+  await loadQuestions({force: true});
+  await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b'], onClose: () => {}});
+  storeDown = true;
+  try {
+    await answerShown();
+    await flush();
+    assert.match(panel().textContent, /This job's questions are done/);
+    assert.match(panel().textContent, /could not be read again/);
+    assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness'], 'no Continue from a read that did not happen');
+  } finally { storeDown = false; review.closeQuestionReview(); }
 });
