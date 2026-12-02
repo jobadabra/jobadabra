@@ -39,7 +39,7 @@ export class AnthropicApi extends Adapter {
   async complete(request) {
     // On our Free AI key, a line already reached (refusals.js) stops the call here: the site would refuse it, and the window opens the top-up dialog.
     const cap = isFreeKey(this.sdk?.apiKey) ? capNow() : null;
-    if (cap) { heard(null, cap); throw new AiLimit(cap.message || 'Free AI is not available right now.', {final: true}); }
+    if (cap) { heard(null, cap); throw new AiLimit(cap.message || 'Built-in AI is not available right now.', {final: true}); }
     let answer;
     try { answer = await this.sdk.messages.create(forApi(request.params), request.action ? {headers: {'x-jp-action': request.action}} : undefined); }
     catch (error) { heard(error); if (!isFreeKey(this.key)) keyHeard(AnthropicApi.engine, this.key, error); throw error; }   // a refusal is heard (refusals.js: a Free AI line reached opens the top-up dialog; a 401 on the user's own key marks it rejected); the error goes on as it was

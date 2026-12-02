@@ -10,7 +10,7 @@ test('Free leads as one big card, then two small logo cards for Claude and OpenA
   const src = read('../../../renderer/pages/ai-engine.js');
   const family = src.split('\n').find(l => l.includes('FAMILY_CARDS[family].map'));
   assert.ok(family && !family.includes("'free'"), 'Free is not one of the family cards');
-  assert.match(src, /id: 'free', icon: 'sparkle', title: TEXT\.free\.title, size: 'hero'/);
+  assert.match(src, /id: 'free', icon: 'sparkle', title: builtIn\.title, size: 'hero'/);
   assert.match(src, /logo: COMPANY_LOGO\[id\][^\n]*size: 'compact'/);
   assert.ok(src.indexOf("parts.push(free,") > 0 && src.indexOf("parts.push(free,") < src.indexOf('if (aboutCli) parts.push('), 'Free comes first');
   assert.match(src, /classList\.add\('is-single'\)/);

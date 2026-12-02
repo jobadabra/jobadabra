@@ -1,14 +1,18 @@
 // The name of the AI the user chose, for the texts the main process sends to the window, toasts and dialogs: "Claude" (Anthropic API
 // key, Claude Code), "OpenAI" or "Codex", and its model per tier. Texts write {AI} and {AI:big|main|small} and pass through aiText(storage,
 // text). The window's twin is renderer/ai-name.js (test/unit/renderer/ai-name.test.js keeps the two equal).
+import '../../i18n/screens-helpers.js';
+import {t} from '../../i18n/index.js';
 import {chosen} from './index.js';
 import {isOn, isFreeKey} from '../ai-free.js';
 
-export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', free: 'Free AI'};
+// Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
+const builtIn = () => t('helperMore.builtInAi');
+export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', get free() { return builtIn(); }};
 export const MODELS = {
   claude: {small: 'Claude Haiku', main: 'Claude Sonnet', big: 'Claude Opus'},
   openai: {small: 'GPT-6 Luna', main: 'GPT-6.1 Sol', big: 'GPT-6.1 Sol'},
-  free: {small: 'Free AI', main: 'Free AI', big: 'Free AI'},
+  free: {get small() { return builtIn(); }, get main() { return builtIn(); }, get big() { return builtIn(); }},
   none: {small: 'AI', main: 'AI', big: 'AI'},
 };
 const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');

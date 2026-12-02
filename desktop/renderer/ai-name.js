@@ -2,17 +2,21 @@
 // or "Codex", and its model per tier ("Claude Opus" / "GPT-6.1 Sol"). Texts write {AI} and {AI:big|main|small} and pass through ai();
 // a text about a Claude-only feature (Apply with Claude, Claude Code, the Claude plan) keeps its name. The same names as lib/ai/names.js
 // (the main process); test/unit/renderer/ai-name.test.js keeps them equal and fails on a new hard-coded "Claude" in a generic text.
+import '../i18n/screens-helpers.js';
+import {t} from '../i18n/index.js';
 
-export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', free: 'Free AI'};
+// Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
+const builtIn = () => t('helperMore.builtInAi');
+export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', get free() { return builtIn(); }};
 export const MODELS = {
   claude: {small: 'Claude Haiku', main: 'Claude Sonnet', big: 'Claude Opus'},
   openai: {small: 'GPT-6 Luna', main: 'GPT-6.1 Sol', big: 'GPT-6.1 Sol'},
-  free: {small: 'Free AI', main: 'Free AI', big: 'Free AI'},   // one open model behind every tier
+  free: {get small() { return builtIn(); }, get main() { return builtIn(); }, get big() { return builtIn(); }},   // one open model behind every tier
   none: {small: 'AI', main: 'AI', big: 'AI'},   // nothing chosen yet: generic, never "Claude"
 };
 export const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');   // 'free' is the Claude family's API engine: Claude-only features stay as they were
 const modelsOf = engine => (engine === 'free' || engine === 'none' ? engine : familyOf(engine));
-// Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named "Free AI", never "Claude".
+// Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named Built-in AI in the app's language (helperMore.builtInAi), never "Claude".
 // Nothing chosen and no Anthropic key: 'none', named "AI".
 export const engineNamed = (engine, settings, hasKey = true) => {
   const free = !!(settings?.aiFree || settings?.aiTrial);

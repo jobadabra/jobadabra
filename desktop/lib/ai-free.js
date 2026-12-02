@@ -32,13 +32,13 @@ export async function start(storage, env = process.env, fetcher = globalThis.fet
   // would, and the website is never asked. Never set for a user (the variable alone, without JOBADABRA_E2E, changes nothing).
   const relayKey = env.JOBADABRA_E2E && isFreeKey(env.JOBADABRA_E2E_FREE_AI_KEY) ? env.JOBADABRA_E2E_FREE_AI_KEY : '';
   if (relayKey) storage.setSecret('ANTHROPIC_API_KEY', relayKey);
-  else if (siteOffForUser()) return withDisplay({ok: false, error: 'This is not a regular install, so Free AI is not asked.'}, 'setupNotice.freeNotRegular');
+  else if (siteOffForUser()) return withDisplay({ok: false, error: 'This is not a regular install, so Built-in AI is not asked.'}, 'setupNotice.freeNotRegular');
   else try {
     const install = installId(storage);
     const token = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher});
-    if (!token) return withDisplay({ok: false, error: 'Free AI could not start just now. Check your connection and try again.'}, 'setupNotice.freeStartFailed');
+    if (!token) return withDisplay({ok: false, error: 'Built-in AI could not start just now. Check your connection and try again.'}, 'setupNotice.freeStartFailed');
     storage.setSecret('ANTHROPIC_API_KEY', `JPF1.${install}.${token}`);
-  } catch { return withDisplay({ok: false, error: 'Free AI could not start just now. Check your connection and try again.'}, 'setupNotice.freeStartFailed'); }
+  } catch { return withDisplay({ok: false, error: 'Built-in AI could not start just now. Check your connection and try again.'}, 'setupNotice.freeStartFailed'); }
   storage.saveSettings({aiFree: true, aiTrial: false, aiEngine: 'api'});   // Free IS the Anthropic API engine: an earlier Codex/OpenAI/CLI pick must not stay in charge
   apply(storage.settings(), env);
   return {ok: true};

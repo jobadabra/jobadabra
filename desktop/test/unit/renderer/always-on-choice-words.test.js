@@ -23,7 +23,7 @@ test('our servers is not pickable and says why while the site is not open; the o
   assert.deepEqual([own.id, own.disabled], ['own', false]);
   assert.equal(choices({open: true})[0].disabled, false);
   const noKey = choices({open: true, canRun: false})[0];   // a person with only their own key cannot use our servers
-  assert.deepEqual([noKey.disabled, noKey.note], [true, 'Needs Free AI or a Pro plan']);
+  assert.deepEqual([noKey.disabled, noKey.note], [true, 'Needs Built-in AI or a Pro plan']);
 });
 
 test('the pill and the notice say what runs, and nothing turns off by itself', () => {

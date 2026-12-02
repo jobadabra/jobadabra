@@ -8,7 +8,7 @@ import {t} from '../../i18n/index.js';
 import {refreshClaudeHelp} from '../claude-help.js';
 import {choiceCards, el, pill} from '../components.js';
 import {icon} from '../icons.js';
-import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, chosen, INSTALL_STATES, cliStatus, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
+import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
 import {applyAiNames} from '../ai-name.js';
 import {FAMILY, guide} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
@@ -48,7 +48,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const status = family && statusOf();
     const chosenCards = selection({picked, family}).cards;   // (the offer banner "run these tasks on your own Claude Code" is gone: the subscription card is first now)
     // Free leads: one big card (owner, 16 Oct 2026: most early users are not technical), in the wizard and in Settings.
-    const free = choiceCards([{id: 'free', icon: 'sparkle', title: TEXT.free.title, size: 'hero', text: context === 'settings' ? TEXT.free.short : TEXT.free.text}],
+    const builtIn = builtInText(shared.plan?.plan);
+    const free = choiceCards([{id: 'free', icon: 'sparkle', title: builtIn.title, size: 'hero', text: context === 'settings' ? builtIn.short : builtIn.text}],
       {selected: chosenCards.includes('free') ? 'free' : null, onPick: pick, label: TEXT.free.title});
     free.classList.add('is-single');
     // The engine cards of the open family (API key / its own CLI), only once a family is open.
@@ -220,3 +221,5 @@ export function showEngineSettings() {
   if (!box) return;
   if (settingsChooser) settingsChooser.refresh(); else settingsChooser = mountEngine(box, {context: 'settings'});
 }
+// The plan answered (pages/plan.js): the Built-in AI card's line says what it costs on that plan, so a chooser already drawn is redrawn.
+export const planChanged = () => settingsChooser?.refresh();

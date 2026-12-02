@@ -54,7 +54,7 @@ async function chatMessages(body, readPdf) {
     for (const block of message.content || []) {
       if (block.type === 'text') parts.push(block.text);
       else if (block.type === 'document' && block.source?.type === 'base64') parts.push(await readPdf(block.source.data));
-      else throw new Unsupported(`Free AI cannot read a ${block.type} here.`);
+      else throw new Unsupported(`Built-in AI cannot read a ${block.type} here.`);
     }
     messages.push({role: message.role, content: parts.join('\n\n')});
   }

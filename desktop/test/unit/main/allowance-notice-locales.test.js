@@ -71,7 +71,7 @@ test('raw cap messages remain exact and only a missing-message fallback localize
         if (message) assert.equal(result.error, raw);
         else {
           assert.ok(result.error.includes([common.messages.settings[column], common.messages.connections[column], common.messages.ai[column]].join(' → ')), locale);
-          if (locale !== 'en') assert.doesNotMatch(result.error, /^Free AI is not available/);
+          if (locale !== 'en') assert.doesNotMatch(result.error, /^Built-in AI is not available/);
         }
         assert.deepEqual(f.forbidden, []);
       }

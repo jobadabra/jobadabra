@@ -23,7 +23,7 @@ test('start: no key or account; mints the install token, keeps JPF1.<install>.<t
 test('start fails in words when the website cannot be reached, and leaves the engine alone', async () => {
   const env = {}, st = storage({aiEngine: 'cli'});
   const result = await start(st, env, async () => { throw new Error('offline'); });
-  assert.equal(result.ok, false); assert.match(result.error, /Free AI could not start/);
+  assert.equal(result.ok, false); assert.match(result.error, /Built-in AI could not start/);
   assert.equal(st.settings().aiEngine, 'cli'); assert.equal(env.ANTHROPIC_BASE_URL, undefined);
 });
 

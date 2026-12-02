@@ -97,8 +97,10 @@ export function initPlan(onChange = () => {}) {
   load = async () => {
     const plan = await window.pilot.planState().catch(() => null);
     if (!plan) return;
+    const was = shared.plan?.plan;
     shared.plan = plan;
     render(planView(plan));
+    if (was !== plan.plan) import('./ai-engine.js').then(engine => engine.planChanged()).catch(() => {});   // the Built-in AI card's line follows the plan
     if (plan.plan === 'pro') warn(plan);
     onChange();
   };
