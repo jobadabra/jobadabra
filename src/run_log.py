@@ -19,6 +19,7 @@ import time
 from collections import deque
 
 from . import run_details, run_result
+from . import notion_outage
 from .warning_lines import record_logged_warnings
 from .notion import cron_report
 from .notion.cron_runs import CRASH_LINE, EXIT_GRACE_S, HEARTBEAT_S, LOGGED_MODES, LOG_LINES, STEP_EVERY, dump_stacks_if_time_up, stop_reason
@@ -114,7 +115,14 @@ def begin(stores, run):
     try:
         row = stores.cron_runs.begin(run['mode'], where(), _fields(run, final=False))
     except Exception as error:  # noqa: BLE001 - the run goes on without its row
-        print(f'Warning: run not opened in the run history: {type(error).__name__}: {error}')
+        if stores.name == 'notion':
+            notion_outage.mark(error)
+            offline = notion_outage.is_unreachable(error)
+        else:
+            offline = False
+        reason = 'Notion could not be reached' if offline else type(error).__name__
+        run.setdefault('warnings', []).append(f'Run history row not opened: {reason}')
+        print(f'Warning: run history row not opened: {reason}')
         return None
     _open.update(stores=stores, id=row['id'], run=run)
     _heartbeat(run)
@@ -137,8 +145,9 @@ def _heartbeat(run):
                 return
             try:
                 _open['stores'].cron_runs.touch(_open['id'], {'duration_s': round(time.time() - began)})
-            except Exception:  # noqa: BLE001 - best effort, like progress
-                pass
+            except Exception as error:  # noqa: BLE001 - best effort, like progress
+                if _open['stores'].name == 'notion':
+                    notion_outage.mark(error)
     threading.Thread(target=beat, name='run-row-heartbeat', daemon=True).start()
 
 
@@ -153,8 +162,9 @@ def _progress(line):
     _last_step['at'] = now
     try:
         _open['stores'].cron_runs.progress(_open['id'], line)
-    except Exception:  # noqa: BLE001 - progress is best effort
-        pass
+    except Exception as error:  # noqa: BLE001 - progress is best effort
+        if _open['stores'].name == 'notion':
+            notion_outage.mark(error)
 
 
 def stats_of(properties):
@@ -214,18 +224,31 @@ def log_run(stores, run, failed=False):
                 # never ends in Recent activity (5 Oct 2026).
                 print(f"Warning: the run's row {row_id} was deleted during the run; writing a new row")
                 row_id = None
+            except Exception as error:
+                if stores.name == 'notion':
+                    notion_outage.mark(error)
+                run.setdefault('warnings', []).append(f'Run history update skipped: {type(error).__name__}')
+                print(f'Warning: run history update skipped: {type(error).__name__}')
+                row_id = 'failed-write'
         if not row_id:  # no row opened (or it was deleted): the whole row at once, started when the run started
             from datetime import datetime, timezone
             row_id = stores.cron_runs.put({'kind': run['mode'], 'where': where(), 'status': end['status'],
                                            'started_at': run['started_at'], 'progress': [],
                                            'finished_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                                            **_fields(run, final=not failed), **args})['id']
-        run_result.note_notion(stores.link(row_id))
+        if row_id != 'failed-write':
+            run_result.note_notion(stores.link(row_id))
         run_result.publish(run, failed=failed)
-        return stores.link_or_ref('cron_runs', row_id)
+        return stores.link_or_ref('cron_runs', row_id) if row_id != 'failed-write' else None
     except Exception as error:  # noqa: BLE001
-        run_result.publish(run, failed=True)
-        print(f'Warning: run not logged to the run history: {type(error).__name__}: {error}')
+        offline = False
+        if stores.name == 'notion':
+            notion_outage.mark(error)
+            offline = notion_outage.is_unreachable(error)
+        run.setdefault('warnings', []).append(f'Run history update skipped: {type(error).__name__}')
+        run_result.publish(run, failed=failed)
+        reason = 'Notion could not be reached' if offline else f'{type(error).__name__}: {error}'
+        print(f'Warning: run not logged to the run history: {reason}')
         return None
 
 

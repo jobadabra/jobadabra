@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from . import read_methods, contribute, coverage, digest, first_jobs, employer_index, jobs_so_far, run_counts, scout, source_yield, store
 from . import doctor, ledger_store, notify, telegram  # noqa: F401 -- patched by tests/unit/ai/test_daily_search_phases.py
+from . import notion_outage
 from .ai import budget, kit
 from .ai import enrich, insights, interviews  # noqa: F401 -- patched by tests/unit/ai/test_daily_search_phases.py
 from .notion import client as notion_client
@@ -42,9 +43,11 @@ def search(args, stores=None):
     scorer.reset()   # and nothing claimed for a score yet (src/press/scorer.py)
     read_methods.reset(datetime.now(timezone.utc).isoformat(timespec='seconds'))   # and how its sources are read (src/read_methods.py)
     run = new_cron_run(args.mode)
+    if notion_outage.seen():
+        run['warnings'].append('Notion could not be reached during search setup; using saved search settings')
     started = datetime.now(timezone.utc).isoformat(timespec='seconds')   # a job first seen from now on is new (src/source_yield.py)
     spend = check_budget(args, stores, run)
-    read_profile = scoring_plan(args, stores)   # read once, before any site: the time plan knows the search scores (time_budget.score_first)
+    read_profile = scoring_plan(args, stores, run)   # read once, before any site: the time plan knows the search scores (time_budget.score_first)
     start_sources(args, read_profile)
     hidden, saved, dismissed, stages = application_stages(stores, run)
     sources = starter_sources()
@@ -160,8 +163,11 @@ def application_stages(stores, run):
         saved = frozenset(u for u, st in stages.items() if st == 'Saved')
         dismissed = frozenset(u for u, st in stages.items() if st == 'Dismissed')
     except Exception as error:  # A Notion outage shouldn't block the digest.
-        print(f'Warning: could not read your applications: {error}')
-        run['warnings'].append(f'{"Notion applications" if stores.name == "notion" else "Applications"} unreadable: {error}')
+        if stores.name == 'notion':
+            notion_outage.mark(error)
+        reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else f'{type(error).__name__}: {error}'
+        print(f'Warning: could not read your applications: {reason}')
+        run['warnings'].append(f'{"Notion applications" if stores.name == "notion" else "Applications"} unreadable: {reason}')
     return hidden, saved, dismissed, stages
 
 
@@ -170,7 +176,10 @@ def plan_sources(args, stores, db, sources, run):
     # The feed watcher and canonical store intentionally have different schemas.
     # Keep the source-specific history separate, then import the report.
     # sources.json plus every active feed the scout found (local table + Notion Source Registry).
+    was_unreachable = notion_outage.seen()
     feed_list = scout.active_sources(db, stores, sources, [] if args.only_visits else downloaded_index())
+    if not was_unreachable and notion_outage.seen():
+        run['warnings'].append('Employers & Sources not read: Notion could not be reached')
     if args.only_visits:
         feed_list = [source for source in feed_list if source.get('ats') == 'visit']
         print(f'Reading only the {len(feed_list)} page(s) read in Chrome on this Mac')
@@ -200,6 +209,8 @@ def gather_sources(args, stores, db, feed_list, read_profile, hidden, dismissed,
                                        import_jobs=lambda slice_report: so_far.add(slice_report.get('jobs') or [], 'employer sites'),
                                        lane=first, lane_jobs=so_far.listener('job boards'))
                 except Exception as error:  # noqa: BLE001 — the full search does everything the slice did
+                    if stores.name == 'notion':
+                        notion_outage.mark(error)
                     print(f'Warning: first jobs skipped: {type(error).__name__}: {error}', flush=True)
                 finally:   # Why (sa, 14 Nov 2026, #4180 pair 2; Gitar, #4215: however the step ends): the lane's boards read on only now (Beside.go_on)
                     if first is not None:
@@ -383,7 +394,9 @@ def contribute_sources(args, stores, db, feed_list, report, stages):
         try:  # opt-in (src/contribute.py); the pool never affects a run
             contribute.maybe_send(feed_list, report, stores, db=db, stages=stages)
         except Exception as error:  # noqa: BLE001
-            print(f'Warning: pool contribution skipped: {type(error).__name__}: {error}')
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else type(error).__name__
+            run['warnings'].append(f'Pool contribution skipped: {reason}')
+            print(f'Warning: pool contribution skipped: {reason}')
 
 
 # Expire jobs only after a full crawl and a valid employer index.
@@ -450,8 +463,11 @@ def save_matches(args, stores, db, run, report, hidden, dismissed, started):
                 run['kit_titles'] = [f"{job['title']} ({job['company']})" for job, _ in drafted_jobs]
                 print(summary)
         except Exception as error:
-            print(f'Warning: Job Matches sync or auto-kit skipped: {type(error).__name__}: {error}')
-            run['warnings'].append(f'Job Matches sync or auto-kit skipped: {type(error).__name__}')
+            if stores.name == 'notion':
+                notion_outage.mark(error)
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.seen() else f'{type(error).__name__}: {error}'
+            print(f'Warning: Job Matches sync or auto-kit skipped: {reason}')
+            run['warnings'].append(f'Job Matches sync or auto-kit skipped: {reason}')
         try:   # which sources gave this search its relevant jobs, kept per run (src/source_yield.py); never stops a search
             from .sources import found_boards
             source_yield.run(db, started, read=found_boards.read_since(started))   # every board read keeps a row: its history (board_yield.dead)

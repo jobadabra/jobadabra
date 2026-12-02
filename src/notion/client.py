@@ -138,8 +138,13 @@ class Tracker:
                 with self.opener(request, timeout=20) as response:
                     result = json.load(response)
                     _log_request(method, path, getattr(response, 'status', 200), started, attempt)
+                    # Why (owner, PR #27, 2 Dec 2026): a successful response ends a continuous Notion outage, even after an earlier failure.
+                    from .. import notion_outage
+                    notion_outage.answered()
                     return result
             except urllib.error.HTTPError as error:
+                from .. import notion_outage
+                notion_outage.mark(error)
                 _log_request(method, path, error.code, started, attempt)
                 then = retry.action(error.code, method, path)   # src/notion/retry.py: sent again only when that can't make a second copy
                 if then == retry.FAIL or attempt == self.RETRIES:
@@ -164,6 +169,11 @@ class Tracker:
                         raise
                     if made:
                         return made
+            except Exception as error:
+                # Why (owner's PR #27 brief, 2 Dec 2026): swallowed Notion read/write failures must still count toward the outage notice.
+                from .. import notion_outage
+                notion_outage.mark(error)
+                raise
 
     def _query(self, filter_=None, database_id=None):
         body, pages = {'page_size': 100}, []

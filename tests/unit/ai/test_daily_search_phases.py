@@ -140,7 +140,7 @@ class SearchCharacterization(unittest.TestCase):
             self.scorer_gate.set()
         return result
 
-    def plan(self, args, stores):
+    def plan(self, args, stores, run=None):
         self.event('plan')
         return (lambda: 'Fictional profile') if args.score_max else None
 
