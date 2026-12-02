@@ -103,8 +103,25 @@ test('leave keeps the person\'s own key, and does nothing when Free is off', asy
   const off = storage({aiEngine: 'api'}); assert.equal(leave(off, {}), false);
 });
 
-test('setAiEngine routes the API key pick through leave', async () => {
-  const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../../../lib/setup-handlers.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(choice === 'api'\) aiFree\.leave\(storage\)/);
+test('Settings: an install that had Claude Code picked presses Free AI and it stays on; the API key card still leaves it (#1017)', async t => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const {registerSetupHandlers} = await import('../../../lib/setup-handlers.js');
+  const {createStorage} = await import('../../../lib/storage.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-free-sticks-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const saved = {e2e: process.env.JOBADABRA_E2E, key: process.env.JOBADABRA_E2E_FREE_AI_KEY};
+  process.env.JOBADABRA_E2E = '1'; process.env.JOBADABRA_E2E_FREE_AI_KEY = 'JPF1.inst.tok';   // the relay key: no website call
+  t.after(() => { for (const [name, value] of [['JOBADABRA_E2E', saved.e2e], ['JOBADABRA_E2E_FREE_AI_KEY', saved.key]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  const st = createStorage(dir, {encrypt: value => value, decrypt: value => value});
+  st.saveSettings({aiEngine: 'cli'});
+  const handlers = new Map();
+  registerSetupHandlers({storage: st, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, handleImportant: () => {}, toWindow: () => {}});
+  const invoke = (name, ...args) => handlers.get(name)(null, ...args);
+  assert.equal((await invoke('startFreeAi')).ok, true);
+  await invoke('setAiEngine', 'api', {free: true});   // what the Free card sends next (renderer/pages/ai-engine.js pick)
+  assert.equal(st.settings().aiFree, true, 'Free stays on');
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+  await invoke('setAiEngine', 'api');   // the API key card
+  assert.equal(st.settings().aiFree, false);
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
 });
