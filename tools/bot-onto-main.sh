@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Moves a bot workflow's ONE commit onto main as it is now, right before the push (record-sites, sentry-fix, ui-fix, finder-review).
+# Moves a bot workflow's ONE commit onto main as it is now, right before the push (sentry-fix, ui-fix, finder-review).
 #   tools/bot-onto-main.sh        (run after tools/bot-commit.sh; HEAD~1 is the checkout's commit)
 # Why (7 Nov 2026, run 42372843705): the pool-pr job checked out the run's SHA (f48821c5, 12:31Z), main changed .github/workflows/page-cases.yml at 13:22Z, and the push of a branch
 # built on the old SHA at 13:33Z was refused: "refusing to allow a GitHub App to create or update workflow .github/workflows/page-cases.yml without `workflows` permission".
