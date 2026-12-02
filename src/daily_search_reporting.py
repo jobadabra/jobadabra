@@ -3,6 +3,7 @@ import json
 import sys
 from datetime import timezone
 from . import digest, doctor, features, ledger_store, notify, store, telegram, notification_language, notification_cards as cards
+from . import notion_outage
 from .ai import budget, insights, interviews
 from .notion import funnel
 from .daily_helpers import digest_note
@@ -15,28 +16,33 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
         try:
             print(ledger_store.sync(stores))
         except Exception as error:
-            print(f'Warning: ledger sync skipped: {type(error).__name__}: {error}')
-            run['warnings'].append(f'ledger sync skipped: {type(error).__name__}')
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            print(f'Warning: ledger sync skipped: {reason}')
+            run['warnings'].append(f'ledger sync skipped: {reason}')
         # Saved / Kit ready jobs whose posting was taken down (their board confirms it) → Closed, named in the report.
         try:
             summary, run['gone_titles'] = ledger_store.close_gone(stores, open_urls)
             print(summary)
         except Exception as error:
-            print(f'Warning: taken-down check skipped: {type(error).__name__}: {error}')
-            run['warnings'].append(f'taken-down check skipped: {type(error).__name__}')
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            print(f'Warning: taken-down check skipped: {reason}')
+            run['warnings'].append(f'taken-down check skipped: {reason}')
         # A recorded interview whose application still says Interview scheduled (saved before the app moved it on).
         try:
             print(interviews.sweep(stores=stores))
         except Exception as error:
-            print(f'Warning: interview sweep skipped: {type(error).__name__}: {error}')
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
+            print(f'Warning: interview sweep skipped: {reason}')
+            run['warnings'].append(f'interview sweep skipped: {reason}')
     if args.mode == 'scheduled' and stores.name == 'notion' and not features.disabled('notion'):
         # 🎯 Pipeline page: conversion between funnel steps and the step to improve (no AI). Notion only: the notion adapter writes it.
         try:
             funnel.write(stores, funnel.funnel(funnel.reached(stores)),
                          datetime.now(timezone.utc).strftime('%d %b %H:%M UTC'))
         except Exception as error:
-            print(f'Warning: funnel update skipped: {type(error).__name__}: {error}')
-            run['warnings'].append(f'funnel update skipped: {type(error).__name__}')
+            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            print(f'Warning: funnel update skipped: {reason}')
+            run['warnings'].append(f'funnel update skipped: {reason}')
 
 
 # Write report files, preview or send the digest, and save the run.
@@ -55,6 +61,8 @@ def finish_search(args, stores, run, spend, report, imported, messages, new_coun
             save_run(run)  # the desktop app's activity bar shows its counts
             if args.log_run:
                 log_crawl(stores, run)
+        if args.mode == 'scheduled':
+            notion_outage.record(stores.name == 'notion' and notion_outage.seen())
         return 0
     token, chat_id = telegram.credentials()
     deliver_digest(args, run, imported, messages, new_count, keyboards, shown_ids, seed, token, chat_id)
@@ -62,6 +70,9 @@ def finish_search(args, stores, run, spend, report, imported, messages, new_coun
     if args.mode in ('scheduled', 'run', 'today'):
         save_run(run)
         log_crawl(stores, run)  # sending runs; a terminal preview (no --send) isn't logged unless --log-run
+    if args.mode == 'scheduled':
+        notion_outage.record(stores.name == 'notion' and notion_outage.seen(), sender=lambda message: telegram.deliver(
+            message, token, chat_id, **cards.delivery(message)))
     return 0
 
 
@@ -120,6 +131,8 @@ def after_delivery(args, stores, run, spend, token, chat_id, datetime):
         try:
             print(doctor.alert(stores, lambda text: telegram.deliver(text, token, chat_id, **cards.delivery(text))))
         except Exception as error:
+            reason = type(error).__name__
+            run['warnings'].append(f'health check skipped: {reason}')
             print(f'Warning: health check skipped: {type(error).__name__}: {error}')
     if args.insight and args.mode == 'scheduled':
         # One insight a day, with the first scheduled run after insights.SEND_HOUR_UTC.

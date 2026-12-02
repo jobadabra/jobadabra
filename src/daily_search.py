@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from . import read_methods, contribute, coverage, digest, first_jobs, employer_index, jobs_so_far, run_counts, scout, source_yield, store
 from . import doctor, ledger_store, notify, telegram  # noqa: F401 -- patched by tests/unit/ai/test_daily_search_phases.py
+from . import notion_outage
 from .ai import budget, kit
 from .ai import enrich, insights, interviews  # noqa: F401 -- patched by tests/unit/ai/test_daily_search_phases.py
 from .notion import client as notion_client
@@ -42,8 +43,12 @@ def search(args, stores=None):
     scorer.reset()   # and nothing claimed for a score yet (src/press/scorer.py)
     read_methods.reset(datetime.now(timezone.utc).isoformat(timespec='seconds'))   # and how its sources are read (src/read_methods.py)
     run = new_cron_run(args.mode)
+    if notion_outage.seen():
+        run['warnings'].append('Notion could not be reached during search setup; using saved search settings')
     started = datetime.now(timezone.utc).isoformat(timespec='seconds')   # a job first seen from now on is new (src/source_yield.py)
     spend = check_budget(args, stores, run)
+    # Why (owner's PR #27 brief, 2 Dec 2026): keep scoring_plan's existing call shape while attaching Profile fallback warnings to this run report.
+    args._run_report = run
     read_profile = scoring_plan(args, stores)   # read once, before any site: the time plan knows the search scores (time_budget.score_first)
     start_sources(args, read_profile)
     hidden, saved, dismissed, stages = application_stages(stores, run)
@@ -167,8 +172,9 @@ def application_stages(stores, run):
         saved = frozenset(u for u, st in stages.items() if st == 'Saved')
         dismissed = frozenset(u for u, st in stages.items() if st == 'Dismissed')
     except Exception as error:  # A Notion outage shouldn't block the digest.
-        print(f'Warning: could not read your applications: {error}')
-        run['warnings'].append(f'{"Notion applications" if stores.name == "notion" else "Applications"} unreadable: {error}')
+        reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+        print(f'Warning: could not read your applications: {reason}')
+        run['warnings'].append(f'{"Notion applications" if stores.name == "notion" else "Applications"} unreadable: {reason}')
     return hidden, saved, dismissed, stages
 
 
@@ -177,7 +183,10 @@ def plan_sources(args, stores, db, sources, run):
     # The feed watcher and canonical store intentionally have different schemas.
     # Keep the source-specific history separate, then import the report.
     # sources.json plus every active feed the scout found (local table + Notion Source Registry).
+    was_unreachable = notion_outage.seen()
     feed_list = scout.active_sources(db, stores, sources, [] if args.only_visits else downloaded_index())
+    if not was_unreachable and notion_outage.seen():
+        run['warnings'].append('Employers & Sources not read: Notion could not be reached')
     if args.only_visits:
         feed_list = [source for source in feed_list if source.get('ats') == 'visit']
         print(f'Reading only the {len(feed_list)} page(s) read in Chrome on this Mac')
@@ -442,23 +451,35 @@ def backfill_descriptions(db):
 def save_matches(args, stores, db, run, report, hidden, dismissed, started):
     open_urls = None   # the crawl's open jobs, set by the Job Matches sync below; None checks every saved job
     if args.mode in ('scheduled', 'run', 'today'):
-        try:
+        with stage.guard('Job Matches preparation') as preparation:
             scored = for_job_matches(db, hidden)
             open_urls = {j['url'].strip() for j in store.digest_jobs(db, limit=10_000) if j.get('url')}
             run['top_new'] = top_new(report, scored)
+        if preparation:
+            print(f'Warning: Job Matches preparation skipped: {preparation.reason}')
+            run['warnings'].append(f'Job Matches preparation skipped: {preparation.reason}')
+        else:
             # Scored jobs into the store's Job Matches (src/stores Matches.sync); a store problem never blocks the digest.
-            run['matches'] = stores.matches.sync(db, scored, hidden - dismissed, open_urls, dismissed)
-            print(run['matches'])
-            if args.auto_kit_max:
-                # Runs after scoring so it sees the same fits; a kit failure never blocks the digest.
-                run['kits'] = {}
-                summary, drafted_jobs = kit.auto_run(db, scored, stores, kit.DEFAULT_MODEL,
-                                                     args.auto_kit_max, args.auto_kit_min_score, stats=run['kits'])
-                run['kit_titles'] = [f"{job['title']} ({job['company']})" for job, _ in drafted_jobs]
-                print(summary)
-        except Exception as error:
-            print(f'Warning: Job Matches sync or auto-kit skipped: {type(error).__name__}: {error}')
-            run['warnings'].append(f'Job Matches sync or auto-kit skipped: {type(error).__name__}')
+            with stage.guard('Job Matches sync') as sync:
+                run['matches'] = stores.matches.sync(db, scored, hidden - dismissed, open_urls, dismissed)
+                print(run['matches'])
+            if sync:
+                reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(sync.error) else sync.reason
+                print(f'Warning: Job Matches sync skipped: {reason}')
+                run['warnings'].append(f'Job Matches sync skipped: {reason}')
+            else:
+                if args.auto_kit_max:
+                    # Runs after scoring so it sees the same fits; a kit failure never blocks the digest.
+                    try:
+                        run['kits'] = {}
+                        summary, drafted_jobs = kit.auto_run(db, scored, stores, kit.DEFAULT_MODEL,
+                                                             args.auto_kit_max, args.auto_kit_min_score, stats=run['kits'])
+                        run['kit_titles'] = [f"{job['title']} ({job['company']})" for job, _ in drafted_jobs]
+                        print(summary)
+                    except Exception as error:
+                        reason = type(error).__name__
+                        print(f'Warning: auto-kit skipped: {reason}')
+                        run['warnings'].append(f'Auto-kit skipped: {reason}')
         try:   # which sources gave this search its relevant jobs, kept per run (src/source_yield.py); never stops a search
             from .sources import found_boards
             source_yield.run(db, started, read=found_boards.read_since(started))   # every board read keeps a row: its history (board_yield.dead)

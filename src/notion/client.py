@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
+from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from . import origin, retry, titles
 
 
@@ -138,8 +138,11 @@ class Tracker:
                 with self.opener(request, timeout=20) as response:
                     result = json.load(response)
                     _log_request(method, path, getattr(response, 'status', 200), started, attempt)
+                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice.
+                    notion_outage.answered()
                     return result
             except urllib.error.HTTPError as error:
+                notion_outage.mark(error)
                 _log_request(method, path, error.code, started, attempt)
                 then = retry.action(error.code, method, path)   # src/notion/retry.py: sent again only when that can't make a second copy
                 if then == retry.FAIL or attempt == self.RETRIES:
@@ -164,6 +167,9 @@ class Tracker:
                         raise
                     if made:
                         return made
+            except Exception as error:
+                notion_outage.mark(error)
+                raise
 
     def _query(self, filter_=None, database_id=None):
         body, pages = {'page_size': 100}, []

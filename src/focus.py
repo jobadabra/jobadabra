@@ -421,7 +421,14 @@ def main(argv=None):
                                    if args.what == 'followed_up' else 'You answered (marked done in Focus)')
         print(json.dumps({'ok': True}))
         return 0
-    focus = load(stores, target=args.target)
+    try:
+        focus = load(stores, target=args.target)
+    except Exception as error:
+        from . import notion_outage
+        if stores.name != 'notion' or not notion_outage.is_unreachable(error):
+            raise
+        print('Warning: Focus could not read Notion; reminder skipped.')
+        return 0
     if args.command == 'remind':
         text = reminder(focus)
         if text and args.send:

@@ -52,7 +52,7 @@ def scoring_plan(args, stores):
     (time_budget.score_first: the job facts take the seconds scoring leaves), so the reads, the title floor and scoring's share plan
     for that stop from second 0 (26 Oct 2026, a proof on a copy of the owner's data: it was switched on only when scoring began, the floor's
     title calls ran to 120 s and scoring got 3 s: 3 jobs)."""
-    read_profile = profile_source(stores) if args.score_max else None
+    read_profile = profile_source(stores, getattr(args, '_run_report', None)) if args.score_max else None
     if read_profile and time_budget_on():
         from . import time_budget
         time_budget.score_first()

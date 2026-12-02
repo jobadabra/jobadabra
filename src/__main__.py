@@ -44,6 +44,8 @@ def main():
         try:
             with run_lock(label=f'{name} {mode}'.strip()):
                 # ⚙️ Search settings in Notion are the source of truth: refresh the cached config before it's imported.
+                from . import notion_outage
+                notion_outage.reset_process()
                 if '--from-app' in sys.argv:   # the app's Log box lists the engine's steps live (desktop/lib/pipeline.js leadStepOf)
                     print('⏳ Checking your search settings in Notion', file=sys.stderr, flush=True)
                 from .notion import search_settings

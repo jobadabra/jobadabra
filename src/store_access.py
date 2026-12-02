@@ -2,7 +2,10 @@
 the Notion tracker only while that store is Notion, and the two reads every caller needs from it (application stages, the Profile).
 Guarded by tests/unit/sources/test_daily_store.py and tests/unit/stores/test_desktop_store.py.
 """
-from .paths import local_profile
+import json
+import os
+from datetime import datetime, timezone
+from .paths import CONFIG, ROOT, local_profile, write_whole
 from .stores import open_stores
 
 
@@ -20,12 +23,60 @@ def url_stages(stores):
     return {record['url'].strip(): record['stage'] or None for record in stores.applications.list() if record.get('url')}
 
 
-def profile_source(stores):
+def profile_copy_path():
+    """The Profile's last-good text, beside the search settings cache in the user's config folder."""
+    return CONFIG / 'profile-copy.json'
+
+
+def _profile_copy():
+    try:
+        copy = json.loads(profile_copy_path().read_text(encoding='utf-8'))
+        text = copy.get('text')
+        return (text if isinstance(text, str) else ''), (copy.get('saved_at') or '')[:10]
+    except (OSError, ValueError, AttributeError):
+        return '', ''
+
+
+def _save_profile_copy(text):
+    """Keep the last successful Notion Profile read with the search settings cache, never in the public example config."""
+    # Why (1 Oct 2026, owner): the checkout's config directory holds public examples; applicant text must stay in the user's own config folder.
+    if CONFIG == ROOT / 'config' and not os.getenv('JOBADABRA_ALLOW_REPO_CONFIG'):
+        return
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    write_whole(profile_copy_path(), json.dumps({'text': text, 'saved_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}))
+
+
+def profile_source(stores, run=None):
     """What reads the Profile for scoring, or None when there is none: this Mac's profile.md, else the store's Profile as the AI reads
-    it (texts.plain: on Notion the page text the engine always scored against, so no job is scored again)."""
-    if local_profile():
-        return local_profile
-    text = stores.texts.plain('profile') or ''
+    it (texts.plain: on Notion the page text the engine always scored against, so no job is scored again). Notion text also has a
+    last-good copy in the same config cache as search settings, used only when that Notion read cannot connect."""
+    local = local_profile()
+    if local:
+        return lambda: local
+    try:
+        text = stores.texts.plain('profile') or ''
+    except Exception as error:
+        from . import notion_outage
+        # Why (owner's PR #27 brief, 2 Dec 2026): this Profile read was the uncaught failure that stopped every scheduled search before scoring.
+        if stores.name != 'notion' or not notion_outage.is_unreachable(error):
+            raise
+        text, saved = _profile_copy()
+        if text.strip():
+            message = f'Profile from the last copy ({saved or "unknown date"}): Notion could not be reached'
+        else:
+            message = 'Profile could not be read from Notion; scoring skipped because no last copy is available'
+        print(f'Warning: {message}', flush=True)
+        if run is not None:
+            run.setdefault('warnings', []).append(message)
+        return (lambda: text) if text.strip() else None
+    if text.strip() and stores.name == 'notion':
+        try:
+            _save_profile_copy(text)
+        except OSError as error:
+            message = f'Profile copy not saved ({type(error).__name__})'
+            print(f'Warning: {message}', flush=True)
+            if run is not None:
+                run.setdefault('warnings', []).append(message)
     return (lambda: text) if text.strip() else None
 
 
