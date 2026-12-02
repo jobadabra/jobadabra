@@ -31,3 +31,10 @@ test('the Built-in AI card says "free during your trial" off Pro and "included i
   assert.doesNotMatch(builtInText('pro').text, /no cost|free/i);
   assert.equal(builtInText('pro').title, builtInText().title);
 });
+
+test('the Free plan card keeps its plan name; Built-in AI is only the engine (#4452 Gitar)', async () => {
+  const {PLAN_CHOICES} = await import('../../../renderer/plan-view.js');
+  const free = PLAN_CHOICES.find(each => each.id === 'free');
+  assert.equal(free.title, 'Free');
+  assert.notEqual(free.title, aiName('free'));
+});

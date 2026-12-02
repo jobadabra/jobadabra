@@ -10,7 +10,7 @@ const ids = needs => needs.map(need => need.id);
 test('Free AI is not a key: the slot is filled but the person is asked for their own, with the way out to our servers', () => {
   const needs = alwaysOnNeeds({secrets: {NOTION_TOKEN: true, ANTHROPIC_API_KEY: true}, ownSecrets: {NOTION_TOKEN: true, ANTHROPIC_API_KEY: false}}, CLAUDE);
   assert.deepEqual(ids(needs), ['ai']);
-  assert.match(needs[0].why, /cannot use Free AI/);
+  assert.match(needs[0].why, /cannot use Built-in AI/);
   assert.match(needs[0].why, /our servers instead: no key needed/);
   assert.deepEqual(needs[0].alt, {setting: 'hosted', button: 'Use our servers →'});
 });

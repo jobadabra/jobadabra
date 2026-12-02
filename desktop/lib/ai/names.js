@@ -7,7 +7,7 @@ import {chosen} from './index.js';
 import {isOn, isFreeKey} from '../ai-free.js';
 
 // Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
-const builtIn = () => t('helperMore.free');
+const builtIn = () => t('helperMore.builtInAi');
 export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', get free() { return builtIn(); }};
 export const MODELS = {
   claude: {small: 'Claude Haiku', main: 'Claude Sonnet', big: 'Claude Opus'},
