@@ -93,9 +93,9 @@ test('Always on: turning it on enables every scheduled workflow, turning it off 
 test('a repository from an earlier setup is reused, and the setup says so (only the first time)', async () => {
   const storage = userStorage();
   const steps = [];
-  const gh = await fakeGitHub({createdAt: '2026-09-27T21:48:14Z'});
+  const gh = await fakeGitHub({createdAt: '2026-09-27T12:00:00Z'});   // midday UTC: 27 Sept in every time zone from UTC-11 to UTC+11 (2 Dec 2026: 21:48Z read "28 Sept" on a Mac at UTC+8 and blocked pushes)
   const first = await github.connect(storage, 'gho_token', {fetcher: gh.fetcher, onStep: step => steps.push(step)});
-  assert.deepEqual(first.existing, {createdAt: '2026-09-27T21:48:14Z'});
+  assert.deepEqual(first.existing, {createdAt: '2026-09-27T12:00:00Z'});
   assert.ok(steps.some(step => /Found your repository ada\/job-pilotto-private \(created 27 Sept? 2026\)/.test(step)), steps.join(' | '));
   assert.equal((await github.connect(storage, 'gho_token', {fetcher: gh.fetcher})).existing, null);  // Update: already in use
   const fresh = await github.connect(userStorage(), 'gho_token', {fetcher: (await fakeGitHub()).fetcher});
