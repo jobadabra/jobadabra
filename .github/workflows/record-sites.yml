@@ -253,7 +253,7 @@ jobs:
         run: |
           mkdir -p discovery-states discovery-out
           node desktop/e2e/discovery-report.mjs "$RECORD_REPORTS" record-sites-out/discovery/picked.json discovery-out discovery-states
-      - name: The batch's state (rows, spend) for the next runs and the pool PR
+      - name: The batch's state (rows, spend, new shapes) for the next runs
         if: always() && github.event_name == 'schedule'
         uses: actions/upload-artifact@v6
         with:

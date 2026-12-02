@@ -33,7 +33,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, send
   const states = readStates(statesDir), pool = readJson(path.join(here, 'smoke-sites.json'))?.shapes || [];
   const result = pickBatch({input: await fetchInput({env}), pool, seen: states.flatMap(state => state.rows || []), spends: states.map(state => ({at: state.at, usd: state.usd})), now, max: MAX_ROWS, weekCap: WEEK_CAP_USD});
   const week = result.budget.week, alerted = states.some(state => state.capAlertWeek === week);
-  // The recorder's pool upload replaces the whole list: yesterday's failing batch rows ride along (not run: --only names today's) so they stay on the lab page until the pool PR adds them.
+  // The recorder's pool upload replaces the whole list: yesterday's failing batch rows ride along (not run: --only names today's) so they stay on the lab page until someone adds them to the pool by hand.
   const carried = states.flatMap(state => state.rows || []).filter(row => FAILURES.includes(row.verdict) && row.url && !pool.some(item => item.shape === row.shape) && !result.rows.some(item => item.shape === row.shape));
   const shapes = [...result.rows.map(({shape, urls}) => ({shape, urls})), ...[...new Map(carried.map(row => [row.shape, {shape: row.shape, urls: [row.url]}])).values()]];
   fs.writeFileSync(path.join(out, 'discovery-rows.json'), `${JSON.stringify({shapes}, null, 1)}\n`);
