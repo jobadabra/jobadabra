@@ -2,7 +2,7 @@
 Guarded by tests/unit/ai/test_mail_match.py."""
 import re
 
-from .mail_read import _field, _role
+from .mail_read import _field, _is_calendar_address, _people, _role
 
 
 ENDED = {'Rejected', 'Withdrawn', 'Closed', 'Dismissed', 'No response', 'Not seen'}
@@ -37,19 +37,6 @@ def _sender_org(sender):
 # Where a message comes from, not who sends it: never an agency or employer.
 PLATFORMS = {'linkedin', 'gmail', 'googlemail', 'google', 'outlook', 'hotmail', 'live', 'yahoo', 'icloud', 'me', 'proton',
              'protonmail', 'gmx', 'calendly', 'cal', 'zoom', 'teams', 'microsoft', 'xing', 'indeed', 'glassdoor'}
-
-
-def _is_calendar_address(address):
-    """True for Google Calendar's own senders and organizers: they name no person or employer."""
-    address = (address or '').lower()
-    return address == 'calendar-notification@google.com' or address.endswith('calendar.google.com')
-
-
-def _people(row):
-    """The Contact field without Google Calendar's own entry. Why (owner, 23 Nov 2026): a job read from a calendar email had the contact
-    "Google Calendar · calendar-notification@google.com", and every flight Gmail put on the calendar became its "Interview tomorrow"."""
-    entries = _field(row, 'contact').split(';')
-    return ';'.join(e for e in entries if not any(_is_calendar_address(a) for a in re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', e)))
 
 
 def _contact_names(row):
@@ -99,7 +86,7 @@ def _names_it(row, email):
     text = f"{email.get('from', '')} {email.get('subject', '')} {email.get('body', '')[:6000]}"
     if _matches(row, text):
         return True
-    domains = {d for d in re.findall(r'@([\w-]+\.[\w.-]+)', _field(row, 'contact').lower())}
+    domains = {d for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())}
     sender = (re.search(r'@([\w.-]+)', email.get('from', '')) or [None, ''])[1].lower()
     squash = lambda value: re.sub(r'[^a-z0-9]', '', value.lower())
     orgs = [squash(n) for n in (_field(row, 'company'), _field(row, 'via')) if len(squash(n)) > 3]
@@ -136,7 +123,7 @@ def _about_tracked(apps, text):
     unmatched email isn't a new, untracked application."""
     if any(_matches(row, text) for row in apps):
         return True
-    domains = {d.split('.')[0] for row in apps for d in re.findall(r'@([\w-]+\.[\w.-]+)', _field(row, 'contact').lower())}
+    domains = {d.split('.')[0] for row in apps for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())}
     return any(d and d in text.lower() for d in domains)
 
 
