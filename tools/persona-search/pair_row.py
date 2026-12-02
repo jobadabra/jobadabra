@@ -38,6 +38,15 @@ def running(started_hm, what='running'):
     return f'{what} since {started_hm}Z, ends ~{ends(started_hm)}'
 
 
+SUBSCRIPTIONS = {'codex', 'claude'}   # the pair's chain (free-chain.mjs): either may answer a call when the other fails
+
+
+def one_kind(engines):
+    """True when the engines that answered a side may be counted together: one engine, or the two subscriptions (owner, 2 Dec 2026, asked via
+    AskUserQuestion: "if both codex and claude have credits, it should work the same with any of them"); Free AI beside another engine is not."""
+    return len(engines) <= 1 or set(engines) <= SUBSCRIPTIONS
+
+
 def why_not_counted(rows):
     """Why people's sides did not count, from their side rows ({person: {'main': [...], 'pr': [...]}}): boards not shared, refused AI calls, two AIs, a broker wait over the limit, or a side that failed."""
     reasons = []
@@ -47,12 +56,12 @@ def why_not_counted(rows):
     counted_in = [r for r in flat if not r.get('valid') and r.get('shared') is not False]
     if any(r.get('failed') for r in counted_in):
         reasons.append('a side had AI calls refused by the broker')
-    if any(len(r.get('engines') or []) > 1 for r in counted_in):
-        reasons.append('a side was answered by two AIs')
+    if any(not one_kind(r.get('engines') or []) for r in counted_in):
+        reasons.append('a side was answered by Free AI beside another AI')
     if any((r.get('short_call_max_ms') or 0) > HUNG_SHORT_MS for r in counted_in):
         reasons.append(f'a side had a short AI call over {HUNG_SHORT_MS // 1000} s')
-    # Why (13 Nov 2026): a side not valid for refused calls or two AIs is not "slow"; the wait is the reason only when neither is.
-    if any(r.get('wait_p90_ms') is not None and not r.get('failed') and len(r.get('engines') or []) <= 1 and (r.get('short_call_max_ms') or 0) <= HUNG_SHORT_MS for r in counted_in):
+    # Why (13 Nov 2026): a side not valid for refused calls or mixed AIs is not "slow"; the wait is the reason only when neither is.
+    if any(r.get('wait_p90_ms') is not None and not r.get('failed') and one_kind(r.get('engines') or []) and (r.get('short_call_max_ms') or 0) <= HUNG_SHORT_MS for r in counted_in):
         reasons.append('a side waited over 20 s at the broker')
     return '; '.join(reasons) or 'a side failed before its search'
 

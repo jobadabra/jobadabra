@@ -30,7 +30,7 @@ MAX_PEOPLE = 3   # a dispatch's people (sa, 13 Nov 2026: "<=3 people per dispatc
 # The files that write a person's search words before any search (the strategy draft): a PR touching one drafts per side and runs 2 searches a side for each person,
 # since one draft a side cannot tell the change from the draft's own luck (13 Nov 2026: Sofia's board words were English in one draft and Bulgarian in the next, same code).
 DRAFT_PRODUCERS = re.compile(r'^(desktop/lib/strategy(-draft[^/]*)?\.js|src/ai/board_ideas\.py|src/sources/(boards|board_terms)\.py)$')   # the proposal's files too: a PR that changes what boards are proposed is measured with a proposal per side
-VALID_P90_MS = 20000   # sa's rules (13 Nov 2026): a side whose broker wait p90 is over ~20 s, with one refused AI call (the day cap, 503: its `waited na` hides from p90), a short AI call over engine_calls.HUNG_SHORT_MS or two AIs is not valid, shown but not counted
+VALID_P90_MS = 20000   # sa's rules (13 Nov 2026): a side whose broker wait p90 is over ~20 s, with one refused AI call (the day cap, 503: its `waited na` hides from p90), a short AI call over engine_calls.HUNG_SHORT_MS or Free AI beside another engine is not valid, shown but not counted (Codex and Claude together count: pair_row.one_kind)
 
 
 def _profiles():
@@ -66,10 +66,12 @@ def need(chosen):
 
 def waits(log_text):
     """(calls, failed, p50 ms, p90 ms) of a side's relay lines (codex.mjs timedRelay)."""
-    lines = re.findall(r'relay: \S+ total \d+ broker \S+ waited (\S+) .*?status (\S+)', log_text)
-    got = sorted(int(w) for w, status in lines if status == '200' and w != 'na')
+    lines = re.findall(r'relay: \S+ total \d+ broker \S+ waited (\S+) .*?status (\S+)(.*)', log_text)
+    # a call another engine answered after the first failed (`fell-back`, codex.mjs) waited for that failure, not for the broker's queue: left out of the wait
+    # (owner, 2 Dec 2026: "if both codex and claude have credits, it should work the same with any of them"; #4453's pair: 20 Codex calls failed at 100 s)
+    got = sorted(int(w) for w, status, rest in lines if status == '200' and w != 'na' and ' fell-back ' not in rest)
     pick = lambda q: got[min(len(got) - 1, math.ceil(q * len(got)) - 1)] if got else None   # noqa: E731
-    return len(lines), sum(1 for _, status in lines if status != '200'), pick(0.5), pick(0.9)
+    return len(lines), sum(1 for _, status, _rest in lines if status != '200'), pick(0.5), pick(0.9)
 
 
 def board_words(run_log):
@@ -103,7 +105,7 @@ def side(out, name):
     row = {'side': name, 'shown_on_both': (judged.get('pooled') or {}).get('shown_on_both'), 'right': right, 'found': len(json.loads(read('jobs.json') or '[]')), 'first_s': first.group(1) if first else None,
            'words': board_words(press), 'refusing': refusing_boards(press), 'calls': calls, 'failed': failed, 'engines': engines, 'short_call_max_ms': short_ms, 'wait_p50_ms': p50, 'wait_p90_ms': p90,
            'shared': not (out / 'boards-not-shared').exists(),   # the workflow marks a side whose draft install had no board proposal (run.mjs --propose failed): it asked for itself
-           'valid': bool(calls) and p90 is not None and p90 <= VALID_P90_MS and not failed and len(engines) <= 1 and short_ms <= engine_calls.HUNG_SHORT_MS and right is not None and not (out / 'boards-not-shared').exists()}
+           'valid': bool(calls) and p90 is not None and p90 <= VALID_P90_MS and not failed and pair_row.one_kind(engines) and short_ms <= engine_calls.HUNG_SHORT_MS and right is not None and not (out / 'boards-not-shared').exists()}
     (out / 'side.json').write_text(json.dumps(row) + '\n', encoding='utf-8')
     print(json.dumps(row))
 
@@ -199,7 +201,7 @@ def table(results, pr, main_sha, pr_sha, spread=usual):
     both = {person: sides_['main'][0]['shown_on_both'] for person, sides_ in sorted(people_rows.items()) if sides_['main'] and sides_['main'][0].get('shown_on_both') is not None}
     if both:   # Why (14 Nov 2026, sa for the owner: "Yes, judge each job once"): the judge saw both sides' jobs together, so a job on both sides has one verdict
         lines.append(f"Judged once for both sides: {sum(both.values())} jobs shown on both ({', '.join(f'{person}: {count}' for person, count in both.items())}); each has the same verdict on both sides.")
-    lines.append(f'A side whose broker wait p90 is over {VALID_P90_MS // 1000} s, with one refused AI call, a short AI call over {engine_calls.HUNG_SHORT_MS // 1000} s, or answered by two AIs is not valid: shown, not counted (start the pair again).')
+    lines.append(f'A side whose broker wait p90 is over {VALID_P90_MS // 1000} s, with one refused AI call, a short AI call over {engine_calls.HUNG_SHORT_MS // 1000} s, or Free AI beside another AI is not valid (Codex and Claude together count): shown, not counted (start the pair again).')
     if any(r.get('shared') is False for rows in people_rows.values() for r in rows['main'] + rows['pr']):
         lines.append("The draft's board proposal failed, so each side asked for its own boards: not counted (start the pair again).")
     timed = [p.read_text(encoding='utf-8').strip() for p in sorted(results.glob('*.minutes.txt'))]

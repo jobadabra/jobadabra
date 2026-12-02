@@ -39,7 +39,7 @@ export function timedRelay({env = process.env, ask = askBroker, now = Date.now, 
   return async (asked, kind = 'unlabelled') => {
     const body = pinned ? {...asked, ...pinned} : asked;
     const started = now(), call = toBrokerCall(body);
-    let chars = call.prompt.length, brokerMs = null, sent = false, status = 'error', outTokens = null, why = '', engine = '';
+    let chars = call.prompt.length, brokerMs = null, sent = false, status = 'error', outTokens = null, why = '', engine = '', fell = '';
     inFlight++;
     try {
       const answer = await answerViaBroker(body, {env, ask: async (wire, options) => {
@@ -48,6 +48,7 @@ export function timedRelay({env = process.env, ask = askBroker, now = Date.now, 
         const result = await ask(wire, options);
         if (Number.isFinite(result.ms)) brokerMs = result.ms;
         if (result.engine) engine = String(result.engine).replace(/[^a-z-]/g, '').slice(0, 20);
+        if (result.fellBack?.length) fell = result.fellBack.map(item => String(item?.engine || '').replace(/[^a-z-]/g, '').slice(0, 20)).filter(Boolean).join('+');   // the engines that failed first (pair.waits leaves the call out of the wait)
         return result;
       }});
       status = answer.status;
@@ -57,7 +58,7 @@ export function timedRelay({env = process.env, ask = askBroker, now = Date.now, 
     } finally {
       const total = now() - started;
       const label = String(kind).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 64);
-      log(`relay: ${call.tier} total ${total} broker ${brokerMs ?? 'na'} waited ${brokerMs === null ? 'na' : total - brokerMs} in-flight ${inFlight} prompt-chars ${chars} kind ${label} start ${started} status ${status} sent ${sent ? 'yes' : 'no'} tools ${body.tools?.length || 0} out-tokens ${outTokens ?? 'na'}${engine ? ` engine ${engine}` : ''}${why ? ` why ${why}` : ''}`);
+      log(`relay: ${call.tier} total ${total} broker ${brokerMs ?? 'na'} waited ${brokerMs === null ? 'na' : total - brokerMs} in-flight ${inFlight} prompt-chars ${chars} kind ${label} start ${started} status ${status} sent ${sent ? 'yes' : 'no'} tools ${body.tools?.length || 0} out-tokens ${outTokens ?? 'na'}${fell ? ` fell-back ${fell}` : ''}${engine ? ` engine ${engine}` : ''}${why ? ` why ${why}` : ''}`);
       inFlight--;
     }
   };

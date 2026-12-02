@@ -59,7 +59,7 @@ permissions:
 env:
   CI_AI_PROVIDER: codex
   E2E_AI_PROVIDER: codex
-  JOBADABRA_CHECK_CHAIN: codex,claude
+  JOBADABRA_CHECK_CHAIN: codex,claude   # the default; each pair job puts first the subscription with more of its week free (its first step after the browsers)
   JOBADABRA_SEARCH_TIER: ${{ inputs.tiers }}   # a label only (gate.py); the override below is what moves the steps
   # app: no override, each search step on the tier it names, as in the app (owner, 13 Nov 2026, "All but the replays (Recommended)"); small: every step on the small
   # model (an empty value is no override: desktop/lib/pipeline-env.js reads it as unset). The judge never reads it.
@@ -229,6 +229,10 @@ jobs:
       - name: Chromium for the engine's renderer (cached; script-built job boards, as the app reads them)
         uses: ./.github/actions/playwright-browser
         with: {runtime: python, mode: both}
+      - name: The AI with more of its week free goes first, for both sides (owner, 2 Dec 2026)
+        # "It should use whatever has more free/available credits … if both codex and claude have credits, it should work the same with any of them":
+        # the broker's GET /health says each subscription's room; the other one backs it up (tools/persona-search/free-chain.mjs; codex,claude when unread)
+        run: echo "JOBADABRA_CHECK_CHAIN=$(node tools/persona-search/free-chain.mjs)" >> "$GITHUB_ENV"
       - name: The person's fictional CV and its one strategy draft
         env:
           KIND: ${{ matrix.person.kind }}

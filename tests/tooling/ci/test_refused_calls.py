@@ -1,4 +1,4 @@
-"""Guard: data — a search whose AI calls were refused, or answered by two AIs, is "not counted", never a number; the table prints the refused calls beside the wait.
+"""Guard: data — a search whose AI calls were refused, or answered by Free AI beside another AI, is "not counted", never a number; the table prints the refused calls beside the wait.
 Why (13 Nov 2026, sa, runs 43524290510 / 43524315186 / 43524339782): Claude's paid lane hit its day cap at 23:10:29Z and refused 358 calls (`status 503`, `waited na`,
 so no wait p90 ever saw them). 6 searches (c18, d03 in each round) still read "valid" by wait; Chisinau's right jobs fell with its refusals: 14 refused 39, 65 refused 5, 119 refused 0.
 The relay lines below are the shape codex.mjs writes for an answered call and for a refused one."""
@@ -89,7 +89,7 @@ class RefusedCallsAreNotCountedTest(unittest.TestCase):
             mixed = folder(tmp, 'mixed', 60, 0, 5)
             (mixed / 'run.log').write_text(ANSWERED + ANSWERED.replace('engine claude', 'engine codex'))
             pair.side(mixed, 'pr')
-            self.assertFalse(row(mixed)['valid'], 'two engines answered one side')
+            self.assertTrue(row(mixed)['valid'], 'Codex and Claude answering one side count (owner, 2 Dec 2026: "it should work the same with any of them")')
             why_line = ANSWERED.replace('status 200 sent yes', 'status 200 sent yes why broker: fell back').replace('engine claude', 'engine free-ai')   # a call with a why, and a hyphenated engine (Gitar on #4130)
             (mixed / 'run.log').write_text(ANSWERED + why_line)
             pair.side(mixed, 'pr')
@@ -103,8 +103,22 @@ class RefusedCallsAreNotCountedTest(unittest.TestCase):
         side = lambda **kw: {'valid': False, 'shared': True, 'wait_p90_ms': 300, 'failed': 0, 'engines': ['claude'], **kw}   # noqa: E731
         why = lambda row: pair_row.why_not_counted({'c18': {'main': [{'valid': True, 'shared': True}], 'pr': [row]}})   # noqa: E731
         self.assertEqual(why(side(failed=14)), 'a side had AI calls refused by the broker')
-        self.assertEqual(why(side(engines=['claude', 'codex'])), 'a side was answered by two AIs')
+        self.assertEqual(why(side(engines=['claude', 'free-ai'])), 'a side was answered by Free AI beside another AI')
         self.assertEqual(why(side(wait_p90_ms=31000)), 'a side waited over 20 s at the broker', 'positive control: the old reason stays for a slow broker')
+
+    def test_calls_another_engine_answered_after_a_failure_are_not_the_wait_plays_4453(self):
+        """#4453's pair (2 Dec 2026, run 46837269776): 8 scoring calls failed on Codex at 100 s, Claude answered each in 4 s; the side's wait p90 read 100 s
+        and two AIs, so it was not counted twice. The owner (2 Dec 2026): "if both codex and claude have credits, it should work the same with any of them"."""
+        fell = 'relay: mid total 104330 broker 4032 waited 100298 in-flight 8 prompt-chars 9796 kind score start 1796198810675 status 200 sent yes tools 0 out-tokens 484 fell-back codex engine claude\n'
+        small = ANSWERED.replace('engine claude', 'engine codex')
+        with tempfile.TemporaryDirectory() as tmp:
+            out = folder(tmp, 'b05', 0, 0, 5)
+            (out / 'run.log').write_text(small * 61 + fell * 8)
+            pair.side(out, 'main')
+            row = json.loads((out / 'side.json').read_text())
+            self.assertEqual(row['engines'], ['claude', 'codex'])
+            self.assertLess(row['wait_p90_ms'], 1000, 'the failed Codex time was read as a wait at the broker')
+            self.assertTrue(row['valid'])
 
     def test_a_hung_short_call_is_not_counted_plays_pair_1_of_4100(self):
         """Owner via sa, 14 Nov 2026 ("Drop the build, fix the measure"): #4100 pair 1 had a 62.9 s title call (a short, small-tier call); 45.0 s is the line (owner, "45 s (Recommended)"; was 30 s), over it hung; the 5-s ladder's 30.5 s counts."""
