@@ -140,6 +140,15 @@ export async function reconcile(storage, options = {}) {
   if (got.schedule && got.schedule.state !== 'off') return {ok: true};
   return {...await turnOn(storage, {email: mine.email}, options), restored: true};
 }
+/** Whether an import staged in `stagedDir` brings this data's own Always on (same key, on), so it is kept. Its key: the export's plain keys.json first
+ * (sealed keys made on another Mac open as ''), then its sealed secrets. -> boolean */
+export function keepsOnImport(storage, stagedDir, keysFile = 'keys.json') {
+  let plain = {};
+  try { plain = JSON.parse(fs.readFileSync(path.join(stagedDir, keysFile), 'utf8')) || {}; } catch { /* no plain keys in this export */ }
+  const sealed = storage.at(stagedDir);
+  const staged = {...sealed, secret: name => plain[name] || sealed.secret(name)};
+  return !!keyOf(storage) && keyOf(staged) === keyOf(storage) && !!state(staged).on;
+}
 /** At start: turns off an Always on that a reset or import could not reach, and forgets its key once our servers answered. -> {ok, skipped?, error?} */
 export async function retryLeft(storage, options = {}) {
   const dir = leftoverOf(storage.dir);

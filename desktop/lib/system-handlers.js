@@ -100,12 +100,8 @@ export function registerSystemHandlers(ctx) {
     if (answer !== 1) return {ok: false};
     try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }
     catch (error) { return error.code === 'cancelled' ? {ok: false, cancelled: true} : {ok: false, error: error.message}; }
-    // The data set aside leaves Always on, unless the import brings the same key with Always on on (this Mac's own export): then it is the same Always on, kept.
-    // Its key: the plain keys.json an export may carry first (sealed keys from another Mac open as ''), then its sealed secrets (Gitar on #4465).
-    const plain = (() => { try { return JSON.parse(fs.readFileSync(path.join(reset.stagedOf(storage.dir), reset.KEYS_FILE), 'utf8')); } catch { return {}; } })();
-    const sealed = DEMO ? null : storage.at(reset.stagedOf(storage.dir));
-    const staged = DEMO ? null : {...sealed, secret: name => plain[name] || sealed.secret(name)};
-    if (!DEMO && !(hosted.keyOf(staged) === hosted.keyOf(storage) && hosted.state(staged).on)) appLog('data', 'import: Always on left', await hosted.leave(storage));
+    // The data set aside leaves Always on, unless the import brings the same key with Always on on (this Mac's own export, or its keys.json).
+    if (!DEMO && !hosted.keepsOnImport(storage, reset.stagedOf(storage.dir), reset.KEYS_FILE)) appLog('data', 'import: Always on left', await hosted.leave(storage));
     restartApp('import');
     return {ok: true};
   });

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {leave, leftoverOf, reconcile, retryLeft, state} from '../../../lib/hosted-search.js';
+import {keepsOnImport, leave, leftoverOf, reconcile, retryLeft, state} from '../../../lib/hosted-search.js';
 
 const FREE = 'JPF1.install-aaaa1.0123456789abcdef0123456789abcdef';
 function store(settings = {}) {
@@ -75,8 +75,7 @@ test('the reset and the import call leave before the restart; the import keeps a
   const leaves = [...source.matchAll(/hosted\.leave\(storage\)/g)].map(m => m.index);
   assert.equal(leaves.length, 2);
   assert.ok(leaves[0] < resetAt && leaves[1] > resetAt && leaves[1] < importAt);
-  assert.match(source, /plain\[name\] \|\| sealed\.secret\(name\)/);   // an export's plain keys.json counts
-  assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /hosted\.keyOf\(staged\) === hosted\.keyOf\(storage\) && hosted\.state\(staged\)\.on/);
+  assert.match(source.slice(source.lastIndexOf('\n', leaves[1]), leaves[1]), /!hosted\.keepsOnImport\(storage, reset\.stagedOf\(storage\.dir\), reset\.KEYS_FILE\)/);
   assert.match(fs.readFileSync(new URL('../../../lib/hosted-handlers.js', import.meta.url), 'utf8'), /hosted\.retryLeft\(storage\)/);
 });
 
@@ -102,4 +101,21 @@ test('a kept turn-off for the same key is dropped, not sent, once that data is b
   assert.equal((await retryLeft(st, {fetcher: s.fetcher})).same, true);
   assert.equal(s.calls.length, 0);
   assert.equal(fs.existsSync(leftoverOf(st.dir)), false);
+});
+
+test('an import keeps Always on only when it brings the same key with Always on on, from keys.json or its sealed keys', () => {
+  const st = store({hostedSearch: {on: true, email: 'a@example.com'}});
+  const staged = (settings, {sealed = null, plain} = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-staged-'));
+    box(dir, settings, sealed);
+    if (plain !== undefined) fs.writeFileSync(path.join(dir, 'keys.json'), plain);
+    return dir;
+  };
+  const on = {hostedSearch: {on: true, email: 'a@example.com'}}, off = {hostedSearch: {on: false}};
+  assert.equal(keepsOnImport(st, staged(on, {sealed: {ANTHROPIC_API_KEY: FREE}})), true);                 // this Mac's own export
+  assert.equal(keepsOnImport(st, staged(on, {plain: JSON.stringify({ANTHROPIC_API_KEY: FREE})})), true);   // another Mac: sealed open as '', keys.json brings it
+  assert.equal(keepsOnImport(st, staged(off, {sealed: {ANTHROPIC_API_KEY: FREE}})), false);                // same key, Always on off in the import
+  assert.equal(keepsOnImport(st, staged(on, {plain: '{not json'})), false);                                // a broken keys.json and no sealed key
+  assert.equal(keepsOnImport(st, staged(on, {plain: JSON.stringify({ANTHROPIC_API_KEY: 'JPF1.other.key'})})), false);   // another install's key
+  assert.equal(keepsOnImport(st, staged(on)), false);                                                       // no key at all
 });
