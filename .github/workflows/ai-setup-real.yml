@@ -81,9 +81,6 @@ jobs:
         run: |
           for name in claude codex; do if command -v "$name" >/dev/null 2>&1; then echo "::error::$name is already on this runner: $(command -v $name)"; exit 1; fi; done
           echo "no claude, no codex"
-      - name: Install the CLI with npm first (npm rows only)
-        if: matrix.leg == 'npm'
-        run: npm install -g ${{ matrix.family == 'claude' && '@anthropic-ai/claude-code' || '@openai/codex' }}
       - name: Install Jobadabra like a person (silent, per user)
         run: |
           installers=(dist/Jobadabra-*-x64.exe)

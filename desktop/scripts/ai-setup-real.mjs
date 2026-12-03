@@ -5,7 +5,7 @@
 //   native: the machine has neither CLI: the AI step says "not on this computer", Install shows the exact line, Allow runs it, the step then says "Sign in".
 //   npm:    the CLI was installed with npm before the app started (an npm shim, the 1/4 bug of #4480): the AI step must say "Sign in", never "did not start".
 // Each launch is a fresh app (its own data folder) driven by JOBADABRA_SMOKE_JS; it saves one screenshot and the card's state as JSON (lib/main-window.js smoke mode).
-import {spawn} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,6 +66,9 @@ const fails = [];
 const expect = (name, ok, what) => { if (!ok) fails.push(`${name}: ${what}`); };
 const launchChecked = async (name, js) => { const report = await launch(name, js); if (report.error) fails.push(`${name}: ${report.error}`); return report; };
 if (leg === 'npm') {
+  // The CLI from npm first, as a person following an older guide did (an npm shim, claude.cmd / codex.cmd). Our own fixed line on a CI runner (npm itself is a .cmd on Windows).
+  const packageOf = {claude: '@anthropic-ai/claude-code', openai: '@openai/codex'};
+  execFileSync(win ? 'npm.cmd' : 'npm', ['install', '-g', packageOf[family]], {stdio: 'inherit', shell: win});
   const found = await launchChecked('found', '');
   expect('found', found.card === 'sign-in', `an npm-installed ${family} must give "Sign in", got "${found.card}"`);
 } else {
