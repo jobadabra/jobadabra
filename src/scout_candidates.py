@@ -347,12 +347,6 @@ def met_company_candidates(stores):
         yield dict(name=name, origin=MET_ORIGIN, priority=MET_PRIORITY, ats=found[0] if found else None, slug=found[1] if found else None)
 
 
-def counts_when_covered(candidate):
-    """On a day the shared list needs no new names, a name the person added (manual watch), met, or saw on their own LinkedIn search is still checked.
-    Why (owner, 14 Nov 2026, asked via AskUserQuestion: "Both"): a covered Zurich SRE's Scout checked 0 of 19 LinkedIn employers; a board's employers still wait."""
-    return candidate['status'] == 'manual' or candidate['origin'] in (MET_ORIGIN, LINKEDIN_ORIGIN)
-
-
 def harvest_met(db, seeds, stores, skip=()):
     """Add the employers the person met, also on a day the shared list needs no new names, and move one already queued up to the front."""
     if stores is None:

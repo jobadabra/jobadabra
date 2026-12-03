@@ -1,9 +1,10 @@
 """Whether an install's scout needs to find new employer names (owner, 20 Oct 2026: "Central + Mac only when thin"): the central scout finds
 employers for every kind of work across Europe every 6 hours; an install adds names only where that shared list is thin for its own search.
 Covered = the downloaded employer list (src/employer_index.py) has at least scout_cells.FLOOR employers that mostly hire for one of the
-search's kinds of work (role_kinds.of_search) with a job in the search's places. Then the install checks only the names the person added.
-A long list is not enough (26 Oct 2026: 1,000+ office employers filed under a pilot's kind, 0 hits, no new names found): the
-search's own last measured run (src/source_yield.py) must also have given MIN_HITS jobs in its places. Tests: tests/unit/engine/test_scout_when_thin.py."""
+search's kinds of work (role_kinds.of_search) with a job in the search's places. Then the install stops finding more names but still probes its
+already queued candidates. Why (owner, 2 Dec 2026, Employer finder stuck (4)): the covered-list filter left 3,106 pending candidates unprobed
+and the last check stuck at 20 Oct. A long list is not enough (26 Oct 2026: 1,000+ office employers filed under a pilot's kind, 0 hits, no new
+names found): the search's own last measured run (src/source_yield.py) must also have given MIN_HITS jobs in its places. Tests: tests/unit/engine/test_scout_when_thin.py."""
 from . import employer_index, role_kinds, scout_cells, source_yield
 from .paths import load_search_config
 

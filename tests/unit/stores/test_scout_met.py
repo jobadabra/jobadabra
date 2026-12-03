@@ -55,11 +55,5 @@ class MetCompanyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, job_store.connect(Path(tmp) / 'jobs.sqlite') as db:
             self.assertEqual(scout_candidates.harvest_met(db, SEEDS, None), 0)
 
-    def test_a_met_employer_is_checked_on_a_covered_day_like_a_manual_watch_and_other_names_are_not(self):
-        self.assertTrue(scout_candidates.counts_when_covered({'status': 'pending', 'origin': 'Met by you'}))
-        self.assertTrue(scout_candidates.counts_when_covered({'status': 'manual', 'origin': 'x'}))
-        self.assertFalse(scout_candidates.counts_when_covered({'status': 'pending', 'origin': 'Board employer'}))
-
-
 if __name__ == '__main__':
     unittest.main()

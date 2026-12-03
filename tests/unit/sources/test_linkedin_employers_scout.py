@@ -59,10 +59,5 @@ class LinkedInEmployers(unittest.TestCase):
         self.assertEqual((added, rows), (1, {'Adcubum AG': (scout_candidates.LINKEDIN_ORIGIN, scout_candidates.LINKEDIN_PRIORITY),
                                              'Julius Baer': (scout_candidates.LINKEDIN_ORIGIN, scout_candidates.LINKEDIN_PRIORITY)}))
 
-    def test_a_linkedin_employer_is_checked_on_a_covered_day_and_a_board_employer_still_is_not(self):
-        self.assertTrue(scout_candidates.counts_when_covered({'status': 'pending', 'origin': scout_candidates.LINKEDIN_ORIGIN}))
-        self.assertFalse(scout_candidates.counts_when_covered({'status': 'pending', 'origin': board_employers.BOARD_ORIGIN}))
-
-
 if __name__ == '__main__':
     unittest.main()

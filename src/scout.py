@@ -30,7 +30,7 @@ from . import budget_tape, read_methods, run_exit, contribute, employer_index, s
 from .notion import client as notion, cron_runs  # noqa: F401 -- notion: tests patch scout.notion (its Tracker)
 from .paths import CONFIG, JOBS_DB, load_search_config
 from .sources import ats, careers, feeds  # noqa: F401 -- `feeds` is also reached as scout.feeds by tests
-from .scout_candidates import counts_when_covered, harvest, harvest_met, skipped_origins, starter_list  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
+from .scout_candidates import harvest, harvest_met, skipped_origins, starter_list  # noqa: F401 -- retained public names used by scout_run and tests
 from .scout_core import DEFAULT_BATCH, RECHECK_DAYS, SEEDS, TABLES, TIER1_MIN_RELEVANT, batch_for, ensure_tables, key_for, now, pending_count
 from .scout_index import board_stats, build_index, central_stats, dead_ends, run_record, fetch_boards, fetch_contributions, market_coverage, publish_index, publish_summary, published_line, record_unread, run_headline
 from .scout_notion import active_sources, export_sources, mark_synced, not_updated, sync_employers, synced_key, write_employer  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
@@ -96,7 +96,7 @@ def run(db, batch=DEFAULT_BATCH, stores=None, seeds=None, probe=ats.probe, harve
     skip = scout_run.read_lists(scout, db, seeds)
     deadline, may_add, have = scout_run.name_budget(scout, db, harvest_sources, budget)
     added, ideas = scout_run.harvest_names(scout, db, seeds, stores, harvest_sources, skip, budget, deadline, may_add, have)
-    candidates, left = scout_run.plan_candidates(scout, db, batch, skip, have)
+    candidates, left = scout_run.plan_candidates(scout, db, batch, skip)
     active, search, lookup = scout_run.probe_options(scout, db, stores, static, harvest_sources)
     check, note_site, unread = scout_run.make_checks(scout, lambda: len(candidates), probe, active, search, lookup)
     save, shared = scout_run.make_recorder(scout, db, stores)

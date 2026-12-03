@@ -1,6 +1,6 @@
 """An install's scout adds new names only when the shared list is thin for its search (owner, 20 Oct 2026: "Central + Mac only when thin"):
 when the downloaded employer list already has scout_cells.FLOOR employers that mostly hire for the search's kind of work in its places, the
-install skips the name-finding steps and checks only the names the person added. No network."""
+install skips general name-finding and still checks its queued names. No network."""
 import json
 import sqlite3
 import tempfile
@@ -58,7 +58,7 @@ class CoveredTest(unittest.TestCase):
 
 
 class RunTest(unittest.TestCase):
-    def run_scout(self, covered):
+    def run_scout(self, covered, pending=0):
         steps, probed = [], []
 
         def probe(system, slug):
@@ -72,18 +72,24 @@ class RunTest(unittest.TestCase):
                 mock.patch.object(scout.scout_role_search, 'guarded', lambda *a: steps.append('role search')), \
                 mock.patch.object(scout, 'load_search_config', lambda: DRIVER):
             scout_core.ensure_tables(db)
-            for name, status in (('Waiting Co', 'pending'), ('My Own Co', 'manual')):
-                db.execute("INSERT INTO scout_candidates (key, name, origin, priority, status, added_at) VALUES (?, ?, 'x', 50, ?, '2026-10-20T10:00:00')",
-                           (name.lower().replace(' ', ''), name, status))
+            for i in range(pending):
+                db.execute("INSERT INTO scout_candidates (key, name, origin, priority, status, added_at) VALUES (?, ?, 'Wikidata: companies', 50, 'pending', '2026-10-20T10:00:00')",
+                           (f'waiting{i}', f'Waiting Co {i}'))
+            if not pending:
+                db.execute("INSERT INTO scout_candidates (key, name, origin, priority, status, added_at) VALUES ('waiting', 'Waiting Co', 'x', 50, 'pending', '2026-10-20T10:00:00')")
+            db.execute("INSERT INTO scout_candidates (key, name, origin, priority, status, added_at) VALUES ('own', 'My Own Co', 'x', 50, 'manual', '2026-10-20T10:00:00')")
+            if pending:
+                db.execute("INSERT INTO scout_candidates (key, name, origin, priority, status, added_at, checked_at, next_check, checked_with) VALUES ('old', 'Old Co', 'x', 50, 'none', '2026-09-20T10:00:00', '2026-10-20T10:00:00', '2026-10-21T10:00:00', ?)", (scout.READERS,))
             db.commit()
             summary, results = scout.run(db, batch=10, seeds=SEEDS, static=[], probe=probe, workers=1)
         return steps, sorted(candidate['name'] for candidate, _ in results), summary
 
-    def test_a_covered_search_finds_no_new_names_and_checks_only_the_persons_own(self):
-        steps, checked, summary = self.run_scout(covered=FLOOR + 5)
-        # Why (owner, 14 Nov 2026, asked via AskUserQuestion: "Both"): the employers of the person's own LinkedIn search are their own names too, harvested every day.
+    def test_a_covered_search_does_not_add_names_but_checks_its_waiting_batch(self):
+        steps, checked, summary = self.run_scout(covered=FLOOR + 5, pending=3106)
         self.assertEqual(steps, ['LinkedIn employers'])
-        self.assertEqual(checked, ['My Own Co'])
+        self.assertEqual(len(checked), 100, '3,106 waiting employers and a month-old last check still produce a batch')
+        self.assertEqual(summary['checked'], 100)
+        self.assertTrue(all(name.startswith('Waiting Co ') for name in checked))
         self.assertEqual(summary.get('covered'), FLOOR + 5)
 
     def test_a_thin_search_scouts_as_before(self):
