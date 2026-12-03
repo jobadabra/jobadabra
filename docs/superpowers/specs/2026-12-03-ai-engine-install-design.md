@@ -9,8 +9,10 @@ Builds on `2026-11-02-claude-code-guided-setup-design.md` (states, words, in-app
 ## Progress
 - [x] 1/4 (#4480) A CLI installed with npm starts on Windows (`claude.cmd` / `codex.cmd`): the root-cause fix, with its Windows test (proof: desktop/test/unit/main/win-cli-start.test.js @331fc9c)
 - [x] 2/4 (#4481) The permission screen: the exact command, what it changes, "Allow and install"; and the one real check (owner, 3 Dec 2026, asked via AskUserQuestion: "test it one time, fully, properly, in real conditions, then rely just on some smoke tests or basic e2e tests which can be fake installer"): `ai-setup-real.yml`, by hand only (proof: desktop/scripts/ai-setup-real.mjs @72325b1)
-- [ ] 3/4 (this PR) The Mac finds a CLI on the person's shell PATH (nvm, fnm, a custom npm prefix): a Finder-opened app has launchd's short PATH; found by the real check's new Mac rows (run 47119489476: "installed with npm" said "not on this computer")
-- [ ] 4/4 Install ends in a plain next step: offline, proxy, blocked by policy, no winget, failed (each one sentence + "Install it yourself" with the command to copy)
+- [x] 3/4 (#4486) The Mac finds a CLI on the person's shell PATH (nvm, fnm, a custom npm prefix): a Finder-opened app has launchd's short PATH; found by the real check's new Mac rows (run 47119489476: "installed with npm" said "not on this computer"; after: run 47131859829, all 8 rows green) (proof: desktop/lib/fresh-path.js @c6280092)
+- [x] 4/4 (#4493) A failed install says why: offline (press Install again) or the installer's site blocked (a firewall, proxy or company setting; the steps by hand) (proof: desktop/lib/plan-reach.js @3d259fbd)
+- [ ] Not built, on purpose (stage of the product, a rare case): "Blocked by policy" (execution-policy / AppLocker) and a per-case copy line; see the table under 3/4. Build only on a real report.
+- [x] 5/5 (#4490) One button per card (Install or Sign in), the rest under "Other options"; no Built-in AI and no Check again on the card; sign-in opens by itself after an allowed install (owner, 3 Dec 2026: "The user should have as less buttons as possible. Everything happening as automatic as possible") (proof: desktop/renderer/ai-plan-guide.js @61652ca)
 
 ## What already works (read before changing anything)
 | Part | File | State |
@@ -61,6 +63,7 @@ Before running: one HEAD to the installer's host (5 s). After a failure, the rea
 | No winget (Git) | `winget` not found | today: opens git-scm.com | unchanged |
 | Other failure | exit code ≠ 0 | "The install did not finish." | Try again · Install it yourself · Copy details |
 | Admin rights | never needed (per-user installers) | — | — |
+**What shipped (4/4, #4493):** the look runs after a failure, not before; it tells `offline` and `blocked` (Offline and Proxy / firewall above, one sentence each); every other failure keeps "The install did not finish" with the steps by hand, now under "Other options" (5/5). **Not built:** the "Blocked by policy" row (no execution-policy / AppLocker exit code is read yet; such a failure says "did not finish", with the steps by hand) and a separate "Install it yourself" copy line per case (the card's Other options holds the one command). Build them if a real person hits them.
 The proxy the person's system uses reaches the installer through its own `HTTPS_PROXY` (passed through as today); we do not set one.
 
 ## 4/4 The clean test machine: GitHub Actions
