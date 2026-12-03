@@ -16,8 +16,9 @@ export async function whyFailed(which, {net} = {}) {
   if (!network || !SITE[which]) return 'failed';
   if (network.isOnline && !network.isOnline()) return 'offline';
   try {
-    await network.fetch(`https://${SITE[which]}/`, {method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(5000)});
-    return 'failed';   // the site answered: the network is fine, the installer itself failed
+    // Redirects followed (Gitar on #4487): Electron's fetch rejects a redirect it was told not to follow, and a site that redirects did answer.
+    await network.fetch(`https://${SITE[which]}/`, {method: 'HEAD', signal: AbortSignal.timeout(5000)});
+    return 'failed';   // the site answered (any status): the network is fine, the installer itself failed
   } catch {
     return 'blocked';   // online, but the installer's site did not answer
   }

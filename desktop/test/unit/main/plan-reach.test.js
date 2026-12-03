@@ -17,6 +17,9 @@ test('offline, blocked or failed, from one look at the network and one request t
   assert.deepEqual(blocked.asked, ['https://chatgpt.com/'], 'the site the official line downloads from');
   assert.equal(await whyFailed('git', {net: net()}), 'failed', 'the site answered: the installer itself failed');
   assert.equal(await whyFailed('claude', {}), 'failed', 'no Electron network (plain Node): nothing is guessed');
+  // A site that redirects (a locale or login page) answered: Electron rejects a redirect only when told not to follow one (Gitar on #4487).
+  const redirects = {isOnline: () => true, fetch: async (url, options) => { if (options.redirect === 'manual') throw new Error('Redirect was cancelled'); return {status: 200}; }};
+  assert.equal(await whyFailed('claude', {net: redirects}), 'failed', 'a redirect is an answer, not a block');
 });
 
 test('each site is the host of its official install line', () => {
