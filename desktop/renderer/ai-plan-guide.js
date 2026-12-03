@@ -12,6 +12,13 @@ export const FAMILY = {
     command: {win32: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', darwin: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'}},
 };
 export const GIT_PAGE = 'https://git-scm.com/downloads/win';
+/** The exact line the app runs for an Install press, per kind and system: lib/plan-install.js builds its command from these, and the permission card shows them as they are (one source, so the card never says one thing and runs another). */
+export const INSTALL_LINES = {
+  claude: {win32: 'irm https://claude.ai/install.ps1 | iex', darwin: 'curl -fsSL https://claude.ai/install.sh | bash'},
+  openai: {win32: 'irm https://chatgpt.com/codex/install.ps1 | iex', darwin: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'},
+  git: {win32: 'winget install --id Git.Git -e --source winget --scope user --silent --accept-package-agreements --accept-source-agreements'},
+};
+const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}};
 export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'info', nothing: 'info', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
 
 const where = platform => (platform === 'win32' ? t('helpers.powershell') : t('helpers.terminal'));
@@ -58,4 +65,21 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
       [install, choose, check, details], installSteps(family, platform));
     default: return out(t('helpers.cannotCheckCli', {cli: f.cli}), t('helpers.checkSupport'), [check, details]);   // 'check-failed' and any state this file does not know yet
   }
+}
+
+/**
+ * The permission card before an Install runs (owner, 3 Dec 2026: "ask for his permission to run a command on his PC"): the exact line, what it changes, what comes next, and three buttons.
+ * which: 'claude' | 'openai' | 'git'. Same shape as guide(); `points` are the changes, `after` the sentence under them. Action ids: allow, cancel-install, install-myself.
+ */
+export function consent(which, {platform = 'darwin'} = {}) {
+  const win = platform === 'win32', git = which === 'git';
+  const command = INSTALL_LINES[which]?.[win ? 'win32' : 'darwin'] || '';
+  const f = FAMILY[which], v = VENDOR[which];
+  const points = git ? [t('helpers.consentGitFrom'), t('helpers.consentGitAllow')]
+    : [t('helpers.consentDownload', {cli: f.cli, vendor: v.vendor, host: v.host}), t('helpers.consentPath', {cli: f.cli}), t('helpers.consentNoAdmin')];
+  return {state: 'confirm', tone: 'info', title: git ? t('helpers.consentGitTitle') : t('helpers.consentTitle', {cli: f.cli}),
+    text: git ? t('helpers.consentRunsGit') : t('helpers.consentRuns', {shell: win ? 'PowerShell' : 'Terminal'}), steps: [], command, points,
+    after: git ? '' : t('helpers.consentSignIn', {account: f.account, vendor: v.vendor}),
+    actions: [{id: 'allow', label: t('helpers.allowInstall'), primary: true}, {id: 'cancel-install', label: t('helpers.cancel'), primary: false},
+      {id: 'install-myself', label: t('helpers.installMyself'), primary: false}]};
 }

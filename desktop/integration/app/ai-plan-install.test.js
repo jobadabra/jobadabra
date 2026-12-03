@@ -10,7 +10,7 @@ import {test} from 'node:test';
 import {INSTALLERS, SIGN_IN_ARGS, start} from '../../lib/plan-install.js';
 import {registerSetupHandlers} from '../../lib/setup-handlers.js';
 import {createStorage} from '../../lib/storage.js';
-import {FAMILY, guide} from '../../renderer/ai-plan-guide.js';
+import {FAMILY, consent, guide} from '../../renderer/ai-plan-guide.js';
 
 const W = 'C:\\Users\\Ann';
 const WIN = {platform: 'win32', env: {USERPROFILE: W, LOCALAPPDATA: `${W}\\AppData\\Local`, APPDATA: `${W}\\AppData\\Roaming`, ProgramFiles: 'C:\\Program Files', PATH: 'C:\\Windows\\system32'}, home: W};
@@ -121,8 +121,12 @@ test('the line that runs is the one the card shows (the official install line, p
       const [file, args] = INSTALLERS[family][platform], shown = FAMILY[family].command[platform];
       assert.match(args.join(' '), new RegExp(shown.match(/https:\/\/[^\s"]+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${family} ${platform}: the run line has the address the card shows`);
       assert.ok(file && !/\$|`/.test(file));
+      // The permission card (3 Dec 2026): the line it shows is the whole command the shell gets, nothing added but pipefail on the Mac.
+      const asked = consent(family, {platform}).command;
+      assert.equal(args.at(-1), platform === 'win32' ? asked : `set -o pipefail; ${asked}`, `${family} ${platform}: what the person allowed is what runs`);
     }
   }
+  assert.equal(['winget', ...INSTALLERS.git.win32[1]].join(' '), consent('git', {platform: 'win32'}).command, 'Git: the card shows the whole winget line');
   assert.deepEqual(Object.keys(INSTALLERS.git), ['win32']);
   assert.deepEqual(SIGN_IN_ARGS, {claude: ['auth', 'login'], openai: ['login']});
 });

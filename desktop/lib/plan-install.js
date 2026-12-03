@@ -7,13 +7,16 @@ import {cliSpawn as spawn} from './win-cli-start.js';   // the sign-in of an npm
 import {cleanEnv} from './ai/claude-code-cli.js';
 import {codexEnv} from './ai/codex-cli.js';
 import {killTree} from './kill-tree.js';
+import {INSTALL_LINES} from '../renderer/ai-plan-guide.js';
 
 const PS = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command'];
 /** The official install lines (code.claude.com/docs/en/setup, github.com/openai/codex README; checked 2 Nov 2026), per kind and system. */
+// Built from INSTALL_LINES (renderer/ai-plan-guide.js), the lines the permission card shows, so what the person allowed is what runs.
+const L = INSTALL_LINES;
 export const INSTALLERS = {
-  claude: {win32: ['powershell.exe', [...PS, 'irm https://claude.ai/install.ps1 | iex']], darwin: ['/bin/bash', ['-c', 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash']]},   // pipefail: a failed download ends the run (bash on empty input exits 0)
-  openai: {win32: ['powershell.exe', [...PS, 'irm https://chatgpt.com/codex/install.ps1 | iex']], darwin: ['/bin/bash', ['-c', 'set -o pipefail; curl -fsSL https://chatgpt.com/codex/install.sh | sh']]},
-  git: {win32: ['winget', ['install', '--id', 'Git.Git', '-e', '--source', 'winget', '--scope', 'user', '--silent', '--accept-package-agreements', '--accept-source-agreements']]},
+  claude: {win32: ['powershell.exe', [...PS, L.claude.win32]], darwin: ['/bin/bash', ['-c', `set -o pipefail; ${L.claude.darwin}`]]},   // pipefail: a failed download ends the run (bash on empty input exits 0)
+  openai: {win32: ['powershell.exe', [...PS, L.openai.win32]], darwin: ['/bin/bash', ['-c', `set -o pipefail; ${L.openai.darwin}`]]},
+  git: {win32: ['winget', L.git.win32.split(' ').slice(1)]},
 };
 /** The CLI's own sign-in, started with the file the app found: it opens the provider's page in the browser and ends when the person has signed in. */
 export const SIGN_IN_ARGS = {claude: ['auth', 'login'], openai: ['login']};

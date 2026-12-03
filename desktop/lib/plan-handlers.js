@@ -71,7 +71,9 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
   });
   // The person's own Install / Sign in (2/2): one run at a time, ended by Cancel; the window gets {ok, reason, status} and never the process's text. The end-to-end run never starts a real installer or login.
   let running = null;
-  const blocked = () => ((DEMO || ((process.env.JOBADABRA_E2E || process.env.JOBADABRA_SMOKE) && startFn === installer.start)) ? {ok: false, reason: 'test'} : running ? {ok: false, reason: 'busy'} : null);
+  // The one exception: the hand-run real check on a fresh CI machine (scripts/ai-setup-real.mjs, owner 3 Dec 2026: "test it one time, fully, properly, in real conditions"); a smoke run there, never the e2e run.
+  const realCheck = process.env.JOBADABRA_AI_SETUP_REAL === '1' && process.env.CI === 'true' && !!process.env.JOBADABRA_SMOKE && !process.env.JOBADABRA_E2E;
+  const blocked = () => ((DEMO || ((process.env.JOBADABRA_E2E || process.env.JOBADABRA_SMOKE) && startFn === installer.start && !realCheck)) ? {ok: false, reason: 'test'} : running ? {ok: false, reason: 'busy'} : null);
   async function run(kind, options) {
     if (blocked()) return blocked();
     let result;

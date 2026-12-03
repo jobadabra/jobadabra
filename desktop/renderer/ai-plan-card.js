@@ -53,6 +53,12 @@ export function planCard(g, {onAction = () => {}, copy = text => navigator.clipb
     line.append(el('code', '', g.command), copyButton);
     body.append(line);
   }
+  if (g.points?.length) {   // the permission card: what the line changes (renderer/ai-plan-guide.js consent)
+    const list = el('ul', 'engine-points');
+    g.points.forEach(point => list.append(el('li', '', point)));
+    body.append(list);
+  }
+  if (g.after) body.append(el('p', 'muted small', g.after));
   const actions = el('div', 'engine-actions');
   for (const action of g.actions) {
     const button = Object.assign(el('button', action.primary ? 'primary' : 'secondary', busy === action.id ? `${action.label}…` : action.label), {type: 'button', disabled: !!busy});
