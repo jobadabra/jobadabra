@@ -96,6 +96,8 @@ export const messages = {
   "readyUse": "Listo para usar",
   "installFailed": "La instalación no terminó. Reintenta o instala manualmente con los pasos de abajo.",
   "installNotFound": "La instalación no terminó. Instala manualmente con los pasos de abajo.",
+  "installOffline": "Este ordenador está sin conexión. Conéctate a Internet y pulsa Instalar de nuevo.",
+  "installBlocked": "Este ordenador no llega a {site}: un cortafuegos, un proxy o un ajuste de la empresa puede bloquearlo. Instala manualmente con los pasos de abajo o pregunta a tu equipo de TI.",
   "gitOpened": "Abrimos la página de descarga de Git. Instálalo y vuelve: Jobadabra comprueba de nuevo automáticamente.",
   "signInFailed": "El acceso no terminó. Pulsa Iniciar sesión para reintentar.",
   "claudeYourPlan": "Claude Code · tu plan",

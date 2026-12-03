@@ -11,6 +11,7 @@ import {log} from './log.js';
 import {facts, readiness, supportDetails} from './plan-readiness.js';
 import {verifyCodex} from './ai/codex-cli.js';
 import * as installer from './plan-install.js';
+import {whyFailed} from './plan-reach.js';
 import {FAMILY, GIT_PAGE} from '../renderer/ai-plan-guide.js';
 import {copyAndOpen, findDesktopAi, runOpen} from './desktop-ai.js';
 import {stateOf} from './desktop-ai-connect.js';
@@ -19,8 +20,8 @@ const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex'};
 const FILE_NAME = {claude: /^claude(?:\.exe|\.cmd)?$/i, openai: /^codex(?:\.exe|\.cmd)?$/i};
 const CHAT_APP = /[\\/](?:AnthropicClaude|WindowsApps)[\\/]|\.app[\\/]/i;
 
-/** Test seams: pc {env, home, exists, list, read, registry} is a fake computer; runVersion(file) -> '1.2.3' | null; platform; verifyFns {claude, openai}; startFn: lib/plan-install.js `start` (a test gives a fake, never the real installers). */
-export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell, clipboard = null, openApp = runOpen, track = () => {}, DEMO = false, pc = {}, runVersion = claudeCode.version, appVersion = '', platform = process.platform, verifyFns = {}, startFn = installer.start}) {
+/** Test seams: pc {env, home, exists, list, read, registry} is a fake computer; runVersion(file) -> '1.2.3' | null; platform; verifyFns {claude, openai}; startFn: lib/plan-install.js `start` (a test gives a fake, never the real installers); reachNet: a stand-in network for lib/plan-reach.js. */
+export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell, clipboard = null, openApp = runOpen, track = () => {}, DEMO = false, pc = {}, runVersion = claudeCode.version, appVersion = '', platform = process.platform, verifyFns = {}, startFn = installer.start, reachNet}) {
   const reached = new Set();
   for (const [family, file] of Object.entries(SETTING)) { setChosenFile(family, storage.settings()[file]); rememberLogin(family, storage.settings()[SETTINGS_KEY[family]]); }
 
@@ -93,6 +94,7 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
     if (!['claude', 'openai', 'git'].includes(which)) return {ok: false, reason: 'unsupported'};
     const result = await run(`install:${which}`);
     if (result.reason === 'not-found' && which === 'git') { shell.openExternal(GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
+    if (['failed', 'timeout'].includes(result.reason) && (reachNet || startFn === installer.start)) result.reason = await whyFailed(which, {net: reachNet});   // offline, or its site blocked (4/4, 3 Dec 2026); never a real request beside a fake installer (tests)
     return {...result, status: await status(which === 'git' ? 'claude' : which)};
   });
   ipcMain.handle('planSignIn', async (_, family) => {

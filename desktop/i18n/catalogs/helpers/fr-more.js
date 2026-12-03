@@ -96,6 +96,8 @@ export const messages = {
   "readyUse": "Prêt à utiliser",
   "installFailed": "L'installation n'est pas terminée. Réessayez ou installez manuellement avec les étapes ci-dessous.",
   "installNotFound": "L'installation n'est pas terminée. Installez manuellement avec les étapes ci-dessous.",
+  "installOffline": "Cet ordinateur est hors ligne. Connectez-vous à Internet, puis appuyez de nouveau sur Installer.",
+  "installBlocked": "Cet ordinateur n'arrive pas à joindre {site} : un pare-feu, un proxy ou un réglage de l'entreprise le bloque peut-être. Installez manuellement avec les étapes ci-dessous, ou demandez à votre service informatique.",
   "gitOpened": "Nous avons ouvert la page de téléchargement Git. Installez-le puis revenez : Jobadabra vérifie automatiquement.",
   "signInFailed": "La connexion n'est pas terminée. Appuyez sur Se connecter pour réessayer.",
   "claudeYourPlan": "Claude Code · votre abonnement",

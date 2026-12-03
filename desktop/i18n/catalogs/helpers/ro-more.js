@@ -96,6 +96,8 @@ export const messages = {
   "readyUse": "Gata de utilizare",
   "installFailed": "Instalarea nu s-a finalizat. Reîncearcă sau instalează manual urmând pașii de mai jos.",
   "installNotFound": "Instalarea nu s-a finalizat. Instalează manual urmând pașii de mai jos.",
+  "installOffline": "Acest computer nu este conectat la internet. Conectează-te, apoi apasă din nou Instalează.",
+  "installBlocked": "Acest computer nu poate ajunge la {site}: un firewall, un proxy sau o setare a companiei îl poate bloca. Instalează manual urmând pașii de mai jos sau întreabă echipa IT.",
   "gitOpened": "Am deschis pagina de descărcare Git. Instalează-l și revino: Jobadabra verifică automat.",
   "signInFailed": "Autentificarea nu s-a finalizat. Apasă Autentifică-te pentru a reîncerca.",
   "claudeYourPlan": "Claude Code · planul tău",

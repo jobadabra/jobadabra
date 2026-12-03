@@ -18,6 +18,8 @@ export const INSTALL_LINES = {
   openai: {win32: 'irm https://chatgpt.com/codex/install.ps1 | iex', darwin: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'},
   git: {win32: 'winget install --id Git.Git -e --source winget --scope user --silent --accept-package-agreements --accept-source-agreements'},
 };
+/** The host each official line downloads from (Git: GitHub through winget). One list: lib/plan-reach.js checks it after a failed install and the card names it (Gitar, #4493). */
+export const INSTALL_SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.com'};
 const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}};
 export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'info', nothing: 'info', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
 

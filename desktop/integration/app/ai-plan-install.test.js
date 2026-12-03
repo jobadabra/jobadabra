@@ -17,7 +17,7 @@ const WIN = {platform: 'win32', env: {USERPROFILE: W, LOCALAPPDATA: `${W}\\AppDa
 const CLAUDE_EXE = `${W}\\.local\\bin\\claude.exe`, CLAUDE_APP = `${W}\\AppData\\Local\\AnthropicClaude`;
 
 /** The handlers on a fake Windows computer. `fake(kind, options)` is the installer's stand-in: it may add files to `has` (what the installer would have put on the disk) and returns {done, cancel}. */
-function app(t, {has = [], fake, verified = []} = {}) {
+function app(t, {has = [], fake, verified = [], reachNet} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-install-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const storage = createStorage(dir, {encrypt: value => value, decrypt: value => value});
@@ -26,7 +26,7 @@ function app(t, {has = [], fake, verified = []} = {}) {
     dialog: {showOpenDialog: async () => ({canceled: true, filePaths: []})}, shell: {openExternal: url => opened.push(url)},
     plan: {pc: {...WIN, registry: () => [], exists: file => has.includes(file), list: () => [], read: () => { throw new Error('ENOENT'); }}, platform: 'win32', runVersion: async () => '2.1.7',
       verifyFns: {claude: async () => { verified.push('claude'); storage.saveSettings({claudeCode: {authenticated: true, login: 'signed-in', checkedAt: 'x'}}); }, openai: async () => {}},
-      startFn: (kind, options) => { started.push([kind, options.binary || '']); return fake(kind, options, has); }}});
+      startFn: (kind, options) => { started.push([kind, options.binary || '']); return fake(kind, options, has); }, reachNet}});
   return {storage, opened, started, verified, has, invoke: (name, ...args) => handlers.get(name)(null, ...args)};
 }
 const finished = (result, change = () => {}) => (kind, options, has) => { change(has); return {cancel() {}, done: Promise.resolve(result)}; };
@@ -207,4 +207,15 @@ test('the real-runner job stages the shared app code before it imports the app\'
   const job = workflow.slice(workflow.indexOf('  ai-setup:'));
   assert.ok(job.indexOf('scripts/stage.mjs --files-only') > 0 && job.indexOf('scripts/stage.mjs --files-only') < job.indexOf('scripts/plan-machine.mjs'), 'desktop/shared is git-ignored: stage it first');
   assert.match(job, /permissions:\n      contents: read/);
+});
+
+test('A failed install says why: offline, or the installer\'s site blocked (a stand-in network, never a real request)', async t => {
+  const offline = app(t, {fake: finished({ok: false, reason: 'failed'}), reachNet: {isOnline: () => false, fetch: async () => { throw new Error('not asked'); }}});
+  assert.equal((await offline.invoke('planInstall', 'claude')).reason, 'offline');
+  const asked = [];
+  const blocked = app(t, {fake: finished({ok: false, reason: 'timeout'}), reachNet: {isOnline: () => true, fetch: async url => { asked.push(url); throw new Error('ECONNRESET'); }}});
+  assert.equal((await blocked.invoke('planInstall', 'openai')).reason, 'blocked');
+  assert.deepEqual(asked, ['https://chatgpt.com/']);
+  const plain = app(t, {fake: finished({ok: false, reason: 'failed'})});
+  assert.equal((await plain.invoke('planInstall', 'claude')).reason, 'failed', 'a fake installer and no stand-in network: no look at all');
 });

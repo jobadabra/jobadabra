@@ -96,6 +96,8 @@ export const messages = {
   "readyUse": "Einsatzbereit",
   "installFailed": "Die Installation wurde nicht abgeschlossen. Versuche es erneut oder installiere manuell mit den folgenden Schritten.",
   "installNotFound": "Die Installation wurde nicht abgeschlossen. Installiere manuell mit den folgenden Schritten.",
+  "installOffline": "Dieser Computer ist offline. Verbinde dich mit dem Internet und drücke dann erneut auf Installieren.",
+  "installBlocked": "Dieser Computer erreicht {site} nicht: Eine Firewall, ein Proxy oder eine Firmeneinstellung blockiert es vielleicht. Installiere manuell mit den folgenden Schritten oder frage deine IT.",
   "gitOpened": "Die Git-Downloadseite wurde geöffnet. Installiere es dort und komm zurück: Jobadabra prüft automatisch erneut.",
   "signInFailed": "Die Anmeldung wurde nicht abgeschlossen. Drücke Anmelden, um es erneut zu versuchen.",
   "claudeYourPlan": "Claude Code · dein Plan",
