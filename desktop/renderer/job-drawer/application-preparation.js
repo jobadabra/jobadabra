@@ -32,9 +32,11 @@ function kitView(kit) {
   return parts;
 }
 
+/** The interview prep kit's groups (🎤 Interview prep), as this tab and the Prep dialog (pages/prep.js) both draw it; [] when there is none. */
+export const interviewPrepView = parts => parts.groups.prep.map(part => group(part.title || t('helpers.interviewPrep'), part.lines));
+
 export function preparationView({job, parts}) {
-  const nodes = [...(parts.kit ? kitView(parts.kit) : []),
-    ...parts.groups.prep.map(part => group(part.title || t('helpers.interviewPrep'), part.lines)), ...jobQuestionsView(job)];
+  const nodes = [...(parts.kit ? kitView(parts.kit) : []), ...interviewPrepView(parts), ...jobQuestionsView(job)];
   const filled = nodes.length > 0 && (parts.has.application || parts.groups.prep.length > 0);
   if (!filled) return [stateCard({icon: 'file', title: t('helpers.notPrepared'), text: t('helpers.notPreparedText')})];
   // The kit was written by the engine now in charge: on Free AI, a one-time hint that an own key writes stronger (own-key-hint.js).

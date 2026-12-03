@@ -4,6 +4,7 @@
 import {cloudAutoOf} from './cloud-auto.js';
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
 import {focusDisplayReply} from './pipeline-commands.js';
+import * as autoPrep from './auto-prep.js';
 import * as notionGate from './notion-gate.js';
 import {forWindow} from './site-accounts.js';
 import * as pipeline from './pipeline.js';
@@ -23,6 +24,12 @@ function authoredFailure(field, canonical, key, variables = {}) {
 export function registerFocusHandlers(ctx) {
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
   const {DEMO, aiReady, app, applyTheme, clearlyTechnical, here, ipcMain, log, needsNotion, settingsDeps, storage, toWindow, track} = ctx;
+  // One prep kit (src/ai/prep.py), clicked or built ahead: its lines and result also go to logs/app.log (a failed kit left no trace before).
+  const buildPrep = pageId => pipeline.interviewPrep(storage, pageId, line => {
+    log(line);
+    appLog('prep', line);
+    if (/^⏳/.test(line)) toWindow('prepStep', line.replace(/^⏳\s*/, ''));
+  }).then(result => { appLog('prep', `${pageId}: ${result?.ok ? 'ready' : 'failed'}`, {text: result?.text || result?.error}); return result; });
   ipcMain.handle('setTheme', (_, value) => { const theme = applyTheme(value); storage.saveSettings({theme}); return theme; });
   ipcMain.handle('setAutomation', (_, patch) => {
     const allowed = {};
@@ -106,13 +113,12 @@ export function registerFocusHandlers(ctx) {
       return {ok: true, text: 'Interview preparation ready (demo): nothing was written.'};
     }
     if (!aiReady()) return authoredFailure('text', 'The prep kit needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', 'mainPrepNeedsAi');
-    // Its lines and result also go to logs/app.log (a failed kit left no trace before).
-    return pipeline.interviewPrep(storage, String(pageId), line => {
-      log(line);
-      appLog('prep', line);
-      if (/^⏳/.test(line)) toWindow('prepStep', line.replace(/^⏳\s*/, ''));
-    }).then(result => { appLog('prep', `${pageId}: ${result?.ok ? 'ready' : 'failed'}`, {text: result?.text || result?.error}); return result; });
+    return autoPrep.buildOnce(String(pageId), () => buildPrep(String(pageId)));   // joins a kit the loop below is already building
   });
+  // Every interview coming up gets its kit without a click (lib/auto-prep.js; Settings → Focus & reminders turns it off).
+  if (!DEMO) autoPrep.startAutoPrep({storage, ready: aiReady, build: buildPrep, toWindow, log: appLog,
+    readFocus: async () => viewCache.remember(storage, 'focus', await pipeline.focus(storage))},
+  {skip: () => !storage.settings().setupDone || !notionGate.tracking(storage)});
   ipcMain.handle('describeJob', (_, pageId, text = '', url = '') => (DEMO ? {ok: true, text: 'Saved (demo).'}
     : pipeline.describeJob(storage, String(pageId), String(text || ''), String(url || ''))));
   // Where an email belongs: Focus → "Is this about …?" (src/ai/reassign.py).

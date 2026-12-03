@@ -1,5 +1,6 @@
-// Interview prep kit (Focus → Prepare): built from the job's description, your Profile and your past interviews,
-// on the job's Notion page (src/ai/prep.py). When the role is unknown it asks for the description first.
+// Interview prep kit (Focus → Prepare, Interviews → Prep): built from the job's description, your Profile and your past interviews,
+// on the job's Notion page (src/ai/prep.py). When the role is unknown it asks for the description first. The dialog shows the kit
+// itself, drawn by the job drawer's own component (interviewPrepView); kits are also built ahead (lib/auto-prep.js).
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import '../../i18n/focus-cards.js';
@@ -12,6 +13,8 @@ import {openView} from './nav.js';
 import {openJobPanel} from './job-panel.js';
 import {hintAfter} from '../own-key-hint.js';
 import {shared} from './shared.js';
+import {pageParts} from '../job-page-view.js';
+import {interviewPrepView} from '../job-drawer/application-preparation.js';
 
 let current = null;   // the Focus item the dialog is for
 let step = '';        // the engine's current step (onPrepStep)
@@ -26,6 +29,8 @@ function reset(item) {
   $('prep-context').textContent = [item.job, copyField(item, 'badge')].filter(Boolean).join(' · ');
   $('prep-text').value = '';
   $('prep-url').value = '';
+  $('prep-kit').replaceChildren();
+  show($('prep-kit'), false);
   show($('prep-describe'), false);
   show($('prep-open'), false);
   message('prep-message', '');
@@ -36,6 +41,23 @@ function reset(item) {
 function tick() {
   if (!running || running.pageId !== current?.page_id) return;
   message('prep-message', `${step}… ${Math.round((Date.now() - running.started) / 1000)} s`, 'waiting');
+}
+
+// The kit where it is: its Notion page, else the job's page here, Prep tab (the button's words follow: the Notion label is index.html's).
+function showOpen() {
+  $('prep-open').textContent = current.notion_url ? $('prep-open').dataset.notionLabel : t('pagesProfileMore.openPrep');
+  show($('prep-open'), !!(current.notion_url || current.url || current.job_url));
+}
+
+// Draws the job's kit in the dialog (the job drawer's Application → Preparation component); false when it has none yet.
+async function showKit() {
+  const item = current;
+  const rest = await window.pilot.jobPageRest(item.url || item.job_url || '', item.page_id).catch(() => null);
+  if (current !== item) return false;   // the dialog moved on to another job
+  const nodes = rest && !rest.error ? interviewPrepView(pageParts(rest)) : [];
+  $('prep-kit').replaceChildren(...nodes);
+  show($('prep-kit'), nodes.length > 0);
+  return nodes.length > 0;
 }
 
 async function build() {
@@ -66,18 +88,28 @@ async function build() {
   message('prep-message', copyField(result, 'text') || '', result.ok ? 'ok' : 'error');
   if (result.ok) {
     hintAfter($('prep-message'), shared.state, () => import('./settings.js').then(({openSetting}) => { openSetting('ai'); }));   // Free AI wrote it: stronger prep with an own key
-    // The kit where it is: its Notion page, else the job's page here, Prep tab (the button's words follow: the Notion label is index.html's).
-    const jobUrl = current.url || current.job_url;
-    $('prep-open').textContent = current.notion_url ? $('prep-open').dataset.notionLabel : t('pagesProfileMore.openPrep');
-    show($('prep-open'), !!(current.notion_url || jobUrl));
+    showOpen();
     $('prep-go').textContent = t('pagesProfileMore.prepareAgain');
-    toastMessage(t('pagesProfileMore.prepReady'), t('pagesDynamicProfileReady.m297', {"value1": current.company || current.via || '', "job": current.job, "byStore": byStore(t('pagesProfileMore.notionPage'), t('pagesDynamicProfileReady.page'))}), {view: 'jobs', job: jobUrl || ''}, 'good');
+    showKit();
+    toastMessage(t('pagesProfileMore.prepReady'), t('pagesDynamicProfileReady.m297', {"value1": current.company || current.via || '', "job": current.job, "byStore": byStore(t('pagesProfileMore.notionPage'), t('pagesDynamicProfileReady.page'))}), {view: 'jobs', job: current.url || current.job_url || ''}, 'good');
     loadFocus();
   }
 }
 
 // The build running for a job, or null: Recent activity's interview card shows "Building…" until it settles.
 export const prepRunning = pageId => (running?.pageId === pageId ? running.promise : null);
+// Interviews → Prep (Next up, the Calendar's agenda): the kit when there is one (built ahead), else it is built now.
+export async function viewPrep(item) {
+  reset(item);
+  $('prep-dialog').showModal();
+  if (running?.pageId === item.page_id) { build(); return; }   // being built: join it
+  message('prep-message', t('pagesCommon.reading'), 'waiting');
+  if (!(await showKit())) { if (current === item) { markPrep(item.page_id, 'building'); build(); } return; }
+  if (current !== item) return;
+  message('prep-message', '');
+  showOpen();
+  $('prep-go').textContent = t('pagesProfileMore.prepareAgain');
+}
 export function openPrep(item) {
   markPrep(item.page_id, 'building');  // the row changes before the dialog opens
   reset(item);
@@ -87,6 +119,11 @@ export function openPrep(item) {
 
 export async function init() {
   window.pilot.onPrepStep(text => { step = text; });
+  window.pilot.onPrepBuilt(({pageId, ok}) => {   // built ahead (lib/auto-prep.js): the Prepare card, and the dialog if it shows that job
+    markPrep(pageId, ok ? 'ready' : 'idle');
+    if (ok && current?.page_id === pageId && $('prep-dialog').open && !running) showKit();
+  });
+
   $('prep-open').dataset.notionLabel = $('prep-open').textContent;
   $('prep-open').addEventListener('click', () => {
     if (!current) return;

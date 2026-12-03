@@ -54,6 +54,8 @@ const rows = {
   today: ["Today","Heute","Aujourd’hui","Oggi","Hoy","Astăzi","Сегодня"],
   nextStep: ["Recommended next step","Empfohlener nächster Schritt","Prochaine étape recommandée","Prossimo passo consigliato","Siguiente paso recomendado","Următorul pas recomandat","Рекомендуемый следующий шаг"],
   browseManually: ["Browse sites manually","Websites manuell durchsuchen","Parcourir les sites manuellement","Esplora i siti manualmente","Explorar sitios manualmente","Explorează site-urile manual","Просмотреть сайты вручную"],
+  prepShort: ["Prep","Vorbereitung","Préparation","Preparazione","Preparación","Pregătire","Подготовка"],
+  prepOpenTitle: ["Open the interview prep kit: likely questions, stories, what to ask","Vorbereitungskit öffnen: wahrscheinliche Fragen, Beispiele, was du fragen kannst","Ouvrir le kit de préparation : questions probables, exemples, questions à poser","Apri il kit di preparazione: domande probabili, esempi, cosa chiedere","Abrir el kit de preparación: preguntas probables, ejemplos, qué preguntar","Deschide kitul de pregătire: întrebări probabile, exemple, ce să întrebi","Открыть набор для подготовки: вероятные вопросы, истории, что спросить"],
   prepareInterview: ["Prepare the interview","Gespräch vorbereiten","Préparer l’entretien","Prepara il colloquio","Preparar la entrevista","Pregătește interviul","Подготовиться к собеседованию"],
   yourStrategy: ["Your strategy","Deine Strategie","Votre stratégie","La tua strategia","Tu estrategia","Strategia ta","Ваша стратегия"],
   reading: ["Reading…","Wird gelesen…","Lecture…","Lettura…","Leyendo…","Se citește…","Чтение…"],

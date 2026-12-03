@@ -11,7 +11,7 @@ import {$, savedAgo} from './core.js';
 import {dismissInterview} from './happened.js';
 import {openView} from './nav.js';
 import {showIvTab} from './interview-tabs.js';
-import {glanceMeetings} from './interview-glance.js';
+import {glanceMeetings, glancePrep} from './interview-glance.js';
 import {openJobPanel} from './job-panel.js';
 import {byStore, storeName} from '../store-words.js';
 import {gatedOut} from './notion-connect.js';
@@ -62,6 +62,21 @@ function cross(m) {
   return button;
 }
 
+// The prep kit of a meeting still ahead (pages/prep.js viewPrep's item), or null: only a meeting with its application has one.
+function prepOf(m) {
+  if (m.held || !m.job || !cal.page(m.job)) return null;
+  return {page_id: cal.page(m.job), company: m.company || m.job.company || '', job: m.job.title || m.title || '', url: m.job.url || '', notion_url: m.job.notion_url || '', badge: ''};
+}
+// Its Prep button (Interviews → Calendar's agenda): opens the kit, built ahead (lib/auto-prep.js) or now.
+function prepButton(m) {
+  const item = prepOf(m);
+  if (!item) return null;
+  const button = Object.assign(el('button', 'soft-button with-icon cal-prep'), {type: 'button', title: t('pagesCommon.prepOpenTitle')});
+  button.append(icon('file-text'), el('span', '', t('pagesCommon.prepShort')));
+  button.onclick = event => { event.stopPropagation(); import('./prep.js').then(({viewPrep}) => viewPrep(item)); };
+  return button;
+}
+
 function chip(m) {
   const button = el('button', `cal-chip kind-${m.kind}${m.held ? ' held' : ''}`);
   const when = `${m.held ? '✓ ' : ''}${timeOf(m)}`.trim();
@@ -76,16 +91,16 @@ function chip(m) {
   return wrap;
 }
 
-function row(m) {
+function row(m, ahead = false) {
   const line = el('button', 'cal-row');
   const job = m.title !== name(m) ? m.title : '';
   line.append(el('b', 'cal-who', name(m)), el('span', 'cal-when', `${dayLabel(m)}${timeOf(m) ? ` · ${timeOf(m)}` : ''}`),
     ...(job ? [el('span', 'cal-job', job)] : []), el('span', `cal-stage kind-${m.kind}`, m.round || KINDS[m.kind][0]));
   line.onclick = () => open(m);
-  const x = cross(m);
-  if (!x) return line;
+  const extras = [ahead && prepButton(m), cross(m)].filter(Boolean);
+  if (!extras.length) return line;
   const wrap = el('div', 'cal-row-wrap');
-  wrap.append(line, x);
+  wrap.append(line, ...extras);
   return wrap;
 }
 
@@ -126,9 +141,10 @@ export function render() {
   $('cal-grid').replaceChildren(...head, ...cells);
   const {upcoming, past} = cal.agenda(list, Date.now(), ZONE);
   glanceMeetings(upcoming.slice(0, 3).map(m => `${name(m)}, ${dayLabel(m)}`), upcoming.length, phase === 'loading');   // Overview's Next up
+  glancePrep(upcoming.map(prepOf).find(Boolean) || null);   // and the soonest interview's Prep (one with its application)
   if (phase === 'loading') { $('cal-upcoming').replaceChildren(...skeletons()); $('cal-past').replaceChildren(...skeletons()); return; }
-  $('cal-upcoming').replaceChildren(...(upcoming.length ? upcoming.map(row) : [emptyUpcoming()]));
-  $('cal-past').replaceChildren(...(past.length ? past.slice(0, pastShown).map(row) : [el('p', 'muted small', t('pagesLettersData.noPast'))]));
+  $('cal-upcoming').replaceChildren(...(upcoming.length ? upcoming.map(m => row(m, true)) : [emptyUpcoming()]));
+  $('cal-past').replaceChildren(...(past.length ? past.slice(0, pastShown).map(m => row(m)) : [el('p', 'muted small', t('pagesLettersData.noPast'))]));
   $('cal-past-count').textContent = past.length || '';
   $('cal-past-count').hidden = !past.length;
   $('cal-past-foot').hidden = past.length <= 20;

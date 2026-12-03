@@ -721,6 +721,8 @@
           <div class="glance">
             <button type="button" class="glance-row" data-iv-go="calendar"><span class="ui-tile tone-info"><i data-icon="calendar"></i></span><b id="iv-glance-meetings">–</b>
               <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text313">coming up</span> <span id="iv-glance-next"></span></span><span class="glance-arrow">›</span></button>
+            <!-- The soonest interview's prep kit (pages/prep.js viewPrep; interview-glance.js glancePrep shows it when that interview has a job). -->
+            <button type="button" class="soft-button with-icon iv-glance-prep" id="iv-glance-prep" hidden><i data-icon="file-text"></i><span id="iv-glance-prep-label"></span></button>
             <button type="button" class="glance-row" data-iv-go="recordings"><span class="ui-tile tone-signal"><i data-icon="mic"></i></span><b id="iv-glance-drafts">–</b>
               <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text314">recordings to save</span></span><span class="glance-arrow">›</span></button>
             <button type="button" class="glance-row" data-iv-go="insights"><span class="ui-tile tone-good"><i data-icon="bulb"></i></span><b id="iv-glance-steps">–</b>
@@ -1180,7 +1182,7 @@
             </div>
             <p class="message mail-note" id="schedule-mail-note" hidden></p>
           </div>
-          <div class="setting panel" id="setting-focus">
+          <div class="setting panel" id="setting-focus" data-keywords="focus reminders target interview prep prepare kit automatically">
             <h3 data-i18n="screenStaticAutomation.text339">Focus &amp; reminders</h3>
             <div class="focus-settings">
               <label class="inline-field"><span data-i18n="screenStaticAutomation.text340" data-i18n-slot>Daily application target</span><input type="number" id="set-target" min="1" max="200" step="1"></label>
@@ -1189,6 +1191,9 @@
               <div><span class="muted small" data-i18n="screenStaticAutomation.text343">Reminder times</span><div class="chips"><span class="time-chip">11:00</span><span class="time-chip">15:00</span><span class="time-chip">19:00</span></div>
                 <span class="muted small" id="tz-note"></span></div>
             </div>
+            <!-- Owner, 4 Dec 2026: "always prepare the interview ... able to be disabled from settings" (lib/auto-prep.js; on by default). -->
+            <div class="switch-row focus-autoprep"><span class="switch"><input type="checkbox" id="set-autoprep" aria-label="Prepare interviews automatically" data-i18n-aria-label="screenStaticAutomation.text427"><span></span></span>
+              <span><span data-i18n="screenStaticAutomation.text427">Prepare interviews automatically</span><span class="muted small" data-i18n="screenStaticAutomation.text428">As soon as an interview is on your calendar, build its prep kit: likely questions, stories to tell, what to ask. Uses your AI (about $0.04 a kit).</span></span></div>
           </div>
           <div class="setting panel" id="setting-cloud">
             <div class="summary-head"><i data-icon="refresh"></i><h3 data-i18n="screenStaticProfile.text233">Always on: your GitHub</h3></div>
@@ -2473,7 +2478,7 @@
     </div>
   </form>
 </dialog>
-<!-- Interview prep kit (pages/prep.js → src/ai/prep.py): progress, and the job description when it's unknown. -->
+<!-- Interview prep kit (pages/prep.js → src/ai/prep.py): the kit, its progress, and the job description when it's unknown. -->
 <dialog id="prep-dialog" class="panel-dialog">
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="mic"></i></span>
@@ -2481,6 +2486,8 @@
       <button class="icon-button" value="cancel" formnovalidate title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button>
     </div>
     <p id="prep-context" class="dialog-lead"></p>
+    <!-- The kit itself, drawn as the job drawer draws it (job-drawer/application-preparation.js interviewPrepView). -->
+    <div id="prep-kit" class="prep-kit" hidden></div>
     <div id="prep-describe" hidden>
       <p class="muted small" data-i18n="screenStaticDialogsTwo.text841">To prepare you, Jobadabra needs to know the role. Paste the job description (or what the recruiter told you), or the posting's link.</p>
       <label for="prep-text" data-i18n="screenStaticDialogsTwo.text842">Job description</label>
