@@ -41,3 +41,8 @@ export function initTabs() {
   for (const tab of document.querySelectorAll('.iv-tabs [data-iv-tab]')) tab.addEventListener('click', () => showIvTab(tab.dataset.ivTab));
   showIvTab(current);
 }
+
+/** The event that opens a job's interview prep dialog (pages/prep.js listens): detail is viewPrep's item {page_id, company, job, url, notion_url}. */
+export const PREP_EVENT = 'jp-open-prep';
+/** Opens the prep dialog on `item` (Interviews → Prep) without importing pages/prep.js. */
+export const openPrepEvent = item => window.dispatchEvent(new CustomEvent(PREP_EVENT, {detail: item}));

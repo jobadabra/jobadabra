@@ -3,7 +3,7 @@
 import {$} from './core.js';
 import {t} from '../../i18n/index.js';
 import '../../i18n/screens-pages.js';
-import {countUnsaved, showIvTab} from './interview-tabs.js';
+import {countUnsaved, openPrepEvent, showIvTab} from './interview-tabs.js';
 
 const set = (id, text) => { const node = $(id); if (node) node.textContent = text; };
 
@@ -22,7 +22,7 @@ export function glancePrep(item) {
   if (!item) return;
   set('iv-glance-prep-label', t('pagesCommon.prepShort'));
   button.title = `${t('pagesCommon.prepOpenTitle')} (${item.company || item.job})`;
-  button.onclick = () => import('./prep.js').then(({viewPrep}) => viewPrep(item));   // loaded when asked: prep.js imports the job drawer
+  button.onclick = () => openPrepEvent(item);
 }
 // count: the recordings on this Mac not saved yet (interviews.js renderDrafts); sets the strip's number and the Recordings tab's pill.
 export function glanceDrafts(count) {

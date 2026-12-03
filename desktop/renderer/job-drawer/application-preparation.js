@@ -5,7 +5,7 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {checkPill} from '../no-mark.js';
 import {allAnswers} from '../job-page-view.js';
-import {copyButton, group, stateCard} from './parts.js';
+import {copyButton, group, interviewPrepView, stateCard} from './parts.js';
 import {jobQuestionsView} from './application-questions.js';
 import {ownKeyHint} from '../own-key-hint.js';
 import {shared} from '../pages/shared.js';
@@ -31,9 +31,6 @@ function kitView(kit) {
   }
   return parts;
 }
-
-/** The interview prep kit's groups (🎤 Interview prep), as this tab and the Prep dialog (pages/prep.js) both draw it; [] when there is none. */
-export const interviewPrepView = parts => parts.groups.prep.map(part => group(part.title || t('helpers.interviewPrep'), part.lines));
 
 export function preparationView({job, parts}) {
   const nodes = [...(parts.kit ? kitView(parts.kit) : []), ...interviewPrepView(parts), ...jobQuestionsView(job)];

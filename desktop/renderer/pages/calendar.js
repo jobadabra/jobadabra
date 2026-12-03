@@ -10,7 +10,7 @@ import {shared} from './shared.js';
 import {$, savedAgo} from './core.js';
 import {dismissInterview} from './happened.js';
 import {openView} from './nav.js';
-import {showIvTab} from './interview-tabs.js';
+import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {glanceMeetings, glancePrep} from './interview-glance.js';
 import {openJobPanel} from './job-panel.js';
 import {byStore, storeName} from '../store-words.js';
@@ -73,7 +73,7 @@ function prepButton(m) {
   if (!item) return null;
   const button = Object.assign(el('button', 'soft-button with-icon cal-prep'), {type: 'button', title: t('pagesCommon.prepOpenTitle')});
   button.append(icon('file-text'), el('span', '', t('pagesCommon.prepShort')));
-  button.onclick = event => { event.stopPropagation(); import('./prep.js').then(({viewPrep}) => viewPrep(item)); };
+  button.onclick = event => { event.stopPropagation(); openPrepEvent(item); };
   return button;
 }
 

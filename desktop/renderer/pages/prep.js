@@ -13,8 +13,9 @@ import {openView} from './nav.js';
 import {openJobPanel} from './job-panel.js';
 import {hintAfter} from '../own-key-hint.js';
 import {shared} from './shared.js';
+import {PREP_EVENT} from './interview-tabs.js';
 import {pageParts} from '../job-page-view.js';
-import {interviewPrepView} from '../job-drawer/application-preparation.js';
+import {interviewPrepView} from '../job-drawer/parts.js';
 
 let current = null;   // the Focus item the dialog is for
 let step = '';        // the engine's current step (onPrepStep)
@@ -119,6 +120,8 @@ export function openPrep(item) {
 
 export async function init() {
   window.pilot.onPrepStep(text => { step = text; });
+  // Interviews → Prep (calendar.js, interview-glance.js openPrepEvent): an event, not an import, so the Interviews pages don't import this dialog's graph.
+  window.addEventListener(PREP_EVENT, event => viewPrep(event.detail));
   window.pilot.onPrepBuilt(({pageId, ok}) => {   // built ahead (lib/auto-prep.js): the Prepare card, and the dialog if it shows that job
     markPrep(pageId, ok ? 'ready' : 'idle');
     if (ok && current?.page_id === pageId && $('prep-dialog').open && !running) showKit();

@@ -177,3 +177,6 @@ export function foldCard({iconName = 'mail', title, tag: pillText = '', when = '
 // A posting the last search no longer listed (page.match.status "Not seen"): not proof it closed, and what the app saved is kept.
 export const closedCard = () => stateCard({icon: 'alert', tone: 'warn', title: t('helpers.notSeenSearch'),
   text: t('helpers.postingKept')});
+
+/** The interview prep kit's groups (🎤 Interview prep, pageParts().groups.prep), as Application → Preparation and the Prep dialog (pages/prep.js) both draw it; [] when there is none. */
+export const interviewPrepView = parts => parts.groups.prep.map(part => group(part.title || t('helpers.interviewPrep'), part.lines));
