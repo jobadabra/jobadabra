@@ -175,3 +175,14 @@ export function billingLabel(run = {}) {
   if (run.billing === 'Both') return costText(run.usd, usd => `${dollars(usd)} + Claude Code`) || t('helperMore.claudeYourPlan');
   return null;
 }
+
+/**
+ * The permission card's presses (renderer/ai-plan-guide.js consent), pure: (id, {confirming, manual}) -> {confirming, manual, run} or null when the press is not the card's.
+ * Install opens the card (unless the person already chose the manual steps); Allow runs what was asked; Cancel closes it; "I'll install it myself" shows the steps. Nothing runs before Allow.
+ */
+export function consentStep(id, {confirming = '', manual = false} = {}) {
+  if ((id === 'install' || id === 'install-git') && !manual) return {confirming: id, manual, run: ''};
+  if (id === 'allow') return {confirming: '', manual, run: confirming};
+  if (id === 'cancel-install' || id === 'install-myself') return {confirming: '', manual: manual || id === 'install-myself', run: ''};
+  return null;
+}

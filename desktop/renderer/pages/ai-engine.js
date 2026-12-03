@@ -8,7 +8,7 @@ import {t} from '../../i18n/index.js';
 import {refreshClaudeHelp} from '../claude-help.js';
 import {choiceCards, el, pill} from '../components.js';
 import {icon} from '../icons.js';
-import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
+import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, consentStep, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
 import {applyAiNames} from '../ai-name.js';
 import {FAMILY, consent, guide} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
@@ -80,7 +80,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     'sign-in': () => ({title: t('pagesActivityMore.waitingSignIn'), text: t('pagesActivityMore.finishSignIn')})};
   const planBlock = found => {
     if (manual && !INSTALL_STATES.includes(stateOf(found))) manual = false;   // the manual steps belong to the install states only: another state gets its own buttons
-    if (confirming && !INSTALL_STATES.includes(stateOf(found))) confirming = '';   // found meanwhile (installed by hand): no question left to ask
+    if (!INSTALL_STATES.includes(stateOf(found))) confirming = '';   // found meanwhile (installed by hand): no question left to ask
     if (!running && confirming) return planCard(consent(confirming === 'install-git' ? 'git' : family, {platform: window.pilot.platform}), {onAction: act});
     return running && running.family === family ? progressCard({...RUNNING[running.what](family), seconds: running.seconds, onCancel: () => window.pilot.planCancel()})
       : planCard(guide(stateOf(found), {family, platform: window.pilot.platform, inApp: !manual}), {onAction: act});
@@ -112,18 +112,19 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     problem = ''; copied = false;
     if (id === 'check') return check();
     if (id === 'free') return pick('free');
+    const step = consentStep(id, {confirming, manual});   // Install opens the permission card first; nothing runs before Allow
+    if (step) { ({confirming, manual} = step); return step.run ? run(step.run) : render(); }
     if ((id === 'install' || id === 'install-git') && manual) await window.pilot.planOpenGuide(id === 'install' ? which : 'git');   // the person chose the steps: the button opens the official page
-    else if (id === 'install' || id === 'install-git') confirming = id;   // first the permission card: the exact line and what it changes
-    else if (id === 'allow') { const what = confirming; confirming = ''; if (what) return run(what); }
-    else if (id === 'cancel-install') confirming = '';
-    else if (id === 'install-myself') { confirming = ''; manual = true; }   // today's numbered steps with the line to copy
     else if (id === 'sign-in') return run(id);
     else if (id === 'details') { copied = await navigator.clipboard?.writeText(await window.pilot.planSupportDetails(which)).then(() => true, () => false) ?? false; }
-    else if (id === 'choose-file') {
-      const result = await window.pilot.planChooseFile(which);
-      if (result.ok) { statuses[which] = result.status; onChange(picked); if (picked === CLI_OF[which] && !result.status.authenticated) return check(); }
-      else if (REFUSED[result.reason]) problem = REFUSED[result.reason](`${FAMILY[which].file}${window.pilot.platform === 'win32' ? '.exe' : ''}`);
-    }
+    else if (id === 'choose-file') return chooseFile(which);
+    render();
+  }
+  // "Choose claude.exe": the person's own file; a refused one says why in our words. Moved out of act (3 Dec 2026, 2/3) to keep it under the complexity limit.
+  async function chooseFile(which) {
+    const result = await window.pilot.planChooseFile(which);
+    if (result.ok) { statuses[which] = result.status; onChange(picked); if (picked === CLI_OF[which] && !result.status.authenticated) return check(); }
+    else if (REFUSED[result.reason]) problem = REFUSED[result.reason](`${FAMILY[which].file}${window.pilot.platform === 'win32' ? '.exe' : ''}`);
     render();
   }
   const statusBlock = cli => {
