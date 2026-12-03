@@ -132,15 +132,20 @@ export const plainText = html => String(html || '').replace(/<br\s*\/?>/g, '\n')
 
 export async function runCommand(storage, name, arg = '', onLine = () => {}, fetcher, note = () => {}) {
   const env = telegramEnv(storage, onLine, note);
+  // A Gmail check already queued or running: this press joins it (pipeline-queue tracked), so Telegram is not told "Checking…" again.
+  // Why (owner's Telegram, 18 Nov 2026): two presses 34 s apart sent the notice twice for one check.
+  const joins = name === 'mail' && mailCheckGoing();
   const answer = name === 'add' ? await handleAdd(env, `/add ${arg}`) : await handleCommand(env, {name, arg});
   const {text, keyboard} = typeof answer === 'string' ? {text: answer} : answer;
-  if (env.TELEGRAM_BOT_TOKEN && env.OWNER_CHAT_ID) {
+  if (env.TELEGRAM_BOT_TOKEN && env.OWNER_CHAT_ID && !joins) {
     await api(env.TELEGRAM_BOT_TOKEN, 'sendMessage', {chat_id: env.OWNER_CHAT_ID, text, parse_mode: 'HTML',
       disable_web_page_preview: true, ...(keyboard ? {reply_markup: keyboard} : {})}, fetcher).catch(error => onLine(`Telegram: ${error.message}`));
   }
   const telegram = !!(env.TELEGRAM_BOT_TOKEN && env.OWNER_CHAT_ID);
   return {text: telegram ? plainText(text) : inApp(plainText(text)), telegram};
 }
+// True while a Gmail check runs or waits in the queue (a second press joins it instead of starting one).
+const mailCheckGoing = () => pipeline.running()?.kind === 'mail' || pipeline.queued().some(ticket => ticket.kind === 'mail');
 // The bot's replies promise a Telegram message; without Telegram the result shows in the app instead.
 export const inApp = text => text
   .replace('Sending the current list in about a minute.', "Preparing today's list; it shows here in about a minute.")
