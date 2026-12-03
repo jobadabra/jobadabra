@@ -372,9 +372,8 @@ export function wireLead(toast) {
     leadStep2(false);
     leadResult(/^ℹ️/.test(result.text) ? 'info' : 'good', /^ℹ️/.test(result.text) ? t('pagesProfile.nothingNew') : result.job ? jobHeadline(result.job) : t('pagesControlStatus.logged'), said);
     if (/^ℹ️/.test(result.text)) return;
-    // The job it created or updated, one click away (its Notion page, or the Jobs list filtered to it).
-    if (result.job) $('lead-result-text').after(jobActions(result.job, {openNotion: window.pilot.openNotion,
-      show: job => { $('lead-dialog').close(); showJob(job); }}));
+    // The job it created or updated, one click away: the Jobs list filtered to it.
+    if (result.job) $('lead-result-text').after(jobActions(result.job, {show: job => { $('lead-dialog').close(); showJob(job); }}));
     $('lead-text').value = ''; clearLeadShot();
     setFilters(['all']);  // it may be saved (a lead) or applied: show both
     await loadJobs();

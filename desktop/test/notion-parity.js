@@ -16,7 +16,6 @@ export const NOTION_PARITY = {
   'index.html#activity-notion': {view: 'pages/activity-panel.js openActivity'},   // a run's row; Result digest, Billed to, Trigger: P8 D
   'index.html#moments-notion': {view: 'pages/interview-practice.js showMoments'},   // the insight's quotes; a name opens the interview
   'index.html#prep-open': PREP,
-  'job-link.js jobLinkActions': JOB,
   'pages/activity-mail.js interviewPanel': JOB,
   'pages/activity-mail.js jobPrep': PREP,
   'pages/activity-mail.js jobLink': JOB,
@@ -31,9 +30,6 @@ export const NOTION_PARITY = {
   'pages/interview-practice.js showMoments': {view: 'pages/interview-practice.js showMoments'},
   'pages/interviews.js showRow': {view: 'pages/interviews.js openReview'},
   'pages/interviews.js renderSaved': {view: 'pages/interviews.js openReview'},   // its job link: the job panel
-  'pages/job-panel.js footer': JOB,                                // the panel itself; "Open in Notion" is the Notion user's extra
-  'pages/jobs-talking.js renderTalking': JOB,
-  'pages/jobs-render.js renderJobs': JOB,
   'pages/notion-connect.js openInNotion': {none: 'helper: its callers are rows of their own (index.html ids)'},
   'pages/prep.js init': PREP,
   'pages/profile.js renderNotionLinks': {view: 'pages/nav.js openView'},   // each database is a page of the app (Jobs, Interviews, Reports…)

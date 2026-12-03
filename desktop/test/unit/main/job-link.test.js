@@ -20,17 +20,15 @@ test('created or updated, in the headline', () => {
   assert.equal(jobHeadline({created: false}), 'Job updated');
 });
 
-test('Open job in Notion (⌘-click: in a Jobadabra window) and Show in Jobs call their handlers', () => {
+// Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion."
+test('the run\'s job box shows it in Jobs, in the app; never a Notion link', () => {
   const calls = [];
   const job = {url: 'https://www.notion.so/3e5app1', title: 'Web3 DevOps', jobUrl: 'https://lead.test/1', created: true};
-  const actions = jobLinkActions(job, {openNotion: (url, inWindow) => calls.push(['notion', url, inWindow]), show: shown => calls.push(['jobs', shown.jobUrl])});
-  assert.deepEqual(actions.map(action => action.label), ['Open job in Notion ↗', 'Show in Jobs']);
-  actions[0].run({metaKey: true});
+  const actions = jobLinkActions(job, {show: shown => calls.push(['jobs', shown.jobUrl])});
+  assert.deepEqual(actions.map(action => action.label), ['Show in Jobs']);
   actions[0].run({});
-  actions[1].run({});
-  assert.deepEqual(calls, [['notion', 'https://www.notion.so/3e5app1', true], ['notion', 'https://www.notion.so/3e5app1', false], ['jobs', 'https://lead.test/1']]);
-  // Its place in the Jobs list unknown: only the Notion link.
-  assert.deepEqual(jobLinkActions({...job, jobUrl: ''}, {openNotion() {}, show() {}}).map(action => action.id), ['notion']);
+  assert.deepEqual(calls, [['jobs', 'https://lead.test/1']]);
+  assert.deepEqual(jobLinkActions({...job, jobUrl: ''}, {show() {}}), [], 'its place in the Jobs list unknown: no link');
 });
 
 test('a run read from Notion knows only the job\'s page: its title and list key come from the Jobs list', () => {

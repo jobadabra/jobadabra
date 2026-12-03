@@ -37,7 +37,6 @@ function neighbour(step) {
 function footer(job, page) {
   const bar = el('footer', 'jd-foot');
   bar.append(button(t('pagesJobs.openPosting'), () => window.pilot.openExternal(job.url)));
-  if (page?.links && job.notion_url) bar.append(button(t('pagesJobs.openNotion'), event => window.pilot.openNotion(job.notion_url, event.metaKey)));
   return bar;
 }
 

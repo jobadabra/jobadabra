@@ -143,10 +143,9 @@ export function renderJobs() {
 
     const role = el('div', 'role');
     const titleLine = el('div', 'title-line');
-    // An opportunity that found you has no posting (its link is the email or chat): the title opens its Notion page.
-    const inNotion = isInbound(job) && !!job.notion_url;
-    const link = Object.assign(el('a', '', job.title), {href: '#', title: inNotion ? t('pagesCommon.openNotion') : t('pagesJobsHelp.openJobDetails')});
-    link.addEventListener('click', event => { event.preventDefault(); if (inNotion) window.pilot.openNotion(job.notion_url, event.metaKey); else openJobPanel(job, 'overview'); });   // the posting itself: the drawer's "Open posting"
+    // Why (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion"): the title opens the job's page here on every store, an opportunity that found you included.
+    const link = Object.assign(el('a', '', job.title), {href: '#', title: t('pagesJobsHelp.openJobDetails')});
+    link.addEventListener('click', event => { event.preventDefault(); openJobPanel(job, 'overview'); });   // the posting itself: the drawer's "Open posting"
     titleLine.append(link);
     for (const also of alsoOnTags(job)) titleLine.append(tag(also.text, {title: also.title}));   // the same posting on another site: one row (src/desktop_job_copies.py)
     role.append(titleLine);
@@ -161,12 +160,12 @@ export function renderJobs() {
     const skills = tags(job, 8);
     for (const skill of skills.slice(0, 3)) chips.append(tag(skill, {title: skill}));   // one line: a long phrase is cut with … and read in full on hover (style.css .tags)
     if (skills.length > 3) chips.append(tag(`+${skills.length - 3}`, {title: skills.slice(3).join(', ')}));
-    // A section of the job's page (kit, rejection review): Notion's page when the store has one, else the job's page here (pages/job-panel.js).
-    const openPage = (tab, event) => (job.notion_url ? window.pilot.openNotion(job.notion_url, event?.metaKey) : openJobPanel(job, tab));
+    // A section of the job's page (kit, rejection review), here on every store (pages/job-panel.js reads it from the store, Notion included).
+    const openPage = tab => openJobPanel(job, tab);
     if (job.tailored && job.code) chips.append(tag(t('pagesAuditPunct.a31'), {title: t('pagesActivity.cvHighlighted'),
       onClick: () => window.pilot.openTailoredCv(job.code)}));
     if (parts.rejection) chips.append(tag(`🔎 ${parts.rejection}`, {title: job.rejection_lesson || t('pagesJobs.whyRejected'),
-      onClick: event => openPage('review', event)}));
+      onClick: () => openPage('review')}));
     if (busyNotes.has(job.url)) chips.append(tag(busyNotes.get(job.url), {busy: true}));
     role.append(chips);   // always: a row without chips keeps the chip line's height, so every row is the same
 
@@ -265,8 +264,6 @@ export function renderJobs() {
     menu.push({icon: 'file', label: t('pagesJobs.openJobPage'), run: () => openJobPanel(job),
       title: t('pagesJobsHelp.jobPageHelp')});
     if (!isInbound(job)) menu.push(readinessItem(job, openJobPanel));
-    if (job.notion_url) menu.push({icon: job.kit ? 'file-text' : 'layers', label: t('pagesCommon.openNotion'), run: event => window.pilot.openNotion(job.notion_url, event.metaKey),
-      title: t('pagesJobsHelp.jobNotion')});   // about Notion
     menu.push({icon: 'external', label: isInbound(job) ? t('pagesJobs.openMessage') : t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(job.url), title: isInbound(job) ? t('pagesJobsHelp.messageOrigin') : t('pagesJobs.jobPosting')});
     menu.push(...modes);
     // Why (13 Nov 2026, owner): one way in for everything that happens on a job (a message, an update, employer feedback): the Add dialog's
@@ -274,7 +271,7 @@ export function renderJobs() {
     menu.push({icon: 'chat', label: t('pagesJobs.addActivity'), title: t('pagesJobs.addActivityHint'), run: () => openLogFor(job.url, job.title)});
     // The saved review is a tag on the row; the menu says it in words too, as the tag alone did not read as clickable.
     if (job.rejection) menu.push({icon: 'file', label: t('pagesJobs.viewRejection'),
-      title: job.rejection_lesson || t('pagesJobsHelp.rejectionHelp'), run: event => openPage('review', event)});
+      title: job.rejection_lesson || t('pagesJobsHelp.rejectionHelp'), run: () => openPage('review')});
     if (job.stage === 'Rejected') {
       // Claude reads the posting, what was sent, the timeline and any interview reviews: presentation, hard skills,
       // soft skills, or a different profile (nothing to improve). Written on the job's Notion page.
