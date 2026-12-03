@@ -1,15 +1,16 @@
 // Jobs' "Apply to jobs" dialog (owner, 28 Oct 2026 rework of #2317): how many jobs, how Jobadabra applies (Settings → Apply's own cards), "Apply to N jobs".
-// A card pick is this batch's mode only (never saved; the dialog opens on Settings → Apply's mode each time); a mode not built yet is a disabled "Coming soon" card. Pure parts: renderer/apply-dialog-model.js.
+// A card pick is this batch's mode only (Settings → Apply never changes from it); the dialog opens on the last batch's pick (Standard the first time), apart from Settings → Apply and a
+// single job's Apply (owner, 3 Dec 2026). A mode not built yet is a disabled "Coming soon" card. Pure parts: renderer/apply-dialog-model.js.
 // Guard: test/unit/renderer/apply-dialog-mode.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {offerBrowser} from './browser-progress.js';
 import {el} from '../components.js';
 import {$, message} from './core.js';
-import {applyChosen, applyOf} from '../apply-settings-model.js';
+import {dialogNeedsConfirm} from '../apply-settings-model.js';
 import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
-import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate, mergeHeld} from '../apply-dialog-model.js';
+import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate, mergeHeld, openingMode, rememberPick} from '../apply-dialog-model.js';
 import {askFullAutomation, modeCards} from './apply-settings.js';
 import {wireRowApply} from './jobs-apply-row.js';
 import {runCheck, wireApplyCheck} from './apply-check.js';
@@ -17,14 +18,14 @@ import {sayRefused, toastMessage} from './startup.js';
 
 const gate = createApplyStartGate();
 let settings = {};   // the saved settings the dialog opened on
-let picked = '', confirmedAt = '', linkedinAt = '';   // the card the person clicked in THIS dialog (empty: none, the batch follows Settings) and, for Full automation, the confirmation given for it (and its LinkedIn yes); both start over each time it opens
+let picked = '', confirmedAt = '', linkedinAt = '';   // the card shown in THIS dialog (it opens on the last batch's pick) and, for Full automation, the confirmation given for it in this open (and its LinkedIn yes)
 let saving = false;   // a pick is being confirmed
 let batchFinished = false;
 // Why (7 Nov 2026, #3424; 8 Nov 2026, owner; [ad] try 3): each attempted job is one row (its title opens it) with one status chip; the words and counts come from renderer/apply-result-model.js.
 
 // The cards and the button from the saved settings; while a batch starts, the cards are off and the button stays "Starting…" (typing in the count changes nothing).
 function draw() {
-  $('apply-mode-cards').replaceChildren(modeCards(picked || applyOf(settings).mode, pick, {busy: saving || gate.isStarting()}));
+  $('apply-mode-cards').replaceChildren(modeCards(picked, pick, {busy: saving || gate.isStarting()}));
   if (gate.isStarting()) return;
   const go = $('apply-go');
   go.textContent = applyButtonLabel($('apply-n').value);
@@ -60,7 +61,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
   $('apply-open').addEventListener('click', async () => {
     message('apply-message', '');
     settings = (await window.pilot.state().catch(() => null))?.settings || {};
-    picked = ''; confirmedAt = ''; linkedinAt = '';   // Why (7 Nov 2026, owner, #3363: "The preselected modal apply modal option should be the one in settings"): every open starts on Settings' mode, with no confirmation and no LinkedIn yes of its own (plan 4b-1). No click, no pick sent: the first-choice gate replays Start after the person chose in it, and that choice must win (27 Oct 2026)
+    picked = openingMode(); confirmedAt = ''; linkedinAt = '';   // Why (owner, 3 Dec 2026: "We just need to preselect tha latest batch mode used"; replaces the 7 Nov "the one in settings"): every open starts on the last batch's pick, with no confirmation of its own yet
     batchFinished = false;
     showOutcomes(null, openJob);
     draw();
@@ -77,9 +78,11 @@ export function wireApplyDialog({startedApplying, openJob}) {
     event.preventDefault();
     if (!$('apply-n').reportValidity()) return;   // 1–10 whole jobs (the field's own min/max/step), said by the field itself
     const n = Number($('apply-n').value), go = $('apply-go');
+    // A remembered Full automation pick still asks its confirmation, in this open, before anything starts (the stamp belongs to this batch only); pick() refuses once Start runs.
+    if (dialogNeedsConfirm(picked, settings) && !confirmedAt) { await pick(picked); if (!confirmedAt) return; }
     await gate.run(async () => {
-      // Feedback at once: picking the jobs reads Notion and checks each posting is still open (a few seconds). Before a first choice the
-      // first-Apply dialog opens over this one (lib/apply-choice-gate.js), and the batch goes on after it.
+      // Feedback at once: picking the jobs reads Notion and checks each posting is still open (a few seconds). This window is the batch's only question:
+      // its pick goes with Start, so the first-Apply dialog never opens over it (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW).
       Object.assign(go, {disabled: true, textContent: t('pagesCommon.starting')});
       go.classList.add('busy');
       showOutcomes(null, openJob);
@@ -88,11 +91,11 @@ export function wireApplyDialog({startedApplying, openJob}) {
       $('apply-progress').hidden = false;   // the banner's progress bar stays below the action buttons
       draw();
       try {
-        // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) are its result.
-        const result = await applyDialogStart({count: n, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, chosen: applyChosen(settings), start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
-        if (result.ok || result.outcomes?.length) await Promise.resolve(startedApplying()).catch(() => {});   // a prepared row may leave New even when it never queued: refresh before leaving an Inspect action in the dialog
+        // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) are what it returns; 3 Dec 2026 (owner): the shown pick always goes with Start, so the first-Apply step never opens over this window.
+        const result = await applyDialogStart({count: n, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
+        if (result.ok || result.outcomes?.length) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick; a prepared row may leave New even when it never queued: refresh before leaving an Inspect action in the dialog
+        if (result.needsExtension || result.cancelled) { $('apply-dialog').close(); return; }   // the install dialog opens (extension-needed.js), or the person cancelled
         if (result.ok && result.extensionNote) toastMessage('Chrome has an older extension', result.extensionNote, {view: 'settings'}, 'warn');
-        if (result.needsExtension || result.cancelled) { $('apply-dialog').close(); return; }   // the install dialog opens (extension-needed.js), or Not now in the first-Apply dialog
         // Why (2026-10-28, owner screenshot): the green "queued" line kept the dialog open with nothing left to do; a toast says it and the dialog closes (a click on it opens Sessions).
         const outcome = applyDialogOutcome(result);
         if (!outcome.close) offerBrowser($('apply-browser'), outcome.browserOffer);

@@ -2,21 +2,27 @@
 // Settings → Apply → Confirm; renderer/apply-settings-model.js applyChosen), every action in APPLY_ACTIONS answers CHOOSE_FIRST and opens nothing.
 // main.js wraps ipcMain.handle with guard() once, so every handler file is covered by name; preload.cjs holds the pressed call and runs it again after
 // the choice. Not gated: the extension's own Fill in Chrome (the person is already looking at the form). Guard: test/guards/safety/apply-choice-gate.test.js.
-import {applyChosen} from '../renderer/apply-settings-model.js';
+// Why (owner, 3 Dec 2026: "For a batch, I think we should display always the popup. For one particular job ... only for the first time"; a tester saw
+// "How should Jobadabra apply for you?" open on top of "Apply to jobs"): a batch's own window asks the mode every time, so a call carrying its pick
+// (ASKED_IN_ITS_WINDOW) is never held; one job still asks first until a mode is saved.
+import {applyChosen, modeBuilt} from '../renderer/apply-settings-model.js';
 
-export const APPLY_ACTIONS = Object.freeze(['apply', 'applyCheckConfirm', 'applyOne', 'applyWithClaude', 'sessionRestart', 'sessionReopen', 'sessionResume',
+export const APPLY_ACTIONS = Object.freeze(['apply', 'applyOne', 'applyWithClaude', 'sessionRestart', 'sessionReopen', 'sessionResume',
   'readySend', 'readyRun', 'readyOpen', 'readyAgain']);
 // A handler that starts a fill but is left out, and why (the class test reads this).
 export const NOT_GATED = Object.freeze({
   takeOverClaude: 'the form panel\'s own take-over button, on a form the person already has open (off for now: SHOW_RESUME_CLAUDE)',
+  applyCheckConfirm: 'the second step of a Full automation batch: it confirms a plan only an "apply" call let through holds (an unknown plan starts nothing)',
 });
+// An action whose press already carries the person's mode, picked in its own window: (event, ...args) -> true lets it through with no saved choice.
+export const ASKED_IN_ITS_WINDOW = Object.freeze({apply: (_event, options) => options?.mode === 'settings' && modeBuilt(options?.pick)});
 export const CHOOSE_FIRST = Object.freeze({ok: false, needsApplyChoice: true, error: 'Choose how Jobadabra applies for you first.'});
 
 const GATED = new Set(APPLY_ACTIONS);
 // guard(handle, getStorage, log) -> a handle(name, fn) that answers CHOOSE_FIRST for a gated name until the choice is saved.
 export function guard(handle, getStorage, log = () => {}) {
   return (name, fn) => handle(name, GATED.has(name) ? (...args) => {
-    if (applyChosen(getStorage()?.settings?.())) return fn(...args);
+    if (applyChosen(getStorage()?.settings?.()) || ASKED_IN_ITS_WINDOW[name]?.(...args)) return fn(...args);
     log('apply', 'choose how to apply first', {action: name});
     return {...CHOOSE_FIRST};
   } : fn);

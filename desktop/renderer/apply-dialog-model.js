@@ -36,14 +36,15 @@ export async function applyDialogPick({mode, settings, confirm, now = () => new 
 
 /**
  * Start: a valid count goes to the main process with the dialog's pick (and its Full-automation confirmation), which runs the batch in that mode (lib/apply-handlers.js).
- * Why (7 Nov 2026, #3363, code review): `chosen` is whether Settings → Apply was ever chosen. When not, the first-choice gate holds this call and replays it with the SAME arguments after the person's choice there, so a pick sent now would override what they just chose in the gate: it is not sent and the batch follows the gate's choice.
+ * Why (owner, 3 Dec 2026: "For a batch, I think we should display always the popup"): the dialog's shown mode is always sent as the pick, so this window is the batch's
+ * one question and the first-choice gate lets it through (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW); replaces the 7 Nov `chosen` rule that held the pick back for the gate.
  */
-export async function applyDialogStart({count, pick = '', autoConfirmedAt = '', linkedinConfirmedAt = '', chosen = false, cancelled = false, start}) {
+export async function applyDialogStart({count, pick = '', autoConfirmedAt = '', linkedinConfirmedAt = '', cancelled = false, start}) {
   if (cancelled) return {cancelled: true};
   const n = validCount(count);
   if (!n) return {ok: false, error: t('helperFlow.applyCountBounds')};
-  // Why (8 Nov 2026, [fa] 2/2; 14 Nov 2026, plan 4b-1): `checkFirst` asks the app to hold a Full automation batch for its form check and the person's answer to the split (pages/apply-check.js); other modes ignore it. The LinkedIn yes goes with the pick, under the same `chosen` rule.
-  try { return await start({n, mode: 'settings', checkFirst: true, ...(pick && chosen ? {pick} : {}), ...(autoConfirmedAt && chosen ? {autoConfirmedAt} : {}), ...(linkedinConfirmedAt && chosen ? {linkedinConfirmedAt} : {})}); } catch (error) {
+  // Why (8 Nov 2026, [fa] 2/2; 14 Nov 2026, plan 4b-1): `checkFirst` asks the app to hold a Full automation batch for its form check and the person's answer to the split (pages/apply-check.js); other modes ignore it. The LinkedIn yes goes with the pick.
+  try { return await start({n, mode: 'settings', checkFirst: true, ...(pick ? {pick} : {}), ...(autoConfirmedAt ? {autoConfirmedAt} : {}), ...(linkedinConfirmedAt ? {linkedinConfirmedAt} : {})}); } catch (error) {
     // Why (2026-10-28, owner screenshot): a rejected call arrives as "Error invoking remote method 'apply': Error: <reason>"; the person gets the reason and what to do, not Electron's wrapper.
     const reason = String(error?.message || '').replace(/^Error invoking remote method '[^']*':\s*(Error:\s*)?/, '').trim();
     return {ok: false, error: t('helperFlow.applyStartFailed', {reason: `${reason || t('helperFlow.somethingWrong')}${reason.endsWith('.') || !reason ? '' : '.'}`})};
@@ -113,4 +114,18 @@ export function mergeHeld(held, result) {
   const named = new Set((result?.outcomes || []).map(item => item.url));
   const outcomes = [...earlier.filter(item => !named.has(item.url)), ...(result?.outcomes || [])];
   return outcomes.length ? {...result, outcomes} : result;
+}
+
+// The batch dialog's last pick, remembered on this computer (owner, 3 Dec 2026: "The batch apply should be separated from the settings and from single apply ... We just need
+// to preselect tha latest batch mode used"): the next "Apply to jobs" opens on it; Settings → Apply is neither read nor written here. First batch: Standard automation.
+const LAST_PICK = 'jobadabra.applyDialog.lastMode';
+/** -> the mode the dialog opens on: the last batch's pick if it is still a built mode, else Standard automation ('check'). */
+export function openingMode(storage = globalThis.localStorage, fallback = 'check') {
+  let last = '';
+  try { last = storage?.getItem(LAST_PICK) || ''; } catch {}
+  return modeBuilt(last) ? last : fallback;
+}
+/** Remembers a started batch's mode for the next open; storage that refuses (a private profile) just forgets. */
+export function rememberPick(mode, storage = globalThis.localStorage) {
+  try { if (modeBuilt(mode)) storage?.setItem(LAST_PICK, mode); } catch {}
 }

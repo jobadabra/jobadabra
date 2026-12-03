@@ -4,7 +4,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {test} from 'node:test';
-import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate} from '../../../renderer/apply-dialog-model.js';
+import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate, openingMode, rememberPick} from '../../../renderer/apply-dialog-model.js';
 import {MODES, batchConfirmation, batchOf, modeBuilt, modeRunner} from '../../../renderer/apply-settings-model.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
 import {guard} from '../../../lib/apply-choice-gate.js';
@@ -44,11 +44,11 @@ test('an unbuilt mode cannot be picked in the dialog: nothing is asked or writte
 
 // Owner, 7 Nov 2026, #3363: "We don't want to change the settings from the Apply to jobs. We should let the user explicitly go and change that in the settings."
 // The old rule (28 Oct 2026: a card pick is saved through Settings → Apply's writer) is replaced for this dialog only; this test asserts the opposite of the one it replaces.
-test('a pick in the dialog is that batch\'s mode only: Start carries it, Settings is never written, the next dialog opens on Settings\' mode', async () => {
+test('a pick in the dialog is that batch\'s mode only: Start carries it, Settings is never written', async () => {
   const registered = register('fill');
   const pick = await applyDialogPick({mode: 'check', settings: {apply: {mode: 'fill'}}, confirm: async () => assert.fail('Standard automation asks nothing')});
   assert.deepEqual(pick, {ok: true, mode: 'check', autoConfirmedAt: '', linkedinConfirmedAt: ''});
-  assert.equal((await applyDialogStart({count: '2', pick: pick.mode, autoConfirmedAt: pick.autoConfirmedAt, chosen: true, start: args => registered.handles.get('apply')({}, args)})).ok, true);
+  assert.equal((await applyDialogStart({count: '2', pick: pick.mode, autoConfirmedAt: pick.autoConfirmedAt, start: args => registered.handles.get('apply')({}, args)})).ok, true);
   assert.deepEqual(registered.starts, [{n: 2, mode: 'chrome', applyMode: 'check', checkFirst: true, pick: 'check'}], 'the batch ran in the pick, not in Settings\' Background mode');
   assert.deepEqual(registered.saves, [], 'nothing was written to Settings');
   const next = await applyDialogStart({count: '1', start: args => registered.handles.get('apply')({}, args)});   // the next dialog: no click, no pick
@@ -56,7 +56,7 @@ test('a pick in the dialog is that batch\'s mode only: Start carries it, Setting
   assert.deepEqual(registered.starts[1], {n: 1, mode: 'background', applyMode: 'fill', checkFirst: true}, 'with no pick the batch follows Settings, which never changed');
   const page = read('renderer/pages/jobs-apply.js');
   assert.doesNotMatch(page, /saveSettings\(|save as saveApplySettings/, 'the dialog has no writer of settings.apply');
-  assert.match(page, /picked = ''; confirmedAt = '';/, 'every open starts on Settings\' mode');
+  assert.match(page, /picked = openingMode\(\); confirmedAt = '';/, 'every open starts on the last batch\'s pick, with no confirmation of its own');
 });
 
 // Owner, 7 Nov 2026: "we can choose a different apply mode every time, for every new batch": Fill, then Full automation, then Fill again, each in its own mode, each Full automation asked in its own call.
@@ -196,7 +196,7 @@ test('the dialog: count, the shared mode cards, a native Close, one primary butt
   assert.equal((panel.match(/class="primary"/g) || []).length, 1, 'the check panel: Cancel and one "Apply to N jobs"');
   assert.ok(dialog.indexOf('id="apply-n"') < dialog.indexOf('id="apply-mode-cards"'), 'how many jobs first: the dialog is about applying');
   assert.doesNotMatch(dialog + read('renderer/components.css'), /apply-mode-description|is-apply-saved-badge|apply-mode-summary/);
-  assert.match(read('renderer/pages/jobs-apply.js'), /modeCards\(picked \|\| applyOf\(settings\)\.mode/, 'the preselected card is this batch\'s pick, else Settings\' mode');
+  assert.match(read('renderer/pages/jobs-apply.js'), /modeCards\(picked, pick/, 'the preselected card is this batch\'s pick (it opens on the last batch\'s, owner 3 Dec 2026)');
 });
 
 test('the window cannot start the hidden browser by naming its runner: only the saved mode reaches it', async () => {
@@ -252,10 +252,31 @@ test('drafting progress has its own wrapping status; it never becomes the primar
   assert.doesNotMatch(read('renderer/pages/jobs-apply.js'), /onApplyProgress[^\n]*apply-go/);
 });
 
-// Code review (7 Nov 2026): the first-choice gate holds Start and replays it with the SAME arguments after the person's choice in the gate; a pick sent before it would override that choice.
-test('before Settings → Apply was ever chosen the pick is not sent: the batch follows what the person chooses in the first-choice gate', async () => {
-  const sent = [];
-  for (const chosen of [false, true]) await applyDialogStart({count: '1', pick: 'auto', autoConfirmedAt: '2026-11-07T10:00:00.000Z', chosen, start: async args => { sent.push(args); return {ok: true}; }});
-  assert.deepEqual(sent, [{n: 1, mode: 'settings', checkFirst: true}, {n: 1, mode: 'settings', checkFirst: true, pick: 'auto', autoConfirmedAt: '2026-11-07T10:00:00.000Z'}], 'every Start asks for the check first');
-  assert.match(read('renderer/pages/jobs-apply.js'), /chosen: applyChosen\(settings\)/, 'the page tells the model whether Settings was chosen');
+// Owner, 3 Dec 2026 (a tester saw "How should Jobadabra apply for you?" open on top of "Apply to jobs"): "we should just remove the 'How should Jobadabra apply for you?'
+// popup/step from the batch and keep it separated only for single job apply". Replaces the 7 Nov rule that held the batch's pick back for the first-choice gate.
+test('the tester\'s case: with no mode saved, a batch starts in its own pick and the first-Apply step never opens; one job still asks first', async () => {
+  const registered = register('check', {chosen: false});
+  const result = await applyDialogStart({count: '3', pick: 'check', start: args => registered.handles.get('apply')({}, args)});
+  assert.notEqual(result.needsApplyChoice, true, 'the batch window is the only question');
+  assert.equal(result.ok, true);
+  assert.deepEqual(registered.starts, [{n: 3, mode: 'chrome', applyMode: 'check', checkFirst: true, pick: 'check'}]);
+  assert.deepEqual(registered.saves, [], 'Settings was not written');
+  const one = await registered.handles.get('applyOne')({}, 'https://jobs.example.test/a', {});
+  assert.equal(one?.needsApplyChoice, true, 'a single job still asks "How should Jobadabra apply for you?" until a mode is saved');
+  const bare = await registered.handles.get('apply')({}, {n: 1, mode: 'settings'});
+  assert.equal(bare?.needsApplyChoice, true, 'a batch call with no pick (not from the window) is still held');
+  assert.doesNotMatch(read('renderer/pages/jobs-apply.js'), /applyChosen/, 'the batch window no longer looks at the first choice');
+});
+
+test('the batch window opens on the last batch\'s pick, Standard the first time, and never on an unbuilt or unreadable value', () => {
+  const box = new Map(), storage = {getItem: key => box.get(key) ?? null, setItem: (key, value) => box.set(key, value)};
+  assert.equal(openingMode(storage), 'check', 'first batch: Standard automation');
+  rememberPick('fill', storage);
+  assert.equal(openingMode(storage), 'fill');
+  rememberPick('nonsense', storage);
+  assert.equal(openingMode(storage), 'fill', 'an unbuilt mode is never remembered');
+  const broken = {getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }};
+  assert.equal(openingMode(broken), 'check');
+  assert.doesNotThrow(() => rememberPick('fill', broken));
+  assert.match(read('renderer/pages/jobs-apply.js'), /rememberPick\(picked\)/, 'a started batch is remembered');
 });
