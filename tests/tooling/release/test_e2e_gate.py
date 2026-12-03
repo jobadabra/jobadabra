@@ -46,9 +46,24 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(e2e_gate.verdict([run('cancelled'), run('skipped'), run('success', age_hours=3)], SHA, 'commit', NOW), 'green')
         self.assertEqual(e2e_gate.verdict([run('cancelled')], SHA, 'commit', NOW), 'none')
 
+    def test_a_named_other_build_never_counts_as_this_commits_run(self):
+        # Run 43722370328 used main's workflow SHA while its artifact tested an older stable tag.
+        other = {**run('failure'), 'displayTitle': 'Stable canary desktop-v0.5.60'}
+        own = {**run('success', age_hours=3), 'displayTitle': f'RC soak {SHA}'}
+        for mode in ('commit', 'latest'):
+            self.assertEqual(e2e_gate.verdict([other, own], SHA, mode, NOW), 'green')
+            self.assertEqual(e2e_gate.verdict([other], SHA, mode, NOW), 'none')
+        self.assertEqual(e2e_gate.verdict([{**own, 'conclusion': 'failure'}], SHA, 'commit', NOW), f'red {SHA[:7]}')
+
     def test_no_runs_is_none(self):
         self.assertEqual(e2e_gate.verdict([], SHA, 'commit', NOW), 'none')
         self.assertEqual(e2e_gate.verdict([], SHA, 'latest', NOW), 'none')
+
+    def test_a_named_tags_result_belongs_to_the_tag_not_the_workflow_sha(self):
+        own = {**run('failure', sha='workflow-sha'), 'displayTitle': 'RC soak desktop-v0.5.65'}
+        self.assertEqual(e2e_gate.verdict([own], SHA, 'commit', NOW, tag='desktop-v0.5.65'), f'red {SHA[:7]}')
+        self.assertEqual(e2e_gate.verdict([{**own, 'conclusion': 'success'}], SHA, 'commit', NOW,
+                                          tag='desktop-v0.5.65'), 'green')
 
 
 

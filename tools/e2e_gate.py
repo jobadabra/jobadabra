@@ -27,15 +27,32 @@ MAX_AGE = timedelta(days=2)
 NON_BLOCKING_JOBS = ('harness / ',)
 
 
-def verdict(runs, sha, mode, now=None):
+def tested_commit(head_sha, title, sha, tag='', latest=False):
+    """Whether a run tested this build; an explicit target takes precedence over its workflow commit.
+
+    Why (3 Dec 2026, run 43722370328): main's workflow SHA tested stable 0.9.24, not the 0.9.28 candidate.
+    Only an untargeted run may stand in for main in latest mode; mutation runs never prove a release.
+    """
+    title = str(title or '')
+    if title.startswith('Mutant '):
+        return False
+    for prefix in ('RC soak ', 'Stable canary ', 'Gate ', 'Beta E2E tests '):
+        if title.startswith(prefix):
+            target = title[len(prefix):]
+            return bool(target) and target in (sha, tag)
+    return latest or head_sha == sha
+
+
+def verdict(runs, sha, mode, now=None, tag=''):
     now = now or datetime.now(timezone.utc)
-    decided = [run for run in runs if run.get('conclusion') in ('success', 'failure')]
-    own = [run for run in decided if run.get('headSha') == sha]
+    decided = [run for run in runs if run.get('conclusion') in ('success', 'failure')
+               and tested_commit(run.get('headSha'), run.get('displayTitle'), sha, tag, latest=mode == 'latest')]
+    own = [run for run in decided if tested_commit(run.get('headSha'), run.get('displayTitle'), sha, tag)]
     run = own[0] if own else (decided[0] if mode == 'latest' and decided else None)
     if run is None:
         return 'none'
     if run['conclusion'] != 'success':
-        return f"red {run['headSha'][:7]}"
+        return f"red {(sha if own else run['headSha'])[:7]}"
     if now - datetime.fromisoformat(run['createdAt'].replace('Z', '+00:00')) > MAX_AGE:
         return 'stale'
     return 'green'
@@ -152,4 +169,5 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'newer-running':   # prints the newest pending build commit ahead of the beta on main, or nothing
         print(newer_running(sys.argv[2], sys.argv[3]))
     else:
-        print(verdict(json.load(sys.stdin), sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'commit'))
+        print(verdict(json.load(sys.stdin), sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'commit',
+                      tag=sys.argv[3] if len(sys.argv) > 3 else ''))

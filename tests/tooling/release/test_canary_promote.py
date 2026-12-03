@@ -330,6 +330,15 @@ class RunsForTests(unittest.TestCase):
         self.assertEqual([r['createdAt'] for r in got], ['a', 'd', 'f', 'h', 'j'])
 
 
+class NamedReleaseIdentityTests(unittest.TestCase):
+    def test_workflow_sha_does_not_override_a_different_tested_release(self):
+        sha = 'abc1234def'
+        runs = [{'head_sha': sha, 'display_title': title, 'conclusion': 'failure', 'created_at': 'a'}
+                for title in ('Stable canary desktop-v0.5.60', 'RC soak desktop-v0.5.64',
+                              'Gate desktop-v0.5.64', 'Beta E2E tests desktop-v0.5.64')]
+        self.assertEqual(canary.runs_for(runs, sha, 'desktop-v0.5.65'), [])
+
+
 class ReleaseRunGate(unittest.TestCase):
     # 7 Oct 2026: the gate runs inside the release run (desktop.yml); gate 4 counts its Mac + Linux gate, never the whole run's colour.
     def test_the_mac_gate_decides_not_the_windows_one(self):

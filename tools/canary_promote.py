@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from github_limit import GitHubLimit, expect_list, run_gh  # noqa: E402
 from canary_beta_kept import approved_tags, beta_kept  # noqa: E402,F401  (re-exported: tests and tools/prune-releases.sh call them through canary_promote)
 from release_guard import is_desktop  # noqa: E402  (only desktop-v* tags are ever stable or candidates)
+from e2e_gate import tested_commit  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.repos import PUBLIC_REPO  # noqa: E402
 
@@ -250,10 +251,9 @@ BLOCKING_KINDS = ('functionality', 'error-shown', 'test-failure', 'page-overflow
 def runs_for(workflow_runs, sha, tag):
     """The completed end-to-end runs that tested this release: the ones on its own commit (the gate's, a scheduled one that landed on it) and the soak top-ups, which run main's
     workflow file on the tag's commit and are named "RC soak <tag>", and the release gate's own run, named "Beta E2E tests <sha>" ("Gate <sha>" before 6 Oct 2026; e2e.yml run-name). Newest first."""
-    # A mutation test ("Mutant <id>", mutation.yml) breaks the app on purpose: its red run says nothing about the release.
+    # Named targets identify the tested build even when the workflow runs from the same main SHA.
     return [{'conclusion': r.get('conclusion'), 'createdAt': r['created_at']} for r in workflow_runs
-            if not str(r.get('display_title') or '').startswith('Mutant ')
-            and (r.get('head_sha') == sha or r.get('display_title') in (f'RC soak {tag}', f'Gate {sha}', f'Gate {tag}', f'Beta E2E tests {sha}', f'Beta E2E tests {tag}'))]
+            if tested_commit(r.get('head_sha'), r.get('display_title'), sha, tag)]
 
 
 MAC_GATE = 'E2E · Mac + Linux · '   # the release run's Mac + Linux gate: desktop.yml calls e2e.yml as this job (7 Oct 2026)
