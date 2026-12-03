@@ -84,7 +84,8 @@ test('signing in: the window opens LinkedIn\'s own page in a private in-memory p
   const answer = await pending;
   assert.equal(answer.ok, true);
   assert.deepEqual(answer.cookies.map(c => c.name), ['li_at', 'JSESSIONID']);
-  assert.deepEqual(win.askedFor, {domain: 'linkedin.com'}, 'only LinkedIn\'s cookies are read');
+  // Owner's live test, 3 Dec 2026: Electron's {domain: 'linkedin.com'} filter leaves out li_at on `.www.linkedin.com` (integration/app/signin-popup proves it in a real Electron)
+  assert.deepEqual(win.askedFor, {url: 'https://www.linkedin.com/'}, 'only the cookies LinkedIn\'s own pages are sent are read');
   assert.deepEqual([win.destroyed, win.cleared], [true, 1], 'closed and cleared');
 });
 
