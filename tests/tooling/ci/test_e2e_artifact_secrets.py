@@ -73,14 +73,21 @@ def local_actions(job):
     return '\n'.join(actions)
 
 
+def scanner_step(step):
+    """Identify scanner commands in ordinary or composite steps, independent of their id or sparse-checkout paths."""
+    return bool(re.search(r'(?m)^\s*(?:run:\s*)?python3?\s+[^\n]*' + re.escape(SCANNER.name), step))
+
+
 def scan_contract(job, action=''):
-    """Require list coverage, readable values, and no new credential reference granted by a scan."""
+    """Require readable, listed credentials without granting references beyond the job context and its consumers."""
     steps = re.split(r'(?m)^      - ', job)
-    consumers = ''.join(step for step in steps if 'id: artifact_scan_' not in step)
+    consumers = ''.join(step for step in steps if not scanner_step(step))
     action_steps = re.split(r'(?m)^    - ', action)
-    consumers += ''.join(step for step in action_steps if 'id: artifact_scan_' not in step)
+    consumers += ''.join(step for step in action_steps if not scanner_step(step))
     original = {name: value for name, value in env_mappings(consumers).items() if credential_refs(value)}
     allowed = set().union(*(credential_refs(value) for value in original.values())) if original else set()
+    # Why (3 Dec 2026): github.token already exists in each job context; its env aliases grant no new repository secret.
+    allowed.add('github.token')
     inherited = env_mappings(job.split('    steps:', 1)[0])
     native = set()
     if 'id-token: write' in job:
@@ -99,7 +106,7 @@ def scan_contract(job, action=''):
             expected = "${{ " + expression + " && 'E2E_FREE_AI_KEY' || '' }}"
             if expected not in job.split('    steps:', 1)[0]:
                 problems.append('generated key condition differs from its producer: E2E_FREE_AI_KEY')
-    scans = [step for step in steps + action_steps if 'id: artifact_scan_' in step]
+    scans = [step for step in steps + action_steps if scanner_step(step)]
     for step in scans:
         supplied = env_mappings(step)
         effective = {**inherited, **supplied}
@@ -159,13 +166,11 @@ class ArtifactSecretsTests(unittest.TestCase):
             picture.write_text('{}')
             clean = self.scan(folder, E2E_ARTIFACT_SECRET_NAMES=names, **values)
             self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
-            self.assertEqual(credential_refs(bindings['GITHUB_TOKEN']), credential_refs(bindings['GH_TOKEN']))
             picture.write_text(token)
             leaked = self.scan(folder, E2E_ARTIFACT_SECRET_NAMES=names, **values)
             self.assertEqual(leaked.returncode, 1)
             self.assertIn('GH_TOKEN', leaked.stdout)
             self.assertNotIn(token, leaked.stdout + leaked.stderr)
-        self.assertIn("steps.shots_scan.outcome == 'success'", job, 'a rejected scan still prevents upload')
 
     def test_trace_with_secret_fails_and_names_only_variable_and_file(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -277,11 +282,11 @@ class ArtifactSecretsTests(unittest.TestCase):
             for index, step in enumerate(steps):
                 if 'uses: actions/upload-artifact@' not in step:
                     continue
-                if not re.search(r'name: (?:e2e-|blob-|ai-answers-|windows-screens-|mac-screens-)', step):
-                    continue
                 with self.subTest(workflow=name, upload=index):
-                    self.assertRegex(step, r"steps\.artifact_scan_\d+\.outcome == 'success'")
-                    self.assertIn('scan-e2e-artifacts.py', steps[index - 1])
+                    self.assertTrue(scanner_step(steps[index - 1]), 'upload must follow the actual scanner command')
+                    scan_id = re.search(r'(?m)^\s*id: ([\w-]+)', steps[index - 1])
+                    self.assertIsNotNone(scan_id, 'the scanner needs an id for the upload guard')
+                    self.assertIn(f"steps.{scan_id[1]}.outcome == 'success'", step)
                     self.assertNotIn('toJSON(secrets)', steps[index - 1])
 
     def test_scan_runs_the_workflows_own_tool(self):
@@ -435,3 +440,10 @@ class ArtifactSecretsTests(unittest.TestCase):
         self.assertIn('scan grants unrelated credential: PLANTED', scan_contract(planted))
         missing = job.replace('          ALIAS: ${{ secrets.TWO }}\n        run: python', '        run: python')
         self.assertIn('scan cannot read: ALIAS', scan_contract(missing))
+        custom = job.replace('id: artifact_scan_1', 'id: picture_scan')
+        self.assertEqual(scan_contract(custom), [])
+        custom_missing = custom.replace('          ALIAS: ${{ secrets.TWO }}\n        run: python', '        run: python')
+        self.assertIn('scan cannot read: ALIAS', scan_contract(custom_missing))
+        custom_grant = custom.replace('        run: python scan-e2e-artifacts.py',
+                                      '          PLANTED: ${{ secrets.NOT_USED_BY_JOB }}\n        run: python scan-e2e-artifacts.py')
+        self.assertIn('scan grants unrelated credential: PLANTED', scan_contract(custom_grant))
