@@ -14,9 +14,11 @@ const off = {loaded: true, on: false, asked: 0, declined: 0, ask: true, hasSessi
 test('each door turns on only its own switch: window in main, Chrome after its copy arrives; Easy Apply\'s door keeps the sign-in, then shows its warning', async t => {
   const previousWindow = globalThis.window, previousDocument = globalThis.document;
   const nodes = new Map();
+  let pickWindow = false;   // owner, 3 Dec 2026 ("Build Chrome-first"): Chrome is always picked first, so with no extension the person picks the window way themselves
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, Object.assign(new EventTarget(), {open: false, showModal() {
       this.open = true;
+      if (pickWindow) { nodes.get('linkedin-way-chrome').checked = false; nodes.get('linkedin-way-window').checked = true; }
       queueMicrotask(() => { this.open = false; this.returnValue = 'default'; this.dispatchEvent(new Event('close')); });
     }}));
     return nodes.get(id);
@@ -28,6 +30,7 @@ test('each door turns on only its own switch: window in main, Chrome after its c
     const easy = await import('../../../renderer/pages/easy-apply-consent.js');
     t.mock.timers.enable({apis: ['setTimeout']});
     for (const chrome of [false, true]) for (const mode of ['turn-on', 'easy-apply']) {
+      pickWindow = !chrome;
       const settings = {}, storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch)};
       const items = new Map(), keychain = {read: key => items.get(key), write: (key, value) => { items.set(key, value); return true; }, remove: key => items.delete(key)};
       const handlers = new Map(), routes = new Map(), cookies = [{name: 'li_at', value: 'fake-session', domain: '.linkedin.com'}];
@@ -157,7 +160,8 @@ test('every sign-in door asks how to sign in, Chrome first; Manage asks nothing 
     assert.equal(ways.title, 'How do you want to sign in?');
     assert.equal(ways.chrome, 'Use my LinkedIn sign-in from Chrome');
     assert.match(ways.chromeNote, /^Recommended\. No password/);
-    assert.match(ways.chromeMissing, /Settings → Connections → Chrome extension/, 'without the extension the Chrome way says what it needs');
+    assert.match(ways.chromeMissing, /^Recommended\. Takes a minute the first time: add the Jobadabra extension to Chrome\./, 'without the extension the Chrome way still leads, and says what it takes');
+    assert.match(ways.windowNote, /passkey.*Try another way/, 'owner\'s live test, 3 Dec 2026: Google\'s passkey step cannot finish in this window');
     assert.equal(ways.window, 'Sign in in a Jobadabra window');
     assert.equal(yes, 'Continue', `${mode}: the choice decides the way, so the button only continues`);
   }
@@ -193,10 +197,14 @@ test('the consent dialog exists once in the page and uses the shared dialog look
   for (const way of ['chrome', 'window']) assert.match(html, new RegExp(`<input type="radio" name="linkedin-way" value="${way}" id="linkedin-way-${way}">`));
   assert.ok(html.indexOf('id="linkedin-way-chrome"') < html.indexOf('id="linkedin-way-window"'), 'Chrome first');
   const page = readScreenSource(new URL('../../../renderer/pages/linkedin-consent.js', import.meta.url), 'utf8');
-  assert.match(page, /chrome: !!\(words\.ways && view\.extension\)/, 'the Chrome way can be picked only while the extension is connected');
-  assert.match(page, /\$\('linkedin-way-chrome'\)\.disabled = !chrome;/);
+  // Owner, 3 Dec 2026, asked via AskUserQuestion after his live sign-in (Google, passkey, 2-step, LinkedIn's app approval): "Build Chrome-first (Recommended)".
+  // The Chrome way leads even with no extension; Continue with it then opens the extension's install steps (the Apply flow's own route, openSetting('extension')).
+  assert.match(page, /chrome: !!\(words\.ways && view\.extension\)/, 'the note says whether Chrome is connected');
+  assert.doesNotMatch(page, /linkedin-way-chrome'\)\.disabled/, 'the Chrome way is never greyed out');
+  assert.match(page, /\$\('linkedin-way-chrome'\)\.checked = true;/, 'Chrome is always picked first');
+  assert.match(page, /if \(!view\.extension\) return connectChromeFirst\(\);/, 'with no extension, the Chrome way leads to its install steps');
+  assert.match(page, /openSetting\('extension'\)/);
   assert.match(page, /linkedinJobsSignIn\(\{turnOn: renew \? undefined : wanted\}\)/, 'the primary button opens the sign-in window and passes the asking switch');
-  assert.match(page, /\$\('linkedin-way-chrome'\)\.checked = chrome;/, 'Chrome is picked first when it can be');
   assert.match(page, /ways && dialog\.returnValue === 'default' && \$\('linkedin-way-chrome'\)\.checked \? 'chrome'/, 'Continue with Chrome picked goes the Chrome way');
 });
 

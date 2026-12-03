@@ -69,7 +69,14 @@ async function signInHere(wanted) {
 }
 
 // The Chrome way, while the Chrome extension is connected: its own page in Chrome copies the sign-in Chrome already has. -> true when the sign-in arrived (waits for it, except a renewal).
+// No extension yet: the Chrome way starts with its install steps (Settings → Connections → Chrome extension, the Apply flow's own route); the person turns LinkedIn on again once it is connected.
+function connectChromeFirst() {
+  toast(...notOpened({reason: 'missing'}));
+  import('./settings.js').then(({openSetting}) => openSetting('extension')).catch(() => {});   // loaded at the press: settings.js imports this module
+  return false;
+}
 async function turnOnWithChrome(wanted) {
+  if (!view.extension) return connectChromeFirst();
   if (wanted === 'easy' && view.signedIn && view.hasSession) return keptForEasy();   // owner, 14 Nov 2026: never sign in twice; a sign-in already kept is used, Chrome is not opened
   if (wanted === 'jobs' && view.signedIn && view.hasSession) return turnOnKept();
   const opened = await window.pilot.linkedinJobsConnect().catch(() => null);
@@ -139,16 +146,17 @@ export function showConsent(words, {chrome = false} = {}) {
     dialog.showModal();
   });
 }
-// The two ways to sign in (renderer/linkedin-words.js WAYS). Chrome is picked first while the extension is connected; without it, that way is shown off with what it needs.
+// The two ways to sign in (renderer/linkedin-words.js WAYS). Chrome is always picked first; without the extension its note says what connecting it takes (connectChromeFirst).
 function showWays(ways, chrome) {
   $('linkedin-ways-title').textContent = ways.title;
   $('linkedin-way-chrome-title').textContent = ways.chrome;
   $('linkedin-way-chrome-note').textContent = chrome ? ways.chromeNote : ways.chromeMissing;
   $('linkedin-way-window-title').textContent = ways.window;
   $('linkedin-way-window-note').textContent = ways.windowNote;
-  $('linkedin-way-chrome').disabled = !chrome;
-  $('linkedin-way-chrome').checked = chrome;
-  $('linkedin-way-window').checked = !chrome;
+  // Why (owner, 3 Dec 2026, after signing in through the window: Google, passkey, 2-step check, LinkedIn's app approval; asked via AskUserQuestion: "Build Chrome-first (Recommended)"):
+  // the Chrome way leads even before the extension is connected (its note says what it takes); the window is the fallback.
+  $('linkedin-way-chrome').checked = true;
+  $('linkedin-way-window').checked = false;
 }
 /** A toast through the function startup bound (bindToast), for the Easy Apply flow that shares this dialog. */
 export const say = (...args) => toast(...args);
