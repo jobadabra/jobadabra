@@ -22,6 +22,8 @@ import {agoText, endPractice, showMoments, skeletonRows, startPractice} from './
 import {PASTE, jobForPage, jobList, jobOptions, jobUrlOf, renderDrafts as renderDraftList, renderSpeakers as renderSpeakerFields} from './interview-lists.js';
 import {gatedOut} from './notion-connect.js';
 import {drawInterviewProgress} from './interviews-setup.js';
+import {initTabs, showIvTab} from './interview-tabs.js';
+import {glanceDrafts, glanceInsight, initGlance} from './interview-glance.js';
 
 // ---------- interviews: drafts on this Mac, saved ones in Notion 🎤 Interviews ----------
 const iv = window.pilot.interviews;
@@ -29,8 +31,8 @@ let ivOpen = null;          // the draft in the editor
 let ivSavedRows = [];
 let ivInsight = null;       // the Insights card's row (💡 Insights, Interview patterns), read with the library
 let insightBusy = false, insightNote = '';
-let insightCollapsed = true;  // folded until you open it; the choice is remembered on this Mac
-try { insightCollapsed = localStorage.getItem('ivInsightOpen') !== '1'; } catch {}
+let insightCollapsed = false;  // open on its own tab (3 Dec 2026; folded before, under the library); a fold is remembered on this Mac
+try { insightCollapsed = localStorage.getItem('ivInsightOpen') === '0'; } catch {}
 
 // Each part on its own, none waiting for another (owner, 30 Sep 2026: this awaited a fresh job list, a Python run of
 // 10–60 s at start-up, before drawing anything, so the page showed only its table header).
@@ -66,11 +68,16 @@ function failed(part, error) {
     message: `${part}: ${error?.message || String(error)}`, stack: error?.stack}).catch(() => {});
 }
 
-const renderDrafts = drafts => renderDraftList(drafts, {openId: () => ivOpen, openDraft, openReview: id => openReview(id), closeEditor: () => { ivOpen = null; show($('iv-editor'), false); }});
+function renderDrafts(drafts) {
+  glanceDrafts(drafts.length);   // the Recordings tab's count and Overview's Next up
+  show($('iv-drafts-empty'), !drafts.length);
+  renderDraftList(drafts, {openId: () => ivOpen, openDraft, openReview: id => openReview(id), closeEditor: () => { ivOpen = null; show($('iv-editor'), false); }});
+}
 const renderSpeakers = () => renderSpeakerFields(saveOpenDraft);
-async function openDraft(id) {
+async function openDraft(id, {stay = false} = {}) {
   const draft = (await iv.drafts()).find(d => d.id === id);
   if (!draft) return;
+  if (!stay) showIvTab('recordings');   // the editor is on Recordings; a refresh of the open draft leaves you on your tab
   ivOpen = id;
   show($('iv-editor'));
   $('iv-title').value = draft.title || '';
@@ -222,6 +229,8 @@ function renderAll() {
 function renderInsight() {
   const view = insightView(ivInsight, ivSavedRows);
   show($('iv-insight'), !!view);
+  show($('iv-insight-empty'), !view);
+  glanceInsight(view);
   insightShown = view;
   if (view) $('iv-insight').replaceChildren(...insightCard(view, {open: showRow, onMoments: title => showMoments(insightShown, showRow, title), onPractice: () => startPractice(insightShown?.steps || [], tickStep), refresh: refreshInsights,
     onTick: tickStep, onToggle: toggleInsight, collapsed: insightCollapsed, busy: insightBusy, note: insightNote, updating: !insightFresh && !!ivInsight}));
@@ -235,7 +244,7 @@ setInterval(() => { if (insightShown && !$('iv-insight')?.hidden) renderInsight(
 // Fold the card to its header (remembered on this Mac: a view preference, not data).
 function toggleInsight() {
   insightCollapsed = !insightCollapsed;
-  try { localStorage.setItem('ivInsightOpen', insightCollapsed ? '' : '1'); } catch {}
+  try { localStorage.setItem('ivInsightOpen', insightCollapsed ? '0' : '1'); } catch {}
   renderInsight();
 }
 // A "Practice next" tick: shown at once, saved in the insight row in Notion; if Notion refuses, it goes back and says so.
@@ -249,6 +258,7 @@ async function tickStep(step, done) {
 }
 // An interview named in the insights: its row in the library, scrolled to and lit up briefly.
 function showRow(id) {
+  showIvTab('overview');   // the library is on Overview
   const find = () => [...$('iv-saved').querySelectorAll('tr')].find(tr => tr.dataset.id === id);
   if (!find() && ($('iv-filter').value || $('iv-outcome').value)) { $('iv-filter').value = ''; $('iv-outcome').value = ''; renderSaved(); }
   const tr = find();
@@ -426,6 +436,8 @@ async function reviewAgainRow(pageId) {
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
+  initTabs();
+  initGlance();
   searchSelect($('iv-job'));
   const remind = await iv.remindGet().catch(() => ({on: true}));
   $('iv-remind').checked = remind.on;
@@ -452,7 +464,7 @@ export async function init() {
     $('iv-progress-bar').style.width = '2%';
     const meta = await iv.transcribe(id, {speakers: Number($('iv-count').value)});
     show($('iv-setup'), false);
-    if (ivOpen === id) openDraft(id);
+    if (ivOpen === id) openDraft(id, {stay: true});
     if (meta.status !== 'ready') message('iv-message', meta.error || t('pagesJobs.transcribeFailed'), 'error');
   });
   window.pilot.onInterviewProgress(step => drawInterviewProgress(step, ivOpen));   // the logic is renderer/pages/interviews-setup.js, driven by integration/app/screen-interviews.test.js

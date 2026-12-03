@@ -610,6 +610,16 @@ body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, 
 .consent-card span { font-size: var(--fs-sm); color: var(--muted); }
 .consent-card .consent-check { font-size: var(--fs-sm); font-weight: 500; }
 .consent-card .consent-check input { width: 16px; height: 16px; }
+/* Interviews tabs (owner, 3 Dec 2026: Interviews and Calendar on one page): the Strategy tab strip's look; a panel's first section sits close under it. */
+.iv-tabs { margin: var(--sp-4) 0 var(--sp-3); }
+.iv-tabs button { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.iv-tabs .tab-count { padding: 0 var(--sp-2); }
+.iv-panel > section:first-child > .iv-section-head { margin-top: 0; }
+/* Overview's Next up: the shared glance rows (components.css), one line each; a long list of names ends in an ellipsis. */
+.iv-glance { margin-top: var(--sp-4); }
+.iv-glance h2 { font-size: var(--fs-lg); margin: 0; }
+.iv-glance .glance { margin-bottom: 0; }
+.iv-glance-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iv-section-head { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; }
 .iv-section-head h2 { font-size: var(--fs-lg); margin: 0; }
 .iv-section-head p { margin: 0; }

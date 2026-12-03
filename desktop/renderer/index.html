@@ -270,7 +270,6 @@
     <button class="nav" data-view="actions"><i data-icon="check"></i><span data-i18n="screenCommon.actions" data-i18n-slot>Actions</span><span class="spinner nav-running" id="nav-actions-running" role="status" hidden></span></button>
     <!-- Interviews and Reports appear when they have something (renderer/menu-reveal.js); Calendar comes with Interviews. All stay in ⌘K. -->
     <button class="nav" data-view="interviews" id="nav-interviews" hidden><i data-icon="mic"></i><span data-i18n="screenCommon.interviews" data-i18n-slot>Interviews</span><span class="nav-dot" hidden></span></button>
-    <button class="nav" data-view="calendar" id="nav-calendar" hidden><i data-icon="calendar"></i><span data-i18n="screenCommon.calendar" data-i18n-slot>Calendar</span><span class="nav-dot" hidden></span></button>
     <button class="nav" data-view="reports" id="nav-reports" hidden><i data-icon="chart"></i><span data-i18n="screenCommon.reports" data-i18n-slot>Reports</span><span class="nav-dot" hidden></span></button>
     <p class="nav-group" data-i18n="screenStaticMain.text18">Setup</p>
     <button class="nav" data-view="strategy"><i data-icon="sliders"></i><span data-i18n="screenCommon.strategy" data-i18n-slot>Strategy</span><span class="nav-dot" id="strategy-dot" hidden title="Few new jobs lately: see what would bring more" data-i18n-title="screenStaticAttributes.text10"></span></button>
@@ -673,35 +672,6 @@
       </div>
       <div class="card" id="reports-body"></div>
     </div>
-    <div class="view" data-view="calendar" hidden>
-      <header class="view-head jobs-head">
-        <div><h1 data-i18n="screenCommon.calendar">Calendar</h1><p class="muted subtitle" data-i18n="screenStaticMain.text143">Your screenings and interviews.</p></div>
-      </header>
-      <div class="cal-layout">
-        <section class="card cal-card">
-          <div class="cal-bar">
-            <b id="cal-title" class="cal-title"></b>
-            <span id="cal-status" class="muted small cal-status" hidden></span>
-            <div class="cal-nav">
-              <button class="secondary" id="cal-prev" aria-label="Previous month" data-i18n-aria-label="screenStaticAttributes.text44">‹</button>
-              <button class="secondary" id="cal-today" data-i18n="screenCommon.today">Today</button>
-              <button class="secondary" id="cal-next" aria-label="Next month" data-i18n-aria-label="screenStaticAttributes.text45">›</button>
-            </div>
-          </div>
-          <div class="cal-grid" id="cal-grid"></div>
-          <div class="cal-legend muted small"><span><i class="dot kind-screening"></i><span data-i18n="screenStaticMain.text144" data-i18n-slot>Screening</span></span><span><i class="dot kind-interview"></i><span data-i18n="screenStaticMain.text145" data-i18n-slot>Interview</span></span><span><i class="dot today"></i><span data-i18n="screenCommon.today" data-i18n-slot>Today</span></span></div>
-        </section>
-        <aside class="cal-side">
-          <section class="card"><h2 data-i18n="screenStaticMain.text146">Coming up</h2><div id="cal-upcoming"></div></section>
-          <section class="card">
-            <div class="cal-side-head"><h2 data-i18n="screenStaticMain.text147">Recent interviews</h2><span id="cal-past-count" class="cal-count" hidden></span><button class="link" id="cal-more-view" data-i18n="screenStaticMain.text148">View all</button></div>
-            <div id="cal-past" class="cal-scroll"></div>
-            <div class="cal-foot" id="cal-past-foot" hidden><span id="cal-past-shown" class="muted small"></span><button class="secondary" id="cal-past-more" data-i18n="screenStaticMain.text149">Load more</button></div>
-          </section>
-        </aside>
-      </div>
-    </div>
-
     <div class="view" data-view="interviews" hidden>
       <header class="view-head jobs-head">
         <div><h1 data-i18n="screenCommon.interviews">Interviews</h1><p class="muted subtitle" title="The transcript is made on this Mac, then saved under its job" data-i18n="screenStaticProfile.text150" data-i18n-title="screenStaticAttributes.text46">Record, transcribe and review every interview in one place.</p></div>
@@ -723,84 +693,133 @@
         <span class="muted small" data-i18n="screenStaticProfile.text155">Every later transcription starts straight away. You can keep recording meanwhile.</span>
         <div class="bar" id="iv-setup-bar" hidden><span id="iv-setup-fill"></span></div>
       </section>
-      <section class="notice permission" id="iv-permission" hidden>
-        <span id="iv-permission-text"></span>
-        <span class="notice-actions"><button class="secondary small-btn" id="iv-permission-open" data-i18n="screenStaticProfile.text156">Open Settings</button>
-          <button class="secondary small-btn" id="iv-permission-restart" data-i18n="screenCommon.restart">Restart</button>
-          <button class="link" id="iv-mic-only" title="For an interview in person or on speakers" data-i18n="screenStaticProfile.text157" data-i18n-title="screenStaticAttributes.text50">Mic only</button></span>
-      </section>
-      <section class="consent-card" id="iv-consent-box">
-        <span class="consent-icon"><i data-icon="shield"></i></span>
-        <div title="Recording a conversation without everyone's consent is against the law in many places. The same goes for recordings you add. If anyone says no, take notes instead." data-i18n-title="screenStaticAttributes.text51">
-          <b data-i18n="screenStaticProfile.text158">Recording consent required</b><span data-i18n="screenStaticProfile.text159">Ask everyone before recording: many places require everyone's consent. Tick the box again for each recording.</span></div>
-        <label class="consent-check"><input type="checkbox" id="iv-consent"> <span data-i18n="screenStaticProfile.text160" data-i18n-slot>Everyone agreed</span></label>
-      </section>
-      <label class="iv-remind"><input type="checkbox" id="iv-remind"><span data-i18n="screenStaticProfile.text161">Remind me 10 and 1 minute before an interview (from your calendar and emails), so I can start the recording</span></label>
+      <!-- Owner, 3 Dec 2026: Interviews and Calendar are one page with tabs (pages/interview-tabs.js). The recorder bar and the setup notice stay above
+           the tabs, so Stop is on every tab while a call records. -->
+      <div class="tabs iv-tabs" role="tablist" aria-label="Interviews" data-i18n-aria-label="screenCommon.interviews">
+        <button type="button" role="tab" class="is-active" aria-selected="true" aria-controls="iv-tab-overview" data-iv-tab="overview" data-i18n="screenCommon.overview">Overview</button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="iv-tab-recordings" data-iv-tab="recordings"><span data-i18n="screenStaticProfile.text308" data-i18n-slot>Recordings</span><span class="ui-pill tone-signal tab-count" id="iv-tab-unsaved" hidden></span></button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="iv-tab-calendar" data-iv-tab="calendar" data-i18n="screenCommon.calendar">Calendar</button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="iv-tab-insights" data-iv-tab="insights" data-i18n="screenStaticMain.text139">Insights</button>
+      </div>
       <p class="message" id="iv-message"></p>
-
-      <section id="iv-drafts-block" hidden>
-        <div class="iv-section-head"><h2 data-i18n="screenStaticProfile.text162">Local recordings</h2><span class="ui-pill tone-signal" id="iv-unsaved"></span></div>
-        <div class="iv-list" id="iv-drafts"></div>
-      </section>
-
-      <section class="card iv-editor" id="iv-editor" hidden>
-        <div class="iv-editor-head">
-          <input id="iv-title" aria-label="Interview name" placeholder="e.g. Grafana, round 1" data-i18n-placeholder="screenStaticAttributes.text52" data-i18n-aria-label="screenStaticAttributes.text53">
-          <button class="ghost" id="iv-close" data-i18n="screenCommon.close">Close</button>
-        </div>
-        <div id="iv-transcribe" class="iv-transcribe" hidden>
-          <label for="iv-count" data-i18n="screenStaticProfile.text163">People on the call</label>
-          <div class="inline"><select id="iv-count" class="narrow"><option value="0" data-i18n="screenStaticProfile.text164">Detect</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
-            <button class="primary" id="iv-transcribe-go" data-i18n="screenStaticProfile.text165">Transcribe</button></div>
-          <p class="fine" data-i18n="screenStaticProfile.text166">Runs on this Mac: about a minute per 10 minutes of audio. The first time, the speech models download once (about 520 MB).</p>
-        </div>
-        <div id="iv-progress" class="progress" hidden>
-          <div class="progress-head"><span class="spinner"></span><b id="iv-progress-text" data-i18n="screenStaticProfile.text167">Starting</b><span id="iv-progress-percent" class="muted"></span></div>
-          <div class="bar"><span id="iv-progress-bar"></span></div>
-        </div>
-        <div id="iv-ready" hidden>
-          <h3 data-i18n="screenStaticProfile.text168">Speakers</h3>
-          <p class="muted small" data-i18n="screenStaticProfile.text169">Name them so the transcript and the review read well. "You" is detected when the call was recorded here with its audio.</p>
-          <div class="iv-speakers" id="iv-speakers"></div>
-          <label for="iv-text" data-i18n="screenStaticProfile.text170">Transcript</label>
-          <textarea id="iv-text" rows="16"></textarea>
-          <label for="iv-job" data-i18n="screenStaticProfile.text171">Job</label>
-          <select id="iv-job"></select>
-          <p class="fine" id="iv-suggest" hidden></p>
-          <input id="iv-job-url" type="url" placeholder="Paste the job's link: https://…" hidden data-i18n-placeholder="screenStaticAttributes.text54">
-          <p class="fine" data-i18n="screenStaticProfile.text172">Not in your Applications yet? It's added there when you save (an interview means you applied).</p>
-          <div class="inline spaced">
-            <button class="primary" id="iv-save-review" data-wand data-i18n="screenStaticProfile.text173">Save and review</button>
-            <button class="ghost" id="iv-save" data-i18n="screenStaticProfile.text174">Save without review</button>
-            <button class="ghost" id="iv-discard" data-i18n="screenStaticProfile.text175">Delete draft</button>
+      <div class="iv-panel" id="iv-tab-overview" role="tabpanel" data-iv-panel="overview">
+        <section class="notice permission" id="iv-permission" hidden>
+          <span id="iv-permission-text"></span>
+          <span class="notice-actions"><button class="secondary small-btn" id="iv-permission-open" data-i18n="screenStaticProfile.text156">Open Settings</button>
+            <button class="secondary small-btn" id="iv-permission-restart" data-i18n="screenCommon.restart">Restart</button>
+            <button class="link" id="iv-mic-only" title="For an interview in person or on speakers" data-i18n="screenStaticProfile.text157" data-i18n-title="screenStaticAttributes.text50">Mic only</button></span>
+        </section>
+        <section class="consent-card" id="iv-consent-box">
+          <span class="consent-icon"><i data-icon="shield"></i></span>
+          <div title="Recording a conversation without everyone's consent is against the law in many places. The same goes for recordings you add. If anyone says no, take notes instead." data-i18n-title="screenStaticAttributes.text51">
+            <b data-i18n="screenStaticProfile.text158">Recording consent required</b><span data-i18n="screenStaticProfile.text159">Ask everyone before recording: many places require everyone's consent. Tick the box again for each recording.</span></div>
+          <label class="consent-check"><input type="checkbox" id="iv-consent"> <span data-i18n="screenStaticProfile.text160" data-i18n-slot>Everyone agreed</span></label>
+        </section>
+        <label class="iv-remind"><input type="checkbox" id="iv-remind"><span data-i18n="screenStaticProfile.text161">Remind me 10 and 1 minute before an interview (from your calendar and emails), so I can start the recording</span></label>
+        <!-- Next up (owner, 3 Dec 2026): what waits on each tab, one row each; a row opens its tab (pages/interview-glance.js fills the numbers). -->
+        <section class="card iv-glance" id="iv-glance">
+          <h2 data-i18n="screenStaticProfile.text312">Next up</h2>
+          <div class="glance">
+            <button type="button" class="glance-row" data-iv-go="calendar"><span class="ui-tile tone-info"><i data-icon="calendar"></i></span><b id="iv-glance-meetings">–</b>
+              <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text313">coming up</span> <span id="iv-glance-next"></span></span><span class="glance-arrow">›</span></button>
+            <button type="button" class="glance-row" data-iv-go="recordings"><span class="ui-tile tone-signal"><i data-icon="mic"></i></span><b id="iv-glance-drafts">–</b>
+              <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text314">recordings to save</span></span><span class="glance-arrow">›</span></button>
+            <button type="button" class="glance-row" data-iv-go="insights"><span class="ui-tile tone-good"><i data-icon="bulb"></i></span><b id="iv-glance-steps">–</b>
+              <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text315">to practise</span> <span id="iv-glance-signal"></span></span><span class="glance-arrow">›</span></button>
           </div>
-          <p class="fine"><span data-i18n="screenStaticProfile.text176" data-i18n-slot>Saves the transcript</span><span data-notion-only> <span data-i18n="screenStaticProfile.text177" data-i18n-slot>to Notion</span></span><span data-i18n="screenStaticProfile.text178" data-i18n-slot>, then</span> <span data-ai="big">Claude Opus</span> <span data-i18n="screenStaticProfile.text180" data-i18n-slot>reviews it with your profile.
-            Without review, you can still review it later from the Interview library.</span></p>
-        </div>
-      </section>
-
-      <section class="card iv-insight" id="iv-insight" hidden></section>
-
-      <section>
-        <div class="iv-section-head spread">
-          <div><h2 data-i18n="screenStaticProfile.text181">Interview library</h2><p class="muted small" id="iv-lib-stats" data-i18n="screenStaticProfile.text182">Your saved interviews</p></div>
-          <div class="head-actions">
-            <button class="secondary with-icon" id="iv-refresh"><i data-icon="refresh"></i><span data-i18n="screenCommon.refresh">Refresh</span></button>
-            <button class="secondary with-icon" id="iv-recordings" title="The recordings kept on this Mac" data-i18n-title="screenStaticAttributes.text55"><i data-icon="folder"></i><span data-i18n="screenStaticProfile.text183">Open recordings folder</span></button>
+        </section>
+        <section>
+          <div class="iv-section-head spread">
+            <div><h2 data-i18n="screenStaticProfile.text181">Interview library</h2><p class="muted small" id="iv-lib-stats" data-i18n="screenStaticProfile.text182">Your saved interviews</p></div>
+            <div class="head-actions">
+              <button class="secondary with-icon" id="iv-refresh"><i data-icon="refresh"></i><span data-i18n="screenCommon.refresh">Refresh</span></button>
+              <button class="secondary with-icon" id="iv-recordings" title="The recordings kept on this Mac" data-i18n-title="screenStaticAttributes.text55"><i data-icon="folder"></i><span data-i18n="screenStaticProfile.text183">Open recordings folder</span></button>
+            </div>
           </div>
+          <div class="toolbar iv-toolbar">
+            <label class="search-box"><i data-icon="search"></i><input id="iv-filter" type="search" placeholder="Search interviews" aria-label="Search interviews" data-i18n-placeholder="screenStaticAttributes.text56" data-i18n-aria-label="screenStaticAttributes.text56"></label>
+            <select id="iv-outcome" aria-label="Outcome" data-i18n-aria-label="screenStaticProfile.text190"><option value="" data-i18n="screenStaticProfile.text184">All outcomes</option><option value="positive" data-i18n="screenStaticProfile.text185">Positive</option><option value="neutral" data-i18n="screenStaticProfile.text186">Neutral</option><option value="negative" data-i18n="screenStaticProfile.text187">Negative</option><option value="none" data-i18n="screenStaticProfile.text188">Not reviewed</option></select>
+          </div>
+          <div class="lib-wrap">
+            <table class="lib-table">
+              <thead><tr><th data-i18n="screenStaticProfile.text189">Date</th><th data-i18n="screenStaticProfile.text171">Job</th><th data-i18n="screenStaticMain.text145">Interview</th><th data-i18n="screenCommon.location">Location</th><th data-i18n="screenStaticProfile.text190">Outcome</th><th data-i18n="screenCommon.actions">Actions</th></tr></thead>
+              <tbody id="iv-saved"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="iv-empty" hidden data-i18n="screenStaticProfile.text191">No interviews saved yet.</p>
+        </section>
+      </div>
+      <div class="iv-panel" id="iv-tab-recordings" role="tabpanel" data-iv-panel="recordings" hidden>
+        <section id="iv-drafts-block" hidden>
+          <div class="iv-section-head"><h2 data-i18n="screenStaticProfile.text162">Local recordings</h2><span class="ui-pill tone-signal" id="iv-unsaved"></span></div>
+          <div class="iv-list" id="iv-drafts"></div>
+        </section>
+        <p class="empty" id="iv-drafts-empty" hidden data-i18n="screenStaticProfile.text310">Nothing waiting here: record an interview or import a recording, and it stays here until you save it.</p>
+        <section class="card iv-editor" id="iv-editor" hidden>
+          <div class="iv-editor-head">
+            <input id="iv-title" aria-label="Interview name" placeholder="e.g. Grafana, round 1" data-i18n-placeholder="screenStaticAttributes.text52" data-i18n-aria-label="screenStaticAttributes.text53">
+            <button class="ghost" id="iv-close" data-i18n="screenCommon.close">Close</button>
+          </div>
+          <div id="iv-transcribe" class="iv-transcribe" hidden>
+            <label for="iv-count" data-i18n="screenStaticProfile.text163">People on the call</label>
+            <div class="inline"><select id="iv-count" class="narrow"><option value="0" data-i18n="screenStaticProfile.text164">Detect</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+              <button class="primary" id="iv-transcribe-go" data-i18n="screenStaticProfile.text165">Transcribe</button></div>
+            <p class="fine" data-i18n="screenStaticProfile.text166">Runs on this Mac: about a minute per 10 minutes of audio. The first time, the speech models download once (about 520 MB).</p>
+          </div>
+          <div id="iv-progress" class="progress" hidden>
+            <div class="progress-head"><span class="spinner"></span><b id="iv-progress-text" data-i18n="screenStaticProfile.text167">Starting</b><span id="iv-progress-percent" class="muted"></span></div>
+            <div class="bar"><span id="iv-progress-bar"></span></div>
+          </div>
+          <div id="iv-ready" hidden>
+            <h3 data-i18n="screenStaticProfile.text168">Speakers</h3>
+            <p class="muted small" data-i18n="screenStaticProfile.text169">Name them so the transcript and the review read well. "You" is detected when the call was recorded here with its audio.</p>
+            <div class="iv-speakers" id="iv-speakers"></div>
+            <label for="iv-text" data-i18n="screenStaticProfile.text170">Transcript</label>
+            <textarea id="iv-text" rows="16"></textarea>
+            <label for="iv-job" data-i18n="screenStaticProfile.text171">Job</label>
+            <select id="iv-job"></select>
+            <p class="fine" id="iv-suggest" hidden></p>
+            <input id="iv-job-url" type="url" placeholder="Paste the job's link: https://…" hidden data-i18n-placeholder="screenStaticAttributes.text54">
+            <p class="fine" data-i18n="screenStaticProfile.text172">Not in your Applications yet? It's added there when you save (an interview means you applied).</p>
+            <div class="inline spaced">
+              <button class="primary" id="iv-save-review" data-wand data-i18n="screenStaticProfile.text173">Save and review</button>
+              <button class="ghost" id="iv-save" data-i18n="screenStaticProfile.text174">Save without review</button>
+              <button class="ghost" id="iv-discard" data-i18n="screenStaticProfile.text175">Delete draft</button>
+            </div>
+            <p class="fine"><span data-i18n="screenStaticProfile.text176" data-i18n-slot>Saves the transcript</span><span data-notion-only> <span data-i18n="screenStaticProfile.text177" data-i18n-slot>to Notion</span></span><span data-i18n="screenStaticProfile.text178" data-i18n-slot>, then</span> <span data-ai="big">Claude Opus</span> <span data-i18n="screenStaticProfile.text180" data-i18n-slot>reviews it with your profile.
+              Without review, you can still review it later from the Interview library.</span></p>
+          </div>
+        </section>
+      </div>
+      <div class="iv-panel" id="iv-tab-calendar" role="tabpanel" data-iv-panel="calendar" hidden>
+        <div class="cal-layout">
+          <section class="card cal-card">
+            <div class="cal-bar">
+              <b id="cal-title" class="cal-title"></b>
+              <span id="cal-status" class="muted small cal-status" hidden></span>
+              <div class="cal-nav">
+                <button class="secondary" id="cal-prev" aria-label="Previous month" data-i18n-aria-label="screenStaticAttributes.text44">‹</button>
+                <button class="secondary" id="cal-today" data-i18n="screenCommon.today">Today</button>
+                <button class="secondary" id="cal-next" aria-label="Next month" data-i18n-aria-label="screenStaticAttributes.text45">›</button>
+              </div>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+            <div class="cal-legend muted small"><span><i class="dot kind-screening"></i><span data-i18n="screenStaticMain.text144" data-i18n-slot>Screening</span></span><span><i class="dot kind-interview"></i><span data-i18n="screenStaticMain.text145" data-i18n-slot>Interview</span></span><span><i class="dot today"></i><span data-i18n="screenCommon.today" data-i18n-slot>Today</span></span></div>
+          </section>
+          <aside class="cal-side">
+            <section class="card"><h2 data-i18n="screenStaticMain.text146">Coming up</h2><div id="cal-upcoming"></div></section>
+            <section class="card">
+              <div class="cal-side-head"><h2 data-i18n="screenStaticMain.text147">Recent interviews</h2><span id="cal-past-count" class="cal-count" hidden></span><button class="link" id="cal-more-view" data-i18n="screenStaticMain.text148">View all</button></div>
+              <div id="cal-past" class="cal-scroll"></div>
+              <div class="cal-foot" id="cal-past-foot" hidden><span id="cal-past-shown" class="muted small"></span><button class="secondary" id="cal-past-more" data-i18n="screenStaticMain.text149">Load more</button></div>
+            </section>
+          </aside>
         </div>
-        <div class="toolbar iv-toolbar">
-          <label class="search-box"><i data-icon="search"></i><input id="iv-filter" type="search" placeholder="Search interviews" aria-label="Search interviews" data-i18n-placeholder="screenStaticAttributes.text56" data-i18n-aria-label="screenStaticAttributes.text56"></label>
-          <select id="iv-outcome" aria-label="Outcome" data-i18n-aria-label="screenStaticProfile.text190"><option value="" data-i18n="screenStaticProfile.text184">All outcomes</option><option value="positive" data-i18n="screenStaticProfile.text185">Positive</option><option value="neutral" data-i18n="screenStaticProfile.text186">Neutral</option><option value="negative" data-i18n="screenStaticProfile.text187">Negative</option><option value="none" data-i18n="screenStaticProfile.text188">Not reviewed</option></select>
-        </div>
-        <div class="lib-wrap">
-          <table class="lib-table">
-            <thead><tr><th data-i18n="screenStaticProfile.text189">Date</th><th data-i18n="screenStaticProfile.text171">Job</th><th data-i18n="screenStaticMain.text145">Interview</th><th data-i18n="screenCommon.location">Location</th><th data-i18n="screenStaticProfile.text190">Outcome</th><th data-i18n="screenCommon.actions">Actions</th></tr></thead>
-            <tbody id="iv-saved"></tbody>
-          </table>
-        </div>
-        <p class="empty" id="iv-empty" hidden data-i18n="screenStaticProfile.text191">No interviews saved yet.</p>
-      </section>
+      </div>
+      <div class="iv-panel" id="iv-tab-insights" role="tabpanel" data-iv-panel="insights" hidden>
+        <section class="card iv-insight" id="iv-insight" hidden></section>
+        <p class="empty" id="iv-insight-empty" data-i18n="screenStaticProfile.text311">Patterns and what to practise next appear here after a few reviewed interviews.</p>
+      </div>
     </div>
 
     <div class="view strategy-page" data-view="strategy" hidden>

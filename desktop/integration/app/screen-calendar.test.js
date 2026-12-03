@@ -29,7 +29,7 @@ before(async () => {
   empty = inWindow(calendarFiles(none), TOKYO, {}, async (kit, {now, zone}) => {
     kit.pin(now);
     await kit.open();
-    return {zone: kit.zone(), upcoming: kit.agenda().upcomingText, past: kit.agenda().pastText, chips: kit.allChips().length, title: kit.title(), today: document.querySelector('#cal-grid .cal-cell.today:not(.out) .cal-num')?.textContent, layout: kit.severe('calendar')};
+    return {zone: kit.zone(), upcoming: kit.agenda().upcomingText, past: kit.agenda().pastText, chips: kit.allChips().length, title: kit.title(), today: document.querySelector('#cal-grid .cal-cell.today:not(.out) .cal-num')?.textContent, layout: kit.severe('interviews')};
   });
   tokyo = inWindow(calendarFiles(reads), TOKYO, {days: dates.days, next: dates.nextMonthDay, nextTitle: dates.nextTitle},
     async (kit, {now, days, next, nextTitle}) => {
@@ -38,7 +38,7 @@ before(async () => {
       const section = async (name, read) => { try { out[name] = await read(); } catch (error) { out[name] = {error: error.message}; } };
       await kit.open();
       await section('grid', async () => ({title: kit.title(), today: document.querySelector('#cal-grid .cal-cell.today:not(.out) .cal-num')?.textContent, chips: kit.allChips(),
-        busy: kit.cell(days[1]).innerText, agenda: kit.agenda(), layout: kit.severe('calendar')}));
+        busy: kit.cell(days[1]).innerText, agenda: kit.agenda(), layout: kit.severe('interviews')}));
       await section('arrows', async () => {
         const here = kit.title();
         await kit.press('next', nextTitle);
@@ -68,7 +68,7 @@ before(async () => {
     kit.clickChip(days[0]); await kit.barrier();
     kit.clickRow('E2E Beta'); await kit.barrier();
     kit.clickChip(days[2]); await kit.barrier();   // the held recording: opens the job it belongs to
-    return {stillOnCalendar: !!document.querySelector('.view[data-view="calendar"]:not([hidden])')};
+    return {stillOnCalendar: !!document.querySelector('.view[data-view="interviews"]:not([hidden]) #iv-tab-calendar:not([hidden])')};
   });
 });
 after(() => { for (const store of stores) store.remove(); });

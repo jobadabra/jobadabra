@@ -1,9 +1,10 @@
 /* global CSS, document, getComputedStyle */
+// Job: report health
 // Deterministic UI checks, run on every page the journey visits: the layout bugs a person sees at a glance and a unit test never does
 // (2 Oct 2026: one job row was twenty lines tall). Cheap and exact, no AI. Each finding: {view, severity, kind, detail}.
 //   severe  -> fails the journey (the page is visibly broken)
 //   warning -> reported, shown in the summary
-export const VIEWS = ['focus', 'jobs', 'strategy', 'interviews', 'calendar', 'actions', 'sessions', 'settings'];
+export const VIEWS = ['focus', 'jobs', 'strategy', 'interviews', 'actions', 'sessions', 'settings']   // Calendar: a tab of Interviews since 3 Dec 2026;
 export const LIMITS = {rowHeight: 220, cellHeight: 200, minFont: 10};
 
 // Runs inside the page. Returns plain findings (no DOM nodes).

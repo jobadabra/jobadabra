@@ -22,8 +22,8 @@ test('once shown a page stays, and its dot goes when it is opened ', () => {
   let state = nextState(empty, {...none, applied: true});
   state = nextState(state, none);   // the signal went away (a deleted row): the page stays
   assert.equal(looks(state, 'interviews').shown, true);
-  state = nextState(state, none, 'calendar');
-  assert.deepEqual(looks(state, 'calendar'), {shown: true, dot: false});
+  state = nextState(state, none, 'reports');
+  assert.deepEqual(looks(state, 'reports'), {shown: true, dot: false});
   assert.deepEqual(looks(state, 'interviews'), {shown: true, dot: true});   // each page has its own dot
 });
 
@@ -46,7 +46,7 @@ test('every screen has a menu button the palette lists, hidden or not', () => {
   const html = read('index.html');
   const views = [...html.matchAll(/<div class="view[^"]*" data-view="([a-z-]+)"/g)].map(match => match[1]);
   const navs = new Set([...html.matchAll(/<button class="nav[^"]*" data-view="([a-z-]+)"/g)].map(match => match[1]));
-  assert.ok(views.length >= 10, 'the views are found');
+  assert.ok(views.length >= 9, 'the views are found');
   for (const view of views) assert.ok(navs.has(view), `${view} has a menu button of its own`);
   for (const name of Object.keys(PROGRESSIVE)) assert.match(html, new RegExp(`<button class="nav" data-view="${name}" id="nav-${name}" hidden>`), `${name} starts hidden`);
   const nav = read('pages/nav.js');
@@ -55,10 +55,11 @@ test('every screen has a menu button the palette lists, hidden or not', () => {
   assert.ok(!/\[hidden\]|:not\(/.test(line), 'and does not skip hidden ones');
 });
 
-test('Calendar is its own menu button right after Interviews, hidden until it unlocks, with no tab strip on either screen', () => {
+test('Calendar is a tab of Interviews (owner, 3 Dec 2026), with no menu button of its own', () => {
   const html = read('index.html');
-  assert.doesNotMatch(html, /data-iv-tabs/);
-  assert.match(html, /id="nav-interviews" hidden>[^\n]*\n\s*<button class="nav" data-view="calendar" id="nav-calendar" hidden><i data-icon="calendar"><\/i>Calendar/);
+  assert.doesNotMatch(html, /id="nav-calendar"|class="view" data-view="calendar"/);
+  for (const tab of ['overview', 'recordings', 'calendar', 'insights']) assert.match(html, new RegExp(`data-iv-tab="${tab}"`));
+  assert.match(html, /data-iv-panel="calendar"[^]*id="cal-grid"/);
   assert.match(html, /<i data-icon="check"><\/i>Actions/);
 });
 
@@ -69,13 +70,13 @@ test('Employers appears with the first employer', () => {
 
 test('More lists the hidden pages with when they unlock, counts them, and is gone at 0', () => {
   const names = state => stillLocked(state).map(page => page.name);
-  assert.deepEqual(names(empty), ['interviews', 'calendar', 'reports', 'employers']);
+  assert.deepEqual(names(empty), ['interviews', 'reports', 'employers']);
   assert.ok(stillLocked(empty).every(page => page.when && page.label && page.icon));
-  assert.deepEqual(stillLocked(empty).map(page => page.when), ['after your first application', 'with interviews', 'after your first week', 'after your first employer search']);
+  assert.deepEqual(stillLocked(empty).map(page => page.when), ['after your first application', 'after your first week', 'after your first employer search']);
   const applied = nextState(empty, {...none, applied: true});
-  assert.deepEqual(names(applied), ['reports', 'employers']);   // Calendar unlocks with Interviews
+  assert.deepEqual(names(applied), ['reports', 'employers']);
   assert.equal(stillLocked(nextState(applied, {applied: true, weeklyReport: true, employers: true})).length, 0);
-  assert.deepEqual(names(nextState(empty, none, 'calendar')), ['interviews', 'reports', 'employers']);   // opened from More: it joins the menu by itself
+  assert.deepEqual(names(nextState(empty, none, 'reports')), ['interviews', 'employers']);   // opened from More: it joins the menu by itself
 });
 
 test('every progressive page has a More entry, and More is in the markup closed, with its state remembered', () => {

@@ -10,6 +10,8 @@ import {shared} from './shared.js';
 import {$, savedAgo} from './core.js';
 import {dismissInterview} from './happened.js';
 import {openView} from './nav.js';
+import {showIvTab} from './interview-tabs.js';
+import {glanceMeetings} from './interview-glance.js';
 import {openJobPanel} from './job-panel.js';
 import {byStore, storeName} from '../store-words.js';
 import {gatedOut} from './notion-connect.js';
@@ -123,6 +125,7 @@ export function render() {
   });
   $('cal-grid').replaceChildren(...head, ...cells);
   const {upcoming, past} = cal.agenda(list, Date.now(), ZONE);
+  glanceMeetings(upcoming.slice(0, 3).map(m => `${name(m)}, ${dayLabel(m)}`), upcoming.length, phase === 'loading');   // Overview's Next up
   if (phase === 'loading') { $('cal-upcoming').replaceChildren(...skeletons()); $('cal-past').replaceChildren(...skeletons()); return; }
   $('cal-upcoming').replaceChildren(...(upcoming.length ? upcoming.map(row) : [emptyUpcoming()]));
   $('cal-past').replaceChildren(...(past.length ? past.slice(0, pastShown).map(row) : [el('p', 'muted small', t('pagesLettersData.noPast'))]));
@@ -182,7 +185,7 @@ export async function loadCalendar() {
 const step = by => { moved = true; const d = new Date(Date.UTC(month.year, month.month + by, 1)); month = {year: d.getUTCFullYear(), month: d.getUTCMonth()}; render(); };
 
 export async function init() {
-  $('cal-more-view').onclick = () => openView('interviews');
+  $('cal-more-view').onclick = () => showIvTab('overview');   // the saved interviews: the library on Overview, this same page
   $('cal-past-more').onclick = () => { pastShown += 20; render(); };
   $('cal-prev').onclick = () => step(-1);
   $('cal-next').onclick = () => step(1);
