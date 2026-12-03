@@ -296,6 +296,12 @@ def load(stores, *, target=None, now=None, gmail=None):
                  search=[*suggestions_search.now(suggestions.set_aside(insights)), *suggestions_pay.now(rows)])
 
 
+def _who(item):
+    """Who an item is about, for the reminder and its card: the company, else the agency, else the job, else "A recruiter".
+    Why (owner's Telegram, 2 Dec 2026): two waiting answers both read "A recruiter" although the agency and the job were known."""
+    return item.get('company') or item.get('via') or item.get('job') or ''
+
+
 def reminder(focus, now=None):
     """One reminder text, or '' when there's nothing worth interrupting for."""
     now = now or datetime.now(timezone.utc)
@@ -309,12 +315,12 @@ def reminder(focus, now=None):
     parts = []
     if waiting:
         parts.append(f"💬 {len(waiting)} {'person waits' if len(waiting) == 1 else 'people wait'} for your answer: "
-                     + ', '.join(i['company'] or 'a recruiter' for i in waiting[:3]))
+                     + ', '.join(_who(i) or 'a recruiter' for i in waiting[:3]))
     if soon:
-        parts.append('🎤 Interview soon: ' + ', '.join(i['company'] for i in soon[:2]))
+        parts.append('🎤 Interview soon: ' + ', '.join(_who(i) for i in soon[:2]))
     learning = [i for i in items if i['kind'] in ('feedback', 'feedback_review')]
     if learning:
-        parts.append(f"💬 {len(learning)} feedback action(s): " + ', '.join(i['company'] for i in learning[:3])
+        parts.append(f"💬 {len(learning)} feedback action(s): " + ', '.join(_who(i) for i in learning[:3])
                      + ' — one useful point can improve your next interview')
     if behind:
         parts.append(f"📨 {today['applied']}/{today['target']} applications today")
@@ -332,11 +338,11 @@ def reminder_card(focus, now=None):
     behind = today['applied'] < today['target'] * min(max((hour - 8) / 12, 0), 1)
     blocks = []
     for item in waiting[:3]:
-        blocks.append(cards.block(cards.safe(item['company']) if item['company'] else cards.words('focus.recruiter'), cards.words('focus.waiting')))
+        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), cards.words('focus.waiting')))
     for item in soon[:2]:
-        blocks.append(cards.block(escape(item['company']), cards.words('focus.soon')))
+        blocks.append(cards.block(escape(_who(item)), cards.words('focus.soon')))
     for item in learning[:3]:
-        blocks.append(cards.block(escape(item['company']), cards.words('focus.learning')))
+        blocks.append(cards.block(escape(_who(item)), cards.words('focus.learning')))
     if behind or not blocks:
         blocks.append(cards.block(cards.words('focus.today'), cards.safe(cards.words('focus.progress', {'applied': today['applied'], 'target': today['target']}))))
     counts = [cards.words('focus.waitingCount', count=len(waiting)) if waiting else '',
