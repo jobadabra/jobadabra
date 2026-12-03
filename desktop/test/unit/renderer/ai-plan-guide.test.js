@@ -81,3 +81,11 @@ test('the chooser: while a check runs only "Checking…" shows; only the person\
   assert.match(page, /if \(aboutCli && copied\)/, 'the copied note belongs to the CLI card');
   assert.match(page, /async function pick\(id\) \{\n    problem = ''; copied = false;/);
 });
+
+test('the sign-in card keeps "Check again" under Other options: a CLI that cannot say if it is signed in is checked only on a press (Gitar on #4490)', () => {
+  for (const inApp of [true, false]) {
+    const g = guide('sign-in', {family: 'claude', platform: 'win32', inApp});
+    assert.ok(g.more.actions.some(a => a.id === 'check'), `inApp ${inApp}`);
+    assert.ok(!g.actions.some(a => a.id === 'check'), 'not a second visible button');
+  }
+});

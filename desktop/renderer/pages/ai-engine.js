@@ -207,7 +207,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const recheck = (again = false) => {
     if (busy) return;   // a Verify in progress owns the status
     for (const which of Object.keys(CLI)) {
-      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { check(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (a paid call per focus otherwise; review of #3014)
+      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { check(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (under the sign-in card's Other options) (a paid call per focus otherwise; review of #3014)
       CLI[which].status().then(found => {
         if (busy || JSON.stringify(found) === JSON.stringify(statuses[which])) return;
         statuses[which] = found; render(); onChange(picked);

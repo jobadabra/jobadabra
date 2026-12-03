@@ -47,7 +47,7 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
   const out = (title, text, actions, extra = {}) => ({state, tone: STATE_TONE[state], title, text, steps: [], command: '', actions, ...extra});
   // One button per card (owner, 3 Dec 2026: "The user should have as less buttons as possible. Everything happening as automatic as possible"). The rest waits in
   // `more`, a closed "Other options" fold: the hand steps while the app can install, choosing a file, the support details. No "Check again": the card rechecks by
-  // itself (focus, every few seconds); no "Use Built-in AI": the person chose this plan, and Built-in AI is its own card above (owner, same day).
+  // itself (focus, every few seconds), except under the sign-in card's fold; no "Use Built-in AI": the person chose this plan, and Built-in AI is its own card above (owner, same day).
   const more = (actions, extra = {}) => ({more: {steps: [], command: '', ...extra, actions}});
   const installCard = (title, text) => (inApp
     ? out(title, text, [install], more([choose, details], installSteps(family, platform)))
@@ -61,7 +61,7 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
     case 'broken': return installCard(t('helpers.cliBroken', {cli: f.cli}), t('helpers.reinstallFix'));
     case 'sign-in': return out(t('helpers.cliSignIn', {cli: f.cli, account: f.account}),
       t('helpers.providerSignIn', {provider: family === 'claude' ? 'Anthropic' : 'OpenAI'}),
-      inApp ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp ? more([details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([details])});
+      inApp ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp ? more([check, details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([check, details])});   // check: a CLI that cannot say if it is signed in is checked only on a press (a test call costs; Gitar on #4490)
     case 'needs-git': return out(t('helpers.cliGit', {cli: f.cli}), t('helpers.installGitOnce'),
       [act('install-git', inApp ? t('helpers.installGit') : t('helpers.gitPage'), true)], {...(inApp ? {} : {page: GIT_PAGE}), ...more([details])});
     case 'elsewhere': return out(t('helpers.cliGone', {cli: f.cli}), t('helpers.chooseAgain', {cli: f.cli}),
