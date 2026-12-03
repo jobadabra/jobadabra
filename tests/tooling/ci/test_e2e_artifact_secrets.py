@@ -1,4 +1,4 @@
-"""E2E uploads fail closed on fake credentials in files, nested traces, or unreadable archives."""
+"""Guard: privacy — E2E uploads fail closed on credentials, missing scan inputs and unreadable archives."""
 import importlib.util
 import io
 import json
@@ -145,6 +145,27 @@ class ArtifactSecretsTests(unittest.TestCase):
         self.assertNotIn('fake-notion-secret-123456', result.stdout + result.stderr)
         self.assertNotIn('fake-runtime-token-123456', result.stdout + result.stderr)
         return result
+
+    def test_night_picture_scan_has_every_declared_token_and_still_blocks_a_leak(self):
+        # Run 43761258745: shots_scan declared GITHUB_TOKEN but supplied only GH_TOKEN.
+        job = dict(workflow_jobs((ROOT / '.github/workflows/e2e.yml').read_text()))['integration-shots']
+        scan = next(step for step in re.split(r'(?m)^      - ', job) if 'id: shots_scan' in step)
+        bindings = env_mappings(scan)
+        token = 'fake-picture-scan-token-123456'
+        values = {name: token for name, value in bindings.items() if credential_refs(value)}
+        names = '\n'.join(sorted(job_scan_names(job)))
+        with tempfile.TemporaryDirectory() as folder:
+            picture = Path(folder) / 'picture.json'
+            picture.write_text('{}')
+            clean = self.scan(folder, E2E_ARTIFACT_SECRET_NAMES=names, **values)
+            self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+            self.assertEqual(credential_refs(bindings['GITHUB_TOKEN']), credential_refs(bindings['GH_TOKEN']))
+            picture.write_text(token)
+            leaked = self.scan(folder, E2E_ARTIFACT_SECRET_NAMES=names, **values)
+            self.assertEqual(leaked.returncode, 1)
+            self.assertIn('GH_TOKEN', leaked.stdout)
+            self.assertNotIn(token, leaked.stdout + leaked.stderr)
+        self.assertIn("steps.shots_scan.outcome == 'success'", job, 'a rejected scan still prevents upload')
 
     def test_trace_with_secret_fails_and_names_only_variable_and_file(self):
         with tempfile.TemporaryDirectory() as folder:
