@@ -5,6 +5,7 @@ import {t} from '../i18n/index.js';
 import {costText, dollars} from './ai-cost.js';
 import {FREE_WEAKER, FREE_WEAKER_SHORT} from './ai-tier-words.js';
 import {plainError} from './run-warnings.js';
+import {INSTALL_SITE as SITE} from './ai-plan-guide.js';
 const freeOn = settings => !!(settings?.aiFree || settings?.aiTrial);
 export const usingFree = settings => freeOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api');   // Free is the engine in charge (a later pick of another engine wins)
 // The one-time hint after AI-written text on Free AI (renderer/own-key-hint.js): its words, and when it is wanted (Free, not shown yet).
@@ -130,7 +131,6 @@ export function statusLines(cli, busy = false) {
 export const INSTALL_STATES = ['nothing', 'app-only', 'broken', 'elsewhere', 'needs-git'];
 const SENTENCE = {failed: t('helperMore.installFailed'), notFound: t('helperMore.installNotFound'),
   openedGit: t('helperMore.gitOpened'), signIn: t('helperMore.signInFailed'), offline: t('helperMore.installOffline')};
-const SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.com'};   // lib/plan-reach.js SITE: the host each official line downloads from
 /**
  * what ('install' | 'install-git' | 'sign-in'), the run's result {ok, reason}, the family's state after it, which install ('claude' | 'openai' | 'git') -> {problem, manual, check}
  * problem: one sentence or ''; manual: show the numbered steps and the page buttons; check: verify the CLI now (it appeared, or Git was added).

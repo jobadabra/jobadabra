@@ -1,6 +1,7 @@
 // Why an install did not finish, in facts the app checks itself (owner, 3 Dec 2026: "Make it as easy as possible"): offline, or the installer's own site unreachable (a firewall, proxy or company setting), else plain "failed". Never the installer's text.
-// The installer's site per install: the same host the official line downloads from (renderer/ai-plan-guide.js INSTALL_LINES); Git comes from GitHub through winget.
-export const SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.com'};
+import {INSTALL_SITE as SITE} from '../renderer/ai-plan-guide.js';   // the one list of installer hosts, shared with the card's sentence
+
+export {SITE};
 
 /** Electron's own network (it follows the system proxy, as the installers do); null outside Electron (tests, scripts). */
 async function electronNet() {
