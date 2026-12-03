@@ -1,8 +1,9 @@
-name: CI · AI setup on a clean Windows PC (by hand)
+name: CI · AI setup on a clean PC (by hand)
 
 # One full, real check, run by hand only (owner, 3 Dec 2026: "test it one time, fully, properly, in real conditions, then rely just on some smoke tests or basic e2e tests
 # which can be fake installer"): the Windows installer built from the chosen branch, installed silently on fresh runners that have no Claude Code or Codex, then the installed app
 # driven through first run → AI step → Install → the permission card → Allow → the vendor's real installer → "Sign in" with no restart (desktop/scripts/ai-setup-real.mjs).
+# The Mac rows (3 Dec 2026, owner: "yes" to a Mac run) build the Mac app and start it with a Finder-opened app's PATH (/usr/bin:/bin:/usr/sbin:/sbin), not a Terminal's.
 # The npm rows install the CLI with npm first: the AI step must say "Sign in", never "did not start" (#4480). Never on a PR, a beta or a schedule; never signs in; no AI call.
 # Spec: docs/superpowers/specs/2026-12-03-ai-engine-install-design.md (4/4).
 on:
@@ -51,6 +52,81 @@ jobs:
           path: desktop/dist/Jobadabra-*-x64.exe
           if-no-files-found: error
           retention-days: 3
+
+  build-mac:
+    name: Build the Mac app
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # stage.mjs counts the extension's commits for its version
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+      - name: AudioTee and the bundled Python
+        working-directory: desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/audiotee.sh && node scripts/stage.mjs --app && scripts/python.sh
+      - name: Build the app (signed ad-hoc, no release certificate here; scripts/sign.cjs)
+        working-directory: desktop
+        run: npm run build -- -c.buildVersion="${{ github.run_number }}"
+      - name: Keep the app's zip for the clean Macs
+        uses: actions/upload-artifact@v6
+        with:
+          name: mac-app
+          path: desktop/dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  clean-mac:
+    name: Clean Mac · ${{ matrix.label }}
+    needs: build-mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {family: claude, leg: native, label: Claude Code · nothing installed}
+          - {family: openai, leg: native, label: Codex · nothing installed}
+          - {family: claude, leg: npm, label: Claude Code · installed with npm}
+          - {family: openai, leg: npm, label: Codex · installed with npm}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5   # runs the driver script, and is the npm the npm rows use (its own folder, as nvm's is: not on a Finder app's PATH)
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: mac-app
+          path: dist
+      - name: Nothing of either CLI on this machine
+        run: |
+          for name in claude codex; do if command -v "$name" >/dev/null 2>&1; then echo "::error::$name is already on this runner: $(command -v $name)"; exit 1; fi; done
+          echo "no claude, no codex"
+      - name: Install Jobadabra like a person (into /Applications)
+        run: |
+          zips=(dist/*.zip)
+          ditto -x -k "${zips[0]}" /Applications
+          exe=/Applications/Jobadabra.app/Contents/MacOS/Jobadabra
+          [ -x "$exe" ] || { echo "::error::no $exe after unpacking"; exit 1; }
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+      - name: Drive the installed app through the AI setup
+        working-directory: desktop
+        run: node scripts/ai-setup-real.mjs "$EXE" ../ai-setup-real ${{ matrix.family }} ${{ matrix.leg }}
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ai-setup-real-mac-${{ matrix.family }}-${{ matrix.leg }}
+          path: ai-setup-real
+          if-no-files-found: ignore
+          retention-days: 14
 
   clean-pc:
     name: Clean PC · ${{ matrix.label }}

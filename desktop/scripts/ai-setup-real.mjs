@@ -17,7 +17,8 @@ fs.mkdirSync(out, {recursive: true});
 const win = process.platform === 'win32';
 // A person's PATH, not the job's bash one: System32 first (the Codex installer died on Git's GNU tar first on PATH, plan-machine.mjs 2 Nov 2026).
 const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'PATH';
-const env = {...process.env, [pathKey]: win ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32'), process.env[pathKey]].join(';') : process.env[pathKey],
+// The Mac: an app opened from Finder or the Dock gets launchd's short PATH, never the Terminal's (no Homebrew, no nvm): the app must find the CLI by itself.
+const env = {...process.env, [pathKey]: win ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32'), process.env[pathKey]].join(';') : '/usr/bin:/bin:/usr/sbin:/sbin',
   ELECTRON_ENABLE_LOGGING: '1', JOBADABRA_AI_SETUP_REAL: '1'};
 
 // The in-window steps. waitFor polls a state (the card's data-state), never a fixed pause; each limit is a hang guard well above the measured run.
