@@ -1,4 +1,5 @@
-// Windows: the PATH an installer just changed. A running app keeps the PATH it started with, so a CLI installed meanwhile (Codex, Claude Code) is invisible until restart; this reads the registry's PATH again.
+// The person's own PATH, which a running app lacks. Windows: the PATH an installer just changed (a running app keeps the PATH it started with), read again from the registry.
+// Mac: an app opened from Finder or the Dock gets launchd's short PATH, never the one the person's shell builds (nvm, fnm, volta, asdf, a custom npm prefix), read from their login shell.
 import {execFile} from 'node:child_process';
 
 const KEYS = [['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'Path'], ['HKCU\\Environment', 'Path']];
@@ -11,8 +12,28 @@ export function parseRegPath(stdout, env = process.env) {
   return value.replace(/%([^%]+)%/g, (whole, name) => env[Object.keys(env).find(key => key.toLowerCase() === name.toLowerCase())] ?? whole);
 }
 
-// Adds to env.PATH the registry folders it lacks (never removes one). Returns true when it added any. No-op off Windows.
-export async function refreshPath({env = process.env, platform = process.platform, run = execFile} = {}) {
+// The PATH a login shell printed between two marks: the person's startup files may print their own lines before or after it.
+const MARK = '__JOBADABRA_PATH__';
+export function parseShellPath(stdout) {
+  const parts = String(stdout || '').split(MARK);
+  return parts.length >= 3 ? parts.at(-2).split(':').filter(dir => dir.startsWith('/')).join(':') : '';
+}
+
+// Why (3 Dec 2026, a clean Mac runner, ai-setup-real.yml run 47119489476): a Claude Code or Codex installed with npm under a Node version manager said "not on this computer".
+// The chooser looks every 3 s while a CLI is missing: a login shell is started at most once a minute.
+let shellLookAt = -Infinity;
+async function macShellPath(env, run, now) {
+  if (now - shellLookAt < 60000) return '';
+  shellLookAt = now;
+  const shell = String(env.SHELL || '').startsWith('/') ? env.SHELL : '/bin/zsh';
+  return new Promise(resolve => {
+    try { run(shell, ['-ilc', `printf '%s' "${MARK}$PATH${MARK}"`], {timeout: 5000, env}, (error, out) => resolve(parseShellPath(out))); } catch { resolve(''); }   // Why: a shell that failed or hung adds nothing; the finders' own folders still apply
+  });
+}
+
+// Adds to env.PATH the folders the person's PATH has and it lacks (never removes one). Returns true when it added any. Windows: the registry; Mac: the login shell (at most once a minute).
+export async function refreshPath({env = process.env, platform = process.platform, run = execFile, now = Date.now()} = {}) {
+  if (platform === 'darwin') return addDirs(env, (await macShellPath(env, run, now)).split(':'), ':', dir => dir);
   if (platform !== 'win32') return false;
   const found = [];
   for (const [key, name] of KEYS) {
@@ -21,8 +42,13 @@ export async function refreshPath({env = process.env, platform = process.platfor
     });
     found.push(...parseRegPath(stdout, env).split(';').filter(Boolean));
   }
-  const have = new Set(String(env.PATH || '').split(';').map(dir => dir.toLowerCase()));
-  const added = [...new Set(found)].filter(dir => !have.has(dir.toLowerCase()));
-  if (added.length) env.PATH = [env.PATH, ...added].filter(Boolean).join(';');
+  return addDirs(env, found, ';', dir => dir.toLowerCase());
+}
+
+// Appends the folders env.PATH lacks, after the ones it has (the app's own order wins). Windows compares folders case-blind.
+function addDirs(env, found, separator, key) {
+  const have = new Set(String(env.PATH || '').split(separator).map(key));
+  const added = [...new Set(found.filter(Boolean))].filter(dir => !have.has(key(dir)));
+  if (added.length) env.PATH = [env.PATH, ...added].filter(Boolean).join(separator);
   return added.length > 0;
 }
