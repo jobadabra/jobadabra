@@ -4,3 +4,5 @@ const MOVED_TO_SETTINGS = {employers: 'employers'};
 
 /** The Settings section an old page name now opens, or '' for a page that is still its own. */
 export const settingsSectionOf = name => MOVED_TO_SETTINGS[name] || '';
+/** The old page name a Settings section stands for, or '' (back/forward keeps that name, so replaying it opens the section again). */
+export const movedPageOf = section => Object.keys(MOVED_TO_SETTINGS).find(name => MOVED_TO_SETTINGS[name] === section) || '';

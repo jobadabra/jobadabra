@@ -2,7 +2,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {settingsSectionOf} from '../../../renderer/moved-pages.js';
+import {movedPageOf, settingsSectionOf} from '../../../renderer/moved-pages.js';
 import {LOCKED, PROGRESSIVE} from '../../../renderer/menu-reveal.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
@@ -20,7 +20,14 @@ test('Employers is a Settings section after Automation, not a page of the sideba
 test('every old way in (a run card, ⌘K, a reload, back) opens the Settings section', () => {
   assert.equal(settingsSectionOf('employers'), 'employers');
   assert.equal(settingsSectionOf('jobs'), '');
-  assert.match(read('pages/nav.js'), /const section = settingsSectionOf\(name\);.*\n\s+if \(section\) \{ openView\('settings'\); settingsPage\(section\); return; \}/);
+  assert.equal(movedPageOf('employers'), 'employers');
+  assert.equal(movedPageOf('automation'), '');
+  const nav = read('pages/nav.js');
+  assert.match(nav, /const moved = settingsSectionOf\(name\);\n\s+if \(moved\) return openView\('settings', \{fromHistory, section: moved\}\);/);
+  // #4502 review: a held move (Strategy's unsaved draft) retries with its section, and the section opens only once Settings shows.
+  assert.match(nav, /leaveGuards\[leaving\]\(\(\) => \{ currentView = ''; openView\(name, \{fromHistory, section\}\); \}\)/);
+  assert.match(nav, /history = viewHistory\.visit\(history, movedPageOf\(section\) \|\| name\)/, 'back/forward keeps "employers"');
+  assert.match(nav, /if \(section\) settingsPage\(section\);\n\s+else if \(leaving !== 'settings'\) settingsPage\('overview'\);/);
 });
 
 test('opening the section reads the table, behind the same Notion gate as before', () => {
