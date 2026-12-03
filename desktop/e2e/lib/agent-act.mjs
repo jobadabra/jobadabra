@@ -71,7 +71,7 @@ export function agentAct(page) {
       }
       return false;
     },
-    go: async view => { pressed = null; if (view === 'profile') await page.click(PROFILE_NAV); else await goView(page, view); await settle(page); },
+    go: async view => { pressed = null; if (view === 'profile') await page.click(PROFILE_NAV); else if (view === 'employers') { await goView(page, 'settings'); await page.click('[data-settings-go="employers"]'); } else await goView(page, view);   // Employers: a Settings section since 4 Dec 2026 await settle(page); },
   };
 }
 

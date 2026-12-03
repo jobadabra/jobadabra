@@ -81,7 +81,6 @@ export const messages = {
   "firstApplication": "dopo la prima candidatura",
   "withInterviews": "con i colloqui",
   "firstWeek": "dopo la prima settimana",
-  "firstEmployers": "dopo la prima ricerca di datori",
   "notSpecified": "Non specificato",
   "basedLocations": "Solo offerte nelle tue zone",
   "remoteCounts": "Le offerte remote contano tra le tue zone",

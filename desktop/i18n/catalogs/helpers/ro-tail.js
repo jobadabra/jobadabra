@@ -81,7 +81,6 @@ export const messages = {
   "firstApplication": "după prima candidatură",
   "withInterviews": "cu interviuri",
   "firstWeek": "după prima săptămână",
-  "firstEmployers": "după prima căutare de angajatori",
   "notSpecified": "Nespecificat",
   "basedLocations": "Doar oferte în locurile tale",
   "remoteCounts": "Ofertele remote se numără printre locurile tale",

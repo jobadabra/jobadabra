@@ -10,9 +10,11 @@ for (const locale of ['de', 'ru']) test(`${locale} pages render localized sessio
   const seen = probeWindow({timeout: 150000, settings: {displayLanguage: locale}, script: async kit => {
     const hang = 8000;
     await kit.until(() => document.getElementById('nav-sessions-text').textContent.includes('2'), 'the demo sessions to load', hang);
+    const pageOf = name => (name === 'employers' ? document.querySelector('[data-settings-page="employers"]') : document.querySelector(`.view[data-view="${name}"]`));   // Employers: a Settings section since 4 Dec 2026
     const open = async name => {
-      document.querySelector(`.nav[data-view="${name}"]:not([data-settings])`).click();
-      await kit.until(() => document.querySelector(`.view[data-view="${name}"]:not([hidden])`), `the ${name} page`, hang);
+      document.querySelector(`.nav[data-view="${name === 'employers' ? 'settings' : name}"]:not([data-settings])`).click();
+      if (name === 'employers') document.querySelector('[data-settings-go="employers"]').click();
+      await kit.until(() => pageOf(name) && !pageOf(name).hidden, `the ${name} page`, hang);
       if (name === 'strategy') {
         await kit.until(() => document.getElementById('strategy-improve').textContent.includes('6'), 'the strategy suggestion count', hang);
         document.querySelector('[data-tab="strategy-suggestions"]').click();
@@ -29,12 +31,12 @@ for (const locale of ['de', 'ru']) test(`${locale} pages render localized sessio
       return {fitEdge: range.getBoundingClientRect().right, roleEdge: headings[1].getBoundingClientRect().left};
     };
     const snapshot = name => ({
-      heading: document.querySelector(`.view[data-view="${name}"] h1`).textContent,
+      heading: pageOf(name).querySelector(name === 'employers' ? 'h2' : 'h1').textContent,
       session: document.getElementById('nav-sessions-text').textContent,
       accessible: document.getElementById('nav-applying-badge').title,
       suggestions: only(name, 'strategy', () => document.getElementById('strategy-improve').textContent),
       tune: only(name, 'strategy', () => document.getElementById('strategy-tune').textContent),
-      employers: only(name, 'employers', () => document.querySelector('.view[data-view="employers"]').innerText),
+      employers: only(name, 'employers', () => pageOf('employers').innerText),
       focus: only(name, 'focus', () => document.querySelector('.view[data-view="focus"]').innerText),
       focusTitles: only(name, 'focus', () => [...document.querySelectorAll('.view[data-view="focus"] [title]')].map(node => node.title).join('\n')),
       ...edges(name),

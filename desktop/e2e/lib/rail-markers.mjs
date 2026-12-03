@@ -16,7 +16,7 @@ export const probe = () => {
   const set = (id, text) => { const n = document.getElementById(id); n.hidden = false; n.textContent = text; };
   set('nav-jobs-badge', '99+'); set('nav-applying-badge', '6');
   document.querySelectorAll('.nav .nav-dot').forEach(d => { d.hidden = false; });
-  document.querySelectorAll('#nav-reports, #nav-interviews, #nav-employers').forEach(n => { n.hidden = false; });
+  document.querySelectorAll('#nav-reports, #nav-interviews').forEach(n => { n.hidden = false; });
   const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, t: r.top, r: r.right, b: r.bottom}; };
   return [...document.querySelectorAll('.nav')].filter(n => n.offsetParent).flatMap(n => [...n.querySelectorAll('.nav-badge:not([hidden]), .nav-dot:not([hidden])')]
     .map(mark => ({view: n.dataset.view, button: box(n), icon: box(n.querySelector('.icon')), mark: box(mark)})));
