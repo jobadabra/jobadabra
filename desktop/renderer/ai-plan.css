@@ -15,6 +15,6 @@
 @keyframes engine-bar-slide { 0% { left: -40%; } 100% { left: 100%; } }
 
 /* "Other options" under the card's one button: closed, quiet (owner, 3 Dec 2026: as few buttons as possible). */
-.engine-more { margin-top: var(--sp-3, 12px); }
+.engine-more { margin-top: var(--sp-3); }
 .engine-more > summary { cursor: pointer; width: fit-content; }
-.engine-more-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px) var(--sp-4, 16px); margin-top: var(--sp-2, 8px); }
+.engine-more-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }

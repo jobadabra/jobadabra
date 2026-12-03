@@ -79,13 +79,13 @@ function stepsAndCommand(g, copy) {
   return parts;
 }
 
-/** "Other options": a closed fold under the card's one button (owner, 3 Dec 2026: as few buttons as possible); its buttons are quiet links. */
+/** "Other options": a closed fold under the card's one button (owner, 3 Dec 2026: as few buttons as possible); its buttons are the usual secondary ones, seen only once it is opened. */
 function moreFold(more, {onAction, copy, busy}) {
   const fold = el('details', 'plain engine-more');   // plain: no box inside the card (style.css details.plain)
   fold.append(el('summary', 'muted small', t('helpers.otherOptions')), ...stepsAndCommand(more, copy));
   const links = el('div', 'engine-more-actions');
   for (const action of more.actions || []) {
-    const link = Object.assign(el('button', 'link', action.label), {type: 'button', disabled: !!busy});
+    const link = Object.assign(el('button', 'secondary', action.label), {type: 'button', disabled: !!busy});
     link.dataset.action = action.id;
     link.addEventListener('click', () => onAction(action.id));
     links.append(link);
