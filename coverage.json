@@ -1,9 +1,5 @@
 [
  {
-  "seed": 20261126,
-  "pairs": []
- },
- {
   "seed": 20261127,
   "pairs": []
  },
@@ -26,5 +22,11 @@
  {
   "seed": 20261202,
   "pairs": []
+ },
+ {
+  "seed": 20261203,
+  "pairs": [
+   "Profile: Build a CV with the AI → App: Read the app in another language"
+  ]
  }
 ]
