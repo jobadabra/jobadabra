@@ -104,14 +104,16 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const outcome = runOutcome(what, result, result.status?.state);
     ({problem, manual} = outcome);
     render(); onChange(picked);
-    if (outcome.check && family === which) check();   // it appeared (or Git was added): one real check decides signed in or not
+    if (!outcome.check || family !== which) return;
+    await check();   // it appeared (or Git was added): one real check decides signed in or not
+    // An install the person allowed goes on to Anthropic's or OpenAI's sign-in page by itself: one press fewer (owner, 3 Dec 2026: "Everything happening as automatic as possible").
+    if (what !== 'sign-in' && family === which && statuses[which]?.state === 'sign-in') run('sign-in');
   }
   const REFUSED = {'not-the-cli': file => t('pagesDynamicSetup.m56', {"file": file, "file2": file}), 'did-not-start': () => t('pagesAuditFirst.a28')};
   async function act(id) {
     const which = family;
     problem = ''; copied = false;
     if (id === 'check') return check();
-    if (id === 'free') return pick('free');
     const step = consentStep(id, {confirming, manual});   // Install opens the permission card first; nothing runs before Allow
     if (step) { ({confirming, manual} = step); return step.run ? run(step.run) : render(); }
     if ((id === 'install' || id === 'install-git') && manual) await window.pilot.planOpenGuide(id === 'install' ? which : 'git');   // the person chose the steps: the button opens the official page
@@ -205,7 +207,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const recheck = (again = false) => {
     if (busy) return;   // a Verify in progress owns the status
     for (const which of Object.keys(CLI)) {
-      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { check(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (a paid call per focus otherwise; review of #3014)
+      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { check(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (under the sign-in card's Other options) (a paid call per focus otherwise; review of #3014)
       CLI[which].status().then(found => {
         if (busy || JSON.stringify(found) === JSON.stringify(statuses[which])) return;
         statuses[which] = found; render(); onChange(picked);

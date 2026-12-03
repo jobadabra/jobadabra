@@ -34,9 +34,9 @@ function signInSteps(family, platform) {
 }
 
 /**
- * state, {family, platform, inApp} -> {state, tone, title, text, steps, command, actions: [{id, label, primary}]}
+ * state, {family, platform, inApp} -> {state, tone, title, text, steps, command, actions: [{id, label, primary}], more?: {steps, command, actions}} (more: the closed "Other options" fold)
  * inApp: the in-app buttons (install, sign in) exist; without them the first button opens the official page and the numbered steps carry the install.
- * Action ids the page wires: install, install-git, sign-in, free, choose-file, check, details.
+ * Action ids the page wires: install, install-git, sign-in, choose-file, check, details.
  */
 export function guide(state, {family = 'claude', platform = 'darwin', inApp = false} = {}) {
   const f = FAMILY[family], file = `${f.file}${platform === 'win32' ? '.exe' : ''}`;
@@ -45,25 +45,28 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
   const check = act('check', t('helpers.checkAgain')), details = act('details', t('helpers.copySupport'));
   const install = act('install', inApp ? t('helpers.installCli', {cli: f.cli}) : t('helpers.installPage'), true);
   const out = (title, text, actions, extra = {}) => ({state, tone: STATE_TONE[state], title, text, steps: [], command: '', actions, ...extra});
+  // One button per card (owner, 3 Dec 2026: "The user should have as less buttons as possible. Everything happening as automatic as possible"). The rest waits in
+  // `more`, a closed "Other options" fold: the hand steps while the app can install, choosing a file, the support details. No "Check again": the card rechecks by
+  // itself (focus, every few seconds), except under the sign-in card's fold; no "Use Built-in AI": the person chose this plan, and Built-in AI is its own card above (owner, same day).
+  const more = (actions, extra = {}) => ({more: {steps: [], command: '', ...extra, actions}});
+  const installCard = (title, text) => (inApp
+    ? out(title, text, [install], more([choose, details], installSteps(family, platform)))
+    : out(title, text, [install], {...installSteps(family, platform), ...more([choose, details])}));
   switch (state) {
     case 'checking': return out(t('helpers.checkingCli', {cli: f.cli}), '', []);
     case 'ready': return out(t('helpers.readyPlan', {plan: f.plan}), '', []);
     case 'limit': return out(t('helpers.planLimit', {plan: f.plan}), t('helpers.resetRetry'), []);
-    case 'app-only': return out(t('helpers.foundApp', {app: f.app, cli: f.cli}),
-      t('helpers.needsCli', {cli: f.cli, account: f.account}), [install, choose, check, details], installSteps(family, platform));
-    case 'nothing': return out(t('helpers.cliMissing', {cli: f.cli}),
-      t('helpers.cliPlan', {cli: f.cli, plan: f.plan}),
-      [install, act('free', t('helpers.useFree')), choose, check, details], installSteps(family, platform));
+    case 'app-only': return installCard(t('helpers.foundApp', {app: f.app, cli: f.cli}), t('helpers.needsCli', {cli: f.cli, account: f.account}));
+    case 'nothing': return installCard(t('helpers.cliMissing', {cli: f.cli}), t('helpers.cliPlan', {cli: f.cli, plan: f.plan}));
+    case 'broken': return installCard(t('helpers.cliBroken', {cli: f.cli}), t('helpers.reinstallFix'));
     case 'sign-in': return out(t('helpers.cliSignIn', {cli: f.cli, account: f.account}),
       t('helpers.providerSignIn', {provider: family === 'claude' ? 'Anthropic' : 'OpenAI'}),
-      [...(inApp ? [act('sign-in', t('helpers.signIn'), true)] : []), check, details], inApp ? {} : signInSteps(family, platform));
+      inApp ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp ? more([check, details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([check, details])});   // check: a CLI that cannot say if it is signed in is checked only on a press (a test call costs; Gitar on #4490)
     case 'needs-git': return out(t('helpers.cliGit', {cli: f.cli}), t('helpers.installGitOnce'),
-      [act('install-git', inApp ? t('helpers.installGit') : t('helpers.gitPage'), true), check, details], inApp ? {} : {page: GIT_PAGE});
+      [act('install-git', inApp ? t('helpers.installGit') : t('helpers.gitPage'), true)], {...(inApp ? {} : {page: GIT_PAGE}), ...more([details])});
     case 'elsewhere': return out(t('helpers.cliGone', {cli: f.cli}), t('helpers.chooseAgain', {cli: f.cli}),
-      [act('choose-file', t('helpers.chooseFile', {file}), true), install.primary ? {...install, primary: false} : install, check, details]);
-    case 'broken': return out(t('helpers.cliBroken', {cli: f.cli}), t('helpers.reinstallFix'),
-      [install, choose, check, details], installSteps(family, platform));
-    default: return out(t('helpers.cannotCheckCli', {cli: f.cli}), t('helpers.checkSupport'), [check, details]);   // 'check-failed' and any state this file does not know yet
+      [act('choose-file', t('helpers.chooseFile', {file}), true)], more([{...install, primary: false}, details]));
+    default: return out(t('helpers.cannotCheckCli', {cli: f.cli}), t('helpers.checkSupport'), [{...check, primary: true}], more([details]));   // 'check-failed' and any state this file does not know yet: checking again is the one way on
   }
 }
 
@@ -80,6 +83,6 @@ export function consent(which, {platform = 'darwin'} = {}) {
   return {state: 'confirm', tone: 'info', title: git ? t('helpers.consentGitTitle') : t('helpers.consentTitle', {cli: f.cli}),
     text: git ? t('helpers.consentRunsGit') : t('helpers.consentRuns', {shell: win ? 'PowerShell' : 'Terminal'}), steps: [], command, points,
     after: git ? '' : t('helpers.consentSignIn', {account: f.account, vendor: v.vendor}),
-    actions: [{id: 'allow', label: t('helpers.allowInstall'), primary: true}, {id: 'cancel-install', label: t('helpers.cancel'), primary: false},
-      {id: 'install-myself', label: t('helpers.installMyself'), primary: false}]};
+    actions: [{id: 'allow', label: t('helpers.allowInstall'), primary: true}, {id: 'cancel-install', label: t('helpers.cancel'), primary: false}],
+    more: {steps: [], command: '', actions: [{id: 'install-myself', label: t('helpers.installMyself'), primary: false}]}};
 }
