@@ -4,7 +4,7 @@
 // `--json-schema` when this Claude Code offers it. An ask that reads no file takes its prompt as one stream-json message on a process started
 // while it waited for its turn (cli-spares.js), and returns at its result line. Billing 'subscription'. Guarded by test/unit/main/claude-code.test.js, test/unit/main/ai-contract.test.js and test/unit/main/cli-spares.test.js.
 import {osText} from '../../i18n/platform.js';
-import {execFile, spawn} from 'node:child_process';
+import {cliExecFile as execFile, cliSpawn as spawn} from '../win-cli-start.js';   // an npm claude.cmd starts too (Windows, 3 Dec 2026)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

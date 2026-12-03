@@ -2,6 +2,7 @@
 //   node scripts/plan-machine.mjs <claude|openai> <nothing|app-only|install>
 //   nothing    the runner has neither the chat app nor the CLI: the state must be `nothing`.
 //   app-only   a marker of the chat app is planted (the folder or .app its installer makes), the state must be `app-only`, the marker is removed again.
+//   npm        Windows: the CLI installed with npm (an npm shim, claude.cmd / codex.cmd) must start and give `sign-in`, never `broken`; removed again after (lib/win-cli-start.js, 3 Dec 2026).
 //   install    the app's own installer (lib/plan-install.js, the official line) runs for real; the CLI must then be FOUND by the app's finders and, signed out as every fresh runner is,
 //              the CLI's own answer must give `sign-in` (the real `claude auth status --json` / `codex login status`).
 // Exit 0 when the state is the expected one; 1 with the state, the folders looked in and what the installer said otherwise. Never signs in, never reads ~/.claude.json, never calls an AI.
@@ -13,9 +14,10 @@ import {version} from '../lib/claude-code.js';
 import {facts, readiness, supportDetails} from '../lib/plan-readiness.js';
 import {loginStatus} from '../lib/plan-login.js';
 import {start} from '../lib/plan-install.js';
+import {execFileSync} from 'node:child_process';
 
 const [family, wanted] = process.argv.slice(2);
-if (!['claude', 'openai'].includes(family) || !['nothing', 'app-only', 'install'].includes(wanted)) { console.error('usage: plan-machine.mjs <claude|openai> <nothing|app-only|install>'); process.exit(2); }
+if (!['claude', 'openai'].includes(family) || !['nothing', 'app-only', 'npm', 'install'].includes(wanted)) { console.error('usage: plan-machine.mjs <claude|openai> <nothing|app-only|npm|install>'); process.exit(2); }
 const win = process.platform === 'win32', home = os.homedir();
 // The marker of each chat app: what its own installer leaves (lib/plan-readiness.js desktopApp looks for exactly these).
 const MARKER = {
@@ -24,7 +26,8 @@ const MARKER = {
 };
 const read = ran => facts(family, {settings: {}, ran});
 const say = (state, extra = {}) => console.log(`plan-machine: ${JSON.stringify({os: process.platform, family, wanted, state, ...extra})}`);
-const EXPECT = {nothing: 'nothing', 'app-only': 'app-only', install: 'sign-in'};
+const EXPECT = {nothing: 'nothing', 'app-only': 'app-only', npm: 'sign-in', install: 'sign-in'};
+const NPM_PACKAGE = {claude: '@anthropic-ai/claude-code', openai: '@openai/codex'};
 const ROW = `${process.platform === 'win32' ? 'windows' : 'macos'} ${family} ${wanted}`;   // the first red line names the row and its step (a8, 2 Nov 2026)
 const fail = (state, extra = '') => { console.error(`RED ${ROW}: expected ${EXPECT[wanted]}, got ${state}`); say(state); console.error(`${supportDetails(family, read(), {env: process.env, settings: {}, version: 'ci', state})}\n${extra}`); process.exit(1); };
 
@@ -39,6 +42,20 @@ if (wanted === 'nothing') {
     if (state !== 'app-only') fail(state, `marker: ${MARKER[family]}`);
     say(state);
   } finally { fs.rmSync(MARKER[family], {recursive: true, force: true}); }
+} else if (wanted === 'npm') {
+  // Why (3 Dec 2026, a real Windows user; JOB-226): an npm install is a .cmd shim, which Node refuses to start without a shell; the app said "did not start" forever. The rows above only tried the official .exe.
+  const npm = (...args) => execFileSync(win ? 'npm.cmd' : 'npm', args, {stdio: 'inherit', shell: win});   // our own fixed line on a CI runner (npm itself is a .cmd on Windows)
+  npm('install', '-g', NPM_PACKAGE[family]);
+  try {
+    const found = read();
+    if (!found.path) fail(readiness(found), 'npm installed the CLI but the app\'s finders do not see it');
+    const login = await loginStatus(family, found.path);
+    const ran = family === 'claude' ? !!await version(found.path) : true;
+    if (login !== 'signed-out' || !ran) fail(ran ? 'login-' + login : 'broken', `the npm shim ${path.basename(found.path)} did not start or answer (login=${login}, started=${ran})`);
+    const state = readiness(facts(family, {settings: {[family === 'claude' ? 'claudeCode' : 'codex']: {checkedAt: new Date().toISOString(), login, authenticated: false, failure: 'signed-out'}}, ran}));
+    say(state, {path: path.basename(found.path), login, started: ran});
+    if (state !== 'sign-in') fail(state);
+  } finally { npm('uninstall', '-g', NPM_PACKAGE[family]); }
 } else {
   // Why (2 Nov 2026, first dispatch): a person's PowerShell finds Windows' own tar first; this job's bash step put Git's GNU tar first and the Codex installer died ("tar: Cannot connect to C: resolve failed"). The row tries the person's PATH, not the runner's.
   const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'PATH';   // a plain copy of process.env is case-sensitive; Windows calls it "Path"

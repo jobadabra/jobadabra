@@ -157,6 +157,10 @@ jobs:
       - name: Only the chat app gives "app-only"
         working-directory: desktop
         run: node scripts/plan-machine.mjs ${{ matrix.family }} app-only
+      - name: An npm install (a .cmd shim on Windows) starts and is not signed in
+        timeout-minutes: 8
+        working-directory: desktop
+        run: node scripts/plan-machine.mjs ${{ matrix.family }} npm
       - name: The app's own installer, then the CLI is found and not signed in
         timeout-minutes: 8   # the installer is the step that can hang (the app's own guard is 10 minutes)
         working-directory: desktop

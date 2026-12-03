@@ -5,7 +5,7 @@
 // Jobadabra runs the user's OWN, unmodified, signed-in `claude`, exactly as they could run it themselves. It never
 // reads, stores, logs or forwards Claude credentials, never signs in for the user, never sets auth variables for it
 // (it drops the API key and the Free AI relay the app gives its own calls), and is never used by GitHub runs.
-import {execFile, spawn} from 'node:child_process';
+import {cliExecFile as execFile, cliSpawn as spawn} from './win-cli-start.js';   // an npm claude.cmd starts too (Windows, 3 Dec 2026)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

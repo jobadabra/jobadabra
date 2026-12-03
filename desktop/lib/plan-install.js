@@ -3,7 +3,7 @@
 // Why (2 Nov 2026, owner, Windows testers): a person with only the chat app, or a CLI that is not signed in, is guided to a working setup from inside the app, not told to open PowerShell.
 // Invariants: only the fixed official lines below run (no text from the window or the web is ever part of a command); per user, no administrator; nothing is bundled in our installer;
 // Jobadabra never types or stores a password (the CLI opens its own sign-in page in the person's browser); a test must pass `spawnFn` (the real installers and logins are the person's own).
-import {spawn} from 'node:child_process';
+import {cliSpawn as spawn} from './win-cli-start.js';   // the sign-in of an npm claude.cmd / codex.cmd starts too (Windows, 3 Dec 2026)
 import {cleanEnv} from './ai/claude-code-cli.js';
 import {codexEnv} from './ai/codex-cli.js';
 import {killTree} from './kill-tree.js';

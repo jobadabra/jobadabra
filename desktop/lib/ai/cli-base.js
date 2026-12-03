@@ -5,7 +5,7 @@
 // directory and the only place the CLI may read: attached images/PDFs are written there), a hard timeout, at most 2 processes at once per
 // CLI plus one kept for an open form's own questions (slots, below; #2674), and one repair when a structured answer does not match its schema. A subclass says how to call its binary (build, parse, answer,
 // usage). Guarded by test/unit/main/ai-contract.test.js (both CLIs) and test/unit/main/claude-code.test.js.
-import {spawn} from 'node:child_process';
+import {cliSpawn as spawn} from '../win-cli-start.js';   // an npm claude.cmd / codex.cmd starts too (Windows, 3 Dec 2026)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
