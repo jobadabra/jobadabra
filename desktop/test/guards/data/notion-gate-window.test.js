@@ -45,6 +45,8 @@ const NO_GATED_READ = {sessions: 'paints the sessions the app already has; reads
 test('every page behind the Notion gate keeps its loader quiet while gated', () => {
   const nav = read('nav.js');
   const loaders = Object.fromEntries([...nav.matchAll(/if \(name === '(\w+)' && !locked[^)]*\) (\w+)\(/g)].map(match => [match[1], match[2]]));
+  // A Settings section behind the gate (Employers since 4 Dec 2026): its loader runs only when applyViewGate says it is open.
+  for (const [, view, loader] of nav.matchAll(/onSettingsPage\.(\w+) = \(\) => \{ if \(!applyViewGate\('\w+'.*?\)\) (\w+)\(\)/g)) loaders[view] = loader;
   const files = fs.readdirSync(pages).filter(file => file.endsWith('.js'));
   for (const view of Object.keys(LOCKED_VIEWS)) {
     if (NO_GATED_READ[view]) continue;

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {compactRun, NEXT, NO_NEXT} from '../../../renderer/run-compact.js';
+import {settingsSectionOf} from '../../../renderer/moved-pages.js';
 
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 const KINDS = [...read('pages/activity-basics.js').matchAll(/(\w+): \{icon: '[^']+', line: '[\w-]+', name: ("[^"]+"|'[^']+')\}/g)].map(match => match[1]);
@@ -85,7 +86,7 @@ test('every kind has its own next step, or a reason it has none (a new kind fail
   assert.equal(compactRun({kind: 'scout', ok: true, result: 'done'}, {name: 'Find employers'}).next.view, 'employers');
   assert.equal(compactRun({kind: 'insight', ok: true, result: 'done'}, {name: 'Analyze'}).next, null);
   const pages = new Set([...read('index.html').matchAll(/data-view="([a-z-]+)"/g)].map(match => match[1]));
-  for (const [kind, step] of Object.entries(NEXT)) assert.ok(pages.has(step.view), `${kind}: its next step opens "${step.view}", not a page`);
+  for (const [kind, step] of Object.entries(NEXT)) assert.ok(pages.has(step.view) || settingsSectionOf(step.view), `${kind}: its next step opens "${step.view}", not a page or a Settings section`);   // Employers: a Settings section since 4 Dec 2026
 });
 
 // #3639: Tailor CVs with nothing to tailor ended "Completed" with "See the CVs in Jobs": the run made no CV. A step whose label says a thing was made shows only when the run recorded it made one (`made`, set by pipeline.work).
