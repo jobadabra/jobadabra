@@ -338,6 +338,12 @@ class NamedReleaseIdentityTests(unittest.TestCase):
                               'Gate desktop-v0.5.64', 'Beta E2E tests desktop-v0.5.64')]
         self.assertEqual(canary.runs_for(runs, sha, 'desktop-v0.5.65'), [])
 
+    def test_bisects_are_diagnostics_even_when_their_target_is_this_commit(self):
+        sha = 'abc1234def'
+        runs = [{'head_sha': sha, 'display_title': f'Bisect apply {target}',
+                 'conclusion': 'success', 'created_at': 'a'} for target in ('older-sha', sha)]
+        self.assertEqual(canary.runs_for(runs, sha, 'desktop-v0.5.65'), [])
+
 
 class ReleaseRunGate(unittest.TestCase):
     # 7 Oct 2026: the gate runs inside the release run (desktop.yml); gate 4 counts its Mac + Linux gate, never the whole run's colour.

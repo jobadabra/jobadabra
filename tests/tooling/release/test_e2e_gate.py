@@ -65,6 +65,13 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(e2e_gate.verdict([{**own, 'conclusion': 'success'}], SHA, 'commit', NOW,
                                           tag='desktop-v0.5.65'), 'green')
 
+    def test_diagnostic_bisects_never_prove_a_full_release(self):
+        for target in ('older-sha', SHA):
+            bisect = {**run('failure'), 'displayTitle': f'Bisect apply {target}'}
+            for mode in ('commit', 'latest'):
+                self.assertEqual(e2e_gate.verdict([bisect], SHA, mode, NOW), 'none')
+                self.assertEqual(e2e_gate.verdict([bisect, run('success', age_hours=3)], SHA, mode, NOW), 'green')
+
 
 
 class NewerBuildTests(unittest.TestCase):

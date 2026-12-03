@@ -31,10 +31,10 @@ def tested_commit(head_sha, title, sha, tag='', latest=False):
     """Whether a run tested this build; an explicit target takes precedence over its workflow commit.
 
     Why (3 Dec 2026, run 43722370328): main's workflow SHA tested stable 0.9.24, not the 0.9.28 candidate.
-    Only an untargeted run may stand in for main in latest mode; mutation runs never prove a release.
+    Only an untargeted run may stand in for main in latest mode; mutation and single-suite bisect diagnostics never prove a release.
     """
     title = str(title or '')
-    if title.startswith('Mutant '):
+    if title.startswith(('Mutant ', 'Bisect ')):
         return False
     for prefix in ('RC soak ', 'Stable canary ', 'Gate ', 'Beta E2E tests '):
         if title.startswith(prefix):
