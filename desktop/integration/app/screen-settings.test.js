@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
 import {probeWindow} from './window-probe.js';
+import {at, clocked} from '../../e2e/lib/test-clock.mjs';
 
 const live = {skip: needsElectron.skip};
 let seen;
@@ -102,3 +103,47 @@ test('⌘K opens the palette: every page is listed, every Settings page and sect
   assert.deepEqual(absent, [], 'not in ⌘K');
   assert.equal(stayedOpen, false, 'the palette stayed open after running a command');
 });
+
+test('a Settings refresh during an engine save keeps the picked card through the save reply', clocked(30000, async t => {
+  const {install} = await import('../../test/tiny-dom.js');
+  const body = install();
+  t.mock.timers.enable({apis: ['setInterval']});
+  const addListener = globalThis.addEventListener;
+  globalThis.addEventListener = () => {};
+  t.after(() => { if (addListener) globalThis.addEventListener = addListener; else delete globalThis.addEventListener; });
+  window.dispatchEvent = () => {};
+  const saved = {aiEngine: 'api'};
+  const saving = Promise.withResolvers(), reply = Promise.withResolvers(), changed = Promise.withResolvers();
+  const ready = {installed: true, authenticated: true, state: 'ready'};
+  window.pilot = {
+    state: async () => ({settings: saved, secrets: {}, ownSecrets: {}}),
+    claudeCodeStatus: async () => ready, codexStatus: async () => ready,
+    verifyClaudeCode: async () => ready, claudePrereqs: async () => ({}),
+    setAiEngine: id => { saving.resolve(id); return reply.promise; },
+  };
+  const {shared} = await import('../../renderer/pages/shared.js');
+  const {mountEngine} = await import('../../renderer/pages/ai-engine.js');
+  const {TEXT} = await import('../../renderer/ai-engine-view.js');
+  const box = document.createElement('div');
+  body.append(box);
+  t.after(() => box.remove());
+  const chooser = mountEngine(box, {onChange: picked => changed.resolve(picked)});
+  const checked = () => [...box.querySelectorAll('[role="radio"]')].filter(card => ['cli', 'api'].includes(card.dataset.choice) && card.getAttribute('aria-checked') === 'true').map(card => card.dataset.choice);
+  assert.deepEqual(checked(), ['api']);
+  at('picking Claude Code with the save reply held');
+  [...box.querySelectorAll('[role="radio"]')].find(card => card.textContent.includes(TEXT.cli.title)).click();
+  assert.equal(await saving.promise, 'cli');
+  assert.deepEqual(checked(), ['cli'], 'the pick is shown before the save answers');
+  // Why (3 Dec 2026, PR #4467 CI): loadSettings reads state, awaits secretHints, then refreshes this chooser; its old snapshot can land during setAiEngine.
+  chooser.refresh();
+  const duringSave = checked();
+  at('finishing the save after the stale refresh');
+  reply.resolve({...saved, aiEngine: 'cli'});
+  await changed.promise;
+  assert.equal(shared.state.settings.aiEngine, 'cli');
+  assert.deepEqual(checked(), ['cli'], 'the saved engine and shown card agree after the reply');
+  assert.deepEqual(duringSave, ['cli'], 'a refresh must not undo the pending pick');
+  shared.state.settings = saved;
+  chooser.refresh();
+  assert.deepEqual(checked(), ['api'], 'an idle chooser still adopts a newly loaded setting');
+}));
