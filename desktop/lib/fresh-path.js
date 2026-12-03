@@ -21,11 +21,12 @@ export function parseShellPath(stdout) {
 
 // Why (3 Dec 2026, a clean Mac runner, ai-setup-real.yml run 47119489476): a Claude Code or Codex installed with npm under a Node version manager said "not on this computer".
 // The chooser looks every 3 s while a CLI is missing: a login shell is started at most once a minute.
+// Both families are checked at once: the second waits for the same look, never gets '' while the first runs (3 Dec 2026, a clean Mac: Codex "not on this computer" beside Claude Code found).
 let shellLookAt = -Infinity;
-async function macShellPath(env, run, now) {
-  if (now - shellLookAt < 60000) return '';
-  shellLookAt = now;
-  return shellPath(env, run);
+let shellLook = Promise.resolve('');
+function macShellPath(env, run, now) {
+  if (now - shellLookAt >= 60000) { shellLookAt = now; shellLook = shellPath(env, run); }
+  return shellLook;
 }
 /** Takes the environment the shell starts with (SHELL, HOME, PATH) and a test seam for execFile; returns the PATH the person's login shell builds, or '' when it fails or takes over 5 s. ${PATH} braced: "$PATH__MARK" is one empty variable (3 Dec 2026). */
 export function shellPath(env, run = execFile) {

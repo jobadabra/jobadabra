@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {parseRegPath, parseShellPath, refreshPath} from '../../../lib/fresh-path.js';
+import {parseRegPath, parseShellPath, refreshPath, shellPath} from '../../../lib/fresh-path.js';
 
 const reg = path => `\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    ${path}\r\n\r\n`;
 
@@ -43,7 +43,23 @@ test('Mac: the login shell\'s PATH (nvm, fnm, a custom npm prefix) is added, aro
   assert.deepEqual(calls, [['/bin/bash', '-ilc']], 'the person\'s own login shell');
   assert.equal(await refreshPath({env, platform: 'darwin', run, now: 1e12 + 3000}), false, 'the 3 s recheck starts no new shell');
   assert.equal(calls.length, 1);
+  // Claude Code and Codex are checked at once: both get the shell's folders from one look.
+  let answer;
+  const slow = (shell, args, options, done) => { calls.push([shell, args[0]]); answer = () => done(null, '__JOBADABRA_PATH__/Users/me/.fnm/bin__JOBADABRA_PATH__'); };
+  const first = {PATH: '/usr/bin'};
+  const second = {PATH: '/usr/bin'};
+  const both = [refreshPath({env: first, platform: 'darwin', run: slow, now: 3e12}), refreshPath({env: second, platform: 'darwin', run: slow, now: 3e12 + 10})];
+  answer();
+  assert.deepEqual(await Promise.all(both), [true, true]);
+  assert.equal(second.PATH, '/usr/bin:/Users/me/.fnm/bin', 'the second check waits for the same look');
+  assert.equal(calls.length, 2, 'one shell for both');
   const broken = {PATH: '/usr/bin'};
-  assert.equal(await refreshPath({env: broken, platform: 'darwin', run: (s, a, o, done) => done(new Error('timed out'), ''), now: 2e12}), false, 'a shell that fails adds nothing');
+  assert.equal(await refreshPath({env: broken, platform: 'darwin', run: (s, a, o, done) => done(new Error('timed out'), ''), now: 4e12}), false, 'a shell that fails adds nothing');
   assert.equal(broken.PATH, '/usr/bin');
+});
+
+test('a real login shell prints its PATH between the marks (not on Windows)', {skip: process.platform === 'win32'}, async () => {
+  // The first Mac fix asked for "$PATH__MARK", one empty variable: a fake shell's fixed answer hid it (3 Dec 2026).
+  const got = await shellPath({HOME: process.env.HOME, SHELL: '/bin/sh', PATH: '/usr/bin:/bin:/jp-probe/bin'});
+  assert.ok(got.split(':').includes('/jp-probe/bin'), `the shell's PATH came back: "${got}"`);
 });
