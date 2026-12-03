@@ -29,7 +29,7 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
     const settings = storage.settings();
     const read = ran => facts(family, {...pc, platform, settings, ran});
     let found = read();
-    if (!pc.exists && !found.path && platform === 'win32' && await refreshPath()) found = read();   // installed since the app started (Windows PATH)
+    if (!pc.exists && !found.path && ['win32', 'darwin'].includes(platform) && await refreshPath()) found = read();   // installed since the app started (Windows PATH), or on the person's shell PATH only (Mac)
     if (found.path && family === 'claude') {
       const version = await runVersion(found.path);
       found = read(!!version);

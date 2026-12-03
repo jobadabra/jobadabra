@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {parseRegPath, refreshPath} from '../../../lib/fresh-path.js';
+import {parseRegPath, parseShellPath, refreshPath} from '../../../lib/fresh-path.js';
 
 const reg = path => `\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    ${path}\r\n\r\n`;
 
@@ -17,9 +17,7 @@ test('refreshPath adds the registry folders the running PATH lacks, never remove
   assert.equal(await refreshPath({env, platform: 'win32', run}), true);
   assert.deepEqual(env.PATH.split(';'), ['C:\\old', 'C:\\keep', 'C:\\new\\bin']);
   assert.equal(await refreshPath({env, platform: 'win32', run}), false, 'a second look adds nothing');
-  const mac = {PATH: '/bin'};
-  assert.equal(await refreshPath({env: mac, platform: 'darwin', run}), false);
-  assert.equal(mac.PATH, '/bin');
+  assert.equal(await refreshPath({env: {PATH: '/bin'}, platform: 'linux', run}), false);
   assert.equal(await refreshPath({env: {PATH: 'x'}, platform: 'win32', run: (c, a, o, done) => done(new Error('no reg'))}), false);
 });
 
@@ -31,4 +29,21 @@ test('both status handlers refresh PATH when their CLI is missing, and the choos
   const page = fs.readFileSync(new URL('../../../renderer/pages/ai-engine.js', import.meta.url), 'utf8');
   assert.match(page, /for \(const which of Object\.keys\(CLI\)\) \{[^]*?CLI\[which\]\.status\(\)/, 'one loop over every CLI');
   for (const hook of ["addEventListener('focus', onFocus)", 'recheck(true)', "addEventListener('visibilitychange', onVisible)", 'setInterval(']) assert.ok(page.includes(hook), hook);
+});
+
+test('Mac: the login shell\'s PATH (nvm, fnm, a custom npm prefix) is added, around whatever the startup files print, at most once a minute', async () => {
+  // A Finder-opened app's PATH is launchd's short one; a CLI under ~/.nvm was "not on this computer" (ai-setup-real.yml run 47119489476, 3 Dec 2026).
+  assert.equal(parseShellPath('Welcome!\n__JOBADABRA_PATH__/Users/me/.nvm/versions/node/v22/bin:/usr/bin:relative__JOBADABRA_PATH__\nbye'), '/Users/me/.nvm/versions/node/v22/bin:/usr/bin');
+  assert.equal(parseShellPath('no marks here'), '');
+  const calls = [];
+  const run = (shell, args, options, done) => { calls.push([shell, args[0]]); done(null, 'hi\n__JOBADABRA_PATH__/usr/bin:/Users/me/.nvm/versions/node/v22/bin__JOBADABRA_PATH__'); };
+  const env = {PATH: '/usr/bin:/bin', SHELL: '/bin/bash'};
+  assert.equal(await refreshPath({env, platform: 'darwin', run, now: 1e12}), true);
+  assert.equal(env.PATH, '/usr/bin:/bin:/Users/me/.nvm/versions/node/v22/bin', 'appended after the app\'s own folders, never removing one');
+  assert.deepEqual(calls, [['/bin/bash', '-ilc']], 'the person\'s own login shell');
+  assert.equal(await refreshPath({env, platform: 'darwin', run, now: 1e12 + 3000}), false, 'the 3 s recheck starts no new shell');
+  assert.equal(calls.length, 1);
+  const broken = {PATH: '/usr/bin'};
+  assert.equal(await refreshPath({env: broken, platform: 'darwin', run: (s, a, o, done) => done(new Error('timed out'), ''), now: 2e12}), false, 'a shell that fails adds nothing');
+  assert.equal(broken.PATH, '/usr/bin');
 });
