@@ -91,17 +91,18 @@ class EmployerCopy(unittest.TestCase):
                 self.assertEqual(job['url'], LINKEDIN['url'])
 
     def test_a_remote_job_naming_linkedins_country_is_this_job(self):
-        # A feed reads 'remote' from its own job (src/sources/ats.py: Greenhouse's place name, others' workplace type), so a remote place comes with it.
-        for place in ('Remote, Switzerland', 'Switzerland'):
+        for place in ('Remote, Switzerland', 'Home based - Switzerland', 'Switzerland'):
             with self.subTest(place):
-                [job] = employer_copy.prefer_employer([LINKEDIN], INDEX, fetch=self.fetch([{**FEED[0], 'location': place, 'remote': place.startswith('Remote')}]), log=lambda line: None, guess=self.guess)
+                [job] = employer_copy.prefer_employer([LINKEDIN], INDEX, fetch=self.fetch([{**FEED[0], 'location': place}]), log=lambda line: None, guess=self.guess)
                 self.assertEqual(job['url'], FEED[0]['url'])
 
     def test_an_office_job_in_another_city_of_the_country_is_not_this_job(self):
         # Why (#4356): 'Paris, France' names France, but a Lyon job given the Paris posting's address sends the person to apply in another city.
         listed = {**LINKEDIN, 'location': 'Lyon, Auvergne-Rhône-Alpes, France'}
-        [job] = employer_copy.prefer_employer([listed], INDEX, fetch=self.fetch([{**FEED[0], 'location': 'Paris, France'}]), log=lambda line: None, guess=self.guess)
-        self.assertEqual(job['url'], LINKEDIN['url'])
+        for remote in (False, True):   # Gitar on #4498: Teamtailor marks a hybrid office job remote
+            with self.subTest(remote=remote):
+                [job] = employer_copy.prefer_employer([listed], INDEX, fetch=self.fetch([{**FEED[0], 'location': 'Paris, France', 'remote': remote}]), log=lambda line: None, guess=self.guess)
+                self.assertEqual(job['url'], LINKEDIN['url'])
 
     def test_a_moved_job_carries_no_linkedin_apply_route(self):
         [job] = employer_copy.prefer_employer([{**LINKEDIN, 'apply_route': 'linkedin'}], INDEX, fetch=self.fetch(FEED), log=lambda line: None, guess=self.guess)

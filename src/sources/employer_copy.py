@@ -22,6 +22,9 @@ from . import ats
 MAX_EMPLOYERS = 5   # feeds read per press for LinkedIn's jobs, inside the LinkedIn lane and before its read cut (src/sources/read_budget.py deadline)
 MAX_GUESSES = 5     # employers with no known feed looked up by name per press, each on ats.GUESSABLE at once
 WORLDWIDE = r'\b(?:worldwide|anywhere)\b'   # a feed place open from every country
+# Why (#4356, Gitar on #4498): a feed's `remote` flag also marks hybrid office jobs (Teamtailor: 'hybrid'), so the place itself says it is open across a country: it begins
+# with one of these, or it is the country alone. A place these miss keeps LinkedIn's copy (the safe side: the person still applies to the job the list shows).
+ANYWHERE_IN = r'^(?:remote|home[ -]based)\b'
 
 
 def _company(name):
@@ -39,9 +42,9 @@ def feeds_of(company, index):
     return list(dict.fromkeys(found))
 
 
-def _places_agree(listed, feed_place, remote=False):
-    """LinkedIn's place and the feed job's agree: the same city (store.cities_agree), or the feed job is open worldwide, or it is remote (the feed's own `remote`) or names
-    only a country, and that is the country LinkedIn listed it in ('Home based - Worldwide', 'Remote, Switzerland' or 'Switzerland' for 'Zurich, Zurich, Switzerland').
+def _places_agree(listed, feed_place):
+    """LinkedIn's place and the feed job's agree: the same city (store.cities_agree), or the feed job is open worldwide, or its place is remote across a country or the
+    country alone, and that is the country LinkedIn listed it in ('Home based - Worldwide'; 'Remote, Switzerland', 'Home based - Switzerland' or 'Switzerland' for 'Zurich, Zurich, Switzerland').
     Why (Gitar on #4257): a remote job open to one region only ('Remote - USA') is another posting, so any other remote place keeps LinkedIn's copy.
     Why (#4356): an office job in another city of that country ('Paris, France' for 'Lyon, France') is another posting too, so the country alone matches no office job."""
     city = store._city(listed)
@@ -49,14 +52,14 @@ def _places_agree(listed, feed_place, remote=False):
         return True
     feed, last = store.folded(feed_place), store.folded((listed or '').rsplit(',', 1)[-1]).strip() if ',' in (listed or '') else ''
     country = last if len(last) > 2 else ''   # Why (Gitar on #4259): 'New York, NY' ends in a state code, not a country
-    anywhere_in = remote or store._city(feed_place) == store._city(country)   # remote, or the place is the country itself: no other city named
+    anywhere_in = re.search(ANYWHERE_IN, feed.strip()) or store._city(feed_place) == store._city(country)   # remote across the country, or the country itself: no other city named
     return bool(re.search(WORLDWIDE, feed) or (country and anywhere_in and re.search(rf'\b{re.escape(country)}\b', feed)))
 
 
 def match(job, feed):
     """The one feed job that is this LinkedIn job, or None (none, or two that could be it)."""
     key = store.identity(job.get('company'), job.get('title'))
-    same = {each['url']: each for each in feed if key and store.identity(job.get('company'), each.get('title')) == key and _places_agree(job.get('location'), each.get('location'), bool(each.get('remote')))}
+    same = {each['url']: each for each in feed if key and store.identity(job.get('company'), each.get('title')) == key and _places_agree(job.get('location'), each.get('location'))}
     return next(iter(same.values())) if len(same) == 1 else None   # one posting a careers page lists twice is one job (keyed by its address)
 
 
