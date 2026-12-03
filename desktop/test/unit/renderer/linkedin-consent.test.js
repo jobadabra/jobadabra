@@ -198,12 +198,12 @@ test('the consent dialog exists once in the page and uses the shared dialog look
   assert.ok(html.indexOf('id="linkedin-way-chrome"') < html.indexOf('id="linkedin-way-window"'), 'Chrome first');
   const page = readScreenSource(new URL('../../../renderer/pages/linkedin-consent.js', import.meta.url), 'utf8');
   // Owner, 3 Dec 2026, asked via AskUserQuestion after his live sign-in (Google, passkey, 2-step, LinkedIn's app approval): "Build Chrome-first (Recommended)".
-  // The Chrome way leads even with no extension; Continue with it then opens the extension's install steps (the Apply flow's own route, openSetting('extension')).
+  // The Chrome way leads even with no extension; Continue with it then opens the extension's install steps (Settings → Connections → Chrome extension, the opener startup binds).
   assert.match(page, /chrome: !!\(words\.ways && view\.extension\)/, 'the note says whether Chrome is connected');
   assert.doesNotMatch(page, /linkedin-way-chrome'\)\.disabled/, 'the Chrome way is never greyed out');
   assert.match(page, /\$\('linkedin-way-chrome'\)\.checked = true;/, 'Chrome is always picked first');
   assert.match(page, /if \(!view\.extension\) return connectChromeFirst\(\);/, 'with no extension, the Chrome way leads to its install steps');
-  assert.match(page, /openSetting\('extension'\)/);
+  assert.match(page, /openCard\('extension'\)/, 'startup binds the opener (bindOpenSetting): no import of settings.js here');
   assert.match(page, /linkedinJobsSignIn\(\{turnOn: renew \? undefined : wanted\}\)/, 'the primary button opens the sign-in window and passes the asking switch');
   assert.match(page, /ways && dialog\.returnValue === 'default' && \$\('linkedin-way-chrome'\)\.checked \? 'chrome'/, 'Continue with Chrome picked goes the Chrome way');
 });
@@ -310,4 +310,40 @@ test('lost wins over an older stored needs-you on the card line', () => {
   const stale = {loaded: true, on: true, lost: true, signedIn: false, signin: {state: 'needs-you', why: 'check', empties: 0}};
   assert.match(signinLine(stale), /no sign-in kept/);
   assert.match(signinLine({...stale, lost: false, signedIn: true}), /^Needs you: /, 'not lost: the stored reason shows as before');
+});
+
+// Owner, 3 Dec 2026 ("Build Chrome-first"); Gitar on #4491: with no extension, the Chrome way still uses a sign-in already kept (never sign in twice);
+// only when Chrome must be opened does it lead to the extension's setup, through the opener startup binds (bindOpenSetting: settings.js imports this module).
+for (const kept of [false, true]) test(`no extension, Chrome way: ${kept ? 'a kept sign-in is used, Settings stays closed' : 'no kept sign-in, Settings → Chrome extension opens'}`, async () => {
+  const previousWindow = globalThis.window, previousDocument = globalThis.document;
+  const node = Object.assign(new EventTarget(), {open: false, showModal() {
+    this.open = true;
+    queueMicrotask(() => { this.open = false; this.returnValue = 'chrome'; this.dispatchEvent(new Event('close')); });
+  }});
+  globalThis.document = {getElementById: () => node};
+  globalThis.window = Object.assign(new EventTarget(), {pilot: {state: async () => ({settings: {}})}});
+  try {
+    const consent = await import('../../../renderer/pages/linkedin-consent.js');
+    const settings = {}, storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch)};
+    const items = new Map(), keychain = {read: key => items.get(key), write: (key, value) => { items.set(key, value); return true; }, remove: key => items.delete(key)};
+    const handlers = new Map();
+    let pagesOpened = 0;
+    registerLinkedinHandlers({DEMO: false, storage, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, server: {setVisitRoute: () => {}, extensionSeen: () => false},
+      deps: {keychain, isolated: true}, log: () => {}, openPage: async () => { pagesOpened++; return {opened: false, reason: 'missing'}; }});
+    if (kept) {
+      keychain.write((await import('../../../lib/linkedin-session.js')).SERVICE, JSON.stringify({li_at: 'older-fake-session'}));
+      settings.linkedinJobs = {on: false, login: {state: 'kept', at: Date.now()}};
+    }
+    globalThis.window.pilot = {state: async () => ({settings: {}}), linkedinJobsState: async () => handlers.get('linkedinJobsState')(),
+      linkedinJobsConnect: async () => handlers.get('linkedinJobsConnect')(), linkedinJobsOn: async () => handlers.get('linkedinJobsOn')()};
+    const opened = [];
+    consent.bindToast(() => {});
+    consent.bindOpenSetting(id => opened.push(id));
+    await consent.refreshLinkedin();
+    assert.equal(consent.view.extension, false);
+    assert.equal(await consent.openLinkedinConsent({mode: 'turn-on'}), kept);
+    assert.deepEqual(opened, kept ? [] : ['extension'], kept ? 'the kept sign-in is used' : 'Continue leads to the extension\'s setup');
+    assert.equal(settings.linkedinJobs?.on === true, kept);
+    assert.equal(pagesOpened, 0, 'Chrome is never asked to open a page the extension is not there for');
+  } finally { globalThis.window = previousWindow; globalThis.document = previousDocument; }
 });

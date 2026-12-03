@@ -15,6 +15,9 @@ export const view = {loaded: false, on: false, signedIn: false, login: 'none', a
 let toast = () => {};
 /** Startup gives this module its toast function once; before that a message is dropped, never thrown. */
 export const bindToast = fn => { toast = fn; };
+// The same for opening a Settings card (pages/settings.js openSetting): settings.js imports this module, so startup hands it in.
+let openCard = () => {};
+export const bindOpenSetting = fn => { openCard = fn; };
 
 /** Read the switch's state from the app; tells the pages (Settings row, Suggestions) when it changed. */
 export async function refreshLinkedin() {
@@ -72,13 +75,13 @@ async function signInHere(wanted) {
 // No extension yet: the Chrome way starts with its install steps (Settings → Connections → Chrome extension, the Apply flow's own route); the person turns LinkedIn on again once it is connected.
 function connectChromeFirst() {
   toast(...notOpened({reason: 'missing'}));
-  import('./settings.js').then(({openSetting}) => openSetting('extension')).catch(() => {});   // loaded at the press: settings.js imports this module
+  openCard('extension');
   return false;
 }
 async function turnOnWithChrome(wanted) {
-  if (!view.extension) return connectChromeFirst();
   if (wanted === 'easy' && view.signedIn && view.hasSession) return keptForEasy();   // owner, 14 Nov 2026: never sign in twice; a sign-in already kept is used, Chrome is not opened
   if (wanted === 'jobs' && view.signedIn && view.hasSession) return turnOnKept();
+  if (!view.extension) return connectChromeFirst();   // Gitar on #4491: only once Chrome must be opened, so a kept sign-in is still used without the extension
   const opened = await window.pilot.linkedinJobsConnect().catch(() => null);
   if (!opened?.opened) { toast(...notOpened(opened)); return false; }
   toast(t('pagesFinalLabels.finishChrome'), t('pagesAuditPunct.a41'), NO_PLACE.itself, 'info');
@@ -113,7 +116,7 @@ async function turnOff() {
  */
 export function openLinkedinConsent({mode = 'turn-on', counts = false} = {}) {
   const words = CONSENT[mode] || CONSENT['turn-on'];   // Why (14 Nov 2026, owner; Gitar on #4393): Easy Apply keeps the shared sign-in when LinkedIn jobs goes off, so Manage no longer warns that it stops
-  const shown = showConsent(words, {chrome: !!(words.ways && view.extension)});   // the Chrome way can be picked only while the Chrome extension is connected
+  const shown = showConsent(words, {chrome: !!(words.ways && view.extension)});   // Why (3 Dec 2026, Chrome-first): the flag only picks the Chrome way's note; the way itself is always offered
   if (!shown) return Promise.resolve(false);
   const wanted = mode === 'renew' ? 'renew' : mode === 'easy-apply' ? 'easy' : 'jobs';   // Easy Apply's door signs in for Easy Apply only (owner, 14 Nov 2026: "a turn on should focus just on that specific case")
   return shown.then(async answer => {
