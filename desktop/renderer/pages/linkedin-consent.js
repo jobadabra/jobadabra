@@ -15,6 +15,9 @@ export const view = {loaded: false, on: false, signedIn: false, login: 'none', a
 let toast = () => {};
 /** Startup gives this module its toast function once; before that a message is dropped, never thrown. */
 export const bindToast = fn => { toast = fn; };
+let openCard = () => {};
+/** Takes the function that opens one Settings card by id (pages/settings.js openSetting), bound once by startup.js because settings.js imports this module; returns nothing. Unbound, the Chrome way's "connect the extension" step only shows its toast. */
+export const bindOpenSetting = fn => { openCard = fn; };
 
 /** Read the switch's state from the app; tells the pages (Settings row, Suggestions) when it changed. */
 export async function refreshLinkedin() {
@@ -69,9 +72,16 @@ async function signInHere(wanted) {
 }
 
 // The Chrome way, while the Chrome extension is connected: its own page in Chrome copies the sign-in Chrome already has. -> true when the sign-in arrived (waits for it, except a renewal).
+// No extension yet: the Chrome way starts with its install steps (Settings → Connections → Chrome extension, the Apply flow's own route); the person turns LinkedIn on again once it is connected.
+function connectChromeFirst() {
+  toast(...notOpened({reason: 'missing'}));
+  openCard('extension');
+  return false;
+}
 async function turnOnWithChrome(wanted) {
   if (wanted === 'easy' && view.signedIn && view.hasSession) return keptForEasy();   // owner, 14 Nov 2026: never sign in twice; a sign-in already kept is used, Chrome is not opened
   if (wanted === 'jobs' && view.signedIn && view.hasSession) return turnOnKept();
+  if (!view.extension) return connectChromeFirst();   // Gitar on #4491: only once Chrome must be opened, so a kept sign-in is still used without the extension
   const opened = await window.pilot.linkedinJobsConnect().catch(() => null);
   if (!opened?.opened) { toast(...notOpened(opened)); return false; }
   toast(t('pagesFinalLabels.finishChrome'), t('pagesAuditPunct.a41'), NO_PLACE.itself, 'info');
@@ -106,7 +116,7 @@ async function turnOff() {
  */
 export function openLinkedinConsent({mode = 'turn-on', counts = false} = {}) {
   const words = CONSENT[mode] || CONSENT['turn-on'];   // Why (14 Nov 2026, owner; Gitar on #4393): Easy Apply keeps the shared sign-in when LinkedIn jobs goes off, so Manage no longer warns that it stops
-  const shown = showConsent(words, {chrome: !!(words.ways && view.extension)});   // the Chrome way can be picked only while the Chrome extension is connected
+  const shown = showConsent(words, {chrome: !!(words.ways && view.extension)});   // Why (3 Dec 2026, Chrome-first): the flag only picks the Chrome way's note; the way itself is always offered
   if (!shown) return Promise.resolve(false);
   const wanted = mode === 'renew' ? 'renew' : mode === 'easy-apply' ? 'easy' : 'jobs';   // Easy Apply's door signs in for Easy Apply only (owner, 14 Nov 2026: "a turn on should focus just on that specific case")
   return shown.then(async answer => {
@@ -139,16 +149,17 @@ export function showConsent(words, {chrome = false} = {}) {
     dialog.showModal();
   });
 }
-// The two ways to sign in (renderer/linkedin-words.js WAYS). Chrome is picked first while the extension is connected; without it, that way is shown off with what it needs.
+// The two ways to sign in (renderer/linkedin-words.js WAYS). Chrome is always picked first; without the extension its note says what connecting it takes (connectChromeFirst).
 function showWays(ways, chrome) {
   $('linkedin-ways-title').textContent = ways.title;
   $('linkedin-way-chrome-title').textContent = ways.chrome;
   $('linkedin-way-chrome-note').textContent = chrome ? ways.chromeNote : ways.chromeMissing;
   $('linkedin-way-window-title').textContent = ways.window;
   $('linkedin-way-window-note').textContent = ways.windowNote;
-  $('linkedin-way-chrome').disabled = !chrome;
-  $('linkedin-way-chrome').checked = chrome;
-  $('linkedin-way-window').checked = !chrome;
+  // Why (owner, 3 Dec 2026, after signing in through the window: Google, passkey, 2-step check, LinkedIn's app approval; asked via AskUserQuestion: "Build Chrome-first (Recommended)"):
+  // the Chrome way leads even before the extension is connected (its note says what it takes); the window is the fallback.
+  $('linkedin-way-chrome').checked = true;
+  $('linkedin-way-window').checked = false;
 }
 /** A toast through the function startup bound (bindToast), for the Easy Apply flow that shares this dialog. */
 export const say = (...args) => toast(...args);

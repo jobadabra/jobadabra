@@ -10,7 +10,7 @@ import {loadJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
 import {restoreView} from '../view-memory.js';
 import {PANEL_KEY, openActivity} from './activity.js';
-import {refreshServices, settingsPage} from './settings.js';
+import {openSetting, refreshServices, settingsPage} from './settings.js';
 import {refusal, refusalAction} from '../refusal.js';
 import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
@@ -19,7 +19,7 @@ import {clean} from '../targets.js';
 import {TONES, toneOf} from '../toast-tone.js';
 import {icon} from '../icons.js';
 import {goStep} from './wizard.js';
-import {bindToast} from './linkedin-consent.js';
+import {bindOpenSetting, bindToast} from './linkedin-consent.js';
 import {plainError} from '../run-warnings.js';
 import {firstWizardStep} from '../language-change.js';
 
@@ -51,6 +51,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   return toast;
 }
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)
+bindOpenSetting(openSetting);   // its Chrome way's "connect the extension first" (owner, 3 Dec 2026: Chrome-first)
 
 // A start button's run was refused (renderer/refusal.js): no AI credit or a Free AI line opens the top-up dialog (owner, 26 Oct 2026: "Blocking, but showing a topup
 // popup/dialog"; retry: the same press, run again after a promo code added credit); any other reason in a pop-up whose click opens Settings → Plan's card
