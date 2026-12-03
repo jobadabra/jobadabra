@@ -12,8 +12,8 @@ export function parseRegPath(stdout, env = process.env) {
   return value.replace(/%([^%]+)%/g, (whole, name) => env[Object.keys(env).find(key => key.toLowerCase() === name.toLowerCase())] ?? whole);
 }
 
-// The PATH a login shell printed between two marks: the person's startup files may print their own lines before or after it.
 const MARK = '__JOBADABRA_PATH__';
+/** Takes a login shell's whole output; returns the PATH printed between the two marks, absolute folders only, ':'-joined; '' when the marks are missing (a failed or silent shell). The person's startup files may print their own lines around it. */
 export function parseShellPath(stdout) {
   const parts = String(stdout || '').split(MARK);
   return parts.length >= 3 ? parts.at(-2).split(':').filter(dir => dir.startsWith('/')).join(':') : '';
@@ -25,9 +25,13 @@ let shellLookAt = -Infinity;
 async function macShellPath(env, run, now) {
   if (now - shellLookAt < 60000) return '';
   shellLookAt = now;
+  return shellPath(env, run);
+}
+/** Takes the environment the shell starts with (SHELL, HOME, PATH) and a test seam for execFile; returns the PATH the person's login shell builds, or '' when it fails or takes over 5 s. ${PATH} braced: "$PATH__MARK" is one empty variable (3 Dec 2026). */
+export function shellPath(env, run = execFile) {
   const shell = String(env.SHELL || '').startsWith('/') ? env.SHELL : '/bin/zsh';
   return new Promise(resolve => {
-    try { run(shell, ['-ilc', `printf '%s' "${MARK}$PATH${MARK}"`], {timeout: 5000, env}, (error, out) => resolve(parseShellPath(out))); } catch { resolve(''); }   // Why: a shell that failed or hung adds nothing; the finders' own folders still apply
+    try { run(shell, ['-ilc', `printf '%s' "${MARK}\${PATH}${MARK}"`], {timeout: 5000, env}, (error, out) => resolve(parseShellPath(out))); } catch { resolve(''); }   // Why: a shell that failed or hung adds nothing; the finders' own folders still apply
   });
 }
 

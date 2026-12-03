@@ -8,9 +8,9 @@ Builds on `2026-11-02-claude-code-guided-setup-design.md` (states, words, in-app
 
 ## Progress
 - [x] 1/4 (#4480) A CLI installed with npm starts on Windows (`claude.cmd` / `codex.cmd`): the root-cause fix, with its Windows test (proof: desktop/test/unit/main/win-cli-start.test.js @331fc9c)
-- [ ] 2/4 (this PR) The permission screen: the exact command, what it changes, "Allow and install" (UI: side-by-side for the owner first)
-- [ ] 3/4 Install ends in a plain next step: offline, proxy, blocked by policy, no winget, failed (each one sentence + "Install it yourself" with the command to copy)
-- [ ] 2/4 also carries the one real check (owner, 3 Dec 2026, asked via AskUserQuestion: "test it one time, fully, properly, in real conditions, then rely just on some smoke tests or basic e2e tests which can be fake installer"): `ai-setup-real.yml`, by hand only; afterwards the fake-installer tests and the daily `ai-setup` rows. 4/4 is dropped.
+- [x] 2/4 (#4481) The permission screen: the exact command, what it changes, "Allow and install"; and the one real check (owner, 3 Dec 2026, asked via AskUserQuestion: "test it one time, fully, properly, in real conditions, then rely just on some smoke tests or basic e2e tests which can be fake installer"): `ai-setup-real.yml`, by hand only (proof: desktop/scripts/ai-setup-real.mjs @72325b1)
+- [ ] 3/4 (this PR) The Mac finds a CLI on the person's shell PATH (nvm, fnm, a custom npm prefix): a Finder-opened app has launchd's short PATH; found by the real check's new Mac rows (run 47119489476: "installed with npm" said "not on this computer")
+- [ ] 4/4 Install ends in a plain next step: offline, proxy, blocked by policy, no winget, failed (each one sentence + "Install it yourself" with the command to copy)
 
 ## What already works (read before changing anything)
 | Part | File | State |
