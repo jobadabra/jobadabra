@@ -21,7 +21,7 @@ function fakes({load} = {}) {
       this.cookies = []; this.cleared = 0;
       this.webContents = Object.assign(new EventEmitter(), {
         getURL: () => this.url, setWindowOpenHandler: fn => { this.openHandler = fn; },
-        session: {cookies: {get: async filter => { this.askedFor = filter; await this.hold; return this.cookies; }}, clearStorageData: async () => { this.cleared++; await this.clearing; }, setPermissionRequestHandler: fn => { this.permissions = fn; }},
+        session: {cookies: Object.assign(new EventEmitter(), {get: async filter => { this.askedFor = filter; await this.hold; return this.cookies; }}), clearStorageData: async () => { this.cleared++; await this.clearing; }, setPermissionRequestHandler: fn => { this.permissions = fn; }},
       });
       made.push(this);
     }
@@ -256,6 +256,23 @@ test('closing the popup alone does not end the sign-in; signing in closes the po
   await win.go('https://www.linkedin.com/feed/', [li()]);
   assert.equal((await pending).ok, true, 'a sign-in that came through a popup is the same verdict');
   assert.deepEqual([again.destroyed, win.destroyed, win.cleared], [true, true, 1]);
+});
+
+// The tester's video (16 Nov 2026, after "Continue with Google"): the window reached "Feed | LinkedIn" and stayed open. The page was past sign-in before LinkedIn's li_at existed,
+// and nothing asked again when it arrived; a new li_at in the window's own jar now asks (Electron's session.cookies 'changed': event, cookie, cause, removed).
+test('the feed loads before LinkedIn sets li_at: the sign-in is seen when the cookie arrives, the window ends and its storage is cleared once', async () => {
+  const f = fakes(), pending = createSignIn(f)();
+  const win = f.made[0], jar = win.webContents.session.cookies;
+  await win.go('https://www.linkedin.com/feed/', []);   // the feed, no li_at yet: not signed in
+  assert.equal(win.destroyed, false);
+  win.cookies = [li()];
+  jar.emit('changed', {}, {name: 'bcookie', domain: '.linkedin.com'}, 'explicit', false);   // another cookie asks nothing
+  jar.emit('changed', {}, li(), 'explicit', false);
+  const answer = await Promise.race([pending, new Promise(done => setTimeout(() => done('still waiting'), 200))]);
+  if (answer === 'still waiting') { win.emit('closed'); await pending; }   // end the window, so a red run does not wait for its 10-minute timer
+  assert.notEqual(answer, 'still waiting', 'the sign-in was seen when li_at arrived');
+  assert.equal(answer.ok, true);
+  assert.deepEqual([win.destroyed, win.cleared, jar.listenerCount('changed')], [true, 1, 0], 'closed, cleared, and no longer listening');
 });
 
 test('a popup opened and the window ended without a sign-in: its own reason, so the words can point to Chrome; with no popup the reasons stay', async () => {
