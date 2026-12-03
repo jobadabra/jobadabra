@@ -33,7 +33,7 @@ test('Stop still ends the batch at its next item, whatever Settings says', async
 function enqueuer(settings) {
   const queued = [];
   const controller = createBackgroundApplyController({}, {
-    store: {queue: async (url, id, mode, config) => { queued.push({url, mode, mode_in_config: config.mode, autoConfirmedAt: config.autoConfirmedAt, linkedinConfirmedAt: config.linkedinConfirmedAt}); return {session: id, mode, state: 'queued'}; }},
+    store: {queue: async (url, id, mode, config) => { queued.push({url, mode, mode_in_config: config.mode, chosenAt: config.chosenAt, autoConfirmedAt: config.autoConfirmedAt, linkedinConfirmedAt: config.linkedinConfirmedAt}); return {session: id, mode, state: 'queued'}; }},
     browser: {ready: () => true, start: async () => ({owner: 'o1'})},
     terminals: {list: () => [], byUrl: () => null, startForm: ({id}) => ({id}), record: () => null, report: () => {}},
     config: () => settings, now: () => now, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
@@ -71,10 +71,14 @@ test('a call with no pick keeps the saved-mode path: Settings\' own confirmation
   assert.match(unconfirmed.error, /Settings → Apply/);
 });
 
-test('a pick still needs a chosen Settings mode: the first-choice gate stays in front of it', async () => {
+// Owner, 3 Dec 2026: "remove the 'How should Jobadabra apply for you?' popup/step from the batch and keep it separated only for single job apply". Replaces the 7 Nov rule that every pick
+// needed the choice saved in Settings: a batch from Apply to jobs carries its own choice stamp; a job's ⋯ pick (no stamp of its own) still needs Settings' choice.
+test('a pick with no stamp of its own still needs a chosen Settings mode; a batch picked in its window queues under its own choice stamp', async () => {
   const {queued, enqueue} = enqueuer({mode: 'fill', chosenAt: '', autoConfirmedAt: ''});
   assert.match((await enqueue('a', 'fill', {autoConfirmedAt: ''})).error, /Confirm the saved Apply mode first/);
   assert.deepEqual(queued, []);
+  assert.equal((await enqueue('b', 'fill', {autoConfirmedAt: '', chosenAt: STAMP})).ok, true);
+  assert.deepEqual([queued.length, queued[0].mode, queued[0].chosenAt], [1, 'fill', STAMP], 'the batch\'s own choice stamp is on its item');
 });
 
 // Gitar on #3409: a live Full automation job in a Fill batch is skipped and said, never a refusal after the batch's other jobs were queued.

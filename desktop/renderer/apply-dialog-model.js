@@ -35,6 +35,16 @@ export async function applyDialogPick({mode, settings, confirm, now = () => new 
 }
 
 /**
+ * Before Start: the shown mode's confirmation for THIS open. A remembered Full automation pick (the window opens on the last batch's) was never confirmed in this open, so it
+ * asks here exactly as a click on its card does; a mode that needs nothing, or a confirmation already given in this open, goes on as it is.
+ * -> {ok: true, autoConfirmedAt, linkedinConfirmedAt} | {ok: false} (declined: nothing starts).
+ */
+export async function confirmBeforeStart({mode, autoConfirmedAt = '', linkedinConfirmedAt = '', settings, confirm, now}) {
+  if (!dialogNeedsConfirm(mode, settings) || autoConfirmedAt) return {ok: true, autoConfirmedAt, linkedinConfirmedAt};
+  return applyDialogPick({mode, settings, confirm, ...(now ? {now} : {})});
+}
+
+/**
  * Start: a valid count goes to the main process with the dialog's pick (and its Full-automation confirmation), which runs the batch in that mode (lib/apply-handlers.js).
  * Why (owner, 3 Dec 2026: "For a batch, I think we should display always the popup"): the dialog's shown mode is always sent as the pick, so this window is the batch's
  * one question and the first-choice gate lets it through (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW); replaces the 7 Nov `chosen` rule that held the pick back for the gate.

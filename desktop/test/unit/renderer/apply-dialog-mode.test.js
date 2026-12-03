@@ -4,7 +4,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {test} from 'node:test';
-import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate, openingMode, rememberPick} from '../../../renderer/apply-dialog-model.js';
+import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, openingMode, rememberPick} from '../../../renderer/apply-dialog-model.js';
 import {MODES, batchConfirmation, batchOf, modeBuilt, modeRunner} from '../../../renderer/apply-settings-model.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
 import {guard} from '../../../lib/apply-choice-gate.js';
@@ -266,6 +266,20 @@ test('the tester\'s case: with no mode saved, a batch starts in its own pick and
   const bare = await registered.handles.get('apply')({}, {n: 1, mode: 'settings'});
   assert.equal(bare?.needsApplyChoice, true, 'a batch call with no pick (not from the window) is still held');
   assert.doesNotMatch(read('renderer/pages/jobs-apply.js'), /applyChosen/, 'the batch window no longer looks at the first choice');
+});
+
+test('a remembered Full automation pick asks its confirmation before Start; declined, nothing starts; given in this open, it is not asked twice', async () => {
+  const unconfirmed = {apply: {mode: 'check'}};
+  let asked = 0;
+  const declined = await confirmBeforeStart({mode: 'auto', settings: unconfirmed, confirm: async () => { asked++; return false; }});
+  assert.deepEqual([declined.ok, asked], [false, 1], 'the confirmation was asked and declined');
+  const yes = await confirmBeforeStart({mode: 'auto', settings: unconfirmed, confirm: async () => { asked++; return true; }, now: () => new Date('2026-12-03T10:00:00Z')});
+  assert.deepEqual([yes.ok, yes.autoConfirmedAt, asked], [true, '2026-12-03T10:00:00.000Z', 2]);
+  assert.deepEqual(await confirmBeforeStart({mode: 'auto', autoConfirmedAt: yes.autoConfirmedAt, settings: unconfirmed, confirm: async () => assert.fail('asked twice')}), {ok: true, autoConfirmedAt: yes.autoConfirmedAt, linkedinConfirmedAt: ''});
+  assert.deepEqual(await confirmBeforeStart({mode: 'check', settings: unconfirmed, confirm: async () => assert.fail('Standard asks nothing')}), {ok: true, autoConfirmedAt: '', linkedinConfirmedAt: ''});
+  const page = read('renderer/pages/jobs-apply.js'), asks = page.indexOf('confirmBeforeStart({mode: picked');
+  assert.ok(asks > 0 && asks < page.indexOf('await gate.run('), 'the page asks before anything starts');
+  assert.match(page.slice(asks, asks + 300), /if \(!ready\.ok\) return;/, 'a declined confirmation returns before Start: pilot.apply is never called');
 });
 
 test('the batch window opens on the last batch\'s pick, Standard the first time, and never on an unbuilt or unreadable value', () => {

@@ -7,10 +7,9 @@ import {t} from '../../i18n/index.js';
 import {offerBrowser} from './browser-progress.js';
 import {el} from '../components.js';
 import {$, message} from './core.js';
-import {dialogNeedsConfirm} from '../apply-settings-model.js';
 import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
-import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, createApplyStartGate, mergeHeld, openingMode, rememberPick} from '../apply-dialog-model.js';
+import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, mergeHeld, openingMode, rememberPick} from '../apply-dialog-model.js';
 import {askFullAutomation, modeCards} from './apply-settings.js';
 import {wireRowApply} from './jobs-apply-row.js';
 import {runCheck, wireApplyCheck} from './apply-check.js';
@@ -78,8 +77,10 @@ export function wireApplyDialog({startedApplying, openJob}) {
     event.preventDefault();
     if (!$('apply-n').reportValidity()) return;   // 1–10 whole jobs (the field's own min/max/step), said by the field itself
     const n = Number($('apply-n').value), go = $('apply-go');
-    // A remembered Full automation pick still asks its confirmation, in this open, before anything starts (the stamp belongs to this batch only); pick() refuses once Start runs.
-    if (dialogNeedsConfirm(picked, settings) && !confirmedAt) { await pick(picked); if (!confirmedAt) return; }
+    // A remembered Full automation pick still asks its confirmation, in this open, before anything starts (the stamp belongs to this batch only).
+    const ready = await confirmBeforeStart({mode: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, settings, confirm: askFullAutomation});
+    if (!ready.ok) return;
+    ({autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt} = ready);
     await gate.run(async () => {
       // Feedback at once: picking the jobs reads Notion and checks each posting is still open (a few seconds). This window is the batch's only question:
       // its pick goes with Start, so the first-Apply dialog never opens over it (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW).
