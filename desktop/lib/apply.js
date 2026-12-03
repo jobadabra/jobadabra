@@ -222,7 +222,9 @@ export function claudeBinary(env = process.env, exists = fs.existsSync, platform
   const p = platform === 'win32' ? path.win32 : path.posix;
   const names = platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'];
   if (chosen && exists(chosen)) return chosen;
-  return claudeSearchDirs(env, platform, registry).flatMap(dir => names.map(name => p.join(dir, name))).find(file => exists(file) && !CHAT_APP.test(file)) || '';
+  // names outer: a real .exe in any folder before an npm .cmd (Why, 3 Dec 2026: a reinstall with the official line must win over an older npm shim earlier on PATH).
+  const dirs = claudeSearchDirs(env, platform, registry);
+  return names.flatMap(name => dirs.map(dir => p.join(dir, name))).find(file => exists(file) && !CHAT_APP.test(file)) || '';
 }
 
 // Git for Windows: Claude Code on Windows runs its commands in its bash. Where the installer puts it, or

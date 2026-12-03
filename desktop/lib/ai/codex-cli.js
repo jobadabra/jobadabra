@@ -7,7 +7,7 @@
 // copies ~/.codex and never signs in for the user; the env drops the API keys the app holds. Billing 'subscription'.
 // A call returns at Codex's answer line (turn.completed); the process closes down by itself (runCall).
 // Guarded by test/unit/main/ai-contract.test.js (recorded `codex exec --json` output, no real Codex).
-import {execFile} from 'node:child_process';
+import {cliExecFile as execFile} from '../win-cli-start.js';   // an npm codex.cmd starts too (Windows, 3 Dec 2026)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,7 +49,8 @@ export function codexBinary(env = process.env, exists = fs.existsSync, platform 
   const p = platform === 'win32' ? path.win32 : path.posix;
   const names = platform === 'win32' ? ['codex.exe', 'codex.cmd'] : ['codex'];
   if (chosen && exists(chosen)) return chosen;   // the file the person chose (lib/cli-files.js)
-  return codexSearchDirs(env, platform).flatMap(dir => names.map(name => p.join(dir, name))).find(file => exists(file)) || '';
+  const dirs = codexSearchDirs(env, platform);   // names outer: a real .exe in any folder before an npm .cmd (3 Dec 2026)
+  return names.flatMap(name => dirs.map(dir => p.join(dir, name))).find(file => exists(file)) || '';
 }
 
 // The user's own environment minus the keys the app holds: Codex runs on the user's sign-in. Nothing is added.

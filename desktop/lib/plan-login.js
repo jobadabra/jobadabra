@@ -2,7 +2,7 @@
 // `codex login status`. Free, no model call, nothing stored but the verdict. 'unknown' when the CLI is too old to have the command or does not answer: the caller then falls back to its one real AI call.
 // Why (2 Nov 2026, owner, a Windows tester: Claude Code installed and found, the chooser said "Not signed in"): the verdict came from a regex over a failed haiku call's text; one real check decides now.
 // Invariants: never reads or keeps the e-mail, plan or ids the CLI prints; never starts a sign-in (the person signs in on Anthropic's / OpenAI's page).
-import {execFile} from 'node:child_process';
+import {cliExecFile as execFile} from './win-cli-start.js';   // an npm claude.cmd / codex.cmd starts too (Windows, 3 Dec 2026)
 
 const TIMEOUT_MS = 20 * 1000;
 const ARGS = {claude: ['auth', 'status', '--json'], openai: ['login', 'status']};
