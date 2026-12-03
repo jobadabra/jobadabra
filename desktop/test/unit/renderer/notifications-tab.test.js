@@ -1,4 +1,5 @@
-// Notifications is its own Settings tab, right after Automation (owner, 3 Nov 2026: "Notifications should be a separate tab in Settings. Not inside Automations").
+// Notifications is its own Settings tab, right after Automation (owner, 3 Nov 2026: "Notifications should be a separate tab in Settings. Not inside Automations");
+// since 4 Dec 2026 Employers & job boards sits between them (owner: Automation sets when the search runs, Employers where it looks).
 // Guards: the tab's button and page in renderer/index.html, the section name a pop-up may open (renderer/targets.js), and every text that names the place.
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
@@ -10,11 +11,11 @@ const html = read('renderer/index.html');
 const pageOf = name => html.split('<div class="settings-page" data-settings-page="').find(part => part.startsWith(`${name}"`)) || '';   // from its opening tag to the next page's
 const CONTROLS = ['notify-email', 'notify-address', 'notify-cadence', 'notify-app', 'notify-telegram', 'notify-telegram-connect', 'notify-message'];
 
-test('Settings lists Notifications right after Automation, with a bell', () => {
+test('Settings lists Notifications right after Automation and Employers, with a bell', () => {
   const buttons = [...html.matchAll(/<button data-settings-go="([\w-]+)"[^>]*><i data-icon="([\w-]+)">/g)].map(([, go, icon]) => [go, icon]);
   const at = buttons.findIndex(([go]) => go === 'notifications');
   assert.ok(at > 0, 'a Notifications button in the Settings list');
-  assert.equal(buttons[at - 1][0], 'automation', 'right after Automation');
+  assert.deepEqual(buttons.slice(at - 2, at).map(([go]) => go), ['automation', 'employers'], 'right after Automation and Employers');
   assert.equal(buttons[at][1], 'bell');
 });
 
