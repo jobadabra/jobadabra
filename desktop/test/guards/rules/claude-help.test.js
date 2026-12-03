@@ -30,7 +30,7 @@ test('the switch is "Claude is ready" (installed + signed in), not a setting; th
   assert.doesNotMatch(html, /name="apply-mode"/);
   assert.doesNotMatch(html, /<b>Apply with Claude<\/b> <span class="badge-recommended">/);
   assert.doesNotMatch(html, /press <b>Apply with Claude<\/b> to start one/);
-  assert.match(readScreenSource(new URL('pages/jobs-apply.js', RENDERER), 'utf8'), /modeCards\(picked \|\| applyOf\(settings\)\.mode/);
+  assert.match(readScreenSource(new URL('pages/jobs-apply.js', RENDERER), 'utf8'), /modeCards\(picked, pick/);
 });
 
 test('the Claude install checklist is under the Settings switch too, shown only while it is on', () => {
