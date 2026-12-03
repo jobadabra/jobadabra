@@ -70,6 +70,11 @@ if (leg === 'npm') {
   // The CLI from npm first, as a person following an older guide did (an npm shim, claude.cmd / codex.cmd). Our own fixed line on a CI runner (npm itself is a .cmd on Windows).
   const packageOf = {claude: '@anthropic-ai/claude-code', openai: '@openai/codex'};
   execFileSync(win ? 'npm.cmd' : 'npm', ['install', '-g', packageOf[family]], {stdio: 'inherit', shell: win});
+  if (!win && process.env.CI === 'true') {
+    // The Mac: npm's folder is on the person's shell PATH only, written into their startup files as nvm's own installer does (never on this script's short app PATH). CI runners only.
+    const bin = path.join(execFileSync('npm', ['prefix', '-g'], {encoding: 'utf8'}).trim(), 'bin');
+    for (const file of ['.zshrc', '.bash_profile']) fs.appendFileSync(path.join(os.homedir(), file), `\nexport PATH="${bin}:$PATH"\n`);
+  }
   const found = await launchChecked('found', '');
   expect('found', found.card === 'sign-in', `an npm-installed ${family} must give "Sign in", got "${found.card}"`);
 } else {
