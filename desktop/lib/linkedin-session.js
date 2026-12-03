@@ -132,7 +132,9 @@ export function turnOn(storage, {keychain = realKeychain} = {}) {
  * Switch off: the ask counters and the shared pause stay. The Keychain item and its mark go with it unless Easy Apply is on, which uses the same sign-in and keeps working (owner, 14 Nov 2026:
  * "Once logged in, then we should share it for the other"; replaces Gitar on #4008, where Easy Apply went off with LinkedIn jobs). Repeatable.
  */
-export function turnOff(storage, {keychain = realKeychain} = {}) {
+export function turnOff(storage, {keychain = realKeychain, now = Date.now} = {}) {
+  // Why (#4428): an older install has no login mark and read its sign-in from the switch, so the mark is written before the switch goes: the sign-in Easy Apply uses stays kept.
+  if (easyApplyOn(storage.settings()) && !storage.settings().linkedinJobs?.login) save(storage, {login: {state: 'kept', at: now()}});
   // Why (13 Nov 2026, spec 2026-11-13-linkedin-easy-apply-design.md "One LinkedIn pause"; keptAt and the sign-in state cleared too, 14 Nov 2026; owner's D3: a warning "stops ALL LinkedIn work for 24 h"; lg agreed): the pause outlives the switch,
   // since the guest read runs while it is off (lib/linkedin-guest-on.js); a new yes starts with no old result, but LinkedIn's wait still holds.
   if (easyApplyOn(storage.settings())) { save(storage, {on: false, last: undefined, noticedAt: undefined}); return {ok: true}; }   // the sign-in and its mark stay for Easy Apply
