@@ -29,6 +29,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   let running = null, manual = false;   // running: the person's own Install / Sign in {what, family, since, seconds}; manual: an install did not finish, so its numbered steps are shown
   let family = picked && picked !== 'free' ? familyOf(picked) : null;   // null: no family open (Free picked, or nothing yet)
   const statuses = {claude: null, openai: null};   // each family's CLI, found and verified separately
+  let saves = 0;   // Why (3 Dec 2026, PR #4467): a Settings refresh must not replace the person's pick while its IPC save still owns it.
   const statusOf = () => statuses[family];   // family is null while Free leads: nothing to read
   // The two small family cards under Free (owner, 16 Oct 2026; was a Claude | OpenAI switch): picking one opens that family's two cards, it picks no engine.
   const familyCards = () => {
@@ -177,7 +178,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     ({picked, family} = afterClick({picked, family}, id));
     if (context === 'settings') {
       const wasFree = chosen(shared.state?.settings, hasKey(), context) === 'free';
-      shared.state.settings = await window.pilot.setAiEngine(id === 'free' ? 'api' : id, id === 'free' ? {free: true} : {});  // instant, reversible; the Free card keeps Free on
+      saves++;
+      try { shared.state.settings = await window.pilot.setAiEngine(id === 'free' ? 'api' : id, id === 'free' ? {free: true} : {}); } finally { saves--; }
       if (wasFree && id === 'api') shared.state.secrets = {...shared.state.secrets, ANTHROPIC_API_KEY: false};   // leaving Free forgot its token: the key box is empty
     }
     else if (id === 'cli') shared.state.settings = {...shared.state.settings, claudeCodeNotice: true};
@@ -211,7 +213,13 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onVisible);
   return {picked: () => picked, family: () => family, status: () => statuses[familyOf(picked || CLI_OF[family])],
-    refresh: () => { picked = chosen(shared.state?.settings, hasKey(), context) || picked; if (picked === 'free') family = null; else if (picked) family = familyOf(picked); render(); }};
+    refresh: () => {
+      if (!saves && !busy) {
+        picked = chosen(shared.state?.settings, hasKey(), context) || picked;
+        if (picked === 'free') family = null; else if (picked) family = familyOf(picked);
+      }
+      render();
+    }};
 }
 
 // Settings → Connections → AI: the same chooser, mounted once, redrawn each time Settings loads.
