@@ -1,16 +1,14 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
-// Which sidebar pages show yet (Calendar is a tab of Interviews since 3 Dec 2026, no menu item of its own): Interviews after the first application, Reports after the first weekly report, Employers after the first employer; once shown they stay, with a dot until opened. Guarded by test/unit/renderer/menu-reveal.test.js.
+// Which sidebar pages show yet (Calendar is a tab of Interviews since 3 Dec 2026, no menu item of its own): Interviews after the first application, Reports after the first weekly report (Employers is a Settings section since 4 Dec 2026); once shown they stay, with a dot until opened. Guarded by test/unit/renderer/menu-reveal.test.js.
 export const PROGRESSIVE = {
   interviews: signals => signals.applied,
   reports: signals => signals.weeklyReport,
-  employers: signals => signals.employers,
 };
 // What the "More" row lists for a page that is not shown yet (owner, 17 Oct 2026): its name, icon and when it unlocks.
 export const LOCKED = {
   interviews: {label: t('helpers.interviews'), icon: 'mic', when: t('helperTail.firstApplication')},
   reports: {label: t('helperTail.reports'), icon: 'chart', when: t('helperTail.firstWeek')},
-  employers: {label: t('helperRest.employers'), icon: 'building', when: t('helperTail.firstEmployers')},
 };
 // The still-hidden pages, in the menu's order; the row shows their count and disappears at 0.
 export const stillLocked = state => Object.keys(LOCKED)

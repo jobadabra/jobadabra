@@ -60,7 +60,7 @@ export default {namespace: "screenStaticProfile", messages: {
   "text211": ["Search overview", "Suchübersicht", "Vue d’ensemble de la recherche", "Panoramica ricerca", "Resumen de búsqueda", "Prezentarea căutării", "Обзор поиска"],
   "text212": ["Suggested next step", "Vorgeschlagener nächster Schritt", "Prochaine étape suggérée", "Prossimo passo suggerito", "Siguiente paso sugerido", "Următorul pas sugerat", "Предлагаемый следующий шаг"],
   "text213": ["Review insight", "Erkenntnis prüfen", "Examiner l’analyse", "Rivedi l’analisi", "Revisar análisis", "Verifică perspectiva", "Просмотреть вывод"],
-  "text214": ["Employers & Sources", "Arbeitgeber und Quellen", "Employeurs et sources", "Datori di lavoro e fonti", "Empresas y fuentes", "Angajatori și surse", "Работодатели и источники"],
+  "text214": ["Employers & job boards", "Arbeitgeber und Jobbörsen", "Employeurs et sites d'emploi", "Datori di lavoro e portali di lavoro", "Empresas y portales de empleo", "Angajatori și site-uri de joburi", "Работодатели и сайты вакансий"],
   "text215": ["All kinds", "Alle Arten", "Tous les types", "Tutti i tipi", "Todos los tipos", "Toate tipurile", "Все типы"],
   "text216": ["Job boards", "Jobportale", "Sites d’emploi", "Portali di lavoro", "Portales de empleo", "Portaluri de joburi", "Сайты вакансий"],
   "text217": ["Any feed status", "Jeder Feedstatus", "Tout état de flux", "Qualsiasi stato del feed", "Cualquier estado del canal", "Orice stare de flux", "Любой статус ленты"],

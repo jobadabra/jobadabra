@@ -273,7 +273,6 @@
     <button class="nav" data-view="reports" id="nav-reports" hidden><i data-icon="chart"></i><span data-i18n="screenCommon.reports" data-i18n-slot>Reports</span><span class="nav-dot" hidden></span></button>
     <p class="nav-group" data-i18n="screenStaticMain.text18">Setup</p>
     <button class="nav" data-view="strategy"><i data-icon="sliders"></i><span data-i18n="screenCommon.strategy" data-i18n-slot>Strategy</span><span class="nav-dot" id="strategy-dot" hidden title="Few new jobs lately: see what would bring more" data-i18n-title="screenStaticAttributes.text10"></span></button>
-    <button class="nav" data-view="employers" id="nav-employers" hidden><i data-icon="building"></i><span data-i18n="screenCommon.employers" data-i18n-slot>Employers</span><span class="nav-dot" hidden></span></button>
     <button class="nav" data-view="settings" data-settings="profile"><i data-icon="user"></i><span data-i18n="screenCommon.profile" data-i18n-slot>Profile</span></button>
     <!-- Pages not shown yet, with when they unlock (renderer/menu-reveal.js stillLocked, pages/nav.js): closed by default, its state remembered. -->
     <div class="nav-more" id="nav-more" hidden>
@@ -895,35 +894,13 @@
       <p class="message" id="strategy-load"></p>
     </div>
 
-    <div class="view" data-view="employers" hidden>
-      <header class="view-head">
-        <div><h1 data-i18n="screenStaticProfile.text214">Employers &amp; Sources</h1><p class="muted subtitle" id="emp-stats" data-i18n="screenCommon.loading">Loading…</p></div>
-        <div class="head-actions">
-          <button class="secondary with-icon" id="emp-refresh"><i data-icon="refresh"></i><span data-i18n="screenCommon.refresh">Refresh</span></button>
-        </div>
-      </header>
-      <div class="toolbar">
-        <label class="search-box"><i data-icon="search"></i><input id="emp-filter" type="search" placeholder="Search employers, places, roles or job systems" aria-label="Search employers" data-i18n-placeholder="screenStaticAttributes.text58" data-i18n-aria-label="screenStaticAttributes.text59"></label>
-        <select id="emp-kind" aria-label="Kind" data-i18n-aria-label="screenStaticAttributes.text60"><option value="" data-i18n="screenStaticProfile.text215">All kinds</option><option value="Employer" data-i18n="screenCommon.employers">Employers</option><option value="Job board" data-i18n="screenStaticProfile.text216">Job boards</option></select>
-        <select id="emp-feed" aria-label="Feed status" data-i18n-aria-label="screenStaticAttributes.text61"><option value="" data-i18n="screenStaticProfile.text217">Any feed status</option></select>
-        <select id="emp-active" aria-label="Active" data-i18n-aria-label="screenStaticProfile.text219"><option value="" data-i18n="screenStaticProfile.text218">All employers</option><option value="on" data-i18n="screenStaticProfile.text219">Active</option><option value="off" data-i18n="screenStaticProfile.text220">Paused</option></select>
-      </div>
-      <p class="message" id="emp-message" hidden></p>
-      <div class="lib-wrap">
-        <table class="lib-table">
-          <thead><tr id="emp-head"></tr></thead>
-          <tbody id="emp-rows"></tbody>
-        </table>
-        <p class="empty" id="emp-empty" hidden></p>
-      </div>
-    </div>
-
     <div class="view" data-view="settings" hidden>
       <header class="view-head"><div><h1 data-i18n="screenCommon.settings">Settings</h1><p class="muted" data-i18n="screenStaticProfile.text221">Manage your profile, automations and connections.</p></div></header>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections" data-i18n-aria-label="screenStaticAttributes.text62">
           <button data-settings-go="overview" class="is-active"><i data-icon="columns"></i><span data-i18n="screenCommon.overview" data-i18n-slot>Overview</span></button>
           <button data-settings-go="automation"><i data-icon="clock"></i><span data-i18n="screenCommon.automation" data-i18n-slot>Automation</span></button>
+          <button data-settings-go="employers"><i data-icon="building"></i><span data-i18n="screenStaticProfile.text214" data-i18n-slot>Employers &amp; job boards</span></button>
           <button data-settings-go="notifications"><i data-icon="bell"></i><span data-i18n="screenCommon.notifications" data-i18n-slot>Notifications</span></button>
           <button data-settings-go="apply"><i data-icon="send"></i><span data-i18n="screenCommon.apply" data-i18n-slot>Apply</span></button>
           <button data-settings-go="connections"><i data-icon="link"></i><span data-i18n="screenCommon.connections" data-i18n-slot>Connections</span><span class="nav-dot" id="connections-dot" hidden></span></button>
@@ -1279,6 +1256,28 @@
             </div>
           </div>
         </div>
+        <!-- Employers & job boards (owner, 4 Dec 2026: out of the sidebar): where the search looks, beside Automation (when it runs). pages/employers.js draws it. -->
+        <div class="settings-page" data-settings-page="employers" hidden>
+          <div class="settings-page-head has-action"><div><h2 data-i18n="screenStaticProfile.text214">Employers &amp; job boards</h2><p class="muted" id="emp-stats" data-i18n="screenCommon.loading">Loading…</p></div>
+            <div class="head-actions">
+              <button class="secondary with-icon" id="emp-refresh"><i data-icon="refresh"></i><span data-i18n="screenCommon.refresh">Refresh</span></button>
+            </div></div>
+          <div class="toolbar">
+            <label class="search-box"><i data-icon="search"></i><input id="emp-filter" type="search" placeholder="Search employers, places, roles or job systems" aria-label="Search employers" data-i18n-placeholder="screenStaticAttributes.text58" data-i18n-aria-label="screenStaticAttributes.text59"></label>
+            <select id="emp-kind" aria-label="Kind" data-i18n-aria-label="screenStaticAttributes.text60"><option value="" data-i18n="screenStaticProfile.text215">All kinds</option><option value="Employer" data-i18n="screenCommon.employers">Employers</option><option value="Job board" data-i18n="screenStaticProfile.text216">Job boards</option></select>
+            <select id="emp-feed" aria-label="Feed status" data-i18n-aria-label="screenStaticAttributes.text61"><option value="" data-i18n="screenStaticProfile.text217">Any feed status</option></select>
+            <select id="emp-active" aria-label="Active" data-i18n-aria-label="screenStaticProfile.text219"><option value="" data-i18n="screenStaticProfile.text218">All employers</option><option value="on" data-i18n="screenStaticProfile.text219">Active</option><option value="off" data-i18n="screenStaticProfile.text220">Paused</option></select>
+          </div>
+          <p class="message" id="emp-message" hidden></p>
+          <div class="lib-wrap">
+            <table class="lib-table">
+              <thead><tr id="emp-head"></tr></thead>
+              <tbody id="emp-rows"></tbody>
+            </table>
+            <p class="empty" id="emp-empty" hidden></p>
+          </div>
+        </div>
+
         <div class="settings-page" data-settings-page="notifications" hidden>
           <div class="settings-page-head has-action"><div><h2 data-i18n="screenCommon.notifications">Notifications</h2><p class="muted" data-i18n="screenStaticAutomation.text380">How Jobadabra tells you about new matches, reminders and answers.</p></div>
             <p class="muted small save-state" id="notifications-state" data-i18n="screenStaticAutomation.text309">Changes save automatically</p></div>

@@ -7,7 +7,7 @@ import {STOPS, captureRun, cardSpot, markSeen, nextPresent, seen, stopsFor} from
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 const empty = {revealed: [], opened: []};
-const none = {applied: false, weeklyReport: false, employers: false};
+const none = {applied: false, weeklyReport: false};
 
 test('day 1 shows neither page; the first application shows Interviews, the first weekly report shows Reports', () => {
   assert.deepEqual(looks(nextState(empty, none), 'interviews'), {shown: false, dot: false});
@@ -46,7 +46,7 @@ test('every screen has a menu button the palette lists, hidden or not', () => {
   const html = read('index.html');
   const views = [...html.matchAll(/<div class="view[^"]*" data-view="([a-z-]+)"/g)].map(match => match[1]);
   const navs = new Set([...html.matchAll(/<button class="nav[^"]*" data-view="([a-z-]+)"/g)].map(match => match[1]));
-  assert.ok(views.length >= 9, 'the views are found');
+  assert.ok(views.length >= 8, 'the views are found');   // 8 since Employers became a Settings section (4 Dec 2026)
   for (const view of views) assert.ok(navs.has(view), `${view} has a menu button of its own`);
   for (const name of Object.keys(PROGRESSIVE)) assert.match(html, new RegExp(`<button class="nav" data-view="${name}" id="nav-${name}" hidden>`), `${name} starts hidden`);
   const nav = read('pages/nav.js');
@@ -63,20 +63,15 @@ test('Calendar is a tab of Interviews (owner, 3 Dec 2026), with no menu button o
   assert.match(html, /<i data-icon="check"><\/i>Actions/);
 });
 
-test('Employers appears with the first employer', () => {
-  assert.equal(looks(nextState(empty, none), 'employers').shown, false);
-  assert.deepEqual(looks(nextState(empty, {...none, employers: true}), 'employers'), {shown: true, dot: true});
-});
-
 test('More lists the hidden pages with when they unlock, counts them, and is gone at 0', () => {
   const names = state => stillLocked(state).map(page => page.name);
-  assert.deepEqual(names(empty), ['interviews', 'reports', 'employers']);
+  assert.deepEqual(names(empty), ['interviews', 'reports']);   // Employers is a Settings section since 4 Dec 2026 (employers-in-settings.test.js)
   assert.ok(stillLocked(empty).every(page => page.when && page.label && page.icon));
-  assert.deepEqual(stillLocked(empty).map(page => page.when), ['after your first application', 'after your first week', 'after your first employer search']);
+  assert.deepEqual(stillLocked(empty).map(page => page.when), ['after your first application', 'after your first week']);
   const applied = nextState(empty, {...none, applied: true});
-  assert.deepEqual(names(applied), ['reports', 'employers']);
-  assert.equal(stillLocked(nextState(applied, {applied: true, weeklyReport: true, employers: true})).length, 0);
-  assert.deepEqual(names(nextState(empty, none, 'reports')), ['interviews', 'employers']);   // opened from More: it joins the menu by itself
+  assert.deepEqual(names(applied), ['reports']);
+  assert.equal(stillLocked(nextState(applied, {applied: true, weeklyReport: true})).length, 0);
+  assert.deepEqual(names(nextState(empty, none, 'reports')), ['interviews']);   // opened from More: it joins the menu by itself
 });
 
 test('every progressive page has a More entry, and More is in the markup closed, with its state remembered', () => {
@@ -85,7 +80,6 @@ test('every progressive page has a More entry, and More is in the markup closed,
   assert.match(html, /id="nav-more" hidden>/);
   assert.match(html, /id="nav-more-head" aria-expanded="false"/);
   assert.match(read('pages/menu.js'), /jp\.menu\.more/);
-  assert.match(html, /<button class="nav" data-view="employers" id="nav-employers" hidden>/);
 });
 
 test('the palette does not list the More rows as pages (they are not .nav buttons)', () => {

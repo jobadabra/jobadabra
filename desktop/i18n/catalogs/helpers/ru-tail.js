@@ -81,7 +81,6 @@ export const messages = {
   "firstApplication": "после первой заявки",
   "withInterviews": "при появлении собеседований",
   "firstWeek": "после первой недели",
-  "firstEmployers": "после первого поиска работодателей",
   "notSpecified": "Не указано",
   "basedLocations": "Только вакансии в выбранных местах",
   "remoteCounts": "Удалённые вакансии считаются одним из выбранных мест",

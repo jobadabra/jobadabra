@@ -1,4 +1,4 @@
-// The sidebar's progressive pages: Interviews, Reports and Employers appear when they have something, a "More" row lists the others with when they unlock, and a one-time tour points at the menu. Rules in renderer/menu-reveal.js and menu-tour.js; guarded by test/unit/renderer/menu-reveal.test.js.
+// The sidebar's progressive pages: Interviews and Reports appear when they have something, a "More" row lists the others with when they unlock, and a one-time tour points at the menu. Rules in renderer/menu-reveal.js and menu-tour.js; guarded by test/unit/renderer/menu-reveal.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {icon} from '../icons.js';
@@ -11,24 +11,14 @@ import {STEP_MS, captureRun, cardSpot, markSeen, nextPresent, seen, stopsFor} fr
 import {moreGroup} from '../more-group.js';
 
 let menu = reveal.load(window.localStorage);
-let employerCount = null, employersCheckedAt = 0;
 let more = null;   // the sidebar's More (renderer/more-group.js; its state is kept under jp.menu.more)
 export const isRevealed = name => menu.revealed.includes(name);   // Actions hints "after your first week" until Reports is
 
-// Signals from what the app already holds: an application exists (or an interview is booked), a weekly report was made, an employer is listed.
+// Signals from what the app already holds: an application exists (or an interview is booked), a weekly report was made.
 const signals = () => ({
   applied: (shared.allJobs || []).some(job => job.status === 'applied' || job.next_interview),
   weeklyReport: (Array.isArray(lastActivity) ? lastActivity : lastActivity?.runs || []).some(run => run?.kind === 'weekly' && !/fail/i.test(run.status || '')),
-  employers: employerCount > 0,
 });
-
-// Employers is a store read: at most one every five minutes, and none once the page is in the menu.
-async function checkEmployers() {
-  if (menu.revealed.includes('employers') || Date.now() - employersCheckedAt < 300000) return;
-  employersCheckedAt = Date.now();
-  const answer = await window.pilot.employers?.().catch(() => null);
-  if (Array.isArray(answer?.employers)) { employerCount = answer.employers.length; refreshMenu(); }
-}
 
 function drawMore() {
   if (!more) return;   // before initMenu
@@ -95,10 +85,9 @@ function tour() {
 }
 
 export function initMenu() {
-  document.addEventListener('menu:refresh', () => { refreshMenu(); checkEmployers(); });
-  window.addEventListener('activity-updated', () => { refreshMenu(); checkEmployers(); });   // a weekly report was made; a search may have added employers
+  document.addEventListener('menu:refresh', () => refreshMenu());
+  window.addEventListener('activity-updated', () => refreshMenu());   // a weekly report was made
   more = moreGroup({root: $('nav-more'), head: $('nav-more-head'), list: $('nav-more-list'), title: $('nav-more-title'), key: 'jp.menu.more'});
   refreshMenu();
-  checkEmployers();
   setTimeout(tour, 2500);   // after the first screen has settled
 }
