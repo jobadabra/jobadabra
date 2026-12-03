@@ -15,8 +15,8 @@ export const view = {loaded: false, on: false, signedIn: false, login: 'none', a
 let toast = () => {};
 /** Startup gives this module its toast function once; before that a message is dropped, never thrown. */
 export const bindToast = fn => { toast = fn; };
-// The same for opening a Settings card (pages/settings.js openSetting): settings.js imports this module, so startup hands it in.
 let openCard = () => {};
+/** Takes the function that opens one Settings card by id (pages/settings.js openSetting), bound once by startup.js because settings.js imports this module; returns nothing. Unbound, the Chrome way's "connect the extension" step only shows its toast. */
 export const bindOpenSetting = fn => { openCard = fn; };
 
 /** Read the switch's state from the app; tells the pages (Settings row, Suggestions) when it changed. */
