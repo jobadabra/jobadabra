@@ -101,7 +101,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     clearInterval(tick);
     if (running === mine) running = null;
     if (result.status) statuses[which] = result.status;
-    const outcome = runOutcome(what, result, result.status?.state);
+    const outcome = runOutcome(what, result, result.status?.state, name === 'git' ? 'git' : which);
     ({problem, manual} = outcome);
     render(); onChange(picked);
     if (outcome.check && family === which) check();   // it appeared (or Git was added): one real check decides signed in or not

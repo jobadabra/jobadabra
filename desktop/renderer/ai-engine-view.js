@@ -129,14 +129,17 @@ export function statusLines(cli, busy = false) {
 // The states whose card is about getting the program, and what a finished Install / Sign in says (one plain sentence, never the process's text).
 export const INSTALL_STATES = ['nothing', 'app-only', 'broken', 'elsewhere', 'needs-git'];
 const SENTENCE = {failed: t('helperMore.installFailed'), notFound: t('helperMore.installNotFound'),
-  openedGit: t('helperMore.gitOpened'), signIn: t('helperMore.signInFailed')};
+  openedGit: t('helperMore.gitOpened'), signIn: t('helperMore.signInFailed'), offline: t('helperMore.installOffline')};
+const SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.com'};   // lib/plan-reach.js SITE: the host each official line downloads from
 /**
- * what ('install' | 'install-git' | 'sign-in'), the run's result {ok, reason}, the family's state after it -> {problem, manual, check}
+ * what ('install' | 'install-git' | 'sign-in'), the run's result {ok, reason}, the family's state after it, which install ('claude' | 'openai' | 'git') -> {problem, manual, check}
  * problem: one sentence or ''; manual: show the numbered steps and the page buttons; check: verify the CLI now (it appeared, or Git was added).
  * An installer that ends ok but leaves the program missing is a failure (review of [cc] 2/2: the person saw a minute of progress and the same card).
  */
-export function runOutcome(what, result, stateAfter) {
+export function runOutcome(what, result, stateAfter, which = 'claude') {
   if (['cancelled', 'test', 'busy'].includes(result.reason)) return {problem: '', manual: false, check: false};
+  if (result.reason === 'offline') return {problem: SENTENCE.offline, manual: false, check: false};   // nothing to do by hand offline: Install again once connected
+  if (result.reason === 'blocked') return {problem: t('helperMore.installBlocked', {site: SITE[which] || SITE.claude}), manual: true, check: false};
   if (what === 'sign-in') return {problem: result.ok ? '' : SENTENCE.signIn, manual: false, check: false};
   if (result.reason === 'opened-page') return {problem: SENTENCE.openedGit, manual: true, check: false};
   const missing = what === 'install' && INSTALL_STATES.includes(stateAfter) && stateAfter !== 'needs-git';
