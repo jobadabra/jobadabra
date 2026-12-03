@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     const pending = createSignIn({BrowserWindow: Captured, shell: {openExternal: url => external.push(url)}, hidden: true, timeoutMs: 20000})();
     const parent = await until(() => made[0], 'the sign-in window');
     const web = parent.webContents;
-    await until(() => web.getURL() === 'https://www.linkedin.com/login' && !web.isLoading(), `the stand-in sign-in page (at ${web.getURL()})`);
+    await until(() => web.getURL().startsWith('https://www.linkedin.com/login?_l=en_US') && !web.isLoading(), `the stand-in sign-in page (at ${web.getURL()})`);
     // A plain link (target=_blank) goes to the person's browser: no window.
     await web.executeJavaScript("document.getElementById('help').click()", true);
     await until(() => external.length, 'the help link to reach the browser');
