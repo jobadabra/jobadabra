@@ -30,7 +30,7 @@ test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; 
   assert.match(focus, /full\.textContent = funnel\.notion_url \? full\.dataset\.notionLabel : 'Open in Reports';\n  show\(full, true\);/);
   assert.match(focus, /else \{ openView\('reports'\); loadReports\('funnel'\); \}/);
   const prep = read('prep.js');
-  assert.match(prep, /show\(\$\('prep-open'\), !!\(current\.notion_url \|\| jobUrl\)\)/);
+  assert.match(prep, /show\(\$\('prep-open'\), !!\(current\.notion_url \|\| current\.url \|\| current\.job_url\)\)/);
   assert.match(prep, /openJobPanel\(\{url, title: current\.job, company: current\.company \|\| current\.via\}, 'prep'\)/);
   assert.match(read('activity-mail.js'), /notion_url: found\.notion_url, url: found\.url, badge: ''/);
 });

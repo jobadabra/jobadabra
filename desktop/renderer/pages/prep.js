@@ -50,15 +50,17 @@ function showOpen() {
   show($('prep-open'), !!(current.notion_url || current.url || current.job_url));
 }
 
-// Draws the job's kit in the dialog (the job drawer's Application → Preparation component); false when it has none yet.
+// Draws the job's kit in the dialog (the job drawer's Application → Preparation component): 'shown', 'none' (read, no kit yet),
+// 'failed' (the read failed: never taken for "no kit", which would start a paid build over a kit already built ahead) or 'moved'.
 async function showKit() {
   const item = current;
-  const rest = await window.pilot.jobPageRest(item.url || item.job_url || '', item.page_id).catch(() => null);
-  if (current !== item) return false;   // the dialog moved on to another job
-  const nodes = rest && !rest.error ? interviewPrepView(pageParts(rest)) : [];
+  const rest = await window.pilot.jobPageRest(item.url || item.job_url || '', item.page_id).catch(error => ({error: error.message}));
+  if (current !== item) return 'moved';   // the dialog moved on to another job
+  if (!rest || rest.error) return 'failed';
+  const nodes = interviewPrepView(pageParts(rest));
   $('prep-kit').replaceChildren(...nodes);
   show($('prep-kit'), nodes.length > 0);
-  return nodes.length > 0;
+  return nodes.length > 0 ? 'shown' : 'none';
 }
 
 async function build() {
@@ -105,8 +107,10 @@ export async function viewPrep(item) {
   $('prep-dialog').showModal();
   if (running?.pageId === item.page_id) { build(); return; }   // being built: join it
   message('prep-message', t('pagesCommon.reading'), 'waiting');
-  if (!(await showKit())) { if (current === item) { markPrep(item.page_id, 'building'); build(); } return; }
-  if (current !== item) return;
+  const kit = await showKit();
+  if (kit === 'moved') return;
+  if (kit === 'failed') { message('prep-message', t('pagesCommon.prepReadFailed'), 'error'); return; }   // Prepare stays the user's click
+  if (kit === 'none') { markPrep(item.page_id, 'building'); build(); return; }
   message('prep-message', '');
   showOpen();
   $('prep-go').textContent = t('pagesProfileMore.prepareAgain');
