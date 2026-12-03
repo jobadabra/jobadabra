@@ -1,4 +1,7 @@
-"""Keep the newest published builds when several release tags share a commit date."""
+"""Guard: release — keep the newest published betas and protect drafts, stable and approved releases.
+
+Run 44978660026 deleted its own build when tags on the same commit tied on createdAt.
+"""
 import json
 import os
 from pathlib import Path
@@ -45,7 +48,6 @@ else:
             return deleted.read_text().splitlines() if deleted.exists() else []
 
     def test_builds_from_one_commit_keep_the_three_latest_publications(self):
-        # Guard: release verdict. Run 44978660026 pruned its own build before its failed jobs were retried.
         releases = [{'tagName': f'desktop-v0.9.{number}', 'isPrerelease': True,
                      'isDraft': False, 'isLatest': False, 'createdAt': '2026-11-14T12:00:00Z',
                      'publishedAt': f'2026-11-{number - 13:02d}T03:06:00Z'}
