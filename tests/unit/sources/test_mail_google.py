@@ -49,11 +49,19 @@ class GoogleApiTests(unittest.TestCase):
         authorize.assert_called_once_with(shared['client_id'], shared['client_secret'])
         store.assert_called_once_with(shared['client_id'], shared['client_secret'], 'refresh', True, True, ('gmail', 'calendar'))  # published
 
-    def test_auth_without_the_bundled_shared_client_points_to_setup(self):
+    def test_auth_without_the_bundled_shared_client_says_what_to_do_in_plain_words(self):
+        # Owner, 3 Dec 2026 (a Windows tester's screenshot of Connect Google): the app shows the last line, so it is plain words with no
+        # terminal command (CLAUDE.md: a manual step is a product bug); the line before keeps where it looked and the developers' setup, for the app log.
         with mock.patch.object(google_api, 'SHARED_CLIENT', Path('/nonexistent/google_oauth_client.json')), \
-                mock.patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit):
+                mock.patch('sys.stderr', io.StringIO()) as stderr, self.assertRaises(SystemExit) as ended:
             google_api.main(['auth'])
-        self.assertIn('setup', stderr.getvalue())
+        self.assertEqual(ended.exception.code, 2)
+        lines = stderr.getvalue().strip().splitlines()
+        self.assertIn('/nonexistent/google_oauth_client.json', lines[-2])
+        self.assertIn('setup', lines[-2])
+        self.assertEqual(lines[-1], google_api.NO_SHARED_CLIENT)
+        self.assertNotRegex(lines[-1], r'python|src\.|`|google\.py')
+        self.assertIn('Connect Google', lines[-1])
 
     def test_guided_setup_finds_the_newly_downloaded_client_file(self):
         from src.sources import google_setup

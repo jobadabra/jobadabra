@@ -48,6 +48,7 @@ from .google_scopes import MissingScope  # noqa: F401
 
 SCOPES = tuple(google_scopes.SCOPE_URLS.values())
 SHARED_CLIENT = Path(__file__).resolve().parents[2] / 'config' / 'google_oauth_client.json'
+NO_SHARED_CLIENT = 'This copy of Jobadabra came without its Google sign-in. Install the latest Jobadabra from jobadabra.com, then press Connect Google again.'
 KEYCHAIN = {'GOOGLE_CLIENT_ID': 'jobadabra.google.client-id', 'GOOGLE_CLIENT_SECRET': 'jobadabra.google.client-secret',
             'GOOGLE_REFRESH_TOKEN': 'jobadabra.google.refresh-token'}
 AUTH_AT = 'jobadabra.google.auth-at'   # an app in Testing: when it signed in (Google's 7-day limit)
@@ -477,9 +478,8 @@ def main(argv=None):
         if args.client_json:
             args.client_id, args.client_secret = load_client(args.client_json)
         elif not (args.client_id or args.client_secret):
-            if not SHARED_CLIENT.is_file():
-                parser.error('the shared Jobadabra Google app is only bundled with the Mac app; '
-                             'run `python -m src.sources.google setup` to use your own Google app instead')
+            if not SHARED_CLIENT.is_file():   # Why (owner, 3 Dec 2026, a Windows tester's Connect Google asked for a terminal command): the app shows the last line; the one before, for the log, says where it looked
+                parser.exit(2, f'google: no shared Google app at {SHARED_CLIENT} (developers: `python -m src.sources.google setup` uses your own)\n{NO_SHARED_CLIENT}\n')
             args.client_id, args.client_secret = load_client(SHARED_CLIENT)
             production = True  # the shared app is published: no 7-day expiry
             print('Using the shared Jobadabra Google app (read-only Gmail and Calendar). '

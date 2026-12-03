@@ -29,6 +29,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
+import os from 'node:os';
 import {log as appLog} from './log.js';
 import {createTakeOver} from './ladder/rung5-takeover.js';
 import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
@@ -61,6 +62,9 @@ const refusedOrDrafted = kit => (kit?.ok === false && kit.stopped !== true && !(
 // Which of a kit draft's notices show (prepareKitFor's options), by who asked Apply readiness: a press on one job says all; a batch or Ready's night says a failure only, as their
 // old direct draft did (code review of R2, 8 Nov 2026: the batch's "could not be prepared" notice was lost); the Jobs check says nothing (each job's line does).
 const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silent: true}};
+/** A failed Connect Google's trace for the app log: takes the engine's output lines, returns the last 3 with the home folder written as ~ (never fails; [] for none). */
+export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
+
 export function registerApplyHandlers(ctx) {
   const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
   // Why (7 Nov 2026, owner's 0.9.13 retest): old extension code filled the forms and nothing said so; a press that opens Chrome says it ('' when the copy is current or unknown). Not for the hidden browser: it carries its own copy.
@@ -312,6 +316,8 @@ export function registerApplyHandlers(ctx) {
     googleStatus.forget();   // the next status asks again, so the new account shows at once
     // Always on: the new sign-in goes to the GitHub repo too, so the Gmail check there can use it.
     if (code === 0 && cloud()) github.updateRepo(storage).catch(error => log(`Google sign-in not sent to GitHub: ${error.message}`));
+    // Why (owner, 3 Dec 2026, a Windows tester's Connect Google failed with no trace): the engine's last lines go to the app log (where it looked for the Google app), the home folder as ~.
+    if (code !== 0) appLog('google', 'connect failed', {code, lines: googleFailLines(lines)});
     return code === 0 ? {ok: true} : {ok: false, error: lines.filter(line => !/^Opening|^https?:/.test(line)).slice(-1)[0] || 'Sign-in did not complete'};
   });
   // Settings → Connections → ⋯ → Disconnect Gmail (owner, 7 Oct 2026): revoked at Google, forgotten in the Keychain and, with
