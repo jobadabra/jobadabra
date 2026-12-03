@@ -36,8 +36,9 @@ the finder walks the PATH folders in order and, in each folder, takes `claude.ex
 The CI rows never saw it: they install with the official line (a real `.exe`), never with npm.
 
 **Fix (1/4):** (a) the finder prefers any `.exe` in any folder before any `.cmd`; (b) an npm shim is started without a shell: read the `.cmd`, take the script it runs
-(`%dp0%\node_modules\...\cli.js`), and run it with the `node.exe` the shim names or the one beside it (fixed arguments, never `shell: true`, so no text reaches cmd.exe); if no node is found,
-the state says "installed with npm, but Node.js is missing" with Install (the official line). One place for this (`desktop/lib/win-cli-start.js`), used by every start of either CLI.
+(`%dp0%\node_modules\...\cli.js`), and run it with the `node.exe` beside the shim or on PATH (fixed arguments, never `shell: true`, so no text reaches cmd.exe).
+One place for this (`desktop/lib/win-cli-start.js`), used by every start of either CLI. Not in 1/4 (rare, parked; review of #4480): an npm shim whose Node.js was removed since stays `broken`,
+whose Install (the official line) already fixes it, since the finder then takes the new `.exe`.
 Test: unit with a fake shim; on Windows CI one new `ai-setup` row installs with `npm i -g` and must reach `sign-in`, not `broken` (it fails on today's main).
 
 ## 2/4 The permission screen (the owner's "ask for his permission to run a command")
