@@ -29,7 +29,7 @@ import {showFocusStarted} from './focus-onboarding.js';
 import {loadInterviews} from './interviews.js';
 import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
-import {settingsSectionOf} from '../moved-pages.js';
+import {movedPageOf, settingsSectionOf} from '../moved-pages.js';
 import {onSettingsPage} from './open-hooks.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
@@ -76,16 +76,18 @@ export const panelClosed = run => { history = viewHistory.closePanel(history, ru
 const leaveGuards = {};
 let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
-export function openView(name, {fromHistory = false} = {}) {
-  const section = settingsSectionOf(name);   // a page that moved into Settings (Employers, owner, 4 Dec 2026): its section, from every old way in
-  if (section) { openView('settings'); settingsPage(section); return; }
+// section: the Settings section to show (a page that moved into Settings: Employers, owner, 4 Dec 2026), from every old way in. It rides with the
+// move, so a page that holds the move (Strategy's unsaved draft) and lets it go later still lands on the section, never on Overview (#4502 review).
+export function openView(name, {fromHistory = false, section = ''} = {}) {
+  const moved = settingsSectionOf(name);
+  if (moved) return openView('settings', {fromHistory, section: moved});
   name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
-  if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory}); })) return;
+  if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory, section}); })) return;
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
   if (leaving !== name) closeJobPanel();   // the job's drawer covers the page it was opened from: going to another page closes it (a callback that opens a job does openView first)
   currentView = name;
-  if (!fromHistory) history = viewHistory.visit(history, name);
+  if (!fromHistory) history = viewHistory.visit(history, movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
   remembered('view', name);
   usage.viewChanged(name);   // seconds on the screen just left (active vs idle) go out; renderer/usage-signals.js
   window.pilot.pageView?.(name).catch?.(() => {});   // the page's name only (a fixed list on the other side), for the usage funnel
@@ -103,7 +105,8 @@ export function openView(name, {fromHistory = false} = {}) {
   if (name === 'settings') {
     // Arriving from another page starts on Overview; a move within Settings (sidebar Profile while on Profile, ⌘K "Open Profile: …") never passes
     // through it, or Profile's unsaved-changes question popped up on the way back to Profile itself (test/unit/renderer/profile-page.test.js).
-    if (leaving !== 'settings') settingsPage('overview');
+    if (section) settingsPage(section);
+    else if (leaving !== 'settings') settingsPage('overview');
     showServicesNow();
     loadSettings();
     window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
