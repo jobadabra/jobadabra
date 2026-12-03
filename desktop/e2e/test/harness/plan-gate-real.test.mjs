@@ -14,6 +14,10 @@ for (const kind of ['nightly', 'beta']) {
     const planned = new Set(out.suites.split(',').filter(Boolean));
     assert.ok(Number(out.count) > 0, 'the gate planned no suite at all');
     assert.ok(JSON.parse(out.windows_matrix).include.length > 0, 'the Windows gate planned no suite');
+    for (const leg of JSON.parse(out.windows_matrix).include) {
+      if (leg.suite !== 'unit') assert.equal(leg.offlineAi, facts.offlineAi.includes(leg.suite) || undefined,
+        `${leg.key}: Windows must keep the suite's offline AI declaration, as the Mac gate does`);
+    }
     const always = facts.all.filter(suite => !['manual', 'watched', 'night-report'].includes(facts.cadence[suite]) && (kind === 'nightly' || facts.cadence[suite] !== 'nightly'));
     assert.deepEqual(always.filter(suite => !planned.has(suite)), [], 'an always suite is missing from the gate');
   });

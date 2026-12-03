@@ -97,6 +97,16 @@ class CiFreeAiTests(unittest.TestCase):
         for night in ('e2e.yml', 'e2e-windows.yml'):
             self.assertIn('ai-credit-health', jobs((WORKFLOWS / night).read_text()), f'{night} keeps the credit alert')
 
+    def test_both_beta_lanes_start_and_scan_a_relay_key_only_for_live_ai(self):
+        # Guard: release. Four Windows gate jobs failed before their offline suites ran (45316484220 and later).
+        beta = jobs((WORKFLOWS / 'desktop.yml').read_text())
+        condition = "matrix.offlineAi != true && matrix.suite != 'unit'"
+        for name in ('test-mac', 'test-windows'):
+            text = beta[name]
+            relay = text.split('      - name: Free AI relay ', 1)[1].split('      - name:', 1)[0]
+            self.assertIn(f'if: {condition}', relay, name)
+            self.assertIn("${{ " + condition + " && 'E2E_FREE_AI_KEY' || '' }}", text, name)
+
     def test_every_job_that_runs_a_suite_carries_the_caps_account_and_token(self):
         # Why (28 Oct 2026, beta 3: failureschannels, focusdismiss and every AI step red): lib/ai-cap.mjs runs inside the suite's own process, and the two names it reads
         # were set only on the AI preflight step, so each suite read an "unreadable" count and a gate fails a capped step. Job-level env, so the retry and Edge steps get them too.
