@@ -8,7 +8,7 @@ from ..notion import titles
 from ..notion.funnel import PREPARED_STAGES
 from ..notion.ledger import EVENTS_DATABASE_ID, OUTCOME_STAGES
 from . import cost, engine, opportunity
-from .mail_config import BATCH, INVITES, INVITE_MAILS, LINKEDIN_SENDERS, RECRUITER_DOMAINS, SCHEMA, SENDER_DOMAINS, STATE_FILE, SYSTEM, TZ
+from .mail_config import BATCH, INVITES, INVITE_MAILS, LINKEDIN_SENDERS, OWN_SENDERS, RECRUITER_DOMAINS, SCHEMA, SENDER_DOMAINS, STATE_FILE, SYSTEM, TZ
 
 
 def load_state(path=STATE_FILE, ledger=None):
@@ -75,14 +75,14 @@ def query(apps, days):
     words: every other new inbox email is sorted by Claude, in any language (mail_triage)."""
     names = {n for r in apps for n in (_field(r, 'company'), _field(r, 'via')) if n and len(n) > 2 and len(n) < 40}
     terms = [f'from:{d}' for d in SENDER_DOMAINS + LINKEDIN_SENDERS] + [f'"{n}"' for n in sorted(names)]
-    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {{{" ".join(terms)}}}'
+    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {OWN_SENDERS} {{{" ".join(terms)}}}'
 
 
 def extra_query(days):
     """A second, short search (a single long one risks Gmail's query limit): recruitment agencies and emailed
     calendar invitations, which the first search misses when nothing about them is tracked yet."""
     terms = [f'from:{d}' for d in RECRUITER_DOMAINS] + [INVITES, *INVITE_MAILS]
-    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {{{" ".join(terms)}}}'
+    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {OWN_SENDERS} {{{" ".join(terms)}}}'
 
 
 def _is_calendar_address(address):

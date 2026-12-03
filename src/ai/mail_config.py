@@ -91,3 +91,7 @@ naming a role that differs from every listed role at that company (e.g. another 
 - interview_at: only when a specific time is stated; the clock time as written (YYYY-MM-DDTHH:MM:SS, no UTC offset: the app works out the offset of that date) and interview_zone, its IANA time zone; "" for the zone when the item names none (the owner's own is assumed).
 - summary: factual, short, no email addresses or phone numbers.
 Answer for every item index."""
+
+# Jobadabra's own mails (a match digest, "Your application to … was sent", a test mail) are never an employer's: every job-mail search leaves them
+# out. Why (owner's Telegram, 18 Nov 2026): a test run's "Your application to Demo Klinik was sent" came back as "Which job is this for?".
+OWN_SENDERS = '-from:jobadabra.top -from:jobpilotto.top'

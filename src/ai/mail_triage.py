@@ -6,6 +6,7 @@ classifier (src/ai/mail.py). A no is remembered (the mail state's `seen`), so no
 import json
 
 from . import cost, engine
+from .mail_config import OWN_SENDERS
 from .models import SMALL_MODEL
 from . import providers
 
@@ -42,13 +43,14 @@ def role_words():
 def subject_query(days):
     """The search by subject words in every folder but spam, trash and sent, as before 8 Oct 2026."""
     roles = role_words()
-    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {{{" ".join(f'subject:"{w}"' for w in SUBJECT_WORDS + roles)}}}'
+    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {OWN_SENDERS} {{{" ".join(f'subject:"{w}"' for w in SUBJECT_WORDS + roles)}}}'
 
 
 def inbox_query(days):
     """Every new email in the inbox outside Gmail's own Promotions, Social and Forums tabs: no words, so any language is found."""
-    # Why (5 Nov 2026, Google demo): without -in:sent a reply you cc'd to yourself was read as theirs ("Reply received").
-    return f'newer_than:{days}d in:inbox -in:chats -in:sent -category:promotions -category:social -category:forums'
+    # Why (5 Nov 2026, Google demo): without -in:sent a reply you cc'd to yourself was read as theirs ("Reply received"); and (18 Nov 2026)
+    # without OWN_SENDERS Jobadabra's own "application sent" mail was asked about as a job.
+    return f'newer_than:{days}d in:inbox -in:chats -in:sent {OWN_SENDERS} -category:promotions -category:social -category:forums'
 
 
 def triage(client, items, stats=None):
