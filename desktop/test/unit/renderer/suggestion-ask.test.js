@@ -65,3 +65,30 @@ test('the Suggestions row draws no input field: the e-mail asks live only in the
   assert.doesNotMatch(source, /emailField\('focus-(notify|hosted)-email'/, 'the row builds no e-mail field of its own');
   assert.match(source, /openAsk\(/);
 });
+
+test('a reopened popup keeps the typed address but not the last refusal; Cancel and Escape wait while a send is in flight', async () => {
+  const dialog = mountDialog();
+  const {openAsk} = await import('../../../renderer/suggestion-ask.js');
+  const {emailField} = await import('../../../renderer/hosted-step-parts.js');
+  const draft = {};
+  let reply = {ok: false, error: 'Always on is not available just now.'}, release;
+  const open = () => openAsk({title: 'T', go: 'Go', draft, field: () => emailField('ask-test-3'), turnOn: () => reply, onSuccess: () => {}});
+  open();
+  let input = dialog.querySelector('input');
+  input.value = 'alex@example.com'; input.dispatch('input');
+  await document.getElementById('suggestion-ask-go').onclick();
+  document.getElementById('suggestion-ask-later').onclick();
+  open();
+  assert.equal(dialog.querySelector('input').value, 'alex@example.com');
+  assert.doesNotMatch(dialog.textContent, /not available/, 'the old refusal is not shown again');
+  reply = new Promise(resolve => { release = resolve; });
+  const sending = document.getElementById('suggestion-ask-go').onclick();
+  document.getElementById('suggestion-ask-later').onclick();
+  assert.equal(dialog.open, true, 'Cancel waits for the answer');
+  let prevented = false;
+  dialog.oncancel({preventDefault: () => { prevented = true; }});
+  assert.equal(prevented, true, 'Escape waits too');
+  release({ok: true});
+  await sending;
+  assert.equal(dialog.open, false);
+});

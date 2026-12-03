@@ -11,9 +11,12 @@ export function openAsk({title, text = '', go, field, turnOn, onSuccess, draft =
   $('suggestion-ask-text').textContent = text;
   button.textContent = go;
   body.replaceChildren();
+  if (!draft.busy) Object.assign(draft, {bad: false, note: ''});   // Why (Gitar, #4492): a reopened popup keeps the typed address, never the last refusal
   const send = bindHostedOffer({body, button, email: '', emailField: field, draft, words, turnOn, onSuccess: sentTo => { dialog.close(); return onSuccess(sentTo); }});
   button.onclick = send;
-  $('suggestion-ask-later').onclick = () => dialog.close();
+  // Why (Gitar, #4492): a send in flight cannot be taken back, so Cancel and Escape wait for its answer instead of hiding it.
+  $('suggestion-ask-later').onclick = () => { if (!draft.busy) dialog.close(); };
+  dialog.oncancel = event => { if (draft.busy) event.preventDefault(); };
   // Why: one field inside <form method="dialog"> makes Enter submit the form, which would close the popup unsent; Enter sends instead.
   const input = body.querySelector('input');
   input?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); send(); } });
