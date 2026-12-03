@@ -7,6 +7,8 @@ name: CI · AI setup on a clean Windows PC (by hand)
 # Spec: docs/superpowers/specs/2026-12-03-ai-engine-install-design.md (4/4).
 on:
   workflow_dispatch:
+  push:
+    branches: ['ai-setup-real-run/**']   # by hand before a merge: a dispatch needs the workflow on main, so a person pushes the branch to test to this name (never a PR branch name)
 
 permissions:
   contents: read
