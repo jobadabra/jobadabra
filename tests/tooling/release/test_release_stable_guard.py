@@ -51,6 +51,7 @@ FAKE_GH = textwrap.dedent('''\
         other) printf '[{"conclusion":"success","headSha":"fff0000aaaa","createdAt":"%s"}]' "$now" ;;
         stale) echo '[{"conclusion":"success","headSha":"abc1234def5678","createdAt":"2020-01-01T00:00:00Z"}]' ;;
         none) echo '[]' ;;
+        other-release) printf '[{"conclusion":"failure","headSha":"abc1234def5678","createdAt":"%s","displayTitle":"Stable canary desktop-v0.4.0-alpha.100"},{"conclusion":"success","headSha":"workflow-sha","createdAt":"%s","displayTitle":"RC soak desktop-v0.4.0-alpha.143"}]' "$now" "$now" ;;
       esac
       exit 0
     fi
@@ -119,6 +120,11 @@ class PromoteGuardTests(unittest.TestCase):
 
     def test_its_own_installer_at_the_same_size_promotes(self):
         done = self.promote([(OWN, 191850045), (GENERIC, 191850045)])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('Stable:', done.stdout)
+
+    def test_a_canary_of_another_release_does_not_override_this_builds_proof(self):
+        done = self.promote([(OWN, 100), (GENERIC, 100)], e2e='other-release', no_start=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('Stable:', done.stdout)
 

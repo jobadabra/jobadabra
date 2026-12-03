@@ -62,7 +62,7 @@ elif [ "$beta" = green ]; then
   echo "End-to-end: green, by the beta's approval of this exact build ($tag, commit ${sha:0:7}: Mac and Windows both approved it; no fresh run). FRESH_E2E=1 asks for one."
 elif [ "${SKIP_E2E:-0}" != 1 ]; then
   mode=commit; branch=(); [ "${E2E_NO_START:-0}" = 1 ] && { mode=latest; branch=(--branch main); }
-  gate() { gh run list -R "$repo" --workflow=e2e.yml ${branch[@]+"${branch[@]}"} --status completed -L 30 --json conclusion,headSha,createdAt | python3 "$here/e2e_gate.py" "$sha" "$mode"; }
+  gate() { gh run list -R "$repo" --workflow=e2e.yml ${branch[@]+"${branch[@]}"} --status completed -L 30 --json conclusion,headSha,createdAt,displayTitle | python3 "$here/e2e_gate.py" "$sha" "$mode" "$tag"; }
   verdict=$(gate)
   if { [ "$verdict" = none ] || [ "$verdict" = stale ]; } && [ "${E2E_NO_START:-0}" != 1 ]; then
     echo "No fresh end-to-end run for $tag's commit (${sha:0:7}): starting one on the tag and waiting for it (about 15 minutes)..."
