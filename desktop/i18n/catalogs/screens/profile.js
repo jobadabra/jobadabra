@@ -158,4 +158,5 @@ export default {namespace: "screenStaticProfile", messages: {
   "text313": ["coming up", "stehen an", "à venir", "in arrivo", "próximas", "în curând", "впереди"],
   "text314": ["recordings to save", "Aufnahmen zu speichern", "enregistrements à sauvegarder", "registrazioni da salvare", "grabaciones por guardar", "înregistrări de salvat", "записей ждут сохранения"],
   "text315": ["to practise", "zu üben", "à travailler", "da esercitare", "por practicar", "de exersat", "для тренировки"],
+  "text316": ["Interview reminders", "Gesprächserinnerungen", "Rappels d’entretien", "Promemoria colloqui", "Recordatorios de entrevistas", "Mementouri pentru interviuri", "Напоминания о собеседованиях"],
 }};

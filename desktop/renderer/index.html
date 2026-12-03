@@ -715,7 +715,6 @@
             <b data-i18n="screenStaticProfile.text158">Recording consent required</b><span data-i18n="screenStaticProfile.text159">Ask everyone before recording: many places require everyone's consent. Tick the box again for each recording.</span></div>
           <label class="consent-check"><input type="checkbox" id="iv-consent"> <span data-i18n="screenStaticProfile.text160" data-i18n-slot>Everyone agreed</span></label>
         </section>
-        <label class="iv-remind"><input type="checkbox" id="iv-remind"><span data-i18n="screenStaticProfile.text161">Remind me 10 and 1 minute before an interview (from your calendar and emails), so I can start the recording</span></label>
         <!-- Next up (owner, 3 Dec 2026): what waits on each tab, one row each; a row opens its tab (pages/interview-glance.js fills the numbers). -->
         <section class="card iv-glance" id="iv-glance">
           <h2 data-i18n="screenStaticProfile.text312">Next up</h2>
@@ -725,7 +724,7 @@
             <button type="button" class="glance-row" data-iv-go="recordings"><span class="ui-tile tone-signal"><i data-icon="mic"></i></span><b id="iv-glance-drafts">–</b>
               <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text314">recordings to save</span></span><span class="glance-arrow">›</span></button>
             <button type="button" class="glance-row" data-iv-go="insights"><span class="ui-tile tone-good"><i data-icon="bulb"></i></span><b id="iv-glance-steps">–</b>
-              <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text315">to practise</span> <span id="iv-glance-signal"></span></span><span class="glance-arrow">›</span></button>
+              <span class="iv-glance-text"><span class="muted" data-i18n="screenStaticProfile.text315">to practise</span></span><span class="glance-arrow">›</span></button>
           </div>
         </section>
         <section>
@@ -1294,6 +1293,9 @@
                 <span><span data-i18n="screenStaticAutomation.text387">App notifications</span><span class="muted small" data-i18n="screenStaticAutomation.text388">A notification on this computer while the app is open.</span></span></div>
               <div class="switch-row"><span class="switch"><input type="checkbox" id="notify-telegram" aria-label="Tell me by Telegram" data-i18n-aria-label="screenStaticAttributes.text82"><span></span></span>
                 <span><span>Telegram</span><span class="muted small"><span id="notify-telegram-note" data-i18n="screenStaticAutomation.text390">Your own bot. Connect it first:</span> <button type="button" class="link small" id="notify-telegram-connect" hidden data-i18n="screenStaticAutomation.text391">Connect Telegram</button></span></span></div>
+              <!-- Moved from Interviews (owner, 3 Dec 2026: "remove it from this screen … at most add it to the Settings"); on by default (lib/interview-handlers.js). -->
+              <div class="switch-row" data-keywords="interview reminder recording call minute"><span class="switch"><input type="checkbox" id="iv-remind" aria-label="Interview reminders" data-i18n-aria-label="screenStaticProfile.text316"><span></span></span>
+                <span><span data-i18n="screenStaticProfile.text316">Interview reminders</span><span class="muted small" data-i18n="screenStaticProfile.text161">Remind me 10 and 1 minute before an interview (from your calendar and emails), so I can start the recording</span></span></div>
               <button type="button" class="secondary" id="notify-resend" hidden data-i18n="screenStaticAutomation.text392">Send the confirm link again</button>
               <p class="message" id="notify-message"></p>
             </div>

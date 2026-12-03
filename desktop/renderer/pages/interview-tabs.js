@@ -21,6 +21,13 @@ export function showIvTab(name) {
   for (const panel of document.querySelectorAll('[data-iv-panel]')) show(panel, panel.dataset.ivPanel === name);
 }
 
+// The page a view name opens: "calendar" (a notification, back/forward, a reload from before 3 Dec 2026) is Interviews on its Calendar tab.
+export function pageOf(name) {
+  if (name !== 'calendar') return name;
+  showIvTab('calendar');
+  return 'interviews';
+}
+
 // The Recordings tab's count: the recordings on this Mac not saved yet (none: no pill).
 export function countUnsaved(count) {
   const pill = $('iv-tab-unsaved');

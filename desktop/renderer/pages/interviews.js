@@ -23,6 +23,7 @@ import {PASTE, jobForPage, jobList, jobOptions, jobUrlOf, renderDrafts as render
 import {gatedOut} from './notion-connect.js';
 import {drawInterviewProgress} from './interviews-setup.js';
 import {initTabs, showIvTab} from './interview-tabs.js';
+import {loadCalendar} from './calendar.js';
 import {glanceDrafts, glanceInsight, initGlance} from './interview-glance.js';
 
 // ---------- interviews: drafts on this Mac, saved ones in Notion 🎤 Interviews ----------
@@ -44,7 +45,7 @@ export function loadInterviews() {
   showPermission().catch(error => failed('permission', error));
   loadSaved();
   loadDrafts();
-  loadJobList();
+  loadJobList(); loadCalendar();   // the Calendar tab, and Overview's Next up shows its meetings (3 Dec 2026)
 }
 async function loadDrafts() {
   try { renderDrafts(await iv.drafts()); } catch (error) { failed('local recordings', error); }
@@ -476,8 +477,7 @@ export async function init() {
     message('iv-message', '');
     openDraft(draft.id);
   });
-  $('iv-save').addEventListener('click', () => saveToNotion(false));
-  $('iv-save-review').addEventListener('click', () => saveToNotion(true));
+  $('iv-save').addEventListener('click', () => saveToNotion(false)); $('iv-save-review').addEventListener('click', () => saveToNotion(true));
   $('iv-discard').addEventListener('click', async () => {
     if (!ivOpen) return;
     await iv.discard(ivOpen);

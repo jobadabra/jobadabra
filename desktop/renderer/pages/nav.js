@@ -26,9 +26,8 @@ import {showRunsTab} from './runs-tab.js';
 import {showCvChanged} from './cv-change.js';
 import {loadFocus} from './focus.js';
 import {showFocusStarted} from './focus-onboarding.js';
-import {loadCalendar} from './calendar.js';
 import {loadInterviews} from './interviews.js';
-import {showIvTab} from './interview-tabs.js';
+import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
@@ -76,7 +75,7 @@ const leaveGuards = {};
 let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
 export function openView(name, {fromHistory = false} = {}) {
-  if (name === 'calendar') { showIvTab('calendar'); name = 'interviews'; }   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
+  name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
   if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory}); })) return;
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
@@ -105,7 +104,6 @@ export function openView(name, {fromHistory = false} = {}) {
     loadSettings();
     window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
   }
-  if (name === 'interviews' && !locked) loadCalendar();   // Calendar is a tab of Interviews, and Overview's Next up shows its meetings
   if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
   if (name === 'employers' && !locked) loadEmployers();
