@@ -29,10 +29,15 @@ function macShellPath(env, run, now) {
   return shellLook;
 }
 /** Takes the environment the shell starts with (SHELL, HOME, PATH) and a test seam for execFile; returns the PATH the person's login shell builds, or '' when it fails or takes over 5 s. ${PATH} braced: "$PATH__MARK" is one empty variable (3 Dec 2026). */
-export function shellPath(env, run = execFile) {
+export function shellPath(env, run = execFile, {limitMs = 5500} = {}) {
   const shell = String(env.SHELL || '').startsWith('/') ? env.SHELL : '/bin/zsh';
   return new Promise(resolve => {
-    try { run(shell, ['-ilc', `printf '%s' "${MARK}\${PATH}${MARK}"`], {timeout: 5000, env}, (error, out) => resolve(parseShellPath(out))); } catch { resolve(''); }   // Why: a shell that failed or hung adds nothing; the finders' own folders still apply
+    // Our own timer (Gitar on #4486): an interactive shell ignores SIGTERM, and a program its startup files launched may hold the pipe open, so the callback may never come.
+    const timer = setTimeout(() => resolve(''), limitMs);
+    try {
+      const child = run(shell, ['-ilc', `printf '%s' "${MARK}\${PATH}${MARK}"`], {timeout: 5000, killSignal: 'SIGKILL', env}, (error, out) => { clearTimeout(timer); resolve(parseShellPath(out)); });
+      child?.stdin?.end?.();   // a startup prompt reading input ends at once
+    } catch { clearTimeout(timer); resolve(''); }   // Why: a shell that failed or hung adds nothing; the finders' own folders still apply
   });
 }
 

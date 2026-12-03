@@ -65,3 +65,9 @@ test('a real login shell prints its PATH between the marks (not on Windows)', {s
   const got = await shellPath({HOME: process.env.HOME, SHELL: '/bin/sh', PATH: '/usr/bin:/bin:/jp-probe/bin'});
   assert.ok(got.split(':').includes('/jp-probe/bin'), `the shell's PATH came back: "${got}"`);
 });
+
+test('a shell that never answers (SIGTERM ignored, a child holding the pipe) still settles on our own timer', async () => {
+  // Gitar on #4486: execFile's timeout alone never called back, so every status and check waited and the card stayed on "Checking".
+  const silent = () => ({stdin: {end() {}}});
+  assert.equal(await shellPath({SHELL: '/bin/zsh'}, silent, {limitMs: 5}), '');
+});
