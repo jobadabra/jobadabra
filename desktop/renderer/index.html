@@ -1282,7 +1282,7 @@
         <div class="settings-page" data-settings-page="notifications" hidden>
           <div class="settings-page-head has-action"><div><h2 data-i18n="screenCommon.notifications">Notifications</h2><p class="muted" data-i18n="screenStaticAutomation.text380">How Jobadabra tells you about new matches, reminders and answers.</p></div>
             <p class="muted small save-state" id="notifications-state" data-i18n="screenStaticAutomation.text309">Changes save automatically</p></div>
-          <div class="setting panel" id="setting-notify" data-keywords="email telegram tell me notify alerts digest">
+          <div class="setting panel" id="setting-notify" data-keywords="email telegram tell me notify alerts digest interview reminder recording call minute">
             <p class="muted panel-lead" data-i18n="screenStaticAutomation.text381">Tell me by: email, Telegram or both. New matches, reminders and answers go where you choose, also from Always on while this Mac is off.</p>
             <div class="run-mode-main">
               <div class="switch-row"><span class="switch"><input type="checkbox" id="notify-email" aria-label="Tell me by email" data-i18n-aria-label="screenStaticAttributes.text79"><span></span></span>
@@ -1294,7 +1294,7 @@
               <div class="switch-row"><span class="switch"><input type="checkbox" id="notify-telegram" aria-label="Tell me by Telegram" data-i18n-aria-label="screenStaticAttributes.text82"><span></span></span>
                 <span><span>Telegram</span><span class="muted small"><span id="notify-telegram-note" data-i18n="screenStaticAutomation.text390">Your own bot. Connect it first:</span> <button type="button" class="link small" id="notify-telegram-connect" hidden data-i18n="screenStaticAutomation.text391">Connect Telegram</button></span></span></div>
               <!-- Moved from Interviews (owner, 3 Dec 2026: "remove it from this screen … at most add it to the Settings"); on by default (lib/interview-handlers.js). -->
-              <div class="switch-row" data-keywords="interview reminder recording call minute"><span class="switch"><input type="checkbox" id="iv-remind" aria-label="Interview reminders" data-i18n-aria-label="screenStaticProfile.text316"><span></span></span>
+              <div class="switch-row"><span class="switch"><input type="checkbox" id="iv-remind" aria-label="Interview reminders" data-i18n-aria-label="screenStaticProfile.text316"><span></span></span>
                 <span><span data-i18n="screenStaticProfile.text316">Interview reminders</span><span class="muted small" data-i18n="screenStaticProfile.text161">Remind me 10 and 1 minute before an interview (from your calendar and emails), so I can start the recording</span></span></div>
               <button type="button" class="secondary" id="notify-resend" hidden data-i18n="screenStaticAutomation.text392">Send the confirm link again</button>
               <p class="message" id="notify-message"></p>

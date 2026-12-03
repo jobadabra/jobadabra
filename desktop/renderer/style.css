@@ -2206,8 +2206,6 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .review .goal-edit:hover { color: var(--signal); opacity: 1; }
 .review .goal-rows dd.goal:hover .goal-edit { opacity: 1; }
 
-/* Interviews: the reminder switch, a quiet line under the consent card. */
-
 /* Interview library while Notion answers: skeleton rows in the real table (pages/interviews.js). */
 .iv-skeleton td { padding-block: var(--sp-4); vertical-align: middle; }
 .iv-skeleton td .skeleton + .skeleton { margin-top: var(--sp-2); }
