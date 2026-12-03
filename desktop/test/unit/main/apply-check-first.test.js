@@ -9,6 +9,7 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {HOLD_MS, createCheckFirst} from '../../../lib/apply-check-first.js';
 import {splitBatch} from '../../../renderer/apply-split.js';
+import {guard} from '../../../lib/apply-choice-gate.js';
 
 const here = path.resolve(import.meta.dirname, '../../..');
 const STAMP = '2026-11-07T09:59:00.000Z';
@@ -34,7 +35,7 @@ function engine() {
   return {call};
 }
 
-function app({settings = {apply: {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: STAMP}}, reads = READS, stored = null, onCancel = () => {}} = {}) {
+function app({settings = {apply: {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: STAMP}}, reads = READS, stored = null, onCancel = () => {}, gated = false} = {}) {
   const {call} = engine(), opened = [], asked = [];
   const storage = {settings: () => settings};
   const store = createBackgroundApplyStore(storage, {call, now: () => Date.parse('2026-11-07T10:00:00Z')});
@@ -44,7 +45,7 @@ function app({settings = {apply: {mode: 'auto', chosenAt: 'c1', autoConfirmedAt:
     config: () => ({...settings.apply, auto: {waitMin: 0}}), now: () => Date.parse('2026-11-07T10:00:00Z'), token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
   const handles = new Map();
   registerApplyHandlers({DEMO: false, background, clock: () => Date.parse('2026-11-07T10:00:00Z'), ...(stored ? {storedCheck: stored} : {}), extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '',
-    ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here, storage, toWindow: () => {}, track: () => {}, prepareKitFor: async () => ({}), startClaude: async () => ({}),
+    ipcMain: {handle: gated ? guard((name, fn) => handles.set(name, fn), () => storage) : (name, fn) => handles.set(name, fn)}, log: () => {}, here, storage, toWindow: () => {}, track: () => {}, prepareKitFor: async () => ({}), startClaude: async () => ({}),
     getRecipeReporter: () => null, cloud: {},
     // The batch runner picks the five jobs and hands them to the handler's queue, as lib/apply.js start() does; openInChrome records the jobs it would open.
     applyRunner: {start: async (_storage, options, ...rest) => rest[6].enqueue(JOBS, options.applyMode, {allowIneligible: false}),
@@ -53,6 +54,24 @@ function app({settings = {apply: {mode: 'auto', chosenAt: 'c1', autoConfirmedAt:
   return {ipc, store, opened, asked};
 }
 const checkAll = async (ipc, check) => { for (const item of check.jobs) await ipc('applyCheckRead', check.plan, item.url); };
+
+// Owner, 3 Dec 2026: the batch window is the batch's only question, so a first batch with nothing saved in Settings goes through the first-Apply gate on its own pick
+// (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW) and its second step is not held either (NOT_GATED applyCheckConfirm); Full automation still runs only under the batch's own stamp.
+test('nothing saved in Settings: a Full automation batch from its window is held, checked and queued under its own confirmation, through the real first-Apply gate', async () => {
+  const {ipc, store} = app({settings: {}, gated: true});
+  assert.equal((await ipc('apply', {n: 5, mode: 'settings', checkFirst: true}))?.needsApplyChoice, true, 'a call with no pick still asks first');
+  const held = await ipc('apply', {n: 5, mode: 'settings', checkFirst: true, pick: 'auto', autoConfirmedAt: STAMP});
+  assert.notEqual(held.needsApplyChoice, true);
+  assert.equal(held.ok, true, held.error);
+  await checkAll(ipc, held.check);
+  const done = await ipc('applyCheckConfirm', held.check.plan, JOBS.slice(0, 3).map(item => item.url));
+  assert.notEqual(done.needsApplyChoice, true, 'the batch\'s second step is not held');
+  assert.equal(done.ok, true, done.error);
+  for (const item of JOBS.slice(0, 3)) {
+    const state = await store.read(item.url);
+    assert.deepEqual([state.mode, state.autoConfirmedAt], ['auto', STAMP], `${item.url}: the batch's own stamp`);
+  }
+});
 
 test('a 5-job Full automation batch is held, checked, then queued per job: 3 as Full automation with the confirmation, 1 Background and 1 in Chrome that never submit', async () => {
   const {ipc, store, opened, asked} = app();

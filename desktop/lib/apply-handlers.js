@@ -114,10 +114,12 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('apply', async (_, options) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
     // Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "we can choose a different apply mode every time, for every new batch"): a call with a `pick` (the dialog's card) runs
-    // THIS batch in that mode and writes nothing to Settings; its Full-automation confirmation is the one this call carries (batchConfirmation). A call without a pick follows the saved mode, as before.
+    // THIS batch in that mode and writes nothing to Settings; its Full-automation confirmation is the one this call carries (batchConfirmation). A call with no pick follows the saved mode.
     const settings = fromSettings ? storage.settings() : null;   // read only for a Settings-driven call: a gate's call with no settings (extension-gate.test.js) never reaches it
     const picked = fromSettings && modeBuilt(options?.pick) ? options.pick : '';
-    const batch = !picked ? null : batchOf(picked, options, settings, clock());
+    // Why (owner, 3 Dec 2026: "remove the 'How should Jobadabra apply for you?' popup/step from the batch"): the pick in Apply to jobs IS the person's choice for this batch, stamped
+    // now (chosenAt) like its Full automation yes; a single job's ⋯ pick (applyOne) still needs the choice saved in Settings.
+    const batch = !picked ? null : {...batchOf(picked, options, settings, clock()), chosenAt: new Date(clock()).toISOString()};
     const applyMode = fromSettings ? picked || applyOf(settings).mode : '';
     const mode = fromSettings ? modeRunner(applyMode) : options?.mode;   // applyOf returns a built mode only: it always has a runner
     // Why (2026-10-28, Background apply B): the hidden browser runs only the person's saved mode, never a runner name the window sends.

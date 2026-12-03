@@ -56,10 +56,11 @@ const nothingStarted = tally => {
 /**
  * The mode and confirmation a batch is queued under, or the refusal. With `batch` ({autoConfirmedAt, linkedinConfirmedAt}) they are the call's own; without it, the saved Apply mode and its saved confirmation.
  * Why (2026-10-29, owner: "go ahead" with the switch; 7 Nov 2026, #3363): Full automation runs only after the person confirmed it, in Settings → Apply or in this very call; the window's pick alone is not enough.
- * The first-choice stamp (`chosenAt`) always comes from Settings: the gate in lib/apply-choice-gate.js stays in front of every batch.
+ * The choice stamp (`chosenAt`) is the batch's own when its window picked the mode (lib/apply-handlers.js 'apply', owner 3 Dec 2026), else the one saved in Settings (a job's ⋯ pick, behind the
+ * first-Apply gate).
  */
 function batchSettings(saved, mode, batch) {
-  const chosen = batch ? {...saved, mode, autoConfirmedAt: mode === 'auto' ? batch.autoConfirmedAt || '' : '', linkedinConfirmedAt: mode === 'auto' ? batch.linkedinConfirmedAt || '' : ''} : saved;
+  const chosen = batch ? {...saved, mode, chosenAt: batch.chosenAt || saved.chosenAt, autoConfirmedAt: mode === 'auto' ? batch.autoConfirmedAt || '' : '', linkedinConfirmedAt: mode === 'auto' ? batch.linkedinConfirmedAt || '' : ''} : saved;
   if (mode === 'auto' && !chosen.autoConfirmedAt) return {error: batch ? 'Full automation is off until you confirm it: pick it again in Apply to jobs.' : 'Full automation is off until you confirm it in Settings → Apply.'};
   if (chosen.mode !== mode || !chosen.chosenAt) return {error: 'Confirm the saved Apply mode first.'};
   return {chosen};
