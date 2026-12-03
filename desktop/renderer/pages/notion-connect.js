@@ -146,7 +146,7 @@ export function showNotionPanel() {
 
 // A page that needs Notion: until it is connected only the gate card shows. true = locked (don't load the page).
 export function applyViewGate(name, {then = null} = {}) {
-  const view = document.querySelector(`.view[data-view="${name}"]`);
+  const view = document.querySelector(`.view[data-view="${name}"], [data-settings-page="${name}"]`);   // a page, or a Settings section (Employers)
   const reason = LOCKED_VIEWS[name];
   if (!view || !reason) return false;
   const locked = !tracking();

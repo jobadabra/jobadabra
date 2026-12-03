@@ -29,6 +29,8 @@ import {showFocusStarted} from './focus-onboarding.js';
 import {loadInterviews} from './interviews.js';
 import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
+import {settingsSectionOf} from '../moved-pages.js';
+import {onSettingsPage} from './open-hooks.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
 import {usage} from '../usage-signals.js';
@@ -75,6 +77,8 @@ const leaveGuards = {};
 let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
 export function openView(name, {fromHistory = false} = {}) {
+  const section = settingsSectionOf(name);   // a page that moved into Settings (Employers, owner, 4 Dec 2026): its section, from every old way in
+  if (section) { openView('settings'); settingsPage(section); return; }
   name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
   if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory}); })) return;
@@ -106,9 +110,11 @@ export function openView(name, {fromHistory = false} = {}) {
   }
   if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
-  if (name === 'employers' && !locked) loadEmployers();
   if (name === 'focus' && !locked && !started) loadFocus();
 }
+
+// Settings → Employers & job boards reads its table when shown, behind the Notion gate as the page was (#410); connecting reopens it.
+onSettingsPage.employers = () => { if (!applyViewGate('employers', {then: () => openView('employers')})) loadEmployers(); };
 
 // ⌘K / Ctrl+K: the command palette. Its commands are the app's own buttons, read when it opens (so a disabled
 // button or a missing Notion link isn't offered); running one opens its page, then clicks it.
@@ -171,7 +177,7 @@ export function paletteCommands() {
   const button = (view, id, keywords, hint = '') => {
     const node = $(id);
     const tab = node?.closest('[data-iv-panel]')?.dataset.ivPanel;   // on a closed Interviews tab: still listed, and it opens that tab
-    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
+    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel]):not([data-settings-page])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
       () => { if (tab) showIvTab(tab); openView(view); });
   };
   document.querySelectorAll('.nav').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));

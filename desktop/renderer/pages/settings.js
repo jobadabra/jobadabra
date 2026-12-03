@@ -24,7 +24,7 @@ import {rowOf as easyApplyRow} from '../easy-apply-words.js';
 import {signinLine} from '../linkedin-words.js';
 import {emailSetupCard} from './setup-email-card.js';
 import {plainError} from '../run-warnings.js';
-import {beforeOpen} from './open-hooks.js';
+import {beforeOpen, onSettingsPage} from './open-hooks.js';
 
 // ---------- Settings: sub-pages (Overview, Application profile, Automation, Connections, Data & backup, Advanced) ----------
 let pageNow = '';
@@ -36,6 +36,7 @@ export function settingsPage(name) {
   if (name === 'connections' && lastStatus) setTimeout(() => autoConnect(lastStatus), 0);  // after the page is shown
   if (name === 'profile') openProfile();
   if (name === 'credentials') openCredentials();
+  onSettingsPage[name]?.();   // a section that reads its data when shown (Employers: open-hooks.js)
   if (name === 'logs') setTimeout(() => openLogs().catch(error => console.error('Settings · logs:', error)), 0);  // after the page is shown
   document.querySelectorAll('[data-settings-page]').forEach(page => show(page, page.dataset.settingsPage === name));
   // Profile is its own page (owner, 18 Oct 2026, UI redesign fix 9): its heading and 5 tabs, without "Settings", its list of sections or a second heading.
