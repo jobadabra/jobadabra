@@ -96,9 +96,9 @@
 /* Writing preferences (pages/letter-style.js): each rule a full-width row, its label over its text, lined up with the title. Why (owner, 3 Dec 2026):
    rules are prose, and side-by-side columns squeezed eight of them into slivers that broke words; prose ≤ 72 characters wide (docs/rules/desktop-ui.md). */
 #setting-letter-style .style-rules { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0 0 0 calc(var(--tile-lg) + var(--sp-3)); }
-#setting-letter-style .style-rules > dt { padding: var(--sp-4) 0 2px; border-top: 1px solid var(--line); font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+#setting-letter-style .style-rules > dt { padding: var(--sp-4) 0 0; border-top: 1px solid var(--line); font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
 #setting-letter-style .style-rules > dt:first-of-type { padding-top: var(--sp-1); border-top: 0; }
-#setting-letter-style .style-rules > dd { max-width: 72ch; padding: 2px 0 var(--sp-4); border-top: 0; overflow: visible; font-size: var(--fs-base); font-weight: 500; line-height: 1.55;
+#setting-letter-style .style-rules > dd { max-width: 72ch; padding: var(--sp-1) 0 var(--sp-4); border-top: 0; overflow: visible; font-size: var(--fs-base); font-weight: 500; line-height: 1.55;
   color: var(--ink); overflow-wrap: break-word; white-space: pre-line; }
 #setting-letter-style .style-rules > dd:last-of-type { padding-bottom: 0; }
 @container (max-width: 520px) { #setting-letter-style .style-rules { margin-left: 0; } }
