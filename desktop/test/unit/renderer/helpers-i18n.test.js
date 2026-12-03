@@ -120,8 +120,8 @@ test('AI install guidance translates copy while preserving executable commands a
     assert.match(result.title, /Encontramos/);
     assert.equal(result.actions[0].id, 'install');
     assert.equal(result.actions[0].label, 'Instalar Codex');
-    assert.equal(result.command, 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"');
-    assert.match(result.steps[0], /^Abre PowerShell/);
+    assert.equal(result.more.command, 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"');   // in the "Other options" fold while the app can install
+    assert.match(result.more.steps[0], /^Abre PowerShell/);
   } finally { setLocale('en'); }
 });
 

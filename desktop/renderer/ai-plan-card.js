@@ -41,18 +41,7 @@ export function planCard(g, {onAction = () => {}, copy = text => navigator.clipb
   const body = el('div');
   body.append(el('b', '', g.title));
   if (g.text) body.append(el('p', '', g.text));
-  if (g.steps.length) {
-    const list = el('ol', 'engine-steps');
-    g.steps.forEach(step => list.append(el('li', '', step)));
-    body.append(list);
-  }
-  if (g.command) {
-    const line = el('div', 'engine-command');
-    const copyButton = Object.assign(el('button', 'secondary', t('helpers.copy')), {type: 'button'});
-    copyButton.addEventListener('click', () => { copy(g.command); copyButton.textContent = t('helpers.copiedPlain'); });
-    line.append(el('code', '', g.command), copyButton);
-    body.append(line);
-  }
+  body.append(...stepsAndCommand(g, copy));
   if (g.points?.length) {   // the permission card: what the line changes (renderer/ai-plan-guide.js consent)
     const list = el('ul', 'engine-points');
     g.points.forEach(point => list.append(el('li', '', point)));
@@ -67,6 +56,40 @@ export function planCard(g, {onAction = () => {}, copy = text => navigator.clipb
     actions.append(button);
   }
   if (g.actions.length) body.append(actions);
+  if (g.more?.actions?.length || g.more?.steps?.length) body.append(moreFold(g.more, {onAction, copy, busy}));
   box.append(icon(ICON[g.tone] || 'info'), body);
   return box;
+}
+
+/** The numbered steps and the command line with Copy, for a card or its fold; [] when it has neither. */
+function stepsAndCommand(g, copy) {
+  const parts = [];
+  if (g.steps?.length) {
+    const list = el('ol', 'engine-steps');
+    g.steps.forEach(step => list.append(el('li', '', step)));
+    parts.push(list);
+  }
+  if (g.command) {
+    const line = el('div', 'engine-command');
+    const copyButton = Object.assign(el('button', 'secondary', t('helpers.copy')), {type: 'button'});
+    copyButton.addEventListener('click', () => { copy(g.command); copyButton.textContent = t('helpers.copiedPlain'); });
+    line.append(el('code', '', g.command), copyButton);
+    parts.push(line);
+  }
+  return parts;
+}
+
+/** "Other options": a closed fold under the card's one button (owner, 3 Dec 2026: as few buttons as possible); its buttons are quiet links. */
+function moreFold(more, {onAction, copy, busy}) {
+  const fold = el('details', 'plain engine-more');   // plain: no box inside the card (style.css details.plain)
+  fold.append(el('summary', 'muted small', t('helpers.otherOptions')), ...stepsAndCommand(more, copy));
+  const links = el('div', 'engine-more-actions');
+  for (const action of more.actions || []) {
+    const link = Object.assign(el('button', 'link', action.label), {type: 'button', disabled: !!busy});
+    link.dataset.action = action.id;
+    link.addEventListener('click', () => onAction(action.id));
+    links.append(link);
+  }
+  if (more.actions?.length) fold.append(links);
+  return fold;
 }

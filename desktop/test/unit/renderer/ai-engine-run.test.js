@@ -92,9 +92,8 @@ test('Sign in: runs once, shows its own card; after a failed install by hand, Si
   hold.install({ok: false, reason: 'failed', status: status('app-only')});
   await settle();
   now = status('sign-in', {login: 'signed-out'});   // the person installed it by hand; the files are read again
-  const again = box.querySelector('[data-action="check"]');
-  assert.ok(again, 'Check again is offered after a failed install');
-  again.click();
+  assert.equal(box.querySelector('[data-action="check"]'), null, 'no Check again: the card looks by itself (owner, 3 Dec 2026: as few buttons as possible)');
+  document.dispatchEvent({type: 'visibilitychange'});   // the person comes back to the window from installing it by hand
   await settle();
   const signIn = button(box, 'sign-in');
   assert.ok(signIn, 'the Sign in button is offered (the manual flag ended with the install states)');
@@ -137,4 +136,27 @@ test('Install asks first: the permission card shows the exact line and what it c
   assert.ok(!calls.slice(before).some(call => call.startsWith('install')), 'still nothing ran');
   box.remove();
   now = status('app-only');
+});
+
+test('an install the person allowed goes on to the sign-in page by itself: no second press', async () => {
+  // Owner, 3 Dec 2026: "Everything happening as automatic as possible".
+  shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
+  now = status('app-only');
+  calls.length = 0;
+  const box = document.createElement('div');
+  body.append(box);
+  mountEngine(box, {context: 'settings'});
+  await settle();
+  button(box, 'install').click();
+  await settle();
+  button(box, 'allow').click();
+  await settle();
+  now = status('sign-in', {login: 'signed-out'});   // installed, not signed in yet
+  hold.install({ok: true, reason: '', status: now});
+  await settle();
+  assert.deepEqual(calls.filter(call => call.startsWith('install') || call.startsWith('sign-in')), ['install:claude', 'sign-in:claude'], 'Sign in started without a press');
+  assert.equal(guideState(box), 'running');
+  hold.signIn({ok: false, reason: 'cancelled', status: now});
+  await settle();
+  box.remove();
 });

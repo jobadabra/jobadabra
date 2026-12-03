@@ -10,14 +10,17 @@ import {FAMILY, STATE_TONE, guide} from '../../../renderer/ai-plan-guide.js';
 
 const every = [];
 for (const state of STATES) for (const family of Object.keys(FAMILY)) for (const platform of ['win32', 'darwin']) for (const inApp of [false, true]) every.push({state, family, platform, inApp});
-const words = g => [g.title, g.text, ...g.steps, ...g.actions.map(a => a.label)].join('\n');   // (the command line is quoted code, checked apart)
+const all = g => [...g.actions, ...(g.more?.actions || [])];
+const words = g => [g.title, g.text, ...g.steps, ...(g.more?.steps || []), ...all(g).map(a => a.label)].join('\n');   // (the command line is quoted code, checked apart)
 
 test('every state, family, system and button mode has a title, a tone, and at most one primary button', () => {
   for (const options of every) {
     const g = guide(options.state, options);
     assert.ok(g.title && STATE_TONE[g.state], JSON.stringify(options));
-    assert.ok(g.actions.filter(a => a.primary).length <= 1, `two primary buttons: ${JSON.stringify(options)}`);
-    if (!['ready', 'limit', 'checking'].includes(g.state)) assert.ok(g.actions.some(a => a.id === 'check') && g.actions.some(a => a.id === 'details'), `no way out: ${JSON.stringify(options)}`);
+    // One button at most (owner, 3 Dec 2026: "The user should have as less buttons as possible"); the rest in the closed "Other options" fold.
+    assert.ok(g.actions.length <= 1, `more than one button: ${JSON.stringify(options)}`);
+    if (!['ready', 'limit', 'checking'].includes(g.state)) assert.ok(all(g).some(a => a.id === 'details'), `no way out: ${JSON.stringify(options)}`);
+    assert.ok(!all(g).some(a => a.id === 'free'), 'no Built-in AI in a card the person opened to set up their own plan');
   }
 });
 
@@ -44,16 +47,19 @@ test('the install states give three numbered steps and the official line of the 
   assert.match(guide('app-only', {platform: 'darwin'}).steps[0], /Terminal/);
 });
 
-test('"nothing" offers Free AI beside Install; "only the app" does not push it', () => {
-  assert.ok(guide('nothing', {inApp: true}).actions.some(a => a.id === 'free'));
-  assert.ok(!guide('app-only', {inApp: true}).actions.some(a => a.id === 'free'));
-  assert.equal(guide('nothing', {inApp: true}).actions.find(a => a.primary).label, 'Install Claude Code');
+test('"nothing": one Install button; the hand steps wait in the fold while the app can install, and are on the card after a failure', () => {
+  // Owner, 3 Dec 2026: "use built-in AI has no point when the user is trying to use/set/install Claude"; "as less buttons as possible".
+  const inApp = guide('nothing', {inApp: true, platform: 'win32'});
+  assert.deepEqual(inApp.actions.map(a => a.label), ['Install Claude Code']);
+  assert.deepEqual([inApp.steps.length, inApp.command, inApp.more.steps.length, inApp.more.command], [0, '', 3, 'irm https://claude.ai/install.ps1 | iex']);
+  assert.doesNotMatch(inApp.text, /Built-in AI/);
+  assert.equal(guide('nothing', {inApp: false, platform: 'win32'}).steps.length, 3, 'after a failed install the steps are the way');
   assert.equal(guide('nothing', {inApp: false}).actions.find(a => a.primary).label, 'Open the install page');
 });
 
 test('the file picker names the file by system and family', () => {
-  assert.ok(guide('app-only', {family: 'claude', platform: 'win32'}).actions.some(a => a.label === 'Already installed? Choose claude.exe'));
-  assert.ok(guide('app-only', {family: 'openai', platform: 'darwin'}).actions.some(a => a.label === 'Already installed? Choose codex'));
+  assert.ok(all(guide('app-only', {family: 'claude', platform: 'win32'})).some(a => a.label === 'Already installed? Choose claude.exe'));
+  assert.ok(all(guide('app-only', {family: 'openai', platform: 'darwin'})).some(a => a.label === 'Already installed? Choose codex'));
 });
 
 test('the outdated "Always on still uses your API key" sentence is gone from every text the chooser and the engine notice say', () => {
