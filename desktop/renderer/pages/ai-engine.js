@@ -10,7 +10,7 @@ import {choiceCards, el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
 import {applyAiNames} from '../ai-name.js';
-import {FAMILY, guide} from '../ai-plan-guide.js';
+import {FAMILY, consent, guide} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
 import {shared} from './shared.js';
 
@@ -26,6 +26,7 @@ const CLI = {claude: {name: 'Claude Code CLI', short: 'Claude Code', status: () 
 // mountEngine(box, {context: 'wizard' | 'settings', onChange(picked)}) -> {picked(), refresh()}
 export function mountEngine(box, {context = 'settings', onChange = () => {}} = {}) {
   let picked = chosen(shared.state?.settings, hasKey(), context), busy = false, problem = '', copied = false;
+  let confirming = '';   // the Install the person pressed ('install' | 'install-git'), waiting on its permission card (owner, 3 Dec 2026: nothing runs before their yes)
   let running = null, manual = false;   // running: the person's own Install / Sign in {what, family, since, seconds}; manual: an install did not finish, so its numbered steps are shown
   let family = picked && picked !== 'free' ? familyOf(picked) : null;   // null: no family open (Free picked, or nothing yet)
   const statuses = {claude: null, openai: null};   // each family's CLI, found and verified separately
@@ -37,7 +38,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
       text: TEXT.familyHint[id]})), {selected: family && `family-${family}`, label: TEXT.ownAccount, onPick: choice => {
       const id = choice.replace('family-', '');
       if (family !== id) {
-        ({picked, family} = afterClick({picked, family}, choice)); problem = ''; render();
+        ({picked, family} = afterClick({picked, family}, choice)); problem = ''; confirming = ''; render();
         pick(defaultMethod(id, {saved: chosen(shared.state?.settings, hasKey(), context), cliUsable: cliStatus(statusOf(), id).usable}));   // and its method, so one card carries the check
       }   // one selection: Free and the other family's pick let go
     }});
@@ -79,6 +80,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     'sign-in': () => ({title: t('pagesActivityMore.waitingSignIn'), text: t('pagesActivityMore.finishSignIn')})};
   const planBlock = found => {
     if (manual && !INSTALL_STATES.includes(stateOf(found))) manual = false;   // the manual steps belong to the install states only: another state gets its own buttons
+    if (confirming && !INSTALL_STATES.includes(stateOf(found))) confirming = '';   // found meanwhile (installed by hand): no question left to ask
+    if (!running && confirming) return planCard(consent(confirming === 'install-git' ? 'git' : family, {platform: window.pilot.platform}), {onAction: act});
     return running && running.family === family ? progressCard({...RUNNING[running.what](family), seconds: running.seconds, onCancel: () => window.pilot.planCancel()})
       : planCard(guide(stateOf(found), {family, platform: window.pilot.platform, inApp: !manual}), {onAction: act});
   };
@@ -110,7 +113,11 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     if (id === 'check') return check();
     if (id === 'free') return pick('free');
     if ((id === 'install' || id === 'install-git') && manual) await window.pilot.planOpenGuide(id === 'install' ? which : 'git');   // the person chose the steps: the button opens the official page
-    else if (id === 'install' || id === 'install-git' || id === 'sign-in') return run(id);
+    else if (id === 'install' || id === 'install-git') confirming = id;   // first the permission card: the exact line and what it changes
+    else if (id === 'allow') { const what = confirming; confirming = ''; if (what) return run(what); }
+    else if (id === 'cancel-install') confirming = '';
+    else if (id === 'install-myself') { confirming = ''; manual = true; }   // today's numbered steps with the line to copy
+    else if (id === 'sign-in') return run(id);
     else if (id === 'details') { copied = await navigator.clipboard?.writeText(await window.pilot.planSupportDetails(which)).then(() => true, () => false) ?? false; }
     else if (id === 'choose-file') {
       const result = await window.pilot.planChooseFile(which);

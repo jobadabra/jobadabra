@@ -351,5 +351,17 @@ export const messages = {
   "claudePlan": "план Claude",
   "chatgptPlan": "план ChatGPT",
   "claudeAccount": "аккаунт Claude",
-  "chatgptAccount": "аккаунт ChatGPT"
+  "chatgptAccount": "аккаунт ChatGPT",
+  "consentTitle": "Установить {cli} на этот компьютер?",
+  "consentGitTitle": "Установить Git for Windows на этот компьютер?",
+  "consentRuns": "Jobadabra выполнит эту строку в {shell}:",
+  "consentRunsGit": "Jobadabra выполнит эту строку:",
+  "consentDownload": "Скачивает {cli} с сайта {vendor} ({host}) в вашу папку пользователя.",
+  "consentPath": "Добавляет эту папку в PATH, чтобы Jobadabra сразу нашёл {cli}.",
+  "consentNoAdmin": "Права администратора не нужны. Больше ничего на компьютере не меняется.",
+  "consentGitFrom": "Устанавливает Git for Windows только для вашего пользователя, через менеджер пакетов Windows (winget).",
+  "consentGitAllow": "Windows может попросить разрешение.",
+  "consentSignIn": "Затем вы входите в {account} на странице {vendor}. Jobadabra никогда не видит ваш пароль.",
+  "allowInstall": "Разрешить и установить",
+  "installMyself": "Установлю сам"
 };

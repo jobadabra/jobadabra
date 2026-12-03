@@ -34,6 +34,8 @@ test('Install: a progress card with the seconds and Cancel; a second press start
   assert.equal(guideState(box), 'app-only');
   button(box, 'install').click();
   await settle();
+  button(box, 'allow').click();
+  await settle();
   assert.equal(guideState(box), 'running', 'the run card replaces the guide');
   assert.ok(box.querySelector('[data-seconds]'), 'the seconds');
   assert.equal(button(box, 'install'), null, 'no Install button while it runs');
@@ -44,6 +46,8 @@ test('Install: a progress card with the seconds and Cancel; a second press start
   assert.equal(guideState(box), 'app-only');
   assert.ok(!box.textContent.includes('did not finish'), 'cancelling is silent');
   button(box, 'install').click();
+  await settle();
+  button(box, 'allow').click();
   await settle();
   hold.install({ok: false, reason: 'failed', status: status('app-only')});
   await settle();
@@ -65,6 +69,8 @@ test('an installer that ends ok but leaves the program missing is a failure the 
   await settle();
   button(box, 'install').click();
   await settle();
+  button(box, 'allow').click();
+  await settle();
   hold.install({ok: true, reason: '', status: status('app-only')});
   await settle();
   assert.match(box.textContent, /did not finish/);
@@ -80,6 +86,8 @@ test('Sign in: runs once, shows its own card; after a failed install by hand, Si
   mountEngine(box, {context: 'settings'});
   await settle();
   button(box, 'install').click();
+  await settle();
+  button(box, 'allow').click();
   await settle();
   hold.install({ok: false, reason: 'failed', status: status('app-only')});
   await settle();
@@ -98,4 +106,35 @@ test('Sign in: runs once, shows its own card; after a failed install by hand, Si
   assert.match(box.textContent, /Sign-in did not finish\. Press Sign in to try again\./);
   assert.doesNotMatch(box.textContent, /install did not finish/i);
   box.remove();
+});
+
+test('Install asks first: the permission card shows the exact line and what it changes; Cancel and "I\'ll install it myself" run nothing', async () => {
+  shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
+  now = status('nothing');
+  const before = calls.length;
+  const box = document.createElement('div');
+  body.append(box);
+  mountEngine(box, {context: 'settings'});
+  await settle();
+  button(box, 'install').click();
+  await settle();
+  assert.equal(guideState(box), 'confirm');
+  assert.equal(box.querySelector('.engine-command code').textContent, 'irm https://claude.ai/install.ps1 | iex', 'the line that will run, as it runs');
+  assert.match(box.textContent, /Install Claude Code on this computer\?/);
+  assert.match(box.textContent, /PowerShell/);
+  assert.match(box.textContent, /No administrator rights needed/);
+  assert.match(box.textContent, /Jobadabra never sees your password/);
+  assert.ok(!calls.slice(before).some(call => call.startsWith('install')), 'nothing runs before the yes');
+  button(box, 'cancel-install').click();
+  await settle();
+  assert.equal(guideState(box), 'nothing', 'Cancel goes back to the guide');
+  button(box, 'install').click();
+  await settle();
+  button(box, 'install-myself').click();
+  await settle();
+  assert.ok(box.querySelector('.engine-steps'), 'the numbered steps with the line to copy');
+  assert.equal(button(box, 'install').textContent, 'Open the install page');
+  assert.ok(!calls.slice(before).some(call => call.startsWith('install')), 'still nothing ran');
+  box.remove();
+  now = status('app-only');
 });

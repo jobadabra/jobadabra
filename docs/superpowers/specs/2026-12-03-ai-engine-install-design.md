@@ -7,8 +7,8 @@ Mac and Windows, but on Windows I think there are bigger issues. There is a repo
 Builds on `2026-11-02-claude-code-guided-setup-design.md` (states, words, in-app Install and Sign in: shipped in #3014, #3018). This spec only adds what is still missing.
 
 ## Progress
-- [ ] 1/4 A CLI installed with npm starts on Windows (`claude.cmd` / `codex.cmd`): the root-cause fix, with its Windows test
-- [ ] 2/4 The permission screen: the exact command, what it changes, "Allow and install" (UI: side-by-side for the owner first)
+- [x] 1/4 (#4480) A CLI installed with npm starts on Windows (`claude.cmd` / `codex.cmd`): the root-cause fix, with its Windows test
+- [ ] 2/4 (this PR) The permission screen: the exact command, what it changes, "Allow and install" (UI: side-by-side for the owner first)
 - [ ] 3/4 Install ends in a plain next step: offline, proxy, blocked by policy, no winget, failed (each one sentence + "Install it yourself" with the command to copy)
 - [ ] 4/4 A clean Windows and Mac machine: the real built app, no Node/Claude/Codex on PATH, first run driven to "ready to sign in" (daily, on GitHub Actions)
 
