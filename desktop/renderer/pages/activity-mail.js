@@ -297,8 +297,8 @@ function jobPrep(company, title) {
   if (!found?.page_id) return null;
   const id = found.page_id;
   if (kitBuilding.has(id)) return {label: t('pagesStatus.building'), busy: true, run: () => {}};
-  // A ready kit opens where it is: its Notion page, else the job's page here on its Prep tab (never offered as a new build, $0.04).
-  if (kitReady.has(id)) return {label: t('pagesStatus.openPrep'), run: event => (found.notion_url ? window.pilot.openNotion(found.notion_url, event?.metaKey) : (openView('jobs'), openJobPanel(found, 'prep')))};
+  // A ready kit opens the job's page here on its Prep tab, on every store (never offered as a new build, $0.04; owner, 3 Dec 2026: no Notion links).
+  if (kitReady.has(id)) return {label: t('pagesStatus.openPrep'), run: () => (openView('jobs'), openJobPanel(found, 'prep'))};
   return {label: t('pagesCommon.prepareInterview'), title: ai(t('pagesAuditPunct.a8')), run: () => {
     openPrep({page_id: id, company: found.company || found.via, job: found.title, notion_url: found.notion_url, url: found.url, badge: ''});
     kitBuilding.add(id);
@@ -327,14 +327,15 @@ function questionState(email, pending, answered) {
   return answered ? {answered: true, job: '', unknown: true} : {};   // Focus read, no record of it: answered before the app kept the job
 }
 const QUESTION = t('pagesReadyReports.whichJob');
-// The job you chose, in full ("Alpenglow Logistics — Platform Engineer"), opening its Notion page, or its posting without one.
+// The job you chose, in full ("Alpenglow Logistics — Platform Engineer"), opening its page here when tracked (any store, Notion too:
+// owner, 3 Dec 2026, "Every data should be seen in the app"), else its posting.
 function jobLink(job, tagName = 'p') {
   const [company, ...title] = job.split(/\s+—\s+/);
   const found = (shared.allJobs || []).find(one => jobKey(one.company || one.via) === jobKey(company) && jobKey(one.title).startsWith(jobKey(title.join(' — ')).slice(0, 40)));
-  if (!found || (!found.notion_url && !found.url)) return el(tagName, 'mail-ask-answer', job);
-  const link = Object.assign(el('a', 'link mail-ask-answer', `${job} ↗`), {href: '#'});
-  link.title = found.notion_url ? t('pagesStatus.openJobNotion') : found.page_id ? t('pagesStatus.openJobPage') : t('pagesStatus.openThePosting');
-  link.addEventListener('click', event => { event.preventDefault(); if (found.notion_url) window.pilot.openNotion(found.notion_url, event.metaKey); else if (found.page_id) { openView('jobs'); openJobPanel(found); } else window.pilot.openExternal(found.url); });
+  if (!found || (!found.page_id && !found.url)) return el(tagName, 'mail-ask-answer', job);
+  const link = Object.assign(el('a', 'link mail-ask-answer', found.page_id ? job : `${job} ↗`), {href: '#'});
+  link.title = found.page_id ? t('pagesStatus.openJobPage') : t('pagesStatus.openThePosting');
+  link.addEventListener('click', event => { event.preventDefault(); if (found.page_id) { openView('jobs'); openJobPanel(found); } else window.pilot.openExternal(found.url); });
   return link;
 }
 function questionPanel(state, key, subject = '', {noun = 'email', company = ''} = {}) {
