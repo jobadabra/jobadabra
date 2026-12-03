@@ -4,6 +4,8 @@ export const SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.co
 
 /** Electron's own network (it follows the system proxy, as the installers do); null outside Electron (tests, scripts). */
 async function electronNet() {
+  // Only inside Electron: in plain Node, importing the electron package downloads its binary (Electron 44), which turned the Windows CI's skipped app tests on (#4487).
+  if (!process.versions.electron) return null;
   try { const {net} = await import('electron'); return net?.fetch ? net : null; } catch { return null; }   // Why: plain Node has no Electron network; the reason then stays "failed"
 }
 

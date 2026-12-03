@@ -1,10 +1,12 @@
 // Why an install did not finish (lib/plan-reach.js): offline, the installer's site blocked, else failed; and the sentence each one shows (renderer/ai-engine-view.js runOutcome).
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {test} from 'node:test';
 import {SITE, whyFailed} from '../../../lib/plan-reach.js';
 import {runOutcome} from '../../../renderer/ai-engine-view.js';
 import {INSTALL_LINES} from '../../../renderer/ai-plan-guide.js';
 
+const hadBinary = existsSync(new URL('../../../node_modules/electron/path.txt', import.meta.url));
 const net = ({online = true, answers = true} = {}) => {
   const asked = [];
   return {asked, isOnline: () => online, fetch: async url => { asked.push(url); if (!answers) throw new Error('ECONNREFUSED'); return {status: 200}; }};
@@ -17,6 +19,7 @@ test('offline, blocked or failed, from one look at the network and one request t
   assert.deepEqual(blocked.asked, ['https://chatgpt.com/'], 'the site the official line downloads from');
   assert.equal(await whyFailed('git', {net: net()}), 'failed', 'the site answered: the installer itself failed');
   assert.equal(await whyFailed('claude', {}), 'failed', 'no Electron network (plain Node): nothing is guessed');
+  assert.equal(existsSync(new URL('../../../node_modules/electron/path.txt', import.meta.url)), hadBinary, 'plain Node never imports electron: that would download its binary (#4487, Windows CI)');
   // A site that redirects (a locale or login page) answered: Electron rejects a redirect only when told not to follow one (Gitar on #4487).
   const redirects = {isOnline: () => true, fetch: async (url, options) => { if (options.redirect === 'manual') throw new Error('Redirect was cancelled'); return {status: 200}; }};
   assert.equal(await whyFailed('claude', {net: redirects}), 'failed', 'a redirect is an answer, not a block');
