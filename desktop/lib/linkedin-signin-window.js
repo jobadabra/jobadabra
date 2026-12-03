@@ -44,6 +44,7 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
         for (const child of children) if (!child.isDestroyed?.()) child.destroy();
         if (!answer.ok && popupOpened && (answer.reason === 'cancelled' || answer.reason === 'timeout')) answer = {ok: false, reason: 'popup-ended'};
         // Why (independent review, 3 Nov 2026): `current` is released only after the storage is cleared, so a new press cannot open a window on the same partition that this clear then wipes.
+        jar.cookies.removeListener('changed', onCookie);
         await Promise.resolve(jar.clearStorageData()).catch(() => {});
         current = null;
         if (!win.isDestroyed()) win.destroy();
@@ -51,16 +52,17 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
       };
     });
     current = {win, promise};
-    // Why (independent review, 3 Nov 2026): did-navigate and did-stop-loading fire together, and the person may close the window or the popup mid-read; both are checked again after the await.
-    // Why (tester, 3 Dec 2026: "it signs me in in the same window and that's it"): a provider's popup may go back to LinkedIn itself and finish the sign-in THERE, while this window
-    // stays on /login; every page of the sign-in (the window's or a popup's, one jar) is read with the same verdict.
-    const look = contents => async () => {
-      if (win.isDestroyed() || contents.isDestroyed?.()) return;
+    // Why (independent review, 3 Nov 2026): did-navigate and did-stop-loading fire together, and the person may close the window mid-read; the window is checked again after the await.
+    const look = async () => {
+      if (win.isDestroyed()) return;
       const cookies = await jar.cookies.get({domain: 'linkedin.com'}).catch(() => []);
-      if (!win.isDestroyed() && !contents.isDestroyed?.() && signedIn({url: contents.getURL(), cookies})) finish({ok: true, cookies});
+      if (!win.isDestroyed() && signedIn({url: web.getURL(), cookies})) finish({ok: true, cookies});
     };
-    const watch = contents => { for (const event of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) contents.on(event, look(contents)); };
-    watch(web);
+    for (const event of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) web.on(event, look);
+    // Why (tester's video, 16 Nov 2026: after "Continue with Google" the window reached "Feed | LinkedIn" and stayed open): the verdict needs the page AND li_at, which may arrive in
+    // either order; LinkedIn can set li_at after the feed's last load event, so a new li_at in this window's jar asks again.
+    const onCookie = (_event, cookie, _cause, removed) => { if (!removed && cookie?.name === 'li_at') look(); };
+    jar.cookies.on('changed', onCookie);
     // Only LinkedIn's own pages load in this window; a link (a help page, a terms page) opens in the person's browser.
     const outside = url => { if (/^https:/.test(url)) shell.openExternal(url); };
     // Why (owner, 5 Nov 2026: "Allow popup, you try once"): a provider's sign-in popup talks back to the page through window.opener, which a page opened in Chrome does not have (it stayed blank). A popup is told from
@@ -81,7 +83,6 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
         // A popup may go to any https page (its provider's), never to another scheme.
         for (const event of ['will-navigate', 'will-redirect']) child.webContents.on(event, (e, url) => { if (!/^https:/.test(url) && url !== 'about:blank') e.preventDefault(); });
         children.add(child);
-        watch(child.webContents);
         child.on('closed', () => children.delete(child));
         harden(child.webContents);
       });
