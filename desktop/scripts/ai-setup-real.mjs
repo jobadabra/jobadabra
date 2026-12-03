@@ -5,7 +5,7 @@
 //   native: the machine has neither CLI: the AI step says "not on this computer", Install shows the exact line, Allow runs it, the step then says "Sign in".
 //   npm:    the CLI was installed with npm before the app started (an npm shim, the 1/4 bug of #4480): the AI step must say "Sign in", never "did not start".
 // Each launch is a fresh app (its own data folder) driven by JOBADABRA_SMOKE_JS; it saves one screenshot and the card's state as JSON (lib/main-window.js smoke mode).
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,6 +54,8 @@ function launch(name, js) {
     child.on('exit', code => {
       clearTimeout(guard);
       fs.writeFileSync(path.join(out, `${family}-${leg}-${name}.log`), text);
+      // The app's own log (lib/log.js app.log) beside the screenshot: a hung step names its last action there.
+      for (const file of fs.readdirSync(userData, {recursive: true}).filter(entry => path.basename(String(entry)) === 'app.log')) fs.copyFileSync(path.join(userData, String(file)), path.join(out, `${family}-${leg}-${name}-app.log`));
       let report = null;
       try { report = JSON.parse(fs.readFileSync(`${png}.json`, 'utf8')); } catch { report = {error: `no report (exit ${code})`}; }   // Why: the app ended before its report: the log beside it says why
       report.error ||= report.steps?.find(step => step.label === 'error')?.error;
@@ -74,6 +76,11 @@ if (leg === 'npm') {
     // The Mac: npm's folder is on the person's shell PATH only, written into their startup files as nvm's own installer does (never on this script's short app PATH). CI runners only.
     const bin = path.join(execFileSync('npm', ['prefix', '-g'], {encoding: 'utf8'}).trim(), 'bin');
     for (const file of ['.zshrc', '.bash_profile']) fs.appendFileSync(path.join(os.homedir(), file), `\nexport PATH="${bin}:$PATH"\n`);
+    // Evidence (3 Dec 2026, owner: "One evidence run first"): the CLI's own sign-in answer, with the PATH the app has once it read the shell.
+    const began = Date.now();
+    const probe = spawnSync(path.join(bin, family === 'claude' ? 'claude' : 'codex'), family === 'claude' ? ['auth', 'status', '--json'] : ['login', 'status'],
+      {encoding: 'utf8', timeout: 60000, env: {...process.env, PATH: `/usr/bin:/bin:/usr/sbin:/sbin:${bin}`}});
+    console.log(`ai-setup-real ${family} ${leg} probe: ${JSON.stringify({ms: Date.now() - began, status: probe.status, signal: probe.signal, error: probe.error?.message, stdout: probe.stdout?.slice(0, 400), stderr: probe.stderr?.slice(0, 400)})}`);
   }
   const found = await launchChecked('found', '');
   expect('found', found.card === 'sign-in', `an npm-installed ${family} must give "Sign in", got "${found.card}"`);
