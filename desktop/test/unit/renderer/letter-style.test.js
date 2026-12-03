@@ -20,11 +20,11 @@ async function open(rules, sent = [], shown = []) {
   return {card, node};
 }
 
-test('the card reads first: each rule as a column, label over value; the inputs live in the editor', async () => {
+test('the card reads first: each rule a full-width row, label over value; the inputs live in the editor', async () => {
   const {node} = await open(RULES);
   const read = node.querySelector('.card-read');
-  assert.deepEqual(read.querySelectorAll('.fact-col-label').map(term => term.textContent), ['Length', 'Never mention'], 'one column per rule, label over value (mockup 07)');
-  assert.deepEqual(read.querySelectorAll('.fact-col-value').map(value => value.textContent), ['130–170 words', 'salary']);
+  assert.deepEqual(read.querySelectorAll('.style-rules dt').map(term => term.textContent), ['Length', 'Never mention'], 'one row per rule, label over value (owner, 3 Dec 2026)');
+  assert.deepEqual(read.querySelectorAll('.style-rules dd').map(value => value.textContent), ['130–170 words', 'salary']);
   assert.deepEqual(node.querySelectorAll('.card-editor input').map(input => input.value), ['130–170 words', 'salary', '']);
   const empty = await open([]);
   assert.match(empty.node.querySelector('.card-read').textContent, /No preferences yet: letters use a short, direct default/);
@@ -42,7 +42,15 @@ test('an edited rule and a new one are saved whole, beside the letter, from the 
   await pressSave(node);
   assert.deepEqual(sent, [['Length: 130–170 words', 'Never mention: salary, notice period', 'Tone: direct']]);
   assert.deepEqual(shown, [RULES], 'with the rules the editor was opened on (a rule moved in meanwhile is kept: lib/letter-style.js saveEdit)');
-  assert.deepEqual(node.querySelectorAll('.card-read .fact-col-label').map(term => term.textContent), ['Length', 'Never mention', 'Tone'], 'the card reads what was saved');
+  assert.deepEqual(node.querySelectorAll('.card-read .style-rules dt').map(term => term.textContent), ['Length', 'Never mention', 'Tone'], 'the card reads what was saved');
+});
+
+test('a ": " deep inside a long rule is part of the rule, not its label', async () => {
+  const LONG = 'A cover letter is personal, not a CV summary. Example in his voice (Anthropic, 26 Sep 2026): "For the last few years"';
+  const {node} = await open([LONG]);
+  assert.deepEqual(node.querySelectorAll('.card-read .style-rules dt').map(term => term.textContent), ['Rule']);
+  assert.deepEqual(node.querySelectorAll('.card-read .style-rules dd').map(value => value.textContent), [LONG]);
+  assert.deepEqual(node.querySelectorAll('.card-editor input').map(input => input.value), [LONG, '']);
 });
 
 test('Done closes an unchanged editor; once a rule changes, only the save bar closes it', async () => {
