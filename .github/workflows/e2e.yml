@@ -748,6 +748,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          # Why (3 Dec 2026, run 43761258745): the job declares both aliases; a missing GITHUB_TOKEN made every picture scan fail before reading a file.
+          GITHUB_TOKEN: ${{ github.token }}
           E2E_ARTIFACT_PATHS: integration-shots
         run: python "$GITHUB_WORKSPACE/tools/scan-e2e-artifacts.py"
       - name: The pictures, for the review job
