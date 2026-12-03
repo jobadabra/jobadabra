@@ -29,6 +29,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
+import os from 'node:os';
 import {log as appLog} from './log.js';
 import {createTakeOver} from './ladder/rung5-takeover.js';
 import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
@@ -312,6 +313,8 @@ export function registerApplyHandlers(ctx) {
     googleStatus.forget();   // the next status asks again, so the new account shows at once
     // Always on: the new sign-in goes to the GitHub repo too, so the Gmail check there can use it.
     if (code === 0 && cloud()) github.updateRepo(storage).catch(error => log(`Google sign-in not sent to GitHub: ${error.message}`));
+    // Why (owner, 3 Dec 2026, a Windows tester's Connect Google failed with no trace): the engine's last lines go to the app log (where it looked for the Google app), the home folder as ~.
+    if (code !== 0) appLog('google', 'connect failed', {code, lines: lines.slice(-3).map(line => line.split(os.homedir()).join('~'))});
     return code === 0 ? {ok: true} : {ok: false, error: lines.filter(line => !/^Opening|^https?:/.test(line)).slice(-1)[0] || 'Sign-in did not complete'};
   });
   // Settings → Connections → ⋯ → Disconnect Gmail (owner, 7 Oct 2026): revoked at Google, forgotten in the Keychain and, with

@@ -376,9 +376,10 @@ jobs:
         timeout-minutes: 5
         env:
           CLIENT: ${{ secrets.GOOGLE_SHARED_CLIENT_JSON }}
+        # Why (owner, 3 Dec 2026, a Windows tester's Connect Google said this copy had no Google app): every lane publishes, so a build without the file stops here instead of shipping it.
         run: |
-          if [ -n "$CLIENT" ]; then printf '%s' "$CLIENT" > config/google_oauth_client.json
-          else echo "::notice::GOOGLE_SHARED_CLIENT_JSON is not set; the app will ask users for their own Google app."; fi
+          if [ -z "$CLIENT" ]; then echo "::error::GOOGLE_SHARED_CLIENT_JSON is not set: this build would ship without Connect Google. Set the secret, then build again."; exit 1; fi
+          printf '%s' "$CLIENT" > config/google_oauth_client.json
       - name: Compile · AudioTee (the call's audio, Core Audio taps)
         timeout-minutes: 5
         working-directory: desktop
@@ -523,7 +524,10 @@ jobs:
         timeout-minutes: 5
         env:
           CLIENT: ${{ secrets.GOOGLE_SHARED_CLIENT_JSON }}
-        run: if [ -n "$CLIENT" ]; then printf '%s' "$CLIENT" > config/google_oauth_client.json; fi
+        # Why (owner, 3 Dec 2026, a Windows tester's Connect Google said this copy had no Google app): every lane publishes, so a build without the file stops here instead of shipping it.
+        run: |
+          if [ -z "$CLIENT" ]; then echo "::error::GOOGLE_SHARED_CLIENT_JSON is not set: this build would ship without Connect Google. Set the secret, then build again."; exit 1; fi
+          printf '%s' "$CLIENT" > config/google_oauth_client.json
       - name: Compile · bundle Python
         timeout-minutes: 5
         working-directory: desktop
