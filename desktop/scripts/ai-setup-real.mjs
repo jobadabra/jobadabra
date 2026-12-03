@@ -43,7 +43,9 @@ function launch(name, js) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-real-'));
   const png = path.join(out, `${family}-${leg}-${name}.png`);
   return new Promise(resolve => {
-    const child = spawn(exe, [], {stdio: ['ignore', 'pipe', 'pipe'], env: {...env, JOBADABRA_USER_DATA: userData, JOBADABRA_SMOKE: png, JOBADABRA_SMOKE_JS: `(async () => { ${DRIVE} ${js} })()`, JOBADABRA_SMOKE_EVAL: REPORT}});
+    // A hung step is caught in the page, so the report is still written and the app quits (Gitar on #4481).
+    const drive = `(async () => { try { ${DRIVE} ${js} } catch (error) { (window.__aiSetup ||= []).push({label: 'error', state: document.querySelector('.engine-guide')?.dataset.state || 'none', error: String(error?.message || error)}); } })()`;
+    const child = spawn(exe, [], {stdio: ['ignore', 'pipe', 'pipe'], env: {...env, JOBADABRA_USER_DATA: userData, JOBADABRA_SMOKE: png, JOBADABRA_SMOKE_JS: drive, JOBADABRA_SMOKE_EVAL: REPORT}});
     let text = '';
     child.stdout.on('data', chunk => { text += chunk; });
     child.stderr.on('data', chunk => { text += chunk; });
@@ -53,6 +55,7 @@ function launch(name, js) {
       fs.writeFileSync(path.join(out, `${family}-${leg}-${name}.log`), text);
       let report = null;
       try { report = JSON.parse(fs.readFileSync(`${png}.json`, 'utf8')); } catch { report = {error: `no report (exit ${code})`}; }   // Why: the app ended before its report: the log beside it says why
+      report.error ||= report.steps?.find(step => step.label === 'error')?.error;
       console.log(`ai-setup-real ${family} ${leg} ${name}: ${JSON.stringify({card: report.card, steps: report.steps?.map(step => `${step.label}=${step.state}`), command: report.command, error: report.error})}`);
       resolve(report);
     });
@@ -61,17 +64,18 @@ function launch(name, js) {
 
 const fails = [];
 const expect = (name, ok, what) => { if (!ok) fails.push(`${name}: ${what}`); };
+const launchChecked = async (name, js) => { const report = await launch(name, js); if (report.error) fails.push(`${name}: ${report.error}`); return report; };
 if (leg === 'npm') {
-  const found = await launch('found', '');
+  const found = await launchChecked('found', '');
   expect('found', found.card === 'sign-in', `an npm-installed ${family} must give "Sign in", got "${found.card}"`);
 } else {
-  const found = await launch('found', '');
+  const found = await launchChecked('found', '');
   expect('found', found.card === 'nothing', `a clean machine must give "not on this computer", got "${found.card}"`);
-  const asked = await launch('asked', PRESS_INSTALL);
+  const asked = await launchChecked('asked', PRESS_INSTALL);
   expect('asked', asked.card === 'confirm' && asked.command === INSTALL_LINES[family][win ? 'win32' : 'darwin'], `the permission card must show the exact line, got "${asked.command}" (${asked.card})`);
-  const after = await launch('installed', `${PRESS_INSTALL} ${ALLOW}`);
+  const after = await launchChecked('installed', `${PRESS_INSTALL} ${ALLOW}`);
   expect('installed', after.card === 'sign-in', `after Allow the app must find ${family} with no restart and say "Sign in", got "${after.card}"`);
-  const again = await launch('next-start', '');
+  const again = await launchChecked('next-start', '');
   expect('next-start', again.card === 'sign-in', `a new start must still find it, got "${again.card}"`);
 }
 if (fails.length) { console.error(`RED ${family} ${leg}:\n${fails.join('\n')}`); process.exit(1); }
