@@ -1,7 +1,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
-// Logged activity: the green box that links to the job a run created or updated ("Job created — <title>", Open job
-// in Notion, Show in Jobs), in Recent activity's run detail and the Log box's result. Pure, so it's tested
+// Logged activity: the green box that links to the job a run created or updated ("Job created — <title>", Show in
+// Jobs), in Recent activity's run detail and the Log box's result. Pure, so it's tested
 // without a window (test/unit/main/job-link.test.js); jobActions builds its buttons only when called.
 /** Name the job activity while preserving the original job title. */
 export const jobHeadline = job => `${job?.created ? t('helperTail.jobCreated') : t('helperTail.jobUpdated')}${job?.title ? ` — ${job.title}` : ''}`;
@@ -15,13 +15,9 @@ export function withListJob(job, jobs = []) {
   return {...job, title: job.title || listed?.title || '', jobUrl: job.jobUrl || listed?.url || ''};
 }
 
-// The two links: Open job in Notion (⌘-click: in a Jobadabra window, like everywhere else) and Show in Jobs
-// (the Jobs list filtered to it), the second only when the job's key is known.
-export function jobLinkActions(job, {openNotion, show}) {
-  return [
-    {id: 'notion', label: t('helperTail.openJobNotion'), run: event => openNotion(job.url, !!(event?.metaKey || event?.ctrlKey))},
-    ...(job.jobUrl ? [{id: 'jobs', label: t('helperTail.showJobs'), run: () => show(job)}] : []),
-  ];
+// The link: Show in Jobs (the Jobs list filtered to it), when the job's key is known. Why (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion"): no "Open job in Notion".
+export function jobLinkActions(job, {show}) {
+  return job.jobUrl ? [{id: 'jobs', label: t('helperTail.showJobs'), run: () => show(job)}] : [];
 }
 
 export function jobActions(job, handlers) {

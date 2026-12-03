@@ -36,7 +36,7 @@ export function renderTalking(narrowed = false) {
   const mixed = found > 0 && found < talking.length;  // a tag per row only tells something when both kinds are listed
   $('jobs-talking-list').replaceChildren(...talking.map(job => {
     const li = Object.assign(el('li', 'focus-item tone-info'), {tabIndex: 0, role: 'button',
-      title: job.notion_url ? t('pagesCommon.openNotion') : t('pagesJobsFinal.openPage')});
+      title: t('pagesJobsFinal.openPage')});
     const round = el('span', 'focus-round');
     round.append(icon('chat'));
     const top = el('div', 'focus-top');
@@ -50,8 +50,8 @@ export function renderTalking(narrowed = false) {
     const body = el('div', 'focus-body');
     body.append(top, meta);
     li.append(round, body);
-    // Its Notion page when the store has one, else the job's page here (pages/job-panel.js): the conversation, its messages and history.
-    const open = event => (job.notion_url ? window.pilot.openNotion(job.notion_url, event.metaKey) : openJobPanel(job));
+    // The job's page here on every store (pages/job-panel.js): the conversation, its messages and history. Why (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion").
+    const open = () => openJobPanel(job);
     li.addEventListener('click', open);
     li.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(event); } });
     return li;

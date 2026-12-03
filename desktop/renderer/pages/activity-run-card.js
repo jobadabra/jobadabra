@@ -30,7 +30,7 @@ export function showRunJob(runJob) {
   const key = JSON.stringify([job.url, job.jobUrl, job.title]);
   if (links.dataset.for === key) return true;  // redrawn every 2 s: keep the buttons (and their focus)
   links.dataset.for = key;
-  links.replaceChildren(jobActions(job, {openNotion: window.pilot.openNotion, show: showJob}));
+  links.replaceChildren(jobActions(job, {show: showJob}));
   return true;
 }
 export function showJob(job) {
