@@ -30,6 +30,7 @@ import {pressDesktopAi, setDesktopAiSeams} from './desktop-ai.js';
 import {wand} from '../magic.js';
 import {bindHostedOffer, hostedEntries, turnedOnText} from '../hosted-suggestion.js';
 import {emailField} from '../hosted-step-parts.js';
+import {openAsk} from '../suggestion-ask.js';
 import {notifyEntries, saveChoice} from '../notify-suggestion.js';
 import {recruiterWaiting} from '../notify-detect.js';
 import {setNotifyActions, setNotifyState} from './notify-commands.js';
@@ -119,13 +120,26 @@ const button = (label, className, run) => {
   node.addEventListener('click', run);
   return node;
 };
-// The notification card's e-mail field and its Send button: saves the address (its confirm mail goes out), then the card asks again (`notify-changed`).
-function bindNotifyEmail(body, node) {
-  return bindHostedOffer({body, button: node, email: '', emailField: () => emailField('focus-notify-email', t('pagesFieldsStatus.notifyWhere'), FIELD_HINT), draft: notifyDraft, words: {busy: t('pagesFieldsStatus.sendingLink'), failed: t('pagesPlans.saveFailed')},
-    turnOn: given => window.pilot.notifySave(saveChoice(notifyContext.state, given.email)), onSuccess: sentTo => {
-      toastMessage(t('pagesFocusReports.inboxCheck'), t('pagesDynamicFocusInterviews.m170', {"sentTo": sentTo}), NO_PLACE.itself, 'good');
-      window.dispatchEvent(new Event('notify-changed'));
-    }});
+// The notification card's Send button opens the popup (renderer/suggestion-ask.js): it saves the address there (its confirm mail goes out), then the card asks again (`notify-changed`).
+const askNotifyEmail = (entry, go) => () => openAsk({title: copyField(entry, 'title'), text: copyField(entry, 'detail'), go, draft: notifyDraft,
+  field: () => emailField('suggestion-ask-email', t('pagesFieldsStatus.notifyWhere'), FIELD_HINT), words: {busy: t('pagesFieldsStatus.sendingLink'), failed: t('pagesPlans.saveFailed')},
+  turnOn: given => window.pilot.notifySave(saveChoice(notifyContext.state, given.email)), onSuccess: sentTo => {
+    toastMessage(t('pagesFocusReports.inboxCheck'), t('pagesDynamicFocusInterviews.m170', {"sentTo": sentTo}), NO_PLACE.itself, 'good');
+    window.dispatchEvent(new Event('notify-changed'));
+  }});
+// Always on: a known address turns it on in the row's one press (no field); without one, the row's button opens the popup that asks for it.
+async function hostedTurnedOn(sentTo) {
+  hostedRead++;
+  hostedContext.hosted.on = true;
+  toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
+  redraw();
+  loadNotifyOffer();   // the address is new and unconfirmed: the notification card asks again
+}
+function hostedOffer(entry, node, body) {
+  const turnOn = given => window.pilot.hostedOn(given);
+  if (entry.email) return bindHostedOffer({body, button: node, email: entry.email, emailField: () => null, draft: hostedDraft, turnOn, onSuccess: hostedTurnedOn});
+  return () => openAsk({title: copyField(entry, 'title'), text: copyField(entry, 'detail'), go: node.textContent, draft: hostedDraft,
+    field: () => emailField('suggestion-ask-email'), turnOn, onSuccess: hostedTurnedOn});
 }
 
 /** One engine entry as an Up next row: icon, headline and badge, where it comes from, its buttons, and ⋯ (Not now, Not true, its evidence). */
@@ -146,18 +160,8 @@ export function entryRow(entry) {
   const context = {};
   for (const [i, action] of entry.actions.entries()) {
     const node = button(copyField(action, 'label'), i ? 'secondary' : 'primary', event => RUN[action.do]?.(action, event, context));
-    if (action.do === 'turn_on_hosted') {
-      node.id = 'focus-hosted-on';
-      context.turnOn = bindHostedOffer({body, button: node, email: entry.email, emailField: () => emailField('focus-hosted-email'), draft: hostedDraft,
-        turnOn: given => window.pilot.hostedOn(given), onSuccess: async sentTo => {
-          hostedRead++;
-          hostedContext.hosted.on = true;
-          toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
-          redraw();
-          loadNotifyOffer();   // the address is new and unconfirmed: the notification card asks again
-        }});
-    }
-    if (action.do === 'add_email') context.addEmail = bindNotifyEmail(body, node);
+    if (action.do === 'turn_on_hosted') { node.id = 'focus-hosted-on'; context.turnOn = hostedOffer(entry, node, body); }
+    if (action.do === 'add_email') context.addEmail = askNotifyEmail(entry, node.textContent);
     actions.append(AI.has(action.do) ? wand(node) : node);
   }
   const more = [];

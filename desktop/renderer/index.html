@@ -2162,6 +2162,17 @@
     </div>
   </form>
 </dialog>
+<dialog id="suggestion-ask-dialog" class="save-dialog panel-dialog">   <!-- Focus → Suggestions asks for an address here, never in the row (renderer/suggestion-ask.js) -->
+  <form method="dialog">
+    <h2 id="suggestion-ask-title"></h2>
+    <p id="suggestion-ask-text"></p>
+    <div id="suggestion-ask-body"></div>
+    <div class="actions">
+      <button class="secondary" id="suggestion-ask-later" type="button" data-i18n="screenCommon.cancel">Cancel</button>
+      <button class="primary" id="suggestion-ask-go" type="button"></button>
+    </div>
+  </form>
+</dialog>
 <dialog id="extension-needed-dialog" class="save-dialog panel-dialog">
   <form method="dialog">
     <h2 id="extension-needed-title" data-i18n="screenStaticDialogsOne.text745">Install the Chrome extension first</h2>
