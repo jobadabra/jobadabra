@@ -25,6 +25,8 @@ test('both status handlers refresh PATH when their CLI is missing, and the choos
   // Moved with the status handlers to lib/plan-handlers.js (2 Nov 2026): one status function for both families, so one look at the refresh covers both.
   const handlers = fs.readFileSync(new URL('../../../lib/plan-handlers.js', import.meta.url), 'utf8');
   assert.match(handlers, /refreshPath\(\)/, 'the status looks again after a PATH refresh');
+  // A check that starts before the Mac's shell PATH is read finds nothing and leaves the card on "Checking" (run 47130042084, 3 Dec 2026).
+  assert.match(handlers, /const handleVerify[^]*?await refreshPath\(\);\s*await verify\[family\]\(\)/, 'the check waits for the same PATH look before it looks for the CLI');
   for (const name of ['claudeCodeStatus', 'codexStatus']) assert.ok(handlers.includes(`'${name}'`), name);
   const page = fs.readFileSync(new URL('../../../renderer/pages/ai-engine.js', import.meta.url), 'utf8');
   assert.match(page, /for \(const which of Object\.keys\(CLI\)\) \{[^]*?CLI\[which\]\.status\(\)/, 'one loop over every CLI');

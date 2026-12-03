@@ -49,6 +49,8 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
   const handleStatus = family => () => (DEMO ? DEMO_READY(family) : status(family));
   const handleVerify = family => async () => {
     if (DEMO) return DEMO_READY(family);
+    // Why (3 Dec 2026, a clean Mac, run 47130042084): the check ran before the shell's PATH was read, recorded "not found", and the card stayed on "Checking".
+    if (!pc.exists && ['win32', 'darwin'].includes(platform)) await refreshPath();
     await verify[family]();
     return status(family);
   };
