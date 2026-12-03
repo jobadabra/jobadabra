@@ -35,7 +35,7 @@ const serve = () => ses.protocol.handle('https', async request => {
   const page = body => new Response(body, {headers: {'content-type': 'text/html; charset=utf-8'}});
   if (url.hostname === 'www.linkedin.com' && url.pathname === '/login') return page(LOGIN);
   if (url.hostname === 'www.linkedin.com' && url.pathname === '/feed/') {
-    await ses.cookies.set({url: 'https://www.linkedin.com/', domain: '.linkedin.com', name: 'li_at', value: 'FAKE-LI-AT-popup-probe', secure: true});
+    await ses.cookies.set({url: 'https://www.linkedin.com/', domain: '.www.linkedin.com', name: 'li_at', value: 'FAKE-LI-AT-popup-probe', secure: true});
     return page('<!doctype html><title>stand-in feed</title>');
   }
   if (url.hostname === 'sso.standin.example' && url.pathname === '/choose') return page(CHOOSE);

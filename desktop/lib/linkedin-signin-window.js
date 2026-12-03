@@ -3,6 +3,7 @@
 // own honest user agent), solves no check (a checkpoint page is the person's to finish, or to close), and keeps nothing: the window's storage is its own in-memory partition, cleared when it
 // ends. A sign-in provider's popup (Google, Apple: it needs window.opener) opens as a child of this window with the same limits (owner, 5 Nov 2026: "Allow popup, you try once"); the person types there too. The cookies go back to the caller (lib/linkedin-handlers.js -> linkedin-session.js -> Keychain); they are never logged. Guard: test/unit/main/linkedin-signin-window.test.js.
 export const PARTITION = 'linkedin-signin';   // no "persist:" prefix = in memory only
+export const COOKIE_URL = 'https://www.linkedin.com/';   // the cookies are read by this address, never by a domain filter (see look)
 export const TIMEOUT_MS = 10 * 60 * 1000;
 export const START_URL = 'https://www.linkedin.com/login';
 const MAX_POPUPS = 3;   // popups open at once (the sign-in window itself not counted): a page cannot bury the person in windows
@@ -55,7 +56,9 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
     // Why (independent review, 3 Nov 2026): did-navigate and did-stop-loading fire together, and the person may close the window mid-read; the window is checked again after the await.
     const look = async () => {
       if (win.isDestroyed()) return;
-      const cookies = await jar.cookies.get({domain: 'linkedin.com'}).catch(() => []);
+      // Why (owner's live test, 3 Dec 2026: signed in, the window stayed open): LinkedIn sets li_at on `.www.linkedin.com`, which Electron's {domain: 'linkedin.com'} filter leaves out;
+      // the cookies of the address are every cookie LinkedIn's own pages are sent (`.linkedin.com` ones included).
+      const cookies = await jar.cookies.get({url: COOKIE_URL}).catch(() => []);
       if (!win.isDestroyed() && signedIn({url: web.getURL(), cookies})) finish({ok: true, cookies});
     };
     for (const event of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) web.on(event, look);
