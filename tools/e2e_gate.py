@@ -44,6 +44,10 @@ def tested_commit(head_sha, title, sha, tag='', latest=False):
 
 
 def verdict(runs, sha, mode, now=None, tag=''):
+    """Newest-first gh run metadata → green, red <sha>, stale, or none for this build.
+
+    Missing proof refuses as none; malformed metadata raises. Only latest mode permits an untargeted main run.
+    """
     now = now or datetime.now(timezone.utc)
     decided = [run for run in runs if run.get('conclusion') in ('success', 'failure')
                and tested_commit(run.get('headSha'), run.get('displayTitle'), sha, tag, latest=mode == 'latest')]
