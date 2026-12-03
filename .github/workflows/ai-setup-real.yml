@@ -1,0 +1,103 @@
+name: CI · AI setup on a clean Windows PC (by hand)
+
+# One full, real check, run by hand only (owner, 3 Dec 2026: "test it one time, fully, properly, in real conditions, then rely just on some smoke tests or basic e2e tests
+# which can be fake installer"): the Windows installer built from the chosen branch, installed silently on fresh runners that have no Claude Code or Codex, then the installed app
+# driven through first run → AI step → Install → the permission card → Allow → the vendor's real installer → "Sign in" with no restart (desktop/scripts/ai-setup-real.mjs).
+# The npm rows install the CLI with npm first: the AI step must say "Sign in", never "did not start" (#4480). Never on a PR, a beta or a schedule; never signs in; no AI call.
+# Spec: docs/superpowers/specs/2026-12-03-ai-engine-install-design.md (4/4).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-setup-real-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # stage.mjs counts the extension's commits for its version
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+      - name: Bundle Python
+        working-directory: desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHON_ARCH: x86_64-pc-windows-msvc
+        run: node scripts/stage.mjs --app && scripts/python.sh
+      - name: Build the installer
+        working-directory: desktop
+        run: npm run build:win -- -c.buildVersion="${{ github.run_number }}"
+      - name: Keep the installer for the clean machines
+        uses: actions/upload-artifact@v6
+        with:
+          name: installer
+          path: desktop/dist/Jobadabra-*-x64.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  clean-pc:
+    name: Clean PC · ${{ matrix.label }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30   # hang guard: about 3x the slowest row of the first dispatch is set after it ran
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {family: claude, leg: native, label: Claude Code · nothing installed}
+          - {family: openai, leg: native, label: Codex · nothing installed}
+          - {family: claude, leg: npm, label: Claude Code · installed with npm}
+          - {family: openai, leg: npm, label: Codex · installed with npm}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5   # runs the driver script only; the app is the installed one
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: installer
+          path: dist
+      - name: Nothing of either CLI on this machine
+        run: |
+          for name in claude codex; do if command -v "$name" >/dev/null 2>&1; then echo "::error::$name is already on this runner: $(command -v $name)"; exit 1; fi; done
+          echo "no claude, no codex"
+      - name: Install the CLI with npm first (npm rows only)
+        if: matrix.leg == 'npm'
+        run: npm install -g ${{ matrix.family == 'claude' && '@anthropic-ai/claude-code' || '@openai/codex' }}
+      - name: Install Jobadabra like a person (silent, per user)
+        run: |
+          installers=(dist/Jobadabra-*-x64.exe)
+          "${installers[0]}" /S
+          found=("$LOCALAPPDATA"/Programs/*/Jobadabra.exe)
+          exe="${found[0]}"
+          [ -f "$exe" ] || { echo "::error::the installer left no Jobadabra.exe under $LOCALAPPDATA/Programs"; exit 1; }
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+      - name: Drive the installed app through the AI setup
+        working-directory: desktop
+        run: node scripts/ai-setup-real.mjs "$EXE" ../ai-setup-real ${{ matrix.family }} ${{ matrix.leg }}
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ai-setup-real-${{ matrix.family }}-${{ matrix.leg }}
+          path: ai-setup-real
+          if-no-files-found: ignore
+          retention-days: 14
