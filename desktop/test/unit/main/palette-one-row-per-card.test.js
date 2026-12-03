@@ -17,7 +17,7 @@ const TOP = {
   telegram: 'Settings → Connections → Telegram',
   gmail: 'Settings → Connections → Gmail and Calendar',
   notion: 'Settings → Connections → Notion',
-  calendar: 'Open Calendar',
+  calendar: 'Open Interviews: Calendar',
   cv: 'Profile → CV',
   profile: 'Open Profile',
   plan: 'Settings → Plan',

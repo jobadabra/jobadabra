@@ -45,7 +45,7 @@ export const calendarKit = base => {
     /** The window's clock reads `iso` from here on (Date.now() and new Date()), the way the app's own tests inject one. */
     pin: iso => { const Real = Date, at = Real.parse(iso); window.Date = class extends Real { constructor(...args) { super(...(args.length ? args : [at])); } static now() { return at; } }; },
     zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    open: async () => { await base.go('calendar'); await base.until(loaded, 'the Calendar to finish loading'); },
+    open: async () => { await base.go('interviews'); document.querySelector('.iv-tabs [data-iv-tab="calendar"]').click(); await base.until(loaded, 'the Calendar to finish loading'); },   // a tab of Interviews (3 Dec 2026)
     title: () => $('#cal-title').textContent,
     /** A month arrow or Today, then wait for the title to be the one asked for. */
     press: async (id, titleAfter) => { $(`#cal-${id}`).click(); if (titleAfter) await base.until(() => $('#cal-title').textContent === titleAfter, `the title to be "${titleAfter}" after ${id}`); },

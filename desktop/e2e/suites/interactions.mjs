@@ -109,7 +109,7 @@ export async function run(ctx) {
     await visitNarrow(ctx, ['focus', 'jobs', 'actions', 'settings']);
   }, {needs: ctx.needs});
   await ctx.run('every page at four window sizes and in both themes: nothing is cut off, unreachable or broken (no screenshots, no AI)', async () => {
-    await sweep(ctx, ['focus', 'jobs', 'actions', 'calendar', 'interviews', 'strategy', 'settings', 'sessions']);
+    await sweep(ctx, ['focus', 'jobs', 'actions', 'interviews', 'strategy', 'settings', 'sessions']);
   }, {needs: ctx.needs});
   await ctx.run('the icon rail: every badge and dot sits inside its button, clear of the icon', async () => {
     const resize = size => ctx.app.evaluate(({BrowserWindow}, [w, h]) => { const win = BrowserWindow.getAllWindows()[0]; const was = win.getSize(); win.setSize(w, h); return was; }, size);

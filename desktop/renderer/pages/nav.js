@@ -26,8 +26,8 @@ import {showRunsTab} from './runs-tab.js';
 import {showCvChanged} from './cv-change.js';
 import {loadFocus} from './focus.js';
 import {showFocusStarted} from './focus-onboarding.js';
-import {loadCalendar} from './calendar.js';
 import {loadInterviews} from './interviews.js';
+import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
@@ -75,6 +75,7 @@ const leaveGuards = {};
 let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
 export function openView(name, {fromHistory = false} = {}) {
+  name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
   if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory}); })) return;
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
@@ -104,7 +105,6 @@ export function openView(name, {fromHistory = false} = {}) {
     window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
   }
   if (name === 'interviews' && !locked) loadInterviews();
-  if (name === 'calendar' && !locked) loadCalendar();
   if (name === 'reports' && !locked) loadReports();
   if (name === 'employers' && !locked) loadEmployers();
   if (name === 'focus' && !locked && !started) loadFocus();
@@ -170,9 +170,14 @@ export function paletteCommands() {
   const twins = new Set(TASK_BUTTONS.filter(([kind]) => carded.has(kind)).flatMap(([, ...selectors]) => selectors.map(s => document.querySelector(s))).filter(Boolean));
   const button = (view, id, keywords, hint = '') => {
     const node = $(id);
-    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view)')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords, () => openView(view));
+    const tab = node?.closest('[data-iv-panel]')?.dataset.ivPanel;   // on a closed Interviews tab: still listed, and it opens that tab
+    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
+      () => { if (tab) showIvTab(tab); openView(view); });
   };
   document.querySelectorAll('.nav').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));
+  // Each Interviews tab (Calendar among them since 3 Dec 2026, when it stopped being a menu button of its own).
+  document.querySelectorAll('.iv-tabs [data-iv-tab]').forEach(tab => add('Go to', finalText('openName', {name: `${labelOf($('nav-interviews'))}: ${labelOf(tab)}`}), '',
+    `page view tab interviews ${tab.dataset.ivTab === 'calendar' ? 'calendar month meetings schedule upcoming' : tab.dataset.ivTab}`, () => { showIvTab(tab.dataset.ivTab); openView('interviews'); }));
   // The bottom bar's panel is not a page, so the loop above misses it (owner, 7 Oct 2026: "recent" found nothing).
   add('Go to', finalText('nav6'), finalText('nav7'), 'runs recent activity history tasks log results queued failed',
     () => showRunsTab());
