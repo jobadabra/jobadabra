@@ -15,6 +15,7 @@ import {AiError, usage as usageOf} from './contract.js';
 import {CliAdapter, cliError, conversation, jsonLine, runProcess, slots} from './cli-base.js';
 import {chosenFile} from '../cli-files.js';
 import {failureOf} from '../plan-failure.js';
+import {log} from '../log.js';
 import {loginStatus} from '../plan-login.js';
 import {openaiModel} from './models.js';
 import {dropNulls, strict} from './schema.js';
@@ -196,7 +197,10 @@ export const codexClient = (binary, options = {}) => new Codex({binary, ...optio
 export async function verifyCodex(storage, {binary = codexBinary, spawnFn, run = execFile, now = () => new Date()} = {}) {
   const file = binary();
   let result = {installed: !!file, path: file, authenticated: false, failure: '', error: file ? '' : 'codex was not found'};
+  const began = Date.now();
   const login = file ? await loginStatus('openai', file, {run, env: codexEnv()}) : '';   // Codex's own answer (lib/plan-login.js): signed out needs no AI call
+  // Why (3 Dec 2026, a clean Mac stayed on "Checking Codex…" over 90 s): which branch the check took, and how long Codex's own answer took. Never Codex's text.
+  log('plan', 'codex check', {found: !!file, login, seconds: Math.round((Date.now() - began) / 1000), testCall: !!file && login !== 'signed-out'});
   if (file && login === 'signed-out') result = {...result, failure: 'signed-out', login, error: 'codex login status: not logged in'};
   else if (file) {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-codex-'));
