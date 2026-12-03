@@ -135,17 +135,31 @@ class TheHandOverDoesNotWaitForPlacing(unittest.TestCase):
     def test_placing_stays_inside_the_presss_stop_no_new_thread_and_nothing_asked_past_the_deadline(self):
         """The invariant: the placing runs in the reader's own worker thread (no extra thread to outlive the press; src/run_exit.py bounds that thread as before), and
         `placed` asks the AI nothing once the press's time is over."""
-        before = threading.active_count()
-        pool, asked = ThreadPoolExecutor(max_workers=2), []
+        unrelated_stop = threading.Event()
+        unrelated = threading.Thread(target=unrelated_stop.wait, name='unrelated-test-worker', daemon=True)
+        unrelated.start()
+        self.addCleanup(lambda: (unrelated_stop.set(), unrelated.join(WAIT)))
+
+        def locate(locations, share=False):
+            asked.append(threading.current_thread())
+            unrelated_stop.set()
+            unrelated.join(WAIT)
+
+        def read(search, keep=False):
+            readers.append(threading.current_thread())
+            return [vacancy('Teacher', PORTAL, 1)]
+
+        pool, asked, readers = ThreadPoolExecutor(max_workers=2), [], []
         try:
-            with mock.patch.object(eures, 'early', return_value=object()), mock.patch.object(eures, 'read', return_value=[vacancy('Teacher', PORTAL, 1)]), \
-                    mock.patch('src.paths.load_search_config', return_value={}), mock.patch.object(geo, 'resolve', side_effect=lambda locations, share=False: asked.append(threading.current_thread().name)):
+            with mock.patch.object(eures, 'early', return_value=object()), mock.patch.object(eures, 'read', side_effect=read), \
+                    mock.patch('src.paths.load_search_config', return_value={}), mock.patch.object(geo, 'resolve', side_effect=locate):
                 first_jobs._others(pool)['EURES'].result(WAIT)
         finally:
             pool.shutdown(wait=True)
-        self.assertEqual(threading.active_count(), before, 'no thread left running after the pool ended')
+        # Why (3 Dec 2026, beta 46344368236): a global count fell 4 → 3 when another worker ended; only this read's worker belongs to this check.
         self.assertEqual(len(asked), 1)
-        self.assertTrue(asked[0].startswith('ThreadPoolExecutor'), f'placed in the pool\'s own worker, not a thread of its own: {asked}')
+        self.assertEqual(asked, readers, 'placing runs in the reader worker, never a new thread')
+        self.assertFalse(asked[0].is_alive(), 'the reader and placing worker ended with the pool')
         time_budget.start(135, now=time.monotonic() - 200)   # the press's time is over
         self.addCleanup(lambda: setattr(time_budget, 'DEADLINE', None))
         with mock.patch.object(geo, 'resolve', side_effect=AssertionError('no AI call past the deadline')):
