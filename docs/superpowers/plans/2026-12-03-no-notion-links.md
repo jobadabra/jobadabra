@@ -14,7 +14,7 @@ Connecting Notion as the store stays. Telegram messages and Always on e-mails ar
 | 4/4 | Profile, Strategy, Settings → Data, Recent activity run links, the Focus funnel, notes; the words that send people to Notion |
 
 ## Progress
-- [ ] 1/4 Jobs
+- [x] 1/4 Jobs (proof: desktop/test/unit/renderer/job-panel.test.js)
 - [ ] 2/4 Focus, Prep, Recent activity mail lines
 - [ ] 3/4 Interviews and practice moments
 - [ ] 4/4 Profile, Strategy, Data, run links, funnel, notes, wording
