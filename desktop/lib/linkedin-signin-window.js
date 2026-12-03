@@ -51,13 +51,16 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
       };
     });
     current = {win, promise};
-    // Why (independent review, 3 Nov 2026): did-navigate and did-stop-loading fire together, and the person may close the window mid-read; the window is checked again after the await.
-    const look = async () => {
-      if (win.isDestroyed()) return;
+    // Why (independent review, 3 Nov 2026): did-navigate and did-stop-loading fire together, and the person may close the window or the popup mid-read; both are checked again after the await.
+    // Why (tester, 3 Dec 2026: "it signs me in in the same window and that's it"): a provider's popup may go back to LinkedIn itself and finish the sign-in THERE, while this window
+    // stays on /login; every page of the sign-in (the window's or a popup's, one jar) is read with the same verdict.
+    const look = contents => async () => {
+      if (win.isDestroyed() || contents.isDestroyed?.()) return;
       const cookies = await jar.cookies.get({domain: 'linkedin.com'}).catch(() => []);
-      if (!win.isDestroyed() && signedIn({url: web.getURL(), cookies})) finish({ok: true, cookies});
+      if (!win.isDestroyed() && !contents.isDestroyed?.() && signedIn({url: contents.getURL(), cookies})) finish({ok: true, cookies});
     };
-    for (const event of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) web.on(event, look);
+    const watch = contents => { for (const event of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) contents.on(event, look(contents)); };
+    watch(web);
     // Only LinkedIn's own pages load in this window; a link (a help page, a terms page) opens in the person's browser.
     const outside = url => { if (/^https:/.test(url)) shell.openExternal(url); };
     // Why (owner, 5 Nov 2026: "Allow popup, you try once"): a provider's sign-in popup talks back to the page through window.opener, which a page opened in Chrome does not have (it stayed blank). A popup is told from
@@ -78,6 +81,7 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
         // A popup may go to any https page (its provider's), never to another scheme.
         for (const event of ['will-navigate', 'will-redirect']) child.webContents.on(event, (e, url) => { if (!/^https:/.test(url) && url !== 'about:blank') e.preventDefault(); });
         children.add(child);
+        watch(child.webContents);
         child.on('closed', () => children.delete(child));
         harden(child.webContents);
       });

@@ -258,6 +258,26 @@ test('closing the popup alone does not end the sign-in; signing in closes the po
   assert.deepEqual([again.destroyed, win.destroyed, win.cleared], [true, true, 1]);
 });
 
+// A tester (WhatsApp, 3 Dec 2026: "it signs me in in the same window and that's it", after "Continue with Google"): the provider's popup went back to LinkedIn
+// itself and LinkedIn signed the person in THERE; the sign-in window behind it stayed on /login, so the app never saw it. Same jar (one partition), same verdict.
+test('LinkedIn signs the person in inside the provider\'s popup: that is a sign-in too, the popup and the window end, the storage is cleared once', async () => {
+  const f = fakes(), pending = createSignIn(f)();
+  const win = f.made[0], popup = f.child();
+  let url = '';
+  popup.webContents.getURL = () => url;
+  win.openHandler(POPUP); win.webContents.emit('did-create-window', popup, POPUP);
+  await win.go('https://www.linkedin.com/login', []);
+  url = 'https://www.linkedin.com/feed/'; win.cookies = [li()];   // the popup is on LinkedIn's feed, signed in; the window behind is still on /login
+  popup.webContents.emit('did-navigate');
+  await new Promise(done => setImmediate(done));
+  const answer = await Promise.race([pending, new Promise(done => setTimeout(() => done('still waiting'), 200))]);
+  if (answer === 'still waiting') { win.emit('closed'); await pending; }   // end the window, so a red run does not wait for its 10-minute timer
+  assert.notEqual(answer, 'still waiting', 'the sign-in in the popup was seen');
+  assert.equal(answer.ok, true);
+  assert.deepEqual(answer.cookies.map(c => c.name), ['li_at']);
+  assert.deepEqual([popup.destroyed, win.destroyed, win.cleared], [true, true, 1]);
+});
+
 test('a popup opened and the window ended without a sign-in: its own reason, so the words can point to Chrome; with no popup the reasons stay', async () => {
   const f = fakes(), signIn = createSignIn(f), closed = signIn();
   f.made[0].openHandler(POPUP); f.made[0].webContents.emit('did-create-window', f.child(), POPUP);
