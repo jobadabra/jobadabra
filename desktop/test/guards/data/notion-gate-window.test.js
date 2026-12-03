@@ -40,7 +40,8 @@ test('the window\'s tracking() is the app\'s, not "a store was chosen"', () => {
 
 // Pages nav.js loads with "!locked": each loader returns at once while its page is behind the gate, so a background caller
 // (a finished check, a saved answer, a dialog's Done) never reads it and never opens the connect prompt uninvited.
-const NO_GATED_READ = {sessions: 'paints the sessions the app already has; reads nothing behind the gate'};
+const NO_GATED_READ = {sessions: 'paints the sessions the app already has; reads nothing behind the gate',
+  calendar: 'a tab of Interviews since 3 Dec 2026: nav.js opens "calendar" as "interviews", and loadCalendar starts with gatedOut(\'calendar\')'};
 test('every page behind the Notion gate keeps its loader quiet while gated', () => {
   const nav = read('nav.js');
   const loaders = Object.fromEntries([...nav.matchAll(/if \(name === '(\w+)' && !locked[^)]*\) (\w+)\(/g)].map(match => [match[1], match[2]]));

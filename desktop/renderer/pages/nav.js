@@ -105,7 +105,8 @@ export function openView(name, {fromHistory = false} = {}) {
     loadSettings();
     window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
   }
-  if (name === 'interviews' && !locked) { loadInterviews(); loadCalendar(); }   // the calendar: its tab and Overview's Next up
+  if (name === 'interviews' && !locked) loadCalendar();   // Calendar is a tab of Interviews, and Overview's Next up shows its meetings
+  if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
   if (name === 'employers' && !locked) loadEmployers();
   if (name === 'focus' && !locked && !started) loadFocus();
