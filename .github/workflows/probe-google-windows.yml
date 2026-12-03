@@ -1,0 +1,33 @@
+name: Probe · Google client on an installed Windows app (throwaway, never merged)
+
+on:
+  push:
+    branches: [probe-google-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the released Windows app and ask its Python for the shared Google client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in desktop-v0.9.29 desktop-v0.9.45; do
+            echo "=== $tag"
+            rm -rf dl && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern Jobadabra-windows-x64.exe --dir dl
+            ./dl/Jobadabra-windows-x64.exe //S
+            pilot=$(ls -d "$LOCALAPPDATA"/Programs/*/resources/pilot | head -1)
+            echo "pilot: $pilot"
+            if [ -f "$pilot/config/google_oauth_client.json" ]; then echo "google file present"; else echo "NO google file in config"; fi
+            cd "$pilot"
+            ./python/python.exe -c "from src.sources import google as g; print('SHARED_CLIENT', g.SHARED_CLIENT, 'is_file', g.SHARED_CLIENT.is_file()); import sys; print(sys.path[:3])"
+            timeout 25 ./python/python.exe -m src.sources.google auth --theme dark 2>&1 | head -5 || true
+            cd - >/dev/null
+          done
