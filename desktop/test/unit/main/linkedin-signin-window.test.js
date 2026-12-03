@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {PARTITION, START_URL, createSignIn, signedIn} from '../../../lib/linkedin-signin-window.js';
+import {PARTITION, START_URL, createSignIn, signedIn, startUrl} from '../../../lib/linkedin-signin-window.js';
+import {getLocale, setLocale} from '../../../i18n/index.js';
 import {registerLinkedinHandlers} from '../../../lib/linkedin-handlers.js';
 import {SERVICE, readSession} from '../../../lib/linkedin-session.js';
 import {signInEnded} from '../../../renderer/linkedin-words.js';
@@ -50,6 +51,23 @@ test('the verdict: li_at AND a page past the sign-in pages; li_at on /login or /
   assert.equal(signedIn({url: 'https://evil.example/feed/', cookies: [li()]}), false, 'not a LinkedIn page');
   assert.equal(signedIn({url: 'http://www.linkedin.com/feed/', cookies: [li()]}), false, 'not https');
   assert.equal(signedIn({url: 'not a url', cookies: [li()]}), false);
+});
+
+// Owner, 3 Dec 2026 (live test from Indonesia, the page came in Indonesian): "It should be english". A fresh sign-in window has no LinkedIn language of its own, so LinkedIn picks one by the
+// person's location and ignores Accept-Language; its `_l` parameter is what it follows. The window asks for the app's own display language.
+test('the sign-in page opens in the app\'s display language, English by default, whatever the person\'s location', async () => {
+  const before = getLocale();
+  try {
+    assert.equal(START_URL, 'https://www.linkedin.com/login?_l=en_US');
+    assert.equal(startUrl('en'), START_URL);
+    assert.equal(startUrl('de'), 'https://www.linkedin.com/login?_l=de_DE');
+    assert.equal(startUrl('xx'), START_URL, 'an unknown language falls back to English');
+    setLocale('fr');
+    const f = fakes(), pending = createSignIn(f)();
+    assert.equal(f.made[0].loaded, 'https://www.linkedin.com/login?_l=fr_FR', 'the language at the press');
+    f.made[0].emit('closed'); await pending;
+    assert.equal(signedIn({url: START_URL, cookies: [li()]}), false, 'the sign-in page with its language is still a sign-in page');
+  } finally { setLocale(before); }
 });
 
 test('signing in: the window opens LinkedIn\'s own page in a private in-memory partition; the cookies come back when the page leaves sign-in; the window ends and its storage is cleared', async () => {

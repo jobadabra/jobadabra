@@ -2,9 +2,14 @@
 // LinkedIn's own sign-in page. The person types their password THERE; this module never sees it, only the two session cookies LinkedIn sets once they are in. It disguises nothing (Electron's
 // own honest user agent), solves no check (a checkpoint page is the person's to finish, or to close), and keeps nothing: the window's storage is its own in-memory partition, cleared when it
 // ends. A sign-in provider's popup (Google, Apple: it needs window.opener) opens as a child of this window with the same limits (owner, 5 Nov 2026: "Allow popup, you try once"); the person types there too. The cookies go back to the caller (lib/linkedin-handlers.js -> linkedin-session.js -> Keychain); they are never logged. Guard: test/unit/main/linkedin-signin-window.test.js.
+import {getLocale} from '../i18n/index.js';
 export const PARTITION = 'linkedin-signin';   // no "persist:" prefix = in memory only
 export const TIMEOUT_MS = 10 * 60 * 1000;
-export const START_URL = 'https://www.linkedin.com/login';
+// Why (owner, 3 Dec 2026, live test from Indonesia: "It should be english"): a fresh window has no LinkedIn language, so LinkedIn picks one by location and ignores Accept-Language;
+// it follows its `_l` parameter, so the page opens in the app's display language (i18n getLocale at the press).
+const LINKEDIN_LANG = Object.freeze({en: 'en_US', de: 'de_DE', fr: 'fr_FR', it: 'it_IT', es: 'es_ES', ro: 'ro_RO', ru: 'ru_RU'});
+export const startUrl = (locale = getLocale()) => `https://www.linkedin.com/login?_l=${LINKEDIN_LANG[locale] || LINKEDIN_LANG.en}`;
+export const START_URL = startUrl('en');
 const MAX_POPUPS = 3;   // popups open at once (the sign-in window itself not counted): a page cannot bury the person in windows
 // LinkedIn pages that are part of signing in. li_at can exist while one of them is still on screen, so "signed in" needs the page to have left them too.
 const SIGN_IN_PAGE = /^\/(login|uas|checkpoint|check|authwall|signup|add-phone)(\/|$)/;   // /check/add-phone is the phone interstitial
@@ -92,7 +97,7 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
     for (const event of ['will-navigate', 'will-redirect']) web.on(event, (e, url) => { if (!onLinkedin(hostOf(url))) { e.preventDefault(); outside(url); } });
     jar.setPermissionRequestHandler?.((_, __, answer) => answer(false));
     win.on('closed', () => finish({ok: false, reason: 'cancelled'}));
-    Promise.resolve(win.loadURL(START_URL)).catch(error => { if (error?.code !== 'ERR_ABORTED') finish({ok: false, reason: 'load-failed'}); });
+    Promise.resolve(win.loadURL(startUrl())).catch(error => { if (error?.code !== 'ERR_ABORTED') finish({ok: false, reason: 'load-failed'}); });
     return promise;
   };
 }
