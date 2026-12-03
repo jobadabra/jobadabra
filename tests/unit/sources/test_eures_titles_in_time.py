@@ -149,13 +149,23 @@ class TheHandOverDoesNotWaitForPlacing(unittest.TestCase):
             readers.append(threading.current_thread())
             return [vacancy('Teacher', PORTAL, 1)]
 
+        allow_placing = threading.Event()
+        real_placed = first_jobs.placed
+
+        def place_after_hand_over(jobs):
+            self.assertTrue(allow_placing.wait(WAIT), 'placing was never released')
+            return real_placed(jobs)
+
         pool, asked, readers = ThreadPoolExecutor(max_workers=2), [], []
-        try:
+        with mock.patch.object(first_jobs, 'placed', side_effect=place_after_hand_over), \
+                mock.patch.object(geo, 'resolve', side_effect=AssertionError('placing outlived its patch')):
             with mock.patch.object(eures, 'early', return_value=object()), mock.patch.object(eures, 'read', side_effect=read), \
                     mock.patch('src.paths.load_search_config', return_value={}), mock.patch.object(geo, 'resolve', side_effect=locate):
-                first_jobs._others(pool)['EURES'].result(WAIT)
-        finally:
-            pool.shutdown(wait=True)
+                try:
+                    first_jobs._others(pool)['EURES'].result(WAIT)
+                finally:
+                    allow_placing.set()
+                    pool.shutdown(wait=True)
         # Why (3 Dec 2026, beta 46344368236): a global count fell 4 → 3 when another worker ended; only this read's worker belongs to this check.
         self.assertEqual(len(asked), 1)
         self.assertEqual(asked, readers, 'placing runs in the reader worker, never a new thread')
