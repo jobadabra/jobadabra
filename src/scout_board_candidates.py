@@ -157,16 +157,16 @@ def stamp(db, country, reads, today=None, refresh_days=20):
     scout_cells._set(db, TRIED, {**kept, **{'|'.join(filter(None, (host, country, target))): today.isoformat() for host, target in reads}})
 
 
-def choose(db, reported, country):
-    """The candidates of this pass: `reported` (fetch's answer) for `country`, not measured lately by the Scout's facts and not tried lately (for_country)."""
+def choose(db, reported, country, today=None):
+    """The candidates of this pass: `reported` (fetch's answer) for `country`, not measured lately by the Scout's facts and not tried lately (for_country, which reads the clock when `today` is None)."""
     measured = [(host, code, read_at, url) for host, code, url, _, read_at, _ in scout_board_cells._facts(db)] + [(host, code, day, target) for host, code, day, target in tried(db)]
     # Why (13 Nov 2026, sa, with bp's all-boards report; Gitar on #4075): our CI searches report every board they read, refused ones too; a host the Scout's browser was stopped at (scout_browser_final:
     # a 401/403, a bot check, a sign-in page) is final, so the memory wins over the report and the host is not asked again, by this pass or any later one. One owner of the question
     # (scout_board_cells.stopped_hosts, Gitar on #4075) and `www.` is ignored on both sides: a press may write www.jooble.org for a stop stored as jooble.org.
     stopped = scout_board_cells.stopped_hosts(db)
-    return for_country([report for report in reported if not names(report, country) & stopped], country, measured) if reported else []
+    return for_country([report for report in reported if not names(report, country) & stopped], country, measured, today=today) if reported else []
 
 
-def stamp_read(db, country, picked, counts):
-    """Remember the candidates whose line is in the pass's `counts` (the boards it read)."""
-    stamp(db, country, [(item['host'], '' if item.get('home') else item.get('search_url') or '') for item in picked if any(line.startswith(item['host'] + ' ') for line in counts)])
+def stamp_read(db, country, picked, counts, today=None):
+    """Remember the candidates whose line is in the pass's `counts` (the boards it read), on `today` (stamp's: the clock when None)."""
+    stamp(db, country, [(item['host'], '' if item.get('home') else item.get('search_url') or '') for item in picked if any(line.startswith(item['host'] + ' ') for line in counts)], today=today)
