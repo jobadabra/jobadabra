@@ -1,7 +1,9 @@
 // Interviews → Overview's "Next up" strip (owner, 3 Dec 2026): the meetings coming up, the recordings not saved yet and the steps left to
 // practise, one row each; a row opens its tab. Each part reports here once it has drawn (calendar.js, interviews.js): the strip reads nothing itself.
 import {$} from './core.js';
-import {countUnsaved, showIvTab} from './interview-tabs.js';
+import {t} from '../../i18n/index.js';
+import '../../i18n/screens-pages.js';
+import {countUnsaved, openPrepEvent, showIvTab} from './interview-tabs.js';
 
 const set = (id, text) => { const node = $(id); if (node) node.textContent = text; };
 
@@ -11,6 +13,16 @@ export function glanceMeetings(next, count, loading) {
   set('iv-glance-next', next.length ? `· ${next[0]}` : '');
   const row = $('iv-glance-next')?.closest('button');
   if (row) row.title = next.join('\n');
+}
+// item: the soonest interview's prep (pages/prep.js viewPrep's item: page_id, company, job, url), or null to hide the button.
+export function glancePrep(item) {
+  const button = $('iv-glance-prep');
+  if (!button) return;
+  button.hidden = !item;
+  if (!item) return;
+  set('iv-glance-prep-label', t('pagesCommon.prepShort'));
+  button.title = `${t('pagesCommon.prepOpenTitle')} (${item.company || item.job})`;
+  button.onclick = () => openPrepEvent(item);
 }
 // count: the recordings on this Mac not saved yet (interviews.js renderDrafts); sets the strip's number and the Recordings tab's pill.
 export function glanceDrafts(count) {

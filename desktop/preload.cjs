@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onStoreMoveProgress: callback => ipcRenderer.on('storeMoveProgress', (_, progress) => callback(progress)),
   onLeadStep: callback => ipcRenderer.on('leadStep', (_, step) => callback(step)),
   onPrepStep: callback => ipcRenderer.on('prepStep', (_, step) => callback(step)),
+  onPrepBuilt: callback => ipcRenderer.on('prepBuilt', (_, done) => callback(done)),   // a kit built ahead (lib/auto-prep.js)
   markOutcome: call('markOutcome'),
   searchCoverage: call('searchCoverage'), roleIdeas: call('roleIdeas'), addRoles: call('addRoles'), editTargets: call('editTargets'), editGoal: call('editGoal'), stopTask: call('stopTask'), unqueueTask: call('unqueueTask'), loosenSearch: call('loosenSearch'), explainCoverage: call('explainCoverage'), addPlaces: call('addPlaces'),
   dismissReason: call('dismissReason'), intelSnapshot: call('intelSnapshot'), benchmarkLines: call('benchmarkLines'),

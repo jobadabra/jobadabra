@@ -5,7 +5,7 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {checkPill} from '../no-mark.js';
 import {allAnswers} from '../job-page-view.js';
-import {copyButton, group, stateCard} from './parts.js';
+import {copyButton, group, interviewPrepView, stateCard} from './parts.js';
 import {jobQuestionsView} from './application-questions.js';
 import {ownKeyHint} from '../own-key-hint.js';
 import {shared} from '../pages/shared.js';
@@ -33,8 +33,7 @@ function kitView(kit) {
 }
 
 export function preparationView({job, parts}) {
-  const nodes = [...(parts.kit ? kitView(parts.kit) : []),
-    ...parts.groups.prep.map(part => group(part.title || t('helpers.interviewPrep'), part.lines)), ...jobQuestionsView(job)];
+  const nodes = [...(parts.kit ? kitView(parts.kit) : []), ...interviewPrepView(parts), ...jobQuestionsView(job)];
   const filled = nodes.length > 0 && (parts.has.application || parts.groups.prep.length > 0);
   if (!filled) return [stateCard({icon: 'file', title: t('helpers.notPrepared'), text: t('helpers.notPreparedText')})];
   // The kit was written by the engine now in charge: on Free AI, a one-time hint that an own key writes stronger (own-key-hint.js).

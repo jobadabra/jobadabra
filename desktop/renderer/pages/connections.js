@@ -97,6 +97,12 @@ async function saveReminders() {
   shared.state = await window.pilot.state();
   savedToast(t('pagesCommon.saved'), t('pagesDynamicSetup.m83', {"value1": $('set-remind').checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}));
 }
+// Settings → Focus & reminders → Prepare interviews automatically (settings.autoPrep, on by default; lib/auto-prep.js builds the kits).
+async function saveAutoPrep() {
+  await window.pilot.saveSettings({autoPrep: $('set-autoprep').checked});
+  shared.state = await window.pilot.state();
+  savedToast(t('pagesCommon.saved'), t('pagesDynamicSetup.m83prep', {"value1": $('set-autoprep').checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}));
+}
 // The target lives in Notion's ⚙️ Search settings: written only when it really changed (it's a slow round trip).
 async function saveTarget() {
   const input = $('set-target');
@@ -250,6 +256,8 @@ export async function init() {
   $('run-mode-more').addEventListener('click', () => openSetting('cloud'));
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => { saveSchedule(select); showScheduleState(); }));
   $('set-remind').addEventListener('change', saveReminders);
+  $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
+  $('set-autoprep').addEventListener('change', saveAutoPrep);
   bindNotify({savedToast, updateRepo});
   $('set-target').addEventListener('change', saveTarget);
   $('tg-cloud-setup').addEventListener('click', () => {
