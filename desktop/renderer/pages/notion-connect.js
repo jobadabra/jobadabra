@@ -18,6 +18,7 @@ export const tracking = () => notionConnected() || shared.state?.store?.tracking
 // One rule for the gate: not tracking, except Reports → Run history (4 Dec 2026), which holds every run, never behind Notion (Actions had no gate).
 // name: a view; -> whether its gate holds now (the Reports tab is the one asked for last, shared.reportsTab, set before the gate is asked).
 export const gateHolds = name => !tracking() && !(name === 'reports' && shared.reportsTab === 'runs');
+/** name: a view; -> true while it is in LOCKED_VIEWS and its gate holds (gateHolds): its loader then reads nothing. */
 export const gatedOut = name => !!LOCKED_VIEWS[name] && gateHolds(name);
 export const reasonText = reason => {
   const words = shared.state?.notionReasons?.[reason];
