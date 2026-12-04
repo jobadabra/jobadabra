@@ -32,6 +32,7 @@ document.addEventListener('apply-saved', event => applySaved(event.detail));   /
 window.addEventListener('claude-help', () => renderJobs());   // Settings' Claude switch: the job menus follow it (claude-help.js)
 export {pageKey, fullKey} from './jobs-state.js';
 export {openLogFor} from './jobs-lead.js';
+export {openJobPanel};   // for pages that already import jobs.js (Interviews): no second import, no new cycle
 import {wireLead} from './jobs-lead.js';
 import {wireAdd} from './jobs-add.js';
 import {loadQuestions} from './jobs-questions.js';
