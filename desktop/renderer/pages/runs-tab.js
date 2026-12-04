@@ -1,5 +1,6 @@
-// Actions → Runs (owner, 25 Oct 2026: "all the activity runs in-app, not in the drawer"; "I don't want us to keep 2 different views"): the Tasks | Runs
-// tabs, the one run list + run panel (.ap-grid) moved between the drawer and this tab (never copied: one design), the list's Task / Status / Date filters,
+// Reports → Run history (owner, 4 Dec 2026: "The Actions -> Runs tab or Recent Runs will go to Reports, on a separate tab"; Actions → Runs from 25 Oct 2026:
+// "all the activity runs in-app, not in the drawer"; "I don't want us to keep 2 different views"): Reports' last tab (pages/reports.js draws it through showTab),
+// the one run list + run panel (.ap-grid) moved between the drawer and this tab (never copied: one design), the list's Task / Status / Date filters,
 // the narrow list → detail layout with "Back to runs", and the drawer's "N tasks queued · View queue →". Which run shows: renderer/run-pick.js.
 // Guarded by test/unit/renderer/run-view.test.js.
 import '../../i18n/screens-pages.js';
@@ -14,8 +15,9 @@ import {KIND, kindOf, refreshGmailConnection} from './activity-basics.js';
 import {lastActivity, renderActivity, unqueue} from './activity-render.js';
 import {kindCounts} from '../run-list.js';
 
-let tab = 'tasks';
-export const runsTabShown = () => tab === 'runs' && !$('actions-runs').hidden && !document.querySelector('.view[data-view="actions"]')?.hidden;
+let tab = '';
+/** Whether Reports → Run history is on screen now (Reports open, its runs tab picked): -> boolean; the drawer then hands a named run to it. */
+export const runsTabShown = () => tab === 'runs' && !$('actions-runs').hidden && !document.querySelector('.view[data-view="reports"]')?.hidden;
 
 // Move the list + run panel into a container, keeping what the person had there: open folds and typed answers move with the nodes; scroll
 // positions do not survive a move in Chromium, so they are put back.
@@ -33,14 +35,9 @@ export function pinDefault() {
   if (shared.selectedRun == null && lastActivity) shared.selectedRun = idOf(defaultRun(lastActivity)) || null;
 }
 
+// Reports' tab changed (pages/reports.js): Run history shows the list and panel, any other tab hides them.
 export function showTab(name) {
   tab = name;
-  document.querySelectorAll('[data-actions-tab]').forEach(button => {
-    const on = button.dataset.actionsTab === name;
-    button.classList.toggle('is-active', on);
-    button.setAttribute('aria-selected', String(on));
-  });
-  $('actions-tasks').hidden = name !== 'tasks';
   $('actions-runs').hidden = name !== 'runs';
   if (name === 'runs') {
     if (!$('activity-panel').hidden) $('activity-close').click();   // the drawer closes: its run panel moves here
@@ -51,15 +48,15 @@ export function showTab(name) {
   }
 }
 
-// Open Actions → Runs on a run (its id), or on the one already picked. `filter` sets the list's filters first (View queue → status: queued).
+// Open Reports → Run history on a run (its id), or on the one already picked. `filter` sets the list's filters first (View queue → status: queued).
 export function showRunsTab(runId, {filter = null} = {}) {
   if (runId !== undefined) shared.selectedRun = runId;
   if (filter) Object.assign(listFilter, filter);
-  openView('actions');
-  showTab('runs');
+  document.dispatchEvent(new CustomEvent('reports-pick-tab', {detail: 'runs'}));   // pages/reports.js: an event, as reports.js imports nav.js which imports this page
+  openView('reports');
   $('actions-runs').classList.toggle('is-detail', runId != null);
 }
-// Actions opened again: Runs shows its list and panel even if the drawer borrowed them meanwhile.
+// Reports opened again: Run history shows its list and panel even if the drawer borrowed them meanwhile.
 export function actionsShown() { if (tab === 'runs') mountGrid($('actions-runs-body')); }
 
 // The three filter buttons, with what each keeps now.
@@ -87,7 +84,7 @@ export function rowPicked() {
 }
 
 export function init() {
-  document.querySelectorAll('[data-actions-tab]').forEach(button => button.addEventListener('click', () => showTab(button.dataset.actionsTab)));
+  document.addEventListener('reports-tab-shown', event => showTab(event.detail));   // pages/reports.js draws a tab
   $('activity-filter').addEventListener('click', () => openMenu($('activity-filter'), taskMenu()));
   $('activity-filter-status').addEventListener('click', () => openMenu($('activity-filter-status'), menuOf('status', STATUS)));
   $('activity-filter-date').addEventListener('click', () => openMenu($('activity-filter-date'), menuOf('date', DATES)));

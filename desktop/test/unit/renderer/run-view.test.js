@@ -1,4 +1,4 @@
-// One run view (owner, 25 Oct 2026): the drawer shows one run, Actions → Runs shows every run, and both show the same run panel. Which run shows
+// One run view (owner, 25 Oct 2026): the drawer shows one run, Reports → Run history (Actions → Runs until 4 Dec 2026) shows every run, and both show the same run panel. Which run shows
 // (renderer/run-pick.js), the list's filters (renderer/run-filters.js), every entry point, and the one panel shared by both places (no second design).
 import {readScreenSource} from '../../static-screen-source.js';
 import '../../../i18n/screens-helpers.js';
@@ -103,7 +103,7 @@ test('every entry point opens the right run in the right place', () => {
   assert.match(runsPage, /li\.addEventListener\('click', \(\) => showRunsTab\(run\.id\)\)/, 'a Recent runs row: Runs, on that run');
   assert.match(runsPage, /'runs-all'\)\.addEventListener\('click', event => \{ event\.preventDefault\(\); showRunsTab\(\); \}\)/, 'View all runs');
   assert.match(runsPage, /'View all runs →'/, 'the status card');
-  assert.match(nav, /'Open Runs'[\s\S]{0,200}showRunsTab\(\)/, '⌘K: Runs');
+  assert.match(nav, /'Open Run history'[\s\S]{0,200}showRunsTab\(\)/, '⌘K: Run history');
   assert.match(nav, /'Open the current run'[\s\S]{0,250}shared\.selectedRun = null; openActivity\(true\)/, '⌘K: the drawer, generic');
   assert.match(activity, /if \(\$\('activity-panel'\)\.hidden\) shared\.selectedRun = null; openActivity/, 'the bottom bar: generic, then kept');
   assert.match(panel, /if \(open && runsTabShown\(\)\) \{ showRunsTab\(shared\.selectedRun \?\? undefined\); return; \}/, 'with Runs on screen, a named run opens there');
@@ -111,6 +111,20 @@ test('every entry point opens the right run in the right place', () => {
   assert.match(tab, /'activity-open-runs'\)\.addEventListener\('click', event => \{ event\.preventDefault\(\); showRunsTab\(shared\.selectedRun\); \}\)/, 'Open in Runs keeps the run');
   assert.match(tab, /showRunsTab\(undefined, \{filter: \{status: 'queued'\}\}\)/, 'View queue → Runs filtered to queued');
   assert.match(read('../lib/pipeline-queue.js'), /ticket: ticket\.id/, 'a run keeps the ticket it was queued with');
+});
+
+// Run history moved to Reports, its last tab (owner, 4 Dec 2026: "The Actions -> Runs tab or Recent Runs will go to Reports, on a separate tab"; named "Run history").
+test('Run history is Reports\' last tab and holds the run list, the panel and Upcoming runs; every way in opens it', () => {
+  const html = read('index.html'), tab = read('pages/runs-tab.js'), reports = read('pages/reports.js'), jobs = read('pages/jobs.js');
+  const reportsView = html.slice(html.indexOf('<div class="view" data-view="reports"'), html.indexOf('<div class="view"', html.indexOf('<div class="view" data-view="reports"') + 1));
+  const tabs = [...reportsView.matchAll(/data-reports-tab="(\w+)"[^>]*>([^<]+)</g)];
+  assert.deepEqual(tabs.at(-1).slice(1), ['runs', 'Run history'], 'the last Reports tab');
+  for (const id of ['actions-runs', 'actions-runs-body', 'activity-schedule']) assert.match(reportsView, new RegExp(`id="${id}"`), `#${id} is in Reports`);
+  assert.doesNotMatch(html, /data-actions-tab=/, 'Actions has no Tasks | Runs tabs any more');
+  assert.match(tab, /openView\('reports'\)/, 'showRunsTab opens Reports');
+  assert.match(tab, /data-view="reports"/, 'runsTabShown reads the Reports view');
+  assert.match(reports, /'runs'/, 'Reports draws the runs tab');
+  assert.match(jobs, /'search-status'\)\.addEventListener\('click'[\s\S]{0,400}showRunsTab\(/, 'the Jobs status line opens Run history on the search run');
 });
 
 test('a queued run: no empty log, a Cancel, and the row can be picked; the keyboard reaches queued rows too', () => {

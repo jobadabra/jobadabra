@@ -9,7 +9,8 @@ import {shared} from './shared.js';
 import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
 import {showProfileEmpty, wireProfileEmpty} from '../profile-empty.js';
-import {openActivity, refreshActivity, showSearchStatus} from './activity.js';
+import {refreshActivity, showSearchStatus} from './activity.js';
+import {showRunsTab} from './runs-tab.js';
 import {paintFindCardFirst, renderFindCard, showFindRefused, wireFindCard} from './jobs-find.js';
 import {$, message, savedAgo} from './core.js';
 import {refreshSessions, sessionJob, sessionList} from './sessions.js';
@@ -382,12 +383,12 @@ export async function init() {
     scoreQueueLine(line);   // the queue after a search: its state redraws the list (score-queue-state)
     if (LIST_CHANGED.test(line)) reloadQuietly();
   });
-  // Running: its progress; done: the last Refresh jobs run itself, not whichever task happens to be running now.
+  // Running: its progress; done: the last Refresh jobs run itself, not whichever task happens to be running now. In Reports → Run history (owner, 4 Dec 2026:
+  // the one-line status, red on a failed run, opens the run history), on that run.
   $('search-status').addEventListener('click', async () => {
     const {running, runs} = await window.pilot.runs();
     const searching = running && (running.kind || 'search') === 'search';
-    shared.selectedRun = searching ? null : (runs || []).find(run => (run.kind || 'search') === 'search')?.id ?? null;
-    openActivity(true);
+    showRunsTab(searching ? null : (runs || []).find(run => (run.kind || 'search') === 'search')?.id ?? null);
     refreshActivity();   // draws the selected run's detail
   });
   $('refresh').addEventListener('click', () => startSearch());

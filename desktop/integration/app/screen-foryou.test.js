@@ -52,8 +52,8 @@ before(() => {
       return {backAfterVisit: shown('#strategy-foryou')};
     });
     await section('fewJobs', async () => {
-      await kit.go('actions');
-      $('[data-actions-tab="runs"]').click();
+      await kit.go('reports');   // Reports → Run history (4 Dec 2026)
+      $('[data-reports-tab="runs"]').click();
       await kit.until(() => !$('#actions-runs')?.hidden && $('#actions-runs #activity-recent'), 'the run list');
       for (let i = 0; i < 10 && shown('#activity-all'); i++) $('#activity-all').click();
       const count = document.querySelectorAll('#activity-recent li:not(.recent-group) button').length;

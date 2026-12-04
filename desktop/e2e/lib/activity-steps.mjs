@@ -179,17 +179,17 @@ export const panelRows = page => page.evaluate(() => [...document.querySelectorA
 // Actions → Runs (owner, 25 Oct 2026: every run in the app, the drawer shows one): the link to all runs opens the tab with the run list and the run panel.
 export async function openPanel(ctx) {
   const {page} = ctx;
-  await page.click('.nav[data-view="actions"]');
-  await page.click('#runs-all');
+  await page.evaluate(() => document.querySelector('.nav[data-view="reports"]').click());   // Reports → Run history (4 Dec 2026); the menu item may not be revealed yet
+  await page.click('[data-reports-tab="runs"]');
   await page.waitForFunction(() => !document.getElementById('actions-runs')?.hidden && !!document.querySelector('#actions-runs .ap-grid'), null, {timeout: 10000});
   if (!ctx.activityStateWaits) await sleep(page, 800);
 }
-// The one run panel is on screen, in the drawer or in Actions → Runs.
+// The one run panel is on screen, in the drawer or in Reports → Run history.
 export const runPanelShown = () => !!document.querySelector('.ap-detail')?.offsetParent;
-// Leave it: the drawer closes; Actions → Runs goes back to Tasks.
+// Leave it: the drawer closes; Reports goes back to Weekly.
 export async function closeRunPanel(page) {
   if (await page.evaluate(() => !document.getElementById('activity-panel')?.hidden)) await page.click('#activity-close');
-  else await page.click('[data-actions-tab="tasks"]');
+  else await page.click('[data-reports-tab="weekly"]');
 }
 // Search rows this app started (a "schedule" row is someone else's, see runTask).
 export const searchRows = async (page, before) => { const {mine, twice} = own((await runsData(page)).runs.filter(run => run.kind === 'search' && run.trigger !== 'schedule' && !before.has(run.id))); return [...mine, ...twice]; };
