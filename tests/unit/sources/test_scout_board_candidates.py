@@ -233,7 +233,7 @@ class ForCountry(unittest.TestCase):
         for host, url, due in (('jobeka.example', 'https://jobeka.example/search?q={role}', True), ('jobeka.example', address, False), ('es.jobeka.example', address, False), ('es.jobeka.example', 'https://es.jobeka.example/search?q={role}', True)):
             db.execute('DELETE FROM scout_board_facts')
             db.execute('INSERT INTO scout_board_facts (host, country, url, families, read_at, local_jobs, family_jobs) VALUES (?, ?, ?, ?, ?, ?, ?)', (host, 'es', url, '[]', today, scout_boards.MIN_LOCAL, '{}'))
-            self.assertEqual(bool(candidates.choose(db, [report], 'es')), due, (host, url))   # a fact kept under either name counts: the report's (before the fix) or the address's
+            self.assertEqual(bool(candidates.choose(db, [report], 'es', today=TODAY)), due, (host, url))   # the fact is stamped TODAY: the same day, never the real clock (red from 4 Dec 2026, 21 days after)   # a fact kept under either name counts: the report's (before the fix) or the address's
 
     def test_a_reported_subscribe_style_template_is_never_read_the_board_is_read_by_its_home(self):
         report = candidates.valid({'host': 'rabota.md', 'url': SUBSCRIBE, 'countries': ['md'], 'installs': 1})
