@@ -256,3 +256,4 @@ test('a read stopped by a lost sign-in writes no stored verdict (the derived los
   assert.equal(storage.settings().linkedinJobs.signin, undefined, 'no stored verdict for a lost sign-in');
   assert.equal(storage.settings().linkedinJobs.last.state, 'no-session', 'the run itself is still recorded');
 });
+

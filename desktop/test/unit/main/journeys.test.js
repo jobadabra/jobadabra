@@ -28,6 +28,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {decidePageKind} from '../../../lib/server-pages.js';
 import {resolveSession} from '../../../lib/journey-identity.js';
+import * as linkedinSession from '../../../lib/linkedin-session.js';
+import {easyApplyOn, linkedinSignedIn} from '../../../renderer/apply-settings-model.js';
 import * as pipeline from '../../../lib/pipeline.js';
 import * as questions from '../../../lib/questions.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -482,4 +484,13 @@ test('scenario: a DOB reported as a generic text field is reviewed with the cale
   await questionFormats.ensure(storage, [question], {ai: {client}});
   const format = formatFor({kept: questionFormats.keptFor(storage, question)});
   assert.equal(format.control, 'date', 'the shared Application questions and Profile editors receive a calendar control');
+});
+
+// Why (#4428): an install from before the sign-in mark (14 Nov 2026) read its sign-in from the switch; turning LinkedIn jobs off lost the one Easy Apply still uses.
+test('scenario: an older install with Easy Apply on turns LinkedIn jobs off: Easy Apply and its sign-in stay (#4428)', () => {
+  const mine = {linkedinJobs: {on: true}, easyApply: {on: true}}, items = new Map([['jobadabra.linkedin-jobs.session', '{"li_at":"fake"}']]);
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)}, keychain = {read: name => items.get(name) || null, remove: name => items.delete(name), write: (name, value) => items.set(name, value)};
+  assert.equal(easyApplyOn(mine), true);
+  linkedinSession.turnOff(storage, {keychain});
+  assert.deepEqual([mine.linkedinJobs.on, linkedinSignedIn(mine), easyApplyOn(mine), items.size], [false, true, true, 1]);
 });
