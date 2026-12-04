@@ -49,6 +49,8 @@ const artifactsNamed = names => names.flatMap(name => gh(['api', `repos/${repo()
   .split('\n').filter(line => line.trim()).flatMap(line => JSON.parse(line)));
 // The run summary's names: ui-findings.yml uploads `finder-run-summary`, or `finder-run-summary-<platform>` in a release run (its matrix: mac, windows).
 const SUMMARY_NAMES = ['finder-run-summary', 'finder-run-summary-mac', 'finder-run-summary-windows'];
+// The cost artifacts' names: ai-budget's `ai-cost`, and the screenshot review's `ai-cost-review-<lane>` (.github/actions/e2e-review/action.yml; lanes mac in e2e.yml, windows in e2e-windows.yml).
+const COST_NAMES = ['ai-cost', 'ai-cost-review-mac', 'ai-cost-review-windows'];
 
 export async function collect({days = 30} = {}) {
   const filed = JSON.parse(gh(['issue', 'list', '--label', 'auto-ui', '--state', 'all', '--limit', '1000', '--json', 'number,title,body,state,stateReason,labels,comments,createdAt,url']));
@@ -60,7 +62,7 @@ export async function collect({days = 30} = {}) {
   // What the AI cost: the ai-cost artifacts the fixer, the verdict pass and the code review leave (desktop/e2e/ai-budget.mjs), last `days` days, at most 300.
   const since = Date.now() - days * 86400000, costs = [];
   let listed = [];
-  try { listed = artifactsNamed(['ai-cost']); } catch (error) { console.log(`cost artifacts not listed: ${String(error.message).slice(0, 160)}`); }
+  try { listed = artifactsNamed(COST_NAMES).sort((one, other) => Date.parse(other.created_at) - Date.parse(one.created_at)); } catch (error) { console.log(`cost artifacts not listed: ${String(error.message).slice(0, 160)}`); }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cost-'));
   for (const item of listed.filter(entry => !entry.expired && Date.parse(entry.created_at) >= since).slice(0, 300)) {
     try {
