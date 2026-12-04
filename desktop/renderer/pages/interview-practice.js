@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import * as practice from '../practice-session.js';
 import {el} from '../components.js';
-import {$, show} from './core.js';
+import {$} from './core.js';
 
 export function skeletonRows(n = 3) {
   return Array.from({length: n}, () => {
