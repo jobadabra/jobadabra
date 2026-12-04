@@ -78,9 +78,11 @@ let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
 // section: the Settings section to show (a page that moved into Settings: Employers, owner, 4 Dec 2026), from every old way in. It rides with the
 // move, so a page that holds the move (Strategy's unsaved draft) and lets it go later still lands on the section, never on Overview (#4502 review).
-export function openView(name, {fromHistory = false, section = ''} = {}) {
+export function openView(name, options = {}) {
   const moved = settingsSectionOf(name);
-  if (moved) return openView('settings', {fromHistory, section: moved});
+  return moved ? openPage('settings', {...options, section: moved}) : openPage(name, options);
+}
+function openPage(name, {fromHistory = false, section = ''} = {}) {
   name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
   if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory, section}); })) return;
@@ -102,18 +104,21 @@ export function openView(name, {fromHistory = false, section = ''} = {}) {
   const locked = !started && applyViewGate(name, {then: () => openView(name, {fromHistory: true})});
   if (name === 'sessions' && !locked) renderSessionPage();  // the view's HTML starts on the spinner; opening it must paint the list we already have
   if (name === 'strategy') { loadStrategy(); showCvChanged(); }
-  if (name === 'settings') {
-    // Arriving from another page starts on Overview; a move within Settings (sidebar Profile while on Profile, ⌘K "Open Profile: …") never passes
-    // through it, or Profile's unsaved-changes question popped up on the way back to Profile itself (test/unit/renderer/profile-page.test.js).
-    if (section) settingsPage(section);
-    else if (leaving !== 'settings') settingsPage('overview');
-    showServicesNow();
-    loadSettings();
-    window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
-  }
+  if (name === 'settings') showSettings(leaving, section);
   if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
   if (name === 'focus' && !locked && !started) loadFocus();
+}
+
+// Settings, from openView: the section asked for (a moved page's), else Overview when arriving from another page. A move within Settings
+// (sidebar Profile while on Profile, ⌘K "Open Profile: …") never passes through Overview, or Profile's unsaved-changes question popped up on the
+// way back to Profile itself (test/unit/renderer/profile-page.test.js).
+function showSettings(leaving, section) {
+  if (section) settingsPage(section);
+  else if (leaving !== 'settings') settingsPage('overview');
+  showServicesNow();
+  loadSettings();
+  window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
 }
 
 // Settings → Employers & job boards reads its table when shown, behind the Notion gate as the page was (#410); connecting reopens it.
