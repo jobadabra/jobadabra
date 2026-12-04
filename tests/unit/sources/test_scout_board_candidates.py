@@ -184,10 +184,10 @@ class ForCountry(unittest.TestCase):
         """13 Nov 2026 (bp, lab run 43520706763): ayto-coslada.es 0/0 and campuseducacion.com 0/0 ("not measured") must not take a slot again next pass: every candidate the pass read has a line."""
         db = sqlite3.connect(':memory:')
         picked = [{'host': 'empty.example'}, {'host': 'refused.example'}, {'host': 'unread.example'}]
-        candidates.stamp_read(db, 'es', picked, ['empty.example 0/0', 'refused.example 0/0 (no places; the AI: this country)'])
+        candidates.stamp_read(db, 'es', picked, ['empty.example 0/0', 'refused.example 0/0 (no places; the AI: this country)'], today=TODAY)
         self.assertEqual({(host, code) for host, code, *_ in candidates.tried(db)}, {('empty.example', 'es'), ('refused.example', 'es')}, 'the one the pass never reached waits for the next pass')
         reports = [{'host': host, 'countries': ['es'], 'installs': 1} for host in ('empty.example', 'refused.example', 'unread.example')]
-        self.assertEqual([c['host'] for c in candidates.choose(db, reports, 'es')], ['unread.example'])
+        self.assertEqual([c['host'] for c in candidates.choose(db, reports, 'es', today=TODAY)], ['unread.example'])
 
     def test_an_old_measure_makes_the_board_a_candidate_again(self):
         got = candidates.for_country([self.report('old.example', 1)], 'md', measured=[('old.example', 'md', (TODAY - timedelta(days=21)).isoformat())], today=TODAY)
@@ -209,20 +209,20 @@ class ForCountry(unittest.TestCase):
         db = sqlite3.connect(':memory:')
         address = 'https://es.jobeka.example/empleos-{role}-provincia-de-{place}'
         home = [{'host': 'jobeka.example', 'search_url': 'https://jobeka.example/', 'home': True}, {'host': 'plain.example', 'search_url': 'https://plain.example/', 'home': True}]
-        candidates.stamp_read(db, 'es', home, ['jobeka.example 0/0', 'plain.example 0/0'])
+        candidates.stamp_read(db, 'es', home, ['jobeka.example 0/0', 'plain.example 0/0'], today=TODAY)
         reports = [{'host': 'jobeka.example', 'countries': ['es'], 'installs': 0, 'local': 19}, {'host': 'plain.example', 'countries': ['es'], 'installs': 0}]
-        self.assertEqual(candidates.choose(db, reports, 'es'), [], 'home page read lately, nothing else known: not asked again (the 20-day rule)')
+        self.assertEqual(candidates.choose(db, reports, 'es', today=TODAY), [], 'home page read lately, nothing else known: not asked again (the 20-day rule)')
         reports[0]['ci_urls'] = {'es': address}
-        due = candidates.choose(db, reports, 'es')
+        due = candidates.choose(db, reports, 'es', today=TODAY)
         self.assertEqual([(item['host'], item['search_url']) for item in due], [('es.jobeka.example', address)], 'the address arrives: due now; plain.example (no address) stays blocked')
-        candidates.stamp_read(db, 'es', due, ['es.jobeka.example 20/19'])
-        self.assertEqual(candidates.choose(db, reports, 'es'), [], 'read at that address: not again for 20 days')
+        candidates.stamp_read(db, 'es', due, ['es.jobeka.example 20/19'], today=TODAY)
+        self.assertEqual(candidates.choose(db, reports, 'es', today=TODAY), [], 'read at that address: not again for 20 days')
         old = sqlite3.connect(':memory:')
         candidates.stamp(old, 'es', [('jobeka.example', address), ('plain.example', '')], today=TODAY)   # stamped on a fixed day: no real clock in this test
         self.assertEqual([item['host'] for item in candidates.for_country(reports, 'es', measured=candidates.tried(old), today=TODAY + timedelta(days=21))], ['es.jobeka.example', 'plain.example'], 'both are candidates again after the refresh days')
         self.assertEqual(candidates.for_country(reports, 'es', measured=candidates.tried(old), today=TODAY + timedelta(days=19)), [], 'still inside the 20 days: neither')
         reports[0]['ci_urls'] = {'es': 'https://es.jobeka.example/search?q={role}'}
-        self.assertEqual([item['search_url'] for item in candidates.choose(db, reports, 'es')], ['https://es.jobeka.example/search?q={role}'], 'a changed address is a new one: due')
+        self.assertEqual([item['search_url'] for item in candidates.choose(db, reports, 'es', today=TODAY)], ['https://es.jobeka.example/search?q={role}'], 'a changed address is a new one: due')
 
     def test_a_kept_fact_blocks_an_address_only_when_it_was_read_there(self):
         db = sqlite3.connect(':memory:')
@@ -233,7 +233,7 @@ class ForCountry(unittest.TestCase):
         for host, url, due in (('jobeka.example', 'https://jobeka.example/search?q={role}', True), ('jobeka.example', address, False), ('es.jobeka.example', address, False), ('es.jobeka.example', 'https://es.jobeka.example/search?q={role}', True)):
             db.execute('DELETE FROM scout_board_facts')
             db.execute('INSERT INTO scout_board_facts (host, country, url, families, read_at, local_jobs, family_jobs) VALUES (?, ?, ?, ?, ?, ?, ?)', (host, 'es', url, '[]', today, scout_boards.MIN_LOCAL, '{}'))
-            self.assertEqual(bool(candidates.choose(db, [report], 'es', today=TODAY)), due, (host, url))   # the fact is stamped TODAY: the same day, never the real clock (red from 4 Dec 2026, 21 days after)   # a fact kept under either name counts: the report's (before the fix) or the address's
+            self.assertEqual(bool(candidates.choose(db, [report], 'es', today=TODAY)), due, (host, url))   # Why (#4507, 4 Dec 2026): the fact is read_at TODAY, so the day is pinned; a fact kept under either name counts: the report's (before the fix) or the address's
 
     def test_a_reported_subscribe_style_template_is_never_read_the_board_is_read_by_its_home(self):
         report = candidates.valid({'host': 'rabota.md', 'url': SUBSCRIBE, 'countries': ['md'], 'installs': 1})
@@ -282,7 +282,7 @@ class InThePass(unittest.TestCase):
         scout_boards.run(self.db, ideas=lambda search: [], read_board=lambda *a: ([], 'ok', None), out=lambda line: None, named='md', google=lambda *a: [], families=['software_dev'], words=lambda db, country, families: {})   # makes the memory tables
         self.db.execute("INSERT INTO scout_browser_final (host, why, at) VALUES ('jooble.org', 'HTTP 403', '2026-11-13')")
         reports = [candidates.valid({'host': host, 'countries': ['md'], 'installs': installs, 'ci': ci}) for host, installs, ci in (('jooble.org', 0, True), ('jooble.org', 5, False), ('www.jooble.org', 0, True), ('open.example', 0, True))]
-        self.assertEqual([item['host'] for item in candidates.choose(self.db, reports, 'md')], ['open.example'], 'CI report or install report: the stop wins')
+        self.assertEqual([item['host'] for item in candidates.choose(self.db, reports, 'md', today=TODAY)], ['open.example'], 'CI report or install report: the stop wins')
 
     def test_a_refused_candidate_is_read_once_then_left_alone_for_the_refresh_days(self):
         report = candidates.valid({'host': 'refused.example', 'countries': ['md'], 'installs': 0, 'ci': True})
