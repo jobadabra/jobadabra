@@ -15,6 +15,7 @@ import {byStore, inNotion, storeName} from '../store-words.js';
 import {showReview} from '../interview-review-view.js';
 import {showJobsIn} from './jobs.js';
 import {openView} from './nav.js';
+import {openJobPanel} from './job-panel.js';
 import {shared} from './shared.js';
 import {$, aiReady, message, show} from './core.js';
 import {showPermission, startRecording, isRecording, stopRecording, onLevel, openPrivacySettings} from './interview-recorder.js';
@@ -263,7 +264,7 @@ function showRow(id) {
   const find = () => [...$('iv-saved').querySelectorAll('tr')].find(tr => tr.dataset.id === id);
   if (!find() && ($('iv-filter').value || $('iv-outcome').value)) { $('iv-filter').value = ''; $('iv-outcome').value = ''; renderSaved(); }
   const tr = find();
-  if (!tr) { const row = ivInsight?.interviews?.find(item => item.id === id); if (row?.url) window.pilot.openNotion(row.url); return; }
+  if (!tr) { if (ivInsight?.interviews?.some(item => item.id === id)) openReview(id); return; }   // not in the library: its review here, never Notion
   tr.scrollIntoView({behavior: 'smooth', block: 'center'});
   tr.classList.add('is-flash');
   setTimeout(() => tr.classList.remove('is-flash'), 1600);
@@ -324,7 +325,7 @@ function renderSaved() {
       jobLines.firstChild.append(open);
       if (cellJob.role) jobLines.append(el('div', 'muted small', cellJob.role));
     } else if (cellJob.kind === 'notion') {
-      jobLines.append(nameLink(t('pagesInterviews.jobNotListed'), event => window.pilot.openNotion(cellJob.notion, event.metaKey)));
+      jobLines.append(Object.assign(el('b', '', cellJob.name), {title: t('pagesSessionStates.jobNotListed')}));   // a job the list lacks: its name, plain (no Notion link)
     } else {
       const link = Object.assign(el('button', 'link small', t('pagesJobs.linkJob')), {type: 'button', title: t('pagesDynamicFocusInterviews.m207', {"storeName": storeName()})});
       jobLines.append(el('span', 'muted', cellJob.name), el('div', '', ''));
@@ -377,16 +378,15 @@ function renderSaved() {
     let main;
     if (row.overall) {
       main = el('button', 'secondary iv-main', t('pagesJobs.openReview'));
-      main.title = byStore(t('pagesInterviews.reviewTranscriptNotion'), t('pagesInterviews.reviewTranscript'));
-      main.addEventListener('click', event => (row.url ? window.pilot.openNotion(row.url, event.metaKey) : openReview(row.id)));
+      main.title = t('pagesInterviews.reviewTranscript');
+      main.addEventListener('click', () => openReview(row.id));   // the review here on every store (it opened Notion for Notion users)
     } else {
       main = Object.assign(el('button', 'secondary iv-main', reviewing.has(row.id) ? t('pagesJobs.reviewing') : t('pagesCommon.review')), {disabled: reviewing.has(row.id),
         title: ai(byStore(t('pagesAuditPunct.a28'), t('pagesAuditPunct.a29')))});
       main.addEventListener('click', () => reviewRow(row.id));
     }
     const menu = [
-      ...(row.url ? [{label: t('pagesInterviews.openInterviewNotion'), run: event => window.pilot.openNotion(row.url, event.metaKey)}] : []),
-      ...(cellJob.notion ? [{label: t('pagesInterviews.openJobNotion'), run: event => window.pilot.openNotion(cellJob.notion, event.metaKey)}] : []),
+      ...(job?.url ? [{label: t('pagesJobs.openJobPage'), run: () => { openView('jobs'); openJobPanel(job); }}] : []),
       {label: cellJob.kind === 'none' ? t('pagesJobs.linkJobEllipsis') : t('pagesJobs.changeJob'), run: () => openPicker(), title: t('pagesDynamicFocusInterviews.m210', {"storeName": storeName()})},
       ...(row.overall ? [{again: true, run: () => reviewAgainRow(row.id)}] : []),  // built when the menu opens (busy or not)
       '-',

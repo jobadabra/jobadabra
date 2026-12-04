@@ -41,8 +41,6 @@ export function showMoments(view, showRow, title = '') {
     }
     return box;
   }));
-  show($('moments-notion'), !!view.supporting?.url);
-  $('moments-notion').onclick = () => window.pilot.openNotion(view.supporting.url);
   $('moments-dialog').showModal();
   // opened from a pattern's "N quotes": scrolled to that pattern
   if (typeof title === 'string' && title) [...$('moments-body').children].find(box => box.dataset.title === title)?.scrollIntoView({block: 'start'});
