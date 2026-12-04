@@ -149,7 +149,8 @@ export function applyViewGate(name, {then = null} = {}) {
   const view = document.querySelector(`.view[data-view="${name}"], [data-settings-page="${name}"]`);   // a page, or a Settings section (Employers)
   const reason = LOCKED_VIEWS[name];
   if (!view || !reason) return false;
-  const locked = !tracking();
+  // Run history (Reports' last tab, 4 Dec 2026) holds every run, which was never behind Notion (Actions had no gate): it passes; the other Reports tabs keep it.
+  const locked = !tracking() && !(name === 'reports' && shared.reportsTab === 'runs');
   view.classList.toggle('notion-locked', locked);
   let host = view.querySelector(':scope > .notion-gate-host');
   if (!locked) { host?.remove(); return false; }

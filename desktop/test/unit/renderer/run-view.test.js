@@ -124,7 +124,16 @@ test('Run history is Reports\' last tab and holds the run list, the panel and Up
   assert.match(tab, /openView\('reports'\)/, 'showRunsTab opens Reports');
   assert.match(tab, /data-view="reports"/, 'runsTabShown reads the Reports view');
   assert.match(reports, /'runs'/, 'Reports draws the runs tab');
-  assert.match(jobs, /'search-status'\)\.addEventListener\('click'[\s\S]{0,400}showRunsTab\(/, 'the Jobs status line opens Run history on the search run');
+  assert.match(jobs, /'search-status'\)\.addEventListener\('click'[\s\S]{0,400}'open-run-history'/, 'the Jobs status line opens Run history on the search run (an event: jobs.js may not import runs-tab.js, a cycle)');
+  assert.match(tab, /addEventListener\('open-run-history', event => showRunsTab\(event\.detail\)\)/);
+});
+
+// The run list was never behind Notion (Actions had no gate): Reports' other tabs keep their gate, Run history does not (Gitar on #4511).
+test('Run history opens without Notion; the other Reports tabs keep the Notion gate', () => {
+  const gate = read('pages/notion-connect.js'), reports = read('pages/reports.js');
+  assert.match(gate, /const locked = !tracking\(\) && !\(name === 'reports' && shared\.reportsTab === 'runs'\)/, 'the gate lets Run history through');
+  assert.match(reports, /if \(state\.tab !== 'runs' && gatedOut\('reports'\)\) return;/, 'loadReports reads on for Run history');
+  assert.match(reports, /shared\.reportsTab = state\.tab = [\s\S]{0,120}applyViewGate\('reports'/, 'a tab click puts the gate back for a gated tab');
 });
 
 test('a queued run: no empty log, a Cancel, and the row can be picked; the keyboard reaches queued rows too', () => {

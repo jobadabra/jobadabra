@@ -10,7 +10,6 @@ import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
 import {showProfileEmpty, wireProfileEmpty} from '../profile-empty.js';
 import {refreshActivity, showSearchStatus} from './activity.js';
-import {showRunsTab} from './runs-tab.js';
 import {paintFindCardFirst, renderFindCard, showFindRefused, wireFindCard} from './jobs-find.js';
 import {$, message, savedAgo} from './core.js';
 import {refreshSessions, sessionJob, sessionList} from './sessions.js';
@@ -388,7 +387,8 @@ export async function init() {
   $('search-status').addEventListener('click', async () => {
     const {running, runs} = await window.pilot.runs();
     const searching = running && (running.kind || 'search') === 'search';
-    showRunsTab(searching ? null : (runs || []).find(run => (run.kind || 'search') === 'search')?.id ?? null);
+    const runId = searching ? null : (runs || []).find(run => (run.kind || 'search') === 'search')?.id ?? null;
+    document.dispatchEvent(new CustomEvent('open-run-history', {detail: runId}));   // pages/runs-tab.js: an event, as importing it from here makes an import cycle
     refreshActivity();   // draws the selected run's detail
   });
   $('refresh').addEventListener('click', () => startSearch());

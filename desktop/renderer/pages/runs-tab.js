@@ -85,6 +85,7 @@ export function rowPicked() {
 
 export function init() {
   document.addEventListener('reports-tab-shown', event => showTab(event.detail));   // pages/reports.js draws a tab
+  document.addEventListener('open-run-history', event => showRunsTab(event.detail));   // the Jobs status line (pages/jobs.js), on its search run
   $('activity-filter').addEventListener('click', () => openMenu($('activity-filter'), taskMenu()));
   $('activity-filter-status').addEventListener('click', () => openMenu($('activity-filter-status'), menuOf('status', STATUS)));
   $('activity-filter-date').addEventListener('click', () => openMenu($('activity-filter-date'), menuOf('date', DATES)));

@@ -12,7 +12,8 @@ import {el, pill} from '../components.js';
 import {dayLabel, funnelRows, improveLines, insightItems, weeklyCardOf, weeklyReports} from '../reports-view.js';
 import {weeklyCard} from './activity-cards.js';
 import {$} from './core.js';
-import {gatedOut} from './notion-connect.js';
+import {applyViewGate, gatedOut} from './notion-connect.js';
+import {shared} from './shared.js';
 
 export const REPORT_TABS = [['weekly', t('pagesExtraLabels.weeklyReport'), 'weekly report search analysis priorities numbers week'],
   ['insights', t('pagesExtraLabels.insights'), 'insights history daily feedback useful'], ['funnel', t('pagesExtraLabels.funnel'), 'funnel pipeline conversion from previous where to improve'],
@@ -155,8 +156,8 @@ async function draw() {
 
 // Opens a tab (or the last one) and reads the insights again.
 export async function loadReports(tab = state.tab) {
-  if (gatedOut('reports')) return;   // behind the Notion gate: nothing reads it (#410)
-  state.tab = tab;
+  shared.reportsTab = state.tab = tab;   // first: Run history passes the Notion gate (pages/notion-connect.js applyViewGate)
+  if (state.tab !== 'runs' && gatedOut('reports')) return;   // behind the Notion gate: nothing reads it (#410)
   state.error = '';
   $('reports-state').textContent = t('pagesCommon.refreshing');
   draw();
@@ -180,6 +181,11 @@ export async function openFormFill(id) {
 }
 
 export function init() {
-  document.addEventListener('reports-pick-tab', event => { state.tab = event.detail; });   // Run history's ways in (pages/runs-tab.js showRunsTab), before Reports opens
-  document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.addEventListener('click', () => { state.tab = tab.dataset.reportsTab; draw(); }));
+  document.addEventListener('reports-pick-tab', event => { shared.reportsTab = state.tab = event.detail; });   // Run history's ways in (pages/runs-tab.js showRunsTab), before Reports opens
+  // A tab picked: from Run history (open without Notion) to a gated tab, the gate comes back, and the tab opens once Notion is connected.
+  document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.addEventListener('click', () => {
+    shared.reportsTab = state.tab = tab.dataset.reportsTab;
+    if (applyViewGate('reports', {then: () => loadReports(tab.dataset.reportsTab)})) return;
+    draw();
+  }));
 }
