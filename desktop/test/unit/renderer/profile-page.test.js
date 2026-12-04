@@ -64,9 +64,11 @@ test('a move within Settings never passes through Overview, so going back to Pro
   // openView('settings') used to start on Overview every time: the menu's Profile or ⌘K "Open Profile: …" while on Profile with drafts went
   // Profile → Overview → Profile and the leave question popped up on the way (seen in the PR 2 render, 18 Oct 2026).
   const nav = read('pages/nav.js');
-  const branch = nav.slice(nav.indexOf("if (name === 'settings') {"), nav.indexOf('showServicesNow();'));
-  assert.match(branch, /if \(leaving !== 'settings'\) settingsPage\('overview'\);/);
-  assert.doesNotMatch(branch.replace(/if \(leaving !== 'settings'\) settingsPage\('overview'\);/, ''), /settingsPage\(/);
+  // Since 4 Dec 2026 the branch is showSettings(): a moved page's section (Employers) is the one other page it may open.
+  const branch = nav.slice(nav.indexOf('function showSettings('), nav.indexOf('showServicesNow();'));
+  const only = /if \(section\) settingsPage\(section\);\n\s+else if \(leaving !== 'settings'\) settingsPage\('overview'\);/;
+  assert.match(branch, only);
+  assert.doesNotMatch(branch.replace(only, ''), /settingsPage\(/);
 });
 
 // The class (owner, 18 Oct 2026: "remove Profile from the Settings side menu"): a Settings link needs a section behind it, and no link may lead to the old Settings → Profile.

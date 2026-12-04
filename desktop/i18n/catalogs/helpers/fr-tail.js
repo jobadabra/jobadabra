@@ -81,7 +81,6 @@ export const messages = {
   "firstApplication": "après votre première candidature",
   "withInterviews": "avec des entretiens",
   "firstWeek": "après votre première semaine",
-  "firstEmployers": "après la première recherche d’employeurs",
   "notSpecified": "Non précisé",
   "basedLocations": "Uniquement les postes situés dans vos lieux",
   "remoteCounts": "Les postes à distance comptent parmi vos lieux",

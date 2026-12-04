@@ -29,6 +29,8 @@ import {showFocusStarted} from './focus-onboarding.js';
 import {loadInterviews} from './interviews.js';
 import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
+import {movedPageOf, settingsSectionOf} from '../moved-pages.js';
+import {onSettingsPage} from './open-hooks.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
 import {usage} from '../usage-signals.js';
@@ -74,14 +76,20 @@ export const panelClosed = run => { history = viewHistory.closePanel(history, ru
 const leaveGuards = {};
 let currentView = '';
 export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
-export function openView(name, {fromHistory = false} = {}) {
+// section: the Settings section to show (a page that moved into Settings: Employers, owner, 4 Dec 2026), from every old way in. It rides with the
+// move, so a page that holds the move (Strategy's unsaved draft) and lets it go later still lands on the section, never on Overview (#4502 review).
+export function openView(name, options = {}) {
+  const moved = settingsSectionOf(name);
+  return moved ? openPage('settings', {...options, section: moved}) : openPage(name, options);
+}
+function openPage(name, {fromHistory = false, section = ''} = {}) {
   name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
-  if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory}); })) return;
+  if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory, section}); })) return;
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
   if (leaving !== name) closeJobPanel();   // the job's drawer covers the page it was opened from: going to another page closes it (a callback that opens a job does openView first)
   currentView = name;
-  if (!fromHistory) history = viewHistory.visit(history, name);
+  if (!fromHistory) history = viewHistory.visit(history, movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
   remembered('view', name);
   usage.viewChanged(name);   // seconds on the screen just left (active vs idle) go out; renderer/usage-signals.js
   window.pilot.pageView?.(name).catch?.(() => {});   // the page's name only (a fixed list on the other side), for the usage funnel
@@ -96,20 +104,26 @@ export function openView(name, {fromHistory = false} = {}) {
   const locked = !started && applyViewGate(name, {then: () => openView(name, {fromHistory: true})});
   if (name === 'sessions' && !locked) renderSessionPage();  // the view's HTML starts on the spinner; opening it must paint the list we already have
   if (name === 'strategy') { loadStrategy(); showCvChanged(); }
-  if (name === 'settings') {
-    // Arriving from another page starts on Overview; a move within Settings (sidebar Profile while on Profile, ⌘K "Open Profile: …") never passes
-    // through it, or Profile's unsaved-changes question popped up on the way back to Profile itself (test/unit/renderer/profile-page.test.js).
-    if (leaving !== 'settings') settingsPage('overview');
-    showServicesNow();
-    loadSettings();
-    window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
-    $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
-  }
+  if (name === 'settings') showSettings(leaving, section);
   if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
-  if (name === 'employers' && !locked) loadEmployers();
   if (name === 'focus' && !locked && !started) loadFocus();
 }
+
+// Settings, from openView: the section asked for (a moved page's), else Overview when arriving from another page. A move within Settings
+// (sidebar Profile while on Profile, ⌘K "Open Profile: …") never passes through Overview, or Profile's unsaved-changes question popped up on the
+// way back to Profile itself (test/unit/renderer/profile-page.test.js).
+function showSettings(leaving, section) {
+  if (section) settingsPage(section);
+  else if (leaving !== 'settings') settingsPage('overview');
+  showServicesNow();
+  loadSettings();
+  window.pilot.dailyTarget().then(setting => { $('set-target').value = $('set-target').dataset.saved = setting.target; $('set-remind').checked = setting.reminders; });
+  $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
+}
+
+// Settings → Employers & job boards reads its table when shown, behind the Notion gate as the page was (#410); connecting reopens it.
+onSettingsPage.employers = () => { if (!applyViewGate('employers', {then: () => openView('employers')})) loadEmployers(); };
 
 // ⌘K / Ctrl+K: the command palette. Its commands are the app's own buttons, read when it opens (so a disabled
 // button or a missing Notion link isn't offered); running one opens its page, then clicks it.
@@ -172,7 +186,7 @@ export function paletteCommands() {
   const button = (view, id, keywords, hint = '') => {
     const node = $(id);
     const tab = node?.closest('[data-iv-panel]')?.dataset.ivPanel;   // on a closed Interviews tab: still listed, and it opens that tab
-    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
+    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel]):not([data-settings-page])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
       () => { if (tab) showIvTab(tab); openView(view); });
   };
   document.querySelectorAll('.nav').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));
@@ -245,6 +259,7 @@ export function paletteCommands() {
   button('jobs', 'refresh', 'find jobs scan');
   addOldScoresCommand(add);
   addScoreFoundCommand(add);
+  button('employers', 'emp-refresh', 'reload employers sources job boards list');
   button('employers', 'emp-paste', 'add employers companies paste page text address list newsletter portfolio talent agent matches startups');
   // The two drawers, one question at a time (pages/question-review.js; owner, 28 Oct 2026): the same drawers as Jobs' cards and the Profile tabs.
   add('Jobs', finalText('nav40'), finalText('nav41'), 'questions missing facts details contact name email phone notice period permit eligibility languages fill',
