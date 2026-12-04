@@ -42,6 +42,14 @@ function storedAudits() {
   return Array.isArray(stored?.audits) ? stored.audits : [];
 }
 
+// The artifacts with these exact names (GitHub's name filter), newest first per name. --paginate prints one JSON array per page, an empty page as []: each line is parsed on its own.
+// Why (4 Dec 2026, triage; owner via AskUserQuestion: "Find the slow part (Recommended)"): listing every artifact of the repo (84,912, about 850 pages, twice) took most of the 10-14 min
+// of the publish step, so a slow GitHub answer ran it past the job's 15-minute cap (7 of 10 runs cancelled on 2-3 Dec, /self-heal 10.5 h stale). Named lists are a few pages.
+const artifactsNamed = names => names.flatMap(name => gh(['api', `repos/${repo()}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`, '--paginate', '--jq', '[.artifacts[] | {id, created_at, expired}]'])
+  .split('\n').filter(line => line.trim()).flatMap(line => JSON.parse(line)));
+// The run summary's names: ui-findings.yml uploads `finder-run-summary`, or `finder-run-summary-<platform>` in a release run (its matrix: mac, windows).
+const SUMMARY_NAMES = ['finder-run-summary', 'finder-run-summary-mac', 'finder-run-summary-windows'];
+
 export async function collect({days = 30} = {}) {
   const filed = JSON.parse(gh(['issue', 'list', '--label', 'auto-ui', '--state', 'all', '--limit', '1000', '--json', 'number,title,body,state,stateReason,labels,comments,createdAt,url']));
   // Plus what was judged noise before filing (the noise register): still a false positive of its detector, or precision would look better than it is.
@@ -52,8 +60,7 @@ export async function collect({days = 30} = {}) {
   // What the AI cost: the ai-cost artifacts the fixer, the verdict pass and the code review leave (desktop/e2e/ai-budget.mjs), last `days` days, at most 300.
   const since = Date.now() - days * 86400000, costs = [];
   let listed = [];
-  // --paginate prints one JSON array per page, an empty page as []: each line is parsed on its own.
-  try { listed = gh(['api', `repos/${repo()}/actions/artifacts?per_page=100`, '--paginate', '--jq', '[.artifacts[] | select(.name | startswith("ai-cost")) | {id, created_at, expired}]']).split('\n').filter(line => line.trim()).flatMap(line => JSON.parse(line)); } catch (error) { console.log(`cost artifacts not listed: ${String(error.message).slice(0, 160)}`); }
+  try { listed = artifactsNamed(['ai-cost']); } catch (error) { console.log(`cost artifacts not listed: ${String(error.message).slice(0, 160)}`); }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cost-'));
   for (const item of listed.filter(entry => !entry.expired && Date.parse(entry.created_at) >= since).slice(0, 300)) {
     try {
@@ -66,7 +73,7 @@ export async function collect({days = 30} = {}) {
   // What the producer filtered out and called stale, run by run (finder-run-summary artifacts, lib/run-summary.mjs).
   const summaries = [];
   try {
-    const found = gh(['api', `repos/${repo()}/actions/artifacts?per_page=100`, '--paginate', '--jq', '[.artifacts[] | select(.name | startswith("finder-run-summary")) | {id, created_at, expired}]']).split('\n').filter(line => line.trim()).flatMap(line => JSON.parse(line));
+    const found = artifactsNamed(SUMMARY_NAMES).sort((one, other) => Date.parse(other.created_at) - Date.parse(one.created_at));   // newest first across the names, as the one listing was
     for (const item of found.filter(entry => !entry.expired && Date.parse(entry.created_at) >= since).slice(0, 100)) {
       try {
         const zip = path.join(tmp, `summary-${item.id}.zip`);
