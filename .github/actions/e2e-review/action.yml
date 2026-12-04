@@ -83,7 +83,7 @@ runs:
     - uses: actions/upload-artifact@v6
       if: always() && steps.artifact_scan_cost.outcome == 'success' && hashFiles('.e2e-review/ai-cost.json') != ''
       with:
-        name: ai-cost-review-${{ inputs.lane }}
+        name: ai-cost-review-${{ inputs.lane }}   # desktop/e2e/selfheal-stats.mjs reads these exact names (COST_NAMES there: a new lane is added there too)
         path: .e2e-review/ai-cost.json
         if-no-files-found: ignore
     - name: Scan review findings for CI secrets

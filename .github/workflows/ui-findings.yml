@@ -142,7 +142,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always() && hashFiles('.heal/run-summary.json') != ''
         with:
-          name: finder-run-summary${{ matrix.platform && format('-{0}', matrix.platform) || '' }}   # two in a release run; selfheal-stats.mjs reads every finder-run-summary*
+          name: finder-run-summary${{ matrix.platform && format('-{0}', matrix.platform) || '' }}   # two in a release run; selfheal-stats.mjs reads these exact names (SUMMARY_NAMES there: a new platform is added there too)
           path: .heal/run-summary.json
           retention-days: 60
 
