@@ -129,3 +129,17 @@ test('the store unreachable after the job\'s last answer is a failed read too: o
     assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness'], 'no Continue from a read that did not happen');
   } finally { storeDown = false; review.closeQuestionReview(); }
 });
+
+test('a job scoped to its details only, with other questions open in the other drawer: the finish card offers Continue, which opens them (#4427)', async () => {
+  answered.clear();
+  DETAILS = [{key: 'n', question: 'What is your nationality?', format: text, details: {kind: 'missing', where: 'Work eligibility', fact: 'Nationality'}}];
+  await loadQuestions({force: true});
+  await review.openQuestionReview({queue: 'details', start: 'n', jobKeys: ['n'], onClose: () => {}});
+  await answerShown();
+  assert.match(panel().textContent, /This job's questions are done/);
+  assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness', 'Continue with the other questions'], 'Your details is empty, the general questions are not');
+  [...panel().querySelectorAll('button')].find(b => /Continue/.test(b.textContent)).click();
+  assert.equal(asked(), 'Question a?', 'the general questions, never an empty queue');
+  review.closeQuestionReview();
+  DETAILS = [];
+});
