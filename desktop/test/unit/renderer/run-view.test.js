@@ -131,8 +131,11 @@ test('Run history is Reports\' last tab and holds the run list, the panel and Up
 // The run list was never behind Notion (Actions had no gate): Reports' other tabs keep their gate, Run history does not (Gitar on #4511).
 test('Run history opens without Notion; the other Reports tabs keep the Notion gate', () => {
   const gate = read('pages/notion-connect.js'), reports = read('pages/reports.js');
-  assert.match(gate, /const locked = !tracking\(\) && !\(name === 'reports' && shared\.reportsTab === 'runs'\)/, 'the gate lets Run history through');
-  assert.match(reports, /if \(state\.tab !== 'runs' && gatedOut\('reports'\)\) return;/, 'loadReports reads on for Run history');
+  assert.match(gate, /export const gateHolds = name => !tracking\(\) && !\(name === 'reports' && shared\.reportsTab === 'runs'\);/, 'one rule lets Run history through');
+  assert.match(gate, /export const gatedOut = name => !!LOCKED_VIEWS\[name\] && gateHolds\(name\);/);
+  assert.match(gate, /const locked = gateHolds\(name\);/);
+  // ⌘K and Focus open Reports, then name the tab (Gitar on #4511): the gate is asked again once the tab is set, so the tab asked for decides it.
+  assert.match(reports, /export async function loadReports\(tab = state\.tab\) \{\n  shared\.reportsTab = state\.tab = tab;[^\n]*\n  if \(applyViewGate\('reports', \{then: \(\) => loadReports\(tab\)\}\)\) return;/);
   assert.match(reports, /shared\.reportsTab = state\.tab = [\s\S]{0,120}applyViewGate\('reports'/, 'a tab click puts the gate back for a gated tab');
 });
 

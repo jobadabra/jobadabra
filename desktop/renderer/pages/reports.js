@@ -12,7 +12,7 @@ import {el, pill} from '../components.js';
 import {dayLabel, funnelRows, improveLines, insightItems, weeklyCardOf, weeklyReports} from '../reports-view.js';
 import {weeklyCard} from './activity-cards.js';
 import {$} from './core.js';
-import {applyViewGate, gatedOut} from './notion-connect.js';
+import {applyViewGate} from './notion-connect.js';
 import {shared} from './shared.js';
 
 export const REPORT_TABS = [['weekly', t('pagesExtraLabels.weeklyReport'), 'weekly report search analysis priorities numbers week'],
@@ -156,8 +156,8 @@ async function draw() {
 
 // Opens a tab (or the last one) and reads the insights again.
 export async function loadReports(tab = state.tab) {
-  shared.reportsTab = state.tab = tab;   // first: Run history passes the Notion gate (pages/notion-connect.js applyViewGate)
-  if (state.tab !== 'runs' && gatedOut('reports')) return;   // behind the Notion gate: nothing reads it (#410)
+  shared.reportsTab = state.tab = tab;   // first: the gate follows the tab asked for (Run history passes it; ⌘K and Focus open Reports before they name the tab)
+  if (applyViewGate('reports', {then: () => loadReports(tab)})) return;   // behind the Notion gate: nothing reads it (#410)
   state.error = '';
   $('reports-state').textContent = t('pagesCommon.refreshing');
   draw();
