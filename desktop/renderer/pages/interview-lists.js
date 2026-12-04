@@ -57,9 +57,8 @@ export function renderDrafts(drafts, env) {
       {disabled: busy && draft.id !== env.openId()});
     main.addEventListener('click', () => env.openDraft(draft.id));
     const menu = [{label: t('pagesCommon.open'), run: () => env.openDraft(draft.id)}];
-    if (draft.pageUrl) menu.push({label: t('pagesInterviews.transcriptNotion'), run: () => window.pilot.openExternal(draft.pageUrl)});
-    // Saved with the data on this Mac (no page to open): the saved transcript and its review in the app (interview-review-view.js).
-    else if (draft.pageId && env.openReview) menu.push({label: t('pagesInterviews.transcriptReview'), run: () => env.openReview(draft.pageId)});
+    // Saved: the transcript and its review in the app, on every store (owner, 3 Dec 2026: no Notion links; it opened the Notion page).
+    if (draft.pageId && env.openReview) menu.push({label: t('pagesInterviews.transcriptReview'), run: () => env.openReview(draft.pageId)});
     menu.push({label: t('pagesFieldsStatus.showFinder'), run: () => iv.recordings(), title: t('pagesInterviews.recordingsLocal')});
     if (!busy) {
       menu.push('-', {label: draft.pageId ? byStore(t('pagesInterviews.deleteBoth'), t('pagesCommon.delete')) : t('pagesJobs.deleteRecording'), danger: true, run: async () => {

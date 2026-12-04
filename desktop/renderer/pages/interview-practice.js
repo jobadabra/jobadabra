@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import * as practice from '../practice-session.js';
 import {el} from '../components.js';
-import {$, show} from './core.js';
+import {$} from './core.js';
 
 export function skeletonRows(n = 3) {
   return Array.from({length: n}, () => {
@@ -41,8 +41,6 @@ export function showMoments(view, showRow, title = '') {
     }
     return box;
   }));
-  show($('moments-notion'), !!view.supporting?.url);
-  $('moments-notion').onclick = () => window.pilot.openNotion(view.supporting.url);
   $('moments-dialog').showModal();
   // opened from a pattern's "N quotes": scrolled to that pattern
   if (typeof title === 'string' && title) [...$('moments-body').children].find(box => box.dataset.title === title)?.scrollIntoView({block: 'start'});

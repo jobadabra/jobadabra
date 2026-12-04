@@ -38,3 +38,16 @@ test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; 
   assert.match(prep, /openJobPanel\(\{url, title: current\.job, company: current\.company \|\| current\.via\}, 'prep'\)/);
   assert.match(read('activity-mail.js'), /notion_url: found\.notion_url, url: found\.url, badge: ''/);
 });
+
+test('Interviews, the calendar and practice moments open the review or the job\'s page here, never Notion', () => {
+  // Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion." (3/4)
+  const interviews = read('interviews.js');
+  assert.match(interviews, /main\.addEventListener\('click', \(\) => openReview\(row\.id\)\);/);
+  assert.match(interviews, /if \(ivInsight\?\.interviews\?\.some\(item => item\.id === id\)\) openReview\(id\);/);
+  assert.match(interviews, /label: 'Open job page', run: \(\) => \{ openView\('jobs'\); openJobPanel\(job\); \}/);
+  for (const file of ['interviews.js', 'interview-lists.js', 'interview-practice.js', 'calendar.js'])
+    assert.doesNotMatch(read(file), /openNotion|openExternal\((?:url|draft\.pageUrl)\)/, `${file} opens no Notion page`);
+  assert.match(read('interview-lists.js'), /if \(draft\.pageId && env\.openReview\)/);
+  assert.match(read('activity-mail.js'), /const tracked = trackedJob\(interview\.company, interview\.title\);/);
+  assert.doesNotMatch(read('activity-mail.js'), /applicationNotion/, 'the meeting card has no "Application in Notion ↗"');
+});
