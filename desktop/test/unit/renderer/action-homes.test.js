@@ -21,8 +21,20 @@ test('Find jobs using your browser and Read this board: the ⋯ beside Jobs\' Fi
   assert.ok(head.indexOf('id="refresh"') < head.indexOf('id="find-more"'), 'the ▾ right after Find jobs');
   assert.match(head, /id="find-more"[^>]*aria-haspopup="menu"/);
   assert.match(actions, /openMenu\(\$\('find-more'\), \[[\s\S]{0,300}\$\('visits-run'\)\.click\(\)[\s\S]{0,300}\$\('board-run'\)\.click\(\)/, 'each row presses the task\'s own Run (its dialog, its hold, its ⌘K entry)');
+  // A held Run ignores a click: its row says it is off too (Gitar on #4513).
+  assert.match(actions, /run: \(\) => \$\('visits-run'\)\.click\(\), disabled: \$\('visits-run'\)\.disabled/);
+  assert.match(actions, /run: \(\) => \$\('board-run'\)\.click\(\), disabled: \$\('board-run'\)\.disabled/);
 });
 
 test('a task\'s answer is said where it was pressed: on Actions its box, elsewhere a toast', () => {
   assert.match(actions, /export function answer\(text\) \{[\s\S]{0,400}data-view="actions"[\s\S]{0,200}toastMessage\(/);
+});
+
+// A Focus suggestion says its own "did not start" toast: the task's answer is quiet there, so a refusal is said once (Gitar on #4513).
+test('a refusal from a Focus suggestion is one toast, not two', () => {
+  const focus = read('pages/focus-suggestions.js');
+  assert.match(focus, /started\([^\n]*await runCommand\('weekly', null, \{quiet: true\}\)\)/);
+  assert.match(focus, /started\([^\n]*await startTailor\(\{quiet: true\}\)\)/);
+  assert.match(actions, /if \(!quiet\) answer\(text\);[^\n]*\n  return \{text\};\n\}\n\/\*\*/, 'runCommand answers only when not quiet');
+  assert.equal(actions.match(/if \(!quiet\) answer\(text\)/g).length, 2, 'runCommand and startTailor');
 });

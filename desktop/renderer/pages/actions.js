@@ -40,7 +40,7 @@ const COMMAND_FILTER = {saved: 'saved', applied: 'applied'};
  * One Telegram command, from its Actions button, ⌘K or a Focus suggestion (Analyze now: 'weekly'); button: the one to hold off while it runs, if any.
  * -> {started} for a task now running, else {text} (its answer, or why it did not start), also said on the Actions page.
  */
-export async function runCommand(command, button = null) {
+export async function runCommand(command, button = null, {quiet = false} = {}) {
   if (COMMAND_FILTER[command]) {
     openView('jobs');
     setFilters([COMMAND_FILTER[command]]);
@@ -63,14 +63,14 @@ export async function runCommand(command, button = null) {
   if (task && !refused && !/^⚠️/.test(result?.text || '')) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // a started task keeps its button off until it ends (syncRunButtons)
   release(button);  // its row, then its result, show in Recent activity
   const text = refused ? `⚠️ ${refused.text}` : (result.text || result.error || '') + (result.telegram ? t('pagesAuditPunct.a0') : '');
-  answer(text);
+  if (!quiet) answer(text);   // quiet: the caller says it (a Focus suggestion's own toast), so it is said once
   return {text};
 }
 /**
  * Tailor CVs for top matches (its card's count, 5 when empty), from its card or Your week's door: a tracked task like the others, so the banner,
  * Recent activity and the result follow it; only a refusal (Notion, allowance, nothing to do) is answered. -> {started} or {text}.
  */
-export async function startTailor() {
+export async function startTailor({quiet = false} = {}) {
   const button = $('tailor-top'), count = Math.max(1, Math.min(10, Number($('tailor-top-n').value) || 5));
   show($('actions-result'), false);
   hold(button);
@@ -78,7 +78,7 @@ export async function startTailor() {
   if (result?.started) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // the Actions page keeps Run off while the task runs, and on again when it ends
   release(button);
   const text = result?.text || result?.error || t('pagesAuditFirst.a3');
-  answer(text);
+  if (!quiet) answer(text);
   return {text};
 }
 
@@ -89,8 +89,8 @@ export async function init() {
   // that live under More on Actions in the ⋯ beside Jobs' Find jobs, each row pressing the task's own Run (its dialog, its hold, its ⌘K entry).
   $('focus-mail-check').addEventListener('click', () => runCommand('mail', $('focus-mail-check')));
   $('find-more').addEventListener('click', () => openMenu($('find-more'), [
-    {label: t('pagesActivity.browserFind'), run: () => $('visits-run').click()},
-    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click()}]));
+    {label: t('pagesActivity.browserFind'), run: () => $('visits-run').click(), disabled: $('visits-run').disabled},   // off while its task runs, as its Run
+    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click(), disabled: $('board-run').disabled}]));
   $('tailor-top-n').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); $('tailor-top').click(); } });   // Enter in the count box = Run
   // Find jobs using your browser (owner, 7 Oct 2026): Run opens a dialog with the sites from the engine, all ticked but the ones read in the
   // last week; "Read N sites" opens them in Chrome `at once` at a time, where the extension filters and reads each; a tracked task like
