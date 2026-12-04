@@ -1,4 +1,5 @@
 name: CI · AI code review
+run-name: ${{ inputs.scheduled && 'AI code review · on time (Worker cron)' || '' }}
 
 # Codex (one broker call per batch of diffs; desktop/e2e/code-review-codex.mjs) reads main's latest changes for bugs that would hurt a person (a wrong result, a crash, technical text shown, a leaked secret, a broken release) and files
 # each one, with its file:line, a concrete scenario and the test that would fail, on the same board as the UI loop (label auto-ui, source:code-review).
@@ -12,6 +13,10 @@ on:
       range:
         description: 'A commit range to review instead of the last 13 hours (e.g. abc123..def456)'
         required: false
+      scheduled:
+        description: 'Set by the Worker cron (app-core/src/scheduler.js): an on-time start of the schedule, read as one'
+        required: false
+        type: boolean
 
 permissions:
   contents: read
