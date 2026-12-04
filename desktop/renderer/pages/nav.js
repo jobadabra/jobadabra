@@ -257,6 +257,7 @@ export function paletteCommands() {
   if (showsProWaitlist(shared.licenseState || {}) && !shared.state?.settings?.proWaitlist?.email) add('Settings', finalText('nav38'), finalText('nav39'), 'pro waitlist early access upgrade plan price join email', () => { openSetting('license'); setTimeout(openWaitlist, 150); });
   addSessionExits(addNode);
   button('jobs', 'refresh', 'find jobs scan');
+  button('jobs', 'find-more', 'more ways find jobs browser read board login linkedin sites');   // the ⋯ beside Find jobs (4 Dec 2026, from Actions' More)
   addOldScoresCommand(add);
   addScoreFoundCommand(add);
   button('employers', 'emp-refresh', 'reload employers sources job boards list');
