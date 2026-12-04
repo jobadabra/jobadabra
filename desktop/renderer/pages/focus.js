@@ -187,9 +187,9 @@ function focusPrimaryActions(actions, item) {
 function focusPrepActions(actions, item, prep) {
   // The prep kit: built on the job's page (a button press: it costs about $0.04), then opened there. A kit from an
   // earlier call offers the new one first; the earlier kit stays on the page, in the ⋯ menu.
-  // A ready kit: its Notion page, else the job's page here on its Prep tab (the 'open' state had no target on a store without pages).
+  // A ready kit: the job's page here on its Prep tab, on every store. Why (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion").
   const jobOf = () => ({url: item.job_url, title: item.job, company: item.company});
-  const prepRun = run => (run === 'open' ? event => (item.notion_url ? openLink(item.notion_url, event) : (openView('jobs'), openJobPanel(jobOf(), 'prep'))) : () => {
+  const prepRun = run => (run === 'open' ? () => (openView('jobs'), openJobPanel(jobOf(), 'prep')) : () => {
     markPrep(item.page_id, 'building');  // the row says "Building…" before the dialog, not after Notion
     openPrep(item);
   });
@@ -199,8 +199,8 @@ function focusPrepActions(actions, item, prep) {
     if (prep.primary.run === 'join') main.prepend(el('span', 'spinner small'));
     actions.append(main);
   }
-  if (!item.link && ['reply', 'book', 'offer', 'nudge', 'waiting', 'follow_up'].includes(item.kind) && (item.notion_url || item.job_url)) {
-    actions.append(focusButton(t('pagesCommon.open'), 'primary', event => (item.notion_url ? openLink(item.notion_url, event) : (openView('jobs'), openJobPanel(jobOf())))));
+  if (!item.link && ['reply', 'book', 'offer', 'nudge', 'waiting', 'follow_up'].includes(item.kind) && item.job_url) {
+    actions.append(focusButton(t('pagesCommon.open'), 'primary', () => (openView('jobs'), openJobPanel(jobOf()))));
   }
   if (item.done && item.page_id) actions.append(focusButton(t('pagesCommon.done'), 'secondary', () => finishItem(item,
     () => window.pilot.focusDone(item.page_id, item.kind === 'follow_up' ? 'followed_up' : 'replied'))));
@@ -215,7 +215,6 @@ function focusMoreActions(item) {
     const result = await saveFeedbackAction(item, 'skip');
     if (!result.ok) { releaseItem(item); toastMessage(t('pagesCommon.notSaved'), result.error, {view: 'focus'}, 'bad'); }
   }});
-  if (item.notion_url) more.push({icon: 'layers', label: t('pagesCommon.openNotion'), run: event => openLink(item.notion_url, event)});
   if (item.job_url && item.job_url !== item.link && !/jobadabra|mail\.google/.test(item.job_url)) more.push({icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.job_url)});
   if (['follow_up', 'nudge', 'waiting'].includes(item.kind) && item.job_url && item.page_id) more.push({icon: 'close', label: t('pagesFocusReports.withdraw'),
     title: t('pagesDynamicFocusInterviews.m178', {"storeName": storeName()}),
@@ -288,11 +287,7 @@ async function loadHistory() {
     if (item.note) words.append(el('span', 'muted small', copyField(item, 'note')));
     const side = el('div', 'focus-history-side');
     if (/T\d/.test(item.at)) side.append(el('span', 'muted small', displayDate(new Date(item.at), {hour: '2-digit', minute: '2-digit'})));
-    if (item.url) {
-      const open = el('button', 'link small', 'Notion ↗');
-      open.addEventListener('click', event => window.pilot.openNotion(item.url, event.metaKey));
-      side.append(open);
-    }
+    // Why (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion"): no Notion link per row; the row is the whole record (its title and note).
     // Done: a green tick (what kind of to-do it was is in its title).
     const done = el('span', 'focus-history-done');
     done.append(icon('tick'));
@@ -311,8 +306,7 @@ export function prepAction(company) {
   const item = key && (lastFocus?.items || []).find(one => one.kind === 'prepare' && one.page_id && String(one.company || '').toLowerCase().trim() === key);
   if (!item) return null;
   const {primary} = prepCard(item);
-  const run = primary.run === 'open' ? event => (item.notion_url ? window.pilot.openNotion(item.notion_url, event?.metaKey)
-      : (openView('jobs'), openJobPanel({url: item.job_url, title: item.job, company: item.company}, 'prep')))
+  const run = primary.run === 'open' ? () => (openView('jobs'), openJobPanel({url: item.job_url, title: item.job, company: item.company}, 'prep'))
     : primary.run === 'join' ? () => openView('focus') : () => { markPrep(item.page_id, 'building'); openPrep(item); };
   return {label: primary.label, title: primary.title || '', busy: primary.run === 'join', run};
 }

@@ -14,7 +14,7 @@ export function glanceMeetings(next, count, loading) {
   const row = $('iv-glance-next')?.closest('button');
   if (row) row.title = next.join('\n');
 }
-// item: the soonest interview's prep (pages/prep.js viewPrep's item: page_id, company, job, url, notion_url), or null to hide the button.
+// item: the soonest interview's prep (pages/prep.js viewPrep's item: page_id, company, job, url), or null to hide the button.
 export function glancePrep(item) {
   const button = $('iv-glance-prep');
   if (!button) return;

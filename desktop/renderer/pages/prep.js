@@ -44,10 +44,11 @@ function tick() {
   message('prep-message', `${step}… ${Math.round((Date.now() - running.started) / 1000)} s`, 'waiting');
 }
 
-// The kit where it is: its Notion page, else the job's page here, Prep tab (the button's words follow: the Notion label is index.html's).
+// The kit where it is: the job's page here, Prep tab, on every store (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion").
 function showOpen() {
-  $('prep-open').textContent = current.notion_url ? $('prep-open').dataset.notionLabel : t('pagesProfileMore.openPrep');
-  show($('prep-open'), !!(current.notion_url || current.url || current.job_url));
+  const jobUrl = current.url || current.job_url;
+  $('prep-open').textContent = t('pagesProfileMore.openPrep');
+  show($('prep-open'), !!jobUrl);
 }
 
 // Draws the job's kit in the dialog (the job drawer's Application → Preparation component): 'shown', 'none' (read, no kit yet),
@@ -130,11 +131,8 @@ export async function init() {
     markPrep(pageId, ok ? 'ready' : 'idle');
     if (ok && current?.page_id === pageId && $('prep-dialog').open && !running) showKit();
   });
-
-  $('prep-open').dataset.notionLabel = $('prep-open').textContent;
   $('prep-open').addEventListener('click', () => {
     if (!current) return;
-    if (current.notion_url) { window.pilot.openExternal(current.notion_url); return; }
     const url = current.url || current.job_url;
     if (!url) return;
     $('prep-dialog').close();

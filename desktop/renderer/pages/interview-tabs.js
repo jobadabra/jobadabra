@@ -42,7 +42,7 @@ export function initTabs() {
   showIvTab(current);
 }
 
-/** The event that opens a job's interview prep dialog (pages/prep.js listens): detail is viewPrep's item {page_id, company, job, url, notion_url}. */
+/** The event that opens a job's interview prep dialog (pages/prep.js listens): detail is viewPrep's item {page_id, company, job, url}. */
 export const PREP_EVENT = 'jp-open-prep';
 /** Opens the prep dialog on `item` (Interviews → Prep) without importing pages/prep.js. */
 export const openPrepEvent = item => window.dispatchEvent(new CustomEvent(PREP_EVENT, {detail: item}));

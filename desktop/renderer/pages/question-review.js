@@ -233,10 +233,13 @@ function otherDrawer() {
 // Why (14 Nov 2026, #4325, owner: "When it finishes, the user should have 2 options: return back to the job apply readiness, or continue with other (general) questions in the queue" · "if he chooses the 2nd, then we bring the global pool of questions"): Back closes (the opener's onClose reads the check again); Continue drops the scope, so the normal ranked queue shows every open question.
 function finishCard() {
   const actions = [button(t('pagesReadinessTab.backToJob'), () => closeQuestionReview(), 'primary')];
-  if (!state.readFailed && (questionsNow()[state.kind] || []).length) {
+  // Why (#4427): the other questions may all be in the other drawer (a job scoped to its details, general questions still open): Continue opens the drawer that holds some, this one first.
+  const next = [state.kind, state.kind === 'details' ? 'learned' : 'details'].find(kind => (questionsNow()[kind] || []).length);
+  if (!state.readFailed && next) {
     actions.push(button(t('pagesReadinessTab.continueOthers'), () => {
       state.scope = null;
-      Object.assign(state, listOf(questionsNow(), state.kind));
+      state.kind = next;
+      Object.assign(state, listOf(questionsNow(), next));
       state.at = 0;
       state.saved = state.error = '';
       draw();

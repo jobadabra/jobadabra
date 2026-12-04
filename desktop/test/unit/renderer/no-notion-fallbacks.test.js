@@ -14,15 +14,18 @@ test('Interviews find their job by the store\'s id too', () => {
 test('In conversation opens the job\'s page; a mail card\'s job and a ready prep kit open it too', () => {
   assert.match(read('jobs-talking.js'), /const open = \(\) => openJobPanel\(job\);/, 'owner, 3 Dec 2026: the job\'s page here on every store, never Notion');
   const mail = read('activity-mail.js');
-  assert.match(mail, /if \(kitReady\.has\(id\)\) return \{label: 'Open prep kit', run: event => \(found\.notion_url \? .* : \(openView\('jobs'\), openJobPanel\(found, 'prep'\)\)\)\}/);
-  assert.match(mail, /else if \(found\.page_id\) \{ openView\('jobs'\); openJobPanel\(found\); \}/);
+  // Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion."
+  assert.match(mail, /if \(kitReady\.has\(id\)\) return \{label: 'Open prep kit', run: \(\) => \(openView\('jobs'\), openJobPanel\(found, 'prep'\)\)\}/);
+  assert.match(mail, /if \(found\.page_id\) \{ openView\('jobs'\); openJobPanel\(found\); \}/);
+  assert.doesNotMatch(mail, /openNotion/, 'a mail line opens no Notion page');
 });
 
 test('Focus: a ready prep kit and a reply/booking item open the job\'s page without Notion', () => {
   const focus = read('focus.js');
-  assert.match(focus, /run === 'open' \? event => \(item\.notion_url \? openLink\(item\.notion_url, event\) : \(openView\('jobs'\), openJobPanel\(jobOf\(\), 'prep'\)\)\)/);
-  assert.match(focus, /\(item\.notion_url \|\| item\.job_url\)\) \{\n    actions\.append\(focusButton\('Open'/);
-  assert.match(focus, /primary\.run === 'open' \? event => \(item\.notion_url \? window\.pilot\.openNotion\(item\.notion_url, event\?\.metaKey\)\n      : \(openView\('jobs'\), openJobPanel\(/);
+  assert.match(focus, /run === 'open' \? \(\) => \(openView\('jobs'\), openJobPanel\(jobOf\(\), 'prep'\)\)/);
+  assert.match(focus, /&& item\.job_url\) \{\n    actions\.append\(focusButton\('Open', 'primary', \(\) => \(openView\('jobs'\), openJobPanel\(jobOf\(\)\)\)\)\);/);
+  assert.match(focus, /primary\.run === 'open' \? \(\) => \(openView\('jobs'\), openJobPanel\(/);
+  assert.doesNotMatch(focus, /item\.notion_url|Notion ↗/, 'owner, 3 Dec 2026: Focus cards and history open no Notion page');
 });
 
 test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; the prep dialog opens the kit on the job\'s page', () => {
@@ -30,7 +33,8 @@ test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; 
   assert.match(focus, /full\.textContent = funnel\.notion_url \? full\.dataset\.notionLabel : 'Open in Reports';\n  show\(full, true\);/);
   assert.match(focus, /else \{ openView\('reports'\); loadReports\('funnel'\); \}/);
   const prep = read('prep.js');
-  assert.match(prep, /show\(\$\('prep-open'\), !!\(current\.notion_url \|\| current\.url \|\| current\.job_url\)\)/);
+  assert.match(prep, /show\(\$\('prep-open'\), !!jobUrl\);/);
+  assert.doesNotMatch(prep, /current\.notion_url/, 'owner, 3 Dec 2026: the kit opens on the job\'s page, never Notion');
   assert.match(prep, /openJobPanel\(\{url, title: current\.job, company: current\.company \|\| current\.via\}, 'prep'\)/);
   assert.match(read('activity-mail.js'), /notion_url: found\.notion_url, url: found\.url, badge: ''/);
 });

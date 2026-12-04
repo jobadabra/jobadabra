@@ -65,7 +65,7 @@ function cross(m) {
 // The prep kit of a meeting still ahead (pages/prep.js viewPrep's item), or null: only a meeting with its application has one.
 function prepOf(m) {
   if (m.held || !m.job || !cal.page(m.job)) return null;
-  return {page_id: cal.page(m.job), company: m.company || m.job.company || '', job: m.job.title || m.title || '', url: m.job.url || '', notion_url: m.job.notion_url || '', badge: ''};
+  return {page_id: cal.page(m.job), company: m.company || m.job.company || '', job: m.job.title || m.title || '', url: m.job.url || '', badge: ''};
 }
 // Its Prep button (Interviews → Calendar's agenda): opens the kit, built ahead (lib/auto-prep.js) or now.
 function prepButton(m) {
