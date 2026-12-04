@@ -5,9 +5,9 @@ import {t} from '../../i18n/index.js';
 import {setFilters} from './jobs-filter-menu.js';
 import {ai} from '../ai-name.js';
 import {shared} from './shared.js';
-import {COMMAND_KIND, openActivity, refreshActivity} from './activity.js';
+import {COMMAND_KIND, openActivity, refreshActivity, toastMessage} from './activity.js';
 import {$, message, show} from './core.js';
-import {el} from '../components.js';
+import {el, openMenu} from '../components.js';
 import {openCvChange, showCvChanged} from './cv-change.js';
 import {replaceCv} from './cv-replace.js';
 import {openView} from './nav.js';
@@ -26,7 +26,12 @@ const hold = button => { if (button) { button.disabled = true; button.dataset.ru
 const release = button => { if (button) { button.disabled = false; delete button.dataset.runBusy; } };
 
 // ---------- actions (every Telegram command) ----------
-export function answer(text) { const box = $('command-answer'); delete box.dataset.fallback; show(box); box.textContent = text; box.scrollIntoView({behavior: 'smooth'}); }
+// A task's answer (why it did not start, or a quick reply) is said where it was pressed: on Actions in its box, elsewhere (Focus's Check now, Jobs' ▾,
+// ⌘K) as a toast, as the Actions box is not on screen (owner, 4 Dec 2026: each task next to what it produces).
+export function answer(text) {
+  if (document.querySelector('.view[data-view="actions"]')?.hidden) { if (text) toastMessage(text.replace(/^⚠️\s*/, ''), '', null, /^⚠️/.test(text) ? 'warn' : 'info'); return; }
+  const box = $('command-answer'); delete box.dataset.fallback; show(box); box.textContent = text; box.scrollIntoView({behavior: 'smooth'});
+}
 // Lists the app already shows: the Jobs list with that filter (the Telegram bot sends them as messages).
 const COMMAND_FILTER = {saved: 'saved', applied: 'applied'};
 
@@ -35,7 +40,7 @@ const COMMAND_FILTER = {saved: 'saved', applied: 'applied'};
  * One Telegram command, from its Actions button, ⌘K or a Focus suggestion (Analyze now: 'weekly'); button: the one to hold off while it runs, if any.
  * -> {started} for a task now running, else {text} (its answer, or why it did not start), also said on the Actions page.
  */
-export async function runCommand(command, button = null) {
+export async function runCommand(command, button = null, {quiet = false} = {}) {
   if (COMMAND_FILTER[command]) {
     openView('jobs');
     setFilters([COMMAND_FILTER[command]]);
@@ -58,14 +63,14 @@ export async function runCommand(command, button = null) {
   if (task && !refused && !/^⚠️/.test(result?.text || '')) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // a started task keeps its button off until it ends (syncRunButtons)
   release(button);  // its row, then its result, show in Recent activity
   const text = refused ? `⚠️ ${refused.text}` : (result.text || result.error || '') + (result.telegram ? t('pagesAuditPunct.a0') : '');
-  answer(text);
+  if (!quiet) answer(text);   // quiet: the caller says it (a Focus suggestion's own toast), so it is said once
   return {text};
 }
 /**
  * Tailor CVs for top matches (its card's count, 5 when empty), from its card or Your week's door: a tracked task like the others, so the banner,
  * Recent activity and the result follow it; only a refusal (Notion, allowance, nothing to do) is answered. -> {started} or {text}.
  */
-export async function startTailor() {
+export async function startTailor({quiet = false} = {}) {
   const button = $('tailor-top'), count = Math.max(1, Math.min(10, Number($('tailor-top-n').value) || 5));
   show($('actions-result'), false);
   hold(button);
@@ -73,13 +78,19 @@ export async function startTailor() {
   if (result?.started) { refreshActivity(); show($('command-answer'), false); return {started: true}; }   // the Actions page keeps Run off while the task runs, and on again when it ends
   release(button);
   const text = result?.text || result?.error || t('pagesAuditFirst.a3');
-  answer(text);
+  if (!quiet) answer(text);
   return {text};
 }
 
 export async function init() {
   document.querySelectorAll('[data-command]').forEach(button => button.addEventListener('click', () => runCommand(button.dataset.command, button)));
   $('tailor-top').addEventListener('click', () => startTailor());
+  // Each task beside what it produces (owner, 4 Dec 2026): Check Gmail & Calendar by Focus's Up next, where replies show up; the discovery tasks
+  // that live under More on Actions in the ⋯ beside Jobs' Find jobs, each row pressing the task's own Run (its dialog, its hold, its ⌘K entry).
+  $('focus-mail-check').addEventListener('click', () => runCommand('mail', $('focus-mail-check')));
+  $('find-more').addEventListener('click', () => openMenu($('find-more'), [
+    {label: t('pagesActivity.browserFind'), run: () => $('visits-run').click(), disabled: $('visits-run').disabled},   // off while its task runs, as its Run
+    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click(), disabled: $('board-run').disabled}]));
   $('tailor-top-n').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); $('tailor-top').click(); } });   // Enter in the count box = Run
   // Find jobs using your browser (owner, 7 Oct 2026): Run opens a dialog with the sites from the engine, all ticked but the ones read in the
   // last week; "Read N sites" opens them in Chrome `at once` at a time, where the extension filters and reads each; a tracked task like

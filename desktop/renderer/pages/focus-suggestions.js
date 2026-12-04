@@ -64,10 +64,10 @@ export const RUN = {
   read_week: (action, event) => (action.link ? openLink(action.link, event) : (openView('reports'), loadReports('weekly'))),
   open_rejection: (action, event) => (action.link ? openLink(action.link, event)
     : (openView('jobs'), openJobPanel({url: action.url, title: action.title, company: action.company}, 'review'))),
-  analyze: async () => started(t('pagesFieldsStatus.analyzeSearch'), await runCommand('weekly')),
+  analyze: async () => started(t('pagesFieldsStatus.analyzeSearch'), await runCommand('weekly', null, {quiet: true})),
   tune: () => openTune(),
   find_jobs: () => { openView('jobs'); return startSearch(); },
-  tailor: async () => started(t('pagesFieldsStatus.tailorCvs'), await startTailor()),
+  tailor: async () => started(t('pagesFieldsStatus.tailorCvs'), await startTailor({quiet: true})),
   // The next interview's prep kit, as its Up next row builds or opens it (pages/focus.js prepAction).
   prep: (_action, event) => {
     const next = focusItems().find(item => item.kind === 'prepare' && item.page_id);

@@ -191,6 +191,7 @@ export async function init() {
 
 export {clockTime, showSearchStatus, stepWords, liveCount, searchPhase, KIND, kindOf, hhmm, nextWords, capital, outcome, refreshGmailConnection, COMMAND_KIND, TASK_BUTTONS, mailReportOf, cardFor} from './activity-basics.js';
 export {renderVisitsCard} from './activity-visits.js';
+export {toastMessage} from './startup.js';   // actions.js says a refusal off the Actions page through this page, as importing startup.js there makes an import cycle
 export {lastActivity, prepareActions, unqueue, renderActivity} from './activity-render.js';
 export {showJob, refreshActivity} from './activity-run-card.js';
 export {renderMailCard} from './activity-mail.js';
