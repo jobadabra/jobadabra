@@ -15,6 +15,6 @@ Connecting Notion as the store stays. Telegram messages and Always on e-mails ar
 
 ## Progress
 - [x] 1/4 Jobs (proof: desktop/test/unit/renderer/job-panel.test.js)
-- [ ] 2/4 Focus, Prep, Recent activity mail lines
+- [x] 2/4 Focus, Prep, Recent activity mail lines (proof: desktop/test/unit/renderer/no-notion-fallbacks.test.js)
 - [ ] 3/4 Interviews and practice moments
 - [ ] 4/4 Profile, Strategy, Data, run links, funnel, notes, wording

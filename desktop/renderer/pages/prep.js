@@ -66,10 +66,10 @@ async function build() {
   message('prep-message', copyField(result, 'text') || '', result.ok ? 'ok' : 'error');
   if (result.ok) {
     hintAfter($('prep-message'), shared.state, () => import('./settings.js').then(({openSetting}) => { openSetting('ai'); }));   // Free AI wrote it: stronger prep with an own key
-    // The kit where it is: its Notion page, else the job's page here, Prep tab (the button's words follow: the Notion label is index.html's).
+    // The kit where it is: the job's page here, Prep tab, on every store (owner, 3 Dec 2026: "Every data should be seen in the app. Even if the store is Notion").
     const jobUrl = current.url || current.job_url;
-    $('prep-open').textContent = current.notion_url ? $('prep-open').dataset.notionLabel : t('pagesProfileMore.openPrep');
-    show($('prep-open'), !!(current.notion_url || jobUrl));
+    $('prep-open').textContent = t('pagesProfileMore.openPrep');
+    show($('prep-open'), !!jobUrl);
     $('prep-go').textContent = t('pagesProfileMore.prepareAgain');
     toastMessage(t('pagesProfileMore.prepReady'), t('pagesDynamicProfileReady.m297', {"value1": current.company || current.via || '', "job": current.job, "byStore": byStore(t('pagesProfileMore.notionPage'), t('pagesDynamicProfileReady.page'))}), {view: 'jobs', job: jobUrl || ''}, 'good');
     loadFocus();
@@ -87,10 +87,8 @@ export function openPrep(item) {
 
 export async function init() {
   window.pilot.onPrepStep(text => { step = text; });
-  $('prep-open').dataset.notionLabel = $('prep-open').textContent;
   $('prep-open').addEventListener('click', () => {
     if (!current) return;
-    if (current.notion_url) { window.pilot.openExternal(current.notion_url); return; }
     const url = current.url || current.job_url;
     if (!url) return;
     $('prep-dialog').close();

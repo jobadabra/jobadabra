@@ -17,21 +17,15 @@ export const NOTION_PARITY = {
   'index.html#moments-notion': {view: 'pages/interview-practice.js showMoments'},   // the insight's quotes; a name opens the interview
   'index.html#prep-open': PREP,
   'pages/activity-mail.js interviewPanel': JOB,
-  'pages/activity-mail.js jobPrep': PREP,
-  'pages/activity-mail.js jobLink': JOB,
   'pages/activity-run-card.js renderRunCard': {view: 'pages/employers.js loadEmployers'},   // Find employers' card → All employers
   'pages/activity.js init': {view: 'pages/activity-panel.js openActivity'},                             // links inside a run's result: the weekly report in full, an insight
   'pages/focus.js openLink': {none: 'helper: its callers are rows of their own (focusMoreActions)'},
-  'pages/focus.js focusMoreActions': JOB,
-  'pages/focus.js loadHistory': JOB,                             // the job's History tab
-  'pages/focus.js prepAction': PREP,
   'pages/focus.js init': FUNNEL,                                // the funnel link (#focus-funnel-notion)
   'pages/interview-lists.js renderDrafts': {view: 'pages/interviews.js openReview'},   // a saved draft: Transcript and review
   'pages/interview-practice.js showMoments': {view: 'pages/interview-practice.js showMoments'},
   'pages/interviews.js showRow': {view: 'pages/interviews.js openReview'},
   'pages/interviews.js renderSaved': {view: 'pages/interviews.js openReview'},   // its job link: the job panel
   'pages/notion-connect.js openInNotion': {none: 'helper: its callers are rows of their own (index.html ids)'},
-  'pages/prep.js init': PREP,
   'pages/profile.js renderNotionLinks': {view: 'pages/nav.js openView'},   // each database is a page of the app (Jobs, Interviews, Reports…)
   'pages/rich-text.js messageLink': {none: 'a link Claude wrote in its message; what it points to has its own row'},
 };
