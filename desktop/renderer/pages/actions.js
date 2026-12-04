@@ -5,7 +5,7 @@ import {t} from '../../i18n/index.js';
 import {setFilters} from './jobs-filter-menu.js';
 import {ai} from '../ai-name.js';
 import {shared} from './shared.js';
-import {COMMAND_KIND, openActivity, refreshActivity} from './activity.js';
+import {COMMAND_KIND, openActivity, refreshActivity, toastMessage} from './activity.js';
 import {$, message, show} from './core.js';
 import {el, openMenu} from '../components.js';
 import {openCvChange, showCvChanged} from './cv-change.js';
@@ -20,7 +20,6 @@ import {initFocusReady} from './focus-ready.js';
 import {initFocusIncognito} from './focus-incognito.js';
 import {initFocusCheck} from './focus-check.js';
 import {refusal} from '../refusal.js';
-import {toastMessage} from './startup.js';
 
 // A pressed task button is held off (syncRunButtons in runs-page.js turns it on again when its task ends); a refusal releases it at once.
 const hold = button => { if (button) { button.disabled = true; button.dataset.runBusy = '1'; } };
