@@ -131,4 +131,6 @@ export default {namespace: "screenStaticAttributes", messages: {
   "text140": ["Previous match", "Vorheriger Treffer", "Résultat précédent", "Risultato precedente", "Coincidencia anterior", "Rezultatul precedent", "Предыдущее совпадение"],
   "text141": ["Next (Enter)", "Nächster (Enter)", "Suivant (Entrée)", "Successivo (Invio)", "Siguiente (Intro)", "Următorul (Enter)", "Следующее (Enter)"],
   "text142": ["Next match", "Nächster Treffer", "Résultat suivant", "Risultato successivo", "Coincidencia siguiente", "Rezultatul următor", "Следующее совпадение"],
+  "text143": ["More ways to find jobs", "Weitere Wege, Jobs zu finden", "Autres façons de trouver des offres", "Altri modi per trovare offerte", "Más formas de encontrar empleos", "Alte moduri de a găsi joburi", "Другие способы найти вакансии"],
+  "text144": ["Check Gmail & Calendar now", "Gmail & Kalender jetzt prüfen", "Vérifier Gmail et Agenda maintenant", "Controlla Gmail e Calendar ora", "Comprobar Gmail y Calendar ahora", "Verifică Gmail și Calendar acum", "Проверить Gmail и Календарь сейчас"],
 }};
