@@ -72,6 +72,7 @@ const rows = {
   goAllow: ["Go to Chrome and allow","In Chrome erlauben","Autoriser dans Chrome","Vai a Chrome e consenti","Ir a Chrome y permitir","Mergi în Chrome și permite","Перейти в Chrome и разрешить"],
   task: ["Task","Aufgabe","Tâche","Attività","Tarea","Sarcină","Задача"],
   anyTask: ["Any task","Alle Aufgaben","Toutes les tâches","Qualsiasi attività","Cualquier tarea","Orice sarcină","Любая задача"],
+  runHistory: ["Run history","Ausführungsverlauf","Historique des exécutions","Cronologia esecuzioni","Historial de ejecuciones","Istoricul rulărilor","История запусков"],
 };
 
 export const messages = Object.fromEntries(locales.map((locale, index) => [locale, Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[index]]))]));

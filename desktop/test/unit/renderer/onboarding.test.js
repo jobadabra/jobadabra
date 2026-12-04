@@ -77,6 +77,7 @@ test('data kept on this Mac: no Notion step (it is the default), Focus is whole'
 test('the window locks a page only while trying, never because Notion is absent (one rule: tracking())', () => {
   const dir = path.join(import.meta.dirname, '../../../renderer/pages');
   const gate = fs.readFileSync(path.join(dir, 'notion-connect.js'), 'utf8');
-  assert.match(gate, /const locked = !tracking\(\);/);
+  assert.match(gate, /export const gateHolds = name => !tracking\(\)/);   // Run history (Reports' last tab) is its one exception (4 Dec 2026)
+  assert.match(gate, /const locked = gateHolds\(name\);/);
   assert.match(gate, /shared\.state\?\.store\?\.tracking === true/);   // the gate's own answer (#410)
 });

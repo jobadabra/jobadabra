@@ -55,6 +55,8 @@ test('every page behind the Notion gate keeps its loader quiet while gated', () 
     const file = files.find(each => new RegExp(`export (async )?function ${loader}\\(`).test(read(each)));
     assert.ok(file, `${loader} is not exported by a page`);
     const body = read(file).split(new RegExp(`export (?:async )?function ${loader}\\([^)]*\\) \\{\\n`))[1];
-    assert.match(body.split('\n')[0], new RegExp(`^  if \\(gatedOut\\('${view}'\\)\\) return`), `${file} ${loader} reads "${view}" while it is behind the gate`);
+    // Reports first sets the tab asked for, then asks the gate (Run history passes it, 4 Dec 2026): the same quiet return, one line later.
+    const first = view === 'reports' ? body.split('\n')[1] : body.split('\n')[0];
+    assert.match(first, new RegExp(`^  if \\((gatedOut\\('${view}'\\)|applyViewGate\\('${view}'.*\\))\\) return`), `${file} ${loader} reads "${view}" while it is behind the gate`);
   }
 });

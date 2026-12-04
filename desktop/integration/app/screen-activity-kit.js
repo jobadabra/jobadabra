@@ -41,8 +41,8 @@ export const activityKit = base => {
   return {
     shown, text, rows,
     openRuns: async () => {
-      await base.go('actions');
-      (await base.until(() => $('[data-actions-tab="runs"]'), 'the Runs tab')).click();
+      await base.go('reports');   // Reports → Run history (4 Dec 2026; Actions → Runs before)
+      (await base.until(() => $('[data-reports-tab="runs"]'), 'the Run history tab')).click();
       await base.until(() => !$('#actions-runs')?.hidden && $('#actions-runs #activity-recent'), 'the run list');
       for (let i = 0; i < 10 && shown('#activity-all'); i++) $('#activity-all').click();
       await base.until(() => !shown('#activity-all'), 'every run to be listed');

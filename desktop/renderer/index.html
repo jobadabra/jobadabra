@@ -582,11 +582,7 @@
           <a href="#" class="link" id="actions-automation" data-i18n="screenStaticMain.text114">Automation settings</a>
         </div>
       </header>
-      <div class="tabs" role="tablist" aria-label="Actions" data-i18n-aria-label="screenCommon.actions">
-        <button role="tab" type="button" data-actions-tab="tasks" class="is-active" aria-selected="true" data-i18n="screenStaticMain.text115">Tasks</button>
-        <button role="tab" type="button" data-actions-tab="runs" aria-selected="false" data-i18n="screenStaticMain.text116">Runs</button>
-      </div>
-      <div class="actions-tasks" id="actions-tasks" role="tabpanel">
+      <div class="actions-tasks" id="actions-tasks">
       <section class="card run-banner" id="run-banner" hidden>
         <span class="spinner"></span>
         <div class="run-banner-words"><b id="run-banner-title"></b><span class="muted" id="run-banner-step"></span></div>
@@ -643,18 +639,6 @@
       </section>
       <section class="card status-card" id="status-card" hidden></section>
       </div>
-      <!-- Every run (owner, 25 Oct 2026): the run list and the one run panel, moved here from the drawer while this tab shows (pages/runs-tab.js). -->
-      <div class="actions-runs" id="actions-runs" role="tabpanel" hidden>
-        <!-- Upcoming runs: global, so above the list and never inside one run (owner, 25 Oct 2026); the soonest one is highlighted. -->
-        <div class="ap-upcoming">
-          <div class="ap-strip" id="ap-strip">
-            <span class="ap-strip-head"><i data-icon="clock"></i><span data-i18n="screenStaticMain.text135">Upcoming runs</span></span>
-            <div id="activity-schedule" class="ap-strip-items"></div>
-            <a href="#" class="ap-strip-manage" id="activity-manage" title="Settings → Automation" data-i18n="screenStaticMain.text136" data-i18n-title="screenStaticAttributes.text43">Manage schedule ↗</a>
-          </div>
-        </div>
-        <div class="actions-runs-body" id="actions-runs-body"></div>
-      </div>
     </div>
 
     <div class="view" data-view="reports" hidden>
@@ -668,8 +652,21 @@
         <button role="tab" type="button" data-reports-tab="funnel" data-i18n="screenStaticMain.text140">Funnel</button>
         <button role="tab" type="button" data-reports-tab="fills" data-i18n="screenStaticMain.text141">Form fills</button>
         <button role="tab" type="button" data-reports-tab="searches" data-i18n="screenStaticMain.text142">Searches</button>
+        <button role="tab" type="button" data-reports-tab="runs" data-i18n="screenStaticMain.text152">Run history</button>
       </div>
       <div class="card" id="reports-body"></div>
+      <!-- Run history (owner, 4 Dec 2026; Actions → Runs until then): every run, the list and the one run panel, moved here from the drawer while this tab shows (pages/runs-tab.js). -->
+      <div class="actions-runs" id="actions-runs" role="tabpanel" hidden>
+        <!-- Upcoming runs: global, so above the list and never inside one run (owner, 25 Oct 2026); the soonest one is highlighted. -->
+        <div class="ap-upcoming">
+          <div class="ap-strip" id="ap-strip">
+            <span class="ap-strip-head"><i data-icon="clock"></i><span data-i18n="screenStaticMain.text135">Upcoming runs</span></span>
+            <div id="activity-schedule" class="ap-strip-items"></div>
+            <a href="#" class="ap-strip-manage" id="activity-manage" title="Settings → Automation" data-i18n="screenStaticMain.text136" data-i18n-title="screenStaticAttributes.text43">Manage schedule ↗</a>
+          </div>
+        </div>
+        <div class="actions-runs-body" id="actions-runs-body"></div>
+      </div>
     </div>
     <div class="view" data-view="interviews" hidden>
       <header class="view-head jobs-head">
@@ -1825,7 +1822,7 @@
               <a href="#" class="activity-notion" id="activity-notion" hidden data-i18n="screenStaticMain.text64">Open in Notion ↗</a>
               <a href="#" class="activity-notion" id="activity-github" hidden data-i18n="screenStaticDialogsOne.text654">View GitHub run ↗</a>
               <span id="activity-more"></span>
-              <a href="#" class="link small ap-open-runs" id="activity-open-runs" title="Every run, in Actions → Runs" data-i18n="screenStaticDialogsOne.text655" data-i18n-title="screenStaticAttributes.text107">Open in Runs →</a>
+              <a href="#" class="link small ap-open-runs" id="activity-open-runs" title="Every run, in Reports → Run history" data-i18n="screenStaticDialogsOne.text655" data-i18n-title="screenStaticAttributes.text107">Open in Run history →</a>
               <button class="icon-btn ap-close" id="activity-close" aria-label="Close" title="Close (Esc)" data-i18n-title="screenStaticAttributes.text0" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button>
             </div>
           </div>

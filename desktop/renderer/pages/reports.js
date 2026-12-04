@@ -2,7 +2,7 @@ import {reportHeading} from '../final-pages-copy.js';
 // Reports (owner's choice, 9 Oct 2026: one page, tabs Weekly · Insights · Funnel · Form fills · Searches): what Notion's 💡 Insights and 🎯 Pipeline
 // pages showed, for every store. Weekly: a report in full (priorities, what worked, numbers, daily insights), ‹ › through the weeks.
 // Insights: the history with its feedback (Useful / Not useful / Acting on it). Funnel: the Pipeline table and "Where to improve".
-// Searches: every search run with the details it saved (pages/reports-searches.js, 25 Oct 2026). Form fills: lane F's view (pages/form-fills.js renderFormFills(container), mac-cd), mounted here. Data: IPC reportsInsights /
+// Searches: every search run with the details it saved (pages/reports-searches.js, 25 Oct 2026). Run history: every run (pages/runs-tab.js, 4 Dec 2026). Form fills: lane F's view (pages/form-fills.js renderFormFills(container), mac-cd), mounted here. Data: IPC reportsInsights /
 // insightFeedback (lib/reports-handlers.js) and Focus's funnel. Parts: .tabs, .data-table, the interview review's groups, .segmented.
 // Pure parts: renderer/reports-view.js. Guards: test/unit/renderer/reports-view.test.js, test/unit/main/reports-handlers.test.js.
 import '../../i18n/screens-pages.js';
@@ -12,12 +12,14 @@ import {el, pill} from '../components.js';
 import {dayLabel, funnelRows, improveLines, insightItems, weeklyCardOf, weeklyReports} from '../reports-view.js';
 import {weeklyCard} from './activity-cards.js';
 import {$} from './core.js';
-import {gatedOut} from './notion-connect.js';
+import {applyViewGate} from './notion-connect.js';
+import {shared} from './shared.js';
 
 export const REPORT_TABS = [['weekly', t('pagesExtraLabels.weeklyReport'), 'weekly report search analysis priorities numbers week'],
   ['insights', t('pagesExtraLabels.insights'), 'insights history daily feedback useful'], ['funnel', t('pagesExtraLabels.funnel'), 'funnel pipeline conversion from previous where to improve'],
   ['fills', t('pagesExtraLabels.formFills'), 'form fills history runs fields timings extension'],
-  ['searches', t('pagesFocusReports.searches'), 'searches find jobs runs details numbers employers boards how the search ran full report']];
+  ['searches', t('pagesFocusReports.searches'), 'searches find jobs runs details numbers employers boards how the search ran full report'],
+  ['runs', t('pagesFocusReports.runHistory'), 'run history runs recent activity tasks log results queued failed schedule upcoming']];
 const state = {tab: 'weekly', insights: null, week: 0, error: '', openSearch: null};
 
 function group(title, lines) {
@@ -139,6 +141,10 @@ async function searchesTab(box) {
 async function draw() {
   document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.classList.toggle('is-active', tab.dataset.reportsTab === state.tab));
   const box = $('reports-body');
+  // Run history (owner, 4 Dec 2026): the run list and panel, moved here by pages/runs-tab.js; #reports-body waits hidden.
+  box.hidden = state.tab === 'runs';
+  document.dispatchEvent(new CustomEvent('reports-tab-shown', {detail: state.tab}));
+  if (state.tab === 'runs') return;
   box.classList.toggle('is-plain', ['insights', 'funnel', 'searches'].includes(state.tab));   // their items are cards of their own: no box in a box
   if (state.tab === 'searches') { await searchesTab(box); return; }
   if (state.tab === 'fills') { const parts = await fillsTab(box); if (parts) box.replaceChildren(...parts); return; }
@@ -150,8 +156,8 @@ async function draw() {
 
 // Opens a tab (or the last one) and reads the insights again.
 export async function loadReports(tab = state.tab) {
-  if (gatedOut('reports')) return;   // behind the Notion gate: nothing reads it (#410)
-  state.tab = tab;
+  shared.reportsTab = state.tab = tab;   // first: the gate follows the tab asked for (Run history passes it; ⌘K and Focus open Reports before they name the tab)
+  if (applyViewGate('reports', {then: () => loadReports(tab)})) return;   // behind the Notion gate: nothing reads it (#410)
   state.error = '';
   $('reports-state').textContent = t('pagesCommon.refreshing');
   draw();
@@ -159,7 +165,7 @@ export async function loadReports(tab = state.tab) {
   state.insights = result.ok ? result.insights : state.insights;
   state.error = result.ok ? '' : result.error || t('pagesAuditFirst.a67');
   $('reports-state').textContent = result.ok ? t('pagesFocusReports.updatedNow') : '';
-  if (!['fills', 'funnel', 'searches'].includes(state.tab)) draw();
+  if (!['fills', 'funnel', 'searches', 'runs'].includes(state.tab)) draw();
 }
 
 // Opens Reports on Searches with one run's full report (the "Full report →" link on a search's card and in Recent activity).
@@ -175,5 +181,11 @@ export async function openFormFill(id) {
 }
 
 export function init() {
-  document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.addEventListener('click', () => { state.tab = tab.dataset.reportsTab; draw(); }));
+  document.addEventListener('reports-pick-tab', event => { shared.reportsTab = state.tab = event.detail; });   // Run history's ways in (pages/runs-tab.js showRunsTab), before Reports opens
+  // A tab picked: from Run history (open without Notion) to a gated tab, the gate comes back, and the tab opens once Notion is connected.
+  document.querySelectorAll('[data-reports-tab]').forEach(tab => tab.addEventListener('click', () => {
+    shared.reportsTab = state.tab = tab.dataset.reportsTab;
+    if (applyViewGate('reports', {then: () => loadReports(tab.dataset.reportsTab)})) return;
+    draw();
+  }));
 }
