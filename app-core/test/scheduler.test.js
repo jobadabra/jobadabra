@@ -1,7 +1,7 @@
 // The Worker's cron triggers start the nightly build and the three-a-day e2e runs on time (src/scheduler.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {AGENT_SLOT, CRONS, SEARCH_WEEKLY, STORE_WEEKLY, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
+import {AGENT_SLOT, CODE_REVIEW_SLOTS, CRONS, SEARCH_WEEKLY, STORE_WEEKLY, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
 
 const at = iso => new Date(iso);
 
@@ -127,7 +127,7 @@ test('failed verdict sweep ticks fail the cron without paging and still allow st
     };
     await assert.rejects(runScheduled({cron: '*/10 * * * *', scheduledTime: Date.parse(`2026-10-31T00:${minute}:00Z`)}, {},
       {dispatch, notify: async text => told.push(text), report: async text => reported.push(text)}), /scheduled start failed: pr-verdict\.yml: GitHub dispatch failed: 403 nope; pr-labels\.yml: GitHub dispatch failed: 403/);
-    assert.deepEqual(calls, minute === '40' ? ['pr-verdict.yml', 'pr-labels.yml', 'self-heal-stats.yml'] : ['pr-verdict.yml', 'pr-labels.yml']);
+    assert.deepEqual(calls, minute === '40' ? ['pr-verdict.yml', 'pr-labels.yml', 'self-heal-stats.yml'] : ['pr-verdict.yml', 'pr-labels.yml', 'code-review.yml']);
     assert.deepEqual(told, [], 'a sustained sweep failure must not page Telegram 144 times a day');
     assert.deepEqual(reported, [], 'the ten-minute sweep must not churn the watchdog issue');
   }
@@ -154,4 +154,15 @@ test('the Microsoft Store submission starts once a week, Monday 07:00 UTC, on th
   assert.deepEqual(started, ['2026-11-02T07:00:00.000Z', '2026-11-09T07:00:00.000Z']);
   assert.equal(STORE_WEEKLY.day, 1);
   assert.deepEqual(jobsFor('*/10 * * * *', new Date('2026-11-09T07:00:00Z')).map(job => job.workflow), ['pr-verdict.yml', 'pr-labels.yml', 'msix-store-weekly.yml'], 'alone on its tick but for the two PR sweeps');
+});
+
+// Why (4 Dec 2026, triage; owner via AskUserQuestion: "Yes, Worker trigger (Recommended)"): GitHub's schedule started no code review from 2 Dec 13:49 to 3 Dec 17:30 while 24 product commits landed.
+test('the AI code review starts at its three UTC slots, every 8 hours, on the ten-minute trigger', () => {
+  const day = new Date(Date.UTC(2026, 11, 3)), started = [];
+  for (let minutes = 0; minutes < 24 * 60; minutes += 10) {
+    const now = new Date(day.getTime() + minutes * 60000), jobs = jobsFor('*/10 * * * *', now).filter(job => job.workflow === 'code-review.yml');
+    if (jobs.length) started.push([now.toISOString().slice(11, 16), jobs]);
+  }
+  assert.deepEqual(started, CODE_REVIEW_SLOTS.map(slot => [slot, [{workflow: 'code-review.yml', inputs: {scheduled: 'true'}}]]));
+  assert.deepEqual(CODE_REVIEW_SLOTS, ['00:10', '08:10', '16:10'], 'the slots of its GitHub cron (10 */8 * * *), which stays as the backup');
 });

@@ -29,6 +29,9 @@ export const AGENT_SLOT = '04:40';
 // Six presses in a row took 26-29 min on 5-6 Nov 2026 (runs 41938128120, 42133678718; 33-44 min on 4 Nov), so 18 take about 80-85 min and it ends about 01:25: close to the 01:30 pass (6 Nov 2026, 4/5). TODO(AI): move this slot earlier or start the pass later if the two overlap (6 Nov 2026); the scout at about 02:30 and AGENT_SLOT come later.
 export const SEARCH_SLOT = '00:00';
 export const STORE_WATCH_MINUTE = 20;
+// The AI code review (code-review.yml), UTC HH:MM: the slots of its GitHub cron ('10 */8 * * *'), which stays as the backup (a second start reads from where the last review ended, so it reads nothing twice).
+// Why (4 Dec 2026, triage; owner via AskUserQuestion: "Yes, Worker trigger (Recommended)"): GitHub's schedule started none from 2 Dec 13:49 to 3 Dec 17:30 while 24 product commits landed; the review is the Finder's most precise detector (76%).
+export const CODE_REVIEW_SLOTS = ['00:10', '08:10', '16:10'];
 // The weekly Microsoft Store submission (msix-store-weekly.yml), Monday, UTC HH:MM. Why (7 Nov 2026, owner: "Weekly, a fixed day"; "To release less often on Microsoft store"): Microsoft took 5 days to certify
 // one version while a stable came out every day. It rides the ten-minute trigger (a 4th trigger cannot be registered), after the night's passes (the last starts 05:30) and the AI agent (04:40).
 export const STORE_WEEKLY = {day: 1, time: '07:00'};
@@ -54,6 +57,7 @@ export function jobsFor(cron, now = new Date()) {
     if (now.getUTCMinutes() === 40 && now.getUTCHours() % 3 === 0) jobs.push({workflow: 'self-heal-stats.yml', inputs: {scheduled: 'true'}});
     const pass = nightPassAt(now);
     if (pass) jobs.push({workflow: 'e2e.yml', inputs: {night_pass: pass}});
+    if (CODE_REVIEW_SLOTS.includes(hhmm(now))) jobs.push({workflow: 'code-review.yml', inputs: {scheduled: 'true'}});
     if (hhmm(now) === AGENT_SLOT) jobs.push({workflow: 'ai-user-agents.yml', inputs: {scheduled: 'true'}});
     if (hhmm(now) === SEARCH_SLOT) jobs.push({workflow: 'search-personas.yml', inputs: {scheduled: 'true'}});
     if (now.getUTCDay() === SEARCH_WEEKLY.day && hhmm(now) === SEARCH_WEEKLY.time) jobs.push({workflow: 'search-personas.yml', inputs: {scheduled: 'true', presses: '5'}});
@@ -74,7 +78,7 @@ export function jobsFor(cron, now = new Date()) {
 export const LEGACY_NAMES = {'site-replays.yml': 'replay-offline.yml'};
 const isNotFound = error => /\b404\b/.test(String(error?.message));
 
-export const TITLES = {'desktop.yml': 'Nightly beta', 'e2e.yml': 'E2E check · on time (Worker cron)', 'self-heal-stats.yml': 'Self-heal stats · on time (Worker cron)', 'site-replays.yml': 'Replay check · on time (Worker cron)', 'search-personas.yml': 'Search check · nightly (Worker cron)', 'ai-user-agents.yml': 'AI user agent · nightly (Worker cron)', 'pr-verdict.yml': 'PR verdict sweep · on time (Worker cron)', 'pr-labels.yml': 'PR labels sweep · on time (Worker cron)', 'msix-store-weekly.yml': 'Microsoft Store · weekly submission'};
+export const TITLES = {'desktop.yml': 'Nightly beta', 'e2e.yml': 'E2E check · on time (Worker cron)', 'self-heal-stats.yml': 'Self-heal stats · on time (Worker cron)', 'site-replays.yml': 'Replay check · on time (Worker cron)', 'search-personas.yml': 'Search check · nightly (Worker cron)', 'ai-user-agents.yml': 'AI user agent · nightly (Worker cron)', 'pr-verdict.yml': 'PR verdict sweep · on time (Worker cron)', 'pr-labels.yml': 'PR labels sweep · on time (Worker cron)', 'msix-store-weekly.yml': 'Microsoft Store · weekly submission', 'code-review.yml': 'AI code review · on time (Worker cron)'};
 
 // dispatch(env, inputs, workflow) starts a workflow on main (index.js); notify(text) tells the owner when it could not, on Telegram; report(text) on GitHub, in the
 // watchdog's issue (watchdog.js), where the owner looks. Neither can reach anyone when the token is the problem: the GitHub-side watchdog covers that.
