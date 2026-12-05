@@ -176,20 +176,24 @@ export function registerKitHandlers(ctx) {
     const blocked = await allowanceBlock();
     if (blocked) return blocked;
     appLog('cv', 'tailor top matches', {asked: chosen ? chosen.length : n, by: 'you', picked: !!chosen});
+    // Which jobs: the ones ticked (Tailor for selected) or the top N without a tailored CV; the words each case says.
+    const which = chosen
+      ? {reading: `Reading the ${chosen.length} job${chosen.length === 1 ? '' : 's'} you picked…`, pick: jobs => apply.pickChosen(jobs, chosen), none: () => 'The jobs you picked are no longer in your list.', whose: 'the jobs you picked'}
+      : {reading: `Finding your ${n} best matches without a tailored CV…`, pick: jobs => apply.pickUntailored(jobs, n), none: jobs => apply.nothingToTailor(jobs), whose: 'your best matches'};
     // A tracked task like a Jobs check: the banner, a live log, a row in Recent activity and the result line. Started, not awaited: the window follows it.
     pipeline.work(storage, 'tailor', log, async (tee, signal) => {
       let done = 0, failed = 0, usd = 0;
       const tailored = [];
-      tee(chosen ? `Reading the ${chosen.length} job${chosen.length === 1 ? '' : 's'} you picked…` : `Finding your ${n} best matches without a tailored CV…`);   // reading the job list takes a few seconds: the banner is already up
+      tee(which.reading);   // reading the job list takes a few seconds: the banner is already up
       const jobs = (await pipeline.jobs(storage)).jobs;
-      const picked = chosen ? apply.pickChosen(jobs, chosen) : apply.pickUntailored(jobs, n);
+      const picked = which.pick(jobs);
       appLog('cv', 'tailor top matches picked', {asked: n, jobs: picked.length});
       if (!picked.length) {
-        const none = chosen ? 'The jobs you picked are no longer in your list.' : apply.nothingToTailor(jobs);
+        const none = which.none(jobs);
         tee(none); tee('<<<message'); tee(none); tee('message>>>');
         return {ok: true, made: 0};   // nothing to do is not a failure, and it made no CV: its row links to none (#3639)
       }
-      tee(`Tailoring ${picked.length} CV${picked.length === 1 ? '' : 's'} for ${chosen ? 'the jobs you picked' : 'your best matches'} (1-2 minutes each)`);
+      tee(`Tailoring ${picked.length} CV${picked.length === 1 ? '' : 's'} for ${which.whose} (1-2 minutes each)`);
       for (const [index, job] of picked.entries()) {
         if (signal?.aborted) break;   // Stop: the CV being written is finished (its AI call is paid for), no next one starts
         tee(`Tailoring ${index + 1} of ${picked.length}: ${job.title} · ${job.company}`);
