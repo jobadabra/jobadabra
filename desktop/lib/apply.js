@@ -54,6 +54,13 @@ export function pickUntailored(jobs, n) {
   return jobs.filter(job => open(job) && job.code && !job.tailored).sort(best).slice(0, n);
 }
 
+// Tailor for selected (owner, 4 Dec 2026): the jobs the person ticked in the Jobs list, in the order ticked, even one already tailored (asked again on purpose),
+// at most 10 (as Tailor top N). jobs: the store's list; codes: the ticked jobs' codes. -> the jobs found, a code no longer in the list skipped.
+export function pickChosen(jobs, codes) {
+  const byCode = new Map(jobs.filter(job => job.code).map(job => [job.code, job]));
+  return codes.map(code => byCode.get(code)).filter(Boolean).slice(0, 10);
+}
+
 // Why (5 Nov 2026, review): a job stopped for its posting stays the best missing one, so without spare tries every batch would stop on it.
 const SPARE_TRIES = 3;
 // Why (8 Nov 2026): the most kits a batch drafts beyond its N when jobs come back not eligible or stopped; each is about 20 s, spends AI credit and leaves a "Kit ready" row on a job the batch then skips.

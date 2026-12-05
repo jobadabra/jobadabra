@@ -285,6 +285,15 @@ test('Tailor CVs for top matches: open jobs without a tailored CV, saved first, 
   assert.deepEqual(apply.pickUntailored(jobs, 2).map(job => job.code), ['c', 'e']);
 });
 
+// Tailor for selected (owner, 4 Dec 2026: "Build list selection now"): the jobs the person ticked in the list, in their order, even one already tailored (asked again on purpose), at most 10.
+test('Tailor for selected: exactly the ticked jobs with a code, in the order ticked, capped at 10', () => {
+  const jobs = [{code: 'a', status: 'unreviewed', fit: 90}, {code: 'b', status: 'saved', fit: 50, tailored: true}, {code: '', status: 'saved', fit: 99}, {code: 'c', status: 'unreviewed', fit: 10}];
+  assert.deepEqual(apply.pickChosen(jobs, ['c', 'b', 'gone']).map(job => job.code), ['c', 'b']);
+  assert.deepEqual(apply.pickChosen(jobs, []), []);
+  const many = Array.from({length: 12}, (_, i) => ({code: `j${i}`, status: 'unreviewed'}));
+  assert.equal(apply.pickChosen(many, many.map(job => job.code)).length, 10);
+});
+
 test('Tailor CVs for top matches: with nothing to tailor it says why, and never claims CVs are ready when there are no jobs (issue #347)', () => {
   const tailored = [{code: 'a', url: 'u', status: 'unreviewed', fit: 90, tailored: true}];
   assert.match(apply.nothingToTailor(tailored), /already has a tailored CV/);

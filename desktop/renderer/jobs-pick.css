@@ -1,0 +1,7 @@
+/* Jobs list selection (pages/jobs-pick.js): a box at each row's start, shown on hover, on focus, when ticked, or while any job is picked; the bar is the shared .foldbar. */
+.job-row { position: relative; }
+.job-pick { position: absolute; top: -7px; left: -7px; z-index: 1; display: flex; padding: 2px; background: var(--surface); border-radius: var(--r-sm); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.job-pick input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.job-row:hover .job-pick, .job-pick:focus-within, .job-pick:has(input:checked), .job-list.is-picking .job-pick { opacity: 1; }
+.jobs-pick-bar b { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .job-pick { transition: none; } }
