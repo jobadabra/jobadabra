@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="ready-card.css">
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="actions-layout.css">
+<link rel="stylesheet" href="jobs-pick.css">
 <link rel="stylesheet" href="magic.css">
 <link rel="stylesheet" href="find-card.css">
 <link rel="stylesheet" href="ai-writing.css">
@@ -382,6 +383,8 @@
       <div class="board shows-scrollbar" id="jobs-board" hidden></div>
       <div class="job-split" id="jobs-split">
         <div class="job-list" id="jobs-body"></div>
+        <!-- Picked jobs (pages/jobs-pick.js, 4 Dec 2026): "N selected · Tailor CV + cover letter · Clear", while any job is picked. -->
+        <div id="jobs-pick-bar" class="foldbar jobs-pick-bar" hidden></div>
       </div>
       <p class="empty" id="jobs-empty" hidden><span data-i18n="screenStaticMain.text54" data-i18n-slot>No jobs here yet. Click</span> <button type="button" class="link" data-refresh-jobs data-wand><b data-i18n="screenCommon.findJobs">Find jobs</b></button>.</p>
     </div>
