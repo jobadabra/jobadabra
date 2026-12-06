@@ -1,9 +1,5 @@
 [
  {
-  "seed": 20261129,
-  "pairs": []
- },
- {
   "seed": 20261130,
   "pairs": []
  },
@@ -32,5 +28,9 @@
   "pairs": [
    "Jobs: Jobs filter: Applying → Strategy: Tune my strategy"
   ]
+ },
+ {
+  "seed": 20261206,
+  "pairs": []
  }
 ]
