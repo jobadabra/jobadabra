@@ -385,21 +385,31 @@ def proven(search, limit=2):
     fit70 0 by construction. Not a board it could read only in a browser (`browser`): the slice reads plainly."""
     from .. import places
     countries = places.countries(search, limit=None)
-    return [board for board in ranked(served(countries), search) if board.get('rank') and (board.get('rank_fit70') or board.get('measured') and not board.get('browser'))][:limit] if countries else []
+    return [board for board in ranked(served(countries), search) if _proved(board)][:limit] if countries else []
+
+
+def _proved(board):
+    """The board proved this user's family (proven() and _merge): jobs in their places AND a fit job, or a cell the Central Scout measured (not one it read only in a browser)."""
+    return bool(board.get('rank') and (board.get('rank_fit70') or board.get('measured') and not board.get('browser')))
 
 
 def _merge(own, shared):
-    """The shared boards that gave people in this field jobs in their places (rank above 0), best first; then Claude's own proposals; then the
-    shared boards with no record for this field. A board in both keeps its rank and the shared link (the page measured to give local jobs,
+    """The shared boards that proved this field (_proved: a fit job, or the Scout measured it), best first; then Claude's own proposals; then the
+    shared boards with only jobs in places, best first; then the shared boards with no record for this field.
+    Why (#4539, 8 Dec 2026, owner: "A: proven boards first (Recommended)"): jobs in places alone went first, so three boards with 1 job in places per
+    install and no fit job took a truck driver's places, and the proposal that gave 21 right jobs (OLX.bg) came 7th, past the run's 6 board places (first_jobs.SLICE_BOARDS). A board in both keeps its rank and the shared link (the page measured to give local jobs,
     maybe a section of the board), with Claude's own kinds and place words.
     Why (11 Nov 2026, #3835, owner: "A: read boards to 180 s", asked via AskUserQuestion): every shared board went first, so a pilots' board
     with no record for the field was the first board read for a carpenter, an electrician, a hospitality worker and a data person, ahead of
     their field's boards and the public employment service, and a search reads only the top of this list."""
     theirs = {board['host']: board for board in shared}
-    merged = {board['host']: board for board in shared if board.get('rank')}
+    merged = {board['host']: board for board in shared if _proved(board)}
     for board in own:
         known = theirs.get(board['host'], {})
         merged[board['host']] = {**known, **board, **({'search_url': known['search_url']} if known.get('search_url') else {})}
+    for board in shared:   # ranked by jobs in places only (one install's whole list counts for each of its families): after the proposals, best first
+        if board.get('rank'):
+            merged.setdefault(board['host'], board)
     for board in shared:
         merged.setdefault(board['host'], board)
     return list(merged.values())[:MAX_BOARDS * 2]

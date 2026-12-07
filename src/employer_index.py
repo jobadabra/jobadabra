@@ -212,6 +212,17 @@ def _read(cache):
 
 
 problem = ''   # why the last load() could not download the index ('' when it could, or did not need to): the run reports it
+def _whole(parsed):
+    """The answer without any lone UTF-16 half (JSON "\\ud83c", an emoji the site cut in two): it cannot be written as UTF-8, and the cache write would drop the whole index.
+    Why (#4534, 8 Dec 2026): one cut name in the served index left every search from 5 Dec with no employer index. Each drop is counted in the run log, so the site's cut stays visible."""
+    text = json.dumps(parsed, ensure_ascii=False)
+    halves = sum(1 for char in text if '\ud800' <= char <= '\udfff')
+    if not halves:
+        return parsed
+    print(f'Employer index: {halves} half emoji dropped from the served names (the site cut them)')
+    return json.loads(text.encode('utf-8', 'ignore').decode('utf-8'))
+
+
 RETRY_WAIT = 3   # seconds before the one retry of a failed download (a blip must not cost the whole crawl its 247 feeds)
 
 
@@ -269,7 +280,7 @@ def load(cache=None, url=None, get=_get, now=None, install_id=None, retry_wait=N
                     feeds, etag, dead, boards, sites = stored['feeds'], stored['etag'] or etag, stored.get('nofeed') or [], stored.get('boards') or [], stored.get('sites') or []
                     generated, ranking = stored.get('generated'), stored.get('ranking') or {}
                 else:
-                    parsed = json.loads(body)
+                    parsed = _whole(json.loads(body))
                     feeds, dead, boards, sites = clean(parsed.get('feeds')), clean_nofeed(parsed.get('nofeed')), clean_boards(parsed.get('boards')), clean_sites(parsed.get('sites'))
                     generated = parsed.get('generated') if isinstance(parsed.get('generated'), str) else None
                     ranking = source_rank.clean(parsed.get('ranking'))   # each role kind × country's sources (src/source_rank.py)

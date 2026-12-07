@@ -42,6 +42,18 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(self.cache.exists())
 
+    def test_an_emoji_cut_in_half_does_not_lose_the_whole_index(self):
+        """#4534 (8 Dec 2026): one name ending in half an emoji (a lone UTF-16 surrogate, JSON "\\ud83c") made the cache write raise, so every search
+        from 5 Dec ran with no employer index at all (the search check's 18 people read 0 employer sites)."""
+        cut = [{'company': 'Bigco', 'ats': 'lever', 'slug': 'bigco', 'quality': 80, 'checked': '2026-09-30'},
+               {'company': 'Cafe \ud83c', 'ats': 'lever', 'slug': 'cafe', 'quality': 70, 'checked': '2026-09-30'}]
+        with mock.patch('builtins.print') as said:
+            feeds = employer_index.load(self.cache, 'https://x.test/api/index', server([], feeds=cut), NOW)
+        self.assertEqual([(f['slug'], f['company']) for f in feeds], [('bigco', 'Bigco'), ('cafe', 'Cafe ')])
+        said.assert_called_once_with('Employer index: 1 half emoji dropped from the served names (the site cut them)')   # Gitar on #4535: visible, not silent
+        self.assertEqual(employer_index.problem, '')
+        self.assertEqual([f['slug'] for f in employer_index.load(self.cache, 'https://x.test/api/index', server([], status=500), NOW)], ['bigco', 'cafe'])   # the cache reads back
+
     def test_sends_an_index_token_and_a_stable_install_id(self):
         calls, minted = [], []
         def mint(base, install):
