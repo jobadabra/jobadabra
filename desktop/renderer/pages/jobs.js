@@ -4,7 +4,7 @@ import {t} from '../../i18n/index.js';
 import {askLinkedinOnPress} from './linkedin-consent.js';
 import {badgeLabel} from '../badge-label.js';
 import {setCount} from '../components.js';
-import {applicationStats, inProcess, lastRunNew, lastSearchStart, sentBreakdown, jobCounts, statClick, takenDown, toReview} from '../jobs-view.js';
+import {applicationStats, inProcess, lastRunNew, sentBreakdown, jobCounts, statClick, takenDown, toReview} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
@@ -77,11 +77,10 @@ const WALLED = /(^|\.)(linkedin\.com|glassdoor\.[a-z.]+|indeed\.[a-z.]+|levels\.
 
 let freshJobs = false;
 let leftOpenAsked = false;  // the start-up question about sessions left open was asked (once per launch)
-/** Remembers when the latest Find jobs run began (the one running now counts): the New card and its list count the matches first seen since. An answer with no start keeps the last known one. */
+/** Keeps the last runs answer (a failed read keeps the one before): the New card, its list, the header and the bottom bar read the latest run from it (jobs-view.js lastRunNew, lastSearchStart). */
 async function refreshLastRun() {
   const runs = await window.pilot.runs().catch(() => null);
   if (runs) jobsState.lastRuns = runs;
-  jobsState.lastRunStart = lastSearchStart(runs) || jobsState.lastRunStart;
 }
 export async function loadJobs() {
   const landed = startListRead();   // before the kept copy paints: a Start pressed on it waits for the fresh list (jobs-state.js)
@@ -194,7 +193,7 @@ export function showJobsData(data) {
       page: document.querySelector('.view[data-view="jobs"]')?.offsetParent ? 'jobs' : 'another page',
       window: document.visibilityState, focused: document.hasFocus(), reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches}).catch?.(() => {});
     const fresh = lastRunNew(jobsState.lastRuns, shared.allJobs);   // one meaning of "new" (owner, 8 Dec 2026): the header and the bottom bar say this too
-    setCount($('stat-fresh'), fresh?.strong ?? 0);   // New strong matches: the rows its click lists (byStat 'fresh'), never cut by the engine
+    if (fresh) setCount($('stat-fresh'), fresh.strong ?? 0);   // New strong matches: the rows its click lists (byStat 'fresh'); no search known keeps the "–", never a made-up 0
     // The menu item counts the list as it opens ("New matches"), the number the list bar shows too. "New this week" is
     // a delta, not how many jobs there are: it goes in the tooltip and the line above the cards instead of the badge.
     const toReviewCount = toReview(shared.allJobs) + (data.review_beyond || 0);   // with the rows not loaded (a cut list)

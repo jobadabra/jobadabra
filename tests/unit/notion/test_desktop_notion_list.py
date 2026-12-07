@@ -84,7 +84,7 @@ class NotionListTests(unittest.TestCase):
             result = desktop.jobs(sqlite3.connect(':memory:'), limit=1, notion_jobs=[
                 notion('https://a/top', fit=90), notion('https://a/strong', fit=70), notion('https://a/low', fit=20), notion('https://a/new', fit=None)])
         self.assertEqual([r['url'] for r in result['jobs']], ['https://a/top', 'https://a/strong'])
-        self.assertEqual((result['scored_beyond'], result['unscored_beyond'], result['high_beyond']), (1, 1, 0))
+        self.assertEqual((result['scored_beyond'], result['unscored_beyond']), (1, 1))
 
 
 class AddedJobTests(unittest.TestCase):

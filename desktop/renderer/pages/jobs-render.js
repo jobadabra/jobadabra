@@ -16,7 +16,7 @@ import {looksLikeLink, matches} from '../filter.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
 import {followFilter, searchingNow} from './jobs-find.js';
 import {icon} from '../icons.js';
-import {band, byStat, isStuck, fitTooltip, jobCounts, matchSplit, newOfTotal, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
+import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSplit, newOfTotal, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
@@ -104,7 +104,7 @@ export function renderJobs() {
   // a pasted link finds any job.
   const counted = jobsState.statFilter === 'stuck' ? shared.allJobs.filter(stuck)
     : jobsState.statFilter?.urls ? shared.allJobs.filter(job => holdsAny(job, jobsState.statFilter.urls, fullKey))
-    : jobsState.statFilter ? byStat(COUNTS_ALL.has(jobsState.statFilter) ? shared.allJobs : openMatches(shared.allJobs), jobsState.statFilter, Date.now(), jobsState.lastRunStart) : null;
+    : jobsState.statFilter ? byStat(COUNTS_ALL.has(jobsState.statFilter) ? shared.allJobs : openMatches(shared.allJobs), jobsState.statFilter, Date.now(), lastSearchStart(jobsState.lastRuns)) : null;
   const by = $('sort-by').value;
   const rows = heldOrder(sorted((counted || shared.allJobs)
     .filter(job => (anyStatus && !counted) || (counted ? inFiltersLoose(job, filters, now) : inFilters(job, filters, now)))

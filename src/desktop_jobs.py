@@ -199,10 +199,9 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
     return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked), 'waiting': waiting,
             'review_beyond': sum(1 for r in beyond if r['status'] == 'unreviewed'),   # the Jobs badge counts them too
-            # Scored / unscored / high fit among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts, notScored) stay whole on a cut list.
+            # Scored / unscored among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts, notScored) stay whole on a cut list.
             'scored_beyond': sum(1 for r in beyond if r['fit'] is not None),
             'unscored_beyond': sum(1 for r in beyond if r['fit'] is None),   # with scored_beyond, every row not loaded: the list bar's parts add up to the total (owner, 8 Dec 2026)
-            'high_beyond': sum(1 for r in beyond if (r['fit'] or 0) >= STRONG_FIT),
             'week_beyond': sum(1 for r in beyond if (r.get('first_seen_at') or '')[:10] >= week)}
 
 

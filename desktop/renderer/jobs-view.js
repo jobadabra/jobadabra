@@ -125,9 +125,9 @@ export function lastRunNew(runs, jobs) {
 /** Every job match, loaded or not, in three parts that add up to Total matches (jobCounts): strong matches, scored below strong match, not scored yet.
  *  Why (owner, 8 Dec 2026): "the list bar doesn't add up: 150 + 54 = 204 but Show 203 more"; the list bar and the not-scored notice read these numbers. */
 export function matchSplit(data, jobs) {
-  const matched = openMatches(jobs || []), high = data?.high_beyond || 0;   // high: always 0 now (the engine never cuts one), kept for an older engine
+  const matched = openMatches(jobs || []);   // every strong match is loaded (the engine never cuts one): the rows past the cut are below or not scored
   const strong = matched.filter(job => job.fit >= STRONG_FIT).length, unscored = matched.filter(job => job.fit == null).length;
-  return {strong: strong + high, below: matched.length - strong - unscored + (data?.scored_beyond || 0) - high, unscored: unscored + (data?.unscored_beyond || 0)};
+  return {strong, below: matched.length - strong - unscored + (data?.scored_beyond || 0), unscored: unscored + (data?.unscored_beyond || 0)};
 }
 export const byFilter = (jobs, filter) => (filter === 'inbound' || filter === 'everything' ? jobs : filter === 'all' ? openMatches(jobs) : matchesOnly(jobs))
   .filter(job => inStatus(job, filter));

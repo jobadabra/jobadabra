@@ -94,3 +94,11 @@ test('the list bar\'s parts add up to Total matches, and the notice counts the s
   assert.match($('jobs-count').textContent, /^Showing \d+ of 3,?866 · 2 strong, 462 below strong match, 3,?402 not scored$/);
   assert.match(noticeEntries().find(each => each.kind === 'unscored')?.title || '', /^3,?402 jobs are not scored yet/, 'the notice: the same count');
 });
+
+test('no search known: the New strong matches card keeps its "–", never a made-up 0', () => {
+  $('stat-fresh').textContent = '–';
+  shared.state = {settings: {}, secrets: {}};
+  jobsState.lastRuns = null;
+  showJobsData({jobs, total: jobs.length});
+  assert.equal($('stat-fresh').textContent, '–');
+});
