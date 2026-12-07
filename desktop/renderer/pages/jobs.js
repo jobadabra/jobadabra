@@ -22,7 +22,6 @@ import {searchSelect} from '../search-select.js';
 import {jobsState, MORE, fullKey, startListRead} from './jobs-state.js';
 import {openJobPanel} from './job-panel.js';
 import {applySaved, renderJobs, renderStuck, showLoading} from './jobs-render.js';
-import {wireScoreCall} from './jobs-score-call.js';
 import {scoreFirst} from './score-first.js';
 import {noteOutdated} from './rescore-run.js';
 import {TALKING_OPEN, paintTalkingFirst, renderTalkingBar} from './jobs-talking.js';
@@ -271,7 +270,7 @@ export async function init() {
   $('jobs-talking').addEventListener('toggle', event => { try { localStorage.setItem(TALKING_OPEN, event.target.open ? '1' : '0'); } catch {} renderTalkingBar(); });
   paintTalkingFirst();
   paintJobsSuggestionsFirst();   // the Suggestions bar too, as last drawn (late-blocks.js)
-  $('jobs-stuck-show').addEventListener('click', () => {
+  document.addEventListener('jobs-show-stuck', () => {   // the attention bar's "Show them" (pages/focus-suggestions.js RUN.show_stuck)
     jobsState.statFilter = 'stuck';
     setFilters(['all']);
     renderJobs();
@@ -397,7 +396,6 @@ export async function init() {
   paintFindCardFirst();
 
   wireProfileEmpty();
-  wireScoreCall({find: () => $('refresh').click()});
   document.addEventListener('rescore-state', () => renderJobs());   // the call, the card and the muted rows follow the one state
   document.addEventListener('score-queue-state', () => { renderJobs(); renderFindCard(); });   // the Find card's lead says the check runs (jobs-find.js)
   document.addEventListener('score-found-ask', () => startScoreQueue());   // ⌘K "Score found jobs" (pages/nav.js)

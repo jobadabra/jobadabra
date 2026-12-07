@@ -18,17 +18,21 @@ let stale, fresh;
 // In the window (serialised: no closure over this file).
 const rescoreKit = base => {
   const dialog = () => document.getElementById('score-first-dialog');
-  const call = () => document.getElementById('jobs-unscored');
   const press = label => [...dialog().querySelectorAll('button')].find(button => button.textContent.trim().startsWith(label)).click();
   return {
     openJobs: async () => { await base.until(() => document.querySelector('.nav[data-view=jobs]:not([hidden])'), 'the menu'); await base.go('jobs'); await base.until(() => !/Loading/.test(document.getElementById('jobs-stats').textContent), 'the jobs list'); },
-    call: () => ({shown: !call().hidden, text: call().innerText}),
-    // The old-scores row of the Jobs bar: its sentence, its button, the folded line and the bullets (renderer/rescore-entry.js).
-    row: async () => base.until(() => {
-      const li = document.querySelector('#jobs-suggestions-list [data-suggestion="rescore"]');
-      return li && {text: li.textContent.trim(), button: li.querySelector('button')?.textContent.trim(), line: document.getElementById('jobs-suggestions-title').textContent,
-        bullets: [...document.querySelectorAll('#jobs-suggestions-bullets .severity-bullet')].map(chip => chip.getAttribute('aria-label')), toggle: document.getElementById('jobs-suggestions-count').textContent};
-    }, 'the old-scores row in the Jobs bar'),
+    // Every notice on Jobs is an item of its one bar since 8 Dec 2026 (renderer/jobs-notices.js): no banner or callout above the list.
+    call: () => ({shown: Boolean(document.getElementById('jobs-unscored') || document.getElementById('jobs-stuck')), text: document.getElementById('jobs-suggestions').innerText}),
+    // The old-scores item: the folded row's words, its dots and Show all; then, opened, its sentence and its button (renderer/rescore-entry.js).
+    row: async () => {
+      const folded = await base.until(() => /old score/.test(document.getElementById('jobs-suggestions-summary').title) && {line: document.getElementById('jobs-suggestions-summary').title,
+        dots: [...document.querySelectorAll('#jobs-suggestions-dots .attention-dot')].map(dot => dot.getAttribute('aria-label')), toggle: document.getElementById('jobs-suggestions-more').textContent}, 'the folded Jobs bar');
+      if (!document.getElementById('jobs-suggestions-more').hidden) document.getElementById('jobs-suggestions-more').click();
+      return base.until(() => {
+        const li = document.querySelector('#jobs-suggestions-list [data-suggestion="rescore"]');
+        return li && {...folded, text: li.textContent.trim(), button: li.querySelector('button')?.textContent.trim()};
+      }, 'the old-scores item in the opened Jobs bar');
+    },
     rowGone: () => !document.querySelector('#jobs-suggestions-list [data-suggestion="rescore"]'),
     rows: () => [...document.querySelectorAll('#jobs-body .job-row .fit-cell')].map(cell => ({stale: cell.classList.contains('is-stale'), ring: cell.querySelector('.fit-ring')?.textContent.trim(), badge: !!cell.querySelector('.fit-ring.is-old .fit-old-badge'), label: cell.querySelector('.fit-label')?.textContent.trim() || '', tip: cell.title})),
     pressFind: () => document.getElementById('refresh').click(),
@@ -79,13 +83,13 @@ test('after a strategy change every fit stays on its row as a dashed ring with a
   assert.deepEqual(stale.severe, [], 'the call or the marks break the Jobs layout');
 });
 
-test('Jobs carries one call, a row of the Jobs bar: the Strategy notice\'s sentence, the same count, a Re-score button, a yellow bullet; the yellow bar above the list is gone', live, () => {
+test('Jobs carries one call, an item of the Jobs bar: the Strategy notice\'s sentence, the same count, a Re-score button, the yellow dot; no notice above the list', live, () => {
   assert.match(stale.row.text, /^2 jobs were scored using previous search settings\./);
   assert.equal(stale.row.button, 'Re-score 2');
-  assert.match(stale.row.line, /2 old scores/, 'the folded line names it');
-  assert.ok(stale.row.bullets.some(label => /warning/.test(label)), 'the yellow bullet counts it');
-  assert.equal(stale.row.toggle, 'Show');
-  assert.doesNotMatch(stale.call.text, /previous search settings/, 'no second notice above the list');
+  assert.match(stale.row.line, /2 old scores/, 'the folded row names it');
+  assert.ok(stale.row.dots.some(label => /improve/.test(label)), 'the yellow dot counts it');
+  assert.equal(stale.row.toggle, 'Show all ▾');
+  assert.equal(stale.call.shown, false, 'no second notice above the list');
 });
 
 test('Find jobs with scores from the previous strategy asks "Score first" and starts nothing; Cancel starts nothing; "without re-scoring" finds', live, () => {

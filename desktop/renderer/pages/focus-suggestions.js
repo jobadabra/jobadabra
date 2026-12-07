@@ -8,9 +8,10 @@ import {copyField} from '../../i18n/display-copy.js';
 import {el, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {SHOWN, barView, bySeverity, countWords, entryParts, focusRows, homeEntries, jobsEntries} from '../suggestions.js';
+import {barEntries, groupDots, groupOf, groupTitle, noticeEntries, summaryWords, toggleWords} from '../jobs-notices.js';
 import {rescoreEntries} from '../rescore-entry.js';
 import {confirmRescore, knownOutdated, rescoring} from './rescore-run.js';
-import {drawerRows, foldedLine, questionEntries, withQuestions} from '../question-entries.js';
+import {drawerRows, questionEntries, withQuestions} from '../question-entries.js';
 import {skillEntries} from '../skill-entries.js';
 import {jobsState} from './jobs-state.js';
 import {NO_PLACE} from '../targets.js';
@@ -94,6 +95,10 @@ export const RUN = {
   retry_questions: () => loadQuestions({force: true}).catch(() => {}),
   rescore: action => confirmRescore(action.count, {search: startSearch, reload: loadJobs, toast: toastMessage}),   // the Re-score dialog; the start is only its own button
   copy_desktop_ai: () => pressDesktopAi(),   // the Claude or ChatGPT desktop app answers the questions (pages/desktop-ai.js)
+  // The Jobs page's own notices (renderer/jobs-notices.js): what their banner's and callout's buttons did.
+  show_stuck: () => document.dispatchEvent(new Event('jobs-show-stuck')),   // pages/jobs.js filters the list to them
+  check_now: () => $('refresh').click(),   // Find jobs: the check scores what is not scored yet
+  open_suggestions: () => { showAll = true; redraw(); openView('focus'); $('focus-suggestions')?.scrollIntoView({block: 'start'}); },   // where they live, opened to all: Always on or Analyze may be past the first 3
 };
 
 setDesktopAiSeams({answerEntry: (...given) => answerEntry(...given), answered: key => answered(key), focusIsRead: () => focusIsRead(), toast: (title, text, tone) => toastMessage(title, text, NO_PLACE.itself, tone)});
@@ -113,7 +118,7 @@ export async function answerEntry(entry, state) {
   loadFocus();
 }
 
-const AI = new Set(['analyze', 'find_jobs', 'tailor', 'prep', 'read_site']);   // buttons that start AI work carry the wand (test/unit/renderer/wand-cursor.test.js)
+const AI = new Set(['analyze', 'find_jobs', 'tailor', 'prep', 'read_site', 'check_now']);   // buttons that start AI work carry the wand (test/unit/renderer/wand-cursor.test.js)
 const button = (label, className, run) => {
   const node = el('button', className, label);
   node.type = 'button';
@@ -142,15 +147,19 @@ function hostedOffer(entry, node, body) {
     field: () => emailField('suggestion-ask-email'), turnOn, onSuccess: hostedTurnedOn});
 }
 
-/** One engine entry as an Up next row: icon, headline and badge, where it comes from, its buttons, and ⋯ (Not now, Not true, its evidence). */
-export function entryRow(entry) {
+/**
+ * One engine entry as an Up next row: icon, headline and badge, where it comes from, its buttons, and ⋯ (Not now, Not true, its evidence).
+ * `bar` (the Jobs attention bar; owner, 8 Dec 2026): no badge and no coloured edge, the group heading says it; its first button is filled only when `lead`.
+ */
+export function entryRow(entry, {bar = false, lead = true} = {}) {
   const parts = entryParts(entry);
-  const li = el('li', `focus-item tone-${parts.tone}`);
+  const li = el('li', bar ? 'focus-item' : `focus-item tone-${parts.tone}`);
   li.dataset.suggestion = entry.kind;
   const round = el('span', 'focus-round');
   round.append(icon(parts.icon));
   const top = el('div', 'focus-top');
-  top.append(el('span', 'focus-headline', parts.headline), pill(parts.badge, parts.tone, {dot: true}));
+  top.append(el('span', 'focus-headline', parts.headline));
+  if (!bar && parts.badge) top.append(pill(parts.badge, parts.tone, {dot: true}));
   const meta = el('div', 'focus-meta muted small');
   parts.meta.forEach((part, i) => { if (i) meta.append(el('span', 'sep', '·')); meta.append(el('span', '', part)); });
   const body = el('div', 'focus-body');
@@ -159,7 +168,7 @@ export function entryRow(entry) {
   const actions = el('div', 'focus-actions');
   const context = {};
   for (const [i, action] of entry.actions.entries()) {
-    const node = button(copyField(action, 'label'), i ? 'secondary' : 'primary', event => RUN[action.do]?.(action, event, context));
+    const node = button(copyField(action, 'label'), i || !lead ? 'secondary' : 'primary', event => RUN[action.do]?.(action, event, context));
     if (action.do === 'turn_on_hosted') { node.id = 'focus-hosted-on'; context.turnOn = hostedOffer(entry, node, body); }
     if (action.do === 'add_email') context.addEmail = askNotifyEmail(entry, node.textContent);
     actions.append(AI.has(action.do) ? wand(node) : node);
@@ -235,39 +244,85 @@ export function renderFocusSuggestions({entries, items, card, hidden, refreshHos
 }
 function redraw() { if (lastArgs) renderFocusSuggestions({entries: pool, hidden: [...hiddenKeys], ...lastArgs, refreshHosted: false}); }
 
-// The folded line: the drawers' rows by name, the blocking one first, then how many search suggestions (question-entries.js foldedLine).
-const barLine = entries => foldedLine(entries.filter(entry => 'blocking' in entry), entries.filter(entry => !('blocking' in entry)).length);
+// The bar opened in place (this run only): every item, grouped; folded, the most urgent item in full and "+N more".
+let barOpen = false;
+// Kinds that need no Focus read (counts this window already has), so a Focus that cannot be read must not hide them.
+// Why (5 Nov 2026): the old-scores row is the one place that offers the re-score; 8 Dec 2026: the stuck and not-scored notices moved in beside it.
+const LOCAL = new Set(['rescore', 'stuck', 'unscored']);
 
-/** The bar's bullets, one per severity that has entries: the sidebar's count badge (a filled circle with the number inside) in the severity's colour; the word is the tooltip and the aria-label ("1 urgent", "3 warnings", "4 info"). */
-function drawBullets(box, bullets) {
-  box.replaceChildren(...bullets.map(({key, count, text}) => {
-    const chip = el('span', `nav-badge severity-bullet tone-${key}`, String(count));   // tone-bad | tone-warn | tone-info: the badge's own look (style.css)
-    chip.title = text;
-    chip.setAttribute('role', 'img');   // a bare span's aria-label is ignored by most screen readers
-    chip.setAttribute('aria-label', text);
-    return chip;
-  }));
-}
+// Open: each group's heading, then its items (owner, 8 Dec 2026: "Replace the unlabelled coloured count badges with clear grouping").
+// Only the first item's button is filled (owner, 8 Dec 2026); the rest are outlined.
+const barRow = (entry, at) => entryRow(entry, {bar: true, lead: at === 0});
+const groupedRows = entries => ['blocks', 'improves'].flatMap(group => {
+  const rows = entries.filter(entry => groupOf(entry) === group);
+  if (!rows.length) return [];
+  const head = el('li', 'attention-group', groupTitle(group));
+  head.dataset.group = group;
+  return [head, ...rows.map(entry => barRow(entry, entries.indexOf(entry)))];
+});
 
-/** The Jobs bar above the list: folded to one line, open in place to the search- and applying-related entries and today's insight; the rule is suggestions.js barView. */
+/** The one notice area on Jobs: every problem as an item, most urgent first (jobs-notices.js barEntries); folded to one row (summary, dots, the top item's button, Show all),
+ * open in place to every item, grouped; the four states are suggestions.js barView's. */
 let focusAsked = false, focusUnavailable = false;
 export function renderJobsSuggestions() {
   const bar = $('jobs-suggestions');
   if (!bar) return;
-  const all = jobsEntries(withRows());
-  // Why (5 Nov 2026): the old-scores row needs no Focus read (no Not now), so a Focus that cannot be read must not hide the one place that offers the re-score.
-  const entries = !lastArgs && focusUnavailable ? all.filter(entry => entry.kind === 'rescore') : all;
-  const view = barView({focusRead: Boolean(lastArgs) || (focusUnavailable && entries.length > 0), unavailable: focusUnavailable, kept: keptBlock('jobs-suggestions'), entries, open: bar.open, line: barLine(entries)});
+  const found = [...noticeEntries(), ...jobsEntries(withRows())];
+  const entries = barEntries(!lastArgs && focusUnavailable ? found.filter(entry => LOCAL.has(entry.kind)) : found);
+  const view = barView({focusRead: Boolean(lastArgs) || (focusUnavailable && entries.length > 0), unavailable: focusUnavailable, kept: keptBlock('jobs-suggestions'), entries});
+  const open = barOpen && view.rest > 0;
+  const shorts = view.rows ? entries.map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
+  const dots = view.rows ? groupDots(entries) : view.dots;
   show(bar, view.shown);
-  $('jobs-suggestions-title').textContent = view.title;
-  $('jobs-suggestions-count').textContent = view.detail;
-  drawBullets($('jobs-suggestions-bullets'), view.bullets);
+  show($('jobs-suggestions-row'), !open);
+  show($('jobs-suggestions-list'), open);
+  show($('jobs-suggestions-less'), open);
   if (view.rows) {
-    $('jobs-suggestions-list').replaceChildren(...entries.map(entryRow));
-    keepBlock('jobs-suggestions', {shown: entries.length > 0, count: entries.length, line: barLine(entries), bullets: view.bullets});
+    if (open) $('jobs-suggestions-list').replaceChildren(...groupedRows(entries));
+    keepBlock('jobs-suggestions', {shown: entries.length > 0, count: entries.length, top: view.top, shorts, dots});
   }
+  $('jobs-suggestions-dots').replaceChildren(...dots.map(groupDot));
+  $('jobs-suggestions-lead').replaceChildren(...(view.rows && entries[0] ? [leadButton(entries[0])] : []));   // a kept paint has no button until Focus is read
+  const more = $('jobs-suggestions-more');
+  more.textContent = toggleWords(false);
+  show(more, view.rest > 0);
+  $('jobs-suggestions-less').textContent = toggleWords(true);
+  if (!open) fitSummary(shorts);
+  if (open && openAt) { bar.querySelector(`[data-group="${openAt}"], [data-suggestion="${openAt}"]`)?.scrollIntoView({block: 'nearest'}); openAt = ''; }
   // Why (#2382): Focus is read only when its view opens (nav.js), so the bar asks once; if it cannot be read (gated store, failure) the kept bar goes.
   if (!lastArgs && !focusAsked) { focusAsked = true; loadFocus().finally(() => { if (!lastArgs) { focusUnavailable = true; renderJobsSuggestions(); } }); }
+}
+
+// One line, never wrapping: as many items' words as fit, then "+N more" (owner, 8 Dec 2026); measured again when the window resizes.
+let summaryShorts = [], watching = false;
+function fitSummary(shorts) {
+  summaryShorts = shorts;
+  const line = $('jobs-suggestions-summary');
+  if (!watching && globalThis.ResizeObserver) { watching = true; new ResizeObserver(() => { if (!$('jobs-suggestions-row').hidden) fitSummary(summaryShorts); }).observe(line); }
+  const items = shorts.map(short => ({short}));
+  for (let shown = items.length; shown >= 1; shown -= 1) {
+    line.textContent = summaryWords(items, shown);
+    if (line.scrollWidth <= line.clientWidth || shown === 1) break;
+  }
+  line.title = shorts.join(' · ');
+}
+
+// The most urgent item's own first action, filled: the same press as its row's button.
+function leadButton(entry) {
+  const action = entry.actions[0];
+  const node = button(copyField(action, 'label'), 'primary', event => RUN[action.do]?.(action, event, {}));
+  return AI.has(action.do) ? wand(node) : node;
+}
+
+// A group's count dot; its words are the tooltip ("2 block applying"); a click opens the bar at that group.
+let openAt = '';
+function groupDot({group, tone, count, text}) {
+  const dot = el('button', `attention-dot nav-badge tone-${tone}`, String(count));
+  dot.type = 'button';
+  dot.title = text;
+  dot.setAttribute('aria-label', text);
+  dot.addEventListener('click', () => { barOpen = true; openAt = group; renderJobsSuggestions(); });
+  return dot;
 }
 
 /** The Jobs bar's first paint (pages/jobs.js init): folded, as last drawn, so the list below does not move when Focus is read (renderer/late-blocks.js). */
@@ -280,7 +335,9 @@ export function initSuggestions() {
     try { localStorage.setItem(ALL, showAll ? '1' : '0'); } catch { /* folded again next time */ }
     redraw();
   });
-  $('jobs-suggestions').addEventListener('toggle', renderJobsSuggestions);
+  $('jobs-suggestions-more').addEventListener('click', () => { barOpen = true; renderJobsSuggestions(); });
+  $('jobs-suggestions-less').addEventListener('click', () => { barOpen = false; renderJobsSuggestions(); });
+  document.addEventListener('jobs-notices', renderJobsSuggestions);   // a notice's count changed (renderer/jobs-notices.js)
   document.addEventListener('rescore-ask', () => RUN.rescore({count: knownOutdated().count}));   // ⌘K's Re-score N (pages/nav.js): the same dialog as the row's button
   document.addEventListener('rescore-state', () => { if (lastArgs) redraw(); else renderJobsSuggestions(); });   // old scores read, or a re-score started or ended (pages/rescore-run.js)
   window.addEventListener('experience-changed', () => { loadBank(); });

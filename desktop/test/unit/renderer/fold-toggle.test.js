@@ -5,7 +5,6 @@ import '../../../i18n/screens-helpers.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {foldToggleWord} from '../../../renderer/fold-toggle.js';
-import {jobsBarWords} from '../../../renderer/suggestions.js';
 import {talkingBar} from '../../../renderer/jobs-view.js';
 
 const read = file => readScreenSource(new URL(`../../../${file}`, import.meta.url), 'utf8');
@@ -13,8 +12,6 @@ const read = file => readScreenSource(new URL(`../../../${file}`, import.meta.ur
 test('Show when folded, Hide when open: the one word for every fold', () => {
   assert.equal(foldToggleWord(false), 'Show');
   assert.equal(foldToggleWord(true), 'Hide');
-  assert.equal(jobsBarWords(3, false, 'x').detail, 'Show');
-  assert.equal(jobsBarWords(3, true).detail, 'Hide');
   assert.equal(talkingBar([], false).toggle, 'Show');
   assert.equal(talkingBar([], true).toggle, 'Hide');
 });
@@ -22,7 +19,7 @@ test('Show when folded, Hide when open: the one word for every fold', () => {
 test('every .jobs-fold in the page has its fold-toggle in its summary, drawn by the shared style', () => {
   const html = read('renderer/index.html');
   const folds = [...html.matchAll(/<details class="card jobs-fold[^"]*" id="([^"]+)"[^>]*>\s*<summary>(.*?)<\/summary>/gs)];
-  assert.deepEqual(folds.map(fold => fold[1]), ['jobs-suggestions', 'jobs-talking'], 'a new fold: add it here and give it the toggle');
+  assert.deepEqual(folds.map(fold => fold[1]), ['jobs-talking'], 'a new fold: add it here and give it the toggle');
   for (const [, id, summary] of folds) assert.match(summary, /<span class="fold-toggle" id="[^"]+"><\/span>$/, `${id}: the toggle is the summary's last part`);
   const css = read('renderer/style.css');
   assert.match(css, /\.fold-toggle \{[^}]*border: 1px solid var\(--line\)[^}]*background: var\(--surface\)/, 'the small secondary button\'s look');

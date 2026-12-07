@@ -6,7 +6,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {DOES, LOOK, countWords, entryParts, focusRows, homeEntries, jobsBarWords, jobsEntries, movedItems, upNext} from '../../../renderer/suggestions.js';
+import {DOES, LOOK, countWords, entryParts, focusRows, homeEntries, jobsEntries, movedItems, upNext} from '../../../renderer/suggestions.js';
 import {install} from '../../tiny-dom.js';
 
 const read = file => readScreenSource(new URL(file, import.meta.url), 'utf8');
@@ -155,11 +155,9 @@ test('Up next keeps what cannot wait; a moved item keeps its row in Suggestions;
   assert.deepEqual(focusRows([entry('week')], items).map(row => (row.entry || row.item).kind), ['week', 'happened'], 'the engine entries lead');
 });
 
-test('the words: "3 of 5" and Show all, the Jobs bar folded and open, a row\'s parts', () => {
+test('the words: "3 of 5" and Show all, a row\'s parts', () => {
   assert.equal(countWords(3, 5), '3 of 5');
   assert.equal(countWords(2, 2), '2');
-  assert.deepEqual(jobsBarWords(1, false), {title: '1 suggestion for your search', detail: 'Show'});
-  assert.deepEqual(jobsBarWords(3, true), {title: 'Suggestions for your search', detail: 'Hide'});
   const parts = entryParts({...entry('tune'), evidence: ['a', 'b']});
   assert.deepEqual([parts.icon, parts.badge, parts.meta, parts.evidence], ['sliders', 'Tune', ['From', 'What it says'], 'a\nb']);
   assert.deepEqual(entryParts({...entry('week'), source: 'Your week'}).meta, ['What it says'], 'the badge already says where it comes from');
@@ -183,7 +181,7 @@ test('Tune and Analyze left the Actions page and stay in ⌘K; Focus has Suggest
   const html = read('../../../renderer/index.html'), nav = read('../../../renderer/pages/nav.js');
   assert.doesNotMatch(html, /id="tune-open"|data-command="weekly"|id="focus-insight-card"/);
   assert.match(html, /id="focus-suggestions"[\s\S]{0,200}Suggestions<\/h2>/);
-  assert.match(html, /<details class="card jobs-fold" id="jobs-suggestions" hidden>/);
+  assert.match(html, /<section class="card jobs-attention" id="jobs-suggestions" hidden/);
   assert.match(nav, /add\('Strategy', 'Tune my strategy', [^\n]*\(\) => openTune\(\)\);/);
   assert.match(nav, /add\('Reports', 'Analyze my job search', [^\n]*\(\) => runCommand\('weekly'\)\);/);
 });

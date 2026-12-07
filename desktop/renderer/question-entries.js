@@ -57,10 +57,3 @@ export const drawerRows = (rows, {held, hidden}) => rows.filter(row => !held.has
 
 /** The pool with the question rows on top (the blocking one first), without the keys answered Not now here: [rows..., entries...]. */
 export const withQuestions = (entries, rows, held = new Set()) => [...rows.filter(item => !held.has(item.key)), ...(entries || [])];
-
-/** The folded Jobs bar's line, the blocking one first: "Cover letter missing · 4 details missing · 6 to check · 3 search suggestions". '' when nothing shows. */
-export function foldedLine(rows, searchCount) {
-  const parts = rows.map(item => item.short);
-  if (searchCount > 0) parts.push(t('helperRest.searchSuggestions', {count: searchCount}));
-  return parts.join(' · ');
-}
