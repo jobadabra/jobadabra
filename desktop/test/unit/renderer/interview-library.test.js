@@ -45,7 +45,7 @@ test('offline, the library says so in plain words and keeps the rows, never the 
   // or not known>" beside "Couldn't refresh from Notion · showing the copy shown before".
   const rows = [{id: 'iv-1'}];
   const raw = 'urllib.error.URLError: <urlopen error [Errno 8] nodename nor servname provided, or not known>';
-  const off = afterLoad({ok: false, offline: true, error: raw}, {rows, at: new Date(Date.now() - 5 * 60000).toISOString()});
+  const off = afterLoad({ok: false, offline: true, error: raw}, {rows, at: new Date(Date.now() - 5 * 60000).toISOString()});   // clock: relative afterLoad words the copy's age against the real clock; 5 minutes before now is "5 min ago" whenever this runs
   assert.equal(off.rows, rows);
   assert.equal(off.error, "This computer is offline. Your interviews refresh when it's back online.");
   assert.match(off.stats, /^Offline · showing the copy saved 5 min ago$/);
