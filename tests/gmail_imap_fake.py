@@ -8,6 +8,11 @@ import threading
 TOKEN = re.compile(rb'"((?:[^"\\]|\\.)*)"|(\S+)')
 
 
+def _quoted(label):
+    """An IMAP quoted string, as Gmail writes system labels and labels with spaces: "\\\\Sent", "Jobs (2026)"."""
+    return '"' + label.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
 class FakeGmail:
     """messages: dicts {uid, msgid (int), raw (bytes), labels (list), flags (list), date}. match(query, message) says which ones a
     Gmail search finds (default: all). folders: (flags, name) as LIST answers them; All Mail is the one flagged \\All."""
@@ -97,7 +102,7 @@ class FakeGmail:
         return [m for m in self.messages if self.match(query, m)]
 
     def _fetch(self, seq, message, items):
-        labels = ' '.join(f'"{label}"' if ' ' in label else label for label in message.get('labels', []))
+        labels = ' '.join(_quoted(label) if re.search(r'[\s()"\\]', label) else label for label in message.get('labels', []))
         head = (f'* {seq} FETCH (UID {message["uid"]} X-GM-MSGID {message["msgid"]} X-GM-LABELS ({labels}) '
                 f'FLAGS ({" ".join(message.get("flags", []))}) INTERNALDATE "{message.get("date", "08-Dec-2026 09:00:00 +0000")}"')
         if 'BODY' not in items.upper():

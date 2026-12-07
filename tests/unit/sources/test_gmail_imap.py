@@ -75,12 +75,12 @@ INVITE = (b'MIME-Version: 1.0\r\nFrom: =?utf-8?q?Z=C3=BCrich_Talent?= <talent@zh
 
 class ReadTests(ImapCase):
     def test_a_message_reads_as_the_gmail_api_gives_it(self):
-        reader = self.serve([mail(3, 0x18c2f1a9b3d4e5f6, labels=['\\Sent', '\\Important', 'Job search'], flags=[])])
+        reader = self.serve([mail(3, 0x18c2f1a9b3d4e5f6, labels=['\\Sent', '\\Important', 'Job search', 'Jobs (2026)', 'Acme'], flags=[])])
         got = reader.message('18c2f1a9b3d4e5f6')
         self.assertEqual({k: got[k] for k in ('id', 'from', 'to', 'subject', 'date', 'body')}, {
             'id': '18c2f1a9b3d4e5f6', 'from': 'Acme Careers <jobs@acme.example>', 'to': 'sam@example.com',
             'subject': 'Your application to Acme', 'date': '2026-12-08T09:00:00+01:00', 'body': 'Thank you for applying to Acme.'})
-        self.assertEqual(got['labels'], ['SENT', 'IMPORTANT', 'Job search', 'UNREAD'])   # 'SENT': src/ai/mail_sent.py keeps your own replies
+        self.assertEqual(got['labels'], ['SENT', 'IMPORTANT', 'Job search', 'Jobs (2026)', 'Acme', 'UNREAD'])   # 'SENT': src/ai/mail_sent.py keeps your own replies
 
     def test_html_mail_in_any_charset_and_its_invitation(self):
         reader = self.serve([mail(4, 0x19a0b1c2d3e4f5a6, raw=INVITE)])
