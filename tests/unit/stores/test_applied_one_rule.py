@@ -33,7 +33,7 @@ def fixture_store():
 def jobs_rows(stores):
     """What the Jobs screen gets: src/desktop.py _jobs on this store, with the list's own reads mocked out."""
     found = store_jobs(stores)
-    found = desktop.with_kinds(found, stores.events.list()) if desktop.needs_kinds(found) else found
+    found = desktop.with_kinds(found, desktop.origin_events(found, stores.events)) if desktop.needs_kinds(found) else found
     with mock.patch.object(desktop.digest, 'eligible_jobs', return_value=([], [])), mock.patch.object(desktop.score, 'load', return_value={}):
         rows = desktop.jobs(sqlite3.connect(':memory:'), notion_jobs=found)['jobs']
     return sorted(({k: row.get(k, '') if k != 'kinds' else row.get('kinds', []) for k in FIELDS} for row in rows), key=lambda row: row['url'])
@@ -56,6 +56,17 @@ class AppliedOneRuleTests(unittest.TestCase):
     def test_the_inbound_funnel_is_unchanged(self):
         inbound = focus_state.funnel(self.stores.applications.list(), self.stores.events.list())['inbound']
         self.assertEqual(inbound['contacted'], 3)   # Delta, Epsilon, and Zeta (a recruiter's first contact, read from its events)
+
+
+class OriginEventsTests(unittest.TestCase):
+    def test_only_applications_without_an_origin_that_a_recruiter_reached_read_their_events(self):
+        stores = fixture_store()
+        found = store_jobs(stores)
+        with mock.patch.object(stores.events, 'list', wraps=stores.events.list) as read:
+            events = desktop.origin_events(found, stores.events)
+        self.assertEqual([call.kwargs for call in read.call_args_list][0], {'kind': 'Recruiter lead'})
+        self.assertEqual(len(read.call_args_list), 2)   # the leads, then Zeta's own events: never the whole history
+        self.assertEqual(sorted(event['kind'] for event in events), ['Recruiter lead', 'Screening'])
 
 
 class AppliedMatchesTests(unittest.TestCase):

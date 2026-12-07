@@ -95,6 +95,15 @@ def needs_kinds(found):
     return any(item.get('page_id') and not item.get('origin') for item in found or ())
 
 
+def origin_events(found, events):
+    """The events with_kinds needs, read scoped (`events`: the store's Events): a derived Origin changes only when a "Recruiter lead"
+    event is there (src/notion/origin.py), so one read of those, then each listed application without an Origin that has one reads
+    its own events (their order decides). Not the whole history on every Jobs refresh (Gitar, #4550)."""
+    wanted = {(item.get('page_id') or '').replace('-', ''): item['page_id'] for item in found if item.get('page_id') and not item.get('origin')}
+    leads = {(event.get('app_id') or '').replace('-', '') for event in events.list(kind='Recruiter lead')} & set(wanted)
+    return [event for key in sorted(leads) for event in events.list(app_id=wanted[key])]
+
+
 def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=None, hide_unscored=False):
     """The Jobs list, best fit first (unscored after scored, then the rule-based rank).
 
