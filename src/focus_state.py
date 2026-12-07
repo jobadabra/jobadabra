@@ -209,6 +209,18 @@ def _skipped_details(history, coming_at, stage):
 
 
 
+def turns(rows, by_app):
+    """Who wrote last in each conversation, for Focus's two Up next tabs (owner, 8 Dec 2026: "Ship, exact rule next (Recommended)"):
+    {page id without dashes (_key): {'last': 'yours'|'theirs', 'at': iso, 'url': the job's link}} from the messages follow_up reads (YOURS, THEIRS; bookkeeping aside).
+    A row with no message is left out: the window keeps it under Waiting (nothing of theirs to answer)."""
+    out = {}
+    for row in rows:
+        messages = [e for e in by_app.get(_key(row['id']), []) if e['kind'] in YOURS | THEIRS and e['at'] and not _bookkeeping(e)]
+        if messages:
+            out[_key(row['id'])] = {'last': 'yours' if messages[-1]['kind'] in YOURS else 'theirs', 'at': messages[-1]['at'].isoformat(), 'url': _field(row, 'url')}
+    return out
+
+
 def follow_up(row, history, now, interviewed=None):
     """The follow-up item for one application, or None: its latest message (bookkeeping aside) is yours ("Replied":
     sent by email, logged from a chat, or Done in Focus), at least FOLLOW_UP_HOURS old and at most STALE_DAYS, and

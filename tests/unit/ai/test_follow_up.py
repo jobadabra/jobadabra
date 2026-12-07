@@ -230,6 +230,15 @@ class FollowUpFocusTest(unittest.TestCase):
         early = datetime(2026, 9, 29, 6, 5, tzinfo=timezone.utc)
         self.assertEqual(self.items(rows, events, early), [])
 
+    def test_focus_says_who_wrote_last_for_up_next_s_tabs(self):
+        """Owner, 8 Dec 2026 ("Ship, exact rule next (Recommended)"): Waiting on them means your message was last. The same messages
+        follow_up reads decide it; their answer after yours makes it your move; a conversation with no message is not listed."""
+        rows, events = self.duvo()
+        rows.append(focus_row('q1', 'Quiet AG', 'SRE', stage='Screening', applied=None))
+        self.assertEqual(focus.build(rows, events, now=NOW)['turns'], {'d1': {'last': 'yours', 'at': '2026-09-28T10:05:00+02:00', 'url': rows[0]['url']}})
+        answer = focus_event('d1', 'Reply received', '2026-09-29T09:00:00+02:00', 'They wrote: Thursday?', 'mail:2', 'Gmail')
+        self.assertEqual(focus.build(*self.duvo(answer), now=NOW)['turns']['d1']['last'], 'theirs')
+
     def test_a_call_reviewed_since_you_wrote_is_not_still_waiting(self):
         # You wrote Wednesday. Thursday the call happened and you saved the review. "No reply yet" would
         # chase a message the meeting already answered.

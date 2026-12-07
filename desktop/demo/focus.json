@@ -83,6 +83,7 @@
     {"kind": "visits", "home": "strategy", "topic": "search", "strength": 50, "source": "Search strategy", "title": "3 sites only you can open", "detail": "Coop · Indeed · LinkedIn", "evidence": ["Coop: refuses automated visitors", "Indeed: no way in but your own visit", "LinkedIn: no way in but your own visit"], "actions": [{"label": "Read Coop", "kind": "visit", "value": "https://jobs.coop.ch", "do": "read_site"}, {"label": "See all 3", "do": "see_all", "row": "visits"}], "key": "visits:https://jobs.coop.ch", "row_id": "", "answers": ["Not now", "Not true"]}
   ],
   "summary": "Reply to recruiters first, then review ready applications.",
+  "turns": {"demo-turn-1": {"last": "yours", "at": "2026-09-26T15:10:00+00:00", "url": "https://example.com/jobs/1"}, "demo-turn-2": {"last": "yours", "at": "2026-09-27T09:00:00+00:00", "url": "https://example.com/jobs/2"}, "demo-turn-None": {"last": "theirs", "at": "2026-09-29T07:40:00+00:00", "url": "https://example.com/lead/9"}, "demo-turn-11": {"last": "yours", "at": "2026-09-28T10:20:00+00:00", "url": "https://mail.example/inbound/11"}},
   "funnel": {
   "steps": [
     {

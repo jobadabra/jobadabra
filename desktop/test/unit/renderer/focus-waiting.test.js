@@ -3,7 +3,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {inConversation, waitingOnThem} from '../../../renderer/jobs-view.js';
+import {inConversation, theirTurn, waitingOnThem} from '../../../renderer/jobs-view.js';
 
 const read = file => readScreenSource(new URL(`../../../${file}`, import.meta.url), 'utf8');
 const jobs = [
@@ -25,6 +25,17 @@ test('each conversation is in exactly one tab: an Up next item of yours puts it 
   assert.deepEqual(waitingOnThem([], items), []);
 });
 
+test('the exact rule (owner, 8 Dec 2026: "Ship, exact rule next"): their message last is your move, yours last (or none) waits on them', () => {
+  const turns = {p1: {last: 'theirs', at: '2026-12-07T09:00:00Z'}, p2: {last: 'yours', at: '2026-12-06T09:00:00Z'}};
+  assert.deepEqual(waitingOnThem(jobs, [], turns).map(job => job.url), ['u2', 'u3'], 'A wrote last: not Waiting; C has no message: Waiting');
+  assert.deepEqual(theirTurn(jobs, [], turns).map(job => job.url), ['u1']);
+  assert.deepEqual(theirTurn(jobs, [{kind: 'reply', page_id: 'p1'}], turns), [], 'an Up next item already says so: listed once');
+  const all = inConversation(jobs).map(job => job.url).sort();
+  assert.deepEqual([...waitingOnThem(jobs, [], turns), ...theirTurn(jobs, [], turns)].map(job => job.url).sort(), all, 'each conversation in exactly one tab');
+  assert.deepEqual(theirTurn(jobs, []), [], 'an older engine (no turns): Waiting as before');
+  assert.deepEqual(theirTurn(jobs, [], {x: {last: 'theirs', url: 'u3'}}).map(job => job.url), ['u3'], 'no page id: matched by its link');
+});
+
 test('the tabs live inside Up next; Jobs has no In conversation fold and Focus no separate card', () => {
   const html = read('renderer/index.html');
   const upNext = html.slice(html.indexOf('id="focus-up-title"'), html.indexOf('id="focus-history"'));
@@ -32,7 +43,8 @@ test('the tabs live inside Up next; Jobs has no In conversation fold and Focus n
   assert.match(upNext, /id="focus-waiting"/);
   assert.match(upNext, /<div class="tabs focus-tabs"[^>]* hidden>/, 'the strip starts hidden: no blank tabs before Up next is read (Gitar on #4528)');
   assert.doesNotMatch(html, /id="jobs-talking"|jobs-talking-list/);
-  assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items\)/, 'Your move counts the Up next items drawn');
+  assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items, data\.turns\)/, 'Your move counts the Up next items drawn, with who wrote last');
+  assert.match(upNext, /id="focus-list"><\/ol>\s*<ol class="focus-list" id="focus-their-turn" hidden>/, 'their-turn chats sit under Your move\'s items');
   assert.match(read('renderer/pages/focus.js'), /initWaiting\(\(\) => historyShown\)/, 'the tabs know when History shows');
   const page = read('renderer/pages/focus-waiting.js');
   assert.match(page, /const onWaiting = known && tab === 'waiting' && !historyOn\(\)/, 'a redraw under History keeps Waiting hidden (Gitar on #4524)');

@@ -332,10 +332,10 @@ function renderFocus(data) {
   const all = hideSettled(data.items), items = upNext(all);
   window.dispatchEvent(new Event('focus-updated'));
   focusShown = true;
-  $('focus-count-note').replaceChildren(pill(t('pagesShortJobs.m141', {"length": items.length, count: items.length}), 'neutral'));
+  $('focus-count-note').replaceChildren();   // the Your move tab carries the count (owner, 8 Dec 2026: the "4 actions" pill went)
   $('focus-list').replaceChildren(...items.map(focusCard));
   show($('focus-empty'), !items.length && !historyShown);
-  renderWaiting(items);
+  renderWaiting(items, data.turns);
   setFunnel(funnel);   // its advice is a Suggestions item
   renderFocusSuggestions({entries: data.suggestions, hidden: data.suggestions_hidden, items: all, card: focusCard});
   const pct = Math.min(100, Math.round(100 * today.applied / Math.max(today.target, 1)));
