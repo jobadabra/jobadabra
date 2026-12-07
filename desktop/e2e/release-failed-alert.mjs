@@ -48,7 +48,7 @@ export async function alertReleaseFailed({kind = 'beta', version, needs = {}, la
     const offered = !lanes && LANES.some(({stages}) => resultOf(needs, stages.at(-1)[0]) === 'success');
     // A cancelled RUN never gets here (the workflow step is `!cancelled()`); a job that timed out may read `cancelled` and is told as "was cancelled" (code review of 3/4b: a hang must not be silent).
     if (!version || !stopped.length || offered) return 'release-failed-alert: nothing to tell (a lane was offered, or nothing failed)';
-    return await send(failedMessage({kind, version, lanes: stopped, env}), env, fetcher, {event: EVENT});
+    return await send(failedMessage({kind, version, lanes: stopped, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
   } catch (error) { return `release-failed-alert: not sent (${String(error?.name || 'error')})`; }
 }
 

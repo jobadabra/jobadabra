@@ -16,7 +16,7 @@ const LABEL = {gone: what => `${SOURCE[what] || what}: no right job now`, unread
   floor: what => `${what} under its floor`, 'not-run': () => 'Not run'};
 
 const people = list => (list || []).filter(n => n != null).map(n => `p${n}`).join(', ');
-const labelOf = cause => (LABEL[cause.kind] || (what => what))(cause.what);
+const labelOf = cause => cause.label || (LABEL[cause.kind] || (what => what))(cause.what);
 const ofKey = text => { const at = String(text).indexOf(':'); return {kind: String(text).slice(0, at), what: String(text).slice(at + 1)}; };
 const nameOf = cause => (cause.kind === 'floor' ? cause.what : SOURCE[cause.what] || cause.what);   // what came back: a source, or a person's number
 

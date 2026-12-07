@@ -100,6 +100,24 @@ class FloorsOnlyRise(unittest.TestCase):
         self.assertIn(('first_s', 60, floors.NO_FIRST_JOB_S), [(r['number'], r['floor'], r['now']) for r in report['red']])
         self.assertIsNone(floors.first_s({'local': 0}), 'a press that wrote no counters says nothing')
 
+    def test_first_job_causes_distinguish_missing_from_measured_seconds(self):
+        for current, limit, expected in [(None, 52, 'no first job seen (limit 52 s)'), (180, 52, 'first job after 180 s (limit 52 s)'), (67, 32, 'first job after 67 s (limit 32 s)')]:
+            with self.subTest(firstS=current):
+                state, _ = run([night({13: ('measured', {'counters': {'firstS': limit}})})] * 7)
+                state, _ = run([night({13: ('measured', {'counters': {'firstS': current}})})], state)
+                with tempfile.TemporaryDirectory() as tmp, mock.patch.object(floors, 'read_state', return_value=('c' * 40, state)), mock.patch.object(floors, 'merges_since', return_value=[]):
+                    path = Path(tmp, 'verdict.json')
+                    path.write_text(json.dumps(night({13: ('measured', {'counters': {'firstS': current}})})))
+                    out = io.StringIO()
+                    with redirect_stdout(out):
+                        self.assertEqual(floors.check(path, Path(tmp, 'state.json'), night=True), floors.RED)
+                    self.assertIn('p13: ' + expected + ' two nights in a row', out.getvalue())
+                    import lost
+                    cause, = lost.floor(json.loads(path.read_text()), night=True)
+                    self.assertEqual(cause['detail'], expected + ' two nights in a row')
+                    self.assertEqual(cause.get('label'), 'p13 first job late or missing')
+                    self.assertEqual(cause['what'], 'p13 first_s')
+
     def test_eures_in_equals_out_is_a_share(self):
         rows = [night({2: ('measured', {'local': 1, 'inout': {'eures': {'in': 10, 'out': out, 'lost': {}}}})}) for out in (8, 9, 10)]
         state, _ = run(rows)

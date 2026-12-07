@@ -58,6 +58,14 @@ def first_s(row):
     return counters['firstS'] if isinstance(counters.get('firstS'), (int, float)) else NO_FIRST_JOB_S
 
 
+def floor_detail(red):
+    """A breached count floor or first-job time ceiling; missing is recorded before firstS becomes the 180 s scoring value."""
+    if red['number'] == 'first_s':
+        seen = 'no first job seen' if red.get('missing') else f"first job after {red['now']} s"
+        return f"{seen} (limit {red['floor']} s) two nights in a row"
+    return f"{red['now']} under its floor {red['floor']} two nights in a row"
+
+
 # number: (how to read it from a person's raw row, +1 higher is better / -1 lower is better, the spread used before 5 levels)
 NUMBERS = {
     'right': (lambda row: row.get('local'), 1, 1),
@@ -149,7 +157,8 @@ def update(state, verdict, chain, run, today, resets=(), sha=''):
                 entry.update(floor=best, since={'run': run, 'date': today})
             levels.setdefault(str(n), {})[number] = {'floor': entry['floor'], 'now': now, 'spread': spread, 'below': entry['below']}
             if entry['below'] >= 2:
-                red.append({'persona': n, 'number': number, 'floor': entry['floor'], 'now': now, 'spread': spread, 'below': entry['below']})
+                red.append({'persona': n, 'number': number, 'floor': entry['floor'], 'now': now, 'spread': spread, 'below': entry['below'],
+                            **({'missing': not isinstance(row['counters'].get('firstS'), (int, float))} if number == 'first_s' else {})})
     report = {'checked': True, 'series': key, 'red': red, 'levels': levels, 'last_green': series['last_green']}
     if levels and not red:   # a night that measured nobody is no green night: the merges since the last real one stay named
         series['last_green'] = {'run': run, 'sha': sha}
@@ -273,7 +282,7 @@ def check(verdict_path, state_out, night):
     Path(verdict_path).write_text(json.dumps(verdict, ensure_ascii=False, indent=1), encoding='utf-8')
     floors = verdict['floors']
     print('floors: ' + (f"not checked ({floors['why']})" if not floors['checked'] else
-                        '; '.join(f"p{r['persona']} {r['number']} {r['now']} under its floor {r['floor']} two nights in a row" for r in floors['red']) or 'every number at or above its floor'))
+                        '; '.join(f"p{r['persona']}{'' if r['number'] == 'first_s' else ' ' + r['number']}: {floor_detail(r)}" for r in floors['red']) or 'every number at or above its floor'))
     return RED if night and floors.get('red') else 0
 
 

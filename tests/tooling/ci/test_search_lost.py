@@ -91,6 +91,7 @@ class Check(unittest.TestCase):
         self.assertEqual(code, lost.RED)
         self.assertEqual({(c['kind'], c['what']) for c in out['tell']}, {('gone', 'employer_sites'), ('floor', 'p4 right')})
         self.assertEqual(out['merges'], ['Read X (#1)'])
+        self.assertEqual(next(c['detail'] for c in out['tell'] if c['kind'] == 'floor'), '2 under its floor 9 two nights in a row')
 
     def test_a_floor_is_red_only_on_the_scheduled_night(self):
         with tempfile.TemporaryDirectory() as tmp:
