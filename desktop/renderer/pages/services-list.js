@@ -18,6 +18,8 @@ const ALL_SERVICES = [
     why: t('pagesDetails.notionWhy')},
   {id: 'google', name: t('pagesLinkedinServices.gmailCalendar'), icon: 'mail', what: t('pagesDetails.readOnly'), required: true,
     why: t('pagesDetails.gmailWhy')},
+  {id: 'gmail', name: 'Gmail', icon: 'mail', what: t('pagesGmailImap.what'), required: false,   // an app password, no Google sign-in (pages/gmail-imap.js, plan 2026-12-08-gmail-imap 2/4)
+    why: t('pagesGmailImap.why')},
   {id: 'extension', name: t('pagesDetails.extensionName'), icon: 'puzzle', what: t('pagesDetails.formFilling'), required: true,
     why: t('pagesDetails.extensionWhy')},
   {id: 'linkedin-jobs', name: t('pagesLinkedinServices.linkedinJobs'), icon: 'linkedin', what: t('pagesDynamicSessionReports.m333', {"LINE": LINE}), required: false, connect: t('pagesCommon.turnOn')},   // opt-in (owner, 31 Oct 2026): pages/linkedin-consent.js

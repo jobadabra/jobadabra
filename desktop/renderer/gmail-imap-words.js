@@ -1,0 +1,13 @@
+// The words of Settings → Gmail's failed Test or Disconnect (pages/gmail-imap.js), one per code the engine answers (src/sources/gmail_imap.py check). Pure, so a test reads it without a window.
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+
+// Each failed Test's code → its words in pagesGmailImap (desktop/i18n/catalogs/pages/gmail-imap.js).
+export const WORDS = {missing: 'missing', password: 'wrongPassword', 'all-mail': 'allMail', offline: 'offline', unreachable: 'unreachable'};
+
+/** The plain words for a Test or Disconnect that did not work ({code, said} from the app, or {error} from demo mode). Never a success line. */
+export function failureWords(answer) {
+  if (WORDS[answer?.code]) return t(`pagesGmailImap.${WORDS[answer.code]}`);
+  if (answer?.code === 'refused' && answer.said) return t('pagesGmailImap.refused', {said: answer.said});
+  return answer?.error || t('pagesGmailImap.failed');
+}

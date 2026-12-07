@@ -1,0 +1,62 @@
+// Settings → Gmail with an app password (owner, 8 Dec 2026: "IMAP + app password (Recommended)"; plan docs/superpowers/plans/2026-12-08-gmail-imap.md 2/4): the card's state,
+// its 3-step dialog (2-Step Verification, an app password, paste and test), each failure in plain words, and Disconnect. The window keeps no app password: it is handed
+// once to the app's Test (lib/gmail-imap-handlers.js), which keeps it in this computer's secret store only after a sign-in worked. Guard: test/unit/renderer/gmail-imap.test.js.
+import {t} from '../../i18n/index.js';
+import {$, message} from './core.js';
+import {wayOut} from './connections.js';
+import {noteCheck} from './settings.js';
+import {failureWords} from '../gmail-imap-words.js';
+
+/** Draw the card from the app's state; tells the service cards above (settings.js noteCheck). Resolves {connected, email}. */
+export async function showGmail() {
+  const gmail = await window.pilot.gmailStatus().catch(() => ({connected: false}));
+  $('gmail-status').textContent = gmail.connected ? t('pagesGmailImap.connectedAs', {email: gmail.email}) : t('pagesCommon.notConnected');
+  $('gmail-status').classList.toggle('on', !!gmail.connected);
+  $('gmail-connect').textContent = t(gmail.connected ? 'pagesGmailImap.change' : 'pagesGmailImap.connect');
+  $('gmail-more').hidden = !gmail.connected;
+  $('gmail-more').replaceChildren(...(gmail.connected ? [wayOut(t('pagesFinalLabels.disconnectGmail'), disconnect)] : []));
+  if (gmail.connected && !$('gmail-address').value) $('gmail-address').value = gmail.email;
+  noteCheck({gmail: {connected: !!gmail.connected, email: gmail.email || ''}});
+  return gmail;
+}
+
+function openDialog() {
+  $('gmail-password').value = '';
+  message('gmail-imap-message', '');
+  $('gmail-imap-dialog').showModal();
+  ($('gmail-address').value ? $('gmail-password') : $('gmail-address')).focus();
+}
+
+async function test() {
+  const go = $('gmail-imap-go');
+  if (go.disabled) return;
+  go.disabled = true;
+  message('gmail-imap-message', t('pagesGmailImap.testing'), 'waiting');
+  const answer = await window.pilot.gmailConnect({address: $('gmail-address').value.trim(), password: $('gmail-password').value})
+    .catch(error => ({ok: false, error: error.message}));
+  go.disabled = false;
+  if (!answer?.ok) { message('gmail-imap-message', failureWords(answer), 'error'); return; }
+  $('gmail-password').value = '';
+  $('gmail-imap-dialog').close();
+  message('gmail-message', t('pagesGmailImap.connected', {email: answer.email}), 'ok');
+  showGmail().catch(() => {});
+}
+
+async function disconnect() {
+  message('gmail-message', t('pagesConnections.disconnecting'), 'waiting');
+  const answer = await window.pilot.gmailDisconnect().catch(error => ({ok: false, error: error.message}));
+  message('gmail-message', answer?.ok ? t('pagesGmailImap.disconnected') : failureWords(answer), answer?.ok ? 'ok' : 'error');
+  showGmail().catch(() => {});
+}
+
+/** Start-up (pages/connections.js init): the card's button, the dialog's links to Google's own pages, Test, and Enter in a field. */
+export function bindGmail() {
+  $('gmail-connect').addEventListener('click', openDialog);
+  $('gmail-imap-go').addEventListener('click', test);
+  $('gmail-imap-dialog').addEventListener('click', event => {
+    const url = event.target.closest('[data-open-url]')?.dataset.openUrl;
+    if (url && /^https:\/\//.test(url)) window.pilot.openExternal(url);
+  });
+  // Why: the form's first button is the close icon, so the browser's own Enter would close the dialog instead of testing.
+  for (const id of ['gmail-address', 'gmail-password']) $(id).addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); test(); } });
+}

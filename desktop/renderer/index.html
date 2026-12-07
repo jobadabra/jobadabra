@@ -1419,6 +1419,12 @@
         <div class="inline"><input type="password" id="set-telegram" placeholder="123456789:AA…"><button class="secondary" id="set-telegram-save" data-i18n="screenCommon.connect">Connect</button><span id="telegram-more" hidden></span></div>
         <p class="message" id="telegram-message"></p>
       </div>
+      <div class="setting conn-panel" id="setting-gmail" hidden>   <!-- Gmail with an app password (pages/gmail-imap.js, plan 2026-12-08-gmail-imap 2/4) -->
+        <div><h3>📧 Gmail</h3><p class="muted status-line" id="gmail-status" data-i18n="screenCommon.checking">Checking…</p>
+          <p class="muted small" data-i18n="pagesGmailImap.note">Read-only, with an app password. Tracks replies and interviews. Nothing is ever sent or changed.</p></div>
+        <div class="inline"><button class="secondary" id="gmail-connect" data-i18n="pagesGmailImap.connect">Connect Gmail</button><span id="gmail-more" hidden></span></div>
+        <p class="message" id="gmail-message"></p>
+      </div>
       <div class="setting conn-panel" id="setting-google" hidden>
         <div><h3 data-i18n="screenStaticConnections.text437">📧 Gmail and Calendar</h3><p class="muted status-line" id="google-status" data-i18n="screenCommon.checking">Checking…</p>
           <p class="muted small" data-i18n="screenStaticConnections.text438">Read-only. Tracks replies and interviews. Nothing is ever sent or changed.</p></div>
@@ -2359,6 +2365,32 @@
 <dialog id="busy-dialog" class="panel-dialog busy-dialog" aria-live="polite">
   <p class="busy-line"><span class="spinner"></span><b data-busy-title></b></p>
   <p class="dialog-lead" data-busy-note></p>
+</dialog>
+<dialog id="gmail-imap-dialog" class="panel-dialog">   <!-- Settings → Gmail's 3 steps (pages/gmail-imap.js): 2-Step Verification, an app password, paste and test -->
+  <form method="dialog" id="gmail-imap-form">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="mail"></i></span>
+      <h2 data-i18n="pagesGmailImap.connect">Connect Gmail</h2>
+      <button class="icon-button" value="cancel" formnovalidate title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button>
+    </div>
+    <p class="dialog-lead" data-i18n="pagesGmailImap.lead">Jobadabra reads your Gmail with an app password: a 16-letter password Google makes for one app. It takes about 2 minutes, once.</p>
+    <ol class="conn-steps">
+      <li><span class="conn-step-words" data-i18n="pagesGmailImap.step1">Turn on 2-Step Verification for your Google account. App passwords need it.</span>
+        <button class="secondary" type="button" data-open-url="https://myaccount.google.com/signinoptions/twosv" data-i18n="pagesGmailImap.step1Go">Open 2-Step Verification</button></li>
+      <li><span class="conn-step-words" data-i18n="pagesGmailImap.step2">Create an app password, name it Jobadabra, and copy the 16 letters.</span>
+        <button class="secondary" type="button" data-open-url="https://myaccount.google.com/apppasswords" data-i18n="pagesGmailImap.step2Go">Open App passwords</button></li>
+      <li><span class="conn-step-words" data-i18n="pagesGmailImap.step3">Paste it here with your Gmail address.</span></li>
+    </ol>
+    <label for="gmail-address" data-i18n="pagesGmailImap.address">Gmail address</label>
+    <input type="email" id="gmail-address" autocomplete="email" placeholder="you@gmail.com" spellcheck="false">
+    <label for="gmail-password" data-i18n="pagesGmailImap.password">App password</label>
+    <input type="password" id="gmail-password" autocomplete="off" placeholder="abcd efgh ijkl mnop" spellcheck="false">
+    <p class="message" id="gmail-imap-message" aria-live="polite"></p>
+    <p class="muted small" data-i18n="pagesGmailImap.privacy">Read-only: Jobadabra never sends, changes or deletes mail. The app password stays on this computer, in its Keychain or Credential Manager. Delete it at App passwords any time to stop.</p>
+    <div class="dialog-foot">
+      <button class="secondary" value="cancel" formnovalidate data-i18n="screenCommon.cancel">Cancel</button>
+      <button id="gmail-imap-go" type="button" class="primary" data-i18n="pagesGmailImap.test">Test and connect</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="google-warning-dialog" class="panel-dialog">
   <form method="dialog">

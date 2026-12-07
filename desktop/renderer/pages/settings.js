@@ -88,12 +88,12 @@ async function openProfile() {
 // their last answer is remembered here and shown meanwhile ("Checking…" the very first time).
 const SERVICE_CACHE = 'serviceChecks';
 const lastChecks = () => { try { return JSON.parse(localStorage.getItem(SERVICE_CACHE) || 'null'); } catch { return null; } };
-function statusFrom({extension, google}) {
+function statusFrom({extension, google, gmail}) {
   const ai = aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,
-    telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on};
-  const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), openai: t('pagesFinalLabels.openaiApiKey'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, extension: extension.on && extension.version && `v${extension.version}`,
+    telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on};
+  const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), openai: t('pagesFinalLabels.openaiApiKey'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && extension.version && `v${extension.version}`,
     telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
     cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
@@ -105,15 +105,15 @@ function statusFrom({extension, google}) {
 // The extension card's first paint reads the same kept record (pages/extension-setup.js), so there is one copy.
 export const keptExtension = () => lastChecks()?.extension || null;
 // From what's known: the kept answer is shown at once, then the real checks land a moment later.
-const quickStatus = () => { const last = lastChecks(); return statusFrom({extension: extensionFrom(last?.extension), google: last?.google}); };
+const quickStatus = () => { const last = lastChecks(); return statusFrom({extension: extensionFrom(last?.extension), google: last?.google, gmail: last?.gmail}); };
 async function serviceStatus() {
-  const [google, seen, found] = await Promise.all([window.pilot.googleStatus().catch(() => ({})), window.pilot.extensionSeen().catch(() => null),
-    window.pilot.extensionInstall().catch(() => null)]);
+  const [google, seen, found, gmail] = await Promise.all([window.pilot.googleStatus().catch(() => ({})), window.pilot.extensionSeen().catch(() => null),
+    window.pilot.extensionInstall().catch(() => null), window.pilot.gmailStatus().catch(() => ({}))]);
   const record = {installed: found?.installed || [], seen, browserUp: found?.browserUp ?? null, browser: found?.browser || '', at: Date.now()};
   const live = extensionFrom(record, {justStarted: justStarted()});   // no report yet since the start: the kept answer stays meanwhile
   const kept = live.checking ? keptExtension() : record;
-  try { localStorage.setItem(SERVICE_CACHE, JSON.stringify({google: {connected: !!google.connected, email: google.email || ''}, extension: kept})); } catch {}
-  return {...statusFrom({extension: live.checking && kept ? extensionFrom(kept) : live, google}), folder: found?.folder || ''};
+  try { localStorage.setItem(SERVICE_CACHE, JSON.stringify({google: {connected: !!google.connected, email: google.email || ''}, gmail: {connected: !!gmail.connected, email: gmail.email || ''}, extension: kept})); } catch {}
+  return {...statusFrom({extension: live.checking && kept ? extensionFrom(kept) : live, google, gmail}), folder: found?.folder || ''};
 }
 export function stateLine(on, detail = '', checking = false, words = '') {
   if (checking) {

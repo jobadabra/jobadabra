@@ -8,14 +8,22 @@ review. Read-only: the All Mail folder is opened with EXAMINE and every body is 
 - Folder: All Mail, found by its \\All flag (its name is translated: "[Gmail]/Alle Nachrichten").
 - Ids: X-GM-MSGID in hex, which is the Gmail API's message id, so an email logged before is never logged twice.
 - The app password: this computer's secret store only (`jobadabra.gmail.app-password`), never in a log, the store or Notion.
-Plan: docs/superpowers/plans/2026-12-08-gmail-imap.md."""
+Plan: docs/superpowers/plans/2026-12-08-gmail-imap.md.
+
+Usage (the app's Settings → Gmail, desktop/lib/gmail-imap-handlers.js):
+  python -m src.sources.gmail_imap check [--save]   # {"address", "password"} as JSON on stdin, never the command line; one sign-in; one JSON line
+                                                   # out: {"ok": true, "email"} or {"ok": false, "code", "said"}; --save keeps both after a sign-in
+  python -m src.sources.gmail_imap forget          # removes both items (Settings → Gmail → Disconnect)"""
+import argparse
 import email
 import email.errors
 import email.policy
 import base64
 import imaplib
+import json
 import os
 import re
+import sys
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
@@ -30,6 +38,10 @@ SNIPPET_BYTES = 32768   # the start of an email is enough for the inbox triage's
 SYSTEM_LABELS = {'\\Inbox': 'INBOX', '\\Sent': 'SENT', '\\Important': 'IMPORTANT', '\\Starred': 'STARRED', '\\Draft': 'DRAFT',
                  '\\Spam': 'SPAM', '\\Trash': 'TRASH'}
 ITEM = re.compile(rb'"((?:[^"\\]|\\.)*)"|([^\s()]+)')
+
+
+class NoAllMail(RuntimeError):
+    """The account shows no All Mail folder over IMAP (Gmail → Settings → Labels → All Mail → Show in IMAP is off)."""
 
 
 class GmailImapRefused(RuntimeError):
@@ -162,7 +174,7 @@ class GmailImap:
                 kind, _ = imap.select(found.group(2).decode(), readonly=True)
                 if kind == 'OK':
                     return
-        raise RuntimeError('Gmail has no All Mail folder over IMAP: in Gmail, Settings → Labels → All Mail → Show in IMAP.')
+        raise NoAllMail('Gmail has no All Mail folder over IMAP: in Gmail, Settings → Labels → All Mail → Show in IMAP.')
 
     def close(self):
         if self._imap is not None:
@@ -254,3 +266,53 @@ class GmailImap:
     def events(self, start, end, calendar='primary'):
         self.need(CALENDAR)
         return self.calendar.events(start, end, calendar)
+
+
+def store(address, password):
+    """Keep the address and app password in this computer's secret store, where credentials() reads them."""
+    secret_store.put(KEYCHAIN['GMAIL_ADDRESS'], address, comment='Jobadabra: the Gmail address it reads (read-only)')
+    secret_store.put(KEYCHAIN['GMAIL_APP_PASSWORD'], password, comment='Jobadabra: Gmail app password (read-only IMAP)')
+
+
+def check(address, password, connect=None, save=False):
+    """Sign in once with this address and app password: {"ok": True, "email"} or {"ok": False, "code", "said"}. `code` is what the app words:
+    password (Gmail's AUTHENTICATIONFAILED: a wrong or revoked app password, or 2-Step Verification off), refused (another refusal; `said` is
+    Gmail's own text), all-mail (no All Mail over IMAP), offline (no network), unreachable (Gmail did not answer). Never holds the password.
+    save: after a sign-in that worked, both are kept (store); a failed one keeps nothing."""
+    from .. import offline
+    address, password = address.strip(), re.sub(r'\s+', '', password)
+    reader = GmailImap(address, password, connect=connect)
+    try:
+        reader.profile()
+        if save:
+            store(address, password)
+        return {'ok': True, 'email': address}
+    except GmailImapRefused as error:
+        said = str(error).split(': ', 1)[-1]
+        return {'ok': False, 'code': 'password' if error.code == 'AUTHENTICATIONFAILED' else 'refused', 'said': said}
+    except NoAllMail as error:
+        return {'ok': False, 'code': 'all-mail', 'said': str(error)}
+    except (OSError, imaplib.IMAP4.error) as error:
+        return {'ok': False, 'code': 'offline' if offline.is_offline(error) else 'unreachable', 'said': type(error).__name__}
+    finally:
+        reader.close()
+
+
+def main(argv=None, stdin=None, stdout=None):
+    parser = argparse.ArgumentParser(prog='python -m src.sources.gmail_imap')
+    parser.add_argument('command', choices=('check', 'forget'))
+    parser.add_argument('--save', action='store_true', help='check: keep the address and app password after a sign-in that worked')
+    args = parser.parse_args(argv)
+    if args.command == 'forget':
+        for service in KEYCHAIN.values():
+            secret_store.delete(service)
+        print(json.dumps({'ok': True}), file=stdout or sys.stdout)
+        return 0
+    given = json.loads((stdin or sys.stdin).read() or '{}')
+    answer = check(str(given.get('address') or ''), str(given.get('password') or ''), save=args.save)
+    print(json.dumps(answer), file=stdout or sys.stdout)
+    return 0 if answer['ok'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,6 +1,9 @@
 """Gmail read through IMAP with an app password (src/sources/gmail_imap.py), on a fake IMAP server (tests/gmail_imap_fake.py):
 never Google, the owner's mailbox or the Keychain. First the id: an email logged through the Gmail API must keep its id."""
 import imaplib
+import io
+import json
+import socket
 from pathlib import Path
 import sys
 import unittest
@@ -133,6 +136,48 @@ class SignInTests(ImapCase):
             self.assertEqual(gmail_imap.credentials(), ('sam@example.com', 'abcdefghijklmnop'))
             saved.pop('jobadabra.gmail.app-password')
             self.assertIsNone(gmail_imap.credentials())
+
+
+class CheckTests(unittest.TestCase):
+    """The app's Test (Settings → Gmail): one sign-in, an answer the app words, the password only on stdin and never in the answer."""
+
+    def run_check(self, password, save=False, **fake):
+        server = FakeGmail([], **fake)
+        self.addCleanup(server.close)
+        with mock.patch.object(gmail_imap, 'GmailImap', lambda *a, connect=None: GmailImap(*a, connect=lambda: imaplib.IMAP4('127.0.0.1', server.port))):
+            out = io.StringIO()
+            code = gmail_imap.main(['check', *(['--save'] if save else [])], stdin=io.StringIO(json.dumps({'address': ' sam@example.com', 'password': password})), stdout=out)
+        return code, json.loads(out.getvalue())
+
+    def test_a_good_app_password_signs_in_and_is_kept_only_with_save(self):
+        with mock.patch.object(gmail_imap.secret_store, 'put') as put:
+            self.assertEqual(self.run_check('abcd efgh ijkl mnop'), (0, {'ok': True, 'email': 'sam@example.com'}))
+            put.assert_not_called()
+            self.assertEqual(self.run_check('abcd efgh ijkl mnop', save=True)[0], 0)
+        self.assertEqual([c.args for c in put.call_args_list], [('jobadabra.gmail.address', 'sam@example.com'),
+                                                                ('jobadabra.gmail.app-password', 'abcdefghijklmnop')])
+
+    def test_a_refused_sign_in_keeps_nothing(self):
+        with mock.patch.object(gmail_imap.secret_store, 'put') as put:
+            self.assertEqual(self.run_check('wrongpasswordxyz', save=True)[0], 1)
+        put.assert_not_called()
+
+    def test_forget_removes_both_items(self):
+        with mock.patch.object(gmail_imap.secret_store, 'delete') as delete:
+            self.assertEqual(gmail_imap.main(['forget'], stdout=io.StringIO()), 0)
+        self.assertEqual([c.args for c in delete.call_args_list], [('jobadabra.gmail.address',), ('jobadabra.gmail.app-password',)])
+
+    def test_a_wrong_app_password_is_the_password_code_without_the_password(self):
+        code, answer = self.run_check('wrongpasswordxyz')
+        self.assertEqual((code, answer['ok'], answer['code']), (1, False, 'password'))
+        self.assertNotIn('wrongpasswordxyz', json.dumps(answer))
+
+    def test_no_all_mail_and_no_network_have_their_own_codes(self):
+        self.assertEqual(self.run_check('abcdefghijklmnop', folders=[(r'\HasNoChildren', 'INBOX')])[1]['code'], 'all-mail')
+        lookup = socket.gaierror(8, 'nodename nor servname provided')
+        with mock.patch.object(gmail_imap, 'GmailImap', lambda *a, connect=None: GmailImap(*a, connect=mock.Mock(side_effect=lookup))):
+            answer = gmail_imap.check('sam@example.com', 'pw')
+        self.assertEqual(answer['code'], 'offline')
 
 
 class ChoiceTests(unittest.TestCase):
