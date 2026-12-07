@@ -29,7 +29,7 @@ import {bindTest, setReady} from './always-on-test.js';
 export {showExtensionStatus};
 
 // A connection's way out: a red button beside Connect/Reconnect, not hidden in a ⋯ menu (owner, 9 Oct 2026).
-export const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger'; button.textContent = label; button.addEventListener('click', run); return button; };
+const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger'; button.textContent = label; button.addEventListener('click', run); return button; };
 
 
 // ---------- how often each job runs ----------
@@ -228,7 +228,7 @@ function alertLine(name, text) { const line = document.querySelector(`[data-secr
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
   initGmailOffer();   // the first Submit and a page asking for a mailed code open the Gmail dialog (lib/gmail-offer.js tells the window)
-  bindGmail();   // Settings → Gmail: an app password and its 3-step dialog (pages/gmail-imap.js)
+  bindGmail({wayOut, noteCheck});   // Settings → Gmail: an app password and its 3-step dialog (pages/gmail-imap.js)
   paintExtensionCardFirst();   // the last known state at once; the live read below confirms or corrects it
   showDesktopAiCard().catch(() => {});   // Claude desktop app card (4/6)
   // No "Check again": the checklist refreshes by itself when you come back to the window (e.g. after installing

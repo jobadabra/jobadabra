@@ -3,9 +3,10 @@
 // once to the app's Test (lib/gmail-imap-handlers.js), which keeps it in this computer's secret store only after a sign-in worked. Guard: test/unit/renderer/gmail-imap.test.js.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
-import {wayOut} from './connections.js';
-import {noteCheck} from './settings.js';
 import {failureWords} from '../gmail-imap-words.js';
+
+// What the card needs from its page, given by bindGmail (pages/connections.js): the red way out and the service cards' noteCheck (no import back, no cycle).
+const page = {wayOut: null, noteCheck: () => {}};
 
 /** Draw the card from the app's state; tells the service cards above (settings.js noteCheck). Resolves {connected, email}. */
 export async function showGmail() {
@@ -13,10 +14,10 @@ export async function showGmail() {
   $('gmail-status').textContent = gmail.connected ? t('pagesGmailImap.connectedAs', {email: gmail.email}) : t('pagesCommon.notConnected');
   $('gmail-status').classList.toggle('on', !!gmail.connected);
   $('gmail-connect').textContent = t(gmail.connected ? 'pagesGmailImap.change' : 'pagesGmailImap.connect');
-  $('gmail-more').hidden = !gmail.connected;
-  $('gmail-more').replaceChildren(...(gmail.connected ? [wayOut(t('pagesFinalLabels.disconnectGmail'), disconnect)] : []));
+  $('gmail-more').hidden = !gmail.connected || !page.wayOut;
+  $('gmail-more').replaceChildren(...(gmail.connected && page.wayOut ? [page.wayOut(t('pagesFinalLabels.disconnectGmail'), disconnect)] : []));
   if (gmail.connected && !$('gmail-address').value) $('gmail-address').value = gmail.email;
-  noteCheck({gmail: {connected: !!gmail.connected, email: gmail.email || ''}});
+  page.noteCheck({gmail: {connected: !!gmail.connected, email: gmail.email || ''}});
   return gmail;
 }
 
@@ -45,12 +46,13 @@ async function test() {
 async function disconnect() {
   message('gmail-message', t('pagesConnections.disconnecting'), 'waiting');
   const answer = await window.pilot.gmailDisconnect().catch(error => ({ok: false, error: error.message}));
-  message('gmail-message', answer?.ok ? t('pagesGmailImap.disconnected') : failureWords(answer), answer?.ok ? 'ok' : 'error');
+  message('gmail-message', answer?.ok ? t('pagesGmailImap.disconnected') : answer?.error || t('pagesGmailImap.disconnectFailed'), answer?.ok ? 'ok' : 'error');
   showGmail().catch(() => {});
 }
 
-/** Start-up (pages/connections.js init): the card's button, the dialog's links to Google's own pages, Test, and Enter in a field. */
-export function bindGmail() {
+/** Start-up (pages/connections.js init, which gives `wayOut` and `noteCheck`): the card's button, the dialog's links to Google's own pages, Test, and Enter in a field. */
+export function bindGmail({wayOut, noteCheck}) {
+  Object.assign(page, {wayOut, noteCheck});
   $('gmail-connect').addEventListener('click', openDialog);
   $('gmail-imap-go').addEventListener('click', test);
   $('gmail-imap-dialog').addEventListener('click', event => {

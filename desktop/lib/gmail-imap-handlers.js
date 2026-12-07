@@ -1,6 +1,7 @@
 // Gmail read with an app password, the app's side (owner, 8 Dec 2026: "IMAP + app password (Recommended)"; plan docs/superpowers/plans/2026-12-08-gmail-imap.md 2/4).
 // The engine owns the two secret-store items (src/sources/gmail_imap.py KEYCHAIN, `check --save`, `forget`); here: Settings → Gmail's state, its Test and save, and Disconnect.
-// The app password goes to the engine on stdin only, never in a command line, the environment, a log or the store. Guard: test/unit/main/gmail-imap-handlers.test.js.
+// The app password goes from the app to the engine on stdin, never in the engine's command line, the environment, a log or the store; the engine saves it
+// through src/secret_store.py like every other secret. Guard: test/unit/main/gmail-imap-handlers.test.js.
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
 
