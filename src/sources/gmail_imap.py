@@ -10,6 +10,7 @@ review. Read-only: the All Mail folder is opened with EXAMINE and every body is 
 - The app password: this computer's secret store only (`jobadabra.gmail.app-password`), never in a log, the store or Notion.
 Plan: docs/superpowers/plans/2026-12-08-gmail-imap.md."""
 import email
+import email.errors
 import email.policy
 import base64
 import imaplib
@@ -65,7 +66,7 @@ def _text(value):
 def _header(message, name):
     try:
         return str(message.get(name) or '')
-    except Exception:  # noqa: BLE001 — a malformed header is read as empty, the email still is
+    except (email.errors.MessageError, ValueError, IndexError):   # a malformed header is read as empty, the email still is
         return ''
 
 
@@ -143,11 +144,13 @@ class GmailImap:
             except imaplib.IMAP4.error as error:
                 imap.shutdown()
                 raise GmailImapRefused(_text(error.args[0] if error.args else '')) from None   # no traceback that could carry the password
+            opened = False
             try:
                 self._open_all_mail(imap)
-            except BaseException:
-                imap.logout()
-                raise
+                opened = True
+            finally:
+                if not opened:   # no All Mail: the connection is closed, not left open
+                    imap.logout()
             self._imap = imap
         return self._imap
 
