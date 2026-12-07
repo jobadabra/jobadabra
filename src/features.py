@@ -15,7 +15,7 @@ import os
 class Feature:
     name: str
     label: str
-    needs: tuple      # every one of these environment variables must be set (a nested tuple: any one of them)
+    needs: tuple      # every one of these environment variables must be set (a nested tuple: any one of them; 'A+B': both)
     cost: str         # 'free', 'paid' or 'free tier'
     setup: str        # how to turn it on, one line
 
@@ -58,7 +58,7 @@ FEATURES = (
             'on with Notion (Focus and Jobs → Add employer feedback; Gmail collection uses the existing mail check)'),
     Feature('rejection_review', 'Why each rejection happened (after the Gmail check, or on demand)',
             (AI, 'NOTION_TOKEN'), 'paid', 'on with the AI key and Notion (the main model, a few cents each)'),
-    Feature('mail', 'Gmail + Calendar reading (application news, recruiter leads)', (('GMAIL_APP_PASSWORD', 'GOOGLE_REFRESH_TOKEN'), 'NOTION_TOKEN', AI), 'paid',
+    Feature('mail', 'Gmail + Calendar reading (application news, recruiter leads)', (('GMAIL_ADDRESS+GMAIL_APP_PASSWORD', 'GOOGLE_REFRESH_TOKEN'), 'NOTION_TOKEN', AI), 'paid',
             'the app: Settings → Connections → Gmail (an app password) and Google Calendar; '
             'python3 -m src.sources.google auth --github (the shared Jobadabra app: one browser consent); '
             'own Google app: python3 -m src.sources.google setup; README → Gmail and Calendar'),
@@ -84,7 +84,7 @@ FEATURES = (
             'on in the desktop app (it sets JOBADABRA_LINKEDIN_GUEST=1) and in Always on runs that ask the site for each turn (src/sources/linkedin_turn.py); off from source and on CI; JOBADABRA_DISABLE=linkedin_guest turns it off'),
     Feature('found_boards', 'Job boards found for your countries and roles: the AI proposes them once, their public search pages are read', (AI,), 'paid',
             'on with the AI key (one main-model call when your places or roles change); JOBADABRA_DISABLE=found_boards turns it off'),
-    Feature('job_alerts', 'Jobs from your own job-alert emails (LinkedIn, jobs.ch, jobup.ch, Indeed, Glassdoor) in Gmail', (('GMAIL_APP_PASSWORD', 'GOOGLE_REFRESH_TOKEN'), AI), 'paid',
+    Feature('job_alerts', 'Jobs from your own job-alert emails (LinkedIn, jobs.ch, jobup.ch, Indeed, Glassdoor) in Gmail', (('GMAIL_ADDRESS+GMAIL_APP_PASSWORD', 'GOOGLE_REFRESH_TOKEN'), AI), 'paid',
             'parked: JOBADABRA_ENABLE=job_alerts with Gmail connected and job alerts switched on at those sites; a fraction of a cent per alert email'),
 )
 BY_NAME = {f.name: f for f in FEATURES}
@@ -123,6 +123,8 @@ def off(name, env=None):
 def _has(env, need):
     if isinstance(need, tuple):
         return any(_has(env, one) for one in need)
+    if '+' in need:  # A+B: every one of them (Gmail's address with its app password)
+        return all(_has(env, one) for one in need.split('+'))
     if '=' in need:  # NAME=value: set to exactly that value
         name, value = need.split('=', 1)
         return (env.get(name) or '').strip().lower() == value

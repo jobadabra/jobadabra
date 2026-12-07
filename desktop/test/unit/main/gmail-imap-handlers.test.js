@@ -61,4 +61,6 @@ test('with Always on, a saved app password goes to the repo and a Disconnect rem
   assert.deepEqual(sent, ['repo']);
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: true});
   assert.deepEqual(removed, ['GMAIL_ADDRESS', 'GMAIL_APP_PASSWORD']);
+  github.removeRepoSecrets = async () => { throw new Error('GitHub answered 502'); };   // still in the repo: not disconnected yet
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'failed'});
 });

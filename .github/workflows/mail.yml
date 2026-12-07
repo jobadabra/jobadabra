@@ -74,7 +74,7 @@ jobs:
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
       # Mail is connected by Gmail's app password (src/sources/gmail_imap.py; owner, 8 Dec 2026: "IMAP only (Recommended)") or,
       # for an older install, the Google sign-in; the app sends both from Settings → Connections (lib/gmail-imap-handlers.js).
-      MAIL_ON: ${{ secrets.GMAIL_APP_PASSWORD != '' || secrets.GOOGLE_REFRESH_TOKEN != '' }}
+      MAIL_ON: ${{ (secrets.GMAIL_ADDRESS != '' && secrets.GMAIL_APP_PASSWORD != '') || secrets.GOOGLE_REFRESH_TOKEN != '' }}
     steps:
       # A check someone started (Telegram, the app) gets an answer: here, what to do in the app.
       - name: Not connected yet

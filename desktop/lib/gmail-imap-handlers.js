@@ -57,10 +57,11 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
   });
   ipcMain.handle('gmailDisconnect', async () => {
     const {code, stdout} = await pipeline.run(storage, ['src.sources.gmail_imap', 'forget']);
-    // Forgotten in the repo too, or Always on would go on reading the mail (lib/github.js removeRepoSecrets).
+    // Forgotten in the repo too, or Always on would go on reading the mail (lib/github.js removeRepoSecrets). A removal that failed fails the
+    // Disconnect, so the person presses it again instead of being told it is done while the cloud still reads the mail (Gitar, #4544).
     const inRepo = code === 0 && cloud() && github ? await github.removeRepoSecrets(storage, Object.keys(GMAIL_KEYCHAIN))
       .catch(error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return 'failed'; }) : false;
     appLog('connections', 'Gmail disconnected', {from: 'settings', code, github: inRepo});
-    return code === 0 && answerOf(stdout)?.ok ? {ok: true, github: inRepo} : {ok: false, code: 'failed'};
+    return code === 0 && answerOf(stdout)?.ok && inRepo !== 'failed' ? {ok: true, github: inRepo} : {ok: false, code: 'failed'};
   });
 }
