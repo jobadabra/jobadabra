@@ -4,7 +4,7 @@ import {t} from '../../i18n/index.js';
 import {askLinkedinOnPress} from './linkedin-consent.js';
 import {badgeLabel} from '../badge-label.js';
 import {setCount} from '../components.js';
-import {applicationStats, freshSince, inProcess, lastSearchStart, sentBreakdown, jobCounts, statClick, takenDown, talkingStartsOpen, toReview} from '../jobs-view.js';
+import {applicationStats, freshSince, inProcess, lastSearchStart, sentBreakdown, jobCounts, statClick, takenDown, toReview} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
@@ -24,7 +24,6 @@ import {openJobPanel} from './job-panel.js';
 import {applySaved, renderJobs, renderStuck, showLoading} from './jobs-render.js';
 import {scoreFirst} from './score-first.js';
 import {noteOutdated} from './rescore-run.js';
-import {TALKING_OPEN, paintTalkingFirst, renderTalkingBar} from './jobs-talking.js';
 import {paintJobsSuggestionsFirst} from './focus-suggestions.js';
 export {renderJobs} from './jobs-render.js';
 document.addEventListener('apply-saved', event => applySaved(event.detail));   // Settings → Apply saved a mode: the rows' Apply button names it (apply-settings.js dispatches)
@@ -266,9 +265,6 @@ export async function startScoreQueue() {
 
 export async function init() {
   searchSelect($('lead-target'));
-  try { $('jobs-talking').open = talkingStartsOpen(localStorage.getItem(TALKING_OPEN)); } catch {}
-  $('jobs-talking').addEventListener('toggle', event => { try { localStorage.setItem(TALKING_OPEN, event.target.open ? '1' : '0'); } catch {} renderTalkingBar(); });
-  paintTalkingFirst();
   paintJobsSuggestionsFirst();   // the Suggestions bar too, as last drawn (late-blocks.js)
   document.addEventListener('jobs-show-stuck', () => {   // the attention bar's "Show them" (pages/focus-suggestions.js RUN.show_stuck)
     jobsState.statFilter = 'stuck';

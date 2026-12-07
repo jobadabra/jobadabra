@@ -3,7 +3,6 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {columnOf, stageText} from './jobs-board-rules.js';
 import {isInbound} from './origin.js';
-import {foldToggleWord} from './fold-toggle.js';
 import {READY_LABEL} from './pages/ready-rows.js';
 
 // Skills, tools, licences or topics under a role: what the AI read from the posting (src/ai/enrich.py `technologies`, in the posting's language), for any trade.
@@ -77,7 +76,6 @@ export const inProcess = jobs => ({screening: jobs.filter(job => SCREENING.has(j
   interviews: jobs.filter(job => INTERVIEWS.has(job.stage)).length});
 // Opportunities that found you are not job matches: every match list leaves them out (Inbound is the list for them;
 // the application counters above and a pasted link still reach them), and the active ones are "In conversation" above.
-const OVER = new Set([...ENDED, 'Dismissed', 'Closed']);
 export const matchesOnly = jobs => jobs.filter(job => !isInbound(job));
 // The matches still to decide on: an applied job is an application (the Applied counters and menu list it), so Total
 // matches, High fit, New this week, Companies and All matches leave it out.
@@ -115,18 +113,6 @@ export const byFilter = (jobs, filter) => (filter === 'inbound' || filter === 'e
 // The list as it opens (the menu's "New matches"): the jobs waiting for a first look. The Jobs menu item carries this
 // count — the same number the list bar shows under the page title, whatever the list is later filtered to.
 export const toReview = jobs => byFilter(jobs, 'open').length;
-// In conversation: a person is talking to you about it. Every open inbound opportunity (a recruiter's pitch included),
-// and the jobs you applied to that reached a screening or interviews.
-export const inConversation = jobs => jobs.filter(job => isInbound(job) ? !OVER.has(job.stage) : TALKING.has(job.stage))
-  .sort((a, b) => (b.next_step ? 1 : 0) - (a.next_step ? 1 : 0) || String(a.company).localeCompare(String(b.company)));
-// The In conversation bar: folded it is one line ("2 in conversation"), open it names the section and splits inbound / outbound.
-// It starts folded (the job list comes up higher); only a saved "open" choice unfolds it.
-export const talkingStartsOpen = stored => stored === '1';
-export function talkingBar(talking, open) {
-  const found = talking.filter(isInbound).length;
-  return open ? {title: t('helperFlow.inConversation'), detail: t('helperFlow.conversationCounts', {count: talking.length, inbound: found, outbound: talking.length - found}), toggle: foldToggleWord(true)}
-    : {title: t('helperFlow.conversationCount', {count: talking.length}), detail: '', toggle: foldToggleWord(false)};
-}
 // A job's status pill: its own status, except that an application shows where it stands in Notion (its Stage),
 // e.g. Rejected rather than Applied.
 const STATUS = {unreviewed: [t('helperFlow.new'), 'info'], saved: [t('helpers.savedPlain'), 'signal'], applied: [t('helpers.stageApplied'), 'good'], dismissed: [t('helpers.stageDismissed'), 'neutral']};

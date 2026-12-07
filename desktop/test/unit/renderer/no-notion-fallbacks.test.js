@@ -11,8 +11,7 @@ test('Interviews find their job by the store\'s id too', () => {
   assert.match(read('interview-lists.js'), /jobForPage = pageId => jobOfApplication\(jobList\(\), pageId\)/);
 });
 
-test('In conversation opens the job\'s page; a mail card\'s job and a ready prep kit open it too', () => {
-  assert.match(read('jobs-talking.js'), /const open = \(\) => openJobPanel\(job\);/, 'owner, 3 Dec 2026: the job\'s page here on every store, never Notion');
+test('a mail card\'s job and a ready prep kit open the job\'s page', () => {
   const mail = read('activity-mail.js');
   // Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion."
   assert.match(mail, /if \(kitReady\.has\(id\)\) return \{label: 'Open prep kit', run: \(\) => \(openView\('jobs'\), openJobPanel\(found, 'prep'\)\)\}/);

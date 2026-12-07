@@ -307,7 +307,9 @@
     <div id="practice-banner" hidden></div>
     <div class="view" data-view="jobs">
       <header class="view-head jobs-head">
-        <div><h1 data-i18n="screenStaticMain.text26">Job matches</h1><p class="muted subtitle" id="jobs-stats" data-i18n="screenCommon.loading">Loading…</p></div>
+        <div class="jobs-title"><h1 data-i18n="screenStaticMain.text26">Job matches</h1>
+          <!-- One status line (owner, 8 Dec 2026: "Put the two status lines in the header together"): the list's counts, then the last search. -->
+          <div class="jobs-status-line"><p class="muted subtitle" id="jobs-stats" data-i18n="screenCommon.loading">Loading…</p><button class="last-search" id="search-status" title="Open the progress and history of your searches for new jobs" data-i18n-title="screenStaticAttributes.text16"><span class="dot"></span><b data-i18n="screenStaticMain.text28">No search yet</b><small></small></button></div></div>
         <div class="jobs-head-right">
         <div class="head-actions">
           <button class="secondary with-icon" id="refresh" title="Finds your first jobs in seconds, then reads the job boards and every employer site on your list, searches wider when it needs to, removes the jobs that are gone or outside your search, and scores the new ones with AI." data-wand data-i18n-title="screenStaticAttributes.text15"><i data-icon="refresh"></i><span data-i18n="screenCommon.findJobs">Find jobs</span></button>
@@ -315,7 +317,6 @@
           <button type="button" class="secondary ui-more" id="find-more" title="More ways to find jobs" aria-label="More ways to find jobs" aria-haspopup="menu" aria-expanded="false" data-i18n-title="screenStaticAttributes.text143" data-i18n-aria-label="screenStaticAttributes.text143"><i data-icon="more"></i></button>
           <button class="primary with-icon" id="apply-open"><i data-icon="send"></i><span data-i18n="screenStaticMain.text27">Apply to jobs…</span></button>
         </div>
-        <button class="last-search" id="search-status" title="Open the progress and history of your searches for new jobs" data-i18n-title="screenStaticAttributes.text16"><span class="dot"></span><b data-i18n="screenStaticMain.text28">No search yet</b><small></small></button>
         </div>
       </header>
       <div class="alert tone-bad settings-alert" id="jobs-profile-empty" hidden></div>   <!-- a copy of #strategy-profile-empty, made by profile-empty.js -->
@@ -338,10 +339,7 @@
         <button type="button" class="link jobs-attention-less" id="jobs-suggestions-less" aria-expanded="true" hidden></button>
       </section>
       <!-- The two drawers and the cover letter are rows of the bar above and of Focus → Suggestions (renderer/question-entries.js; owner, 28 Oct 2026, insights PR 1c). -->
-      <details class="card jobs-fold jobs-talking" id="jobs-talking" hidden>
-        <summary><h2 id="jobs-talking-title" data-i18n="screenStaticMain.text39">In conversation</h2><span class="muted small" id="jobs-talking-count"></span><span class="fold-toggle" id="jobs-talking-toggle"></span></summary>
-        <ol class="focus-list" id="jobs-talking-list"></ol>
-      </details>
+      <!-- In conversation left Jobs (owner, 8 Dec 2026: "Move '5 in conversation' off Jobs. It's already in Focus's Up next."). -->
       <div class="toolbar">
         <label class="search-box"><i data-icon="search"></i><input id="filter-text" type="search" placeholder="Search jobs, companies or places, or paste a job link" aria-label="Search jobs" data-i18n-placeholder="screenStaticAttributes.text19" data-i18n-aria-label="screenStaticAttributes.text20"></label>
         <button type="button" class="select-button" id="filter-status" aria-label="Show" data-i18n-aria-label="screenCommon.show"></button>
