@@ -4,6 +4,11 @@
 import {BARS, MIN_FACT_NIGHTS, MIN_TEXTS} from './quality-rate.mjs';
 
 // Why (30 Oct 2026, owner, JOB-45): borrow qualityai's exact-fact and prose bars; five nights warm up, two consecutive red dates raise one issue.
+// Why (#4174, 8 Dec 2026, owner: "Bar = measured spread (Recommended)"): those bars were measured on Claude (facts 2,079/2,079), but this night asks the Codex lane,
+// whose own answers differ from night to night: over the 9 complete nights 27 Nov-7 Dec its live exact facts matched its live facts of another night 2,827/3,304 (85.6%),
+// the same as stored vs live (1,252/1,463, 85.6%), so the stored answers had not drifted and 99.5% could never be met; prose judged different 11/36 (30.6%).
+// The bars are that measured spread less a margin, so only a drop beyond the model's own noise turns the night red.
+export const DRIFT_BARS = {...BARS, facts: 0.8, flagged: 0.4};
 const KEEP_NIGHTS = 120;
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
 const pct = (n, d) => d ? `${Math.round(n / d * 1000) / 10}%` : 'n/a';
@@ -36,23 +41,23 @@ function rates(nights, fingerprints) {
     const rows = night.observations.filter(row => row.fingerprint === fingerprints[row.id]);
     return {...night, factsTotal: sum(rows, 'factsTotal'), factsExact: sum(rows, 'factsExact'), judged: sum(rows, 'judged'), flagged: sum(rows, 'flagged')};
   }).filter(night => night.factsTotal || night.judged);
-  const facts = eligible.filter(night => night.factsTotal).slice(0, BARS.factNights);
+  const facts = eligible.filter(night => night.factsTotal).slice(0, DRIFT_BARS.factNights);
   const judged = [];
-  for (const night of eligible) { if (sum(judged, 'judged') >= BARS.texts) break; if (night.judged) judged.push(night); }
+  for (const night of eligible) { if (sum(judged, 'judged') >= DRIFT_BARS.texts) break; if (night.judged) judged.push(night); }
   return {nights: eligible.length, facts: {nights: facts.length, exact: sum(facts, 'factsExact'), total: sum(facts, 'factsTotal')},
     flags: {texts: sum(judged, 'judged'), flagged: sum(judged, 'flagged')}};
 }
 
 function verdict(rate, complete, reason) {
   const problems = [];
-  if (rate.facts.total && rate.facts.exact / rate.facts.total < BARS.facts) problems.push('exact agreement below 99.5%');
-  if (rate.flags.texts && rate.flags.flagged / rate.flags.texts > BARS.flagged) problems.push('judged-different above 10%');
+  if (rate.facts.total && rate.facts.exact / rate.facts.total < DRIFT_BARS.facts) problems.push(`exact agreement below ${DRIFT_BARS.facts * 100}%`);
+  if (rate.flags.texts && rate.flags.flagged / rate.flags.texts > DRIFT_BARS.flagged) problems.push(`judged-different above ${DRIFT_BARS.flagged * 100}%`);
   const warmup = rate.nights < MIN_FACT_NIGHTS;
-  const broken = (rate.facts.nights >= MIN_FACT_NIGHTS && rate.facts.total && rate.facts.exact / rate.facts.total < BARS.facts)
-    || (rate.flags.texts >= MIN_TEXTS && rate.flags.flagged / rate.flags.texts > BARS.flagged);
+  const broken = (rate.facts.nights >= MIN_FACT_NIGHTS && rate.facts.total && rate.facts.exact / rate.facts.total < DRIFT_BARS.facts)
+    || (rate.flags.texts >= MIN_TEXTS && rate.flags.flagged / rate.flags.texts > DRIFT_BARS.flagged);
   const state = !complete ? 'incomplete' : warmup ? 'warning' : broken ? 'red' : 'healthy';
-  const line = `exact ${pct(rate.facts.exact, rate.facts.total)} (${rate.facts.exact}/${rate.facts.total}, ${rate.facts.nights} nights; bar ≥ ${BARS.facts * 100}%), `
-    + `prose different ${pct(rate.flags.flagged, rate.flags.texts)} (${rate.flags.flagged}/${rate.flags.texts}; bar ≤ ${BARS.flagged * 100}%, judged from ${MIN_TEXTS} texts)`;
+  const line = `exact ${pct(rate.facts.exact, rate.facts.total)} (${rate.facts.exact}/${rate.facts.total}, ${rate.facts.nights} nights; bar ≥ ${DRIFT_BARS.facts * 100}%), `
+    + `prose different ${pct(rate.flags.flagged, rate.flags.texts)} (${rate.flags.flagged}/${rate.flags.texts}; bar ≤ ${DRIFT_BARS.flagged * 100}%, judged from ${MIN_TEXTS} texts)`;
   return {state, warmup, problems, line: `${state}: ${line}${warmup ? '; warm-up: fewer than 5 nights' : ''}${reason ? `; ${reason}` : ''}`};
 }
 
@@ -67,7 +72,7 @@ function historicalChanges(nights) {
   let factNights = 0, judged = 0;
   for (const night of daily(nights).filter(night => night.complete)) {
     const facts = sum(night.observations, 'factsTotal'), texts = sum(night.observations, 'judged');
-    if ((facts && factNights < BARS.factNights) || (texts && judged < BARS.texts)) {
+    if ((facts && factNights < DRIFT_BARS.factNights) || (texts && judged < DRIFT_BARS.texts)) {
       for (const row of night.changedAnswers) {
         const key = `${row.promptId}/${row.key}`;
         if (!found.has(key)) found.set(key, row);
