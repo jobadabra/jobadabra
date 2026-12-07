@@ -278,7 +278,7 @@
    "steps": [
     {"integration": "desktop/integration/app/screen-focus.test.js", "test": "Focus finishes loading with no error text"},
     {"integration": "desktop/integration/app/screen-focus.test.js", "test": "\"Up next\" lists what can't wait and Suggestions the rest, in the right order, each with the right buttons"},
-    {"integration": "desktop/integration/app/screen-focus.test.js", "test": "every number on Focus matches the store (today, target, 14-day chart, funnel, inbound funnel)"},
+    {"integration": "desktop/integration/app/screen-focus.test.js", "test": "every number on Focus matches the store (today, target, 14-day chart, the funnel line)"},
     {"integration": "desktop/integration/app/screen-focus.test.js", "test": "Suggestions lead with the latest rejection lesson, with a button to review it"},
     {"integration": "desktop/integration/app/screen-focus.test.js", "test": "clicking an Up next or Suggestions row opens the right place: the mail, Jobs, the feedback box"},
     {"integration": "desktop/integration/app/screen-focus.test.js", "test": "\"Edit target\" keeps what is typed through a redraw and saves it; the saved target changes the progress ratio and survives a restart"},
