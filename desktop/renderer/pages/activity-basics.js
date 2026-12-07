@@ -217,6 +217,13 @@ export function outcome(run, fresh = null) {
   return deliveryHead({...run, kind: kindOf(run)}) ? t('pagesDynamicActivity.m8', {"capital": capital(said)}) : said;
 }
 function outcomeOf(run, fresh) {
+  const problem = problemOf(run);
+  if (problem) return problem;
+  if (fresh) return newWords(fresh);   // a search the Jobs screen counts too: its words, never the row's own count (owner, 8 Dec 2026)
+  return doneOf(run);
+}
+// Why a run did not finish as asked (stopped, interrupted, not connected, a problem, the AI limit, failed), or ''. Split out of outcomeOf as a pure move.
+function problemOf(run) {
   if (run.stopped === 'you') return t('pagesExtraCommon.stoppedByYou');
   // Closed while it ran (lib/pipeline.js INTERRUPTED): said as such, as its box does (7 Oct 2026: the row read "Unexpected error")
   if (run.interrupted) return t('pagesExtraCommon.interrupted');
@@ -229,7 +236,10 @@ function outcomeOf(run, fresh) {
   const failed = failedOutcome(run);
   if (failed) return failed;   // a failed run says so before what its Notion row reports (#301)
   if (!run.ok && !run.problem && !run.live && !run.waiting) return t('pagesExtraCommon.unexpectedError');   // no reason recognised: the box says what to do
-  if (fresh) return newWords(fresh);   // a search the Jobs screen counts too: its words, never the row's own count (owner, 8 Dec 2026)
+  return '';
+}
+// What a run that finished did: its own result line, the mail counts, a one-off job's line, a search's count.
+function doneOf(run) {
   if (run.result) return run.result;  // a run read from Notion ⏱️ Search runs says it itself
   if (unsavedRun(run)) return t('pagesExtraCommon.resultNotSaved');   // the pill says No result (run-status.js)
   if (kindOf(run) === 'mail') {
