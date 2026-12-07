@@ -78,7 +78,10 @@ class FloorsOnlyRise(unittest.TestCase):
         p5 = [56, 53, 86, 20, 16, 16, 51, 54, 53, 56, 61, 61, 51, 57, 63, 57, 63, 55, 55, 95]   # 9-27 Nov; 12 Nov ran twice (20, 16)
         dates = [f'2026-11-{d:02d}' for d in (9, 10, 11, 12, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27)]
         held, report = days(list(zip(dates, p5)))
-        self.assertEqual((held['floor'], len(held['levels'])), (53, floors.KEEP), 'the second run of 12 Nov adds no level')
+        self.assertEqual(held['floor'], 53)
+        self.assertEqual([v for d, v in held['levels'] if d == '2026-11-14'], [51])
+        twice, _ = days([('2026-11-12', 20), ('2026-11-12', 16), ('2026-11-13', 16)])
+        self.assertEqual(twice['levels'], [['2026-11-12', 20], ['2026-11-13', 16]], 'the second run of 12 Nov adds no level: the day\'s first run is its level')
         self.assertEqual(report['red'], [])
         right, _ = run([night({1: ('measured', {'local': v})}) for v in (5, 6, 7, 8)])
         self.assertEqual(entry(right, 1, 'right')['floor'], 6, 'right jobs keep the 3-nights-in-a-row floor')
