@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {checkCard} from '../../lib/tg-card.mjs';
+import {card, checkCard} from '../../lib/tg-card.mjs';
 
 const root = new URL('../../../../', import.meta.url).pathname;
 const imp = file => import(path.join(root, file));
@@ -98,4 +98,12 @@ test('checkCard refuses the shapes the owner called unreadable', () => {
   assert.ok(checkCard('🔴 <b>x</b>\n{"screen":{"shown":true}}').length, 'raw JSON');
   assert.ok(checkCard('🔴 <b>x</b>\nwrite to someone@example.com').length, 'an e-mail address');
   assert.deepEqual(checkCard('🟢 <b>fine</b>\n✅ nothing to do\n<a href="https://a.b">Open it</a>'), []);
+});
+
+test('a bar with decimals prints them rounded: never "16.700000000000003 left" (Engineering channel, 1 Dec 2026: Always on 33.3 of 50)', () => {
+  const text = card({level: 'orange', headline: 'Always on: failed runs passed its warning line', bar: {done: 33.3, total: 50, doneWord: '% used', restWord: 'left'}}).text;
+  assert.match(text, /33\.3 % used · 16\.7 left/);
+  assert.doesNotMatch(text, /\d\.\d{4,}/);
+  assert.match(card({level: 'green', headline: 'x', bar: {done: 177, total: 200, doneWord: 'worked', restWord: 'failed'}}).text, /177 worked · 23 failed/, 'whole numbers stay whole');
+  assert.match(card({level: 'orange', headline: 'x', bar: {done: 33.25, total: 50, doneWord: 'used', restWord: 'left'}}).text, /33\.3 used · 16\.7 left/, 'a half-tenth: the two numbers still add up to the total (Gitar on #4546)');
 });
