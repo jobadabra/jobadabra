@@ -154,5 +154,14 @@ export function write(service, value, {account, comment = '', label = '', env = 
   if (!hasStore(platform) || !value) return false;
   refuseRealChange(exec, env);
   if (platform === 'win32') return windowsStore(exec, 'put', service, {account: account || 'jobadabra', value: String(value), env}) !== null;   // no label or comment there
-  return real(exec, ['add-generic-password', '-U', '-a', account || 'jobadabra', '-s', service, ...(label ? ['-l', label] : []), ...(comment ? ['-j', comment] : []), '-w', value]) !== null;
+  // Why (owner, 8 Dec 2026: "Separate small PR now (Recommended)", as src/secret_store.py put): `-w <value>` put the secret on a command line, which
+  // other programs can read; the command goes on stdin to `security -i` instead, and is read back (`security -i` answers 0 when a command fails).
+  const words = ['add-generic-password', '-U', '-a', account || 'jobadabra', '-s', service, ...(label ? ['-l', label] : []), ...(comment ? ['-j', comment] : []), '-w', String(value)];
+  if (words.some(word => /[\n\r\0]/.test(word))) return false;   // a line break would end the command
+  try { exec('security', ['-i'], {encoding: 'utf8', input: `${words.map(securityWord).join(' ')}\n`, stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 1024 * 1024}); } catch { return false; }
+  return read(service, {account: account || 'jobadabra', env, exec, platform}) === String(value).trim();
 }
+
+/** One word of a `security -i` command line, in double quotes (its parser reads \\ and \" inside them; proven on CI's macOS runner by
+ * tests/guards/privacy/test_secret_store_real_keychain.py for the engine's same quoting). */
+export const securityWord = word => `"${String(word).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {fakeSecurity} from '../../fake-security.js';
 import * as keychain from '../../../lib/keychain.js';
 import * as pipeline from '../../../lib/pipeline.js';
 import {forget, list} from '../../../lib/credentials.js';
@@ -134,9 +135,9 @@ test('the twin reads the LinkedIn sign-in item read-only, never writes it to its
 test('a test that passes no fake exec can never change the real Keychain (24 Oct 2026: a Python test wrote the owner\'s Keychain)', () => {
   assert.throws(() => keychain.write('jobadabra.x.token', 'v', {env: {NODE_TEST_CONTEXT: 'child-v8'}, platform: 'darwin'}), /real Keychain/);
   assert.throws(() => keychain.remove('jobadabra.x.token', {env: {NODE_TEST_CONTEXT: 'child-v8'}, platform: 'darwin'}), /real Keychain/);
-  const {calls, exec} = spy(() => '');
+  const {calls, exec} = fakeSecurity();
   assert.equal(keychain.write('jobadabra.x.token', 'v', {env: {NODE_TEST_CONTEXT: 'child-v8'}, exec, platform: 'darwin'}), true);   // a fake exec is fine
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);   // the add, on stdin, and its read-back
 });
 
 // #3711 (10 Nov 2026): a unit test that passed no fake read the owner's real LinkedIn session item; reads were not refused, only changes.

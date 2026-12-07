@@ -24,8 +24,16 @@ function secretStore({platform = process.platform, exec = run, dir = path.join(p
   if (platform === 'darwin') {
     return {
       get: async () => { const done = await exec('/usr/bin/security', ['find-generic-password', '-a', 'bridge', '-s', ITEM, '-w']); return done.ok ? done.out : ''; },
-      // Why: `security -w` takes the value as an argument, visible to this user's own processes for a moment; they can read this Keychain item anyway, and no other user can see it.
-      set: async token => (await exec('/usr/bin/security', ['add-generic-password', '-U', '-a', 'bridge', '-s', ITEM, '-w', token])).ok,
+      // Why (owner, 8 Dec 2026: "Separate small PR now (Recommended)"): no secret on a command line, which other programs can read. The
+      // command goes on stdin to `security -i` (quoted as lib/keychain.js securityWord) and is read back, since `security -i` answers 0 when a command fails.
+      set: async token => {
+        if (/[\n\r\0]/.test(String(token))) return false;
+        const quoted = word => `"${String(word).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+        const line = ['add-generic-password', '-U', '-a', 'bridge', '-s', ITEM, '-w', token].map(quoted).join(' ');
+        if (!(await exec('/usr/bin/security', ['-i'], `${line}\n`)).ok) return false;
+        const back = await exec('/usr/bin/security', ['find-generic-password', '-a', 'bridge', '-s', ITEM, '-w']);
+        return back.ok && back.out === String(token).trim();
+      },
       clear: async () => { await exec('/usr/bin/security', ['delete-generic-password', '-a', 'bridge', '-s', ITEM]); },
     };
   }
