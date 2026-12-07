@@ -152,6 +152,14 @@ class FocusTests(unittest.TestCase):
         out = focus.build([], [], now=NOW, insights=answers, gmail=False, search=[])
         self.assertEqual(out['suggestions_hidden'], ['details:open', 'letter:setup'], 'the drawer rows, not the engine-owned Tune row')
 
+    def test_not_now_on_the_funnel_advice_survives_a_focus_reload(self):
+        """The funnel advice is a row the window makes (renderer/pages/funnel-cards.js, key focus:funnel:<step>); Gitar on #4547: its Not now
+        came back on the next Focus read because the engine dropped the 'focus' prefix from suggestions_hidden."""
+        from src import focus
+        until = (NOW + timedelta(days=14)).date().isoformat()
+        out = focus.build([], [], now=NOW, insights=[answer('Not now', 'focus:funnel:Human reply', until)], gmail=False, search=[])
+        self.assertEqual(out['suggestions_hidden'], ['focus:funnel:Human reply'])
+
     def test_always_on_verdict_survives_focus_reload_and_not_now_expires(self):
         from src import focus
         until = (NOW + timedelta(days=14)).date().isoformat()
