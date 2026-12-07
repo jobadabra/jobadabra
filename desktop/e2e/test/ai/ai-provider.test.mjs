@@ -234,3 +234,32 @@ test('an answer says which engine wrote it and what it fell back from; aiLine is
   assert.equal(aiLine({}), '', 'an older broker that sends no engine prints nothing');
   assert.equal(aiLine({model: 'gpt-6-luna'}), 'AI: gpt-6-luna');
 });
+
+test('the run log names the broker-scrubbed Codex failure without logging the request or reply', async () => {
+  resetTold();
+  const lines = [], log = console.log;
+  console.log = line => lines.push(String(line));
+  const fellBack = [{engine: 'codex', why: 'failed', detail: 'Transport channel closed'}];
+  try {
+    const answer = await askBroker({model: 'claude-haiku-5-5', messages: [{role: 'user', content: 'private prompt'}]}, {env,
+      fetchImpl: fake(() => new Response(JSON.stringify({engine: 'claude', model: 'claude-haiku-5-5', reply: 'private reply', fellBack})))});
+    assert.deepEqual(answer.fellBack, fellBack, 'the sanitized detail reaches callers too');
+    assert.deepEqual(lines, ['AI: claude / claude-haiku-5-5 (codex failed)', 'AI fallback: codex failed: Transport channel closed']);
+    assert.doesNotMatch(lines.join('\n'), /private prompt|private reply|jwt-for-run|\brt\b/);
+  } finally { console.log = log; resetTold(); }
+});
+
+test('fallback diagnostics are bounded and deduplicated without changing the AI metadata line parsed by the persona gate', async () => {
+  const lines = [], log = console.log;
+  console.log = line => lines.push(String(line));
+  try {
+    for (const [detail, expected] of [[`Transport\n channel\tclosed ${'x'.repeat(240)}`, `Transport channel closed ${'x'.repeat(175)}`],
+      ['(detail withheld: token-shaped)', '(detail withheld: token-shaped)'], [undefined, ''], [null, ''], ['', ''], [' \n\t', '']]) {
+      resetTold(); lines.length = 0;
+      const fetchImpl = fake(() => new Response(JSON.stringify({engine: 'claude', reply: 'x', fellBack: [{engine: 'codex', why: 'failed', detail}]})));
+      for (let i = 0; i < 2; i++) await askBroker({messages: [{role: 'user', content: 'hi'}]}, {env, fetchImpl});
+      assert.deepEqual(lines, ['AI: claude (codex failed)', ...(expected ? [`AI fallback: codex failed: ${expected}`] : [])]);
+    }
+  } finally { console.log = log; resetTold(); }
+  assert.equal(aiLine({engine: 'claude', fellBack: [{engine: 'codex', why: 'ran-out'}]}), 'AI: claude (codex ran-out)');
+});

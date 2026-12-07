@@ -68,7 +68,16 @@ export function aiLine(answer) {
 }
 // Why (2 Nov 2026, owner: CI should know which model answers): each distinct line is printed once per process, not per call (a persona press makes hundreds), so the job log says which AI did the work and what it fell back from.
 const printed = new Set();
-const told = answer => { const line = aiLine(answer); if (line && !printed.has(line)) { printed.add(line); console.log(line); } };
+// Why (8 Dec 2026, owner, ny; #4551 review): "codex failed" hid the cause. A separate diagnostic keeps parentheses in broker-scrubbed detail from breaking persona-search/gate.py's AI: parser; never log the request or reply body.
+const told = answer => {
+  const details = (answer.fellBack || []).map(item => {
+    const detail = reasonOf(item.detail || '').slice(0, 200);
+    return detail ? `AI fallback: ${item.engine} ${item.why}: ${detail}` : '';
+  });
+  for (const line of [aiLine(answer), ...details]) {
+    if (line && !printed.has(line)) { printed.add(line); console.log(line); }
+  }
+};
 /** Forgets the lines already printed (tests). */
 export const resetTold = () => printed.clear();
 
