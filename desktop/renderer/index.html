@@ -268,7 +268,7 @@
     <button class="nav" data-view="focus"><i data-icon="target"></i><span data-i18n="screenCommon.focus" data-i18n-slot>Focus</span></button>
     <button class="nav active" data-view="jobs"><i data-icon="briefcase"></i><span data-i18n="screenCommon.jobs" data-i18n-slot>Jobs</span><span class="nav-badge nav-count" id="nav-jobs-badge" hidden></span></button>
     <button class="nav" data-view="sessions"><i data-icon="send"></i><span data-i18n="screenCommon.applying" data-i18n-slot>Applying</span><span class="nav-badge" id="nav-applying-badge" hidden></span></button>
-    <button class="nav" data-view="actions"><i data-icon="check"></i><span data-i18n="screenCommon.actions" data-i18n-slot>Actions</span><span class="spinner nav-running" id="nav-actions-running" role="status" hidden></span></button>
+    <button class="nav" data-view="actions" hidden data-retired><i data-icon="check"></i><span data-i18n="screenCommon.actions" data-i18n-slot>Actions</span><span class="spinner nav-running" id="nav-actions-running" role="status" hidden></span></button>
     <!-- Interviews and Reports appear when they have something (renderer/menu-reveal.js); Calendar comes with Interviews. All stay in ⌘K. -->
     <button class="nav" data-view="interviews" id="nav-interviews" hidden><i data-icon="mic"></i><span data-i18n="screenCommon.interviews" data-i18n-slot>Interviews</span><span class="nav-dot" hidden></span></button>
     <button class="nav" data-view="reports" id="nav-reports" hidden><i data-icon="chart"></i><span data-i18n="screenCommon.reports" data-i18n-slot>Reports</span><span class="nav-dot" hidden></span></button>
@@ -578,7 +578,7 @@
       </div>
     </div>
 
-    <div class="view" data-view="actions" hidden>
+    <div class="view" data-view="actions" data-retired hidden>
       <header class="view-head">
         <div><h1 data-i18n="screenCommon.actions">Actions</h1><p class="muted subtitle" data-i18n="screenStaticMain.text113">Run a task now and follow its result here.</p></div>
         <div class="head-actions actions-head">

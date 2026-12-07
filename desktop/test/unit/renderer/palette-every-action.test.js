@@ -10,16 +10,17 @@ import {test} from 'node:test';
 const desktop = fileURLToPath(new URL('../../..', import.meta.url));
 const nav = readFileSync(new URL('../../../renderer/pages/nav.js', import.meta.url), 'utf8');
 
+// A retired page (data-retired: Actions, owner 4 Dec 2026) is never listed; its tasks' entries lead to their new homes.
 // Left out on purpose: shortcuts that lead to a page ⌘K already lists, a twin whose Actions card is listed, a sole danger button that shares its section's entry, icon-only arrows.
 const LEFT_OUT = new Set(['refresh', 'ov-review-setup', 'ov-profile', 'ov-backups', 'reset-review', 'cal-prev', 'cal-next', 'ov-alert-go', 'conn-alert-go', 'focus-mail-check']);   // focus-mail-check: Check now by Up next, a twin of the Actions card's Check Gmail & Calendar entry (TASK_BUTTONS)   // the last two: an alert's shortcut to the Chrome extension card, which is listed
 
 const probe = () => {
   const entries = window.__jp.paletteCommands(), listed = new Set(entries.map(entry => entry.node).filter(Boolean));
   const unlisted = [...document.querySelectorAll('.view button[id], .view button.action, .view .service-card button')]
-    .filter(node => !node.closest('dialog, [role="dialog"]') && !listed.has(node) && !node.closest('[hidden]:not(.view):not([data-settings-page])') && (!node.disabled || node.dataset.runBusy))
+    .filter(node => !node.closest('dialog, [role="dialog"], [data-retired]') && !listed.has(node) && !node.closest('[hidden]:not(.view):not([data-settings-page])') && (!node.disabled || node.dataset.runBusy))
     .map(node => node.id || node.textContent.trim());
   const names = new Set(entries.flatMap(entry => [entry.label, entry.label.replace(/^[^:]+: /, '')]));
-  const headings = [...document.querySelectorAll('.view :is(h2, h3, h4)')].filter(node => !node.closest('dialog, [role="dialog"], [hidden]:not(.view):not([data-settings-page])')
+  const headings = [...document.querySelectorAll('.view :is(h2, h3, h4)')].filter(node => !node.closest('dialog, [role="dialog"], [data-retired], [hidden]:not(.view):not([data-settings-page])')
     && !names.has(node.textContent.replace(/\s+/g, ' ').trim()) && /\p{L}{2}/u.test(node.textContent)).map(node => node.textContent.trim());
   // A parked feature's card (data-parked: Google Jobs, Brave web search, job alerts) is never in ⌘K (owner, 26 Oct 2026).
   const parked = [...document.querySelectorAll('[data-parked] :is(h3, summary)')].map(node => node.textContent.replace(/\s+/g, ' ').trim())
@@ -46,7 +47,7 @@ test('every button, card and section heading has a ⌘K entry; a running search 
 
 // CI-safe: the two sweeps that close the class are still in nav.js.
 test('nav.js sweeps every page button and the hidden Settings connection cards', () => {
-  assert.match(nav, /querySelectorAll\('\.view:not\(\[data-view="settings"\]\) button\[id\]'\)/);
+  assert.match(nav, /querySelectorAll\('\.view:not\(\[data-view="settings"\]\):not\(\[data-retired\]\) button\[id\]'\)/);   // a retired page (Actions, 4 Dec 2026) is not listed
   assert.match(nav, /section\.classList\.contains\('conn-panel'\) && !section\.dataset\.parked/);
   assert.match(nav, /\.cv-card-text b/);
 });

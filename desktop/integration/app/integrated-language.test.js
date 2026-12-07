@@ -42,7 +42,7 @@ for (const locale of ['de', 'ru']) test(`${locale} pages render localized sessio
       ...edges(name),
     });
     const pages = {};
-    for (const name of ['jobs', 'focus', 'actions', 'strategy', 'employers', 'settings']) {
+    for (const name of ['jobs', 'focus', 'strategy', 'employers', 'settings']) {   // Actions: retired (owner, 4 Dec 2026)
       await open(name);
       pages[name] = snapshot(name);
     }

@@ -80,7 +80,7 @@ async function main() {
       }
       await shootScrolled(page, folder, `${num()}-gmail--all-3-answered-tracked-job-new-job-not-a-job`);
       // Tune my strategy is a dialog, not a run: its three states, drawn by its own code.
-      await page.click('.nav[data-view=actions]').catch(() => {});
+      await page.click('.nav[data-view=focus]');   // any page: the dialog opens over it (Actions retired, 4 Dec 2026)
       for (const [name, answer] of [
         ['tune--dialog-3-proposals', {basis: {jobs: 142, dismissed: 96, engaged: 38, interviews: 5, min_dismissed: 5}, proposals: [
           {id: 'a', kind: 'drop_role', label: 'Software Engineer', dismissed: 31, engaged: 0}, {id: 'b', kind: 'drop_place', label: 'Paris', dismissed: 12, engaged: 0},

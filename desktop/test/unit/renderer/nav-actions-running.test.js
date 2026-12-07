@@ -7,7 +7,7 @@ import {test} from 'node:test';
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 
 test('Actions has a hidden running spinner in the menu, shown from the running task and named in its tooltip', () => {
-  assert.match(read('index.html'), /data-view="actions">[^\n]*<span class="spinner nav-running" id="nav-actions-running"[^>]*hidden><\/span>/);
+  assert.match(read('index.html'), /data-view="actions" hidden data-retired>[^\n]*<span class="spinner nav-running" id="nav-actions-running"[^>]*hidden><\/span>/);
   const page = read('pages/runs-page.js');
   assert.match(page, /dot\.hidden = !running;/);
   assert.match(page, /dot\.title = running \? `\$\{TASK_TITLE\[kindOf\(running\)\]/);
