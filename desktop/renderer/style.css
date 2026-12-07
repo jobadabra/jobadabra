@@ -1212,7 +1212,7 @@ main { min-width: 0; }
 .attention-row { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }   /* folded: one row, never wrapping (owner, 8 Dec 2026) */
 .attention-row > .icon { width: 18px; height: 18px; color: var(--warn); flex: none; }
 .attention-summary { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.attention-dots { display: inline-flex; gap: 6px; flex: none; }
+.attention-dots { display: inline-flex; gap: var(--sp-1); flex: none; }
 .attention-dot { border: 0; cursor: pointer; font: inherit; }
 .attention-lead, .attention-row > .link { flex: none; }
 .jobs-attention-less { justify-self: start; }
