@@ -135,7 +135,7 @@ test('the Interviews Job cell: a listed job opens in Jobs, a Notion-only link op
 
 // Inbound (renderer/origin.js): opportunities that found you.
 test('an inbound opportunity counts as workload, as Applied only once you applied, and is not a job match', async () => {
-  const {inConversation, matchesOnly} = await import('../../../renderer/jobs-view.js');
+  const {matchesOnly} = await import('../../../renderer/jobs-view.js');
   const jobs = [
     {url: 'o1', stage: 'Screening', source: 'Job Pilotto app', company: 'Acme'},  // you applied
     {url: 'i1', stage: 'Screening', source: 'LinkedIn', company: 'Beta'},  // a recruiter found you: no Applied on
@@ -148,11 +148,6 @@ test('an inbound opportunity counts as workload, as Applied only once you applie
   assert.deepEqual(jobs.filter(isSent).map(job => job.url), ['o1', 'i2'], 'Applied: the ones you applied to (the inbound i2 once it has an applied date)');
   // The list below: job matches only (the leads and recruiter pitches are not there).
   assert.deepEqual(matchesOnly(jobs).map(job => job.url), ['o1', 'm1']);
-  // In conversation: the open inbound ones and the jobs you applied to that are being talked about; those with a
-  // next step first; the rejected one is over.
-  assert.deepEqual(inConversation(jobs).map(job => job.url), ['i3', 'o1', 'i1', 'i2']);
-  assert.deepEqual(inConversation([{stage: 'Applied', source: 'Job Pilotto app'}, {stage: 'Rejected', source: 'Job Pilotto app'}]), []);
-  assert.deepEqual(inConversation([{stage: 'Recruiter lead', source: 'Gmail'}, {stage: 'Dismissed', source: 'LinkedIn'}]).length, 1);
 });
 
 test('the Show menu: matches by status, every match under All matches, inbound under Inbound only', async () => {
@@ -270,16 +265,6 @@ test('tags are the skills the AI read from the posting, for any trade and langua
 test('jobs-view.js holds no tech word list', () => {
   const source = readScreenSource(new URL('../../../renderer/jobs-view.js', import.meta.url), 'utf8');
   for (const word of ['Observability', 'Kubernetes', 'Terraform', 'OpenTelemetry', 'DevOps']) assert.ok(!source.includes(word), word);
-});
-
-test('In conversation starts folded as one line; a saved open choice unfolds it', async () => {
-  const {talkingBar, talkingStartsOpen} = await import('../../../renderer/jobs-view.js');
-  assert.equal(talkingStartsOpen(null), false);
-  assert.equal(talkingStartsOpen('0'), false);
-  assert.equal(talkingStartsOpen('1'), true);
-  const talking = [{stage: 'Screening', source: 'Job Pilotto app'}, {stage: 'Recruiter lead', source: 'Gmail'}];
-  assert.deepEqual(talkingBar(talking, false), {title: '2 in conversation', detail: '', toggle: 'Show'});
-  assert.deepEqual(talkingBar(talking, true), {title: 'In conversation', detail: '2 active · 1 inbound · 1 outbound', toggle: 'Hide'});
 });
 
 // #3377 (owner 7 Nov 2026, "Words say it"): the header's Total matches counts saved and dismissed matches, the New matches list holds the unreviewed ones; the list bar names both sets.

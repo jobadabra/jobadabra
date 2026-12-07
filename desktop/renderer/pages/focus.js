@@ -20,6 +20,7 @@ import {openSetting} from './settings.js';
 import {toastMessage} from './startup.js';
 import {initSuggestions, renderFocusSuggestions} from './focus-suggestions.js';
 import {upNext} from '../suggestions.js';
+import {initWaiting, renderWaiting} from './focus-waiting.js';
 import {openFeedback, saveFeedbackAction} from './feedback.js';
 import {dismissInterview, openHappened} from './happened.js';
 import {moveEmail, whichJob} from './reassign.js';
@@ -263,6 +264,7 @@ function showHistory(on) {
   show($('focus-list'), !on);
   show($('focus-empty'), !on && !$('focus-list').children.length);
   show($('focus-history'), on);
+  renderWaiting();
   if (on) loadHistory();
 }
 const dayOf = iso => {
@@ -339,6 +341,7 @@ function renderFocus(data) {
   $('focus-count-note').replaceChildren(pill(t('pagesShortJobs.m141', {"length": items.length, count: items.length}), 'neutral'));
   $('focus-list').replaceChildren(...items.map(focusCard));
   show($('focus-empty'), !items.length && !historyShown);
+  renderWaiting(items);
   renderFocusSuggestions({entries: data.suggestions, hidden: data.suggestions_hidden, items: all, card: focusCard});
   const pct = Math.min(100, Math.round(100 * today.applied / Math.max(today.target, 1)));
   $('focus-count').textContent = String(today.applied);
@@ -409,6 +412,7 @@ export async function saveDailyTarget(input) {
 export async function init() {
   paintChartFirst();   // as last drawn: nothing below it moves when Focus is read
   initSuggestions();
+  initWaiting(() => historyShown);
   $('focus-history-toggle').addEventListener('click', () => showHistory(!historyShown));
   window.addEventListener('activity-updated', () => renderOnboarding());
   $('onboarding-hide').addEventListener('click', () => {

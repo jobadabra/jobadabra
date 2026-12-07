@@ -40,8 +40,7 @@ import {renderFilterMenu} from './jobs-filter-menu.js';
 import {NA, rowModel} from '../job-row-model.js';
 import {companyCell, placeCell} from './jobs-row-cells.js';
 import {alsoOnTags, holdsAny, linksOf, onEveryCopy, setStatusOnCopies} from './jobs-copies.js';
-import {renderTalking} from './jobs-talking.js';
-import {boardIds, findsMore, hasViewOption, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
+import {boardIds, findsMore, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
 import {paintScoreCall} from './jobs-score-call.js';
 import {setNoticeCount} from '../jobs-notices.js';
 import {drawQueueRing, paintQueueBar} from './score-queue-draw.js';
@@ -108,7 +107,6 @@ export function renderJobs() {
   filter === 'inbound' && !counted && by === 'best' ? 'activity' : by));   // heldOrder: rows keep their place while the scoring queue's scores land (pages/score-queue.js)
   jobsState.visible = rows;   // pages/jobs-export.js saves these
   renderExport();
-  renderTalking(!!counted || filters.includes('inbound') || filters.includes('everything') || hasViewOption(filters) || !!text);
   // Jobs found but never scored: the AI step did not run (it is not answering, a limit, no engine). Say so, once, above the list: the
   // rows show "Not scored" and a friend took that for a bug (2 Oct 2026, a search whose AI calls had stalled).
   // A job whose place is unclear is not the AI failing: its row says why (unscoredWhy).

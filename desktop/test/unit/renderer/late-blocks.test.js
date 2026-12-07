@@ -18,7 +18,7 @@ test('a block keeps what it drew, writes only on a change, and survives a missin
   keepBlock('find-card', {state: 'none'}, storage);
   assert.deepEqual(keptBlock('find-card', storage), {state: 'none'});
   assert.equal(storage.writes, 1, 'the same paint is not written again (the list redraws on each key typed)');
-  keepBlock('jobs-talking', {shown: false}, storage);
+  keepBlock('jobs-suggestions', {shown: false}, storage);
   assert.deepEqual(keptBlock('find-card', storage), {state: 'none'}, 'one block never wipes another');
   assert.throws(() => keepBlock('not-a-block', {}, storage), /not in LATE_BLOCKS/);
   assert.equal(keptBlock('find-card', {getItem: () => '{broken'}), undefined);
