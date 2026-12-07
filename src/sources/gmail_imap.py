@@ -47,6 +47,7 @@ def api_id(gm_msgid):
 
 
 def msgid(api_message_id):
+    """The X-GM-MSGID to search for an email the Gmail API names by `api_message_id` (hex); a non-hex id raises ValueError."""
     return int(api_message_id, 16)
 
 
