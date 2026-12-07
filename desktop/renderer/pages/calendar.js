@@ -1,5 +1,5 @@
 // Calendar page: screenings and interviews on a month grid, with the agenda beside it (renderer/calendar.js). From the job
-// list (Next interview) and the saved recordings (Notion 🎤 Interviews); clicking a meeting opens its job in Notion.
+// list (Next interview) and the saved recordings (Notion 🎤 Interviews); clicking a meeting opens its job's page here.
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -36,11 +36,9 @@ const timeOf = m => (m.timed ? displayDate(new Date(m.at), {hour: '2-digit', min
 const dayLabel = m => displayDate(new Date(`${m.day}T12:00:00Z`), {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'});
 const name = m => m.company || m.title || t('pagesCommon.interview');
 
-// A meeting's job: its Notion page when the store has one (as before), else the job's page in the app (Jobs → the side panel), so a click
-// is never dead on a store without pages (9 Oct 2026, found on SQLite).
+// A meeting's job: its page in the app (Jobs → the side panel) on every store, Notion too (owner, 3 Dec 2026: "Every data should be seen
+// in the app"; it used to open the Notion page).
 function open(m) {
-  const url = m.job?.notion_url;
-  if (/^https:\/\//.test(url || '')) { window.pilot.openExternal(url); return; }
   if (!m.job?.url) return;
   openView('jobs');
   openJobPanel(m.job);

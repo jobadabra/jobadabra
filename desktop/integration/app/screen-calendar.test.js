@@ -12,7 +12,7 @@ import {newStore} from './screen-store.js';
 import {probeWindow} from './window-probe.js';
 
 const live = {skip: needsElectron.skip};
-let held, empty, tokyo, honolulu, notion, dates, slots, seed;
+let held, empty, tokyo, honolulu, notion, dates, slots;
 const stores = [];
 
 /** Opens the Calendar in `zone` with the clock pinned and returns the script's facts; the script is serialised, so what it needs comes in `data`. */
@@ -22,7 +22,7 @@ const inWindow = (files, zone, data, script) => probeWindow({files, use: [calend
 before(async () => {
   held = calendarStore(); stores.push(held.store);
   const reads = await held.fill();
-  ({dates, slots, seed} = held);
+  ({dates, slots} = held);
   if (needsElectron.skip) return;
   const emptyStore = newStore(); stores.push(emptyStore);
   const none = {jobs: emptyStore.engine('src.desktop', 'calendar'), recordings: emptyStore.engine('src.ai.interviews', 'calendar')};
@@ -62,13 +62,13 @@ before(async () => {
   });
   // A Notion store hands the same jobs with their Notion page (src/desktop_strategy.py calendar_jobs: notion_url from the page); the page's address is the job's id.
   const withPages = {jobs: {jobs: reads.jobs.jobs.map(job => ({...job, notion_url: `https://www.notion.so/${String(job.page_id).replace(/-/g, '')}`}))}, recordings: reads.recordings};
+  // Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion." So a Notion page opens nothing outside.
   notion = inWindow(calendarFiles(withPages), TOKYO, {days: dates.days}, async (kit, {now, days}) => {
     kit.pin(now);
-    await kit.open();
-    kit.clickChip(days[0]); await kit.barrier();
-    kit.clickRow('E2E Beta'); await kit.barrier();
-    kit.clickChip(days[2]); await kit.barrier();   // the held recording: opens the job it belongs to
-    return {stillOnCalendar: !!document.querySelector('.view[data-view="interviews"]:not([hidden]) #iv-tab-calendar:not([hidden])')};
+    await kit.open(); kit.clickChip(days[0]); await kit.panelShows('Senior SRE'); await kit.closeDrawer();
+    await kit.open(); kit.clickRow('E2E Beta'); await kit.panelShows('Platform Engineer'); await kit.closeDrawer();
+    await kit.barrier();
+    return {panel: true};
   });
 });
 after(() => { for (const store of stores) store.remove(); });
@@ -133,14 +133,10 @@ test('the month arrows move through the months and Today comes back', live, () =
   assert.equal(todayOff, true, 'Today is still enabled while this month is shown');
 });
 
-test('a meeting opens its job in Notion, from the grid and from the agenda', live, () => {
+test('on a Notion store a meeting opens its job\'s side panel too, never the Notion page', live, () => {
+  assert.equal(notion.result.panel, true);
   const opened = notion.host.filter(call => call.api === 'shell.openExternal').map(call => call.args[0]).filter(url => !/barrier\.invalid/.test(url));
-  const page = key => String(seed[key].id).replace(/-/g, '');
-  assert.equal(opened.length, 3, `three clicks opened ${JSON.stringify(opened)}`);
-  assert.ok(opened[0].includes(page('acme')), `the Acme chip opened ${opened[0]}, expected its Notion page`);
-  assert.ok(opened[1].includes(page('beta')), `the Beta agenda row opened ${opened[1]}, expected its Notion page`);
-  assert.ok(opened[2].includes(page('acme')), 'the recording on the third day did not open its job');
-  assert.equal(notion.result.stillOnCalendar, true, 'a Notion link also moved the window off the Calendar');
+  assert.deepEqual(opened, [], `a meeting on a Notion store opened ${JSON.stringify(opened)} outside the app`);
 });
 
 test('on this Mac\'s store a meeting opens its job\'s side panel, from the grid and from the agenda', live, () => {

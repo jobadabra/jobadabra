@@ -131,11 +131,11 @@ test('a review runs the interview mode on the saved Notion row and returns its s
   assert.deepEqual(result, {ok: true, summary: 'Interview analysed (Grafana Labs, Technical 1, 8 questions, $0.041)', url: 'https://notion.test/page-1'});
 });
 
-test('the library row links to its job: clickable Job cell, Open job/interview in Notion, Link a job when none', () => {
+test('the library row links to its job: clickable Job cell, Open job page here (never Notion), Link a job when none', () => {
   const source = readScreenSource(new URL('../../../renderer/pages/interviews.js', import.meta.url), 'utf8');
   assert.match(source, /openView\('jobs'\); showJobsIn\(/);
-  assert.match(source, /Open interview in Notion/);
-  assert.match(source, /Open job in Notion/);
+  assert.match(source, /'Open job page'/);   // owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app."
+  assert.doesNotMatch(source, /Open (?:interview|job) in Notion/);
   assert.match(source, /'Link a job'/);
   assert.match(source, /Link a job…/);
 });

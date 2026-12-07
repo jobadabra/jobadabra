@@ -369,7 +369,7 @@
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "a day with more than three meetings shows three and says how many more"},
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "the agenda lists what is coming soonest first and what is past latest first"},
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "the month arrows move through the months and Today comes back"},
-    {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "a meeting opens its job in Notion, from the grid and from the agenda"},
+    {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "on a Notion store a meeting opens its job's side panel too, never the Notion page"},
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "on this Mac's store a meeting opens its job's side panel, from the grid and from the agenda"},
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "the same meetings fall on other days and hours in another time zone"},
     {"integration": "desktop/integration/app/screen-calendar.test.js", "test": "the Calendar renders without layout problems, empty and with meetings"},

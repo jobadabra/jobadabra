@@ -255,9 +255,11 @@ function interviewPanel(report) {
   go.disabled = !prep || !!prep.busy;
   go.addEventListener('click', event => prep?.run(event));
   side.append(go);
-  if (report.url) {
-    const view = Object.assign(el('a', 'link', t('pagesActivity.applicationNotion')), {href: '#'});
-    view.dataset.link = report.url;
+  // The job's page here when the app tracks it, on every store (it was "Application in Notion ↗"; owner, 3 Dec 2026: no Notion links).
+  const tracked = trackedJob(interview.company, interview.title);
+  if (tracked) {
+    const view = Object.assign(el('a', 'link', t('pagesJobs.openJobPage')), {href: '#'});
+    view.addEventListener('click', event => { event.preventDefault(); openView('jobs'); openJobPanel(tracked); });
     side.append(view);
   }
   when.append(side);
@@ -329,9 +331,16 @@ function questionState(email, pending, answered) {
 const QUESTION = t('pagesReadyReports.whichJob');
 // The job you chose, in full ("Alpenglow Logistics — Platform Engineer"), opening its page here when tracked (any store, Notion too:
 // owner, 3 Dec 2026, "Every data should be seen in the app"), else its posting.
+// One matcher for a job named by company and role: with no role it answers only when the company has one job (Gitar, #4512: never a guess).
+const findJob = (company, title) => {
+  const same = company ? (shared.allJobs || []).filter(one => jobKey(one.company || one.via) === jobKey(company)) : [];
+  if (!title) return same.length === 1 ? same[0] : null;
+  return same.find(one => jobKey(one.title).startsWith(jobKey(title).slice(0, 40))) || null;
+};
+const trackedJob = (company, title) => { const job = findJob(company, title); return job?.page_id ? job : null; };
 function jobLink(job, tagName = 'p') {
   const [company, ...title] = job.split(/\s+—\s+/);
-  const found = (shared.allJobs || []).find(one => jobKey(one.company || one.via) === jobKey(company) && jobKey(one.title).startsWith(jobKey(title.join(' — ')).slice(0, 40)));
+  const found = findJob(company, title.join(' — '));
   if (!found || (!found.page_id && !found.url)) return el(tagName, 'mail-ask-answer', job);
   const link = Object.assign(el('a', 'link mail-ask-answer', found.page_id ? job : `${job} ↗`), {href: '#'});
   link.title = found.page_id ? t('pagesStatus.openJobPage') : t('pagesStatus.openThePosting');
