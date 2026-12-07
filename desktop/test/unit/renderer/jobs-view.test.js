@@ -34,14 +34,15 @@ test('the counters: total, high fit, new this week, unique companies', () => {
   assert.equal(stats(jobs, undefined, now).total, 4);
 });
 
-test('clicking a counter shows the jobs it counts: New since the last run, Interviews', () => {
+test('clicking a counter shows the jobs it counts: New strong matches since the last run, Interviews', () => {
   const jobs = [
-    {url: 'a', status: 'unreviewed', first_seen_at: '2026-09-28T09:05:00Z'},
+    {url: 'a', status: 'unreviewed', fit: 80, first_seen_at: '2026-09-28T09:05:00Z'},
+    {url: 'e', status: 'unreviewed', fit: 69, first_seen_at: '2026-09-28T09:06:00Z'},   // new, not a strong match (owner, 8 Dec 2026: New strong matches)
     {url: 'b', status: 'saved', first_seen_at: '2026-09-27T09:05:00Z'},
     {url: 'c', status: 'applied', stage: 'Interviewing', first_seen_at: '2026-09-28T09:10:00Z'},
     {url: 'd', status: 'unreviewed', first_seen_at: '2026-09-28T08:59:59Z'},
   ];
-  assert.deepEqual(byStat(jobs, 'fresh', Date.parse('2026-09-28T12:00:00Z'), '2026-09-28T09:00:00Z').map(job => job.url), ['a'], 'matches first seen since the run began; an application is not a match');
+  assert.deepEqual(byStat(jobs, 'fresh', Date.parse('2026-09-28T12:00:00Z'), '2026-09-28T09:00:00Z').map(job => job.url), ['a'], 'strong matches first seen since the run began; an application is not a match');
   assert.deepEqual(byStat(jobs, 'fresh').map(job => job.url), [], 'no run known: none');
   assert.deepEqual(byStat(jobs, 'interviews').map(job => job.url), ['c']);
   assert.equal(byStat(jobs, null), jobs);
@@ -240,13 +241,14 @@ test('a saved or kit-ready job found Closed on refresh is named; other changes a
 
 // #323: a job whose place cannot be told (only a country, posting unreadable) is listed, unscored, and the row says why; the "not scored yet"
 // banner (the AI failing) does not count it.
-test('a job whose place is unclear says so instead of "not scored yet"', () => {
+test('a job whose place is unclear says so instead of "not scored yet"', async () => {
   assert.match(unscoredWhy({fit: null, place_unclear: true}), /place is unclear.*could not be read/);
   assert.match(unscoredWhy({fit: null}), /^Not scored yet/);
   assert.equal(unscoredWhy({fit: 80, place_unclear: true}), '', 'a scored job needs no reason');
   const render = readScreenSource(new URL('../../../renderer/pages/jobs-render.js', import.meta.url), 'utf8');
   assert.match(render, /pill\(PLACE_UNCLEAR, 'warn'\)/, 'the row shows the badge');
-  assert.match(render, /job\.status === 'unreviewed' && !job\.place_unclear\)\.length/, 'the AI banner leaves these out');
+  // Why (owner, 8 Dec 2026: the list bar's parts add up): a job whose place is unclear is not scored, so it counts in "not scored" on the bar and the notice alike; its row says why.
+  assert.match(render, /const unscored = matchSplit\(/, 'the notice counts with matchSplit, as the list bar does');
 });
 
 test('tags are the skills the AI read from the posting, for any trade and language, never a word list', () => {

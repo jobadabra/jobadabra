@@ -108,6 +108,27 @@ export function lastSearchStart(runs) {
 /** The matches the latest Find jobs run added: first seen at or after the run's start (ISO). No run known: none. One rule for the New card, its list and the header's "n new matches".
  *  Only the loaded rows count: the engine sends the best 200, so a low-fit new job beyond the cut is missed. */
 export const freshSince = (jobs, since) => (since ? openMatches(jobs).filter(job => Date.parse(job.first_seen_at) >= Date.parse(since)) : []);
+export const STRONG_FIT = 70;   // a Strong match (matchLabel below); the engine never cuts one from the list (src/desktop_jobs.py STRONG_FIT)
+/** The New strong matches card's jobs: what the run that began at `since` added with a score of STRONG_FIT or more. Every one is loaded, so the card's number is its list's rows. */
+export const freshStrong = (jobs, since) => freshSince(jobs, since).filter(job => job.fit >= STRONG_FIT);
+/** The one meaning of "new" on the Jobs screen: what the last Find jobs run added, {added, strong}; null when no search is known.
+ *  added: the run's own count (every job it added, loaded or not); mid-run, or a run with no count, the loaded rows first seen since it began.
+ *  strong: those of them that are strong matches (freshStrong), never more than added; null before the list is loaded.
+ *  Why (owner, 8 Dec 2026): one screen read "0 new matches", "0 New (last run)" and "22 new jobs" for the same run; the header, the New card and the bottom bar all read this. */
+export function lastRunNew(runs, jobs) {
+  const since = lastSearchStart(runs);
+  if (!since) return null;
+  const run = (runs?.runs || []).find(each => (each?.kind || 'search') === 'search' && each.startedAt === since);
+  const added = run?.new ?? freshSince(jobs || [], since).length;
+  return {added, strong: jobs?.length ? Math.min(added, freshStrong(jobs, since).length) : null};
+}
+/** Every job match, loaded or not, in three parts that add up to Total matches (jobCounts): strong matches, scored below strong match, not scored yet.
+ *  Why (owner, 8 Dec 2026): "the list bar doesn't add up: 150 + 54 = 204 but Show 203 more"; the list bar and the not-scored notice read these numbers. */
+export function matchSplit(data, jobs) {
+  const matched = openMatches(jobs || []);   // every strong match is loaded (the engine never cuts one): the rows past the cut are below or not scored
+  const strong = matched.filter(job => job.fit >= STRONG_FIT).length, unscored = matched.filter(job => job.fit == null).length;
+  return {strong, below: matched.length - strong - unscored + (data?.scored_beyond || 0), unscored: unscored + (data?.unscored_beyond || 0)};
+}
 export const byFilter = (jobs, filter) => (filter === 'inbound' || filter === 'everything' ? jobs : filter === 'all' ? openMatches(jobs) : matchesOnly(jobs))
   .filter(job => inStatus(job, filter));
 // The list as it opens (the menu's "New matches"): the jobs waiting for a first look. The Jobs menu item carries this
@@ -147,7 +168,7 @@ export function applicationStats(jobs) {
 
 // Clicking a counter shows the jobs it counts: New (the last run's matches) or Interviews. Total and Applied are the menu's own lists (statClick), not counters.
 export function byStat(jobs, kind, now = Date.now(), since = '') {
-  if (kind === 'fresh') return freshSince(jobs, since);
+  if (kind === 'fresh') return freshStrong(jobs, since);
   if (kind === 'interviews') return jobs.filter(APPLICATION.interviews);
   return jobs;
 }
@@ -218,7 +239,7 @@ export function shortPlace(location, max = 2) {
 export const band = fit => (fit == null ? 'none' : fit >= 70 ? 'high' : fit >= 50 ? 'mid' : 'low');
 
 // The match words in a ring's tooltip and a board card.
-export const matchLabel = fit => (fit == null ? t('helperFlow.notScored') : fit >= 70 ? t('helperFlow.strongMatch') : fit >= 50 ? t('helperFlow.goodMatch') : t('helperFlow.weakMatch'));
+export const matchLabel = fit => (fit == null ? t('helperFlow.notScored') : fit >= STRONG_FIT ? t('helperFlow.strongMatch') : fit >= 50 ? t('helperFlow.goodMatch') : t('helperFlow.weakMatch'));
 
 // The fit score's bands, a few words each: the same bands the scoring prompt states (src/ai/score.py; Notion "Fit score - the scoring
 // rubric"). Shown as the tooltip of every place a fit score is drawn (the Jobs ring, a run card's score), with this job's own band first.

@@ -20,6 +20,7 @@ import {parseWeekly} from '../weekly-card.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns, runTime} from '../run-list.js';
 import {shared} from './shared.js';
+import {lastRunNew} from '../jobs-view.js';
 import {seeded} from '../live-log.js';
 import {showScheduleState} from './connections.js';
 import {$, show} from './core.js';
@@ -128,7 +129,8 @@ export function renderActivity(fresh) {
   } else if (lastSearch || lastMail) {
     barLabel();
     $('activity-title').textContent = lastSearch ? (lastSearch.ok ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
-    $('activity-step').textContent = lastSearch ? `${clockTime(lastSearch.endedAt || lastSearch.startedAt)} · ${outcome(lastSearch)}` +
+    // Why (owner, 8 Dec 2026): the bar says the header's and the New card's lastRunNew, not a third count.
+    $('activity-step').textContent = lastSearch ? `${clockTime(lastSearch.endedAt || lastSearch.startedAt)} · ${outcome(lastSearch, lastRunNew({runs: [lastSearch]}, shared.allJobs))}` +
       (lastSearch.ok ? '' : t('pagesActivityMore.clickWhy')) : '';
     // The next jobs check, unless the open panel's Upcoming checks already says it.
     $('activity-meta').textContent = [mailNote, nextSearchAt && t('pagesDynamicActivity.m24', {"nextWords": nextWords(nextSearchAt)})].filter(Boolean).join(' · ');

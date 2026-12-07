@@ -72,7 +72,7 @@ const cardJobs = [
 function press(kind) {
   const next = statClick(kind, typeof jobsState.statFilter === 'string' ? jobsState.statFilter : null, soleFilter(jobsState.filters));
   jobsState.statFilter = next.stat; jobsState.filters = [next.filter];
-  shared.allJobs = cardJobs; jobsState.lastJobsData = {jobs: cardJobs, total: cardJobs.length}; jobsState.lastRunStart = RUN;
+  shared.allJobs = cardJobs; jobsState.lastJobsData = {jobs: cardJobs, total: cardJobs.length}; jobsState.lastRuns = {runs: [{kind: 'search', startedAt: RUN}]};
   $('sort-by').value = 'best'; $('filter-text').value = '';
   renderJobs();
   return $('jobs-body').querySelectorAll('.job-row').length;

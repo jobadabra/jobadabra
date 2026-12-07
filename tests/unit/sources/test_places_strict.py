@@ -187,13 +187,13 @@ class GoneFromTheListTests(unittest.TestCase):
 class CutListTests(unittest.TestCase):
     def test_the_list_sends_the_best_rows_and_counts_the_new_ones_it_left_out(self):
         today = __import__('datetime').date.today().isoformat()
-        rows = [{'url': f'https://x/{i}', 'title': 'Vendeur', 'company': 'Coop', 'location': 'Genève', 'work_mode': '', 'fit': 90 - i,
+        rows = [{'url': f'https://x/{i}', 'title': 'Vendeur', 'company': 'Coop', 'location': 'Genève', 'work_mode': '', 'fit': 60 - i,
                  'reason': '', 'match_status': 'Open', 'first_seen': today if i % 2 else '2026-01-01'} for i in range(10)]
         with mock.patch.object(desktop.digest, 'eligible_jobs', return_value=([], [])), mock.patch.object(desktop.score, 'load', return_value={}):
             result = desktop.jobs(sqlite3.connect(':memory:'), limit=4, notion_jobs=rows)
         self.assertEqual((len(result['jobs']), result['total']), (4, 10))
         self.assertEqual(result['week_beyond'], 3, 'rows 5, 7 and 9 are new and not sent')
-        self.assertEqual((result['scored_beyond'], result['high_beyond']), (6, 6), 'scored and high fit among the rows not loaded')
+        self.assertEqual((result['scored_beyond'], result['unscored_beyond']), (6, 0), 'scored and unscored among the rows not loaded (fits under 70: a strong match is never cut)')
         self.assertEqual(result['review_beyond'], 6, 'the Jobs badge counts the 6 unsent jobs to review')
 
 
