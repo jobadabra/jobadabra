@@ -1,15 +1,7 @@
 [
  {
-  "group": "Actions",
-  "label": "Actions: More · 2"
- },
- {
   "group": "Jobs",
   "label": "Show jobs as a list"
- },
- {
-  "group": "App",
-  "label": "Read the app in another language"
  },
  {
   "group": "Settings",
