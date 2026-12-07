@@ -31,7 +31,7 @@ from .. import run_log, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
 from ..sources.google import Google
 from ..sources.gmail_imap import GmailImap
-from ..sources.google_scopes import CALENDAR, GMAIL, PART_NAMES, WHAT_IT_LOSES, MissingScope
+from ..sources.google_scopes import CALENDAR, GMAIL, PART_NAMES, WHAT_IT_LOSES, MissingScope, offered
 from ..stores import open_stores
 from . import cost
 from .. import feedback as employer_feedback
@@ -80,9 +80,18 @@ def _allowed(google, part):
 
 def reader():
     """Where the check reads mail: Gmail over IMAP when an app password is saved (owner, 8 Dec 2026: no paid Google assessment),
-    with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone, as before. None: nothing connected."""
+    with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
+    google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected."""
     google = Google.from_env()
     return GmailImap.from_env(calendar=google) or google
+
+
+def _no_gmail(gaps):
+    """No Gmail to read: a part left unticked on Google's screen (a gap), or a Calendar-only sign-in and no app password yet."""
+    if GMAIL in offered():
+        gaps.append(MissingScope(GMAIL))
+    else:   # the Google sign-in reads Calendar only (google_scopes.GMAIL_THROUGH_GOOGLE): Gmail needs its app password
+        print('Gmail: not connected, so replies are not read. Settings → Connections → Gmail.')
 
 
 def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None, calendar=True, dry_run=False,
@@ -112,7 +121,7 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
         except MissingScope as gap:
             gaps.append(gap)
     else:
-        gaps.append(MissingScope(GMAIL))
+        _no_gmail(gaps)
     if calendar and _allowed(google, CALENDAR):
         print('Gmail: checking the calendar…')
         try:
@@ -124,7 +133,7 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
         gaps.append(MissingScope(CALENDAR))
     for gap in gaps:   # the part's own line in the log, the run row and the app; the part that was allowed keeps its results
         print(f'Gmail: {PART_NAMES[gap.part]} was not allowed in the Google sign-in, so {WHAT_IT_LOSES[gap.part]}. '
-              'Settings → Connections → Gmail & Calendar → Reconnect.')
+              'Settings → Connections → Google Calendar → Reconnect.')
         if stats is not None:
             stats.setdefault('gaps', []).append(failure_warning(gap))
     if not dry_run:

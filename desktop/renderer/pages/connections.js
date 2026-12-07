@@ -16,7 +16,7 @@ import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
 import {toastMessage} from './startup.js';
 import {goStep} from './wizard.js';
-import {initGmailOffer, setGmailConnected} from './gmail-offer.js';
+import {initGmailOffer} from './gmail-offer.js';
 import {bindGmail} from './gmail-imap.js';
 import {bindNotify} from './notify-settings.js';
 import {showClaudePrereqs} from './claude-prereqs.js';
@@ -45,12 +45,12 @@ export function showScheduleState(next = shared.nextRuns || {}) {
   const hostedOn = hostedRuns(shared.hosted);
   const place = kind => whereRuns(kind, {hostedOn, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
   const searchAt = searchNextAt({hostedOn, hostedAt: shared.hosted?.schedule?.next_run_at, appAt: next.search});
-  let google = null;
-  try { google = JSON.parse(localStorage.getItem('serviceChecks') || 'null')?.google?.connected ?? null; } catch {}
+  let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
+  try { gmail = JSON.parse(localStorage.getItem('serviceChecks') || 'null')?.gmail?.connected ?? null; } catch {}
   const when = at => nextWord(at);
   const state = {
     search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place('search'), when(searchAt)].filter(Boolean).join(' · ')],
-    mail: value('mail') === '0' ? [t('pagesCommon.off')] : google === false ? [t('pagesConnections.connectGoogle'), '', '', 'warn'] : [t('pagesCommon.on'), [place('mail'), when(next.mail)].filter(Boolean).join(' · ')],
+    mail: value('mail') === '0' ? [t('pagesCommon.off')] : gmail === false ? [t('pagesCommon.connectGmail'), '', '', 'warn'] : [t('pagesCommon.on'), [place('mail'), when(next.mail)].filter(Boolean).join(' · ')],
   };
   document.querySelectorAll('[data-schedule-state]').forEach(node => {
     const [label, where, at, tone] = state[node.dataset.scheduleState] || [t('pagesCommon.off')];
@@ -197,8 +197,7 @@ export async function showGoogle() {
   $('google-connect').textContent = google.connected ? t('pagesConnections.reconnect') : t('pagesConnections.connectGoogle');
   // A way out, like Always on's and Telegram buttons' (owner, 7 Oct 2026: "there is no way for me to disconnect from Gmail").
   $('google-more').hidden = !google.connected;
-  $('google-more').replaceChildren(...(google.connected ? [wayOut(t('pagesFinalLabels.disconnectGmail'), disconnectGoogle)] : []));
-  setGmailConnected(google.connected);   // the Suggestions card and ⌘K follow (pages/gmail-offer.js)
+  $('google-more').replaceChildren(...(google.connected ? [wayOut(t('pagesFinalLabels.disconnectCalendar'), disconnectGoogle)] : []));
   noteCheck({google: {connected: !!google.connected, email: google.email || ''}});  // the cards above follow
 }
 // Telegram's way out, the same ⋯ menu as Gmail's (owner, 7 Oct 2026).

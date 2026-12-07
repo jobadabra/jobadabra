@@ -4,6 +4,7 @@
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
 import {failureWords} from '../gmail-imap-words.js';
+import {setGmailConnected} from './gmail-offer.js';
 
 // What the card needs from its page, given by bindGmail (pages/connections.js): the red way out and the service cards' noteCheck (no import back, no cycle).
 const page = {wayOut: null, noteCheck: () => {}};
@@ -18,6 +19,7 @@ export async function showGmail() {
   $('gmail-more').replaceChildren(...(gmail.connected && page.wayOut ? [page.wayOut(t('pagesFinalLabels.disconnectGmail'), disconnect)] : []));
   if (gmail.connected && !$('gmail-address').value) $('gmail-address').value = gmail.email;
   page.noteCheck({gmail: {connected: !!gmail.connected, email: gmail.email || ''}});
+  setGmailConnected(gmail.connected);   // the Suggestions card and ⌘K follow (pages/gmail-offer.js)
   return gmail;
 }
 

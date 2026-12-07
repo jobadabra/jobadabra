@@ -33,9 +33,10 @@ export async function gmailConnect({address = '', password = ''} = {}, run) {
 /** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailDisconnect. */
 export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog}) {
   const run = (args, input) => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
-  // Demo mode: never this computer's store (the reference screenshots); JOBADABRA_DEMO_GMAIL=on shows the connected card.
+  // Demo mode: never this computer's store (the reference screenshots). The demo account has Gmail connected, as it had through the Google
+  // sign-in, so Focus and Suggestions draw as before; JOBADABRA_DEMO_GMAIL=off shows the card not connected.
   // gmailConnect and gmailDisconnect are answered by demo mode's guard before they get here (lib/demo.js BLOCKED).
-  ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL === 'on' ? {connected: true, email: 'alex.morgan@example.com'} : {connected: false}) : gmailState()));
+  ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com'} : {connected: false}) : gmailState()));
   ipcMain.handle('gmailConnect', async (_event, given = {}) => {
     const answer = await gmailConnect(given, run).catch(() => null);
     appLog('connections', 'Gmail app password tested', {ok: !!answer?.ok, code: answer?.code || ''});   // never the address's password, never Gmail's text

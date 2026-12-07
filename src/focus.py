@@ -255,9 +255,9 @@ def settings_target():
 def gmail_connected():
     """Whether a Gmail check can run here (a Google sign-in saved, mail not switched off). A revoked sign-in still counts: the Gmail check says that one itself."""
     from .sources.google import Google
+    from .sources.gmail_imap import gmail_reader
     try:
-        found = Google.from_env()
-        return found is not None and (found.scopes is None or 'gmail' in found.scopes)   # replies are collected from Gmail only
+        return gmail_reader(Google.from_env()) is not None   # replies are collected from Gmail only: an app password, or a sign-in that may read it
     except Exception:  # noqa: BLE001 - the wording only; Focus never fails on it
         return True
 

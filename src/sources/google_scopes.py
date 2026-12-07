@@ -11,6 +11,11 @@ SCOPE_URLS = {GMAIL: 'https://www.googleapis.com/auth/gmail.readonly', CALENDAR:
 # Why (30 Oct 2026): a sign-in made before the narrowing holds the broader calendar.readonly (include_granted_scopes keeps it); it still covers events.
 LEGACY_URLS = {CALENDAR: ('https://www.googleapis.com/auth/calendar.readonly',)}
 SCOPES_SERVICE = 'jobadabra.google.scopes'
+# Why (owner, 8 Dec 2026: "IMAP only (Recommended)", "but keep the existing code/functionality", "just comment it, hide/disable it"):
+# Gmail through the Google sign-in needs gmail.readonly, a restricted scope with a yearly paid security assessment, so the app reads
+# Gmail with an app password (src/sources/gmail_imap.py) and the Google sign-in asks for Calendar only. Every Gmail-through-Google
+# line stays in the code, with its tests; this one switch (off) hides it, and True brings it back.
+GMAIL_THROUGH_GOOGLE = False
 PART_NAMES = {GMAIL: 'Gmail', CALENDAR: 'Calendar'}
 WHAT_IT_LOSES = {GMAIL: 'replies and rejections cannot be tracked from your mail', CALENDAR: 'interviews cannot be found in your calendar'}
 
@@ -21,6 +26,25 @@ class MissingScope(RuntimeError):
     def __init__(self, part):
         self.part = part
         super().__init__(f'{PART_NAMES[part]} was not allowed in the Google sign-in: {WHAT_IT_LOSES[part]}. Reconnect and tick it.')
+
+
+def gmail_through_google():
+    """The switch. Besides GMAIL_THROUGH_GOOGLE, only a test run against the fake Google turns it on: JOBADABRA_E2E plus
+    JOBADABRA_E2E_GOOGLE_BASE_URL (desktop/e2e/lib/google-fake.mjs), the pair google.e2e_url reads, so the kept code's journeys still run.
+    These are plain environment variables: a shell that sets both turns it on, and then every Google call goes to that fake URL."""
+    return GMAIL_THROUGH_GOOGLE or bool(os.getenv('JOBADABRA_E2E') and os.getenv('JOBADABRA_E2E_GOOGLE_BASE_URL'))
+
+
+def offered():
+    """The parts the Google sign-in asks for: Calendar only while the switch is off, else Gmail and Calendar."""
+    return tuple(SCOPE_URLS) if gmail_through_google() else (CALENDAR,)
+
+
+def _only_offered(parts):
+    """`parts` without the ones the sign-in no longer asks for; an older Gmail grant is not used (None = unknown: what is offered)."""
+    if gmail_through_google():
+        return parts
+    return tuple(part for part in (SCOPE_URLS if parts is None else parts) if part in offered())
 
 
 def parts_in(scope_text):
@@ -40,8 +64,8 @@ def saved(text):
 def from_env(read=None):
     """The saved parts: CI's GOOGLE_SCOPES, else this computer's secret store; None = unknown (all allowed)."""
     if os.getenv('GOOGLE_SCOPES'):
-        return saved(os.getenv('GOOGLE_SCOPES'))
-    return saved(read(SCOPES_SERVICE)) if read else None
+        return _only_offered(saved(os.getenv('GOOGLE_SCOPES')))
+    return _only_offered(saved(read(SCOPES_SERVICE)) if read else None)
 
 
 def without(parts, part):
@@ -52,7 +76,7 @@ def without(parts, part):
 
 def missing(parts):
     """The parts not allowed (empty when `parts` is None = unknown)."""
-    return () if parts is None else tuple(part for part in SCOPE_URLS if part not in parts)
+    return () if parts is None else tuple(part for part in offered() if part not in parts)
 
 
 def say(parts):
@@ -60,19 +84,20 @@ def say(parts):
     gone = missing(parts)
     if not gone:
         return ''
-    if len(gone) == len(SCOPE_URLS):
+    if len(gone) > 1:
         return 'Nothing was allowed in the Google sign-in. Connect again and tick both boxes.'
     return f'{PART_NAMES[gone[0]]} was not allowed: {WHAT_IT_LOSES[gone[0]]}. Reconnect to add it.'
 
 
 def status(parts):
     """What the app shows: {'granted': [...], 'missing': [...], 'say': '...'}."""
-    return {'granted': list(SCOPE_URLS if parts is None else parts), 'missing': list(missing(parts)), 'say': say(parts)}
+    return {'granted': list(offered() if parts is None else parts), 'missing': list(missing(parts)), 'say': say(parts)}
 
 
 def request_scopes(only=None):
-    """The scope URLs to ask for: just the `only` parts on a reconnect, else both."""
-    return tuple(SCOPE_URLS[part] for part in (only or SCOPE_URLS))
+    """The scope URLs to ask for: just the `only` parts on a reconnect, else every offered part."""
+    asked = tuple(part for part in (only or ()) if part in offered()) or offered()
+    return tuple(SCOPE_URLS[part] for part in asked)
 
 
 def part_of_refusal(url, status, body):

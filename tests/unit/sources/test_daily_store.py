@@ -156,13 +156,14 @@ class ScheduledRunOnTheStoreTests(unittest.TestCase):
     def test_a_scheduled_run_never_reads_job_alert_emails_while_they_are_parked(self):
         """Owner, 26 Oct 2026: job alerts parked (src/features.py PARKED). Gmail and the AI ready: no scan, unless JOBADABRA_ENABLE names it."""
         from src.ai import engine
-        from src.sources import google as google_api, job_alerts
+        from src.sources import gmail_imap, google as google_api, job_alerts
         env = {'JOBADABRA_STORE': 'memory', 'GOOGLE_REFRESH_TOKEN': 't', 'JOBADABRA_AI_ENGINE': 'cli',
                'JOBADABRA_DISABLE': 'mail,notion,google_jobs,page_reader,scout_ai,title_triage,place_triage,found_boards,role_ideas'}
         for extra, read in (({}, False), ({'JOBADABRA_ENABLE': 'job_alerts'}, True)):   # the second: proof the run reaches the switch
             with self.subTest(extra=extra), mock.patch.object(engine, 'ready', return_value=True), \
                     mock.patch.object(engine, 'client', return_value=object()), \
                     mock.patch.object(google_api.Google, 'from_env', return_value=mock.Mock(scopes=None)), \
+                    mock.patch.object(gmail_imap, 'gmail_reader', return_value=mock.Mock()), \
                     mock.patch.object(job_alerts, 'scan', return_value={'jobs': [], 'sources': []}) as scan:
                 code, out = self.run_daily('--score-max', '0', env={**env, **extra})
                 self.assertEqual(code, 0, out)

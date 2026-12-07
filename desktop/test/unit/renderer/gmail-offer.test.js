@@ -104,7 +104,7 @@ test('the Suggestions card: always there while Gmail is not connected (no Not no
 test('the doors: the dialog, the card and ⌘K all end in the Settings button, and the setup wizard offers nothing', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../renderer');
   const read = file => readScreenSource(path.join(root, file), 'utf8');
-  assert.match(read('pages/gmail-offer.js'), /\$\('google-connect'\)\.click\(\)/, 'one sign-in flow');
+  assert.match(read('pages/gmail-offer.js'), /\$\('gmail-connect'\)\.click\(\)/, 'one flow: the Gmail card\'s app-password dialog (owner, 8 Dec 2026: "IMAP only (Recommended)")');
   assert.match(read('pages/focus-suggestions.js'), /connect_gmail: \(\) => connectGmail\(\)/);
   assert.match(read('pages/nav.js'), /addGmailCommand\(add\)/, '⌘K');
   assert.match(readScreenSource(path.join(root, '..', 'lib', 'ext-server-handlers.js'), 'utf8'), /mode === 'full' && codeOffer\(/, 'the code offer only where a connected Gmail types the code');
