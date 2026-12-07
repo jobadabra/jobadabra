@@ -92,11 +92,18 @@ def listed():
     return '\n'.join(_code('shown.py', ('ENV',), ('keys', 'field', 'counts', '_list')))
 
 
+def floors_rule():
+    """How a floor is held and read (floors.py NUMBERS, HOLD, ONE_A_DAY, NO_FIRST_JOB_S, held, worse, spread_of, first_s), as source tokens.
+    Why (8 Dec 2026, owner: "Met on 5 of 7 nights (Recommended)"): the rule that makes a floor decides each night's red as much as the numbers do."""
+    return '\n'.join(_code('floors.py', ('NUMBERS', 'HOLD', 'ONE_A_DAY', 'NO_FIRST_JOB_S'), ('held', 'worse', 'spread_of', 'first_s')))
+
+
 PARTS = (('S1', 'the 18 people the check measures', people),
          ('S2', "the blind judge's prompt and model", judge_prompt),
          ('S3', 'the fixed source list of the market count', sources),
          ('S4', "the check's AI: Codex, Claude as its replacement, never Free AI", chain),
-         ('S5', "what counts as a listed job: the app's Jobs list once the search has ended, beside every open job", listed))
+         ('S5', "what counts as a listed job: the app's Jobs list once the search has ended, beside every open job", listed),
+         ('S6', 'how a floor is held: 3 nights in a row; seconds to first job met on 5 of 7 days, one level a day', floors_rule))
 
 
 def lock():

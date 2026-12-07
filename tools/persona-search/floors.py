@@ -1,5 +1,5 @@
 """Floors that only rise (finish-line spec G2, docs/superpowers/specs/2026-11-10-find-jobs-finish-line.md): per series, person and number, the best level held on
-3 measured nights in a row; a night below a floor by more than the person's spread, twice in a row, is red. The one owner of the floors' state, which lives under
+3 measured nights in a row (seconds to first job: met on 5 of 7 days, HOLD); a night below a floor by more than the person's spread, twice in a row, is red. The one owner of the floors' state, which lives under
 `refs/tags/search-floors` (owner, 2 Nov 2026: "let's use tags not branches for storing things"; sa's decision (d), 10 Nov 2026).
 Why (10 Nov 2026, owner: "Let's not forget about guardrails. Fixed guardrails"): one session's gain was undone by the next and nothing said so: #3685's first
 build halved scoring, and the week of 30 Oct to 5 Nov read 0 right jobs every night.
@@ -87,14 +87,20 @@ def worse(direction, now, floor, spread):
     return now < floor - spread if direction > 0 else now > floor + spread
 
 
-def held(levels, direction):
-    """The best level held on 3 levels in a row (the worst of each window of 3, the best window), None before 3 levels."""
+# number: (window, met): its floor is the best level met on `met` of `window` levels in a row; one level a day. The rest: 3 of 3, every run a level.
+# Why (8 Dec 2026, owner: "Met on 5 of 7 nights (Recommended)"): on one commit (a80a6dd1, 15-27 Nov) p2's first job came at 15-79 s, so 3 of 3 made its floor
+# the lucky 23 s of 20-22 Nov and every usual night red; p5's 20 s floor was two runs of 12 Nov counted as two nights.
+HOLD = {'first_s': (7, 5)}
+ONE_A_DAY = {'first_s'}
+
+
+def held(levels, direction, window=3, met=3):
+    """The best level met on `met` of `window` levels in a row (the met-th best of each window, the best window), None before `window` levels."""
     values = [v for _, v in levels]
-    windows = [values[i:i + 3] for i in range(len(values) - 2)]
+    windows = [values[i:i + window] for i in range(len(values) - window + 1)]
     if not windows:
         return None
-    pick = min if direction > 0 else max
-    return (max if direction > 0 else min)(pick(w) for w in windows)
+    return (max if direction > 0 else min)(sorted(w, reverse=direction > 0)[met - 1] for w in windows)
 
 
 def spread_of(levels, default):
@@ -132,11 +138,13 @@ def update(state, verdict, chain, run, today, resets=(), sha=''):
             if now is None:
                 continue
             entry = series['people'].setdefault(str(n), {}).setdefault(number, {'floor': None, 'since': None, 'levels': [], 'below': 0})
+            if number in ONE_A_DAY and entry['levels'] and entry['levels'][-1][0] == today:   # the day's first run is its level
+                continue
             spread = spread_of(entry['levels'][:len(entry['levels']) - entry['below']], default)   # the nights already under the floor never widen the spread
             below = entry['floor'] is not None and worse(direction, now, entry['floor'], spread)
             entry['below'] = entry['below'] + 1 if below else 0
             entry['levels'] = (entry['levels'] + [[today, now]])[-KEEP:]
-            best = held(entry['levels'], direction)
+            best = held(entry['levels'], direction, *HOLD.get(number, (3, 3)))
             if best is not None and (entry['floor'] is None or (best - entry['floor']) * direction > 0):
                 entry.update(floor=best, since={'run': run, 'date': today})
             levels.setdefault(str(n), {})[number] = {'floor': entry['floor'], 'now': now, 'spread': spread, 'below': entry['below']}
