@@ -177,7 +177,7 @@ class RankTests(Fixture):
     def test_a_board_only_with_jobs_in_places_waits_behind_the_proposals(self):
         """#4539 (8 Dec 2026, owner: "A: proven boards first (Recommended)"): p1, a truck driver in Sofia, got 7 right jobs instead of 21. Three boards
         with 1 job in places per install and no fit job (one install's whole list credited to every family) took the places ahead of Claude's proposals,
-        and OLX.bg, the one that gave 21, came 7th of 6. The Scout-measured boards still go first."""
+        and OLX.bg, the one that gave 21, came 7th, past the 6 board places (first_jobs.SLICE_BOARDS). The Scout-measured boards still go first."""
         named = lambda host, **extra: {'name': host, 'host': host, 'search_url': f'https://{host}/?q={{role}}', 'countries': ['Bulgaria'], **extra}
         shared = [named('bazar.bg', rank=31.0, rank_fit70=0.0, measured=True), named('alo.bg', rank=24.0, rank_fit70=0.0, measured=True),
                   named('bulwork.com', rank=1.0, rank_fit70=0.0), named('bulwork.net', rank=1.0, rank_fit70=0.0), named('karieri.bg', rank=1.0, rank_fit70=0.0),

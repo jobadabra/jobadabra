@@ -397,7 +397,7 @@ def _merge(own, shared):
     """The shared boards that proved this field (_proved: a fit job, or the Scout measured it), best first; then Claude's own proposals; then the
     shared boards with only jobs in places, best first; then the shared boards with no record for this field.
     Why (#4539, 8 Dec 2026, owner: "A: proven boards first (Recommended)"): jobs in places alone went first, so three boards with 1 job in places per
-    install and no fit job took a truck driver's places, and the proposal that gave 21 right jobs (OLX.bg) came 7th of 6. A board in both keeps its rank and the shared link (the page measured to give local jobs,
+    install and no fit job took a truck driver's places, and the proposal that gave 21 right jobs (OLX.bg) came 7th, past the run's 6 board places (first_jobs.SLICE_BOARDS). A board in both keeps its rank and the shared link (the page measured to give local jobs,
     maybe a section of the board), with Claude's own kinds and place words.
     Why (11 Nov 2026, #3835, owner: "A: read boards to 180 s", asked via AskUserQuestion): every shared board went first, so a pilots' board
     with no record for the field was the first board read for a carpenter, an electrician, a hospitality worker and a data person, ahead of
