@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="ready-card.css">
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="actions-layout.css">
+<link rel="stylesheet" href="jobs-pick.css">
 <link rel="stylesheet" href="magic.css">
 <link rel="stylesheet" href="find-card.css">
 <link rel="stylesheet" href="ai-writing.css">
@@ -364,7 +365,7 @@
           <button class="secondary small-button" id="jobs-more" hidden title="The list shows your best matches first; load the next ones" data-i18n="screenStaticMain.text48" data-i18n-title="screenStaticAttributes.text28">Show more</button>
           <span class="filter-chip" id="jobs-filter" hidden><span id="jobs-filter-text"></span><button class="filter-chip-x" id="jobs-filter-clear" title="Show all jobs" aria-label="Clear the filter" data-i18n-title="screenStaticAttributes.text29" data-i18n-aria-label="screenStaticAttributes.text30"><i data-icon="close"></i></button></span>
           <button class="link" id="jobs-filter-back" hidden data-i18n="screenStaticMain.text49">← Back to Focus</button></div>
-        <div class="list-right"><div class="density" id="jobs-mode" role="group" aria-label="Show as" data-i18n-aria-label="screenStaticAttributes.text31">
+        <div class="list-right"><button type="button" class="secondary small-button" id="jobs-select" aria-pressed="false" title="Pick jobs to tailor or apply to" data-i18n="screenStaticMain.text153" data-i18n-title="screenStaticAttributes.text145">Select</button><div class="density" id="jobs-mode" role="group" aria-label="Show as" data-i18n-aria-label="screenStaticAttributes.text31">
           <button data-mode="list" aria-pressed="true" data-i18n="screenStaticMain.text50">List</button><button data-mode="board" aria-pressed="false" data-i18n="screenStaticMain.text51">Board</button>
         </div>
         </div>
@@ -384,6 +385,8 @@
       <div class="board shows-scrollbar" id="jobs-board" hidden></div>
       <div class="job-split" id="jobs-split">
         <div class="job-list" id="jobs-body"></div>
+        <!-- Select mode (pages/jobs-pick.js, 7 Dec 2026): "Selected: N · Tailor CV + cover letter · Apply to jobs… · Cancel". -->
+        <div id="jobs-pick-bar" class="foldbar jobs-pick-bar" hidden></div>
       </div>
       <p class="empty" id="jobs-empty" hidden><span data-i18n="screenStaticMain.text54" data-i18n-slot>No jobs here yet. Click</span> <button type="button" class="link" data-refresh-jobs data-wand><b data-i18n="screenCommon.findJobs">Find jobs</b></button>.</p>
     </div>
@@ -2679,8 +2682,9 @@
 <dialog id="apply-dialog">
   <form method="dialog" id="apply-form">
     <h2 data-i18n="screenStaticDialogsTwo.text895">Apply to jobs</h2>
-    <p class="muted" data-i18n="screenStaticDialogsTwo.text896">Takes your best open matches (saved ones first).</p>
-    <label class="inline-field" for="apply-n"><span data-i18n="screenStaticDialogsTwo.text897" data-i18n-slot>How many jobs</span> <input id="apply-n" type="number" min="1" max="10" step="1" required value="3"></label>
+    <p class="muted" id="apply-intro" data-i18n="screenStaticDialogsTwo.text896">Takes your best open matches (saved ones first).</p>
+    <p class="muted" id="apply-picked-intro" hidden></p>
+    <label class="inline-field" id="apply-n-row" for="apply-n"><span data-i18n="screenStaticDialogsTwo.text897" data-i18n-slot>How many jobs</span> <input id="apply-n" type="number" min="1" max="10" step="1" required value="3"></label>
     <fieldset><legend data-i18n="screenStaticDialogsTwo.text898">How Jobadabra applies</legend><div id="apply-mode-cards"></div></fieldset>
     <p class="message" id="apply-message" role="status"></p>
     <div class="apply-summary" id="apply-summary" hidden><p class="apply-counts" id="apply-counts"></p><p class="muted small" id="apply-hint"></p></div>

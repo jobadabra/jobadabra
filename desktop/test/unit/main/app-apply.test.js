@@ -285,6 +285,7 @@ test('Tailor CVs for top matches: open jobs without a tailored CV, saved first, 
   assert.deepEqual(apply.pickUntailored(jobs, 2).map(job => job.code), ['c', 'e']);
 });
 
+
 test('Tailor CVs for top matches: with nothing to tailor it says why, and never claims CVs are ready when there are no jobs (issue #347)', () => {
   const tailored = [{code: 'a', url: 'u', status: 'unreviewed', fit: 90, tailored: true}];
   assert.match(apply.nothingToTailor(tailored), /already has a tailored CV/);

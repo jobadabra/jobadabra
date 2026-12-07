@@ -54,6 +54,13 @@ export function pickUntailored(jobs, n) {
   return jobs.filter(job => open(job) && job.code && !job.tailored).sort(best).slice(0, n);
 }
 
+// Tailor for selected (owner, 4 Dec 2026): the jobs the person ticked in the Jobs list, in the order ticked, even one already tailored (asked again on purpose),
+// at most 10 (as Tailor top N). jobs: the store's list; codes: the ticked jobs' codes. -> the jobs found, a code no longer in the list skipped.
+export function pickChosen(jobs, codes) {
+  const byCode = new Map(jobs.filter(job => job.code).map(job => [job.code, job]));
+  return codes.map(code => byCode.get(code)).filter(Boolean).slice(0, 10);
+}
+
 // Why (5 Nov 2026, review): a job stopped for its posting stays the best missing one, so without spare tries every batch would stop on it.
 const SPARE_TRIES = 3;
 // Why (8 Nov 2026): the most kits a batch drafts beyond its N when jobs come back not eligible or stopped; each is about 20 s, spends AI credit and leaves a "Kit ready" row on a job the batch then skips.
@@ -323,10 +330,18 @@ export async function resumeSession(storage, id, binary = claudeBinary) {
   return session.resumeInApp(storage, id, {claude: binary()});
 }
 
+/** list: reads the jobs ({jobs}); jobCodes: the codes ticked in the Jobs list (owner, 7 Dec 2026), or nothing for the best matches. -> a reader of only those jobs, or `list` itself. */
+export function onlyThese(list, jobCodes) {
+  if (!Array.isArray(jobCodes) || !jobCodes.length) return list;
+  const wanted = new Set(jobCodes.map(String));
+  return async (...args) => { const read = await list(...args); return {...read, jobs: read.jobs.filter(job => wanted.has(String(job.code)))}; };
+}
+
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
-export async function start(storage, {n, mode, applyMode}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {focus = openFormTab, enqueue = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
+export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {focus = openFormTab, enqueue = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
   n = Math.max(1, Math.min(10, Number(n) || 1));
+  list = onlyThese(list, jobCodes);   // Apply to jobs… from the Jobs list's selection: only the ticked jobs (every read of the list, the redraft loop's too)
   // Why (2026-11-07, owner): one batch uses one saved eligibility choice across selection, drafting, and the reread after drafting.
   const eligibility = {allowIneligible: applyOf(storage.settings?.()).allowIneligible};
   if (mode === 'agents') return startAgents(storage, n, {list, launch, next, prepare, report, eligibility});

@@ -294,3 +294,13 @@ test('the batch window opens on the last batch\'s pick, Standard the first time,
   assert.doesNotThrow(() => rememberPick('fill', broken));
   assert.match(read('renderer/pages/jobs-apply.js'), /rememberPick\(picked\)/, 'a started batch is remembered');
 });
+
+// Apply to jobs… from the Jobs list's Select mode (owner, 7 Dec 2026): the ticked jobs go with the start; the best-N dialog sends none.
+test('applyDialogStart passes the ticked jobs only when there are some', async () => {
+  const sent = [];
+  const start = options => { sent.push(options); return {ok: true}; };
+  await applyDialogStart({count: 2, jobCodes: ['a', 'b'], start});
+  await applyDialogStart({count: 3, start});
+  assert.deepEqual(sent[0].jobCodes, ['a', 'b']);
+  assert.equal('jobCodes' in sent[1], false);
+});

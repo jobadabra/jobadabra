@@ -46,6 +46,7 @@ import {paintScoreCall} from './jobs-score-call.js';
 import {drawQueueRing, paintQueueBar} from './score-queue-draw.js';
 import {heldOrder, queueRuns} from './score-queue.js';
 import {staleTip} from '../rescore-words.js';
+import {paintPickBar, pickBox} from './jobs-pick.js';
 
 // Applying, with no session open for it: one to settle (banner on Jobs).
 const stuck = job => isStuck(job, entry => sessionList.some(item => pageKey(item.url) === pageKey(entry.url)));
@@ -349,6 +350,8 @@ export function renderJobs() {
     box.append(moreButton(menu, t('pagesJobsFinal.moreJob')));
 
     row.append(fit, role, company, place, status, box);
+    const pick = pickBox(job, renderJobs);   // Tailor for selected (pages/jobs-pick.js)
+    if (pick) row.prepend(pick);
     // The job's drawer (pages/job-panel.js): a click anywhere on the row outside its controls and its analysis (the score ring opens that, when there is one).
     if (panelUrl() && panelUrl() === job.url) row.classList.add('is-selected');
     row.addEventListener('click', event => {
@@ -376,6 +379,7 @@ export function renderJobs() {
   const statLabel = jobsState.statFilter?.label || {fresh: t('pagesJobsFinal.statFresh'), interviews: t('pagesJobsFinal.statInterviews'),
     stuck: t('pagesControlStatus.stillApplying')}[jobsState.statFilter];
   renderStuck();
+  paintPickBar(renderJobs, toastMessage);   // the picked jobs' bar (pages/jobs-pick.js)
   // The engine sends the best rows only (src/desktop.py jobs): say how many are left out and offer them, never a silent cut (7 Oct 2026: 200 of 1,335).
   const notLoaded = Math.max(0, (jobsState.lastJobsData?.total ?? 0) - shared.allJobs.length);
   $('jobs-count').textContent = listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length, notLoaded});

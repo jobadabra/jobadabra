@@ -1,0 +1,38 @@
+// Jobs list selection (owner, 4 Dec 2026: "Build list selection now", the Actions card "Tailor CV + cover letter for top N" moving beside the jobs): a box at
+// each row's start, the shared sticky bar while any job is picked ("N selected · Tailor CV + cover letter · Clear"), and Tailor for selected running the
+// tracked Tailor task on exactly those jobs. Pure part: renderer/job-pick.js; page: pages/jobs-pick.js; engine: lib/kit-handlers.js tailorTop(count, codes).
+import {readScreenSource} from '../../static-screen-source.js';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {MAX_PICK, pickable, togglePick} from '../../../renderer/job-pick.js';
+
+const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
+
+test('only a job with a code can be picked (tailoring needs it), and at most 10 at once', () => {
+  assert.equal(pickable({code: 'a1', url: 'u'}), true);
+  assert.equal(pickable({code: '', url: 'u'}), false);
+  let picked = [];
+  for (let i = 0; i < 12; i++) picked = togglePick(picked, `c${i}`);
+  assert.equal(picked.length, MAX_PICK);
+  assert.deepEqual(togglePick(['a', 'b'], 'a'), ['b'], 'a second tick unpicks');
+});
+
+test('the boxes show only in Select mode; its bar holds Tailor and Apply for exactly the ticked jobs, and Cancel (owner, 7 Dec 2026)', () => {
+  const render = read('pages/jobs-render.js'), page = read('pages/jobs-pick.js'), html = read('index.html');
+  assert.match(html, /<div class="list-right"><button type="button" class="secondary small-button" id="jobs-select" aria-pressed="false"/, 'Select sits beside List/Board');
+  assert.match(page, /if \(!selecting \|\| !pickable\(job\)\) return null;/, 'no box until Select is pressed');
+  assert.match(render, /pickBox\(job, renderJobs\)/, 'every row gets its box in the mode');
+  assert.match(render, /paintPickBar\(renderJobs, toastMessage\)/, 'the bar follows the list');
+  assert.match(html, /id="jobs-pick-bar" class="foldbar jobs-pick-bar" hidden/, 'the shared sticky bar (components.css .foldbar)');
+  assert.match(page, /bar\.replaceChildren\([^\n]*tailor, apply, cancel\)/, 'two actions and the way out');
+  assert.match(page, /window\.pilot\.tailorTop\(codes\.length, codes\)/);
+  assert.match(read('../lib/kit-handlers.js'), /ipcMain\.handle\('tailorTop', async \(_, count, codes\) =>[\s\S]{0,1600}apply\.pickChosen\(jobs, chosen\)/);
+});
+
+test('Apply to jobs… from the bar opens the same Apply dialog on exactly the ticked jobs, with no count to type', () => {
+  const page = read('pages/jobs-pick.js'), dialog = read('pages/jobs-apply.js');
+  assert.match(page, /new CustomEvent\('apply-picked', \{detail: codes\}\)/);
+  assert.match(dialog, /document\.addEventListener\('apply-picked', event => openDialog\(event\.detail\)\)/);
+  assert.match(dialog, /\$\('apply-intro'\)\.hidden = \$\('apply-n-row'\)\.hidden = !!chosen/);
+  assert.match(dialog, /applyDialogStart\(\{count: n, jobCodes: chosen,/);
+});
