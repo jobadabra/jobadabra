@@ -4,11 +4,14 @@ file as is (#3798: it passed 500 lines)."""
 import contextlib
 import io
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
-from src import daily_search, time_budget
+from src import daily_search, digest as _digest, time_budget
 from tests.unit.ai import test_daily_search_phases as phases
 from tests.unit.ai.test_daily_search_phases import JOB
+
+REAL_BUILD_DIGEST, REAL_MARK_SHOWN = _digest.build_digest, _digest.mark_shown   # before the harness patches them
 
 
 class SearchOutcomes(phases.SearchCharacterization):
@@ -90,6 +93,28 @@ class SearchOutcomes(phases.SearchCharacterization):
             self.assertEqual(daily_search.search(self.args, self.stores), 0)
         self.assertIn('Sent 1 Telegram message(s)', out.getvalue())
         self.assertEqual(set(digest.mark_shown.call_args.args[1]), scope)
+
+    def test_a_normal_search_after_a_sent_digest_keeps_old_jobs_old(self):
+        """#4503 (8 Dec 2026): a normal search passed since_override=None, so the digest counted every job as new after one was already sent."""
+        from src import digest
+        build = digest.build_digest   # the harness's stand-in; the real builder is called below
+        old = {**JOB, 'id': 'old', 'url': 'https://example.test/jobs/old', 'title': 'Old SRE'}
+        self.import_report(self.db, {'jobs': [old]})
+        self.db.execute("UPDATE jobs SET first_seen_at='2026-12-01T08:00:00+00:00' WHERE url=?", (old['url'],))
+        self.db.commit()
+        REAL_MARK_SHOWN(self.db, [row[0] for row in self.db.execute('SELECT id FROM jobs')], seed=1,
+                        now=datetime(2026, 12, 2, 8, tzinfo=timezone.utc))   # the digest that already went out
+        self.jobs = [old, {**JOB, 'id': 'fresh', 'url': 'https://example.test/jobs/fresh', 'title': 'Fresh SRE'}]
+        counted = []
+
+        def real_digest(db, limit, **kwargs):
+            messages, new_count, keyboards = REAL_BUILD_DIGEST(db, limit, **kwargs)
+            counted.append(new_count)
+            return build(db, limit, **{k: v for k, v in kwargs.items() if k == 'shown_ids'})
+
+        with mock.patch.object(digest, 'build_digest', side_effect=real_digest), mock.patch.object(daily_search, 'ai_ready', return_value=False):
+            self.run_search(mode='scheduled')
+        self.assertEqual(counted, [1])
 
     def test_only_visits_does_not_start_web_or_close_jobs(self):
         self.sources.append({'company': 'Browser', 'ats': 'visit', 'slug': 'browser'})

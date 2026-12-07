@@ -93,10 +93,12 @@ def search(args, stores=None):
         if only_ids is not None:
             args.queue_digest_scope = True
         digest_limit = max(args.limit, len(only_ids or ()))
+        # A queue page passes its frozen cutoff; any other digest leaves it out, so build_digest reads the last sent digest itself
+        # (#4503, 8 Dec 2026: an explicit None made every job "new" after a digest had been sent).
+        frozen = {'since_override': page_scope['since']} if page_scope else {}
         messages, new_count, keyboards = digest.build_digest(db, digest_limit, hidden_urls=hidden, page=args.page,
                                                       seed=seed, shown_ids=shown_ids, saved_urls=saved,
-                                                      hide_unscored=ai_ready(), only_ids=only_ids,
-                                                      since_override=page_scope['since'] if page_scope else None,
+                                                      hide_unscored=ai_ready(), only_ids=only_ids, **frozen,
                                                       recent_override=set(page_scope['recent']) if page_scope and page_scope['recent'] is not None else None)
     leave_early_reads(args)
     resume.save()   # what each step left for the next run, as counts for the planner (src/press/resume.py); the items stay in their own files
