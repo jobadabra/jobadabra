@@ -72,16 +72,19 @@ jobs:
     timeout-minutes: 20
     env:
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      # Mail is connected by Gmail's app password (src/sources/gmail_imap.py; owner, 8 Dec 2026: "IMAP only (Recommended)") or,
+      # for an older install, the Google sign-in; the app sends both from Settings → Connections (lib/gmail-imap-handlers.js).
+      MAIL_ON: ${{ secrets.GMAIL_APP_PASSWORD != '' || secrets.GOOGLE_REFRESH_TOKEN != '' }}
     steps:
       # A check someone started (Telegram, the app) gets an answer: here, what to do in the app.
       - name: Not connected yet
-        if: env.GOOGLE_REFRESH_TOKEN == ''
+        if: env.MAIL_ON != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STARTED_BY_SOMEONE: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          text="📧 Gmail isn't connected for Always on yet. In the Jobadabra app: Settings → Connections → Gmail & Calendar → Connect (it's sent to GitHub too)."
+          text="📧 Gmail isn't connected for Always on yet. In the Jobadabra app: Settings → Connections → Gmail → Connect Gmail (it's sent to GitHub too)."
           echo "$text"
           if [ "$STARTED_BY_SOMEONE" = "true" ] && [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
             curl -sS -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
@@ -92,39 +95,41 @@ jobs:
       # Say so and skip instead of dying in a traceback (1 Oct 2026: the post-application watcher dispatched this
       # workflow in the public engine repo, so every submitted application queued a failing check).
       - name: No workspace in this repository
-        if: env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB == ''
+        if: env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB == ''
         run: |
           echo "::notice::No Jobadabra workspace in ${GITHUB_REPOSITORY} (NOTION_APPLICATIONS_DB is empty)."
           echo "A Gmail check needs the workspace the Desktop App writes to your private repo; nothing to do here."
           echo "It runs from your private Always-on repo's schedule, or as 'Check Gmail now' in the app."
       - uses: actions/checkout@v5
-        if: env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB != ''
+        if: env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB != ''
         # Called from a private repo (templates/github-actions): run this repo's code there.
         with:
           repository: ${{ inputs.code_repository || github.repository }}
           ref: ${{ inputs.code_ref }}
       - uses: actions/setup-python@v6
-        if: env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB != ''
+        if: env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB != ''
         with:
           python-version: '3.12'
       # Which emails were already classified and which reminders were sent; losing it only
       # costs one re-classification (events are deduplicated in Notion by Source ID).
       - name: Restore mail state
-        if: env.GOOGLE_REFRESH_TOKEN != ''
+        if: env.MAIL_ON == 'true'
         uses: actions/cache/restore@v5
         with:
           path: data/mail-state.json
           key: jobadabra-mail-${{ github.run_id }}
           restore-keys: jobadabra-mail-
       - name: Wait
-        if: env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB != '' && inputs.delay && inputs.delay != '0'
+        if: env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB != '' && inputs.delay && inputs.delay != '0'
         run: sleep $(( ${{ inputs.delay }} * 60 ))
       - name: Check Gmail and Calendar
-        if: env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB != ''
+        if: env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB != ''
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_SCOPES: ${{ secrets.GOOGLE_SCOPES }}   # which of Gmail / Calendar the user allowed (src/sources/google_scopes.py)
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}   # Gmail over IMAP with an app password (src/sources/gmail_imap.py credentials)
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -159,7 +164,7 @@ jobs:
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${message}" > /dev/null
       - name: Save mail state
-        if: always() && env.GOOGLE_REFRESH_TOKEN != '' && env.NOTION_APPLICATIONS_DB != ''
+        if: always() && env.MAIL_ON == 'true' && env.NOTION_APPLICATIONS_DB != ''
         uses: actions/cache/save@v5
         with:
           path: data/mail-state.json

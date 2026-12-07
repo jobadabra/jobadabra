@@ -51,7 +51,7 @@ import * as reminders from './lib/interview-reminders.js';
 import * as engineLog from './lib/engine-log.js';
 import * as requestLog from './lib/request-log.js';
 import * as sentLog from './lib/sent-log.js';
-import {googleSecrets} from './lib/google-keys.js';
+import {alwaysOnMailSecrets} from './lib/gmail-imap-handlers.js';
 import * as targets from './renderer/targets.js';
 import {clearlyTechnical} from './renderer/audience.js';   // pure (no DOM), the same rule as src/coverage.py   // pure (no DOM), shared with the window
 import * as notion from './lib/notion.js';
@@ -141,7 +141,7 @@ const JOBS_PAGE = 200;   // the Jobs list's first page; each "Show more" adds 50
 const HIDDEN = hideWindows({app, BrowserWindow});   // an e2e run: windows never show or take focus (lib/e2e-hidden.js)
 pipeline.setDemo(DEMO);  // Python: only the jobs that read the demo folder
 // Always on also gives the repo the Google sign-in (kept in the Keychain by the Python side, not the app's store).
-github.setExtraSecrets(() => (DEMO ? {} : googleSecrets()));
+github.setExtraSecrets(() => (DEMO ? {} : alwaysOnMailSecrets()));   // Google (Calendar) and Gmail's app password
 setPdfReader(electronPdfReader(BrowserWindow));   // Codex reads a PDF as its pages' pictures and text (lib/ai/pdf-pages.js)
 // The user's repo runs this app's own release of the code (a source checkout: main), so both update together.
 github.setEngineRef(app.isPackaged ? `desktop-v${app.getVersion()}` : 'main');
