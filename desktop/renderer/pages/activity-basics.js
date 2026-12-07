@@ -21,6 +21,7 @@ import {openSetting} from './settings.js';
 import {$} from './core.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
+import {newWords} from '../new-words.js';
 import {lastAnswered, pendingMailQuestions} from './focus.js';
 import {keepPress, setPress, pressWhile, claudeReadButton, renderVisitsCard, viewJobsButton} from './activity-visits.js';
 import {lastActivity, renderActivity} from './activity-render.js';
@@ -36,8 +37,6 @@ import {MACHINE_LINE} from '../run-lines.js';
 export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', hour: '2-digit', minute: '2-digit'});
 /** Format two valid run timestamps as a localized minute/second duration. */
 export const duration = (a, b) => { const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s >= 60 ? t('pagesShortActivity.m4', {"value1": Math.floor(s / 60), "value2": s % 60}) : `${s} s`; };
-/** "22 added · 0 strong matches" ("22 added" before the list is loaded): a lastRunNew answer (jobs-view.js) as words, the same on the header, the New card's tooltip and the bottom bar. */
-export const newWords = ({added, strong}) => [t('pagesDynamicActivity.addedJobs', {added, count: added}), strong != null && t('pagesDynamicActivity.strongMatches', {strong, count: strong})].filter(Boolean).join(' · ');
 // The line under "Jobs": what's happening now, or when the last search ran.
 export async function showSearchStatus() {
   const runsNow = await window.pilot.runs();

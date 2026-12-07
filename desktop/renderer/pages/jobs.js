@@ -10,7 +10,7 @@ import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
 import {showProfileEmpty, wireProfileEmpty} from '../profile-empty.js';
 import {refreshActivity, showSearchStatus} from './activity.js';
-import {newWords} from './activity-basics.js';
+import {newWords} from '../new-words.js';
 import {paintFindCardFirst, renderFindCard, showFindRefused, wireFindCard} from './jobs-find.js';
 import {$, message, savedAgo} from './core.js';
 import {refreshSessions, sessionJob, sessionList} from './sessions.js';
