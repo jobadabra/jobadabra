@@ -415,7 +415,7 @@ jobs:
         # A suite says it needs one: `export const browser = true` (the app's extension browser) or `export const needsChromium = true` (a plain Chromium).
         run: |
           if grep -qE '^export const (browser|needsChromium) = true' "suites/${{ matrix.suite }}.mjs"; then echo "needed=1" >> "$GITHUB_OUTPUT"; else echo "no browser needed"; fi
-      # Why (8 Dec 2026, #4518): a plain `playwright-core install chromium` fetched 182 MB each run; the shared action serves it from the GitHub cache.
+      # Why (8 Dec 2026, #4518): the Mac job downloaded 182 MB of Chromium each run and one stalled for 5 min; the shared action serves it from the GitHub cache.
       - name: Chromium for the suites that use a browser (the real extension, the extension's page code)
         if: steps.browser.outputs.needed == '1'
         timeout-minutes: 5
