@@ -40,7 +40,7 @@ export function card({level = 'grey', headline, body = '', bodyMax = BODY_MAX, b
   const rows = why.length > MAX_WHY ? [...why.slice(0, MAX_WHY - 1), {icon: '…', text: `+${why.length - (MAX_WHY - 1)} more`}] : why;
   const blocks = [];
   if (body) blocks.push([{parts: [clip(body, bodyMax)], expandable: true}]);   // a person's own words (feedback): a folded quote, never a row
-  if (bars) blocks.push([{parts: [`${bar(bars.done, bars.total)}  ${tenth(bars.done)} ${bars.doneWord || 'ok'} · ${tenth(bars.total - bars.done)} ${bars.restWord || 'not ok'}`]}]);
+  if (bars) { const done = tenth(bars.done), rest = tenth(tenth(bars.total) - done); blocks.push([{parts: [`${bar(bars.done, bars.total)}  ${done} ${bars.doneWord || 'ok'} · ${rest} ${bars.restWord || 'not ok'}`]}]); }   // the rest from the rounded numbers: the pair always adds up (Gitar on #4546)
   if (rows.length) blocks.push([...(whyTitle ? [{parts: [whyTitle]}] : []), ...rows.map(one => ({parts: [`${one.icon ? `${one.icon} ` : ''}${one.count === undefined ? '' : `${one.count}  `}${clip(one.text, ROW_MAX)}`]}))]);
   if (facts.length) blocks.push(facts.slice(0, 3).map(text => ({parts: [clip(text, ROW_MAX)]})));
   if (verdict) blocks.push([{parts: [`${verdict.ok === true ? '✅ ' : verdict.ok === false ? '⚠️ ' : ''}${clip(verdict.text, VERDICT_MAX)}`]}]);
