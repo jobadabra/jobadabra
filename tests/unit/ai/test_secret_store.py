@@ -1,4 +1,5 @@
 import os
+import shlex
 import sys
 import unittest
 from unittest import mock
@@ -26,6 +27,29 @@ class FakeKeyring:
         return mock.Mock(username=found[0], password=found[1]) if found else None
 
 
+class FakeSecurity:
+    """A fake macOS `security` tool (never the real one): items in a dict; `security -i` reads its commands from stdin, split as
+    its own parser splits them (quotes and backslashes, shlex). `added` holds each add command's words; `calls` each command line."""
+
+    def __init__(self, items=None, keeps=True):
+        self.items, self.keeps, self.calls, self.added = ({} if items is None else items), keeps, [], []
+
+    def __call__(self, args, input=None, **kwargs):
+        self.calls.append(list(args))
+        found = None
+        for words in ([shlex.split(line) for line in input.splitlines()] if args[1:] == ['-i'] else [args[1:]]):
+            service, account = words[words.index('-s') + 1], words[words.index('-a') + 1]
+            if words[0] == 'find-generic-password':
+                found = self.items.get((service, account))
+            elif words[0] == 'add-generic-password':
+                self.added.append(words)
+                if self.keeps:
+                    self.items[(service, account)] = words[words.index('-w') + 1]
+            elif words[0] == 'delete-generic-password':
+                self.items.pop((service, account), None)
+        return mock.Mock(returncode=0 if found or args[1] != 'find-generic-password' else 44, stdout=(found or '') + '\n')
+
+
 class RealStoreIsOffLimitsToTestsTest(unittest.TestCase):
     """24 Oct 2026: a test wrote jobadabra.google.scopes into the owner's real Keychain. An unmocked write or delete from a test now raises."""
     def test_an_unmocked_change_fails_loudly_and_reaches_nothing(self):
@@ -51,17 +75,7 @@ class OldNameFallbackTest(unittest.TestCase):
     """Rename to Jobadabra (1 Nov 2026, owner: "small fallbacks"): an install made before it keeps its items under job-pilotto.*; they are still found, the
     new name wins, a write goes to the new name only, a delete removes both."""
     def fake_keychain(self, items):
-        def run(args, **kwargs):
-            service, account = args[args.index('-s') + 1], args[args.index('-a') + 1]
-            if args[1] == 'find-generic-password':
-                value = items.get((service, account))
-                return mock.Mock(returncode=0 if value else 44, stdout=(value or '') + '\n')
-            if args[1] == 'add-generic-password':
-                items[(service, account)] = args[args.index('-w') + 1]
-            if args[1] == 'delete-generic-password':
-                items.pop((service, account), None)
-            return mock.Mock(returncode=0, stdout='')
-        return run
+        return FakeSecurity(items)
 
     def test_an_old_item_is_found_the_new_name_wins_and_a_delete_takes_both(self):
         items = {('job-pilotto.notion.token', 'job-pilotto'): 'old-secret', ('job-pilotto.google.scopes', 'igor'): 'old-scopes'}
@@ -91,24 +105,21 @@ class SecretStoreTest(unittest.TestCase):
             self.assertIsNone(secret_store.get('jobadabra.google.refresh-token', 'igor'))
 
     def test_the_mac_keeps_its_keychain_items(self):
-        calls = []
-        def run(args, **kwargs):
-            calls.append(args)
-            return mock.Mock(returncode=0, stdout='secret\n')
-        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(secret_store.subprocess, 'run', run):
+        fake = FakeSecurity({('jobadabra.x.password', 'jobadabra'): 'secret'})
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(secret_store.subprocess, 'run', fake):
             self.assertEqual(secret_store.get('jobadabra.x.password', 'jobadabra'), 'secret')
             secret_store.put('jobadabra.x.password', 'pw', 'jobadabra', label='Jobadabra: x')
-        self.assertEqual(calls[0], ['security', 'find-generic-password', '-a', 'jobadabra', '-s', 'jobadabra.x.password', '-w'])
-        self.assertEqual(calls[1], ['security', 'add-generic-password', '-U', '-a', 'jobadabra', '-s', 'jobadabra.x.password',
-                                    '-l', 'Jobadabra: x', '-w', 'pw'])
+        self.assertEqual(fake.calls[0], ['security', 'find-generic-password', '-a', 'jobadabra', '-s', 'jobadabra.x.password', '-w'])
+        self.assertEqual(fake.calls[1], ['security', '-i'])
+        self.assertEqual(fake.added, [['add-generic-password', '-U', '-a', 'jobadabra', '-s', 'jobadabra.x.password', '-l', 'Jobadabra: x', '-w', 'pw']])
+        self.assertEqual(fake.items[('jobadabra.x.password', 'jobadabra')], 'pw')
 
     def test_a_site_password_keeps_its_email_and_job_beside_it_never_in_the_password(self):
-        calls = []
-        with mock.patch.object(sys, 'platform', 'darwin'), \
-                mock.patch.object(secret_store.subprocess, 'run', lambda args, **_: calls.append(args) or mock.Mock(returncode=1, stdout='')), \
+        fake = FakeSecurity()
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(secret_store.subprocess, 'run', fake), \
                 mock.patch.object(passwords, 'copy', lambda text: None), mock.patch('builtins.print'):
             passwords.main(['new', 'career2.successfactors.eu', '--email', 'ilie@example.com', '--job', 'https://jobs.migros.ch/x'])
-        stored = [call for call in calls if call[:2] == ['security', 'add-generic-password'] and 'jobadabra.career2.successfactors.eu.password' in call][0]
+        stored = [words for words in fake.added if 'jobadabra.career2.successfactors.eu.password' in words][0]
         self.assertEqual(stored[stored.index('-j') + 1], 'email=ilie@example.com job=https://jobs.migros.ch/x')
         self.assertEqual(passwords.note('', ''), None)
 
@@ -212,7 +223,7 @@ class EndToEndIsolationTest(unittest.TestCase):
                 asked.assert_not_called()
                 secret_store.put('jobadabra.google.refresh-token', 'twin-made', 'igor')   # a write stays in the twin's own file, and wins over the real one
                 self.assertEqual(secret_store.get('jobadabra.google.refresh-token', 'igor'), 'twin-made')
-                writes = [call for call in asked.call_args_list if 'add-generic-password' in call.args[0]]
+                writes = [call for call in asked.call_args_list if '-i' in call.args[0] or 'add-generic-password' in call.args[0]]
                 self.assertEqual(writes, [])
         with mock.patch.object(sys, 'platform', 'darwin'), self._keychain_answers() as asked, mock.patch.dict('os.environ', {'JOBADABRA_TWIN': '1', 'JOBADABRA_E2E': '1'}):
             self.assertIsNone(secret_store.get('jobadabra.google.refresh-token', 'igor'))   # a test run is never a twin: it reads nothing
@@ -278,11 +289,12 @@ class EndToEndIsolationTest(unittest.TestCase):
         asked.assert_not_called()
 
     def test_a_users_app_still_writes_the_keychain(self):
-        with mock.patch.object(sys, 'platform', 'darwin'), self._keychain_answers() as asked, mock.patch.dict('os.environ'):
+        fake = FakeSecurity()
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(secret_store.subprocess, 'run', fake), mock.patch.dict('os.environ'):
             for name in ('JOBADABRA_E2E', 'JOBADABRA_TWIN', 'JOBADABRA_ISOLATED_SECRETS'):
                 os.environ.pop(name, None)
             secret_store.put('jobadabra.example.com.password', 'p', 'jobadabra')
-        self.assertEqual(asked.call_args[0][0][:3], ['security', 'add-generic-password', '-U'])
+        self.assertEqual(fake.added[0][:2], ['add-generic-password', '-U'])
 
 
 class PasswordsTest(unittest.TestCase):
