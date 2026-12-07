@@ -43,18 +43,17 @@ import {alsoOnTags, holdsAny, linksOf, onEveryCopy, setStatusOnCopies} from './j
 import {renderTalking} from './jobs-talking.js';
 import {boardIds, findsMore, hasViewOption, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
 import {paintScoreCall} from './jobs-score-call.js';
+import {setNoticeCount} from '../jobs-notices.js';
 import {drawQueueRing, paintQueueBar} from './score-queue-draw.js';
 import {heldOrder, queueRuns} from './score-queue.js';
 import {staleTip} from '../rescore-words.js';
 import {paintPickBar, pickBox} from './jobs-pick.js';
 
-// Applying, with no session open for it: one to settle (banner on Jobs).
+// Applying, with no session open for it: one to settle, an item of the Jobs attention bar (renderer/jobs-notices.js).
 const stuck = job => isStuck(job, entry => sessionList.some(item => pageKey(item.url) === pageKey(entry.url)));
 export function renderStuck() {
   // Not before the sessions are known: with none loaded yet every Applying job would look abandoned for a moment.
-  const count = sessionsLoaded ? shared.allJobs.filter(stuck).length : 0;
-  show($('jobs-stuck'), count > 0);
-  $('jobs-stuck-text').textContent = t('pagesDynamicJobs.m231', {"count": count});
+  setNoticeCount('stuck', sessionsLoaded ? shared.allJobs.filter(stuck).length : 0);
 }
 
 // Work in progress on a job (redrafting its kit, tailoring its CV), shown on its row while the menu is closed.

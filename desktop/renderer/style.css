@@ -399,10 +399,6 @@ button.with-icon .icon { width: 15px; height: 15px; }
 #refresh { min-width: 0; }
 
 /* Counters */
-.stuck-banner { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3);
-  border: 1px solid var(--warn-line); border-left: 4px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); }
-.stuck-banner .icon { width: 18px; height: 18px; color: var(--warn); flex: none; }
-.stuck-banner span { flex: 1; }
 .stat-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .stat { --tint: var(--info-soft); --tone: var(--info); display: flex; align-items: center; gap: 11px; background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background-image: linear-gradient(90deg, var(--tint), transparent 70%); }
@@ -448,7 +444,7 @@ button.with-icon .icon { width: 15px; height: 15px; }
 body[data-rescoring] #rescore-card { display: block; }
 body[data-rescoring] #find-card { display: none; }
 .fit-cell.is-stale:is(.high, .mid, .low) { --tone: var(--line-strong); --track: var(--line); }   /* beats the band's colours, which come later in this file */
-body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, #jobs-unscored, #jobs-count, #jobs-more, #jobs-stuck, #jobs-filter) { display: none !important; }
+body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, #jobs-count, #jobs-more, #jobs-filter) { display: none !important; }
 .job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 208px; gap: 14px; align-items: start; }
 /* Why (7 Nov 2026): long translated column headings must stay within their own column. */ .job-list-head > span { min-width: 0; overflow-wrap: anywhere; } .job-list-head > span:last-child { text-align: end; }
 .job-list-head { padding: 0 14px 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -1207,6 +1203,19 @@ main { min-width: 0; }
 .funnel-arrow .icon { width: 16px; height: 16px; }
 #funnel-improve { margin: var(--sp-3) 0 0; }
 /* Jobs → In conversation: opportunities that found you, as Focus rows; a click opens the job in Notion. */
+.jobs-attention { display: grid; gap: var(--sp-2); }   /* the one notice area on Jobs (pages/focus-suggestions.js renderJobsSuggestions) */
+.jobs-attention .focus-list { margin: 0; }
+.jobs-attention .focus-list[hidden] { display: none; }
+.jobs-attention .focus-item { border-left-width: 1px; }   /* no coloured edge: the group heading says what it is (owner, 8 Dec 2026) */
+.jobs-attention .attention-group { list-style: none; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-top: var(--sp-1); }
+.attention-row[hidden] { display: none; }
+.attention-row { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }   /* folded: one row, never wrapping (owner, 8 Dec 2026) */
+.attention-row > .icon { width: 18px; height: 18px; color: var(--warn); flex: none; }
+.attention-summary { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.attention-dots { display: inline-flex; gap: var(--sp-1); flex: none; }
+.attention-dot { border: 0; cursor: pointer; font: inherit; }
+.attention-lead, .attention-row > .link { flex: none; }
+.jobs-attention-less { justify-self: start; }
 .jobs-fold > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
 .jobs-fold > summary::-webkit-details-marker { display: none; }
 .jobs-fold > summary::before { content: '▸'; color: var(--muted); font-size: var(--fs-xs); transition: transform .15s; }
@@ -1218,11 +1227,6 @@ main { min-width: 0; }
 .jobs-fold > summary:hover .fold-toggle { background: var(--surface-2); border-color: var(--line-strong); }
 .jobs-fold > summary:focus-visible .fold-toggle { outline: 3px solid var(--signal-edge); outline-offset: 2px; }
 .jobs-fold > summary:focus-visible { outline: none; }   /* the ring moves to the button it presses */
-/* The folded bar's severity bullets (owner, 5 Nov 2026: "make it circles like this"): the sidebar's count badge (.nav-badge), one per severity; the word is the tooltip and the aria-label. */
-.severity-bullets { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; }
-.jobs-fold > summary .severity-bullets + .fold-toggle { margin-left: var(--sp-3); }
-.severity-bullets:empty { display: none; }
-.severity-bullet { margin-left: 0; }
 .jobs-fold[open] > summary { margin-bottom: var(--sp-3); }
 .jobs-fold:not([open]) { padding-block: var(--sp-3); }  /* folded: one slim line, the job list comes up higher */
 .jobs-talking .focus-item { cursor: pointer; }
@@ -2335,7 +2339,6 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .why-chip:hover { background: var(--navy-hover); color: var(--on-accent); }
 
 .callout.tone-warn { background: var(--warn-soft); color: var(--warn); }
-#jobs-unscored { display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
 
 .mail-question { grid-column: 1 / -1; display: grid; gap: var(--sp-2); justify-items: start; margin-top: var(--sp-2); padding: var(--sp-4);
   border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--surface); }

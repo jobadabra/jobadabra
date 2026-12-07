@@ -12,8 +12,7 @@ import {install} from '../../tiny-dom.js';
 const read = file => readScreenSource(new URL(`../../../${file}`, import.meta.url), 'utf8');
 const body = install();
 const make = (tag, id, extra = {}) => { const node = globalThis.document.createElement(tag); node.id = id; Object.assign(node, extra); body.append(node); return node; };
-const call = make('div', 'jobs-unscored'), text = make('span', 'jobs-unscored-text'), go = make('button', 'jobs-unscored-go'), card = make('section', 'rescore-card');
-call.append(text, go);
+const card = make('section', 'rescore-card');
 const dialog = make('dialog', 'rescore-dialog', {showModal() { this.opened = true; }});
 for (const id of ['rescore-title', 'rescore-lead', 'rescore-go', 'score-first-title', 'score-first-lead', 'score-first-go', 'score-first-find']) make('span', id);
 const first = make('dialog', 'score-first-dialog', {showModal() { this.opens = (this.opens || 0) + 1; this.open = true; }});
@@ -25,27 +24,29 @@ const run = await import('../../../renderer/pages/rescore-run.js');
 const {paintScoreCall} = await import('../../../renderer/pages/jobs-score-call.js');
 const gate = await import('../../../renderer/pages/score-first.js');
 const words = await import('../../../renderer/rescore-words.js');
+const {noticeEntries} = await import('../../../renderer/jobs-notices.js');
+const unscoredRow = () => noticeEntries().find(entry => entry.kind === 'unscored');   // "not scored yet" is a Jobs bar item since 8 Dec 2026 (renderer/jobs-notices.js)
 const toasts = [];
 const how = {search: why => { searches.push(why); return Promise.resolve({ok: true}); }, reload: async () => {}, toast: (...args) => toasts.push(args)};
 
-test('old scores are not this callout\'s any more: with a count it says only "not scored yet" (the row is the Jobs bar\'s, rescore-entry.js)', () => {
+test('old scores are not the not-scored item\'s: with a count it says only "not scored yet" (the old-scores row is the Jobs bar\'s, rescore-entry.js)', () => {
   run.noteOutdated({count: 12, method: 4, places: 9});
   paintScoreCall(0, false);
-  assert.equal(call.hidden, true, 'nothing unscored: no callout, however many old scores wait');
+  assert.equal(unscoredRow(), undefined, 'nothing unscored: no item, however many old scores wait');
   paintScoreCall(7, false);
-  assert.match(text.textContent, /^7 jobs are not scored yet/);
-  assert.match(read('renderer/index.html'), /id="jobs-unscored-go"[^>]*>Check now</, 'the button\'s words are the page\'s own');
-  assert.doesNotMatch(text.textContent, /previous search settings/, 'the notice\'s sentence lives in the Jobs bar row now');
-  assert.equal(call.dataset.kind, undefined);
+  assert.match(unscoredRow().title, /^7 jobs are not scored yet/);
+  assert.equal(unscoredRow().actions[0].label, 'Check now');
+  assert.doesNotMatch(unscoredRow().title + unscoredRow().detail, /previous search settings/, 'the notice\'s sentence lives in the old-scores row');
 });
 
-test('no scores from the previous strategy: the callout is the "not scored yet" one, unchanged', () => {
+test('no scores from the previous strategy: the not-scored item is unchanged, and goes while a search runs', () => {
   run.noteOutdated({count: 0, method: 0, places: 0});
   paintScoreCall(7, false);
-  assert.equal(call.hidden, false);
-  assert.match(text.textContent, /^7 jobs are not scored yet/);
+  assert.match(unscoredRow().title, /^7 jobs are not scored yet/);
   paintScoreCall(7, true);
-  assert.equal(call.hidden, true, 'while the search runs they are being scored');
+  assert.equal(unscoredRow(), undefined, 'while the search runs they are being scored');
+  paintScoreCall(4, false);
+  assert.equal(unscoredRow(), undefined, 'under 5 it is not worth an item');
 });
 
 test('a re-score has its own state: the card says so, the call goes, the body attribute is the one switch; it ends back where it was', async () => {
@@ -56,8 +57,8 @@ test('a re-score has its own state: the card says so, the call goes, the body at
   const started = run.runRescore(3, how);
   assert.deepEqual(run.rescoring(), {count: 3});
   assert.equal(document.body.dataset.rescoring, '1');
-  paintScoreCall(0, true);
-  assert.equal(call.hidden, true, 'no call to action while it runs');
+  paintScoreCall(9, false);
+  assert.equal(unscoredRow(), undefined, 'no not-scored item while it runs');
   assert.match(card.textContent, /Re-scoring 3 jobs/);
   assert.match(card.textContent, /old scores stay/);
   await started;

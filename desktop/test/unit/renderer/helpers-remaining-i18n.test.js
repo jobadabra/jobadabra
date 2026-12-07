@@ -142,7 +142,7 @@ test('mail recorded-update summaries use data counts independently of translated
 });
 
 test('suggestion badges translate without changing metadata, severity or repeated source suppression', async () => {
-  const {entryParts, severityCounts, jobsEntries} = await import('../../../renderer/suggestions.js');
+  const {entryParts, severityOf, jobsEntries} = await import('../../../renderer/suggestions.js');
   const {summary} = await import('../../../renderer/form-fills-view.js');
   const {sessionStage, cancelAllButton} = await import('../../../renderer/session-state.js');
   try {
@@ -153,7 +153,7 @@ test('suggestion badges translate without changing metadata, severity or repeate
     assert.deepEqual(display.meta, ['Original evidence']);
     assert.equal(display.headline, entry.title);
     assert.equal(jobsEntries([entry])[0], entry);
-    assert.equal(severityCounts([entry])[0].key, 'info');
+    assert.equal(severityOf(entry), 'info');
     assert.equal(summary({outcome: 'Needs input', fields: {job: 'Original job'}}).outcome, 'Needs input');
     assert.equal(sessionStage({stage: 'form'}, true).text, 'Bewerbungsformular ausgefüllt');
     assert.equal(cancelAllButton([]).hidden, true);

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
-import {LOOK, jobsBarWords} from '../../../renderer/suggestions.js';
-import {QUESTION_DOES, drawerRows, foldedLine, questionEntries, withQuestions} from '../../../renderer/question-entries.js';
+import {LOOK} from '../../../renderer/suggestions.js';
+import {QUESTION_DOES, drawerRows, questionEntries, withQuestions} from '../../../renderer/question-entries.js';
 
 const asked = {details: [{}, {}, {}, {}], learned: [{}, {}, {}, {}, {}, {}], letter: {hint: 'Forms ask for one', setup: {action: 'Create cover letter', state: 'missing'}}, error: '', fromDetails: 0, read: true};
 
@@ -44,14 +44,6 @@ test('the question rows come first, the blocking one at the very top, then today
   const tune = {kind: 'tune', key: 'tune:k', title: 'Tune', actions: [], answers: ['Not now', 'Not true']};
   assert.deepEqual(withQuestions([insight, tune], questionEntries(asked)).map(row => row.kind), ['letter', 'details', 'learned', 'insight', 'tune']);
   assert.deepEqual(withQuestions([insight], questionEntries({...asked, letter: null})).map(row => row.kind), ['details', 'learned', 'insight']);
-});
-
-test('the folded line names them, the blocking one first, then the search suggestions', () => {
-  assert.equal(foldedLine(questionEntries(asked), 3), 'Cover letter missing · 4 details missing · 6 to check · 3 search suggestions');
-  assert.equal(foldedLine(questionEntries({...asked, letter: null, learned: []}), 1), '4 details missing · 1 search suggestion');
-  assert.equal(foldedLine([], 2), '2 search suggestions');
-  assert.equal(foldedLine([], 0), '');
-  assert.equal(jobsBarWords(2, false, 'Cover letter missing · 2 search suggestions').title, 'Cover letter missing · 2 search suggestions', 'the bar shows the line as given');
 });
 
 test('a row answered Not now leaves every place at once: held keys drop it from withQuestions', () => {

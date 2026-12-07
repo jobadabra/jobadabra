@@ -9,7 +9,7 @@ const html = read('../../../renderer/index.html'), nav = read('../../../renderer
 const FLOWS = {'import-open': 'Add job', 'applied-open': 'Add application', 'lead-open': 'Add job activity'};
 
 test('the toolbar shows one "+ Add" button; the three old openers stay, out of sight', () => {
-  const toolbar = html.slice(html.indexOf('<div class="toolbar">'), html.indexOf('id="jobs-stuck"'));
+  const toolbar = html.slice(html.indexOf('<div class="toolbar">'), html.indexOf('<div class="list-bar">'));
   assert.match(toolbar, /<button[^>]*id="add-open"[^>]*><i data-icon="plus"><\/i> Add<\/button>/);
   const hidden = toolbar.slice(toolbar.indexOf('<span hidden>'), toolbar.indexOf('</span>'));
   for (const id of Object.keys(FLOWS)) assert.match(hidden, new RegExp(`id="${id}"`), `${id} is still there for its flow, inside the hidden span`);
