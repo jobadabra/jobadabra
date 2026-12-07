@@ -1,7 +1,7 @@
 // Settings → Gmail's app side (lib/gmail-imap-handlers.js): the state from the secret store, the Test that hands the app password to the engine on stdin only, and Disconnect.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GMAIL_KEYCHAIN, gmailConnect, gmailState, registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
+import {GMAIL_KEYCHAIN, gmailConnect, gmailSecrets, gmailState, registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
 
 const PASSWORD = 'abcd efgh ijkl mnop';
 
@@ -37,6 +37,30 @@ test('the Test sends the app password on the engine\'s stdin only, and logs only
   assert.deepEqual(JSON.parse(calls[0].input), {address: 'sam@example.com', password: PASSWORD});
   assert.deepEqual(calls[0].env, {});
   assert.doesNotMatch(JSON.stringify(logged), /abcd|AUTHENTICATIONFAILED/);
-  assert.deepEqual(await handlers.gmailDisconnect(), {ok: true});
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: false});   // no Always on: nothing in a repo
   assert.deepEqual(calls[1].args, ['src.sources.gmail_imap', 'forget']);
+});
+
+test('Always on gets the address and app password together, or nothing', () => {
+  const store = {[GMAIL_KEYCHAIN.GMAIL_ADDRESS]: 'sam@example.com', [GMAIL_KEYCHAIN.GMAIL_APP_PASSWORD]: 'abcdefghijklmnop'};
+  assert.deepEqual(gmailSecrets(service => store[service] || ''), {GMAIL_ADDRESS: 'sam@example.com', GMAIL_APP_PASSWORD: 'abcdefghijklmnop'});
+  delete store[GMAIL_KEYCHAIN.GMAIL_ADDRESS];
+  assert.deepEqual(gmailSecrets(service => store[service] || ''), {});
+});
+
+// Guard: privacy — a Gmail disconnected on this computer is forgotten in the Always on repo too, or the cloud goes on reading the mail.
+test('with Always on, a saved app password goes to the repo and a Disconnect removes it there', async () => {
+  const handlers = {}, sent = [], removed = [];
+  const pipeline = {run: async (_storage, args, _onLine, _env, {onChild} = {}) => {
+    onChild?.({stdin: {on() {}, end() {}}});
+    return {code: 0, stdout: JSON.stringify(args.includes('forget') ? {ok: true} : {ok: true, email: 'sam@example.com'})};
+  }};
+  const github = {updateRepo: async () => { sent.push('repo'); }, removeRepoSecrets: async (_storage, names) => { removed.push(...names); return true; }};
+  registerGmailHandlers({DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}, cloud: () => true, github});
+  assert.equal((await handlers.gmailConnect({}, {address: 'sam@example.com', password: PASSWORD})).ok, true);
+  assert.deepEqual(sent, ['repo']);
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: true});
+  assert.deepEqual(removed, ['GMAIL_ADDRESS', 'GMAIL_APP_PASSWORD']);
+  github.removeRepoSecrets = async () => { throw new Error('GitHub answered 502'); };   // still in the repo: not disconnected yet
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'failed'});
 });

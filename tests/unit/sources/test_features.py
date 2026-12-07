@@ -17,6 +17,14 @@ class FeaturesTest(unittest.TestCase):
         self.assertTrue(features.enabled('telegram', {'TELEGRAM_BOT_TOKEN': 'x', 'TELEGRAM_CHAT_ID': 'y'}))
         self.assertFalse(features.enabled('score', {'ANTHROPIC_API_KEY': 'x', 'JOBADABRA_SCORE_MODEL': 'm'}))
 
+    def test_mail_is_on_with_an_app_password_or_a_google_sign_in(self):
+        # Owner, 8 Dec 2026: "IMAP only (Recommended)": Always on reads Gmail with its app password (GMAIL_APP_PASSWORD).
+        base = {'NOTION_TOKEN': 'n', 'ANTHROPIC_API_KEY': 'k'}
+        self.assertTrue(features.configured('mail', {**base, 'GMAIL_ADDRESS': 'a@example.com', 'GMAIL_APP_PASSWORD': 'p'}))
+        self.assertFalse(features.configured('mail', {**base, 'GMAIL_APP_PASSWORD': 'p'}))   # the reader needs the address too
+        self.assertTrue(features.configured('mail', {**base, 'GOOGLE_REFRESH_TOKEN': 't'}))
+        self.assertFalse(features.configured('mail', base))
+
     def test_disable_list_and_all(self):
         env = {'SERPAPI_API_KEY': 'x', 'JOBADABRA_DISABLE': ' Google_Jobs , mail '}
         self.assertFalse(features.enabled('google_jobs', env))

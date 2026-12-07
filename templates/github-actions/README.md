@@ -17,7 +17,7 @@ adds the times you choose (Settings → How often). Defaults:
 
 Your private repo needs:
 - **Secrets:** `ANTHROPIC_API_KEY`, `NOTION_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and
-  optionally `SERPAPI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
+  optionally `SERPAPI_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` (Gmail with an app password), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (Calendar).
 - **Variables:** your Notion IDs (`NOTION_APPLICATIONS_DB`, `NOTION_MATCHES_DB`, … — see
   `.env.example`), and the feature switches you use (`JOBADABRA_SCORE_MODEL`, …).
 

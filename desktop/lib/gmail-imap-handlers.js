@@ -4,6 +4,7 @@
 // through src/secret_store.py like every other secret. Guard: test/unit/main/gmail-imap-handlers.test.js.
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
+import {googleSecrets} from './google-keys.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
 const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
@@ -13,6 +14,16 @@ export function gmailState(readItem = keychain) {
   const email = readItem(GMAIL_KEYCHAIN.GMAIL_ADDRESS), password = readItem(GMAIL_KEYCHAIN.GMAIL_APP_PASSWORD);
   return email && password ? {connected: true, email} : {connected: false};
 }
+
+/** Gmail's address and app password for Always on (the GitHub repo's secrets GMAIL_ADDRESS, GMAIL_APP_PASSWORD; src/sources/gmail_imap.py
+ * credentials reads them there): both or nothing. Never logged. */
+export function gmailSecrets(readItem = keychain) {
+  const values = Object.fromEntries(Object.entries(GMAIL_KEYCHAIN).map(([name, service]) => [name, readItem(service)]));
+  return Object.values(values).every(Boolean) ? values : {};
+}
+
+/** Every mail secret Always on gets from this computer (main.js setExtraSecrets): the Google sign-in (Calendar) and Gmail's app password. */
+export const alwaysOnMailSecrets = () => ({...googleSecrets(), ...gmailSecrets()});
 
 /** The engine's one JSON answer line, or null when it printed none (a crash). */
 export function answerOf(stdout) {
@@ -31,7 +42,7 @@ export async function gmailConnect({address = '', password = ''} = {}, run) {
 }
 
 /** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailDisconnect. */
-export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog}) {
+export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud = () => false, github = null}) {
   const run = (args, input) => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
   // Demo mode: never this computer's store (the reference screenshots). The demo account has Gmail connected, as it had through the Google
   // sign-in, so Focus and Suggestions draw as before; JOBADABRA_DEMO_GMAIL=off shows the card not connected.
@@ -40,11 +51,17 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog}
   ipcMain.handle('gmailConnect', async (_event, given = {}) => {
     const answer = await gmailConnect(given, run).catch(() => null);
     appLog('connections', 'Gmail app password tested', {ok: !!answer?.ok, code: answer?.code || ''});   // never the address's password, never Gmail's text
+    // With Always on, the saved app password goes to the GitHub repo too (lib/github.js updateRepo, as a Google sign-in does).
+    if (answer?.ok && cloud() && github) github.updateRepo(storage).catch(error => appLog('connections', 'Gmail not sent to GitHub', {error: error.message}));
     return answer || {ok: false, code: 'failed'};
   });
   ipcMain.handle('gmailDisconnect', async () => {
     const {code, stdout} = await pipeline.run(storage, ['src.sources.gmail_imap', 'forget']);
-    appLog('connections', 'Gmail disconnected', {from: 'settings', code});
-    return code === 0 && answerOf(stdout)?.ok ? {ok: true} : {ok: false, code: 'failed'};
+    // Forgotten in the repo too, or Always on would go on reading the mail (lib/github.js removeRepoSecrets). A removal that failed fails the
+    // Disconnect, so the person presses it again instead of being told it is done while the cloud still reads the mail (Gitar, #4544).
+    const inRepo = code === 0 && cloud() && github ? await github.removeRepoSecrets(storage, Object.keys(GMAIL_KEYCHAIN))
+      .catch(error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return 'failed'; }) : false;
+    appLog('connections', 'Gmail disconnected', {from: 'settings', code, github: inRepo});
+    return code === 0 && answerOf(stdout)?.ok && inRepo !== 'failed' ? {ok: true, github: inRepo} : {ok: false, code: 'failed'};
   });
 }
