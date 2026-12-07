@@ -171,8 +171,21 @@ class RankTests(Fixture):
 
     def test_a_shared_board_with_no_record_for_the_field_is_read_after_the_proposals(self):
         """11 Nov 2026, #3835: a pilots' board the pool serves for the country was the first board read for a carpenter."""
-        merged = board_ideas._merge([board(7), board(8)], [{**board(1), 'rank': 0}, {**board(2), 'rank': 0, 'rank_fit70': 0}, {**board(3), 'rank': 2.5}])
-        self.assertEqual([b['host'] for b in merged], ['b3.example', 'b7.example', 'b8.example', 'b1.example', 'b2.example'])
+        merged = board_ideas._merge([board(7), board(8)], [{**board(1), 'rank': 0}, {**board(2), 'rank': 0, 'rank_fit70': 0}, {**board(3), 'rank': 2.5, 'rank_fit70': 1.0}])
+        self.assertEqual([b['host'] for b in merged], ['b3.example', 'b7.example', 'b8.example', 'b1.example', 'b2.example'])   # b3 proved with a fit job (#4539)
+
+    def test_a_board_only_with_jobs_in_places_waits_behind_the_proposals(self):
+        """#4539 (8 Dec 2026, owner: "A: proven boards first (Recommended)"): p1, a truck driver in Sofia, got 7 right jobs instead of 21. Three boards
+        with 1 job in places per install and no fit job (one install's whole list credited to every family) took the places ahead of Claude's proposals,
+        and OLX.bg, the one that gave 21, came 7th of 6. The Scout-measured boards still go first."""
+        named = lambda host, **extra: {'name': host, 'host': host, 'search_url': f'https://{host}/?q={{role}}', 'countries': ['Bulgaria'], **extra}
+        shared = [named('bazar.bg', rank=31.0, rank_fit70=0.0, measured=True), named('alo.bg', rank=24.0, rank_fit70=0.0, measured=True),
+                  named('bulwork.com', rank=1.0, rank_fit70=0.0), named('bulwork.net', rank=1.0, rank_fit70=0.0), named('karieri.bg', rank=1.0, rank_fit70=0.0),
+                  named('olx.bg', rank=0.0, rank_fit70=0.0)]
+        own = [named(host) for host in ('jobs.bg', 'olx.bg', 'bg.jooble.org', 'trans.bg', 'fastdriver.eu')]
+        merged = [b['host'] for b in board_ideas._merge(own, shared)]
+        self.assertEqual(merged[:6], ['bazar.bg', 'alo.bg', 'jobs.bg', 'olx.bg', 'bg.jooble.org', 'trans.bg'])   # first_jobs.SLICE_BOARDS places
+        self.assertEqual(merged[6:], ['fastdriver.eu', 'bulwork.com', 'bulwork.net', 'karieri.bg'], 'ranked but unproven: after the proposals, best first')
 
     def test_a_board_the_scout_measured_for_your_field_is_proven_without_a_fit_count(self):
         """12 Nov 2026 (owner: "We should now from the start what boards/employers we should read first"): 6 of 154 recorded first searches started

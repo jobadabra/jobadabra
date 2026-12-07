@@ -80,7 +80,7 @@ class BoardIdeasTests(unittest.TestCase):
     def test_a_scout_measured_board_comes_first_and_keeps_its_section_link_when_the_ai_proposes_the_same_board(self):
         """24 Oct 2026, board seeding: the central scout publishes a board's own section page; the AI names the same board with a plain search link."""
         facts = {'board': {'jobs.example': {'url': 'https://jobs.example/jobs/it-software', 'countries': ['pt'],
-                                            'relevant': [{'country': 'pt', 'family': 'software', 'installs': 1, 'in_places': 14, 'fit70': 0}]},
+                                            'relevant': [{'country': 'pt', 'family': 'software', 'installs': 1, 'in_places': 14, 'fit70': 0, 'measured': True}]},   # the site's mark since 13 Nov (#4539)
                            'weak.example': {'url': 'https://weak.example/?q={role}', 'countries': ['pt'],
                                             'relevant': [{'country': 'pt', 'family': 'software', 'installs': 1, 'in_places': 1, 'fit70': 0}]}}}
         answer = {'boards': [{'name': 'Net-Empregos', 'search_url': 'https://www.net-empregos.com/pesquisa-empregos.asp?chaves={role}&zona={place}',
@@ -97,7 +97,8 @@ class BoardIdeasTests(unittest.TestCase):
             again = board_ideas.ideas(dev, Client())   # the cached proposal is merged with the served boards afresh
             with mock.patch('src.ai.engine.ready', return_value=False):
                 offline = board_ideas.ideas({**dev, 'role_keywords': ['software engineer', 'x']})
-        self.assertEqual([b['host'] for b in found][:2], ['jobs.example', 'weak.example'], 'served boards first, best by local jobs per install')
+        self.assertEqual([b['host'] for b in found][:3], ['jobs.example', 'net-empregos.com', 'weak.example'],
+                         'the measured board first; one with only jobs in places after the AI\'s own (#4539, owner: "A: proven boards first")')
         self.assertEqual(found[0]['search_url'], 'https://jobs.example/jobs/it-software', 'the measured section link is kept, not the AI template')
         self.assertIn('net-empregos.com', [b['host'] for b in found], 'the AI still adds its own boards')
         self.assertEqual(found, again)
