@@ -82,7 +82,7 @@ def _payload(part):
 
 
 def _labels(fields):
-    names = [_text(q or a) for q, a in ITEM.findall(fields.get('X-GM-LABELS', b''))]
+    names = [_text(re.sub(rb'\\(.)', rb'\1', q) if q else a) for q, a in ITEM.findall(fields.get('X-GM-LABELS', b''))]   # Gmail quotes "\\Sent"
     labels = [SYSTEM_LABELS.get(name, name) for name in names]
     if '\\Seen' not in _text(fields.get('FLAGS', b'')):
         labels.append('UNREAD')
@@ -94,7 +94,7 @@ def _fields(head):
     fields = {}
     for name, value in re.findall(rb'(UID|X-GM-MSGID|INTERNALDATE) ("[^"]*"|\d+)', head):
         fields[name.decode()] = value.strip(b'"')
-    for name, value in re.findall(rb'(X-GM-LABELS|FLAGS) \(([^)]*)\)', head):
+    for name, value in re.findall(rb'(X-GM-LABELS|FLAGS) \(((?:"(?:[^"\\]|\\.)*"|[^"()])*)\)', head):   # a quoted label may hold ")"
         fields[name.decode()] = value
     return fields
 
