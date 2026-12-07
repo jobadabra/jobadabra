@@ -7,7 +7,8 @@ import {test} from 'node:test';
 const html = readScreenSource(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
 const js = readScreenSource(new URL('../../../renderer/pages/connections.js', import.meta.url), 'utf8');
 const preload = readScreenSource(new URL('../../../preload.cjs', import.meta.url), 'utf8');
-const WAYS_OUT = {google: 'Disconnect Gmail', telegram: 'Disconnect Telegram', cloud: 'Turn off Always on', 'tg-cloud': 'Turn off Telegram buttons'};
+// Google reads Calendar only; Gmail has its own card and way out (pages/gmail-imap.js) (owner, 8 Dec 2026: "IMAP only (Recommended)").
+const WAYS_OUT = {google: 'Disconnect Google Calendar', telegram: 'Disconnect Telegram', cloud: 'Turn off Always on', 'tg-cloud': 'Turn off Telegram buttons'};
 
 test('each connection has its slot and a red way-out button in it', () => {
   for (const [id, label] of Object.entries(WAYS_OUT)) {
@@ -17,5 +18,5 @@ test('each connection has its slot and a red way-out button in it', () => {
 });
 
 test('the disconnects reach the main process', () => {
-  for (const name of ['googleDisconnect', 'telegramDisconnect', 'cloudOff', 'telegramCloudOff']) assert.match(preload, new RegExp(`${name}: call\\('${name}'\\)`), name);
+  for (const name of ['googleDisconnect', 'gmailDisconnect', 'telegramDisconnect', 'cloudOff', 'telegramCloudOff']) assert.match(preload, new RegExp(`${name}: call\\('${name}'\\)`), name);
 });
