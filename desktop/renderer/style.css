@@ -2699,3 +2699,7 @@ details.qa-section { margin-top: var(--sp-3); }
 .qa-change-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .qa-change-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
 .qa-desktop-ai-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+
+/* Up next's two tabs (pages/focus-waiting.js; owner, 8 Dec 2026): Waiting on them hides the Your move list, its empty line and its count. */
+.focus-tabs { margin-bottom: var(--sp-3); }
+body[data-focus-tab="waiting"] #focus-list, body[data-focus-tab="waiting"] #focus-empty, body[data-focus-tab="waiting"] #focus-count-note { display: none; }

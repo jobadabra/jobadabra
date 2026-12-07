@@ -113,6 +113,16 @@ export const byFilter = (jobs, filter) => (filter === 'inbound' || filter === 'e
 // The list as it opens (the menu's "New matches"): the jobs waiting for a first look. The Jobs menu item carries this
 // count — the same number the list bar shows under the page title, whatever the list is later filtered to.
 export const toReview = jobs => byFilter(jobs, 'open').length;
+// In conversation: a person is talking to you about it. Every open inbound opportunity (a recruiter's pitch included),
+// and the jobs you applied to that reached a screening or interviews; those with a next step first.
+const OVER = new Set([...ENDED, 'Dismissed', 'Closed']);
+export const inConversation = jobs => jobs.filter(job => isInbound(job) ? !OVER.has(job.stage) : TALKING.has(job.stage))
+  .sort((a, b) => (b.next_step ? 1 : 0) - (a.next_step ? 1 : 0) || String(a.company).localeCompare(String(b.company)));
+/** Focus's "Waiting on them" tab (owner, 8 Dec 2026: "Each conversation appears in exactly one tab"): the conversations with no Up next item of yours, matched by page id or job link. */
+export function waitingOnThem(jobs, items) {
+  const pages = new Set((items || []).map(item => item.page_id).filter(Boolean)), links = new Set((items || []).map(item => item.job_url).filter(Boolean));
+  return inConversation(jobs || []).filter(job => !pages.has(job.page_id) && !links.has(job.url));
+}
 // A job's status pill: its own status, except that an application shows where it stands in Notion (its Stage),
 // e.g. Rejected rather than Applied.
 const STATUS = {unreviewed: [t('helperFlow.new'), 'info'], saved: [t('helpers.savedPlain'), 'signal'], applied: [t('helpers.stageApplied'), 'good'], dismissed: [t('helpers.stageDismissed'), 'neutral']};

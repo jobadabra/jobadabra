@@ -49,6 +49,7 @@ export default {namespace: "screenStaticMain", messages: {
   "text56": ["Get started", "Loslegen", "Commencer", "Inizia", "Empezar", "Începe", "Начать"],
   "text57": ["Up next", "Als Nächstes", "À suivre", "Prossimi passi", "A continuación", "În continuare", "Далее"],
   "text58": ["History", "Verlauf", "Historique", "Cronologia", "Historial", "Istoric", "История"],
+  "waitingEmpty": ["No conversation is waiting on them.", "Kein Gespräch wartet auf die andere Seite.", "Aucune conversation n’attend de réponse de leur part.", "Nessuna conversazione è in attesa di loro.", "Ninguna conversación espera su respuesta.", "Nicio conversație nu așteaptă răspunsul lor.", "Нет разговоров, где ждут их ответа."],
   "text59": ["Nothing waits for you right now.", "Im Moment wartet nichts auf dich.", "Rien ne vous attend pour le moment.", "Al momento non c’è nulla in attesa.", "Ahora mismo no hay nada pendiente.", "Nimic nu te așteaptă acum.", "Сейчас ничего не требует внимания."],
   "text60": ["Suggestions", "Vorschläge", "Suggestions", "Suggerimenti", "Sugerencias", "Sugestii", "Предложения"],
   "text61": ["Show all", "Alle anzeigen", "Tout afficher", "Mostra tutto", "Mostrar todo", "Arată tot", "Показать все"],
