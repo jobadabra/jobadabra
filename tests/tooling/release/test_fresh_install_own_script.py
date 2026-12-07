@@ -22,7 +22,7 @@ class FreshInstallUsesTheReleaseScript(unittest.TestCase):
         alert = job('alert')
         for need in ('mac', 'windows', 'ai-setup'):
             self.assertIn(need, alert.split('needs:', 1)[1].split('\n', 1)[0])
-        self.assertIn('failure()', alert)
+        self.assertIn("failure() && (github.event_name != 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main')", alert)   # as harness-daily: only a branch dispatch is silent
         self.assertIn('node ci-alert.mjs failure', alert)
 
 

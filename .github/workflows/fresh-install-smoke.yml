@@ -176,7 +176,7 @@ jobs:
   alert:
     name: Tell the owner when a fresh install fails
     needs: [pick, mac, windows, ai-setup]
-    if: ${{ failure() && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
+    if: ${{ failure() && (github.event_name != 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
