@@ -16,7 +16,7 @@ import {looksLikeLink, matches} from '../filter.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
 import {followFilter, searchingNow} from './jobs-find.js';
 import {icon} from '../icons.js';
-import {band, byStat, isStuck, fitTooltip, newOfTotal, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
+import {band, byStat, isStuck, fitTooltip, jobCounts, matchSplit, newOfTotal, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
@@ -74,14 +74,19 @@ export function applySaved(saved) {
 }
 
 /**
- * The words of the list bar: "12 new of 13 matches" on the plain New matches list (newOfTotal), "4 of 195 jobs" under a counter, else the plain count, then how many rows the engine left out.
- * @param {{split: ?{new: number, total: number}, statLabel: string, shown: number, all: number, notLoaded: number}} bar the split newOfTotal gave, the counter's name, the rows drawn, every loaded job, the rows not loaded
+ * The words of the list bar: "12 new of 13 matches" on the plain New matches list (newOfTotal), "4 of 195 jobs" under a counter, "Showing 6 of 209" on a cut list, else the plain count;
+ * on a cut list then every match in three parts that add up to the total: "2 strong, 153 below strong match, 54 not scored" (matchSplit).
+ * Why (owner, 8 Dec 2026): "150 + 54 = 204 but Show 203 more"; "The current wording suggests the 6 shown are all strong matches".
+ * @param {{split: ?{new: number, total: number}, statLabel: string, shown: number, all: number, total: number, parts: ?{strong: number, below: number, unscored: number}}} bar the split newOfTotal gave, the counter's name, the rows drawn, every loaded job, Total matches, matchSplit on a cut list (else null)
  * @returns {string}
  */
-function listBarText({split, statLabel, shown, all, notLoaded}) {
+function listBarText({split, statLabel, shown, all, total, parts}) {
   const plural = count => countedLabel('job', count);
-  const head = split ? t('pagesJobsHelp.newOfTotal', split) : statLabel ? t('pagesShortJobs.m195', {"length": shown, "plural": plural(all)}) : plural(shown);
-  return head + (notLoaded ? t('pagesDynamicJobs.m238', {"notLoaded": notLoaded}) : '');
+  const head = split ? t('pagesJobsHelp.newOfTotal', split) : statLabel ? t('pagesShortJobs.m195', {"length": shown, "plural": plural(all)})
+    : parts ? t('pagesDynamicJobs.showingOf', {shown, total}) : plural(shown);
+  if (!parts) return head;
+  const {strong, below, unscored} = parts;
+  return `${head} · ${[t('pagesDynamicJobs.strongPart', {strong, count: strong}), t('pagesDynamicJobs.belowStrong', {below, count: below}), t('pagesDynamicJobs.notScoredYet', {unscored, count: unscored})].join(', ')}`;
 }
 
 // clean-code-ok: Why (31 Oct 2026): the 252 complexity is the whole Jobs row draw, unchanged; this PR adds two lines to it (hold and restore the open ⋯ menu); splitting the draw is its own refactor.
@@ -110,7 +115,7 @@ export function renderJobs() {
   // Jobs found but never scored: the AI step did not run (it is not answering, a limit, no engine). Say so, once, above the list: the
   // rows show "Not scored" and a friend took that for a bug (2 Oct 2026, a search whose AI calls had stalled).
   // A job whose place is unclear is not the AI failing: its row says why (unscoredWhy).
-  const unscored = shared.allJobs.filter(job => job.fit == null && job.status === 'unreviewed' && !job.place_unclear).length;
+  const unscored = matchSplit(jobsState.lastJobsData, shared.allJobs).unscored;   // the list bar's "M not scored yet" too (owner, 8 Dec 2026: the notice said 13 with ~3,600 unscored past the cut)
   // The one callout: scores from the previous strategy (Re-score), else jobs not scored yet; the re-score's own card. While the queue after a search runs, its bar says it instead.
   paintScoreCall(unscored, searchingNow() || queueRuns());
   paintQueueBar();
@@ -379,7 +384,8 @@ export function renderJobs() {
   paintPickBar(renderJobs, toastMessage);   // the picked jobs' bar (pages/jobs-pick.js)
   // The engine sends the best rows only (src/desktop.py jobs): say how many are left out and offer them, never a silent cut (7 Oct 2026: 200 of 1,335).
   const notLoaded = Math.max(0, (jobsState.lastJobsData?.total ?? 0) - shared.allJobs.length);
-  $('jobs-count').textContent = listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length, notLoaded});
+  $('jobs-count').textContent = listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length,
+    total: jobCounts(jobsState.lastJobsData).total, parts: notLoaded ? matchSplit(jobsState.lastJobsData, shared.allJobs) : null});
   show($('jobs-more'), notLoaded > 0);
   $('jobs-more').textContent = t('pagesShortJobs.m196', {"value1": Math.min(notLoaded, MORE)});
   show($('jobs-filter'), !!statLabel);

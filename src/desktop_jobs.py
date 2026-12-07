@@ -70,6 +70,9 @@ def _neighbours():
         return set(), str
 
 
+STRONG_FIT = 70   # a Strong match (desktop/renderer/jobs-view.js STRONG_FIT, matchLabel): never cut from the list
+
+
 def _waits(job, fit, held):
     """True for a job that is counted as waiting instead of listed: held back (`held`: every unscored one, or a close neighbour of the person's work), not scored yet,
     never looked at by the person and not imported by them. One rule for both list modes."""
@@ -186,17 +189,21 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
                             place_unclear=not fit and _place_unclear(job)))
     rows = merge_copies(rows)   # one row per posting listed under several links; the stored rows stay as they are
     rows.sort(key=lambda r: (r['fit'] is not None, r['fit'] or 0, r['rank']), reverse=True)
-    # Every application stays in the list, however low its fit, so the app's application counters are complete.
-    kept = rows[:limit] + [r for r in rows[limit:] if r['status'] == 'applied']
+    # Every application stays in the list, however low its fit, so the app's application counters are complete; so does every strong match
+    # (owner, 8 Dec 2026: "70+, never cut"), so the New strong matches card and its list count them all.
+    kept = rows[:limit] + [r for r in rows[limit:] if r['status'] == 'applied' or (r['fit'] or 0) >= STRONG_FIT]
+    loaded = {id(r) for r in kept}
+    beyond = [r for r in rows if id(r) not in loaded]
     # New this week among the rows not sent: the app adds them to its own count, so a cut list's counts stay whole (7 Oct 2026: "200 new
-    # this week" of 1,335). Rows past `limit` are unscored or low-fit job matches, never applications.
+    # this week" of 1,335). Rows not loaded are unscored or below-strong job matches, never applications.
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
     return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked), 'waiting': waiting,
-            'review_beyond': sum(1 for r in rows[limit:] if r['status'] == 'unreviewed'),   # the Jobs badge counts them too
-            # Scored / high fit among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts) stay whole on a cut list.
-            'scored_beyond': sum(1 for r in rows[limit:] if r['status'] != 'applied' and r['fit'] is not None),
-            'high_beyond': sum(1 for r in rows[limit:] if r['status'] != 'applied' and (r['fit'] or 0) >= 70),
-            'week_beyond': sum(1 for r in rows[limit:] if r['status'] != 'applied' and (r.get('first_seen_at') or '')[:10] >= week)}
+            'review_beyond': sum(1 for r in beyond if r['status'] == 'unreviewed'),   # the Jobs badge counts them too
+            # Scored / unscored / high fit among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts, notScored) stay whole on a cut list.
+            'scored_beyond': sum(1 for r in beyond if r['fit'] is not None),
+            'unscored_beyond': sum(1 for r in beyond if r['fit'] is None),   # with scored_beyond, every row not loaded: the list bar's parts add up to the total (owner, 8 Dec 2026)
+            'high_beyond': sum(1 for r in beyond if (r['fit'] or 0) >= STRONG_FIT),
+            'week_beyond': sum(1 for r in beyond if (r.get('first_seen_at') or '')[:10] >= week)}
 
 
 def posting(db, code):

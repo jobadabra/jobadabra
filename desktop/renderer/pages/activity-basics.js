@@ -20,7 +20,7 @@ import {parseKitsReady} from '../kits-ready.js';
 import {openSetting} from './settings.js';
 import {$} from './core.js';
 import {shared} from './shared.js';
-import {freshSince, lastSearchStart} from '../jobs-view.js';
+import {lastRunNew} from '../jobs-view.js';
 import {lastAnswered, pendingMailQuestions} from './focus.js';
 import {keepPress, setPress, pressWhile, claudeReadButton, renderVisitsCard, viewJobsButton} from './activity-visits.js';
 import {lastActivity, renderActivity} from './activity-render.js';
@@ -36,6 +36,8 @@ import {MACHINE_LINE} from '../run-lines.js';
 export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', hour: '2-digit', minute: '2-digit'});
 /** Format two valid run timestamps as a localized minute/second duration. */
 export const duration = (a, b) => { const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s >= 60 ? t('pagesShortActivity.m4', {"value1": Math.floor(s / 60), "value2": s % 60}) : `${s} s`; };
+/** "22 added · 0 strong matches" ("22 added" before the list is loaded): a lastRunNew answer (jobs-view.js) as words, the same on the header, the New card's tooltip and the bottom bar. */
+export const newWords = ({added, strong}) => [t('pagesDynamicActivity.addedJobs', {added, count: added}), strong != null && t('pagesDynamicActivity.strongMatches', {strong, count: strong})].filter(Boolean).join(' · ');
 // The line under "Jobs": what's happening now, or when the last search ran.
 export async function showSearchStatus() {
   const runsNow = await window.pilot.runs();
@@ -48,9 +50,9 @@ export async function showSearchStatus() {
   if (searching) { title.textContent = t('pagesActivity.findingJobs'); detail.textContent = searchPhase(running.step) || t('pagesCommon.starting'); return; }
   if (!lastSearchAt) { title.textContent = t('pagesActivity.noCheck'); detail.textContent = ''; return; }
   const last = runs.find(run => (run.kind || 'search') === 'search');
-  // Why (df 2/2, 13 Nov 2026, owner: "Header shows the card's number"): once the jobs are loaded the header says what the Jobs page's New card says (jobs-view.js freshSince), one rule; before that, or with no list, the run's own count.
-  const since = lastSearchStart(runsNow), fresh = since && shared.allJobs.length ? freshSince(shared.allJobs, since).length : last?.new;   // lastSearchStart: the one answer the New card reads too
-  const found = fresh != null ? t('pagesDynamicActivity.m3', {"new": fresh, count: fresh}) : '';
+  // Why (owner, 8 Dec 2026: one meaning of "new"): the header, the New card and the bottom bar say the same lastRunNew (jobs-view.js): what the run added, then its strong matches.
+  const fresh = lastRunNew(runsNow, shared.allJobs);
+  const found = fresh ? ` · ${newWords(fresh)}` : '';
   const cost = billingLabel(last || {}) ? ` · ${billingLabel(last)}` : costText(last?.usd, usd => ` · ${dollars(usd)}`);
   if (last && !last.ok) { title.textContent = t('pagesActivity.checkProblems'); detail.textContent = clockTime(lastSearchAt); return; }
   title.textContent = t('pagesShortActivity.m5', {"when": clockTime(lastSearchAt), "found": found, "cost": cost});
@@ -209,11 +211,12 @@ export function nextWords(at, now = Date.now()) {
 export const plural = (n, word) => countedLabel(word, n);
 export const capital = text => String(text || '').replace(/^./, c => c.toUpperCase());
 // One line on what a finished run did.
-export function outcome(run) {
-  const said = outcomeOf(run);
+// fresh: a lastRunNew answer (jobs-view.js) said in place of the run's own count, where the Jobs screen shows it too (the bottom bar).
+export function outcome(run, fresh = null) {
+  const said = outcomeOf(run, fresh);
   return deliveryHead({...run, kind: kindOf(run)}) ? t('pagesDynamicActivity.m8', {"capital": capital(said)}) : said;
 }
-function outcomeOf(run) {
+function outcomeOf(run, fresh) {
   if (run.stopped === 'you') return t('pagesExtraCommon.stoppedByYou');
   // Closed while it ran (lib/pipeline.js INTERRUPTED): said as such, as its box does (7 Oct 2026: the row read "Unexpected error")
   if (run.interrupted) return t('pagesExtraCommon.interrupted');
@@ -226,6 +229,7 @@ function outcomeOf(run) {
   const failed = failedOutcome(run);
   if (failed) return failed;   // a failed run says so before what its Notion row reports (#301)
   if (!run.ok && !run.problem && !run.live && !run.waiting) return t('pagesExtraCommon.unexpectedError');   // no reason recognised: the box says what to do
+  if (fresh) return newWords(fresh);   // a search the Jobs screen counts too: its words, never the row's own count (owner, 8 Dec 2026)
   if (run.result) return run.result;  // a run read from Notion ⏱️ Search runs says it itself
   if (unsavedRun(run)) return t('pagesExtraCommon.resultNotSaved');   // the pill says No result (run-status.js)
   if (kindOf(run) === 'mail') {

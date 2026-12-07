@@ -77,6 +77,15 @@ class NotionListTests(unittest.TestCase):
         self.assertEqual([(r['url'], r['stage']) for r in result['jobs']], [('https://a/top', ''), ('https://a/rej', 'Rejected')])
         self.assertEqual(result['total'], 3)
 
+    def test_a_strong_match_is_never_cut_and_the_rest_are_counted_scored_or_not(self):
+        # Why (owner, 8 Dec 2026): "N more below strong match · M not scored yet"; a strong match (70+) always loads, so the New strong matches card counts every one.
+        with mock.patch.object(desktop.digest, 'eligible_jobs', return_value=([], [])), \
+                mock.patch.object(desktop.score, 'load', return_value={}):
+            result = desktop.jobs(sqlite3.connect(':memory:'), limit=1, notion_jobs=[
+                notion('https://a/top', fit=90), notion('https://a/strong', fit=70), notion('https://a/low', fit=20), notion('https://a/new', fit=None)])
+        self.assertEqual([r['url'] for r in result['jobs']], ['https://a/top', 'https://a/strong'])
+        self.assertEqual((result['scored_beyond'], result['unscored_beyond'], result['high_beyond']), (1, 1, 0))
+
 
 class AddedJobTests(unittest.TestCase):
     def test_a_job_you_added_is_in_the_list_from_its_applications_row_alone(self):
