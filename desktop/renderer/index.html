@@ -311,6 +311,8 @@
         <div class="jobs-head-right">
         <div class="head-actions">
           <button class="secondary with-icon" id="refresh" title="Finds your first jobs in seconds, then reads the job boards and every employer site on your list, searches wider when it needs to, removes the jobs that are gone or outside your search, and scores the new ones with AI." data-wand data-i18n-title="screenStaticAttributes.text15"><i data-icon="refresh"></i><span data-i18n="screenCommon.findJobs">Find jobs</span></button>
+          <!-- More ways to find jobs (owner, 4 Dec 2026, from Actions' More): Find jobs using your browser, Read this board (pages/actions.js). -->
+          <button type="button" class="secondary ui-more" id="find-more" title="More ways to find jobs" aria-label="More ways to find jobs" aria-haspopup="menu" aria-expanded="false" data-i18n-title="screenStaticAttributes.text143" data-i18n-aria-label="screenStaticAttributes.text143"><i data-icon="more"></i></button>
           <button class="primary with-icon" id="apply-open"><i data-icon="send"></i><span data-i18n="screenStaticMain.text27">Apply to jobs…</span></button>
         </div>
         <button class="last-search" id="search-status" title="Open the progress and history of your searches for new jobs" data-i18n-title="screenStaticAttributes.text16"><span class="dot"></span><b data-i18n="screenStaticMain.text28">No search yet</b><small></small></button>
@@ -404,7 +406,7 @@
           </section>
           <section class="card is-lit">
             <div class="focus-card-head"><h2 id="focus-up-title" data-i18n="screenStaticMain.text57">Up next</h2>
-              <span class="focus-head-side"><span class="muted small" id="focus-count-note"></span><button class="secondary small-button" id="focus-history-toggle" data-i18n="screenStaticMain.text58">History</button></span></div>
+              <span class="focus-head-side"><span class="muted small" id="focus-count-note"></span><button class="secondary small-button" id="focus-mail-check" data-wand title="Check Gmail &amp; Calendar now" data-i18n="screenStaticMain.text52" data-i18n-title="screenStaticAttributes.text144">Check now</button><button class="secondary small-button" id="focus-history-toggle" data-i18n="screenStaticMain.text58">History</button></span></div>
             <ol class="focus-list" id="focus-list"></ol>
             <p class="empty" id="focus-empty" hidden data-i18n="screenStaticMain.text59">Nothing waits for you right now.</p>
             <ol class="focus-history" id="focus-history" hidden></ol>
