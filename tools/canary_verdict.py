@@ -1,4 +1,4 @@
-"""Who a red stable-canary run blames: the stable build (a suite failed), our own harness (the plan job failed, no suite ever ran on the build), or nobody yet (every failed step only ran out of time)."""
+"""Who a red stable-canary run blames: the stable build (a suite failed), our own harness (the plan job or a job's setup failed, no suite ran on the build), or nobody yet (every failed step only ran out of time)."""
 import json
 import re
 import sys
@@ -11,6 +11,9 @@ from pathlib import Path
 # uses (a subset here on purpose: a note this does not recognise stays a stable red).
 TIMEOUT_NOTE = re.compile(r'did not (?:appear|finish|go quiet) within|never saw .{0,160}? after waiting \d+ ?ms|\(it hung\)|Timeout \d+\s?ms exceeded|budget ran out|still busy after')
 FAILED = ('failure', 'timed_out', 'startup_failure')
+# The step that runs a suite on the build, as both e2e workflows name it (e2e.yml "Run the <key> suite (the only try)", e2e-windows.yml "... suite on Windows ...").
+# Why (8 Dec 2026, #4518): a job whose Chromium download timed out never reached this step, yet the canary blamed the stable build and asked for a rollback.
+SUITE_STEP = re.compile(r'^Run the \S+ suite\b')
 
 
 def suite_of(name):
@@ -28,14 +31,23 @@ def timeouts_only(bad, failures):
     return bool(suites) and all(suite_of(job.get('name', '')) in suites for job in bad)
 
 
+def never_ran(job):
+    """True when a failed job's steps are known and its suite step did not run (skipped after a setup step failed): the build was never tested."""
+    steps = job.get('steps') or []
+    suite = [step for step in steps if SUITE_STEP.match(str(step.get('name', '')))]
+    return bool(suite) and all(step.get('conclusion') in ('skipped', None) for step in suite)
+
+
 def verdict(jobs, failures=None):
     """jobs = the e2e run's jobs ([{name, conclusion}]) -> 'green' | 'stable' | 'harness' | 'timeouts'.
-    A failed `plan` job (main's harness unit tests, the suite list) ran before any suite touched the stable tag: that is not the stable build failing.
+    A failed `plan` job (main's harness unit tests, the suite list), or a suite job whose setup failed before its suite step (never_ran), never tested the stable tag:
+    that is not the stable build failing. When another job's suite did fail, those jobs are left out and the rest decide.
     `timeouts`: the suites' own failure records are all waits running out (see TIMEOUT_NOTE); nobody knows yet whether the build is at fault."""
     bad = [j for j in jobs if j.get('conclusion') in FAILED]
     if not bad:
         return 'green'
-    if all(j.get('name') == 'plan' for j in bad):
+    bad = [j for j in bad if j.get('name') != 'plan' and not never_ran(j)]
+    if not bad:
         return 'harness'
     if timeouts_only(bad, failures):
         return 'timeouts'

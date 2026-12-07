@@ -1,0 +1,280 @@
+{
+ "run": "47669082160",
+ "why": "stable canary on desktop-v0.9.29 (e5c6df7), 6 Dec 2026: issue #4518 called it a stable failure, but the only failed step was the Chromium download timing out at 60% (5 min); the apply-6of8 suite step was skipped, so no suite ran on the build. jobs = the run's jobs (name, conclusion); the failed job keeps its steps (name, conclusion), Post steps cut.",
+ "jobs": [
+  {
+   "name": "plan",
+   "conclusion": "success"
+  },
+  {
+   "name": "Clock moved (report only)",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "Prompt cases (report only)",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "Coverage report (report only)",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "applyflows-1of3",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-6of8",
+   "conclusion": "failure",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job"
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v5"
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/checkout@v5"
+    },
+    {
+     "conclusion": "success",
+     "name": "Count this job's gh calls (the ledger)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-node@v5"
+    },
+    {
+     "conclusion": "success",
+     "name": "Run actions/setup-python@v6"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "The Free AI relay from this workflow's own commit"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Free AI relay (CI's AI since 26 Oct 2026; the site's handler on this runner, CI's own Workers AI token)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Record which commit this run tested (ui-findings.yml names it in every issue)"
+    },
+    {
+     "conclusion": "success",
+     "name": "The Electron cache action from this workflow's own commit"
+    },
+    {
+     "conclusion": "success",
+     "name": "Electron's zip from the cache (a GitHub 504 only hits a cold cache)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Install the app"
+    },
+    {
+     "conclusion": "success",
+     "name": "Install the tests"
+    },
+    {
+     "conclusion": "failure",
+     "name": "Chromium for the suites that use a browser (the real extension, the extension's page code)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Python packages the engine needs"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "A virtual display and Electron's libraries (Linux only)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Write the mutant into the app (mutation test only)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Earlier AI answers (replayed instead of paid again; lib/ai-meter.mjs)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "The merged PR's own AI answers (after a merge)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "The score-steadiness history of the night's live qualityai runs (lib/quality-rate.mjs)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "The App token for the lock (a re-run attempt's workflow token cannot create refs)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Take the suite's lock (only a suite on the real Notion workspace; waits, never dropped)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Run the apply-6of8 suite (the only try)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Outside-world health"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "AI answer candidates written for review"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "What the suite spent on Free AI (the relay's own meter)"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Keep the AI answers for the next run"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Run actions/cache/save@v5"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Keep the score-steadiness history, red or green (the night's live qualityai run on main)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Scan artifact contents for CI secrets"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Hand this PR's green AI answers to main's run after the merge (desktop/e2e/pr-answers.mjs)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Scan artifact contents for CI secrets"
+    },
+    {
+     "conclusion": "success",
+     "name": "The suite's part of the HTML report"
+    },
+    {
+     "conclusion": "success",
+     "name": "Scan artifact contents for CI secrets"
+    },
+    {
+     "conclusion": "success",
+     "name": "Steps and trace for /admin/e2e"
+    },
+    {
+     "conclusion": "success",
+     "name": "Scan artifact contents for CI secrets"
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Which app lines the suite ran (the code \u2192 suite map)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Scan artifact contents for CI secrets"
+    },
+    {
+     "conclusion": "success",
+     "name": "Screenshots and timings"
+    },
+    {
+     "conclusion": "success",
+     "name": "The App token to give the lock back (the first one may have expired)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Give the suite's lock back"
+    },
+    {
+     "conclusion": "success",
+     "name": "This job's gh calls and the budget left (the ledger)"
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job"
+    }
+   ]
+  },
+  {
+   "name": "applyflows-2of3",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-7of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-8of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-1of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-3of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-4of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-2of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "apply-5of8",
+   "conclusion": "success"
+  },
+  {
+   "name": "applyflows-3of3",
+   "conclusion": "success"
+  },
+  {
+   "name": "settings",
+   "conclusion": "success"
+  },
+  {
+   "name": "Integration shots (report only)",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "Nothing tested",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "AI credit health",
+   "conclusion": "success"
+  },
+  {
+   "name": "HTML report",
+   "conclusion": "success"
+  },
+  {
+   "name": "Telegram alert",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "Code \u2192 suite map",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "promote",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "Windows follows",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "AI review of the screenshots",
+   "conclusion": "skipped"
+  }
+ ]
+}

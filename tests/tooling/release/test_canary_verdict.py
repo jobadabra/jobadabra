@@ -7,11 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.canary_verdict import failures_in, verdict
+from tools.canary_verdict import SUITE_STEP, failures_in, verdict
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = (ROOT / '.github/workflows/stable-canary.yml').read_text()
 RUN = json.loads((ROOT / 'tests/fixtures/canary_41312012476.json').read_text())   # the recorded canary of 1 Nov 2026: 257 s, 176 s and 45 s of waiting
+SETUP_RED = json.loads((ROOT / 'tests/fixtures/canary_47669082160.json').read_text())   # the recorded canary of 6 Dec 2026 (#4518): Chromium's download timed out
 
 
 def job(name, conclusion):
@@ -95,6 +96,26 @@ class WaitsThatRanOut(unittest.TestCase):
         self.assertIn('canary_verdict.py --failures canary-artifacts', WORKFLOW)
         self.assertIn('timeouts) echo "result=timeouts"', WORKFLOW)
 
+
+    def test_the_recorded_setup_failure_is_the_harness_not_the_stable_build(self):
+        """#4518 (6 Dec 2026): the Chromium download timed out before the suite step, which was skipped; the issue still asked for a fix or a rollback."""
+        self.assertEqual(verdict(SETUP_RED['jobs']), 'harness')
+
+    def test_a_suite_step_that_ran_and_failed_is_still_stable(self):
+        steps = [{'name': 'Install the tests', 'conclusion': 'success'}, {'name': 'Run the apply-1of8 suite (the only try)', 'conclusion': 'failure'}]
+        self.assertEqual(verdict([{'name': 'apply-1of8', 'conclusion': 'failure', 'steps': steps}]), 'stable')
+        windows = [{'name': 'Run the apply suite on Windows (the only try)', 'conclusion': 'failure'}]
+        self.assertEqual(verdict([{'name': 'windows-apply', 'conclusion': 'failure', 'steps': windows}]), 'stable')
+
+    def test_a_failed_job_without_its_steps_stays_a_stable_red(self):
+        self.assertEqual(verdict([job('apply-1of8', 'failure')]), 'stable')
+
+    def test_the_suite_step_names_of_both_e2e_workflows_are_the_ones_the_verdict_reads(self):
+        for workflow, name in (('e2e.yml', 'Run the apply-1of8 suite (the only try)'), ('e2e-windows.yml', 'Run the apply suite on Windows (the only try)')):
+            text = (ROOT / '.github/workflows' / workflow).read_text()
+            step = re.search(r'- name: (Run the \$\{\{ matrix\.\w+ \}\} suite[^\n]*)', text).group(1)
+            self.assertTrue(SUITE_STEP.match(re.sub(r'\$\{\{ matrix\.\w+ \}\}', 'apply-1of8', step)), workflow)
+            self.assertTrue(SUITE_STEP.match(name), name)
 
 if __name__ == '__main__':
     unittest.main()
