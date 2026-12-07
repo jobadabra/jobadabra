@@ -256,9 +256,10 @@ def funnel(rows, events):
     for r in rows:
         stage, ordered = _field(r, 'stage'), kinds.get(_key(r['id']), [])
         app = {'stage': stage, 'seen': set(ordered) | {stage}, 'url': _field(r, 'url')}
-        if origin_of(r, ordered) == 'inbound':
+        inbound_row = origin_of(r, ordered) == 'inbound'
+        if inbound_row:
             inbound.append(app)
-        elif stage in OUTCOME_STAGES + funnel_steps.PREPARED_STAGES:
+        if funnel_steps.counts(stage, inbound_row, _field(r, 'applied_on')):
             apps.append(app)
     steps = funnel_steps.funnel(apps)
     weak = funnel_steps.focus(steps)

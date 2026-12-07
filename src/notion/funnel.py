@@ -93,18 +93,30 @@ def reached(stores):
     apps = []
     for row in rows:
         stage, ordered = row.get('stage') or '', kinds.get(_key(row['id']), [])
-        if origin_of(source=row.get('source') or '', stage=stage, notes=row.get('notes') or '', kinds=ordered,
-                     origin=row.get('origin') or '') == INBOUND:
-            continue
-        apps.append({'stage': stage, 'seen': set(ordered) | {stage}})
+        inbound = origin_of(source=row.get('source') or '', stage=stage, notes=row.get('notes') or '', kinds=ordered,
+                            origin=row.get('origin') or '') == INBOUND
+        if counts(stage, inbound, row.get('applied_on')):
+            apps.append({'stage': stage, 'seen': set(ordered) | {stage}})
     return apps
+
+
+def counts(stage, inbound, applied_on):
+    """True when an application is in this funnel: an outbound one prepared or sent, or an opportunity that found you once you
+    applied to it (an Applied on date, at an outcome stage).
+    Why (8 Dec 2026, owner: "Fix the data (Recommended)"): the funnel's Applied is the Jobs screen's Applied card's rule
+    (desktop/renderer/jobs-view.js isSent): an inbound job you applied to counts on both; it stays in the Inbound funnel too."""
+    if inbound:
+        return bool(applied_on) and stage in OUTCOME_STAGES
+    return stage in OUTCOME_STAGES + PREPARED_STAGES
 
 
 def funnel(apps):
     """One dict per step: reached, conversion from the previous step, waiting (still open there)."""
     steps, previous = [], None
     for index, (name, marks, benchmark, advice) in enumerate(STEPS):
-        here = apps if marks is None else [a for a in apps if a['seen'] & marks]
+        # Sent and later steps: only an application whose stage is sent now (an Applied event under a stage put back to Applying,
+        # "nothing was submitted", is not one), as the Jobs Applied card counts (desktop/renderer/jobs-view.js isSent).
+        here = apps if marks is None else [a for a in apps if a['seen'] & marks and a['stage'] in OUTCOME_STAGES]
         nxt = STEPS[index + 1][1] if index + 1 < len(STEPS) else None
         # Still open at this step: reached it, not the next one, not closed.
         waiting = [a for a in here if a['stage'] not in CLOSED_STAGES and not (nxt and a['seen'] & nxt)]

@@ -9,6 +9,7 @@ tests/unit/stores/test_store_rules.py on the memory store.
 import os
 
 from . import base
+from ..app_source import APP_SOURCE
 
 SOFT_STAGES = {'Saved', 'Dismissed', 'Kit ready'}
 # Stages with the employer's own evidence behind them (a confirmation email, an interview, an answer).
@@ -108,3 +109,25 @@ def add_event(stores, app, kind, source, *, at=None, note='', source_id='', inte
     fields = {k: v for k, v in (('note', note), ('source_id', source_id), ('interview_at', interview_at),
                                 ('changes', changes)) if v}
     return stores.events.add(app['id'], kind, at, source=source, **fields), False
+
+
+def applied_matches(stores, stages):
+    """A Job Matches row marked Applied always has its application: each one with no row in `stages` (job URL -> Stage, as
+    url_stages reads them) gets its Applications row at Applied, through mark(). Returns `stages` with them added.
+
+    Why (8 Dec 2026, owner: "Fix the data (Recommended)"): such a match counted on the Jobs Applied card (it reads the match's status)
+    but not in Focus's funnel (it reads applications), 17 against 16. Applied on stays empty: the day it was sent is not known, and
+    today's date would count it as sent today."""
+    have = {base.url_key(url) for url in stages}
+    added = {}
+    for match in stores.matches.list(status='Applied'):
+        url = (match.get('url') or '').strip()
+        if not url or base.url_key(url) in have:
+            continue
+        job = {k: match.get(k) for k in ('url', 'title', 'company', 'location', 'work_mode', 'fit') if match.get(k) not in (None, '')}
+        row, _ = mark(stores, {**job, 'source': APP_SOURCE}, 'Applied')   # a search found it: the app's own row, not a Telegram one
+        if row and row.get('applied_on'):
+            stores.applications.update(row['id'], {'applied_on': ''})
+        have.add(base.url_key(url))
+        added[url] = 'Applied'
+    return {**stages, **added}
