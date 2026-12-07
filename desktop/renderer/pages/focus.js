@@ -264,7 +264,6 @@ function showHistory(on) {
   show($('focus-list'), !on);
   show($('focus-empty'), !on && !$('focus-list').children.length);
   show($('focus-history'), on);
-  document.querySelector('.focus-tabs').hidden = on;   // History has no tabs
   renderWaiting();
   if (on) loadHistory();
 }

@@ -33,5 +33,9 @@ test('the tabs live inside Up next; Jobs has no In conversation fold and Focus n
   assert.doesNotMatch(html, /id="jobs-talking"|jobs-talking-list/);
   assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items\)/, 'Your move counts the Up next items drawn');
   assert.match(read('renderer/pages/focus.js'), /initWaiting\(\(\) => historyShown\)/, 'the tabs know when History shows');
-  assert.match(read('renderer/pages/focus-waiting.js'), /const onWaiting = tab === 'waiting' && !historyOn\(\)/, 'a redraw under History keeps Waiting hidden (Gitar on #4524)');
+  const page = read('renderer/pages/focus-waiting.js');
+  assert.match(page, /const onWaiting = known && tab === 'waiting' && !historyOn\(\)/, 'a redraw under History keeps Waiting hidden (Gitar on #4524)');
+  assert.match(page, /upNextItems = null/, 'Up next unread: no counts and no Waiting list, never "Your move (0)" (Gitar on #4527)');
+  assert.match(page, /show\(document\.querySelector\('\.focus-tabs'\), known && !historyOn\(\)\)/, 'hidden under History too');
+  assert.match(page, /const waiting = known \? waitingOnThem\(/);
 });
