@@ -71,7 +71,7 @@ test('a strong match among the new rows counts in all three, and the card lists 
     assert.match(status.querySelector('b').textContent, /22 added · 1 strong match$/);
     assert.match($('activity-step').textContent, /22 added · 1 strong match$/);
     assert.equal($('stat-fresh').textContent, '1');
-    assert.deepEqual(byStat(jobs, 'fresh', Date.now(), START).map(each => each.fit), [78], 'the card\'s click: its one row, 69 is not strong');
+    assert.deepEqual(byStat(jobs, 'fresh', Date.parse(END), START).map(each => each.fit), [78], 'the card\'s click: its one row, 69 is not strong');
   } finally { jobs.splice(4); }
 });
 
