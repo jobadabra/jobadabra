@@ -234,3 +234,25 @@ test('an answer says which engine wrote it and what it fell back from; aiLine is
   assert.equal(aiLine({}), '', 'an older broker that sends no engine prints nothing');
   assert.equal(aiLine({model: 'gpt-6-luna'}), 'AI: gpt-6-luna');
 });
+
+test('the run log names the broker-scrubbed Codex failure without logging the request or reply', async () => {
+  resetTold();
+  const lines = [], log = console.log;
+  console.log = line => lines.push(String(line));
+  const fellBack = [{engine: 'codex', why: 'failed', detail: 'Transport channel closed'}];
+  try {
+    const answer = await askBroker({model: 'claude-haiku-5-5', messages: [{role: 'user', content: 'private prompt'}]}, {env,
+      fetchImpl: fake(() => new Response(JSON.stringify({engine: 'claude', model: 'claude-haiku-5-5', reply: 'private reply', fellBack})))});
+    assert.deepEqual(answer.fellBack, fellBack, 'the sanitized detail reaches callers too');
+    assert.deepEqual(lines, ['AI: claude / claude-haiku-5-5 (codex failed: Transport channel closed)']);
+    assert.doesNotMatch(lines.join('\n'), /private prompt|private reply|jwt-for-run|\brt\b/);
+  } finally { console.log = log; resetTold(); }
+});
+
+test('fallback detail stays one line and at most 200 characters; absent detail keeps the reason', () => {
+  const line = detail => aiLine({engine: 'claude', fellBack: [{engine: 'codex', why: 'failed', detail}]});
+  assert.equal(line(`Transport\n channel\tclosed ${'x'.repeat(240)}`), `AI: claude (codex failed: ${`Transport channel closed ${'x'.repeat(240)}`.slice(0, 200)})`);
+  for (const detail of [undefined, null, '', ' \n\t']) assert.equal(line(detail), 'AI: claude (codex failed)');
+  assert.equal(line('(detail withheld: token-shaped)'), 'AI: claude (codex failed: (detail withheld: token-shaped))');
+  assert.equal(aiLine({engine: 'claude', fellBack: [{engine: 'codex', why: 'ran-out'}]}), 'AI: claude (codex ran-out)');
+});

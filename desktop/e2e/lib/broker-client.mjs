@@ -58,12 +58,16 @@ export async function runToken(env = process.env, fetchImpl = fetch, sleep = ms 
  */
 export const jobHeader = env => (env.GITHUB_JOB ? {'x-jobadabra-job': env.GITHUB_JOB} : {});
 
-/** One line for the engine that answered, e.g. "AI: claude / claude-haiku-5-5 (codex ran-out)"; '' when the answer says nothing (an older broker sends no engine). */
+/** One line for the answering engine and fallback reasons, including each broker-scrubbed detail (at most 200 characters); '' when the answer names neither engine nor model. */
 export function aiLine(answer) {
   const {engine, model, fellBack = []} = answer || {};
   const who = [engine, model].filter(Boolean).join(' / ');
   if (!who) return '';
-  const fell = fellBack.map(item => `${item.engine} ${item.why}`).join(', ');
+  // Why (8 Dec 2026, owner, ny): "codex failed" hid the cause; only the broker's sanitized detail belongs here, never the request or reply body.
+  const fell = fellBack.map(item => {
+    const detail = reasonOf(item.detail || '').slice(0, 200);
+    return `${item.engine} ${item.why}${detail ? `: ${detail}` : ''}`;
+  }).join(', ');
   return `AI: ${who}${fell ? ` (${fell})` : ''}`;
 }
 // Why (2 Nov 2026, owner: CI should know which model answers): each distinct line is printed once per process, not per call (a persona press makes hundreds), so the job log says which AI did the work and what it fell back from.

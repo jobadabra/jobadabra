@@ -12,7 +12,7 @@ const MAX_MINUTES = 35;   // Why (3 Nov 2026, Gitar on 7/12): the session step h
 const whole = value => (Number(value) > 0 ? Math.floor(Number(value)) : 0);
 
 /**
- * Who answered the broker's ping: 'refused' (no answer), 'codex', 'codex-busy' (another engine answered because Codex's model was at capacity: fellBack says `overloaded`, a blip), 'codex-out' (another engine answered and Codex is named in fellBack for any other reason) or 'other' (another engine, nothing said about Codex).
+ * Who answered the broker's ping: 'refused' (no answer), 'codex', 'codex-out' (explicit `ran-out` quota), 'codex-failed' (`failed` or `cut`), 'codex-busy' (only `overloaded`), 'codex-unavailable' (another Codex fallback), or 'other' (nothing said about Codex).
  * Why (5 Nov 2026, a8's broker change via mac-32): a capacity blip at the first call must not give a half session labelled "Codex ran out".
  */
 export function engineState(answer) {
@@ -20,7 +20,10 @@ export function engineState(answer) {
   if (answer.engine === 'codex') return 'codex';
   const codex = (answer.fellBack || []).filter(item => item.engine === 'codex');
   if (!codex.length) return 'other';
-  return codex.every(item => item.why === 'overloaded') ? 'codex-busy' : 'codex-out';
+  // Why (8 Dec 2026, owner, ny): failed Codex calls halved the night as "ran out"; only the broker's explicit quota reason warrants that cut.
+  if (codex.some(item => item.why === 'ran-out')) return 'codex-out';
+  if (codex.some(item => ['failed', 'cut'].includes(item.why))) return 'codex-failed';
+  return codex.every(item => item.why === 'overloaded') ? 'codex-busy' : 'codex-unavailable';
 }
 
 /**
@@ -32,9 +35,9 @@ export function capsFor(state, vars = {}, detail = '') {
   if (state === 'refused') return {skip: true, reason: detail || 'the AI broker did not answer', ...base, note: `No session tonight: ${detail || 'the AI broker did not answer'}.`};
   // Why (7 Nov 2026, #3378): the steps a night may plan depend on what a step costs on the engine that answered (1k resumed on Codex, 9k on Claude), so the session gets that number and sizes its goals from it (lib/agent-steps.mjs).
   const step_tokens = state === 'codex' ? STEP_TOKENS.resumed : STEP_TOKENS.stateless;
-  if (state !== 'codex-out') return {skip: false, reason: '', ...base, step_tokens, note: {codex: 'Codex answers: the full session.', 'codex-busy': 'Codex was at capacity at the first call: the full session (each call tries Codex first).'}[state] || 'Another engine answers: the full session.'};
+  if (state !== 'codex-out') return {skip: false, reason: '', ...base, step_tokens, note: {codex: 'Codex answers: the full session.', 'codex-busy': 'Codex was at capacity at the first call: the full session (each call tries Codex first).', 'codex-failed': 'Codex failed at the first call: the full session (each call tries Codex first).', 'codex-unavailable': 'Codex was unavailable at the first call: the full session (each call tries Codex first).'}[state] || 'Another engine answers: the full session.'};
   const half = key => Math.max(HALF_FLOOR[key], Math.floor(base[key] / 2));
-  return {skip: false, reason: '', minutes: half('minutes'), calls: half('calls'), steps: half('steps'), step_tokens, note: 'Codex ran out: a half session on the engine that answers.'};
+  return {skip: false, reason: '', minutes: half('minutes'), calls: half('calls'), steps: half('steps'), step_tokens, note: 'Codex ran out of quota: a half session on the engine that answers.'};
 }
 
 /** The git arguments listing the commits since the last session (`last` = its commit from the memory branch; none = the last 30), in the shape lib/agent-knowledge.mjs changedSince reads. */

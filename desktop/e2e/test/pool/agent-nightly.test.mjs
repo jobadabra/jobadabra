@@ -73,7 +73,29 @@ test('Codex at capacity is a blip, not "ran out": the ping names it and the nigh
   const busy = {ok: true, engine: 'claude', fellBack: [{engine: 'codex', why: 'overloaded', detail: 'Selected model is at capacity'}]};
   const mixed = {ok: true, engine: 'claude', fellBack: [{engine: 'codex', why: 'overloaded'}, {engine: 'codex', why: 'ran-out'}]};
   assert.equal(engineState(busy), 'codex-busy');
-  assert.equal(engineState(mixed), 'codex-out', 'any other reason from Codex is still out');
+  assert.equal(engineState(mixed), 'codex-out', 'an explicit quota refusal still halves the session');
   assert.equal(capsFor('codex-busy', {}).steps, FULL.steps);
   assert.match(capsFor('codex-busy', {}).note, /Codex was at capacity at the first call: the full session/);
+});
+
+test('a failed Codex ping is not used-up quota and keeps a full session', () => {
+  const answer = why => ({ok: true, engine: 'claude', fellBack: [{engine: 'codex', why, detail: 'Transport channel closed'}]});
+  for (const why of ['failed', 'cut']) {
+    const state = engineState(answer(why)), caps = capsFor(state);
+    assert.equal(state, 'codex-failed');
+    assert.deepEqual([caps.minutes, caps.calls, caps.steps], [FULL.minutes, FULL.calls, FULL.steps]);
+    assert.match(caps.note, /Codex failed at the first call/);
+    assert.doesNotMatch(caps.note, /ran out|quota|half session/);
+  }
+  const quota = capsFor(engineState(answer('ran-out')));
+  assert.match(quota.note, /quota/);
+  assert.equal(quota.calls, FULL.calls / 2);
+});
+
+test('a Codex fallback without an explicit quota reason never claims it ran out', () => {
+  for (const why of ['demoted', 'unavailable', 'busy', undefined]) {
+    const caps = capsFor(engineState({ok: true, engine: 'claude', fellBack: [{engine: 'codex', why}]}));
+    assert.equal(caps.calls, FULL.calls);
+    assert.doesNotMatch(caps.note, /ran out|quota|half session|Codex failed/);
+  }
 });
