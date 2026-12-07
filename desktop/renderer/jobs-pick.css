@@ -1,0 +1,6 @@
+/* Jobs list selection (pages/jobs-pick.js): in Select mode a box sits at each row's top-left corner, clear of the fit score; the bar is the shared .foldbar. */
+.job-row { position: relative; }
+.job-pick { position: absolute; top: -9px; left: -9px; z-index: 1; display: flex; padding: var(--sp-1); background: var(--surface); border-radius: var(--r-sm); cursor: pointer; }
+.job-pick input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.jobs-pick-bar b { font-weight: 600; }
+#jobs-select[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal-edge); color: var(--signal-ink); }

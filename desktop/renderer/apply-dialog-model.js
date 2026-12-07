@@ -49,12 +49,13 @@ export async function confirmBeforeStart({mode, autoConfirmedAt = '', linkedinCo
  * Why (owner, 3 Dec 2026: "For a batch, I think we should display always the popup"): the dialog's shown mode is always sent as the pick, so this window is the batch's
  * one question and the first-choice gate lets it through (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW); replaces the 7 Nov `chosen` rule that held the pick back for the gate.
  */
-export async function applyDialogStart({count, pick = '', autoConfirmedAt = '', linkedinConfirmedAt = '', cancelled = false, start}) {
+export async function applyDialogStart({count, jobCodes = null, pick = '', autoConfirmedAt = '', linkedinConfirmedAt = '', cancelled = false, start}) {
   if (cancelled) return {cancelled: true};
   const n = validCount(count);
   if (!n) return {ok: false, error: t('helperFlow.applyCountBounds')};
-  // Why (8 Nov 2026, [fa] 2/2; 14 Nov 2026, plan 4b-1): `checkFirst` asks the app to hold a Full automation batch for its form check and the person's answer to the split (pages/apply-check.js); other modes ignore it. The LinkedIn yes goes with the pick.
-  try { return await start({n, mode: 'settings', checkFirst: true, ...(pick ? {pick} : {}), ...(autoConfirmedAt ? {autoConfirmedAt} : {}), ...(linkedinConfirmedAt ? {linkedinConfirmedAt} : {})}); } catch (error) {
+  // Why (8 Nov 2026, [fa] 2/2; 14 Nov 2026, plan 4b-1): `checkFirst` asks the app to hold a Full automation batch for its form check and the person's answer to the split (pages/apply-check.js); other modes ignore it. The LinkedIn yes goes with the pick, and the jobs ticked in the Jobs list (`jobCodes`, 7 Dec 2026) with the count.
+  // jobCodes: the jobs ticked in the Jobs list (owner, 7 Dec 2026): the batch takes only those (lib/apply.js onlyThese).
+  try { return await start({n, mode: 'settings', checkFirst: true, ...(jobCodes?.length ? {jobCodes} : {}), ...(pick ? {pick} : {}), ...(autoConfirmedAt ? {autoConfirmedAt} : {}), ...(linkedinConfirmedAt ? {linkedinConfirmedAt} : {})}); } catch (error) {
     // Why (2026-10-28, owner screenshot): a rejected call arrives as "Error invoking remote method 'apply': Error: <reason>"; the person gets the reason and what to do, not Electron's wrapper.
     const reason = String(error?.message || '').replace(/^Error invoking remote method '[^']*':\s*(Error:\s*)?/, '').trim();
     return {ok: false, error: t('helperFlow.applyStartFailed', {reason: `${reason || t('helperFlow.somethingWrong')}${reason.endsWith('.') || !reason ? '' : '.'}`})};

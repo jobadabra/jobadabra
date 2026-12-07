@@ -167,27 +167,33 @@ export function registerKitHandlers(ctx) {
   // The window's 'tailorCv' is answered in cv-handlers.js: it also marks the job as being tailored for the form's panel and restarts the job's open form when done.
   // Tailor CVs for top matches (Actions): the best N open jobs without a tailored CV, one after another (about 1-2 minutes each),
   // so the form needs no wait for it. One notification at the end; each CV is listed on its job as 📄 Tailored CV to check.
-  ipcMain.handle('tailorTop', async (_, count) => {
+  // codes: the jobs ticked in the Jobs list (Tailor for selected, 4 Dec 2026): exactly those, not the top N.
+  ipcMain.handle('tailorTop', async (_, count, codes) => {
+    const chosen = Array.isArray(codes) && codes.length ? codes.map(String) : null;
     const n = Math.max(1, Math.min(10, Number(count) || 5));
     const gate = needsNotion('tailor');
     if (gate) return gate;
     const blocked = await allowanceBlock();
     if (blocked) return blocked;
-    appLog('cv', 'tailor top matches', {asked: n, by: 'you'});
+    appLog('cv', 'tailor top matches', {asked: chosen ? chosen.length : n, by: 'you', picked: !!chosen});
+    // Which jobs: the ones ticked (Tailor for selected) or the top N without a tailored CV; the words each case says.
+    const which = chosen
+      ? {reading: `Reading the ${chosen.length} job${chosen.length === 1 ? '' : 's'} you picked…`, pick: jobs => apply.pickChosen(jobs, chosen), none: () => 'The jobs you picked are no longer in your list.', whose: 'the jobs you picked'}
+      : {reading: `Finding your ${n} best matches without a tailored CV…`, pick: jobs => apply.pickUntailored(jobs, n), none: jobs => apply.nothingToTailor(jobs), whose: 'your best matches'};
     // A tracked task like a Jobs check: the banner, a live log, a row in Recent activity and the result line. Started, not awaited: the window follows it.
     pipeline.work(storage, 'tailor', log, async (tee, signal) => {
       let done = 0, failed = 0, usd = 0;
       const tailored = [];
-      tee(`Finding your ${n} best matches without a tailored CV…`);   // reading the job list takes a few seconds: the banner is already up
-      const jobs = (await pipeline.jobs(storage)).jobs;
-      const picked = apply.pickUntailored(jobs, n);
+      tee(which.reading);   // reading the job list takes a few seconds: the banner is already up
+      const jobs = (await (chosen ? apply.onlyThese(pipeline.jobs, chosen) : pipeline.jobs)(storage)).jobs;   // the ticked jobs, past the first 200 rows too (Gitar on #4517)
+      const picked = which.pick(jobs);
       appLog('cv', 'tailor top matches picked', {asked: n, jobs: picked.length});
       if (!picked.length) {
-        const none = apply.nothingToTailor(jobs);
+        const none = which.none(jobs);
         tee(none); tee('<<<message'); tee(none); tee('message>>>');
         return {ok: true, made: 0};   // nothing to do is not a failure, and it made no CV: its row links to none (#3639)
       }
-      tee(`Tailoring ${picked.length} CV${picked.length === 1 ? '' : 's'} for your best matches (1-2 minutes each)`);
+      tee(`Tailoring ${picked.length} CV${picked.length === 1 ? '' : 's'} for ${which.whose} (1-2 minutes each)`);
       for (const [index, job] of picked.entries()) {
         if (signal?.aborted) break;   // Stop: the CV being written is finished (its AI call is paid for), no next one starts
         tee(`Tailoring ${index + 1} of ${picked.length}: ${job.title} · ${job.company}`);

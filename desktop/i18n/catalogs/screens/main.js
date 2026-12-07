@@ -142,5 +142,6 @@ export default {namespace: "screenStaticMain", messages: {
   "text149": ["Load more", "Mehr laden", "Charger plus", "Carica altro", "Cargar más", "Încarcă mai multe", "Загрузить ещё"],
   "text150": ["New (last run)", "Neu (letzte Suche)", "Nouvelles (dernière recherche)", "Nuove (ultima ricerca)", "Nuevas (última búsqueda)", "Noi (ultima căutare)", "Новые (последний поиск)"],
   "text151": ["Interviews", "Gespräche", "Entretiens", "Colloqui", "Entrevistas", "Interviuri", "Собеседования"],
+  "text153": ["Select", "Auswählen", "Sélectionner", "Seleziona", "Seleccionar", "Selectează", "Выбрать"],
   "text152": ["Run history", "Ausführungsverlauf", "Historique des exécutions", "Cronologia esecuzioni", "Historial de ejecuciones", "Istoricul rulărilor", "История запусков"],
 }};

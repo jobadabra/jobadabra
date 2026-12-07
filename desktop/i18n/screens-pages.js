@@ -27,6 +27,7 @@ import {messages as readyReports} from './catalogs/pages/ready-reports.js';
 import {messages as jobsHelp} from './catalogs/pages/jobs-help.js';
 import {messages as profileMore} from './catalogs/pages/profile-more.js';
 import {messages as jobsFinal} from './catalogs/pages/jobs-final.js';
+import {messages as jobsPick} from './catalogs/pages/jobs-pick.js';
 import {messages as linkedinServices} from './catalogs/pages/linkedin-services.js';
 import {messages as easyApply} from './catalogs/pages/easy-apply.js';
 import {messages as readinessTab} from './catalogs/pages/readiness-tab.js';
@@ -85,6 +86,7 @@ for (const [locale, messages] of Object.entries(readyReports)) registerMessages(
 for (const [locale, messages] of Object.entries(jobsHelp)) registerMessages(locale, 'pagesJobsHelp', messages);
 for (const [locale, messages] of Object.entries(profileMore)) registerMessages(locale, 'pagesProfileMore', messages);
 for (const [locale, messages] of Object.entries(jobsFinal)) registerMessages(locale, 'pagesJobsFinal', messages);
+for (const [locale, messages] of Object.entries(jobsPick)) registerMessages(locale, 'pagesJobsPick', messages);
 for (const [locale, messages] of Object.entries(linkedinServices)) registerMessages(locale, 'pagesLinkedinServices', messages);
 for (const [locale, messages] of Object.entries(easyApply)) registerMessages(locale, 'pagesEasyApply', messages);
 for (const [locale, messages] of Object.entries(readinessTab)) registerMessages(locale, 'pagesReadinessTab', messages);
