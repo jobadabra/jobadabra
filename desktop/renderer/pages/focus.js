@@ -265,7 +265,7 @@ function showHistory(on) {
   show($('focus-empty'), !on && !$('focus-list').children.length);
   show($('focus-history'), on);
   document.querySelector('.focus-tabs').hidden = on;   // History has no tabs
-  if (on) { show($('focus-waiting'), false); show($('focus-waiting-empty'), false); } else renderWaiting();
+  renderWaiting();
   if (on) loadHistory();
 }
 const dayOf = iso => {
@@ -413,7 +413,7 @@ export async function saveDailyTarget(input) {
 export async function init() {
   paintChartFirst();   // as last drawn: nothing below it moves when Focus is read
   initSuggestions();
-  initWaiting();
+  initWaiting(() => historyShown);
   $('focus-history-toggle').addEventListener('click', () => showHistory(!historyShown));
   window.addEventListener('activity-updated', () => renderOnboarding());
   $('onboarding-hide').addEventListener('click', () => {

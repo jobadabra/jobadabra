@@ -13,7 +13,7 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openJobPanel} from './job-panel.js';
 
-let tab = 'move', moveCount = 0, upNextItems = [];
+let tab = 'move', moveCount = 0, upNextItems = [], historyOn = () => false;
 
 /** One conversation's row: its role, stage, who and next step; a click opens the job's page here (owner, 3 Dec 2026: never Notion). */
 function waitingRow(job, mixed) {
@@ -45,15 +45,16 @@ export function renderWaiting(items) {
   $('focus-waiting').replaceChildren(...waiting.map(job => waitingRow(job, mixed)));
   $('focus-tab-move').textContent = t('pagesDynamicFocusInterviews.yourMove', {count: moveCount});
   $('focus-tab-waiting').textContent = t('pagesDynamicFocusInterviews.waitingOnThem', {count: waiting.length});
-  const onWaiting = tab === 'waiting';
+  const onWaiting = tab === 'waiting' && !historyOn();   // History hides the tabs and their lists (Gitar on #4524: a redraw must not bring Waiting back over it)
   for (const [id, on] of [['focus-tab-move', !onWaiting], ['focus-tab-waiting', onWaiting]]) { $(id).classList.toggle('is-active', on); $(id).setAttribute('aria-selected', String(on)); }
-  document.body.dataset.focusTab = tab;   // style.css hides the Your move list, its empty line and count while Waiting shows
+  document.body.dataset.focusTab = onWaiting ? 'waiting' : 'move';   // style.css hides the Your move list, its empty line and count while Waiting shows
   show($('focus-waiting'), onWaiting);
   show($('focus-waiting-empty'), onWaiting && !waiting.length);
 }
 
-/** The tabs' clicks, and a redraw when the jobs list is read again (a stage changed). */
-export function initWaiting() {
+/** The tabs' clicks, and a redraw when the jobs list is read again (a stage changed). `isHistory`: whether Focus shows History instead (pages/focus.js). */
+export function initWaiting(isHistory = historyOn) {
+  historyOn = isHistory;
   $('focus-tab-move').addEventListener('click', () => { tab = 'move'; renderWaiting(); });
   $('focus-tab-waiting').addEventListener('click', () => { tab = 'waiting'; renderWaiting(); });
   document.addEventListener('menu:refresh', () => renderWaiting());   // pages/jobs.js: fired once the jobs are read
