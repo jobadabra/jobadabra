@@ -33,7 +33,6 @@ import {init as interviews} from './pages/interviews.js';
 import {init as reports} from './pages/reports.js';
 import {init as matchCheck} from './pages/match-check.js';
 import {init as tune} from './pages/tune.js';
-import {mountStageTips} from './tips.js';
 import {init as focus} from './pages/focus.js';
 import {init as feedback} from './pages/feedback.js';
 import {init as logs} from './pages/logs.js';
@@ -116,10 +115,6 @@ await startup();
 await interviews();
 matchCheck();
 tune();
-// Tips on the other stops (the Application sessions page has its own): the topics of that stop, one slim bar, hidden everywhere with one ×.
-mountStageTips('tips-jobs', ['cv', 'tailor', 'ats', 'knockout', 'timing']);
-mountStageTips('tips-focus', ['follow-up', 'mindset', 'timing']);
-mountStageTips('tips-interviews', ['interview', 'mindset']);
 await calendar();
 reports();
 await focus();

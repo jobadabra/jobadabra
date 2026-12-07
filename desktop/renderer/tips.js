@@ -129,16 +129,6 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 const barsOnScreen = () => [...document.querySelectorAll('.ss-tips[data-ready]')];
 function repaintAll() { for (const slot of barsOnScreen()) paint(slot); }
 
-// A bar on another stop's page (Jobs, Focus, Interviews): shows the tips about that stop.
-export function mountStageTips(id, categories) {
-  const slot = document.getElementById(id);
-  if (!slot || slot.dataset.ready) return;
-  askAudience();
-  slot.dataset.categories = categories.join(',');
-  slot.dataset.ready = '1';
-  paint(slot);
-}
-
 // Called whenever the sessions page is drawn: shows the ticker while there is a session, otherwise hides the slot.
 export function syncTips({active, url = ''}) {
   const slot = document.getElementById('ss-tips');
