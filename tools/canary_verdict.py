@@ -14,6 +14,15 @@ FAILED = ('failure', 'timed_out', 'startup_failure')
 # The step that runs a suite on the build, as both e2e workflows name it (e2e.yml "Run the <key> suite (the only try)", e2e-windows.yml "... suite on Windows ...").
 # Why (8 Dec 2026, #4518): a job whose Chromium download timed out never reached this step, yet the canary blamed the stable build and asked for a rollback.
 SUITE_STEP = re.compile(r'^Run the \S+ suite\b')
+# e2e.yml's setup steps that never touch the stable build: a download or a runner package for the harness. A failure anywhere else before the suite
+# (installing the app, the engine's packages from the tag's requirements) can be the build's, so it stays a stable red (Gitar on #4531).
+# Guard: tests/tooling/release/test_canary_verdict.py checks each name is still a step of e2e.yml.
+HARNESS_SETUP = (
+    "Chromium for the suites that use a browser (the real extension, the extension's page code)",
+    "Electron's zip from the cache (a GitHub 504 only hits a cold cache)",
+    "Install the tests",
+    "A virtual display and Electron's libraries (Linux only)",
+)
 
 
 def suite_of(name):
@@ -32,10 +41,12 @@ def timeouts_only(bad, failures):
 
 
 def never_ran(job):
-    """True when a failed job's steps are known and its suite step did not run (skipped after a setup step failed): the build was never tested."""
+    """True when a failed job's steps are known, its suite step did not run, and every failed step is a harness-only setup step (HARNESS_SETUP): the build was never tested."""
     steps = job.get('steps') or []
     suite = [step for step in steps if SUITE_STEP.match(str(step.get('name', '')))]
-    return bool(suite) and all(step.get('conclusion') in ('skipped', None) for step in suite)
+    failed = [str(step.get('name', '')) for step in steps if step.get('conclusion') in FAILED]
+    return (bool(suite) and all(step.get('conclusion') in ('skipped', None) for step in suite)
+            and bool(failed) and all(name in HARNESS_SETUP for name in failed))
 
 
 def verdict(jobs, failures=None):

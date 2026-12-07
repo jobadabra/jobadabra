@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.canary_verdict import SUITE_STEP, failures_in, verdict
+from tools.canary_verdict import HARNESS_SETUP, SUITE_STEP, failures_in, verdict
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = (ROOT / '.github/workflows/stable-canary.yml').read_text()
@@ -106,6 +106,15 @@ class WaitsThatRanOut(unittest.TestCase):
         self.assertEqual(verdict([{'name': 'apply-1of8', 'conclusion': 'failure', 'steps': steps}]), 'stable')
         windows = [{'name': 'Run the apply suite on Windows (the only try)', 'conclusion': 'failure'}]
         self.assertEqual(verdict([{'name': 'windows-apply', 'conclusion': 'failure', 'steps': windows}]), 'stable')
+
+    def test_a_failed_app_install_before_the_suite_stays_a_stable_red(self):
+        """Gitar on #4531: installing the app touches the stable build, so its failure is the build's, though the suite step was skipped."""
+        steps = [{'name': 'Install the app', 'conclusion': 'failure'}, {'name': 'Run the apply-1of8 suite (the only try)', 'conclusion': 'skipped'}]
+        self.assertEqual(verdict([{'name': 'apply-1of8', 'conclusion': 'failure', 'steps': steps}]), 'stable')
+
+    def test_every_harness_setup_step_is_still_a_step_of_e2e_yml(self):
+        names = set(re.findall(r'^      - name: (.+)$', (ROOT / '.github/workflows/e2e.yml').read_text(), re.M))
+        self.assertEqual([name for name in HARNESS_SETUP if name not in names], [])
 
     def test_a_failed_job_without_its_steps_stays_a_stable_red(self):
         self.assertEqual(verdict([job('apply-1of8', 'failure')]), 'stable')

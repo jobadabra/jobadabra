@@ -411,6 +411,7 @@ jobs:
         run: npm ci || npm install
       - name: Does the suite use a browser
         id: browser
+        timeout-minutes: 5
         working-directory: desktop/e2e
         # A suite says it needs one: `export const browser = true` (the app's extension browser) or `export const needsChromium = true` (a plain Chromium).
         run: |
