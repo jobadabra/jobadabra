@@ -1,14 +1,14 @@
-/* global document, window */
+/* global CustomEvent, document, window */
 // Reading the Actions page and Recent activity the way a person sees them, running a task and counting its rows, and the feed the engine reads;
 // shared by suites/jobs.mjs, lib/quality-journey.mjs and lib/storemove-steps.mjs (the activity suites and their common start are gone).
 // Job: wait on state
+import {goView} from './go-view.mjs';
 import fs from 'node:fs';
 import {stepTimeLeft} from './wait-on-state.mjs';
 import path from 'node:path';
 import {badSummary, leaks, sample} from './activity.mjs';
 import {whenDrained} from './ai-proxy.mjs';
 import {snap} from './layout.mjs';
-import {pressTask} from './task-card.mjs';
 
 export const RUNS_DB = 'Cronjob Runs';
 
@@ -52,15 +52,17 @@ async function fromPalette(page, label) {
   if (!top.endsWith(label)) throw new Error(`⌘K "${label}" lists "${top || 'nothing'}" first`);
   await page.keyboard.press('Enter');
 }
-// Clicks a task's Run button on the Actions page (or runs it from ⌘K when it has no card) and waits until its run has ended (nothing running, nothing waiting)
+// Where a person presses each task since the Actions page was retired (owner, 4 Dec 2026; renderer/moved-pages.js TASK_HOMES): [page, button].
+const TASK_HOMES = {run: ['jobs', '#refresh'], mail: ['focus', '#focus-mail-check']};
+// Presses a task's own button where it lives now (or runs it from ⌘K when it has none) and waits until its run has ended (nothing running, nothing waiting)
 // -> {fresh: the runs it added, seconds}.
 export async function runTask(ctx, command, {maxMs = 240000, kind} = {}) {
   const {page} = ctx;
-  await page.click('.nav[data-view="actions"]');
   const before = new Set((await runsData(page)).runs.map(run => run.id));
   const started = Date.now();
   if (PALETTE_TASKS[command]) await fromPalette(page, PALETTE_TASKS[command]);
-  else await pressTask(page, `[data-command="${command}"]`);
+  else if (TASK_HOMES[command]) { await goView(page, TASK_HOMES[command][0]); await page.click(TASK_HOMES[command][1]); }
+  else await page.evaluate(selector => document.querySelector(selector).click(), `.action[data-command="${command}"]`);   // a task with no home of its own: its card's Run, on the retired page
   let data, seen = false;
   const samples = [];   // what a person could see while it ran (the live log above all): liveLogProblems()
   while (Date.now() - started < maxMs) {
@@ -80,10 +82,10 @@ export async function runTask(ctx, command, {maxMs = 240000, kind} = {}) {
 // so on the small window of a CI Mac the item vanished under the click ("element is not visible").
 export const chooseMenu = (page, text) => page.locator('.ui-menu button', {hasText: text}).dispatchEvent('click');
 
-// Opens a run from the Actions page's Recent runs (the newest row of that kind) and reads what the panel shows a person; then closes it.
+// Opens a run from Reports → Run history (the newest row of that kind) and reads what the panel shows a person; then closes it.
 export async function openRun(ctx, label, {inPanel = false, id, snapAs, situation, untilResult = false} = {}) {
   const {page} = ctx;
-  await page.click('.nav[data-view="actions"]');
+  await goView(page, 'actions');   // the retired Actions page's name opens Reports → Run history (owner, 4 Dec 2026)
   if (inPanel) {   // an older run: the Actions page lists only the newest five, so find it through the panel's filter
     await openPanel(ctx);
     await page.click('#activity-filter');
@@ -91,7 +93,8 @@ export async function openRun(ctx, label, {inPanel = false, id, snapAs, situatio
     if (!ctx.activityStateWaits) await sleep(page, 500);
     await page.locator('#activity-recent .recent-row').first().click();
   } else {
-    await (id ? page.locator(`#runs-table .runs-row[data-run-id="${id}"]`) : page.locator('#runs-table .runs-row').filter({has: page.locator('b', {hasText: new RegExp(`^${label}$`)})}).first()).click();
+    if (id) await page.evaluate(run => document.dispatchEvent(new CustomEvent('open-run-history', {detail: run})), id);   // pages/runs-tab.js: Run history on that run
+    else await page.locator('#actions-runs #activity-recent .recent-row').filter({has: page.locator('.run-kind', {hasText: new RegExp(`^${label}$`)})}).first().click();
   }
   await page.waitForFunction(runPanelShown, null, {timeout: 10000});
   await waitForDetail(ctx, id, untilResult);

@@ -1,5 +1,5 @@
 /* global document, window */
-// Recent activity, layer 2: the Actions page's Recent runs, the run filter, a finished run's result card and Technical log, the pop-up that opens a run, a run whose message
+// Recent activity, layer 2: Reports → Run history's rows (the Actions page's Recent runs until it was retired, 4 Dec 2026), the run filter, a finished run's result card and Technical log, the pop-up that opens a run, a run whose message
 // is on its Notion page only, and a run read only from Notion. Moved from the e2e `activity` suite (1 Nov 2026) on the demo window with runs written for the purpose.
 // The three steps that PRESS Find jobs, Check Gmail and Analyze and wait for the real run stay in e2e (a real run, a real store).
 import assert from 'node:assert/strict';
@@ -39,9 +39,9 @@ before(() => {
     const log = () => document.getElementById('log')?.textContent || '';
     const panel = () => ({message: kit.text('#activity-message'), card: kit.text('#activity-card'), result: kit.text('#activity-result'), log: log()});
     await section('rows', async () => {
-      await kit.go('actions');
-      await kit.until(() => document.querySelectorAll('#runs-table .runs-row').length, 'the Recent runs rows');
-      return [...document.querySelectorAll('#runs-table .runs-row')].map(row => ({kind: row.querySelector('b')?.textContent || '', pill: row.querySelector('.ui-pill, .pill')?.textContent?.trim() || '', result: row.querySelector('.runs-result')?.textContent?.trim() || ''}));
+      await kit.openRuns();   // Reports → Run history: the Actions page and its Recent runs card are retired (owner, 4 Dec 2026)
+      await kit.until(() => kit.rows().length, 'the Run history rows');
+      return kit.rows().map(row => ({kind: row.querySelector('.run-kind')?.textContent || '', pill: row.querySelector('.ui-pill, .pill')?.textContent?.trim() || '', result: row.querySelector('.run-what')?.textContent?.trim() || ''}));
     });
     await section('filter', async () => {
       await kit.openRuns();
@@ -90,14 +90,14 @@ before(() => {
       const after = await kit.until(() => /Gmail check/i.test(kit.text('#activity-selected')) && kit.text('#activity-selected').replace(/\s+/g, ' ').trim(), 'the panel to show the announced run');
       return {before, after};
     });
-    out.severe = {actions: (await kit.go('actions'), kit.severe('actions'))};
+    out.severe = {runs: (await kit.openRuns(), kit.severe('reports'))};
     return out;
   }});
 });
 
 const facts = name => { const value = seen.result[name]; assert.equal(value?.error, undefined, `${name}: ${value?.error}`); return value; };
 
-test('the Actions page lists Recent runs: a kind, an end and a result in plain words for each', live, () => {
+test('Run history lists each run: a kind, an end and a result in plain words', live, () => {
   const rows = facts('rows');
   assert.ok(rows.length >= 3, `only ${rows.length} rows`);
   for (const row of rows) {
@@ -108,7 +108,7 @@ test('the Actions page lists Recent runs: a kind, an end and a result in plain w
   assert.ok(rows.some(row => row.kind === 'Search analysis'), `kinds: ${rows.map(row => row.kind)}`);
 });
 
-test('the link to all runs opens Actions → Runs, and its task filter keeps one kind of run at a time', live, () => {
+test('Reports → Run history counts its runs, and its task filter keeps one kind of run at a time', live, () => {
   const {count, entries, all, mailOnly, back} = facts('filter');
   assert.match(count, /^\d+$/, 'Runs does not count its runs');
   for (const wanted of ['Find jobs', 'Gmail check', 'Search analysis']) assert.ok(entries.some(entry => entry.replace(/^✓ /, '').startsWith(`${wanted} ·`)), `the filter has no "${wanted}" entry: ${entries.join(' | ')}`);
@@ -143,6 +143,6 @@ test('a run read only from Notion (no local record) still shows its log, without
   assert.deepEqual(leaks(log, {dirs: [process.cwd(), process.env.HOME]}), []);
 });
 
-test('the Actions page and Recent runs render without layout problems', live, () => {
-  assert.deepEqual(facts('severe').actions, []);
+test('Reports → Run history renders without layout problems', live, () => {
+  assert.deepEqual(facts('severe').runs, []);
 });
