@@ -111,15 +111,21 @@ test('the extension never shows a tip marked for IT: it cannot know the candidat
   assert.match(source, /TIPS\.filter\(tip => !tip\.for && /);
 });
 
-// 6 Oct 2026: the bars on Jobs, Focus and Interviews are built while their page is hidden (0 wide), and ran 3-5x too fast.
-test('every tip bar scrolls at one speed, measured again when it is shown or resized', async () => {
+// 6 Oct 2026: a bar built while its page is hidden (0 wide) ran 3-5x too fast.
+test('the tip bar scrolls at one speed, measured again when it is shown or resized', async () => {
   const fs = await import('node:fs');
   const read = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
   assert.equal(Math.round(1000 / secondsFor(1000)), Math.round(2500 / secondsFor(2500)), 'same pixels per second on any width');
   assert.match(read('../../../renderer/tips.js'), /new ResizeObserver\(\(\) => pace\(text\)\)\.observe\(frame\)/, 'build() paces again on resize');
-  const app = read('../../../renderer/app.js');
-  for (const [, id] of read('../../../renderer/index.html').matchAll(/class="ss-tips" id="([^"]+)"/g))
-    assert.ok(id === 'ss-tips' || app.includes(`mountStageTips('${id}'`), `${id} is built by tips.js (and so paced on resize)`);
+});
+
+// Owner, 8 Dec 2026: the tip bars on Jobs, Focus and Interviews went (general advice above the person's own work, a moving line);
+// the ticker stays only on Application sessions, where the person waits. The tips themselves (tips-pool.js) are kept for later.
+test('the only tip bar is the Application sessions ticker', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
+  assert.deepEqual([...html.matchAll(/class="ss-tips" id="([^"]+)"/g)].map(match => match[1]), ['ss-tips']);
+  assert.ok(fs.existsSync(new URL('../../../renderer/tips-pool.js', import.meta.url)), 'the tips stay for a later, in-context use');
 });
 
 test('refocusing a window that sat in the background swaps one tip, not a flash of them (owner, 9 Oct 2026)', async () => {
