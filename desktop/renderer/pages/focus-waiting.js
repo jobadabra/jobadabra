@@ -59,6 +59,7 @@ export function renderWaiting(items, whoWroteLast) {
   document.body.dataset.focusTab = onWaiting ? 'waiting' : 'move';   // style.css hides the Your move list, its empty line and count while Waiting shows
   show($('focus-waiting'), onWaiting);
   show($('focus-their-turn'), known && !onWaiting && !historyOn() && yours.length > 0);
+  if (known && !historyOn()) show($('focus-empty'), !moveCount && !yours.length);   // their-turn chats are Your move's list too: no "Nothing waits for you" above them (Gitar on #4553)
   show($('focus-waiting-empty'), onWaiting && !waiting.length);
 }
 

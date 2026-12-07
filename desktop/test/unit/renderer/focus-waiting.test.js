@@ -51,4 +51,5 @@ test('the tabs live inside Up next; Jobs has no In conversation fold and Focus n
   assert.match(page, /upNextItems = null/, 'Up next unread: no counts and no Waiting list, never "Your move (0)" (Gitar on #4527)');
   assert.match(page, /show\(document\.querySelector\('\.focus-tabs'\), known && !historyOn\(\)\)/, 'hidden under History too');
   assert.match(page, /const waiting = known \? waitingOnThem\(/);
+  assert.match(page, /show\(\$\('focus-empty'\), !moveCount && !yours\.length\)/, 'a their-turn chat hides "Nothing waits for you" (Gitar on #4553)');
 });
