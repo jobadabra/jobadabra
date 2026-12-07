@@ -1,6 +1,7 @@
 """The Google sign-in asks for Calendar only; Gmail is read with an app password (owner, 8 Dec 2026: "IMAP only (Recommended)").
 The Gmail-through-Google code stays behind google_scopes.GMAIL_THROUGH_GOOGLE, off here; its own tests run it on."""
 import io
+import os
 import unittest
 from unittest import mock
 
@@ -15,6 +16,14 @@ class SignInAsksForCalendarOnlyTest(unittest.TestCase):
     def test_the_switch_is_off(self):
         self.assertIs(scopes.GMAIL_THROUGH_GOOGLE, False)
         self.assertEqual(scopes.offered(), (scopes.CALENDAR,))
+
+    def test_only_a_test_run_against_the_fake_google_turns_it_on(self):
+        fake = {'JOBADABRA_E2E_GOOGLE_BASE_URL': 'http://127.0.0.1:9'}
+        with mock.patch.dict('os.environ', fake):
+            os.environ.pop('JOBADABRA_E2E', None)
+            self.assertEqual(scopes.offered(), (scopes.CALENDAR,))   # the fake's URL alone is not a test run
+        with mock.patch.dict('os.environ', {**fake, 'JOBADABRA_E2E': '1'}):
+            self.assertEqual(scopes.offered(), (scopes.GMAIL, scopes.CALENDAR))
 
     def test_connect_and_reconnect_ask_for_calendar_only(self):
         self.assertEqual(scopes.request_scopes(), (CALENDAR_URL,))

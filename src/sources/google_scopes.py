@@ -28,14 +28,20 @@ class MissingScope(RuntimeError):
         super().__init__(f'{PART_NAMES[part]} was not allowed in the Google sign-in: {WHAT_IT_LOSES[part]}. Reconnect and tick it.')
 
 
+def gmail_through_google():
+    """The switch. A test run against the fake Google (desktop/e2e/lib/google-fake.mjs: JOBADABRA_E2E and its URL, as google.e2e_url) keeps
+    running the kept Gmail-through-Google code with its journeys; nothing a person sets turns it on."""
+    return GMAIL_THROUGH_GOOGLE or bool(os.getenv('JOBADABRA_E2E') and os.getenv('JOBADABRA_E2E_GOOGLE_BASE_URL'))
+
+
 def offered():
-    """The parts the Google sign-in asks for: Calendar only while GMAIL_THROUGH_GOOGLE is off, else Gmail and Calendar."""
-    return tuple(SCOPE_URLS) if GMAIL_THROUGH_GOOGLE else (CALENDAR,)
+    """The parts the Google sign-in asks for: Calendar only while the switch is off, else Gmail and Calendar."""
+    return tuple(SCOPE_URLS) if gmail_through_google() else (CALENDAR,)
 
 
 def _only_offered(parts):
     """`parts` without the ones the sign-in no longer asks for; an older Gmail grant is not used (None = unknown: what is offered)."""
-    if GMAIL_THROUGH_GOOGLE:
+    if gmail_through_google():
         return parts
     return tuple(part for part in (SCOPE_URLS if parts is None else parts) if part in offered())
 
