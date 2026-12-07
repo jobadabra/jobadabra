@@ -23,6 +23,7 @@ import {loadJobs, showJobsIn, startSearch} from './jobs.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {openView} from './nav.js';
 import {loadReports} from './reports.js';
+import {funnelEntries} from './funnel-cards.js';
 import {runCommand, startTailor} from './actions.js';
 import {openActivity} from './activity.js';
 import {openTune} from './tune.js';
@@ -98,6 +99,7 @@ export const RUN = {
   // The Jobs page's own notices (renderer/jobs-notices.js): what their banner's and callout's buttons did.
   show_stuck: () => document.dispatchEvent(new Event('jobs-show-stuck')),   // pages/jobs.js filters the list to them
   check_now: () => $('refresh').click(),   // Find jobs: the check scores what is not scored yet
+  open_funnel: () => { openView('reports'); loadReports('funnel'); },   // the funnel advice item: Reports → Funnel, where the funnels live
   open_suggestions: () => { showAll = true; redraw(); openView('focus'); $('focus-suggestions')?.scrollIntoView({block: 'start'}); },   // where they live, opened to all: Always on or Analyze may be past the first 3
 };
 
@@ -211,7 +213,11 @@ async function loadHostedOffer() {
     redraw();
   } catch { /* no offer until its state and matches can be read */ }
 }
-const withRows = () => [...notifyEntries({state: notifyContext.state, held, hidden: hiddenKeys}), ...hostedEntries({...hostedContext, held, hidden: hiddenKeys}), ...linkedinEntries({view: linkedinView, held, hidden: hiddenKeys}), ...gmailEntries({view: gmailView}), ...withQuestions(shownPool(), rowsNow())];
+// The funnel's advice (Focus's funnel read, set by focus.js): one Suggestions item since the funnels moved to Reports (owner, 8 Dec 2026).
+let funnelNow = null;
+/** Focus's latest funnel, for its advice item; the next draw shows it. */
+export const setFunnel = funnel => { funnelNow = funnel || null; };
+const withRows = () => [...funnelEntries(funnelNow).filter(entry => !held.has(entry.key) && !hiddenKeys.has(entry.key)), ...notifyEntries({state: notifyContext.state, held, hidden: hiddenKeys}), ...hostedEntries({...hostedContext, held, hidden: hiddenKeys}), ...linkedinEntries({view: linkedinView, held, hidden: hiddenKeys}), ...gmailEntries({view: gmailView}), ...withQuestions(shownPool(), rowsNow())];
 let lastArgs = null;
 let questionsAsked = false;
 /** The engine's entries for a home screen (Strategy's Tune row), answered ones left out. */

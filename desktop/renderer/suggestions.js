@@ -12,7 +12,7 @@ export const JOBS_TOPICS = ['search', 'applying'];   // the Jobs bar's (spec: "o
 // Every actions[].do the engine writes (src/suggestions.py, src/suggestions_search.py), each run by pages/focus-suggestions.js RUN.
 export const DOES = ['open_insight', 'open_rejection', 'read_week', 'analyze', 'tune', 'find_jobs', 'tailor', 'prep', 'change_search', 'read_site', 'see_all', 'show_jobs', 'edit_minimum'];   // the Jobs drawers' rows write theirs in the window: question-entries.js QUESTION_DOES
 // Each producer's row: its icon, its edge colour and its badge.
-export const LOOK = {insight: {icon: 'bulb', tone: 'warn', badge: 'Insight'}, rejection: {icon: 'alert', tone: 'warn', badge: 'Rejection'},
+export const LOOK = {insight: {icon: 'bulb', tone: 'warn', badge: 'Insight'}, funnel: {icon: 'chart', tone: 'info', badge: 'Funnel'}, rejection: {icon: 'alert', tone: 'warn', badge: 'Rejection'},
   hosted: {icon: 'cloud', tone: 'info', badge: 'Always on'},
   notify: {icon: 'bell', tone: 'info', badge: 'Notifications'},   // "Get a message when something needs you" (renderer/notify-suggestion.js): always there while no channel works
   gmail: {icon: 'mail', tone: 'info', badge: 'Gmail'},   // Gmail offered at the right moment (renderer/gmail-offer-words.js): always there while it is not connected

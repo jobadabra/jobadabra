@@ -15,10 +15,8 @@ export const focusKit = base => {
   // The window's own rows (cover letter, Fill your details, What we learned, the LinkedIn offer) lead Suggestions and are not the engine's (renderer/question-entries.js).
   const DRAWERS = ['linkedin', 'letter', 'rescore', 'details', 'learned', 'questions-error', 'skills'];   // 'skills': the Experience bank row (focus-suggestions.js experienceGet), the demo candidate has one
   const numbers = () => {
-    const steps = list => [...document.querySelectorAll(`${list} .funnel-step`)].map(li => ({name: li.querySelector('.funnel-name')?.textContent.trim(),
-      count: li.querySelector('.funnel-count')?.textContent.trim(), share: li.querySelector('.muted.small')?.textContent.trim()}));
     return {count: $('#focus-count').textContent.trim(), of: $('#focus-of').textContent.trim(), pct: $('#focus-pct').textContent.trim(), bar: $('#focus-bar').style.width,
-      chartSum: $('#focus-chart-sum').textContent.trim(), funnel: steps('#funnel-steps'), inbound: $('#focus-inbound').hidden ? [] : steps('#inbound-steps'), actions: $('#focus-count-note').textContent.trim()};
+      chartSum: $('#focus-chart-sum').textContent.trim(), funnelLine: $('#focus-funnel-line').hidden ? '' : $('#focus-funnel-line').textContent.trim(), actions: $('#focus-count-note').textContent.trim()};
   };
   return {
     focusReady: ready, rowsIn, numbers, DRAWERS,

@@ -12,6 +12,7 @@ import {el, pill} from '../components.js';
 import {dayLabel, funnelRows, improveLines, insightItems, weeklyCardOf, weeklyReports} from '../reports-view.js';
 import {weeklyCard} from './activity-cards.js';
 import {$} from './core.js';
+import {funnelCards} from './funnel-cards.js';
 import {applyViewGate} from './notion-connect.js';
 import {shared} from './shared.js';
 
@@ -121,7 +122,9 @@ async function funnelTab() {
   steps.append(table, el('p', 'muted small', t('pagesReadyReports.fromPrevious')));
   const better = el('section', 'card');
   if (improve.length) better.append(group(t('pagesExtraLabels.whereImprove'), improve.map(text => ({text}))));
-  return improve.length ? [steps, better] : [steps];
+  // The two funnels above the table (moved from Focus; owner, 8 Dec 2026); a step's click lists those opportunities in Jobs.
+  const cards = funnelCards(funnel, (label, urls) => document.dispatchEvent(new CustomEvent('funnel-step-open', {detail: {label, urls}})));   // focus.js opens them in Jobs (no import: reports.js sits under nav and jobs)
+  return [...cards, steps, ...(improve.length ? [better] : [])];
 }
 
 async function fillsTab(box) {

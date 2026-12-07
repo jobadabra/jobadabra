@@ -41,7 +41,6 @@ before(() => {
       out.note = document.querySelector('#focus-count-note').textContent.trim();
       out.summary = document.querySelector('#focus-summary').textContent.trim();
       out.numbers = kit.numbers();
-      out.hint = {greyed: document.querySelector('#focus-funnel').classList.contains('is-empty'), shown: !document.querySelector('#funnel-empty').hidden};
       out.chartDays = document.querySelectorAll('#focus-chart .focus-chart-col').length;
       out.layout = kit.severe('focus');
       // The rejection lesson, and its button.
@@ -132,12 +131,11 @@ test('"Up next" lists what can\'t wait and Suggestions the rest, in the right or
   assert.equal(first.result.summary, 'Reply to recruiters first, then prepare for your interview.');
 });
 
-test('every number on Focus matches the store (today, target, 14-day chart, funnel, inbound funnel)', live, () => {
+test('every number on Focus matches the store (today, target, 14-day chart, the funnel line)', live, () => {
   const shown = first.result.numbers;
   assert.deepEqual(compareNumbers(shown, expectedNumbers(rows, events, {now: NOW, target: 5})), []);
   // The oracle is itself checked against hand-counted numbers, so a wrong oracle cannot pass a wrong page.
-  assert.deepEqual([shown.count, shown.funnel.map(step => step.count).join(), shown.inbound.map(step => step.count).join()], ['2', '8,6,2,2,0', '2,1,1,0']);
-  assert.deepEqual(first.result.hint, {greyed: false, shown: false}, 'the "fills in later" hint shows although the funnel has data');
+  assert.deepEqual([shown.count, shown.funnelLine], ['2', 'Applied 6 · Replies 2 · Funnel ›']);   // the funnels moved to Reports (owner, 8 Dec 2026)
   assert.equal(first.result.chartDays, 14);
 });
 

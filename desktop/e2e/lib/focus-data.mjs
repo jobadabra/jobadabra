@@ -223,19 +223,9 @@ export function compareNumbers(shown, expected) {
   same('the progress percentage', shown.pct, expected.pctText);
   same('the progress bar width', shown.bar, `${expected.pct}%`);
   same('the 14-day chart summary', shown.chartSum, expected.chartSum);
-  same('the number of funnel steps', shown.funnel.length, expected.funnel.length);
-  expected.funnel.forEach((step, i) => {
-    const got = shown.funnel[i] || {};
-    same(`funnel step ${i + 1} name`, got.name, step.name);
-    same(`funnel "${step.name}" count`, got.count, step.reached);
-    same(`funnel "${step.name}" share`, got.share, `${step.share}% reached`);
-  });
-  same('the number of inbound steps', shown.inbound.length, expected.inbound.length);
-  expected.inbound.forEach((step, i) => {
-    const got = shown.inbound[i] || {};
-    same(`inbound "${step.name}" count`, got.count, step.reached);
-    same(`inbound "${step.name}" share`, got.share, `${step.share}% reached`);
-  });
+  // The funnels moved to Reports (owner, 8 Dec 2026); Focus keeps one line: the application funnel's Applied and Human reply counts.
+  const line = expected.funnel.length >= 3 ? `Applied ${expected.funnel[1].reached} · Replies ${expected.funnel[2].reached} · Funnel ›` : '';
+  same('the funnel line in Today\'s progress', shown.funnelLine, line);
   return diffs;
 }
 
