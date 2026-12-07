@@ -7,8 +7,9 @@ import {BARS, MIN_FACT_NIGHTS, MIN_TEXTS} from './quality-rate.mjs';
 // Why (#4174, 8 Dec 2026, owner: "Bar = measured spread (Recommended)"): those bars were measured on Claude (facts 2,079/2,079), but this night asks the Codex lane,
 // whose own answers differ from night to night: over the 9 complete nights 27 Nov-7 Dec its live exact facts matched its live facts of another night 2,827/3,304 (85.6%),
 // the same as stored vs live (1,252/1,463, 85.6%), so the stored answers had not drifted and 99.5% could never be met; prose judged different 11/36 (30.6%).
-// The bars are that measured spread less a margin, so only a drop beyond the model's own noise turns the night red.
-export const DRIFT_BARS = {...BARS, facts: 0.8, flagged: 0.4};
+// The bars bound the noise of what is judged (Gitar on #4540): exact is judged on ~1,460 facts over 10 nights, standard error ~0.9 points, so 83% is 3 errors under 85.6%
+// (nights ran 83.2-88.8%): a lasting drop of ~3 points turns red. Prose is judged on 45-90 texts; at 30.6% two errors is ~10 points, so 40%: a shift of ~10 points turns red.
+export const DRIFT_BARS = {...BARS, facts: 0.83, flagged: 0.4};
 const KEEP_NIGHTS = 120;
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
 const pct = (n, d) => d ? `${Math.round(n / d * 1000) / 10}%` : 'n/a';
