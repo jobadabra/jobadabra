@@ -19,6 +19,7 @@ test('the stuck and not-scored notices are items: their words, their one button,
   assert.match(unscored.title, /^13 jobs are not scored yet/);
   assert.equal(unscored.short, '13 not scored');
   assert.deepEqual(unscored.actions.map(action => action.do), ['check_now']);
+  assert.equal(noticeEntries({stuck: 1})[0].short, '1 job stuck in Applying', 'one job: singular (Gitar on #4523)');
   assert.deepEqual(noticeEntries({stuck: 0, unscored: 0}), []);
 });
 

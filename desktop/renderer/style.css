@@ -1227,11 +1227,6 @@ main { min-width: 0; }
 .jobs-fold > summary:hover .fold-toggle { background: var(--surface-2); border-color: var(--line-strong); }
 .jobs-fold > summary:focus-visible .fold-toggle { outline: 3px solid var(--signal-edge); outline-offset: 2px; }
 .jobs-fold > summary:focus-visible { outline: none; }   /* the ring moves to the button it presses */
-/* The folded bar's severity bullets (owner, 5 Nov 2026: "make it circles like this"): the sidebar's count badge (.nav-badge), one per severity; the word is the tooltip and the aria-label. */
-.severity-bullets { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; }
-.jobs-fold > summary .severity-bullets + .fold-toggle { margin-left: var(--sp-3); }
-.severity-bullets:empty { display: none; }
-.severity-bullet { margin-left: 0; }
 .jobs-fold[open] > summary { margin-bottom: var(--sp-3); }
 .jobs-fold:not([open]) { padding-block: var(--sp-3); }  /* folded: one slim line, the job list comes up higher */
 .jobs-talking .focus-item { cursor: pointer; }

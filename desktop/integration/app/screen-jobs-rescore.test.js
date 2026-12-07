@@ -22,7 +22,8 @@ const rescoreKit = base => {
   return {
     openJobs: async () => { await base.until(() => document.querySelector('.nav[data-view=jobs]:not([hidden])'), 'the menu'); await base.go('jobs'); await base.until(() => !/Loading/.test(document.getElementById('jobs-stats').textContent), 'the jobs list'); },
     // Every notice on Jobs is an item of its one bar since 8 Dec 2026 (renderer/jobs-notices.js): no banner or callout above the list.
-    call: () => ({shown: Boolean(document.getElementById('jobs-unscored') || document.getElementById('jobs-stuck')), text: document.getElementById('jobs-suggestions').innerText}),
+    // The page's words outside the bar: the old-scores sentence must not be there (a second notice above or below the list).
+    call: () => ({outside: [...document.querySelectorAll('.view[data-view="jobs"] *')].filter(node => !node.closest('#jobs-suggestions') && !node.children.length && node.offsetParent).map(node => node.textContent).join(' ')}),
     // The old-scores item: the folded row's words, its dots and Show all; then, opened, its sentence and its button (renderer/rescore-entry.js).
     row: async () => {
       const folded = await base.until(() => /old score/.test(document.getElementById('jobs-suggestions-summary').title) && {line: document.getElementById('jobs-suggestions-summary').title,
@@ -89,7 +90,7 @@ test('Jobs carries one call, an item of the Jobs bar: the Strategy notice\'s sen
   assert.match(stale.row.line, /2 old scores/, 'the folded row names it');
   assert.ok(stale.row.dots.some(label => /improve/.test(label)), 'the yellow dot counts it');
   assert.equal(stale.row.toggle, 'Show all ▾');
-  assert.equal(stale.call.shown, false, 'no second notice above the list');
+  assert.doesNotMatch(stale.call.outside, /previous search settings/, 'no second notice outside the bar');
 });
 
 test('Find jobs with scores from the previous strategy asks "Score first" and starts nothing; Cancel starts nothing; "without re-scoring" finds', live, () => {
