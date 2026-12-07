@@ -3,7 +3,7 @@
 // Invariants: incomplete nights never vote; run retries never replace evidence; prompt changes invalidate only their own votes.
 import {BARS, MIN_FACT_NIGHTS, MIN_TEXTS} from './quality-rate.mjs';
 
-// Why (30 Oct 2026, owner, JOB-45): borrow qualityai's exact-fact and prose bars; five nights warm up, two consecutive red dates raise one issue.
+// Why (30 Oct 2026, owner, JOB-45): borrow qualityai's windows (10 fact nights, 90 texts); five nights warm up, two consecutive red dates raise one issue. Its bars no longer (below).
 // Why (#4174, 8 Dec 2026, owner: "Bar = measured spread (Recommended)"): those bars were measured on Claude (facts 2,079/2,079), but this night asks the Codex lane,
 // whose own answers differ from night to night: over the 9 complete nights 27 Nov-7 Dec its live exact facts matched its live facts of another night 2,827/3,304 (85.6%),
 // the same as stored vs live (1,252/1,463, 85.6%), so the stored answers had not drifted and 99.5% could never be met; prose judged different 11/36 (30.6%).
