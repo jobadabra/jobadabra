@@ -17,6 +17,7 @@ Each run (3 times a day by default, and 5 minutes after an application is marked
    before (and the morning of) an interview, Telegram gets a prep message; a few hours after it,
    a nudge to send the transcript for an interview review.
 
+Gmail is read over IMAP with an app password when one is saved (src/sources/gmail_imap.py), else through the Google sign-in.
 A Telegram summary lists what changed. Nothing in Gmail or Calendar is modified.
 
 Usage:
@@ -29,6 +30,7 @@ import sys
 from .. import run_log, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
 from ..sources.google import Google
+from ..sources.gmail_imap import GmailImap
 from ..sources.google_scopes import CALENDAR, GMAIL, PART_NAMES, WHAT_IT_LOSES, MissingScope
 from ..stores import open_stores
 from . import cost
@@ -74,6 +76,13 @@ def _allowed(google, part):
     """False when the user left this part of the Google sign-in unticked (unknown = allowed until Google refuses)."""
     granted = getattr(google, 'scopes', None)
     return granted is None or part in granted
+
+
+def reader():
+    """Where the check reads mail: Gmail over IMAP when an app password is saved (owner, 8 Dec 2026: no paid Google assessment),
+    with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone, as before. None: nothing connected."""
+    google = Google.from_env()
+    return GmailImap.from_env(calendar=google) or google
 
 
 def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None, calendar=True, dry_run=False,
@@ -160,7 +169,7 @@ def main(argv=None):
     parser.add_argument('--log-run', action='store_true',
                         help='log this check to Notion ⏰ Search runs even without --send (the desktop app always does)')
     args = parser.parse_args(argv)
-    google = Google.from_env()
+    google = reader()
     if not google:
         print('Gmail + Calendar is off: Google is not connected or JOBADABRA_DISABLE includes mail. '
               'See README → Gmail and Calendar.')
@@ -195,7 +204,7 @@ def main(argv=None):
     try:
         from ..paths import jobs_db
         from . import added  # jobs tracked from an email get facts and a fit score, like found ones
-        print(run(None, google, days=args.days, send=sender, calendar=not args.no_calendar, dry_run=args.dry_run,
+        print(run(None, google, days=args.days, send=sender, calendar=not args.no_calendar and getattr(google, 'reads_calendar', True), dry_run=args.dry_run,
                   stats=stats, on_new=added.hook(stores, jobs_db(), log),
                   always_report=args.always_report, stores=stores, send_reminder=reminder_sender))
         if logged:
