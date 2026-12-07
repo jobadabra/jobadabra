@@ -30,6 +30,7 @@ test('the tabs live inside Up next; Jobs has no In conversation fold and Focus n
   const upNext = html.slice(html.indexOf('id="focus-up-title"'), html.indexOf('id="focus-history"'));
   assert.match(upNext, /role="tablist"[\s\S]*id="focus-tab-move"[\s\S]*id="focus-tab-waiting"/);
   assert.match(upNext, /id="focus-waiting"/);
+  assert.match(upNext, /<div class="tabs focus-tabs"[^>]* hidden>/, 'the strip starts hidden: no blank tabs before Up next is read (Gitar on #4528)');
   assert.doesNotMatch(html, /id="jobs-talking"|jobs-talking-list/);
   assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items\)/, 'Your move counts the Up next items drawn');
   assert.match(read('renderer/pages/focus.js'), /initWaiting\(\(\) => historyShown\)/, 'the tabs know when History shows');
