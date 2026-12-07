@@ -13,7 +13,7 @@ export const EVENT = 'search-night';
 const ICON = {gone: '📉', unread: '🚫', floor: '⬇️', 'not-run': '⏸️'};
 const SOURCE = {eures: 'EURES', employer_sites: 'Employer sites', job_boards: 'Job boards', free_job_apis: 'Free job APIs', web_search: 'Web search', linkedin: 'LinkedIn', other: 'Other sources'};
 const LABEL = {gone: what => `${SOURCE[what] || what}: no right job now`, unread: what => `${SOURCE[what] || what}: read no job`,
-  floor: what => `${what} under its floor`, 'not-run': () => 'Not run'};
+  floor: what => what.endsWith(' first_s') ? `${what.slice(0, -8)} first job late or missing` : `${what} under its floor`, 'not-run': () => 'Not run'};
 
 const people = list => (list || []).filter(n => n != null).map(n => `p${n}`).join(', ');
 const labelOf = cause => (LABEL[cause.kind] || (what => what))(cause.what);

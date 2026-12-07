@@ -107,3 +107,11 @@ test('a bar with decimals prints them rounded: never "16.700000000000003 left" (
   assert.match(card({level: 'green', headline: 'x', bar: {done: 177, total: 200, doneWord: 'worked', restWord: 'failed'}}).text, /177 worked · 23 failed/, 'whole numbers stay whole');
   assert.match(card({level: 'orange', headline: 'x', bar: {done: 33.25, total: 50, doneWord: 'used', restWord: 'left'}}).text, /33\.3 used · 16\.7 left/, 'a half-tenth: the two numbers still add up to the total (Gitar on #4546)');
 });
+
+test('first-job time causes never describe seconds as under a floor', async () => {
+  const {searchCard} = await import('../../search-alert.mjs');
+  const cause = {kind: 'floor', red: true, what: 'p13 first_s', people: [13], detail: 'no first job seen (limit 52 s) two nights in a row'};
+  const message = searchCard({tell: [cause]}, 'https://github.com/o/r/actions/runs/1');
+  assert.match(message.text, /no first job seen \(limit 52 s\)/);
+  assert.doesNotMatch(message.text, /under its floor/);
+});

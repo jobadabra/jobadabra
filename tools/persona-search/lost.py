@@ -110,8 +110,9 @@ def unread(verdict, clock=None):
 
 def floor(verdict, night):
     """floors.py's red numbers, one cause per number; red only on a scheduled night, as floors.py's own exit (a by-hand run tells them, never reds on them)."""
+    import floors as floors_mod
     floors = (verdict or {}).get('floors') or {}
-    return [{'kind': 'floor', 'red': night, 'what': f"p{red['persona']} {red['number']}", 'people': [red['persona']], 'detail': f"{red['now']} under its floor {red['floor']} two nights in a row"}
+    return [{'kind': 'floor', 'red': night, 'what': f"p{red['persona']} {red['number']}", 'people': [red['persona']], 'detail': floors_mod.floor_detail(red)}
             for red in floors.get('red') or [] if isinstance(red, dict)]
 
 

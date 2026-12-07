@@ -38,7 +38,7 @@ test('the owner\'s run: a beta whose build fails sends ONE alert naming the vers
   for (const word of ['0.9.12', 'Mac', 'Build', 'Windows', 'E2E gate', 'https://github.com/o/jobadabra/actions/runs/42056409953']) assert.ok(text.includes(word), `${word} in: ${text}`);
   assert.equal(n.bot().length, 1, 'the switchboard could not deliver (Engineering not connected): the old CI-alerts bot sends it, once');
   assert.ok(n.bot()[0].url.includes('/bot111:OLD/'));
-  assert.deepEqual(n.site().at(-1).body, {event: 'release-failed', fallback: true}, 'and the switchboard is told it was sent without it');
+  assert.deepEqual(n.site().at(-1).body, {event: 'release-failed', fallback: true, state: 'beta:0.9.12'}, 'and the switchboard is told it was sent without it');
 });
 
 test('the switchboard first: when it delivers or holds the alert (owner\'s switch), the old bot is not used', async () => {
@@ -110,4 +110,13 @@ test('send(): without an event it is the old bot only, exactly as before', async
   const n = net();
   assert.match(await send('hello', RUN, n.fetcher), /sent/);
   assert.deepEqual([n.site().length, n.bot().length], [0, 1]);
+});
+
+test('repeated runs of one release carry the same state; another version or kind carries a new state', async () => {
+  const n = net({site: 200, body: {ok: true, sent: true}});
+  for (const [kind, version, run] of [['beta', '0.9.46', '1'], ['beta', '0.9.46', '2'], ['beta', '0.9.47', '3'], ['stable', '0.9.46', '4']]) {
+    await alertReleaseFailed({kind, version, needs: OWNERS_RUN, env: {...RUN, GITHUB_RUN_ID: run}, fetcher: n.fetcher});
+  }
+  assert.deepEqual(n.site().map(call => call.body.state), ['beta:0.9.46', 'beta:0.9.46', 'beta:0.9.47', 'stable:0.9.46']);
+  assert.equal(n.bot().length, 0);
 });
