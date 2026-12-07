@@ -17,6 +17,7 @@ import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} fr
 import {toastMessage} from './startup.js';
 import {goStep} from './wizard.js';
 import {initGmailOffer, setGmailConnected} from './gmail-offer.js';
+import {bindGmail} from './gmail-imap.js';
 import {bindNotify} from './notify-settings.js';
 import {showClaudePrereqs} from './claude-prereqs.js';
 import {storeName} from '../store-words.js';
@@ -227,6 +228,7 @@ function alertLine(name, text) { const line = document.querySelector(`[data-secr
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
   initGmailOffer();   // the first Submit and a page asking for a mailed code open the Gmail dialog (lib/gmail-offer.js tells the window)
+  bindGmail({wayOut, noteCheck});   // Settings → Gmail: an app password and its 3-step dialog (pages/gmail-imap.js)
   paintExtensionCardFirst();   // the last known state at once; the live read below confirms or corrects it
   showDesktopAiCard().catch(() => {});   // Claude desktop app card (4/6)
   // No "Check again": the checklist refreshes by itself when you come back to the window (e.g. after installing

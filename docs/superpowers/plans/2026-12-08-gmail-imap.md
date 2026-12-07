@@ -13,6 +13,10 @@ Keychain / Credential Manager and never reaches a Jobadabra server.
 Calendar stays on Google sign-in: `calendar.events.readonly` is only "sensitive", verified by Google for free, so once the
 shared Google app asks for Calendar alone the red warning goes away.
 
+Owner, 8 Dec 2026, asked via AskUserQuestion: "IMAP only (Recommended)", then "but keep the existing code/functionality", then "just comment it,
+hide/disable it": the app offers Gmail only through IMAP + app password and Google sign-in asks for Calendar only; the Google-sign-in Gmail route
+stays in the code, off behind one switch (off by default), its UI hidden and its tests kept (own Google app users, and a way back with CASA).
+
 ## Target
 - Settings → Gmail: "Connect Gmail" asks for the Gmail address and an app password, with a guided 3-step dialog
   (turn on 2-Step Verification, create an app password at myaccount.google.com/apppasswords, paste it), a Test that signs in,

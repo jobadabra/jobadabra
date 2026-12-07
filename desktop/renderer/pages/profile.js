@@ -25,6 +25,7 @@ import {shared} from './shared.js';
 import {keyRow} from '../service-status.js';
 import {byStore} from '../store-words.js';
 import {showCloud, showExtensionStatus, showGoogle, showSchedule, showTelegram} from './connections.js';
+import {showGmail} from './gmail-imap.js';
 import {$, message, runWhen, show} from './core.js';
 import {showCvChanged} from './cv-change.js';
 import {onCvReplaced} from './cv-replace.js';
@@ -112,6 +113,7 @@ export async function loadSettings() {
     line.classList.toggle('on', row.on);
   });
   showGoogle();
+  showGmail().catch(() => {});
   showTelegram();
   const ext = await window.pilot.extensionInfo();
   showExtensionStatus();

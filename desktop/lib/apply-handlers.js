@@ -29,6 +29,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
+import {registerGmailHandlers} from './gmail-imap-handlers.js';
 import os from 'node:os';
 import {log as appLog} from './log.js';
 import {createTakeOver} from './ladder/rung5-takeover.js';
@@ -333,6 +334,7 @@ export function registerApplyHandlers(ctx) {
     appLog('connections', 'Gmail disconnected', {from: 'settings', code, revoked: !!result.revoked, wasConnected: !!result.was_connected, github: inRepo});
     return code === 0 && result.ok ? {ok: true, revoked: !!result.revoked, github: inRepo} : {ok: false, error: 'Gmail could not be disconnected: try again'};
   });
+  registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog});   // Settings → Gmail: an app password, no Google sign-in (lib/gmail-imap-handlers.js)
   ipcMain.handle('openTabs', () => server.openTabs());
   let liveAt = 0, liveList = [];
   const liveTabs = async () => { if (Date.now() - liveAt > 1500) { liveList = await listTabs(); liveAt = Date.now(); } return liveList; };   // the poll runs every 2 s: one scripting call each
