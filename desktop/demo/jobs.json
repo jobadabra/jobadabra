@@ -271,5 +271,7 @@
     }
   ],
   "total": 215,
-  "filtered": 37
+  "filtered": 37,
+  "scored_beyond": 150,
+  "unscored_beyond": 53
 }
