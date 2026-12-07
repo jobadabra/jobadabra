@@ -27,7 +27,7 @@ test('while it runs the entry says so and a second press does nothing', () => {
 
 test('every outcome has a message: done here, on GitHub, failed', () => {
   assert.deepEqual(doneMessage({ok: true, summary: 'Interview analysed again (Huxley, Recruiter screen, 6 questions, $0.052). Filled Salary (EUR 100-150k/year)'}),
-    ['Interview analysed again (Huxley, Recruiter screen, 6 questions, $0.052). Filled Salary (EUR 100-150k/year). The review on the Notion page was replaced.', 'ok']);
+    ['Interview analysed again (Huxley, Recruiter screen, 6 questions, $0.052). Filled Salary (EUR 100-150k/year). The review was replaced.', 'ok']);
   assert.equal(doneMessage({ok: true, cloud: true})[1], 'ok');
   assert.match(doneMessage({ok: true, cloud: true})[0], /GitHub/);
   const [text, tone] = doneMessage({ok: false, error: 'overloaded'});

@@ -6,7 +6,6 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {ai} from './ai-name.js';
 import {humanError} from './run-warnings.js';
-import {byWhere} from './store-name.js';
 
 export const LABEL = t('helperFlow.reviewAgainLabel');
 export const BUSY = t('helperFlow.reviewingAgain');
@@ -25,5 +24,5 @@ export function doneMessage(result) {
   if (!result?.ok) return [t('helperFlow.reviewAgainFailed', {error: result?.error ? humanError(result.error) : t('helperFlow.noAnswer')}), 'error'];
   if (result.already) return [result.summary, 'ok'];   // a second press inside the guard window runs nothing: say that, not "replaced"
   if (result.cloud) return [t('helperFlow.reviewAgainCloud'), 'ok'];   // about Notion: Always on runs only with Notion
-  return [`${result.summary}. ${byWhere(t('helperFlow.reviewReplacedNotion'), t('helperFlow.reviewReplaced'))}`, 'ok'];
+  return [`${result.summary}. ${t('helperFlow.reviewReplaced')}`, 'ok'];
 }

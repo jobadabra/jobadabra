@@ -140,8 +140,6 @@ details textarea { margin-top: 8px; }
 .nav { -webkit-app-region: no-drag; background: transparent; color: var(--on-navy-2); text-align: left; font-size: var(--fs-base); padding: 9px 12px; }
 .nav.active { background: var(--navy-active); color: var(--on-accent); }
 .nav-group { font: 600 var(--fs-xs) var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--on-navy-3); margin: 18px 0 4px 12px; }
-.notion-link { -webkit-app-region: no-drag; background: transparent; color: var(--on-navy-2); text-align: left; font-size: var(--fs-md); padding: 6px 12px; border-radius: var(--r-md); }
-.notion-link:hover { background: var(--navy-active); color: var(--on-accent); }
 .sidebar-foot { margin-top: auto; color: var(--on-navy-3); padding-left: 8px; }
 main { overflow-y: auto; padding: 28px 32px; }
 .view-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 16px; }
@@ -377,9 +375,6 @@ button.danger:hover { background: var(--bad-soft); }
 /* Why (5 Nov 2026): in the dark theme --ink and --on-accent are light, so the number on these bright fills measured 1.6 to 2.7:1; --on-bright is the dark mark made for them (7:1 and up). */
 @media (prefers-color-scheme: dark) { .nav-badge:is(.tone-warn, .tone-info, .tone-bad) { color: var(--on-bright); } }
 .nav-group { font-size: var(--fs-xs); margin-top: 14px; }
-.notion-link { display: flex; align-items: center; gap: 9px; font-weight: 500; font-size: var(--fs-sm); padding: 5px 10px; }
-.notion-link .icon { width: 14px; height: 14px; color: var(--on-navy-3); }
-.notion-link:hover .icon { color: var(--on-accent); }
 main { padding: 20px 24px; }
 
 /* Header: title, last search, run a search */
@@ -1997,7 +1992,6 @@ details.ss-form-more { margin: var(--sp-3) 0 0; padding: 0; border: 0; border-ra
 .nav-sessions.tone-warn .nav-sessions-dot { background: var(--amber); box-shadow: 0 0 8px rgb(var(--amber-rgb) / .6); }
 .nav-sessions.tone-info .nav-sessions-dot { background: var(--info); }
 .nav-sessions.tone-good .nav-sessions-dot { background: var(--good-bright); }
-.notion-links { display: none; }
 .app.rail { grid-template-columns: 72px minmax(0, 1fr); }
 .app.rail .sidebar .nav-group { color: transparent; overflow: hidden; white-space: nowrap; width: 32px; margin: 14px 0 6px; position: relative; user-select: none; border-top: 0; }
 .app.rail .sidebar .nav-group::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--rail-line); }   /* Work / Setup keep their height as a thin divider, so collapsing does not crowd the icons */

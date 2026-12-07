@@ -107,7 +107,6 @@ export default {
   "nav58": "Enregistrer un appel (accord de tous)",
   "nav59": "Remplir mes informations depuis mon CV",
   "nav60": "Remplir les champs vides de Profil → Vos informations pour vérification",
-  "nav61": "Profil : voir la source dans Notion",
   "openName": "Ouvrir {name}",
   "removeQueued": "Retirer {name} de la file",
   "openJob": "Ouvrir l’offre : {title} · {company}",

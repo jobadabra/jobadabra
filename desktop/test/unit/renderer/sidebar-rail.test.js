@@ -27,10 +27,8 @@ test('the button is in the menu, and the app starts the module', () => {
   assert.match(read('app.js'), /import \{init as sidebarRail\} from '\.\/sidebar-rail\.js';[\s\S]*sidebarRail\(\);/);
 });
 
-test('the Notion pages stay out of the menu, rail or not: they are in the command palette', () => {
-  const css = read('style.css');
-  assert.match(css, /^\.notion-links \{ display: none; \}$/m);
-  assert.doesNotMatch(css, /\.app\.rail \.notion-link/);
+test('no Notion pages in the menu or the command palette (owner, 3 Dec 2026: "Remove all link to Notion")', () => {
+  assert.doesNotMatch(read('style.css'), /\.notion-links?\b/);
 });
 
 test('the rail keeps every item of the menu, text removed: search and the plan bar stay as icons', () => {

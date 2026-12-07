@@ -42,15 +42,15 @@ test('the Profile bar names the 6 tabs as the tab strip does', () => {
   assert.match(read('pages/profile.js'), /guardLeave\('settings', proceed =>[^\n]*profileBar\(\)\.leave\(proceed\)\)/, 'leaving the Settings view from Profile asks');
 });
 
-test('fix 10: Fill from my CV and the one View source in Notion are in a quiet ⋯ menu and in ⌘K; no orange link on the Contact card', () => {
+test('fix 10: Fill from my CV is in a quiet ⋯ menu and in ⌘K, with no Notion link (owner, 3 Dec 2026); no orange link on the Contact card', () => {
   const menu = read('pages/profile-menu.js');
   assert.match(menu, /label: 'Fill empty details from my CV'/);
-  assert.match(menu, /if \(shared\.state\?\.notion\?\.NOTION_PROFILE_PAGE_ID\) items\.push\(\{label: 'View source in Notion'/);
+  assert.doesNotMatch(menu.replace(/^\/\/.*$/gm, ''), /View source in Notion|openNotion|openInNotion/);
   assert.match(page('profile'), /<span id="profile-more"><\/span>/);
   assert.ok(!/id="contact-from-cv"|id="open-profile-details"/.test(html));
   const nav = read('pages/nav.js');
   assert.match(nav, /add\('Settings', 'Fill my details from my CV'/);
-  assert.match(nav, /add\('Notion', 'Profile: View source in Notion'/);
+  assert.doesNotMatch(nav, /View source in Notion/);
 });
 
 test('fix 5: the assistant is on Settings → Apply (moved there 26 Oct 2026, hybrid fill step 2), the old password only in Credentials', () => {

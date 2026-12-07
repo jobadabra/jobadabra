@@ -6,7 +6,7 @@ import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {runWarningLines, stepNote} from '../run-warnings.js';
 import {barState, failureHead, phaseStatus, runPill, runWarned, stoppedHead, notChecked, waitedHead} from '../run-status.js';
-import {el, moreButton, pill, tag} from '../components.js';
+import {el, pill, tag} from '../components.js';
 import {icon} from '../icons.js';
 import {hasFullReport} from '../searches-view.js';
 import {cardText, emptyResult, markFallback, newJobsShown, parseRunMessage, plainMessage} from '../run-cards.js';
@@ -306,16 +306,10 @@ export function renderActivity(fresh) {
   show($('activity-report'), hasFullReport({...run, kind: kindOf(run)}));   // the search's full report in Reports → Searches
   show($('activity-go'), found > 0);
   $('activity-go').textContent = t('pagesDynamicActivity.m29', {count: found});
-  // The header's one visible link, then the rest under ⋯: a Notion page is the run's record, its GitHub run the build
-  // behind it. A GitHub-only run shows that link itself; with nothing else to offer there is no ⋯ at all.
-  // A run's record opens only when it is a page somewhere (Notion); in the store on this Mac its link is only a key (store:cron_runs/<id>).
-  const page = /^https:\/\//.test(run?.notionUrl || '') ? run.notionUrl : '';
-  show($('activity-notion'), !!page);
-  $('activity-notion').dataset.url = page;
-  show($('activity-github'), !!run?.url && (!page || !!run?.live));
+  // The header's one link: the run's GitHub build, when it has one. The run's Notion page is no longer offered (owner, 3 Dec 2026:
+  // "Remove all link to Notion"): this panel shows the run itself.
+  show($('activity-github'), !!run?.url);
   $('activity-github').dataset.url = run?.url || '';
-  $('activity-more').replaceChildren(...(run?.url && page && !run?.live
-    ? [moreButton([{label: t('pagesActivityMore.viewGithub'), run: () => window.pilot.openExternal(run.url)}], t('pagesStatus.moreLinks'))] : []));
   const result = run && !run.live ? runResults.get(run.id) || '' : '';
   $('activity-result').textContent = result;
   show($('activity-result'), !!result);

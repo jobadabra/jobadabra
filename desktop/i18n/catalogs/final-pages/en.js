@@ -106,7 +106,6 @@ export default {
   "nav58": "Record a call (everyone agreed)",
   "nav59": "Fill my details from my CV",
   "nav60": "Empty boxes in Profile → Your details, filled in for you to check",
-  "nav61": "Profile: View source in Notion",
   "openName": "Open {name}",
   "removeQueued": "Remove {name} from the queue",
   "openJob": "Open job page: {title} · {company}",

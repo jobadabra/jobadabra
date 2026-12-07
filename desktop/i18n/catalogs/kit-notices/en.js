@@ -12,9 +12,9 @@ export const messages = {
   "letterMade": ", cover letter made",
   "letterFailed": ". The cover letter was not made: {reason}",
   "cvReadyBody": "{name}: {changes}{warnings}{letter}.{location}",
-  "savedNotion": " Saved in Notion too.",
-  "onlyMac": " On this Mac only: save the job (☆) to keep it in Notion.",
-  "onlyPC": " On this PC only: save the job (☆) to keep it in Notion.",
+  "savedNotion": " Kept with the job.",
+  "onlyMac": " On this Mac only: save the job (☆) to keep it with the job.",
+  "onlyPC": " On this PC only: save the job (☆) to keep it with the job.",
   "cvFailedTitle": "CV not tailored",
   "changesCount": {
     "one": "{count} change",

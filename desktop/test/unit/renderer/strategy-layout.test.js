@@ -37,12 +37,10 @@ test('the line hides on Suggestions itself', () => {
   assert.match(read('renderer/style.css'), /\.strategy-page\[data-tab="strategy-suggestions"\] \.improve-line \{ display: none; \}/);
 });
 
-test('Notion is one menu item behind ⋯, shown on the Notion store only', () => {
+test('Strategy has no Notion link, not even behind ⋯ (owner, 3 Dec 2026: "Remove all link to Notion")', () => {
   assert.doesNotMatch(page.replace(/<!--[\s\S]*?-->/g, ''), /in Notion/, 'no "Edit in Notion" / "Open in Notion" button on the page');
-  assert.match(page, /<button[^>]*id="strategy-more"[^>]*data-notion-only/);
-  const init = read('renderer/pages/strategy.js');
-  assert.equal((init.match(/in Notion/g) || []).length, 1);
-  assert.match(init, /openMenu\(\$\('strategy-more'\), \[\{label: 'View source in Notion'/);
+  assert.doesNotMatch(page, /id="strategy-more"/);
+  assert.doesNotMatch(read('renderer/pages/strategy.js'), /in Notion|openNotion/);
 });
 
 // Mockup 03 (owner, 18 Oct 2026): Main goals → Locations beside Job preferences → Advanced search settings folded; the bar after the tabs' content.

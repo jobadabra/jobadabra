@@ -12,9 +12,9 @@ export const messages = {
   "letterMade": ", Anschreiben erstellt",
   "letterFailed": ". Das Anschreiben wurde nicht erstellt: {reason}",
   "cvReadyBody": "{name}: {changes}{warnings}{letter}.{location}",
-  "savedNotion": " Auch in Notion gespeichert.",
-  "onlyMac": " Nur auf diesem Mac: Speichere die Stelle (☆), um es in Notion zu behalten.",
-  "onlyPC": " Nur auf diesem PC: Speichere die Stelle (☆), um es in Notion zu behalten.",
+  "savedNotion": " Bei der Stelle gespeichert.",
+  "onlyMac": " Nur auf diesem Mac: Speichere die Stelle (☆), um es bei der Stelle zu behalten.",
+  "onlyPC": " Nur auf diesem PC: Speichere die Stelle (☆), um es bei der Stelle zu behalten.",
   "cvFailedTitle": "Lebenslauf nicht angepasst",
   "changesCount": {
     "one": "{count} Änderung",

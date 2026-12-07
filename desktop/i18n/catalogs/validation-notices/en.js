@@ -4,6 +4,6 @@ export default {
   "revokedKey": "This key was withdrawn. Ask Igor for a new one.",
   "expiredKey": "This key ended on {date}. Ask Igor for a new one.",
   "alreadyReviewing": "Already reviewing this interview — it shows in Recent activity",
-  "reviewingCloud": "Reviewing on GitHub: it shows in Recent activity, and the review lands on the interview in Notion.",
+  "reviewingCloud": "Reviewing on GitHub: it shows in Recent activity, and the review lands on the interview in Interviews.",
   "reviewStartFailed": "Could not start the review on GitHub: {error}"
 };

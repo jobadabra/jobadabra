@@ -4,6 +4,6 @@ export default {
   "revokedKey": "Questa chiave è stata revocata. Chiedine una nuova a Igor.",
   "expiredKey": "Questa chiave è scaduta il {date}. Chiedine una nuova a Igor.",
   "alreadyReviewing": "L’analisi di questo colloquio è già in corso — compare in Attività recenti",
-  "reviewingCloud": "L’analisi è in corso su GitHub: compare in Attività recenti e verrà aggiunta al colloquio in Notion.",
+  "reviewingCloud": "L’analisi è in corso su GitHub: compare in Attività recenti e poi sul colloquio in Colloqui.",
   "reviewStartFailed": "Impossibile avviare l’analisi su GitHub: {error}"
 };

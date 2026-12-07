@@ -41,9 +41,11 @@ export function focusButton(label, className, run) {
   button.addEventListener('click', run);
   return button;
 }
-/** Opens a store page: a Notion one in the Notion app (⌘-click: a new tab), any other link in the browser. Used by Focus and its Suggestions. */
-export function openLink(url, event) {
-  if (/notion\.(so|com)\//.test(url)) window.pilot.openNotion(url, event?.metaKey); else window.pilot.openExternal(url);
+/** True when a link (any value, read as text) is a Notion page: Focus never opens one (owner, 3 Dec 2026: no Notion links). */
+export const isNotionLink = url => /notion\.(so|site|com)\//.test(String(url || ''));
+/** Opens a Focus or Suggestions item's link (from the item's data) in the browser; returns nothing; a Notion page is ignored. */
+export function openLink(url) {
+  if (!isNotionLink(url)) window.pilot.openExternal(url);
 }
 export const bone = (className = '') => el('span', `skeleton ${className}`);  // a grey placeholder bar while loading
 // First load: skeleton cards (the page's shape, greyed); later the content stays while it refreshes.
@@ -160,7 +162,7 @@ function focusPrimaryActions(actions, item) {
   if (item.kind === 'feedback') actions.append(focusButton(t('pagesProfile.askFeedback'), 'primary', () => openFeedback(item, 'request')));
   if (item.kind === 'feedback_wait') actions.append(focusButton(t('pagesJobs.addActivity'), 'primary', () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)));
   if (item.kind === 'feedback_review') actions.append(focusButton(t('pagesFocusReports.readFeedback'), 'primary', () => openFeedback(item, 'review')));
-  if (item.link && !item.kind.startsWith('feedback')) actions.append(focusButton(copyField(item, 'link_label') || t('pagesCommon.open'), 'primary', event => openLink(item.link, event)));
+  if (item.link && !isNotionLink(item.link) && !item.kind.startsWith('feedback')) actions.append(focusButton(copyField(item, 'link_label') || t('pagesCommon.open'), 'primary', event => openLink(item.link, event)));
   if (item.kind === 'details') {
     actions.append(focusButton(t('pagesFocusReports.addDetails'), 'primary',
       () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)));
@@ -376,11 +378,9 @@ function renderFunnel(funnel) {
   }), showInJobs));
   $('funnel-improve').textContent = funnel.improve ? t('pagesDynamicFocusInterviews.m183', {"value1": funnelName(funnel.improve), "advice": copyField(funnel.improve, 'advice')}) : '';
   show($('funnel-improve'), !!funnel.improve);
-  // The full funnel: its Notion page when there is one (index.html's label), else Reports → Funnel here.
+  // The full funnel: Reports → Funnel here, on every store (it opened the Notion page when there was one; owner, 3 Dec 2026).
   const full = $('focus-funnel-notion');
-  full.dataset.url = funnel.notion_url || '';
-  full.dataset.notionLabel ||= full.textContent;
-  full.textContent = funnel.notion_url ? full.dataset.notionLabel : t('pagesFocusReports.openReports');
+  full.textContent = t('pagesFocusReports.openReports');
   show(full, true);
 }
 // The target box shows the saved target, except while it is being typed in: Focus drawn again then (a Gmail check ending, a late load)
@@ -424,8 +424,7 @@ export async function init() {
   }, 60000);
   $('focus-funnel-notion').addEventListener('click', event => {
     event.preventDefault();
-    if (event.currentTarget.dataset.url) window.pilot.openNotion(event.currentTarget.dataset.url, event.metaKey);
-    else { openView('reports'); loadReports('funnel'); }
+    openView('reports'); loadReports('funnel');
   });
   $('focus-edit-target').addEventListener('click', event => { event.preventDefault(); editTarget(); });
   $('focus-edit-reminders').addEventListener('click', event => {

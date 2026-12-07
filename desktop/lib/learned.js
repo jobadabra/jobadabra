@@ -20,7 +20,6 @@ import {splitMark} from '../renderer/question-kind.js';
 import {keyOf} from '../renderer/question-filter.js';
 import {labelAsValue} from '../renderer/question-sense.js';
 import {openStore} from './store/index.js';
-import * as notionGate from './notion-gate.js';
 import {log} from './log.js';
 
 const PERSONAL = [
@@ -79,7 +78,7 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
     // Decisions, not content: how many, and which kind, never the values (lib/log.js).
     log('learned', `kept ${count} answer(s) you entered yourself: ${Object.keys(details).length} to your details, ${answers.length} to What we learned`,
       {host: String(payload?.host || '').slice(0, 80), details: Object.keys(details)});
-    if (count) notify(activityText('remembered', {count}), activityText(notionGate.notionInUse(storage) ? 'learnedNotionBody' : 'learnedBody'), {view: 'settings', section: 'profile'}, 'good');   // about Notion
+    if (count) notify(activityText('remembered', {count}), activityText('learnedBody'), {view: 'settings', section: 'profile'}, 'good');
     return {ok: true, count};
   } catch (error) {
     log('learned', `could not keep the answers: ${error.message}`);

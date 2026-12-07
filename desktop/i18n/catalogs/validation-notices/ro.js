@@ -4,6 +4,6 @@ export default {
   "revokedKey": "Această cheie a fost revocată. Cere-i lui Igor una nouă.",
   "expiredKey": "Această cheie a expirat la {date}. Cere-i lui Igor una nouă.",
   "alreadyReviewing": "Analiza acestui interviu este deja în curs — apare în Activitate recentă",
-  "reviewingCloud": "Analiza este în curs pe GitHub: apare în Activitate recentă și va fi adăugată la interviu în Notion.",
+  "reviewingCloud": "Analiza este în curs pe GitHub: apare în Activitate recentă, apoi la interviu, în Interviuri.",
   "reviewStartFailed": "Analiza nu a putut fi pornită pe GitHub: {error}"
 };
