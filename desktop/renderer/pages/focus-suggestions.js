@@ -274,20 +274,22 @@ export function renderJobsSuggestions() {
   const shorts = view.rows ? entries.map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
   const dots = view.rows ? groupDots(entries) : view.dots;
   show(bar, view.shown);
-  show($('jobs-suggestions-row'), !open);
+  // Owner, 8 Dec 2026: "clicking anywhere on this bar it should expand/collapse" and "make `show less` better": the row stays as the bar's header in both
+  // states with the same words; folded, only the dots and "Show all ▾" (owner, 8 Dec 2026: "Keep only \"show all\"": no copy of the top item's button); open, its toggle reads "Show less ▴" where "Show all ▾" was (no second link under the list).
+  $('jobs-suggestions-row').classList.toggle('is-open', open);
   show($('jobs-suggestions-list'), open);
-  show($('jobs-suggestions-less'), open);
+  show($('jobs-suggestions-dots'), !open);
   if (view.rows) {
     if (open) $('jobs-suggestions-list').replaceChildren(...groupedRows(entries));
     keepBlock('jobs-suggestions', {shown: entries.length > 0, count: entries.length, top: view.top, shorts, dots});
   }
   $('jobs-suggestions-dots').replaceChildren(...dots.map(groupDot));
-  $('jobs-suggestions-lead').replaceChildren(...(view.rows && entries[0] ? [leadButton(entries[0])] : []));   // a kept paint has no button until Focus is read
   const more = $('jobs-suggestions-more');
-  more.textContent = toggleWords(false);
+  more.textContent = toggleWords(open);
+  more.setAttribute('aria-expanded', String(open));
   show(more, view.rest > 0);
-  $('jobs-suggestions-less').textContent = toggleWords(true);
-  if (!open) fitSummary(shorts);
+  $('jobs-suggestions-row').classList.toggle('is-toggle', view.rest > 0);
+  fitSummary(shorts);   // open too: the header keeps the same words, so nothing jumps
   if (open && openAt) { bar.querySelector(`[data-group="${openAt}"], [data-suggestion="${openAt}"]`)?.scrollIntoView({block: 'nearest'}); openAt = ''; }
   // Why (#2382): Focus is read only when its view opens (nav.js), so the bar asks once; if it cannot be read (gated store, failure) the kept bar goes.
   if (!lastArgs && !focusAsked) { focusAsked = true; loadFocus().finally(() => { if (!lastArgs) { focusUnavailable = true; renderJobsSuggestions(); } }); }
@@ -305,13 +307,6 @@ function fitSummary(shorts) {
     if (line.scrollWidth <= line.clientWidth || shown === 1) break;
   }
   line.title = shorts.join(' · ');
-}
-
-// The most urgent item's own first action, filled: the same press as its row's button.
-function leadButton(entry) {
-  const action = entry.actions[0];
-  const node = button(copyField(action, 'label'), 'primary', event => RUN[action.do]?.(action, event, {}));
-  return AI.has(action.do) ? wand(node) : node;
 }
 
 // A group's count dot; its words are the tooltip ("2 block applying"); a click opens the bar at that group.
@@ -335,8 +330,14 @@ export function initSuggestions() {
     try { localStorage.setItem(ALL, showAll ? '1' : '0'); } catch { /* folded again next time */ }
     redraw();
   });
-  $('jobs-suggestions-more').addEventListener('click', () => { barOpen = true; renderJobsSuggestions(); });
-  $('jobs-suggestions-less').addEventListener('click', () => { barOpen = false; renderJobsSuggestions(); });
+  // The whole row toggles (owner, 8 Dec 2026); its own buttons (a count dot, the top item's action) keep their press.
+  $('jobs-suggestions-row').addEventListener('click', event => {
+    const pressed = event.target.closest('button, a');
+    if (pressed && pressed.id !== 'jobs-suggestions-more') return;
+    if ($('jobs-suggestions-more').hidden) return;   // nothing more to show
+    barOpen = !barOpen;
+    renderJobsSuggestions();
+  });
   document.addEventListener('jobs-notices', renderJobsSuggestions);   // a notice's count changed (renderer/jobs-notices.js)
   document.addEventListener('rescore-ask', () => RUN.rescore({count: knownOutdated().count}));   // ⌘K's Re-score N (pages/nav.js): the same dialog as the row's button
   document.addEventListener('rescore-state', () => { if (lastArgs) redraw(); else renderJobsSuggestions(); });   // old scores read, or a re-score started or ended (pages/rescore-run.js)

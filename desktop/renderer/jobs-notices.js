@@ -60,7 +60,7 @@ export const groupOf = entry => (BLOCKS.includes(entry.kind) ? 'blocks' : 'impro
 export const groupTitle = group => t(group === 'blocks' ? 'pagesDynamicJobs.blocksApplying' : 'pagesDynamicJobs.improvesResults');
 
 // The folded bar is one row (owner, 8 Dec 2026: "Make the folded bar ONE row, the same height as the old attention bar"): a warning icon and the items' short words, most urgent
-// first, cut to one line with "+N more"; then a count dot per group (its words in the tooltip; a click opens the bar at that group), the most urgent item's button and "Show all ▾".
+// first, cut to one line with "+N more"; then a count dot per group (its words in the tooltip; a click opens the bar at that group) and "Show all ▾" (no button of its own: owner, 8 Dec 2026).
 
 /** The summary for the first `shown` items' short words: "8 jobs stuck in Applying · Cover letter missing · +3 more" (no "+N more" when every item is named). */
 export function summaryWords(entries, shown = (entries || []).length) {
@@ -81,5 +81,5 @@ export function groupDots(entries) {
   ].filter(dot => dot.count > 0).map(({key, ...dot}) => ({...dot, text: t(`pagesDynamicJobs.${key}`, {count: dot.count})}));
 }
 
-/** The toggle's words: "Show all ▾" on the folded row, "Show less" under the open list. */
-export const toggleWords = open => (open ? t('pagesStatus.showLess') : `${t('pagesDynamicJobs.showAll')} ▾`);
+/** The toggle's words, in the bar's own row: "Show all ▾" folded, "Show less ▴" open. */
+export const toggleWords = open => (open ? `${t('pagesStatus.showLess')} ▴` : `${t('pagesDynamicJobs.showAll')} ▾`);   // the same place in both states: the bar's own row

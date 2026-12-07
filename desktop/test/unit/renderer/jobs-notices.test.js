@@ -58,7 +58,7 @@ test('the folded row: one line of short words, most urgent first, cut with "+N m
   assert.deepEqual(groupDots(entries).map(dot => [dot.group, dot.tone, dot.count, dot.text]),
     [['blocks', 'bad', 2, '2 block applying'], ['improves', 'warn', 3, '3 improve results'], ['suggestions', 'info', 2, '2 suggestions']]);
   assert.deepEqual(groupDots(barEntries([row('details')])).map(dot => dot.group), ['improves'], 'a group with nothing has no dot');
-  assert.deepEqual([toggleWords(false), toggleWords(true)], ['Show all ▾', 'Show less']);
+  assert.deepEqual([toggleWords(false), toggleWords(true)], ['Show all ▾', 'Show less ▴']);
 });
 
 test('every button an item writes has its handler in one press, and only the first item\'s is filled', () => {

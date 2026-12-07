@@ -1220,8 +1220,10 @@ main { min-width: 0; }
 .attention-summary { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .attention-dots { display: inline-flex; gap: var(--sp-1); flex: none; }
 .attention-dot { border: 0; cursor: pointer; font: inherit; }
-.attention-lead, .attention-row > .link { flex: none; }
-.jobs-attention-less { justify-self: start; }
+.attention-row > .link { flex: none; }
+.attention-row.is-toggle { cursor: pointer; }   /* the whole row opens and closes the bar (owner, 8 Dec 2026) */
+.attention-row.is-toggle:hover #jobs-suggestions-more { text-decoration: underline; }
+.attention-row.is-open { padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }   /* open: the row is the list's header */
 .jobs-fold > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
 .jobs-fold > summary::-webkit-details-marker { display: none; }
 .jobs-fold > summary::before { content: '▸'; color: var(--muted); font-size: var(--fs-xs); transition: transform .15s; }
