@@ -34,3 +34,19 @@ test('a batch with jobCodes applies to exactly those jobs', async () => {
   assert.equal(result.ok, true);
   assert.deepEqual(spawned[0].slice(3).map(address => address.split('#')[0]), ['https://jobs.lever.co/b/2']);
 });
+
+// Gitar on #4517: the list read sends the best 200 rows; a job ticked after "Show more" lies past them and was dropped without a word.
+test('a ticked job past the first 200 rows is read by a wider list read, not dropped', async () => {
+  const top = {code: 'top', url: 'https://jobs.lever.co/a/1', status: 'unreviewed', fit: 95, title: 'SRE', company: 'A', kit: true};
+  const far = {code: 'far', url: 'https://jobs.lever.co/b/2', status: 'unreviewed', fit: 20, title: 'DevOps', company: 'B', kit: true};
+  const asked = [];
+  const list = async (storage, limit) => { asked.push(limit); return {jobs: limit > 200 ? [top, far] : [top]}; };
+  const read = await apply.onlyThese(list, ['far'])({});
+  assert.deepEqual(read.jobs.map(job => job.code), ['far']);
+  assert.equal(asked.length, 2, 'one wider read, only because a ticked job was missing');
+});
+
+test('when none of the ticked jobs is in the list any more, the batch says so', async () => {
+  const list = async () => ({jobs: [{code: 'other', url: 'u', status: 'unreviewed'}]});
+  await assert.rejects(apply.onlyThese(list, ['gone'])({}), /The jobs you picked are no longer in your list/);
+});

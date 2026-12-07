@@ -330,11 +330,21 @@ export async function resumeSession(storage, id, binary = claudeBinary) {
   return session.resumeInApp(storage, id, {claude: binary()});
 }
 
-/** list: reads the jobs ({jobs}); jobCodes: the codes ticked in the Jobs list (owner, 7 Dec 2026), or nothing for the best matches. -> a reader of only those jobs, or `list` itself. */
+// The list read sends the best rows only (pipeline.jobs, 200 by default); a job ticked after "Show more" lies past them (Gitar on #4517).
+const WIDE_READ = 5000;
+
+/** list: reads the jobs ({jobs}); jobCodes: the codes ticked in the Jobs list (owner, 7 Dec 2026), or nothing for the best matches.
+ * -> a reader of only those jobs (one wider read when a ticked job is past the first rows; refused in words when none is left), or `list` itself. */
 export function onlyThese(list, jobCodes) {
   if (!Array.isArray(jobCodes) || !jobCodes.length) return list;
   const wanted = new Set(jobCodes.map(String));
-  return async (...args) => { const read = await list(...args); return {...read, jobs: read.jobs.filter(job => wanted.has(String(job.code)))}; };
+  const keep = read => ({...read, jobs: read.jobs.filter(job => wanted.has(String(job.code)))});
+  return async (storage, limit, ...rest) => {
+    let found = keep(await list(storage, limit, ...rest));
+    if (found.jobs.length < wanted.size) found = keep(await list(storage, WIDE_READ, ...rest));
+    if (!found.jobs.length) throw new Error('The jobs you picked are no longer in your list.');
+    return found;
+  };
 }
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.

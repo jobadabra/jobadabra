@@ -185,7 +185,7 @@ export function registerKitHandlers(ctx) {
       let done = 0, failed = 0, usd = 0;
       const tailored = [];
       tee(which.reading);   // reading the job list takes a few seconds: the banner is already up
-      const jobs = (await pipeline.jobs(storage)).jobs;
+      const jobs = (await (chosen ? apply.onlyThese(pipeline.jobs, chosen) : pipeline.jobs)(storage)).jobs;   // the ticked jobs, past the first 200 rows too (Gitar on #4517)
       const picked = which.pick(jobs);
       appLog('cv', 'tailor top matches picked', {asked: n, jobs: picked.length});
       if (!picked.length) {
