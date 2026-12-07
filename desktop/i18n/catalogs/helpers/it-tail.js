@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "nessuna risposta dopo {count} s",
   "libraryReadFailed": "Impossibile leggere i colloqui da {where}. Riprova con ↻; il motivo è nel registro dell’app.",
   "libraryStale": "Aggiornamento da {where} non riuscito · copia mostrata {when}",
+  "libraryOffline": "Questo computer è offline. I tuoi colloqui si aggiornano quando torna online.",
+  "libraryOfflineStale": "Offline · copia mostrata {when}",
   "justNow": "proprio ora",
   "minutesAgo": "{count} min fa",
   "hoursAgo": "{count} ore fa",

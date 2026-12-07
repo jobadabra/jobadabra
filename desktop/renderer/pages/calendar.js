@@ -3,6 +3,7 @@
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
+import {offlineWords} from '../interview-library.js';
 import {el} from '../components.js';
 import {icon} from '../icons.js';
 import * as cal from '../calendar.js';
@@ -192,7 +193,7 @@ export async function loadCalendar() {
     if (Array.isArray(fresh?.jobs) && !fresh.error) { calJobs = fresh.jobs; jobsOk = true; } else { jobsOk = null; error ||= String(fresh?.error || ''); }
   }, () => { jobsOk = null; }).then(finish);
   window.pilot.calendarRecordings().then(saved => {
-    if (Array.isArray(saved?.interviews)) { recordings = saved.interviews; recordingsOk = true; } else { recordingsOk = null; error ||= String(saved?.error || ''); }
+    if (Array.isArray(saved?.interviews)) { recordings = saved.interviews; recordingsOk = true; } else { recordingsOk = null; error ||= saved?.offline ? offlineWords() : String(saved?.error || ''); }   // offline: plain words, never the engine's text
   }, () => { recordingsOk = null; }).then(finish);
 }
 

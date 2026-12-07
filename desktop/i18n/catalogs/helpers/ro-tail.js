@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "niciun răspuns după {count} s",
   "libraryReadFailed": "Interviurile nu au putut fi citite din {where}. Reîncearcă cu ↻; motivul este în jurnal.",
   "libraryStale": "Nu s-a putut actualiza din {where} · se arată copia {when}",
+  "libraryOffline": "Acest computer nu este conectat la internet. Interviurile tale se actualizează când revine conexiunea.",
+  "libraryOfflineStale": "Fără internet · se arată copia {when}",
   "justNow": "chiar acum",
   "minutesAgo": "acum {count} min",
   "hoursAgo": "acum {count} h",

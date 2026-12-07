@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "sin respuesta tras {count} s",
   "libraryReadFailed": "No se pudieron leer las entrevistas de {where}. Reintenta con ↻; el motivo está en el registro.",
   "libraryStale": "No se pudo actualizar desde {where} · mostrando la copia {when}",
+  "libraryOffline": "Este ordenador está sin conexión. Tus entrevistas se actualizarán cuando vuelva a conectarse.",
+  "libraryOfflineStale": "Sin conexión · mostrando la copia {when}",
   "justNow": "ahora mismo",
   "minutesAgo": "hace {count} min",
   "hoursAgo": "hace {count} h",
