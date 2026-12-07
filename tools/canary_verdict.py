@@ -1,4 +1,4 @@
-"""Who a red stable-canary run blames: the stable build (a suite failed), our own harness (the plan job failed, no suite ever ran on the build), or nobody yet (every failed step only ran out of time)."""
+"""Who a red stable-canary run blames: the stable build (a suite failed), our own harness (the plan job or a job's setup failed, no suite ran on the build), or nobody yet (every failed step only ran out of time)."""
 import json
 import re
 import sys
@@ -11,6 +11,19 @@ from pathlib import Path
 # uses (a subset here on purpose: a note this does not recognise stays a stable red).
 TIMEOUT_NOTE = re.compile(r'did not (?:appear|finish|go quiet) within|never saw .{0,160}? after waiting \d+ ?ms|\(it hung\)|Timeout \d+\s?ms exceeded|budget ran out|still busy after')
 FAILED = ('failure', 'timed_out', 'startup_failure')
+# The step that runs a suite on the build, as both e2e workflows name it (e2e.yml "Run the <key> suite (the only try)", e2e-windows.yml "... suite on Windows ...").
+# Why (8 Dec 2026, #4518): a job whose Chromium download timed out never reached this step, yet the canary blamed the stable build and asked for a rollback.
+SUITE_STEP = re.compile(r'^Run the \S+ suite\b')
+# e2e.yml's setup steps that never touch the stable build: a download or a runner package for the harness. A failure anywhere else before the suite
+# (installing the app, the engine's packages from the tag's requirements) can be the build's, so it stays a stable red (Gitar on #4531).
+# Guard: tests/tooling/release/test_canary_verdict.py checks each name is still a step of e2e.yml.
+HARNESS_SETUP = (
+    "Chromium for the suites that use a browser (the real extension, the extension's page code)",
+    "Electron's zip from the cache (a GitHub 504 only hits a cold cache)",
+    "Install the tests",
+    "A virtual display and Electron's libraries (Linux only)",
+    "Does the suite use a browser",
+)
 
 
 def suite_of(name):
@@ -28,14 +41,25 @@ def timeouts_only(bad, failures):
     return bool(suites) and all(suite_of(job.get('name', '')) in suites for job in bad)
 
 
+def never_ran(job):
+    """True when a failed job's steps are known, its suite step did not run, and every failed step is a harness-only setup step (HARNESS_SETUP): the build was never tested."""
+    steps = job.get('steps') or []
+    suite = [step for step in steps if SUITE_STEP.match(str(step.get('name', '')))]
+    failed = [str(step.get('name', '')) for step in steps if step.get('conclusion') in FAILED]
+    return (bool(suite) and all(step.get('conclusion') in ('skipped', None) for step in suite)
+            and bool(failed) and all(name in HARNESS_SETUP for name in failed))
+
+
 def verdict(jobs, failures=None):
     """jobs = the e2e run's jobs ([{name, conclusion}]) -> 'green' | 'stable' | 'harness' | 'timeouts'.
-    A failed `plan` job (main's harness unit tests, the suite list) ran before any suite touched the stable tag: that is not the stable build failing.
+    A failed `plan` job (main's harness unit tests, the suite list), or a suite job whose setup failed before its suite step (never_ran), never tested the stable tag:
+    that is not the stable build failing. When another job's suite did fail, those jobs are left out and the rest decide.
     `timeouts`: the suites' own failure records are all waits running out (see TIMEOUT_NOTE); nobody knows yet whether the build is at fault."""
     bad = [j for j in jobs if j.get('conclusion') in FAILED]
     if not bad:
         return 'green'
-    if all(j.get('name') == 'plan' for j in bad):
+    bad = [j for j in bad if j.get('name') != 'plan' and not never_ran(j)]
+    if not bad:
         return 'harness'
     if timeouts_only(bad, failures):
         return 'timeouts'

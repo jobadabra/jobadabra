@@ -4,7 +4,12 @@
 set -uo pipefail
 step="$1"; runtime="$2"; mode="$3"
 
-if [ "$runtime" = python ]; then pw=(playwright); else pw=(npx --no-install playwright); fi
+case "$runtime" in
+  python) pw=(playwright) ;;
+  core) pw=(npx --no-install playwright-core) ;;
+  *) pw=(npx --no-install playwright) ;;
+esac
+command -v timeout >/dev/null || timeout() { shift; "$@"; }   # macOS has no `timeout`: there the cut is skipped, the retry stays
 case "$mode" in
   full) flag=(--no-shell) ;;
   shell) flag=(--only-shell) ;;

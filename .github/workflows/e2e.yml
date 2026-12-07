@@ -390,7 +390,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: .ci-electron
-          sparse-checkout: .github/actions/electron-cache
+          sparse-checkout: |
+            .github/actions/electron-cache
+            .github/actions/playwright-browser
           persist-credentials: false
       - name: Electron's zip from the cache (a GitHub 504 only hits a cold cache)
         timeout-minutes: 5
@@ -407,12 +409,22 @@ jobs:
         timeout-minutes: 5
         working-directory: desktop/e2e
         run: npm ci || npm install
-      - name: Chromium for the suites that use a browser (the real extension, the extension's page code)
-        timeout-minutes: 5
+      - name: Does the suite use a browser
+        id: browser
+        timeout-minutes: 5   # every e2e.yml step has a cap, 5 the floor (tests/tooling/ci/test_e2e_step_timeouts.py); a grep, it never touches the build
         working-directory: desktop/e2e
         # A suite says it needs one: `export const browser = true` (the app's extension browser) or `export const needsChromium = true` (a plain Chromium).
         run: |
-          if grep -qE '^export const (browser|needsChromium) = true' "suites/${{ matrix.suite }}.mjs"; then npx playwright-core install chromium; else echo "no browser needed"; fi
+          if grep -qE '^export const (browser|needsChromium) = true' "suites/${{ matrix.suite }}.mjs"; then echo "needed=1" >> "$GITHUB_OUTPUT"; else echo "no browser needed"; fi
+      # Why (8 Dec 2026, #4518): the Mac job downloaded 182 MB of Chromium each run and one stalled for 5 min; the shared action serves it from the GitHub cache.
+      - name: Chromium for the suites that use a browser (the real extension, the extension's page code)
+        if: steps.browser.outputs.needed == '1'
+        timeout-minutes: 5
+        uses: ./.ci-electron/.github/actions/playwright-browser
+        with:
+          runtime: core
+          mode: both
+          working-directory: desktop/e2e
       - name: Python packages the engine needs
         timeout-minutes: 5
         run: pip install --quiet -r requirements.txt
