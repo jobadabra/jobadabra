@@ -213,9 +213,14 @@ def _read(cache):
 
 problem = ''   # why the last load() could not download the index ('' when it could, or did not need to): the run reports it
 def _whole(parsed):
-    """The answer with each lone UTF-16 half (JSON "\\ud83c", an emoji cut in two) as "?": it cannot be written as UTF-8, and the cache write would drop the whole index.
-    Why (#4534, 8 Dec 2026): one cut name in the served index left every search from 5 Dec with no employer index."""
-    return json.loads(json.dumps(parsed, ensure_ascii=False).encode('utf-8', 'replace').decode('utf-8'))
+    """The answer without any lone UTF-16 half (JSON "\\ud83c", an emoji the site cut in two): it cannot be written as UTF-8, and the cache write would drop the whole index.
+    Why (#4534, 8 Dec 2026): one cut name in the served index left every search from 5 Dec with no employer index. Each drop is counted in the run log, so the site's cut stays visible."""
+    text = json.dumps(parsed, ensure_ascii=False)
+    halves = sum(1 for char in text if '\ud800' <= char <= '\udfff')
+    if not halves:
+        return parsed
+    print(f'Employer index: {halves} half emoji dropped from the served names (the site cut them)')
+    return json.loads(text.encode('utf-8', 'ignore').decode('utf-8'))
 
 
 RETRY_WAIT = 3   # seconds before the one retry of a failed download (a blip must not cost the whole crawl its 247 feeds)

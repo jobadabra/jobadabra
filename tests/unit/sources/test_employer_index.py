@@ -47,8 +47,10 @@ class LoadTest(unittest.TestCase):
         from 5 Dec ran with no employer index at all (the search check's 18 people read 0 employer sites)."""
         cut = [{'company': 'Bigco', 'ats': 'lever', 'slug': 'bigco', 'quality': 80, 'checked': '2026-09-30'},
                {'company': 'Cafe \ud83c', 'ats': 'lever', 'slug': 'cafe', 'quality': 70, 'checked': '2026-09-30'}]
-        feeds = employer_index.load(self.cache, 'https://x.test/api/index', server([], feeds=cut), NOW)
-        self.assertEqual([f['slug'] for f in feeds], ['bigco', 'cafe'])
+        with mock.patch('builtins.print') as said:
+            feeds = employer_index.load(self.cache, 'https://x.test/api/index', server([], feeds=cut), NOW)
+        self.assertEqual([(f['slug'], f['company']) for f in feeds], [('bigco', 'Bigco'), ('cafe', 'Cafe ')])
+        said.assert_called_once_with('Employer index: 1 half emoji dropped from the served names (the site cut them)')   # Gitar on #4535: visible, not silent
         self.assertEqual(employer_index.problem, '')
         self.assertEqual([f['slug'] for f in employer_index.load(self.cache, 'https://x.test/api/index', server([], status=500), NOW)], ['bigco', 'cafe'])   # the cache reads back
 
