@@ -127,10 +127,15 @@ test('Mac store: the Keychain item through /usr/bin/security with the exact comm
   const calls = [];
   const mac = secretStore({platform: 'darwin', exec: async (command, args, input) => { calls.push({command, args, input}); return {ok: true, out: 'the-token'}; }});
   assert.equal(await mac.get(), 'the-token');
-  assert.equal(await mac.set('new-token'), true);
+  assert.equal(await mac.set('new-token'), false);   // the read-back gave another value: not kept
+  assert.equal(await mac.set('the-token'), true);   // kept: the read-back gives it again
   await mac.clear();
-  assert.deepEqual(calls.map(call => [call.command, call.args[0]]), [['/usr/bin/security', 'find-generic-password'], ['/usr/bin/security', 'add-generic-password'], ['/usr/bin/security', 'delete-generic-password']]);
-  assert.ok(calls.every(call => call.args.includes(ITEM)));
+  // The new token goes on `security -i`'s stdin, never in an argument (owner, 8 Dec 2026); each save is read back.
+  assert.deepEqual(calls.map(call => [call.command, call.args[0]]), [['/usr/bin/security', 'find-generic-password'], ['/usr/bin/security', '-i'], ['/usr/bin/security', 'find-generic-password'],
+    ['/usr/bin/security', '-i'], ['/usr/bin/security', 'find-generic-password'], ['/usr/bin/security', 'delete-generic-password']]);
+  assert.equal(calls[1].input, `"add-generic-password" "-U" "-a" "bridge" "-s" "${ITEM}" "-w" "new-token"\n`);
+  assert.ok(calls.every(call => !call.args.some(word => /new-token|the-token/.test(word))));
+  assert.ok(calls.every(call => call.args.includes(ITEM) || call.input?.includes(ITEM)));
   assert.equal(ITEM, 'jobadabra.desktop-ai-bridge');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-win-'));
