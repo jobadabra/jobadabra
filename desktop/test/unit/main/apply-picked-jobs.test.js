@@ -32,7 +32,8 @@ test('a batch with jobCodes applies to exactly those jobs', async () => {
     {code: 'mine', url: 'https://jobs.lever.co/b/2', status: 'unreviewed', fit: 60, title: 'DevOps', company: 'B', kit: true}]});
   const result = await apply.start(tempStorage(), {n: 1, mode: 'chrome', jobCodes: ['mine']}, fakeSpawn, fakeList);
   assert.equal(result.ok, true);
-  assert.deepEqual(spawned[0].slice(3).map(address => address.split('#')[0]), ['https://jobs.lever.co/b/2']);
+  const opened = spawned.flat().flatMap(arg => String(arg).match(/https?:\/\/[^\s"#]+/g) || []);   // any launcher (macOS open -a, Windows start): the job addresses it was given
+  assert.deepEqual(opened, ['https://jobs.lever.co/b/2']);
 });
 
 // Gitar on #4517: the list read sends the best 200 rows; a job ticked after "Show more" lies past them and was dropped without a word.
