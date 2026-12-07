@@ -8,7 +8,7 @@ import {copyField} from '../../i18n/display-copy.js';
 import {withSaveProgress} from '../save-progress.js';
 import {el, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
-import {EMPTY_FUNNEL_HINT, funnelIsEmpty, funnelSteps, inboundSteps, funnelName} from '../funnel-view.js';
+import {funnelLine} from './funnel-cards.js';
 import {shared} from './shared.js';
 import {OUTDATED_LINE, isOutdated, relaunch, restartButton} from '../errors.js';
 import {$, savedAgo, show} from './core.js';
@@ -18,7 +18,7 @@ import {openJobPanel} from './job-panel.js';
 import {loadReports} from './reports.js';
 import {openSetting} from './settings.js';
 import {toastMessage} from './startup.js';
-import {initSuggestions, renderFocusSuggestions} from './focus-suggestions.js';
+import {initSuggestions, renderFocusSuggestions, setFunnel} from './focus-suggestions.js';
 import {upNext} from '../suggestions.js';
 import {initWaiting, renderWaiting} from './focus-waiting.js';
 import {openFeedback, saveFeedbackAction} from './feedback.js';
@@ -68,12 +68,6 @@ function focusSkeleton() {
   suggestion.append(el('span', 'focus-round skeleton-round'), (() => { const d = el('div', 'focus-body'); d.append(bone('w-60 tall'), bone('w-80')); return d; })());
   $('focus-suggestions-list').replaceChildren(suggestion);
   show($('focus-suggestions'));
-  $('funnel-steps').replaceChildren(...[0, 1, 2, 3, 4].map(() => {
-    const li = el('li', 'funnel-step is-loading');
-    li.append(bone('w-40'), bone('w-30 tall'), bone('w-80'));
-    return li;
-  }));
-  show($('focus-funnel'));
   show($('focus-empty'), false);
 }
 function focusStatus(text, busy = false) {
@@ -342,6 +336,7 @@ function renderFocus(data) {
   $('focus-list').replaceChildren(...items.map(focusCard));
   show($('focus-empty'), !items.length && !historyShown);
   renderWaiting(items);
+  setFunnel(funnel);   // its advice is a Suggestions item
   renderFocusSuggestions({entries: data.suggestions, hidden: data.suggestions_hidden, items: all, card: focusCard});
   const pct = Math.min(100, Math.round(100 * today.applied / Math.max(today.target, 1)));
   $('focus-count').textContent = String(today.applied);
@@ -354,37 +349,11 @@ function renderFocus(data) {
   renderFunnel(funnel);
   renderOnboarding({funnel});
 }
-function showInJobs(label, urls) {  // a funnel step's click: those opportunities in the Jobs list
-  openView('jobs');
-  showJobsIn(label, urls, 'focus');
-}
-// The application funnel (outbound): each step's count and its share of the first step; the full view is in Notion.
-// Under it, the inbound funnel (opportunities that found you), only once one did.
+// Today's progress's funnel line: "Applied 16 · Replies 0 · Funnel ›", a link to Reports → Funnel, where both funnels live (owner, 8 Dec 2026).
 function renderFunnel(funnel) {
-  const steps = (funnel?.steps || []).slice(0, 5);
-  show($('focus-funnel'), steps.length > 0);
-  const inbound = inboundSteps(funnel?.inbound);
-  show($('focus-inbound'), inbound.length > 0);
-  $('inbound-steps').replaceChildren(...funnelSteps(inbound, showInJobs));
-  if (!steps.length) return;
-  const empty = funnelIsEmpty(steps);  // nothing prepared yet: the steps stay (the shape of the pipeline), greyed, with a line saying so
-  $('focus-funnel').classList.toggle('is-empty', empty);
-  $('funnel-empty').textContent = EMPTY_FUNNEL_HINT;
-  show($('funnel-empty'), empty);
-  const first = Math.max(steps[0].reached, 1);
-  $('funnel-steps').replaceChildren(...funnelSteps(steps.map(step => {
-    const share = Math.round(100 * step.reached / first);
-    const name = funnelName(step);
-    // How many ever reached this step (it only grows: a later rejection doesn't take one back) and their share.
-    return {name, reached: step.reached, share, urls: step.urls, label: t('pagesDynamicFocusInterviews.m181', {"name": name}), weak: funnel.improve?.step === step.step,
-      title: t('pagesDynamicFocusInterviews.m182', {"reached": step.reached, "share": share})};
-  }), showInJobs));
-  $('funnel-improve').textContent = funnel.improve ? t('pagesDynamicFocusInterviews.m183', {"value1": funnelName(funnel.improve), "advice": copyField(funnel.improve, 'advice')}) : '';
-  show($('funnel-improve'), !!funnel.improve);
-  // The full funnel: Reports → Funnel here, on every store (it opened the Notion page when there was one; owner, 3 Dec 2026).
-  const full = $('focus-funnel-notion');
-  full.textContent = t('pagesFocusReports.openReports');
-  show(full, true);
+  const line = funnelLine(funnel);
+  show($('focus-funnel-line'), !!line);
+  if (line) $('focus-funnel-line').textContent = t('pagesFocusReports.funnelLine', line);
 }
 // The target box shows the saved target, except while it is being typed in: Focus drawn again then (a Gmail check ending, a late load)
 // put the old number back and Tab saved nothing (issue #2338, 28 Oct 2026).
@@ -426,7 +395,7 @@ export async function init() {
   setInterval(() => {  // "Updated 3 min ago" stays true while the page is open
     if (focusUpdatedAt && !focusLoading) focusStatus(t('pagesShortJobs.m142', {"savedAgo": savedAgo(new Date(focusUpdatedAt).toISOString())}));
   }, 60000);
-  $('focus-funnel-notion').addEventListener('click', event => {
+  $('focus-funnel-line').addEventListener('click', event => {
     event.preventDefault();
     openView('reports'); loadReports('funnel');
   });
