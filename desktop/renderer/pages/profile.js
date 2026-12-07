@@ -5,7 +5,7 @@ import {mountContactControls} from '../contact-controls.js';
 import {showMode} from '../assistant-mode.js';
 import {showClaudeAuto} from '../claude-auto.js';
 import {contactHints} from '../audience.js';
-import {openInNotion, showNotionPanel} from './notion-connect.js';
+import {showNotionPanel} from './notion-connect.js';
 import {showStoreParts} from './store-parts.js';
 import {addQuestion, loadApplicationAnswers} from './application-answers.js';
 import {pick} from '../tab-choice.js';
@@ -17,14 +17,13 @@ import {loadLetterStyle} from './letter-style.js';
 import {initLetter, loadLetter} from './base-letter.js';
 import {loadPortrait} from './portrait.js';
 import {wireTabLinks} from './profile-save-bar.js';
-import {moreButton, openMenu} from '../components.js';
+import {moreButton} from '../components.js';
 import {cvCheckAction, lastCheck, showCvCheck} from '../cv-check-view.js';
 import {documentFacts} from '../cv-check-model.js';
-import {icon} from '../icons.js';
 import {costText, dollars} from '../ai-cost.js';
 import {shared} from './shared.js';
 import {keyRow} from '../service-status.js';
-import {byStore, storeName} from '../store-words.js';
+import {byStore} from '../store-words.js';
 import {showCloud, showExtensionStatus, showGoogle, showSchedule, showTelegram} from './connections.js';
 import {$, message, runWhen, show} from './core.js';
 import {showCvChanged} from './cv-change.js';
@@ -69,33 +68,9 @@ export function profileTab(name, {byDefault = false} = {}) {
   else if (name === 'portrait') loadPortrait();
   else if (name === 'cv') { loadCvSetting(); showCvChanged(); }
 }
-// What we learned's ⋯ (one "View source" link per page, in a menu: owner, 18 Oct 2026, fix 10); the button shows only where the store has pages.
-function answersMenu() {
-  openMenu($('answers-review'), [{label: t('pagesDynamicProfileReady.m298', {"storeName": storeName()}), icon: 'external', run: () => openInNotion('NOTION_ANSWERS_PAGE_ID')}]);
-}
 // Professional links: shown as tiles; Edit shows the fields (saved by the Profile page's one save bar).
 // The links card's read view (pages/details-read.js linksView; GitHub only while its box shows).
 const showLinks = () => $('links-view')?.replaceChildren(linksView());
-// Sidebar: the Notion pages, most used first. Click opens them in the app's Notion window; ⌘-click in the browser.
-const NOTION_LINKS = [['NOTION_MATCHES_DB', t('pagesExtraLabels.jobMatches'), 'target'], ['NOTION_APPLICATIONS_DB', t('pagesCommon.applications'), 'layers'],
-  ['NOTION_EVENTS_DB', t('pagesExtraLabels.repliesEvents'), 'mail'], ['NOTION_INTERVIEWS_DB', t('pagesFocusReports.interviews'), 'mic'], ['NOTION_INSIGHTS_DB', t('pagesExtraLabels.insights'), 'chart'],
-  ['NOTION_PIPELINE_PAGE', t('pagesExtraLabels.pipeline'), 'columns'], ['NOTION_PROFILE_PAGE_ID', t('pagesCommon.profile'), 'user'], ['NOTION_ANSWERS_PAGE_ID', t('pagesExtraLabels.standardAnswers'), 'file'],
-  ['NOTION_SEARCH_SETTINGS_PAGE', t('pagesExtraLabels.searchSettings'), 'settings'], ['NOTION_KNOWLEDGE_PAGE', t('pagesExtraLabels.formKnowledge'), 'bookmark'],
-  ['NOTION_EMPLOYERS_DB', t('pagesExtraLabels.employers'), 'building'], ['NOTION_CRON_RUNS_DB', t('pagesExtraLabels.searchRuns'), 'search'], ['NOTION_AGENT_RUNS_DB', t('pagesExtraLabels.formFills'), 'bot']];
-function renderNotionLinks() {
-  const box = $('notion-links');
-  box.querySelectorAll('.notion-link').forEach(link => link.remove());
-  const links = NOTION_LINKS.filter(([env]) => shared.state.notion?.[env]);
-  show(box, links.length > 0);
-  for (const [env, label, glyph] of links) {
-    const link = Object.assign(document.createElement('button'), {className: 'notion-link', textContent: label,
-      title: t('pagesDynamicProfileReady.m299', {"value1": shared.state.notionTitles?.[env] || label})});
-    link.prepend(icon(glyph));
-    link.addEventListener('click', event => window.pilot.openNotion(shared.state.notion[env], event.metaKey || event.ctrlKey));
-    box.append(link);
-  }
-}
-
 // ---------- Profile → CV: the document row and the CV check (renderer/cv-check-view.js) ----------
 const checkOptions = () => ({cvName: shared.state?.settings?.cvName || '', when: runWhen, say: (text, tone) => message('cvc-message', text, tone)});
 export async function loadCvCheck() { showCvCheck(await window.pilot.cvCheckStatus().catch(() => null), checkOptions()); }
@@ -123,7 +98,6 @@ export async function loadSettings() {
     ['set-telegram', 'TELEGRAM_BOT_TOKEN', '123456789:AA…'], ['set-serpapi', 'SERPAPI_API_KEY', t('pagesExtraLabels.serpapiKey')], ['set-brave', 'BRAVE_SEARCH_API_KEY', t('pagesExtraLabels.braveKey')]]) {
     if ($(id)) $(id).placeholder = hints[name] ? t('pagesDynamicProfileReady.m300', {"name": hints[name]}) : empty;
   }
-  renderNotionLinks();
   showEngineSettings();
   showCloud();
   showSchedule();
@@ -207,12 +181,10 @@ export async function init() {
   wireTabLinks(document, profileTab);
   initExperience();
   startOfficeProgress();   // the LibreOffice download for a Word CV, under the CV card (office-progress.js)
-  mountProfileMenu($('profile-more'), profileTab);   // Fill from my CV and View source in Notion, quiet in the header (profile-menu.js)
-  $('answers-review').addEventListener('click', answersMenu);
+  mountProfileMenu($('profile-more'), profileTab);   // Fill from my CV, quiet in the header (profile-menu.js)
   initDetailsRead({contact: contactChangedIn, facts: factsChangedIn});   // Your details read first: summaries, a quiet Edit per card, Done (pages/details-read.js)
   document.addEventListener('details-changed', showLinks);   // the links' tiles follow their fields
   $('answers-add').addEventListener('click', addQuestion);
-  renderNotionLinks();
   $('strategy-redo').addEventListener('click', () => { shared.rebuildAsked = true; show($('app'), false); show($('wizard')); goStep('cv'); });
   // An error from the AI service is said in words, never shown as the API's JSON (#94: "400 {"type":"error",…}" sat in the CV card).
   const cvError = (raw, verb) => { const said = humanError(raw); return said === String(raw || '').trim() ? said : t('pagesDynamicProfileReady.m302', {"verb": t(verb === 'show' ? 'pagesDynamicProfileReady.showVerb' : 'pagesDynamicProfileReady.readVerb'), "said": said}); };

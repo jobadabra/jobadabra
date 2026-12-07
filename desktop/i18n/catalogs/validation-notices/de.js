@@ -4,6 +4,6 @@ export default {
   "revokedKey": "Dieser Schlüssel wurde zurückgezogen. Bitten Sie Igor um einen neuen.",
   "expiredKey": "Dieser Schlüssel ist am {date} abgelaufen. Bitten Sie Igor um einen neuen.",
   "alreadyReviewing": "Dieses Interview wird bereits ausgewertet — es erscheint unter Letzte Aktivitäten",
-  "reviewingCloud": "Die Auswertung läuft auf GitHub: Sie erscheint unter Letzte Aktivitäten und wird beim Interview in Notion gespeichert.",
+  "reviewingCloud": "Die Auswertung läuft auf GitHub: Sie erscheint unter Letzte Aktivitäten und danach beim Interview unter Interviews.",
   "reviewStartFailed": "Die Auswertung konnte auf GitHub nicht gestartet werden: {error}"
 };

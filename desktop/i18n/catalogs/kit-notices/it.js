@@ -12,9 +12,9 @@ export const messages = {
   "letterMade": ", lettera di presentazione creata",
   "letterFailed": ". La lettera di presentazione non è stata creata: {reason}",
   "cvReadyBody": "{name}: {changes}{warnings}{letter}.{location}",
-  "savedNotion": " Salvato anche in Notion.",
-  "onlyMac": " Solo su questo Mac: salva l’offerta (☆) per conservarlo in Notion.",
-  "onlyPC": " Solo su questo PC: salva l’offerta (☆) per conservarlo in Notion.",
+  "savedNotion": " Conservato con l’offerta.",
+  "onlyMac": " Solo su questo Mac: salva l’offerta (☆) per conservarlo con l’offerta.",
+  "onlyPC": " Solo su questo PC: salva l’offerta (☆) per conservarlo con l’offerta.",
   "cvFailedTitle": "CV non adattato",
   "changesCount": {"one":"{count} modifica","other":"{count} modifiche","many":"{count} modifiche"},
   "warningsSuffix": {"one":", {count} da controllare","other":", {count} da controllare","many":", {count} da controllare"}

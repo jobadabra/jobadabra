@@ -1,19 +1,18 @@
 // Claude's messages as readable text.
-import '../../i18n/screens-pages.js';
-import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {withoutMark} from '../no-mark.js';
 
-// A link in Claude's message: its words (a bare Notion or web address gets a short name), opening Notion where you're
-// signed in (⌘-click: the app's own Notion window), anything else in the browser.
+// A link in Claude's message: its words (a bare web address gets a short name), opening in the browser. A Notion page is
+// never a link: its words stay as text, a bare Notion address is dropped (owner, 3 Dec 2026: "Remove all link to Notion").
 function messageLink(words, url) {
   const notion = /(^|\.)notion\.(so|site|com)$/i.test((() => { try { return new URL(url).hostname; } catch { return ''; } })());
-  const text = words || (notion ? t('pagesCommon.openNotion') : url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40));
+  if (notion) return document.createTextNode(words || '');
+  const text = words || url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40);
   const link = Object.assign(el('a', 'link', `${text} ↗`), {href: '#', title: url});
   link.addEventListener('click', event => {
     event.preventDefault();
     event.stopPropagation();  // a link inside a row that unfolds: open the link, don't fold the row
-    if (notion) window.pilot.openNotion(url, event.metaKey); else window.pilot.openExternal(url);
+    window.pilot.openExternal(url);
   });
   return link;
 }

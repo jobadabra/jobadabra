@@ -6,7 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {counted as countedLabel} from './page-counts.js';
 import {$, message, show} from './core.js';
-import {openInNotion, openNotionConnect} from './notion-connect.js';
+import {openNotionConnect} from './notion-connect.js';
 import {shared} from './shared.js';
 import {MOVE_WORDS, movedText} from '../store-move-text.js';
 import {toastMessage} from './startup.js';
@@ -51,7 +51,6 @@ async function showStore() {
   show($('store-keep'), store.trying && store.choice);
   show($('store-connect'), store.trying || unconnected);
   show($('store-move'), !store.trying && !cloud);
-  show($('store-open'), links && !!shared.state?.notion?.NOTION_PROFILE_PAGE_ID);
   // The other cards mention Notion only when it holds the data.
   show($('backup-notion-line'), links);
   show($('data-notion-line'), links);
@@ -81,7 +80,6 @@ export async function init() {
     await showStore();
     say(movedText(result), 'ok');
   }}));
-  $('store-open').addEventListener('click', event => openInNotion('NOTION_PROFILE_PAGE_ID', event));
 
   // ---------- your data: export / import ----------
   $('export-data').addEventListener('click', async () => {

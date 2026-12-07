@@ -12,9 +12,9 @@ export const messages = {
   "letterMade": ", scrisoare de intenție creată",
   "letterFailed": ". Scrisoarea de intenție nu a fost creată: {reason}",
   "cvReadyBody": "{name}: {changes}{warnings}{letter}.{location}",
-  "savedNotion": " Salvat și în Notion.",
-  "onlyMac": " Doar pe acest Mac: salvează jobul (☆) pentru a-l păstra în Notion.",
-  "onlyPC": " Doar pe acest PC: salvează jobul (☆) pentru a-l păstra în Notion.",
+  "savedNotion": " Păstrat la job.",
+  "onlyMac": " Doar pe acest Mac: salvează jobul (☆) pentru a-l păstra la job.",
+  "onlyPC": " Doar pe acest PC: salvează jobul (☆) pentru a-l păstra la job.",
   "cvFailedTitle": "CV neadaptat",
   "changesCount": {
     "one": "{count} modificare",

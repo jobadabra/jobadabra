@@ -33,11 +33,10 @@ export async function init() {
     const link = event.target.closest('a.log-link');
     if (!link) return;
     event.preventDefault();
-    if (/notion\.(so|com)\//.test(link.href)) window.pilot.openNotion(link.href, event.metaKey);
-    else window.pilot.openExternal(link.href);
+    window.pilot.openExternal(link.href);   // never a Notion page: linked() leaves those as text
   });
   $('activity-stop').addEventListener('click', event => stopRunning(event.currentTarget));
-  for (const id of ['activity-notion', 'activity-github']) $(id).addEventListener('click', event => {
+  for (const id of ['activity-github']) $(id).addEventListener('click', event => {
     event.preventDefault();
     if (event.currentTarget.dataset.url) window.pilot.openExternal(event.currentTarget.dataset.url);
   });

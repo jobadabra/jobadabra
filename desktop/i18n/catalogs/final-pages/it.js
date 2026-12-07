@@ -107,7 +107,6 @@ export default {
   "nav58": "Registra una chiamata (tutti hanno acconsentito)",
   "nav59": "Compila i miei dati dal CV",
   "nav60": "Compila i campi vuoti in Profilo → I tuoi dati, da controllare",
-  "nav61": "Profilo: visualizza la fonte in Notion",
   "openName": "Apri {name}",
   "removeQueued": "Rimuovi {name} dalla coda",
   "openJob": "Apri l’offerta: {title} · {company}",

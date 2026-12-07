@@ -1,7 +1,6 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
   "learnedBody": "I prossimi moduli con le stesse domande saranno compilati per te. Leggi o correggi le risposte in Profilo → Cosa abbiamo imparato.",
-  "learnedNotionBody": "I prossimi moduli con le stesse domande saranno compilati per te. Leggi o correggi le risposte in Profilo → Cosa abbiamo imparato e nelle tue risposte standard di Notion.",
   "transcriptTitle": "Trascrizione pronta",
   "transcriptBody": "{title}: assegna i nomi agli interlocutori, scegli l’offerta, poi premi Salva.",
   "transcriptSaved": "{title}: già salvata; assegna i nomi agli interlocutori, scegli l’offerta, poi premi Salva.",

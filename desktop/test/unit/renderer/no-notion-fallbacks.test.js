@@ -30,8 +30,8 @@ test('Focus: a ready prep kit and a reply/booking item open the job\'s page with
 
 test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; the prep dialog opens the kit on the job\'s page', () => {
   const focus = read('focus.js');
-  assert.match(focus, /full\.textContent = funnel\.notion_url \? full\.dataset\.notionLabel : 'Open in Reports';\n  show\(full, true\);/);
-  assert.match(focus, /else \{ openView\('reports'\); loadReports\('funnel'\); \}/);
+  assert.match(focus, /full\.textContent = 'Open in Reports';\n  show\(full, true\);/);
+  assert.match(focus, /event\.preventDefault\(\);\n    openView\('reports'\); loadReports\('funnel'\);/);
   const prep = read('prep.js');
   assert.match(prep, /show\(\$\('prep-open'\), !!jobUrl\);/);
   assert.doesNotMatch(prep, /current\.notion_url/, 'owner, 3 Dec 2026: the kit opens on the job\'s page, never Notion');
@@ -50,4 +50,13 @@ test('Interviews, the calendar and practice moments open the review or the job\'
   assert.match(read('interview-lists.js'), /if \(draft\.pageId && env\.openReview\)/);
   assert.match(read('activity-mail.js'), /const tracked = trackedJob\(interview\.company, interview\.title\);/);
   assert.doesNotMatch(read('activity-mail.js'), /applicationNotion/, 'the meeting card has no "Application in Notion ↗"');
+});
+
+test('no screen opens a Notion page: the window never calls openNotion (4/4)', async () => {
+  // Owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion."
+  const fs = await import('node:fs');
+  const root = new URL('../../../renderer/', import.meta.url);
+  const files = fs.readdirSync(root, {recursive: true}).filter(name => /\.(js|html)$/.test(name));
+  const calls = files.filter(name => /\bopenNotion\(/.test(fs.readFileSync(new URL(name, root), 'utf8')));
+  assert.deepEqual(calls, [], 'a screen opens a Notion page again: show its data in the app instead');
 });

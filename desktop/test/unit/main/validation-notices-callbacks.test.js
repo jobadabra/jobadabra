@@ -51,7 +51,7 @@ test('license errors follow the active locale while fixture signature, dates, pa
 
 test('real cloud review callback resolves summaries after registration and leaves dispatch/caller identities canonical', async () => {
   setLocale('de'); const id = 'Original {id} Mac ⌘K';
-  assert.deepEqual(await invoke(id, 'Original caller'), {ok: true, cloud: true, summary: 'Die Auswertung läuft auf GitHub: Sie erscheint unter Letzte Aktivitäten und wird beim Interview in Notion gespeichert.'});
+  assert.deepEqual(await invoke(id, 'Original caller'), {ok: true, cloud: true, summary: 'Die Auswertung läuft auf GitHub: Sie erscheint unter Letzte Aktivitäten und danach beim Interview unter Interviews.'});
   assert.deepEqual(state.dispatches, [{caller: 'Interview review (Original caller)', request: {mode: 'interview', interview: id}}]);
   setLocale('fr');
   assert.deepEqual(await invoke(id, 'Original caller'), {ok: true, already: true, summary: 'L’analyse de cet entretien est déjà en cours — elle apparaît dans Activité récente'});

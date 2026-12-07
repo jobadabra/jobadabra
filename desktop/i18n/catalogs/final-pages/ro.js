@@ -107,7 +107,6 @@ export default {
   "nav58": "Înregistrează un apel (toți au fost de acord)",
   "nav59": "Completează datele din CV",
   "nav60": "Completează câmpurile goale din Profil → Datele tale, pentru verificare",
-  "nav61": "Profil: vezi sursa în Notion",
   "openName": "Deschide {name}",
   "removeQueued": "Elimină {name} din coadă",
   "openJob": "Deschide locul de muncă: {title} · {company}",

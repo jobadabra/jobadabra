@@ -74,7 +74,6 @@ export default {namespace: "screenStaticConnections", messages: {
   "text516": ["Keep it on this Mac", "Auf diesem Mac behalten", "Conserver sur ce Mac", "Conserva su questo Mac", "Guardar en este Mac", "Păstrează pe acest Mac", "Хранить на этом Mac"],
   "text517": ["Connect Notion", "Notion verbinden", "Connecter Notion", "Collega Notion", "Conectar Notion", "Conectează Notion", "Подключить Notion"],
   "text518": ["Move my data to Notion", "Daten nach Notion verschieben", "Déplacer mes données vers Notion", "Sposta i miei dati in Notion", "Mover mis datos a Notion", "Mută datele mele în Notion", "Перенести данные в Notion"],
-  "text519": ["Open in Notion", "In Notion öffnen", "Ouvrir dans Notion", "Apri in Notion", "Abrir en Notion", "Deschide în Notion", "Открыть в Notion"],
   "text520": ["Kept in", "Gespeichert in", "Conservé dans", "Conservato in", "Guardado en", "Păstrat în", "Хранится в"],
   "text521": ["Automatic backup", "Automatische Sicherung", "Sauvegarde automatique", "Backup automatico", "Copia automática", "Copie automată", "Автоматическая копия"],
   "text522": ["Back up now", "Jetzt sichern", "Sauvegarder maintenant", "Esegui backup ora", "Hacer copia ahora", "Creează copie acum", "Создать копию"],

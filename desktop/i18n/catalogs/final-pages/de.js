@@ -106,7 +106,6 @@ export default {
   "nav58": "Gespräch aufnehmen (alle haben zugestimmt)",
   "nav59": "Meine Angaben aus dem Lebenslauf übernehmen",
   "nav60": "Leere Felder unter Profil → Deine Angaben zum Prüfen ausfüllen",
-  "nav61": "Profil: Quelle in Notion ansehen",
   "openName": "{name} öffnen",
   "removeQueued": "{name} aus der Warteschlange entfernen",
   "openJob": "Stellenseite öffnen: {title} · {company}",

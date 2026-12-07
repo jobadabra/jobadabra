@@ -38,9 +38,10 @@ export function showJob(job) {
   openView('jobs');
   showJobsIn(job.title || t('pagesExtraCommon.loggedJob'), [job.jobUrl]);
 }
-// Text with its web addresses as links (the run's Notion page, a GitHub run…); the log's click handler opens them.
+// Text with its web addresses as links (a GitHub run…); the log's click handler opens them. A Notion address stays text (owner, 3 Dec 2026: "Remove all link to Notion. Every data should be seen in the app. Even if the store is Notion.").
+const NOTION_HOST = /^https?:\/\/([a-z0-9-]+\.)*notion\.(so|site|com)\//i;
 export function linked(text) {
-  return text.split(/(https?:\/\/[^\s<>"')\]]+)/).map((part, i) => i % 2
+  return text.split(/(https?:\/\/[^\s<>"')\]]+)/).map((part, i) => i % 2 && !NOTION_HOST.test(part)
     ? Object.assign(document.createElement('a'), {href: part, textContent: part, className: 'log-link'})
     : document.createTextNode(part));
 }
@@ -141,16 +142,10 @@ export function renderRunCard(card, run = null, target = $('activity-card')) {
       toggle.addEventListener('click', () => { expandedCard = all ? '' : card.items.map(item => item.company).join('|'); renderRunCard(card, run, target); });
       more.append(toggle);
     }
-    // The whole list in the app, on every store (pages/employers.js); a Notion user also gets the database as an extra.
+    // The whole list in the app, on every store (pages/employers.js); no Notion database link (owner, 3 Dec 2026).
     const list = Object.assign(el('button', 'arrow-link', t('pagesStatus.allEmployers')), {type: 'button'});
     list.addEventListener('click', () => { openActivity(false); openView('employers'); });
     more.append(list);
-    const employers = shared.state?.notion?.NOTION_EMPLOYERS_DB;
-    if (employers) {
-      const open = Object.assign(el('a', 'arrow-link', t('pagesActivityMore.allNotion')), {href: '#'});
-      open.addEventListener('click', event => { event.preventDefault(); window.pilot.openNotion(employers, event.metaKey || event.ctrlKey); });
-      more.append(open);
-    }
     if (card.note) more.append(el('span', 'muted', card.note));
   }
   // The counts sit above a bordered box that holds the heading and the rows (nested in the card, as the mockup shows);

@@ -35,7 +35,7 @@ import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
 import {usage} from '../usage-signals.js';
 import {REPORT_TABS, loadReports} from './reports.js';
-import {applyViewGate, openInNotion} from './notion-connect.js';
+import {applyViewGate} from './notion-connect.js';
 import {fillFromCv} from './profile-menu.js';
 import {loadSettings, profileTab} from './profile.js';
 import {openSession, renderSessionPage} from './session-log.js';
@@ -328,7 +328,6 @@ export function paletteCommands() {
   // The Profile ⋯ menu's two actions (pages/profile-menu.js; UI redesign fix 10, 18 Oct 2026).
   add('Settings', finalText('nav59'), finalText('nav60'), 'profile details contact cv fill empty phone address',
     () => { openView('settings'); settingsPage('profile'); fillFromCv(profileTab); });
-  if (shared.state?.notion?.NOTION_PROFILE_PAGE_ID) add('Notion', finalText('nav61'), '', 'notion profile page open source', () => openInNotion('NOTION_PROFILE_PAGE_ID'), {kind: 'part'});   // about Notion
   const seen = new Set();
   // A Settings page's name: its side-menu button; Profile has none there (it is a page of the main menu), so it is named here.
   const pageName = page => page === 'profile' ? paletteGroup('Profile') : labelOf(document.querySelector(`[data-settings-go="${page}"]`));
@@ -374,7 +373,6 @@ export function paletteCommands() {
   });
   // A connection card's Manage or Connect is a part of that connection's card (Settings → Connections → Chrome extension → Manage).
   for (const command of commands) if (cards.has(command.card)) Object.assign(command, {parent: cards.get(command.card), path: [...cards.get(command.card).path, command.part]});
-  document.querySelectorAll('#notion-links:not([hidden]) .notion-link').forEach(link => add('Notion', `Notion: ${labelOf(link)}`, '', 'open page database', () => link.click(), {kind: 'part'}));   // about Notion: parts of Notion
   // Every other button a page shows (a Refresh, "Edit in Notion", "Fill now"): found by sweeping each page, so a new button is listed without being added here
   // (18 Oct 2026: Chrome extension was missing from ⌘K; palette-every-action.test.js fails on any button left out). Buttons in a dialog, hidden by their state
   // or already listed are skipped; Settings has its own sweep above.

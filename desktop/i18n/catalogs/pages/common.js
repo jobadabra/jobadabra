@@ -31,7 +31,6 @@ const rows = {
   profile: ["Profile","Profil","Profil","Profilo","Perfil","Profil","Профиль"],
   mainCv: ["Main CV","Hauptlebenslauf","CV principal","CV principale","CV principal","CV principal","Основное резюме"],
   notSaved: ["Not saved","Nicht gespeichert","Non enregistré","Non salvato","Sin guardar","Nesalvat","Не сохранено"],
-  openNotion: ["Open in Notion","In Notion öffnen","Ouvrir dans Notion","Apri in Notion","Abrir en Notion","Deschide în Notion","Открыть в Notion"],
   failed: ["Failed","Fehlgeschlagen","Échec","Non riuscito","Error","Eșuat","Ошибка"],
   fillNow: ["Fill now","Jetzt ausfüllen","Remplir maintenant","Compila ora","Rellenar ahora","Completează acum","Заполнить сейчас"],
   next: ["Next","Weiter","Suivant","Avanti","Siguiente","Înainte","Далее"],

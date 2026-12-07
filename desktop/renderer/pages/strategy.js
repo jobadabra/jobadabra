@@ -2,8 +2,7 @@
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {openInNotion} from './notion-connect.js';
-import {el, openMenu, tile} from '../components.js';
+import {el, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {shared} from './shared.js';
 import {$, message, savedAgo, show} from './core.js';
@@ -97,9 +96,6 @@ export async function init() {
   const bar = strategyBar({redraw: renderCards, reload: loadStrategy, entriesOf: name => entriesOf(strategyState.lastStrategy, name)});
   guardLeave('strategy', bar.leave);
   $('profile-empty-rebuild').addEventListener('click', () => $('strategy-redo').click());   // the same Rebuild from CV as the Profile page
-  // ⋯ → the one Notion link (owner, 18 Oct 2026, review fix 10): the search settings page, else the Profile (Job preferences live there).
-  const sourceKey = () => (shared.state.notion?.NOTION_SEARCH_SETTINGS_PAGE ? 'NOTION_SEARCH_SETTINGS_PAGE' : 'NOTION_PROFILE_PAGE_ID');
-  $('strategy-more').addEventListener('click', () => openMenu($('strategy-more'), [{label: t('pagesDetails.viewSource'), icon: 'link', run: event => openInNotion(sourceKey(), event)}]));   // about Notion
   $('strategy-jobs').addEventListener('click', () => openView('jobs'));
 }
 

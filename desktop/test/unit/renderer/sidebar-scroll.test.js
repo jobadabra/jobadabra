@@ -14,7 +14,7 @@ test('the menu list is its own scroll area, between the brand and the bottom but
   const scroll = side.indexOf('class="nav-scroll"'), bottom = side.indexOf('class="sidebar-bottom"');
   assert.ok(scroll > side.indexOf('class="brand"'), 'after the brand');
   assert.ok(side.indexOf('data-view="focus"') > scroll && side.indexOf('data-view="strategy"') > scroll, 'the nav buttons are inside the list');
-  assert.ok(side.indexOf('id="notion-links"') > scroll && side.indexOf('id="notion-links"') < bottom);
+  assert.equal(side.indexOf('id="notion-links"'), -1, 'no Notion pages in the sidebar (owner, 3 Dec 2026)');
   assert.ok(bottom > scroll, 'the bottom buttons come after the list, outside it');
   assert.equal((side.slice(scroll, bottom).match(/<div/g) || []).length - (side.slice(scroll, bottom).match(/<\/div>/g) || []).length, 0, 'the list closes before the bottom buttons');
 });

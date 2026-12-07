@@ -54,7 +54,6 @@ export default {namespace: "screenStaticMain", messages: {
   "text61": ["Show all", "Alle anzeigen", "Tout afficher", "Mostra tutto", "Mostrar todo", "Arată tot", "Показать все"],
   "text62": ["Application funnel", "Bewerbungstrichter", "Entonnoir des candidatures", "Percorso candidature", "Embudo de solicitudes", "Pâlnia candidaturilor", "Воронка откликов"],
   "text63": ["· ever reached", "· jemals erreicht", "· étape déjà atteinte", "· fase raggiunta", "· fase alcanzada", "· etapă atinsă", "· достигнутые этапы"],
-  "text64": ["Open in Notion ↗", "In Notion öffnen ↗", "Ouvrir dans Notion ↗", "Apri in Notion ↗", "Abrir en Notion ↗", "Deschide în Notion ↗", "Открыть в Notion ↗"],
   "text65": ["Inbound funnel", "Trichter eingehender Kontakte", "Entonnoir des contacts entrants", "Percorso contatti in entrata", "Embudo de contactos entrantes", "Pâlnia contactelor primite", "Воронка входящих"],
   "text66": ["· they contacted you", "· sie haben dich kontaktiert", "· ils vous ont contacté", "· ti hanno contattato", "· te han contactado", "· te-au contactat", "· с вами связались"],
   "text67": ["Today's progress", "Heutiger Fortschritt", "Progression du jour", "Progressi di oggi", "Progreso de hoy", "Progresul de azi", "Прогресс за сегодня"],

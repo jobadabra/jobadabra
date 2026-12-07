@@ -39,7 +39,6 @@ const rows = {
   nothingRunShort: ["Nothing has run yet","Noch nichts ausgeführt","Aucune exécution pour le moment","Ancora nessuna esecuzione","Aún no hay ejecuciones","Nicio rulare încă","Запусков пока нет"],
   connectionRequired: ["Connection required","Verbindung erforderlich","Connexion requise","Connessione richiesta","Conexión necesaria","Conexiune necesară","Требуется подключение"],
   checkGmail: ["Check Gmail now","Gmail jetzt prüfen","Vérifier Gmail maintenant","Controlla Gmail ora","Comprobar Gmail ahora","Verifică Gmail acum","Проверить Gmail сейчас"],
-  moreLinks: ["More links","Weitere Links","Plus de liens","Altri link","Más enlaces","Mai multe linkuri","Другие ссылки"],
   noLog: ["No log available","Kein Protokoll verfügbar","Aucun journal disponible","Nessun registro disponibile","No hay registro disponible","Niciun jurnal disponibil","Журнал недоступен"],
   runningWarnings: ["Running with warnings","Läuft mit Warnungen","En cours avec des avertissements","In corso con avvisi","En ejecución con advertencias","Rulează cu avertismente","Выполняется с предупреждениями"],
   showLess: ["Show less","Weniger anzeigen","Afficher moins","Mostra meno","Mostrar menos","Arată mai puțin","Показать меньше"],

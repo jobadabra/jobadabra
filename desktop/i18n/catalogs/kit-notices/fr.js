@@ -12,9 +12,9 @@ export const messages = {
   "letterMade": ", lettre de motivation créée",
   "letterFailed": ". La lettre de motivation n’a pas été créée : {reason}",
   "cvReadyBody": "{name} : {changes}{warnings}{letter}.{location}",
-  "savedNotion": " Également enregistré dans Notion.",
-  "onlyMac": " Sur ce Mac uniquement : enregistrez l’offre (☆) pour le conserver dans Notion.",
-  "onlyPC": " Sur ce PC uniquement : enregistrez l’offre (☆) pour le conserver dans Notion.",
+  "savedNotion": " Conservé avec l’offre.",
+  "onlyMac": " Sur ce Mac uniquement : enregistrez l’offre (☆) pour le conserver avec l’offre.",
+  "onlyPC": " Sur ce PC uniquement : enregistrez l’offre (☆) pour le conserver avec l’offre.",
   "cvFailedTitle": "CV non adapté",
   "changesCount": {"one":"{count} modification","other":"{count} modifications","many":"{count} modifications"},
   "warningsSuffix": {"one":", {count} à vérifier","other":", {count} à vérifier","many":", {count} à vérifier"}
