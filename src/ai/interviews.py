@@ -394,6 +394,11 @@ def main(argv=None):
             out = {'ok': True, 'application': link(stores, args.page, args.job)}
     except ValueError as error:
         out = {'ok': False, 'error': str(error)}
+    except OSError as error:   # URLError is an OSError: no connection is one plain answer the page words, never a traceback (src/offline.py)
+        from .. import offline
+        if not offline.is_offline(error):
+            raise
+        out = {'ok': False, 'offline': True, 'error': 'This computer is offline'}
     print(json.dumps(out))
     return 0 if out['ok'] else 1
 

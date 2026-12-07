@@ -40,6 +40,20 @@ test('a read that fails says why, and keeps the rows already shown', () => {
   assert.equal(afterLoad({ok: true, interviews: rows, insight_error: 'HTTPError: 400'}, {rows: []}).insightError, 'HTTPError: 400');
 });
 
+test('offline, the library says so in plain words and keeps the rows, never the engine\'s raw error', () => {
+  // Owner, 3 Dec 2026, a screenshot of Interviews: "urllib.error.URLError: <urlopen error [Errno 8] nodename nor servname provided,
+  // or not known>" beside "Couldn't refresh from Notion · showing the copy shown before".
+  const rows = [{id: 'iv-1'}];
+  const raw = 'urllib.error.URLError: <urlopen error [Errno 8] nodename nor servname provided, or not known>';
+  const off = afterLoad({ok: false, offline: true, error: raw}, {rows, at: new Date(Date.now() - 5 * 60000).toISOString()});
+  assert.equal(off.rows, rows);
+  assert.equal(off.error, "This computer is offline. Your interviews refresh when it's back online.");
+  assert.match(off.stats, /^Offline · showing the copy saved 5 min ago$/);
+  const empty = afterLoad({ok: false, offline: true, error: raw}, {rows: []});
+  assert.equal(empty.error, "This computer is offline. Your interviews refresh when it's back online.");
+  assert.doesNotMatch(JSON.stringify([off, empty]), /URLError|Errno|urlopen/);
+});
+
 test('the Insights view never throws on a row written by another version (fields missing or of another type)', () => {
   const rows = [{id: 'iv-1', title: 'A', overall: 'neutral', application: []}, {id: 'iv-2', title: 'B', overall: 'neutral'}];
   const odd = {headline: 'h', sample: 2, patterns: [{text: 'p'}, {text: 'q', interviews: 'iv-1'}], next_steps: [{text: 's'}],

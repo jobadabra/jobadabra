@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "aucune réponse après {count} s",
   "libraryReadFailed": "Impossible de lire vos entretiens depuis {where}. Réessayez avec ↻ ; la raison est dans le journal.",
   "libraryStale": "Actualisation impossible depuis {where} · copie affichée {when}",
+  "libraryOffline": "Cet ordinateur est hors ligne. Vos entretiens se mettront à jour dès qu’il sera de nouveau connecté.",
+  "libraryOfflineStale": "Hors ligne · copie affichée {when}",
   "justNow": "à l’instant",
   "minutesAgo": "il y a {count} min",
   "hoursAgo": "il y a {count} h",

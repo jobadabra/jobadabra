@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "no answer after {count} s",
   "libraryReadFailed": "Couldn't read your interviews from {where}. Try again with ↻; the reason is in the app log.",
   "libraryStale": "Couldn't refresh from {where} · showing the copy {when}",
+  "libraryOffline": "This computer is offline. Your interviews refresh when it's back online.",
+  "libraryOfflineStale": "Offline · showing the copy {when}",
   "justNow": "just now",
   "minutesAgo": "{count} min ago",
   "hoursAgo": "{count} h ago",

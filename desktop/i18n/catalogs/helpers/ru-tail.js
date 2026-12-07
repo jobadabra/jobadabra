@@ -36,6 +36,8 @@ export const messages = {
   "noAnswerAfter": "нет ответа спустя {count} с",
   "libraryReadFailed": "Не удалось прочитать собеседования из {where}. Повторите через ↻; причина в журнале приложения.",
   "libraryStale": "Не удалось обновить из {where} · показана копия {when}",
+  "libraryOffline": "Этот компьютер не подключён к интернету. Собеседования обновятся, когда подключение вернётся.",
+  "libraryOfflineStale": "Нет подключения · показана копия {when}",
   "justNow": "только что",
   "minutesAgo": "{count} мин назад",
   "hoursAgo": "{count} ч назад",
