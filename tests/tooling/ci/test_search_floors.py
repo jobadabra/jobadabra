@@ -115,6 +115,8 @@ class FloorsOnlyRise(unittest.TestCase):
                     import lost
                     cause, = lost.floor(json.loads(path.read_text()), night=True)
                     self.assertEqual(cause['detail'], expected + ' two nights in a row')
+                    self.assertEqual(cause.get('label'), 'p13 first job late or missing')
+                    self.assertEqual(cause['what'], 'p13 first_s')
 
     def test_eures_in_equals_out_is_a_share(self):
         rows = [night({2: ('measured', {'local': 1, 'inout': {'eures': {'in': 10, 'out': out, 'lost': {}}}})}) for out in (8, 9, 10)]

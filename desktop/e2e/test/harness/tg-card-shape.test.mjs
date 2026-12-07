@@ -110,8 +110,9 @@ test('a bar with decimals prints them rounded: never "16.700000000000003 left" (
 
 test('first-job time causes never describe seconds as under a floor', async () => {
   const {searchCard} = await import('../../search-alert.mjs');
-  const cause = {kind: 'floor', red: true, what: 'p13 first_s', people: [13], detail: 'no first job seen (limit 52 s) two nights in a row'};
+  const cause = {kind: 'floor', red: true, what: 'p13 timing-key', label: 'p13 first job late or missing', people: [13], detail: 'no first job seen (limit 52 s) two nights in a row'};
   const message = searchCard({tell: [cause]}, 'https://github.com/o/r/actions/runs/1');
   assert.match(message.text, /no first job seen \(limit 52 s\)/);
-  assert.doesNotMatch(message.text, /under its floor/);
+  assert.match(message.text, /p13 first job late or missing/);
+  assert.doesNotMatch(message.text, /under its floor|timing-key/);
 });

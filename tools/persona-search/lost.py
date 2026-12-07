@@ -112,7 +112,8 @@ def floor(verdict, night):
     """floors.py's red numbers, one cause per number; red only on a scheduled night, as floors.py's own exit (a by-hand run tells them, never reds on them)."""
     import floors as floors_mod
     floors = (verdict or {}).get('floors') or {}
-    return [{'kind': 'floor', 'red': night, 'what': f"p{red['persona']} {red['number']}", 'people': [red['persona']], 'detail': floors_mod.floor_detail(red)}
+    return [{'kind': 'floor', 'red': night, 'what': f"p{red['persona']} {red['number']}", 'people': [red['persona']], 'detail': floors_mod.floor_detail(red),
+             **({'label': f"p{red['persona']} first job late or missing"} if red['number'] == 'first_s' else {})}
             for red in floors.get('red') or [] if isinstance(red, dict)]
 
 
