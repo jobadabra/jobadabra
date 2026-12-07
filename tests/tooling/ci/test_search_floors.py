@@ -59,16 +59,43 @@ class FloorsOnlyRise(unittest.TestCase):
         self.assertEqual(report['red'], [], 'one job under a floor of 6, with fewer than 5 levels, is inside the spread')
 
     def test_seconds_to_first_job_is_a_ceiling_that_only_falls(self):
-        state, _ = run([night({1: ('measured', {'local': 1, 'counters': {'firstS': s}})}) for s in (90, 80, 70, 60, 60, 60)])
-        self.assertEqual(entry(state, 1, 'first_s')['floor'], 60)
+        state, _ = run([night({1: ('measured', {'local': 1, 'counters': {'firstS': s}})}) for s in (90, 80, 70, 60, 60, 60, 60, 60)])
+        self.assertEqual(entry(state, 1, 'first_s')['floor'], 60)   # met on 5 of 7 (owner, 8 Dec 2026)
         state, report = run([night({1: ('measured', {'local': 1, 'counters': {'firstS': 200}})})] * 2, state)
         self.assertEqual([(r['number'], r['floor'], r['now']) for r in report['red']], [('first_s', 60, 200)])
+
+    def test_seconds_to_first_job_is_held_on_5_of_7_days_one_level_a_day(self):
+        """Owner, 8 Dec 2026: "Met on 5 of 7 nights (Recommended)". On one commit (a80a6dd1, 15-27 Nov) p2's first job came at 15-79 s; worst-of-3 made its
+        floor the lucky 20-22 Nov (23 s) and every usual night red. p5's 20 s floor came from two runs on 12 Nov counted as two nights."""
+        def days(values):
+            state = None
+            for i, (day, s) in enumerate(values):
+                state, report = floors.update(state, night({1: ('measured', {'local': 1, 'counters': {'firstS': s}})}), CHAIN, f'r{i}', day)
+            return entry(state, 1, 'first_s'), report
+        p2 = [79, 75, 67, 41, 51, 49, 23, 15, 21, 68, 78, 33, 60, 47]   # 14-27 Nov, the real nights
+        held, report = days([(f'2026-11-{14 + i:02d}', s) for i, s in enumerate(p2)])
+        self.assertEqual((held['floor'], report['red']), (49, []), 'a level the code meets on 5 of 7 days; its usual nights are not red')
+        p5 = [56, 53, 86, 20, 16, 16, 51, 54, 53, 56, 61, 61, 51, 57, 63, 57, 63, 55, 55, 95]   # 9-27 Nov; 12 Nov ran twice (20, 16)
+        dates = [f'2026-11-{d:02d}' for d in (9, 10, 11, 12, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27)]
+        held, report = days(list(zip(dates, p5)))
+        self.assertEqual(held['floor'], 53)
+        self.assertEqual([v for d, v in held['levels'] if d == '2026-11-14'], [51])
+        twice, _ = days([('2026-11-12', 20), ('2026-11-12', 16), ('2026-11-13', 16)])
+        self.assertEqual(twice['levels'], [['2026-11-12', 20], ['2026-11-13', 16]], 'the second run of 12 Nov adds no level: the day\'s first run is its level')
+        self.assertEqual(report['red'], [])
+        right, _ = run([night({1: ('measured', {'local': v})}) for v in (5, 6, 7, 8)])
+        self.assertEqual(entry(right, 1, 'right')['floor'], 6, 'right jobs keep the 3-nights-in-a-row floor')
+
+    def test_how_a_floor_is_held_is_part_of_the_locked_measure(self):
+        import scoreboard
+        self.assertIn('S6', dict((pid, gets) for pid, gets, _ in scoreboard.PARTS), 'a new floors rule is a Scoreboard-change: it starts a new series')
+        self.assertEqual(json.loads((ROOT / scoreboard.LOCK).read_text(encoding='utf-8')), scoreboard.lock(), 'the lock matches the rule')
 
     def test_no_first_job_at_all_is_the_worst_time_never_a_skipped_night(self):
         """Gitar on #3719: a measured press that found no job in the person's places has no firstS; skipping it hid the worst case behind a green ceiling."""
         import gate
         self.assertEqual(floors.NO_FIRST_JOB_S, gate.PRESS_LIMIT)
-        state, _ = run([night({1: ('measured', {'local': 1, 'counters': {'firstS': 60}})})] * 3)
+        state, _ = run([night({1: ('measured', {'local': 1, 'counters': {'firstS': 60}})})] * 7)   # a first_s floor needs 7 days (owner, 8 Dec 2026)
         state, report = run([night({1: ('nothing', {'local': 0, 'counters': {'firstS': None}})})] * 2, state)
         self.assertIn(('first_s', 60, floors.NO_FIRST_JOB_S), [(r['number'], r['floor'], r['now']) for r in report['red']])
         self.assertIsNone(floors.first_s({'local': 0}), 'a press that wrote no counters says nothing')

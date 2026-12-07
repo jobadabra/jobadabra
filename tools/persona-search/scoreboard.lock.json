@@ -18,5 +18,9 @@
  "S5": {
   "gets": "what counts as a listed job: the app's Jobs list once the search has ended, beside every open job",
   "hash": "50341e248a6a0243"
+ },
+ "S6": {
+  "gets": "how a floor is held: 3 nights in a row; seconds to first job met on 5 of 7 days, one level a day",
+  "hash": "f9c994013de3222c"
  }
 }
