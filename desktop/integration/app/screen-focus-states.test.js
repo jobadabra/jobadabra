@@ -25,8 +25,7 @@ const readScript = async kit => {
   kit.showAll();
   const text = document.querySelector('.view[data-view="focus"]').innerText;
   return {errors, text, severe: kit.severe('focus'), numbers: kit.numbers(), upNext: kit.upNext(), suggested: kit.suggested(), all: kit.all(),
-    page: {skeleton: !!document.querySelector('.view[data-view="focus"] .skeleton'), funnel: !document.querySelector('#focus-funnel').hidden, inbound: !document.querySelector('#focus-inbound').hidden,
-      funnelEmpty: document.querySelector('#focus-funnel').classList.contains('is-empty'), funnelHint: document.querySelector('#funnel-empty').hidden ? '' : document.querySelector('#funnel-empty').textContent.trim(),
+    page: {skeleton: !!document.querySelector('.view[data-view="focus"] .skeleton'), funnelLine: document.querySelector('#focus-funnel-line').hidden ? '' : document.querySelector('#focus-funnel-line').textContent.trim(),
       insight: [...document.querySelectorAll('#focus-suggestions-list [data-suggestion]')].some(li => !kit.DRAWERS.includes(li.dataset.suggestion)),
       empty: !document.querySelector('#focus-empty').hidden, summary: document.querySelector('#focus-summary').textContent.trim()}};
 };
@@ -65,8 +64,7 @@ test('a fresh account gets a helpful Focus: nothing urgent, one suggested next s
   assert.match(step.meta, /Your application is prepared automatically when you apply/);
   assert.ok(step.buttons.includes('Apply'));
   assert.equal(result.page.skeleton, false, 'a skeleton is still showing');
-  assert.equal(result.page.inbound, false, 'an Inbound funnel is drawn although nothing found this account');
-  assert.deepEqual([result.page.funnel, result.page.funnelEmpty, result.page.funnelHint], [true, true, 'Fills in as you prepare and send applications.']);
+  assert.equal(result.page.funnelLine, 'Applied 0 · Replies 0 · Funnel ›');   // the funnels moved to Reports (owner, 8 Dec 2026); their "fills in later" hint is drawn there
   assert.equal(result.page.insight, false, 'Suggestions show an insight with nothing to say');
   assert.equal(result.page.empty, true, 'Up next is empty but does not say "Nothing waits for you right now"');
   assert.equal(ERROR_WORDS.test(result.text), false);

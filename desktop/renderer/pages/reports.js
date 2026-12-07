@@ -123,7 +123,7 @@ async function funnelTab() {
   const better = el('section', 'card');
   if (improve.length) better.append(group(t('pagesExtraLabels.whereImprove'), improve.map(text => ({text}))));
   // The two funnels above the table (moved from Focus; owner, 8 Dec 2026); a step's click lists those opportunities in Jobs.
-  const cards = funnelCards(funnel, (label, urls) => import('./jobs.js').then(jobs => import('./nav.js').then(nav => { nav.openView('jobs'); jobs.showJobsIn(label, urls, 'reports'); })));
+  const cards = funnelCards(funnel, (label, urls) => document.dispatchEvent(new CustomEvent('funnel-step-open', {detail: {label, urls}})));   // focus.js opens them in Jobs (no import: reports.js sits under nav and jobs)
   return [...cards, steps, ...(improve.length ? [better] : [])];
 }
 

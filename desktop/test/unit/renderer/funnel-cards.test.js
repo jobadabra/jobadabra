@@ -46,6 +46,7 @@ test('the funnel advice is one Suggestions item on Focus, out of the Jobs bar, w
   assert.match(entry.title, /Human reply/);
   assert.equal(entry.detail, 'Few humans answer.');
   assert.equal(entry.actions[0].do, 'open_funnel');
+  assert.deepEqual(entry.answers, ['Not now']);   // Not now hides it (entryRow's More menu)
   assert.deepEqual(funnelEntries({steps: FUNNEL.steps}), []);
 });
 

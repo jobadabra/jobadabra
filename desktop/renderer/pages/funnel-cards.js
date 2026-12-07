@@ -67,7 +67,7 @@ export function funnelLine(funnel) {
 export function funnelEntries(funnel) {
   const weak = funnel?.improve;
   if (!weak?.step) return [];
-  return [{kind: 'funnel', key: `focus:funnel:${weak.step}`, home: 'focus', topic: 'results', source: '', evidence: [], answers: [],
+  return [{kind: 'funnel', key: `focus:funnel:${weak.step}`, home: 'focus', topic: 'results', source: '', evidence: [], answers: ['Not now'],
     title: t('pagesDynamicFocusInterviews.m183', {value1: funnelName(weak), advice: ''}).replace(/\s+$/, ''), detail: copyField(weak, 'advice'),
     actions: [{label: t('pagesFocusReports.openReports'), do: 'open_funnel'}]}];
 }

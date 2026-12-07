@@ -395,6 +395,7 @@ export async function init() {
   setInterval(() => {  // "Updated 3 min ago" stays true while the page is open
     if (focusUpdatedAt && !focusLoading) focusStatus(t('pagesShortJobs.m142', {"savedAgo": savedAgo(new Date(focusUpdatedAt).toISOString())}));
   }, 60000);
+  document.addEventListener('funnel-step-open', ({detail}) => { openView('jobs'); showJobsIn(detail.label, detail.urls, 'reports'); });   // a funnel step's click on Reports → Funnel
   $('focus-funnel-line').addEventListener('click', event => {
     event.preventDefault();
     openView('reports'); loadReports('funnel');

@@ -27,9 +27,9 @@ test('Focus: a ready prep kit and a reply/booking item open the job\'s page with
   assert.doesNotMatch(focus, /item\.notion_url|Notion ↗/, 'owner, 3 Dec 2026: Focus cards and history open no Notion page');
 });
 
-test('Focus\'s full funnel link opens Reports → Funnel without a Notion page; the prep dialog opens the kit on the job\'s page', () => {
-  const focus = read('focus.js');
-  assert.match(focus, /full\.textContent = 'Open in Reports';\n  show\(full, true\);/);
+test('Focus\'s funnel line opens Reports → Funnel without a Notion page; the prep dialog opens the kit on the job\'s page', () => {
+  const focus = read('focus.js');   // the funnels moved to Reports (owner, 8 Dec 2026); Focus keeps one line that opens them
+  assert.match(focus, /\$\('focus-funnel-line'\)\.addEventListener\('click'/);
   assert.match(focus, /event\.preventDefault\(\);\n    openView\('reports'\); loadReports\('funnel'\);/);
   const prep = read('prep.js');
   assert.match(prep, /show\(\$\('prep-open'\), !!jobUrl\);/);
