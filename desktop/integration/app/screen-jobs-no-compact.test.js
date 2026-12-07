@@ -25,7 +25,7 @@ test('no Compact switch, and a stored "compact" choice draws the columned list',
       headShown: shown('#jobs-head'), companyShown: shown('.job-row .company'), placeShown: shown('.job-row .place'),
     };
   }});
-  assert.deepEqual(result.switches, ['List', 'Board'], 'the toolbar has the List | Board switch and no density switch');
+  assert.deepEqual(result.switches, ['Select', 'List', 'Board'], 'the toolbar has Select (7 Dec 2026), the List | Board switch and no density switch');
   assert.equal(result.compactClass, false, 'a stored "compact" does not turn the list compact');
   assert.deepEqual([result.headShown, result.companyShown, result.placeShown], [true, true, true], 'the column titles, company and place are drawn');
 });
