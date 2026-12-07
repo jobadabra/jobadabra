@@ -1,0 +1,41 @@
+name: Guard
+# The layer name (pr-verdict.yml); this file: the Keychain on macOS.
+# Guard: privacy. The one test that saves into the real macOS `security` tool, in a throwaway keychain file in the runner's temp folder
+# (owner, 8 Dec 2026: "Yes, CI runner only (Recommended)"): it proves `security -i` reads src/secret_store.py's quoting, which a fake
+# `security` cannot. The test refuses to run anywhere but here (tests/guards/privacy/test_secret_store_real_keychain.py).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/secret_store.py'
+      - 'tests/guards/privacy/test_secret_store_real_keychain.py'
+      - '.github/workflows/keychain-mac.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/secret_store.py'
+      - 'tests/guards/privacy/test_secret_store_real_keychain.py'
+      - '.github/workflows/keychain-mac.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keychain-mac-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  keychain-mac:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Save and read back in a throwaway keychain
+        env:
+          JOBADABRA_THROWAWAY_KEYCHAIN: '1'
+        run: |
+          python -m unittest -v tests.guards.privacy.test_secret_store_real_keychain 2>&1 | tee "$RUNNER_TEMP/keychain.txt"
+          grep -qx 'OK' "$RUNNER_TEMP/keychain.txt" && ! grep -q 'skipped' "$RUNNER_TEMP/keychain.txt"

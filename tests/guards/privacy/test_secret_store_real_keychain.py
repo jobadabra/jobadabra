@@ -1,7 +1,7 @@
 """Guard: privacy — the real macOS `security -i` parser reads what src/secret_store.py sends it: without it a quoting mistake saves a cut
 or wrong secret on every Mac, which the fake `security` cannot see. Runs ONLY on CI's macOS runner (owner, 8 Dec 2026: "Yes, CI runner
 only (Recommended)"), in a throwaway keychain file in the runner's temp folder; it refuses to run anywhere else, never the owner's Mac or
-a login keychain. tests-python.yml's keychain-mac job runs it."""
+a login keychain. .github/workflows/keychain-mac.yml runs it."""
 import os
 import subprocess
 import sys
