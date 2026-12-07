@@ -4,7 +4,7 @@ export default {namespace: "screenStaticDialogsOne", messages: {
   "text652": ["Full report →", "Vollständiger Bericht →", "Rapport complet →", "Rapporto completo →", "Informe completo →", "Raport complet →", "Полный отчёт →"],
   "text653": ["Check Gmail now", "Gmail jetzt prüfen", "Vérifier Gmail maintenant", "Controlla Gmail ora", "Comprobar Gmail ahora", "Verifică Gmail acum", "Проверить Gmail сейчас"],
   "text654": ["View GitHub run ↗", "GitHub-Durchlauf ansehen ↗", "Voir l’exécution GitHub ↗", "Vedi esecuzione GitHub ↗", "Ver ejecución de GitHub ↗", "Vezi rularea GitHub ↗", "Посмотреть запуск GitHub ↗"],
-  "text655": ["Open in Runs →", "In Durchläufen öffnen →", "Ouvrir dans Exécutions →", "Apri in Esecuzioni →", "Abrir en Ejecuciones →", "Deschide în Rulări →", "Открыть в Запусках →"],
+  "text655": ["Open in Run history →", "Im Ausführungsverlauf öffnen →", "Ouvrir dans l'historique des exécutions →", "Apri nella cronologia esecuzioni →", "Abrir en el historial de ejecuciones →", "Deschide în istoricul rulărilor →", "Открыть в истории запусков →"],
   "text656": ["Run again", "Erneut ausführen", "Relancer", "Esegui di nuovo", "Ejecutar de nuevo", "Rulează din nou", "Запустить снова"],
   "text657": ["View technical log", "Technisches Protokoll ansehen", "Voir le journal technique", "Vedi registro tecnico", "Ver registro técnico", "Vezi jurnalul tehnic", "Посмотреть технический журнал"],
   "text658": ["Increase limit ↗", "Limit erhöhen ↗", "Augmenter la limite ↗", "Aumenta limite ↗", "Aumentar límite ↗", "Mărește limita ↗", "Увеличить лимит ↗"],

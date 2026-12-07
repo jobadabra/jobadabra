@@ -15,7 +15,11 @@ export const notionConnected = () => !!shared.state?.notion?.NOTION_PROFILE_PAGE
 export const tracking = () => notionConnected() || shared.state?.store?.tracking === true;
 // A page behind the Notion gate (LOCKED_VIEWS) while not tracking: its loader reads nothing, so a background caller (a finished check,
 // a saved answer) never opens the connect prompt uninvited (#410). Guard: test/guards/data/notion-gate-window.test.js.
-export const gatedOut = name => !!LOCKED_VIEWS[name] && !tracking();
+// One rule for the gate: not tracking, except Reports → Run history (4 Dec 2026), which holds every run, never behind Notion (Actions had no gate).
+// name: a view; -> whether its gate holds now (the Reports tab is the one asked for last, shared.reportsTab, set before the gate is asked).
+export const gateHolds = name => !tracking() && !(name === 'reports' && shared.reportsTab === 'runs');
+/** name: a view; -> true while it is in LOCKED_VIEWS and its gate holds (gateHolds): its loader then reads nothing. */
+export const gatedOut = name => !!LOCKED_VIEWS[name] && gateHolds(name);
 export const reasonText = reason => {
   const words = shared.state?.notionReasons?.[reason];
   return words ? t('pagesDynamicProfileReady.m279', {"words": words}) : '';
@@ -149,7 +153,7 @@ export function applyViewGate(name, {then = null} = {}) {
   const view = document.querySelector(`.view[data-view="${name}"], [data-settings-page="${name}"]`);   // a page, or a Settings section (Employers)
   const reason = LOCKED_VIEWS[name];
   if (!view || !reason) return false;
-  const locked = !tracking();
+  const locked = gateHolds(name);   // Run history passes; the other Reports tabs keep the gate
   view.classList.toggle('notion-locked', locked);
   let host = view.querySelector(':scope > .notion-gate-host');
   if (!locked) { host?.remove(); return false; }
