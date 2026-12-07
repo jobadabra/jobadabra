@@ -27,6 +27,8 @@ export function bar(done, total, width = 10) {
 export const ROW_MAX = 130, VERDICT_MAX = 200, BODY_MAX = 500;
 const clip = (text, max) => { const one = String(text ?? ''); return one.length <= max ? one : `${one.slice(0, max - 1).replace(/\s+\S*$/, '')}…`; };
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+// Why (8 Dec 2026, Engineering channel export): 50 - 33.3 printed "16.700000000000003 left"; a bar's numbers show at most one decimal, whole numbers stay whole.
+const tenth = value => Math.round(Number(value) * 10) / 10;
 export { plural };
 
 /**
@@ -38,7 +40,7 @@ export function card({level = 'grey', headline, body = '', bodyMax = BODY_MAX, b
   const rows = why.length > MAX_WHY ? [...why.slice(0, MAX_WHY - 1), {icon: '…', text: `+${why.length - (MAX_WHY - 1)} more`}] : why;
   const blocks = [];
   if (body) blocks.push([{parts: [clip(body, bodyMax)], expandable: true}]);   // a person's own words (feedback): a folded quote, never a row
-  if (bars) blocks.push([{parts: [`${bar(bars.done, bars.total)}  ${bars.done} ${bars.doneWord || 'ok'} · ${bars.total - bars.done} ${bars.restWord || 'not ok'}`]}]);
+  if (bars) blocks.push([{parts: [`${bar(bars.done, bars.total)}  ${tenth(bars.done)} ${bars.doneWord || 'ok'} · ${tenth(bars.total - bars.done)} ${bars.restWord || 'not ok'}`]}]);
   if (rows.length) blocks.push([...(whyTitle ? [{parts: [whyTitle]}] : []), ...rows.map(one => ({parts: [`${one.icon ? `${one.icon} ` : ''}${one.count === undefined ? '' : `${one.count}  `}${clip(one.text, ROW_MAX)}`]}))]);
   if (facts.length) blocks.push(facts.slice(0, 3).map(text => ({parts: [clip(text, ROW_MAX)]})));
   if (verdict) blocks.push([{parts: [`${verdict.ok === true ? '✅ ' : verdict.ok === false ? '⚠️ ' : ''}${clip(verdict.text, VERDICT_MAX)}`]}]);
