@@ -29,8 +29,9 @@ class MissingScope(RuntimeError):
 
 
 def gmail_through_google():
-    """The switch. A test run against the fake Google (desktop/e2e/lib/google-fake.mjs: JOBADABRA_E2E and its URL, as google.e2e_url) keeps
-    running the kept Gmail-through-Google code with its journeys; nothing a person sets turns it on."""
+    """The switch. Besides GMAIL_THROUGH_GOOGLE, only a test run against the fake Google turns it on: JOBADABRA_E2E plus
+    JOBADABRA_E2E_GOOGLE_BASE_URL (desktop/e2e/lib/google-fake.mjs), the pair google.e2e_url reads, so the kept code's journeys still run.
+    These are plain environment variables: a shell that sets both turns it on, and then every Google call goes to that fake URL."""
     return GMAIL_THROUGH_GOOGLE or bool(os.getenv('JOBADABRA_E2E') and os.getenv('JOBADABRA_E2E_GOOGLE_BASE_URL'))
 
 
