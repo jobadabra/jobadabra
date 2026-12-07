@@ -135,13 +135,26 @@ def put(service, value, user=None, label=None, comment=None):
         return
     _refuse_real_write(_reaches_real_store())
     if sys.platform == 'darwin':
-        subprocess.run(['security', 'add-generic-password', '-U', '-a', user, '-s', service,
-                        *(['-l', label] if label else []), *(['-j', comment] if comment else []), '-w', value], check=True)
+        # Why (owner, 8 Dec 2026: "Separate small PR now (Recommended)", "Yes, CI runner only (Recommended)"): `-w <value>` put the secret
+        # on the command line, which `ps` shows to every process on the computer. The command now goes on stdin to `security -i`; a bare
+        # `-w` would prompt through getpass(3), which reads /dev/tty and keeps only 128 characters (a Google token is longer).
+        words = ['add-generic-password', '-U', '-a', user, '-s', service, *(['-l', label] if label else []),
+                 *(['-j', comment] if comment else []), '-w', value]
+        subprocess.run(['security', '-i'], input=' '.join(map(_quoted, words)) + '\n', capture_output=True, text=True, check=True)
+        if _get_one(service, user) != value.strip():   # `security -i` answers 0 even when a command fails: read it back
+            raise RuntimeError(f'The Keychain did not keep {service}; nothing was saved.')
         return
     store = _keyring()
     if not store:
         raise SystemExit('No secret store on this computer (macOS Keychain or Windows Credential Manager).')
     store.set_password(service, user, value)
+
+
+def _quoted(word):
+    """One word of a `security -i` command line, in double quotes (its parser reads \\ and \" inside them); a line break would end the command."""
+    if any(stop in word for stop in '\n\r\0'):
+        raise ValueError('A Keychain item cannot hold a line break.')
+    return '"' + word.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
 def delete(service, user=None):

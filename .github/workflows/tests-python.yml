@@ -54,3 +54,30 @@ jobs:
       - run: |
           [ -s "$RUNNER_TEMP/changed.txt" ] && export JOBADABRA_PY_CHANGED_FILE="$RUNNER_TEMP/changed.txt"
           bash tools/check.sh --area python
+
+  # Guard: privacy. The one test that saves into the real macOS `security` tool, in a throwaway keychain file in the runner's temp folder
+  # (owner, 8 Dec 2026: "Yes, CI runner only (Recommended)"): it proves `security -i` reads src/secret_store.py's quoting. On a pull
+  # request it runs only when the secret store, its test or this file changed; on main (workflow_call) always.
+  keychain-mac:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Did the secret store change? (pull requests)
+        id: touched
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] || git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" |
+              grep -qxE 'src/secret_store\.py|tests/guards/privacy/test_secret_store_real_keychain\.py|\.github/workflows/tests-python\.yml'; then
+            echo run=1 >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v6
+        if: steps.touched.outputs.run == '1'
+        with:
+          python-version: '3.12'
+      - name: Save and read back in a throwaway keychain
+        if: steps.touched.outputs.run == '1'
+        env:
+          JOBADABRA_THROWAWAY_KEYCHAIN: '1'
+        run: python -m unittest -v tests.guards.privacy.test_secret_store_real_keychain 2>&1 | tee "$RUNNER_TEMP/keychain.txt"; grep -q '^OK$' "$RUNNER_TEMP/keychain.txt" && ! grep -q 'skipped' "$RUNNER_TEMP/keychain.txt"
