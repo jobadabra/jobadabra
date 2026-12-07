@@ -3,7 +3,7 @@ name: CI · Fresh-install smoke (daily, report only)
 # The installer a person downloads today, installed on a clean Mac and a clean Windows runner and opened, every day with no commit behind it
 # (owner, 1 Nov 2026, five report-only test methods, #5: "daily fresh-install smoke"). Each build is smoke-tested once when it is built (desktop.yml) and Windows
 # is rebuilt weekly (windows-smoke.yml); nothing installed the published file, so a deleted or re-uploaded asset or a moved runner image was a user's first report.
-# Report only: a red run blocks no merge and no beta. Spec: docs/superpowers/specs/2026-11-01-fresh-install-smoke-design.md.
+# Report only: a red run blocks no merge and no beta; it sends one CI alert (the alert job). Spec: docs/superpowers/specs/2026-11-01-fresh-install-smoke-design.md.
 # This file replaces mac-smoke.yml (by hand); the `tag` input keeps the by-hand run on any published build for fixing the smoke scripts.
 on:
   schedule:
@@ -63,7 +63,9 @@ jobs:
     runs-on: macos-latest   # Apple Silicon, the image the Mac build and its e2e run on
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5   # the release's own smoke script (see the Windows job)
+        with:
+          ref: ${{ needs.pick.outputs.tag }}
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -96,7 +98,11 @@ jobs:
       run:
         shell: bash
     steps:
+      # Why (8 Dec 2026, #4526): main's smoke script checked the Credential Manager door (#4243, 14 Nov) on stable desktop-v0.9.29, built hours before it,
+      # so every run from 15 Nov was red on a check the build never had, and nobody heard. A release is checked with the smoke script it was built with.
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.pick.outputs.tag }}
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -165,3 +171,31 @@ jobs:
         timeout-minutes: 8   # the installer is the step that can hang (the app's own guard is 10 minutes)
         working-directory: desktop
         run: node scripts/plan-machine.mjs ${{ matrix.family }} install
+
+  # Why (8 Dec 2026, #4526): this check was red 24 days in a row and told no one. A red run now sends one CI alert (the CI-alerts chat until the switchboard has its event).
+  alert:
+    name: Tell the owner when a fresh install fails
+    needs: [pick, mac, windows, ai-setup]
+    if: ${{ failure() && (github.event_name != 'workflow_dispatch' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read   # the failed steps' annotations the alert quotes (desktop/e2e/ci-alert.mjs)
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: desktop/e2e
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: One message to the CI alerts chat
+        working-directory: desktop/e2e
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_ALERTS_TELEGRAM_BOT_TOKEN: ${{ secrets.CI_ALERTS_TELEGRAM_BOT_TOKEN }}
+          CI_ALERTS_TELEGRAM_CHAT_ID: ${{ secrets.CI_ALERTS_TELEGRAM_CHAT_ID }}
+          SELFHEAL_PUBLISH_KEY: ${{ secrets.SELFHEAL_PUBLISH_KEY }}
+          TAG: ${{ needs.pick.outputs.tag }}
+        run: node ci-alert.mjs failure "The published installer ($TAG) failed a fresh install" "Open the run; the red job says Mac, Windows or AI setup"
