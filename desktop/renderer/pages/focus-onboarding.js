@@ -15,11 +15,11 @@ import {focusButton} from './focus.js';
 let lastFunnel = null;   // Focus's funnel (its "Applied" step ticks the last step), from the last Focus that loaded
 
 // Get started: the first steps after the setup (renderer/onboarding.js says which are done). Each button starts what the app's own button
-// starts (the Actions card, the Notion dialog, Tailor's card, Apply), so a running task keeps it off the same way. Gone for good once all are done.
+// starts (Find jobs, the Notion dialog, Jobs' Select, Apply), so a running task keeps it off the same way. Gone for good once all are done.
 const ONBOARDING_GO = {
   search: () => document.querySelector('.action[data-command="run"]')?.click(),
   notion: () => openNotionConnect({reason: 'focus', where: 'view', from: 'onboarding', then: () => openView('focus')}),   // connected: the whole Focus
-  tailor: () => { openView('actions'); const count = $('tailor-top-n'); count?.focus(); count?.select(); },
+  tailor: () => { openView('jobs'); const select = $('jobs-select'); if (select && !select.hidden && select.getAttribute('aria-pressed') !== 'true') select.click(); },   // Select mode: tick jobs, then Tailor (Actions retired, 4 Dec 2026)
   apply: () => { openView('jobs'); $('apply-open')?.click(); },
 };
 // Focus without Notion: only Get started (focusMode 'started'), the rest of the page and its Notion reads left out.

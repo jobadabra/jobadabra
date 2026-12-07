@@ -27,6 +27,6 @@ Decisions (asked via AskUserQuestion, 4 Dec 2026): the tab is "Run history"; Rea
 
 ## Progress
 - [x] 1/4 Run history into Reports, the owner's yes on its side-by-side 4 Dec 2026 (proof: desktop/test/unit/renderer/run-view.test.js)
-- [ ] 2/4 Check now and the Find jobs ▾ menu
-- [ ] 3/4 Tailor for selected
-- [ ] 4/4 Hide Actions
+- [x] 2/4 Check now and the Find jobs ⋯ menu, #4513 (proof: desktop/test/unit/renderer/action-homes.test.js @8042366b)
+- [x] 3/4 Select jobs to tailor or apply to, #4517 (proof: desktop/test/unit/main/apply-picked-jobs.test.js @a0c8281e)
+- [x] 4/4 Hide Actions, the owner's yes on its side-by-side 8 Dec 2026 (proof: desktop/test/unit/renderer/action-homes.test.js)

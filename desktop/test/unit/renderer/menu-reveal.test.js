@@ -51,8 +51,9 @@ test('every screen has a menu button the palette lists, hidden or not', () => {
   for (const name of Object.keys(PROGRESSIVE)) assert.match(html, new RegExp(`<button class="nav" data-view="${name}" id="nav-${name}" hidden>`), `${name} starts hidden`);
   const nav = read('pages/nav.js');
   const line = nav.split('\n').find(text => text.includes("add('Go to', `Open ${labelOf(nav)}`"));
-  assert.ok(line && /document\.querySelectorAll\('\.nav'\)/.test(line), 'the palette lists every .nav');
-  assert.ok(!/\[hidden\]|:not\(/.test(line), 'and does not skip hidden ones');
+  // Only a retired page is left out (Actions, owner 4 Dec 2026: hidden, its old name opens Reports → Run history); a page not shown yet is listed.
+  assert.ok(line && /document\.querySelectorAll\('\.nav:not\(\[data-retired\]\)'\)/.test(line), 'the palette lists every .nav but a retired one');
+  assert.ok(!/\[hidden\]/.test(line), 'and does not skip hidden ones');
 });
 
 test('Calendar is a tab of Interviews (owner, 3 Dec 2026), with no menu button of its own', () => {

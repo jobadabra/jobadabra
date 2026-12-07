@@ -38,3 +38,35 @@ test('a refusal from a Focus suggestion is one toast, not two', () => {
   assert.match(actions, /if \(!quiet\) answer\(text\);[^\n]*\n  return \{text\};\n\}\n\/\*\*/, 'runCommand answers only when not quiet');
   assert.equal(actions.match(/if \(!quiet\) answer\(text\)/g).length, 2, 'runCommand and startTailor');
 });
+
+// 4/4 (owner, 4 Dec 2026: "hide/remove the Actions menu item and screen"; "we don't want to remove any functionality built"): the menu item and the
+// page stay in the code, marked data-retired and hidden; every old way to Actions (a notification, a remembered page, back) lands on Reports → Run history.
+test('Actions is hidden, not deleted: its menu item and page are retired, and the old name opens Reports → Run history', async () => {
+  const {reportsTabOf, settingsSectionOf} = await import('../../../renderer/moved-pages.js');
+  assert.equal(reportsTabOf('actions'), 'runs');
+  assert.equal(reportsTabOf('jobs'), '');
+  assert.equal(settingsSectionOf('actions'), '', 'Actions is not a Settings section');
+  assert.equal(settingsSectionOf('employers'), 'employers', 'Employers → Settings still works');
+  assert.match(html, /<button class="nav" data-view="actions" hidden data-retired>/);
+  assert.match(html, /<div class="view" data-view="actions" data-retired hidden>/);
+  const nav = read('pages/nav.js');
+  assert.match(nav, /const tab = reportsTabOf\(name\);[^\n]*\n\s+if \(tab\) \{ document\.dispatchEvent\(new CustomEvent\('reports-pick-tab', \{detail: tab\}\)\); return openPage\('reports', options\); \}/);
+});
+
+test('each Actions task\'s ⌘K entry brings you to its new home; nothing on the retired page is listed', async () => {
+  const {TASK_HOMES} = await import('../../../renderer/moved-pages.js');
+  assert.deepEqual(Object.keys(TASK_HOMES).sort(), ['mail', 'run', 'tailor', 'visits']);
+  for (const [task, {view: page, id}] of Object.entries(TASK_HOMES)) assert.ok(view(page).includes(`id="${id}"`), `${task}: #${id} is not on ${page}`);
+  const nav = read('pages/nav.js');
+  assert.equal(nav.match(/openView\('actions'\)/g), null, '⌘K never opens the retired page');
+  assert.match(nav, /document\.querySelectorAll\('\.nav:not\(\[data-retired\]\)'\)\.forEach\(nav => add\('Go to'/);
+  assert.match(nav, /'\.view:not\(\[data-view="settings"\]\):not\(\[data-retired\]\) button\[id\]'/);
+  assert.match(nav, /'\.view:not\(\[data-view="settings"\]\):not\(\[data-retired\]\) :is\(h2, h3, h4\)'/);
+});
+
+test('nothing else opens Actions: Get started\'s Tailor opens Jobs in Select mode, the Ready to send line is off', () => {
+  const onboarding = read('pages/focus-onboarding.js');
+  assert.doesNotMatch(onboarding, /openView\('actions'\)/);
+  assert.match(onboarding, /tailor: \(\) => \{ openView\('jobs'\);[^\n]*\$\('jobs-select'\)/);
+  assert.doesNotMatch(actions, /^\s+initFocusReady\(\);/m, 'Ready to send waits for its Work board task (code kept)');
+});

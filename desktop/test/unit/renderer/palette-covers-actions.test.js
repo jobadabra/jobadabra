@@ -59,5 +59,7 @@ test('every Actions Run that starts a task is turned off while it runs, through 
 // one that is off because its task runs is listed and opens the run (palette-running-task.test.js), in both card loops.
 test('both Actions card loops go through buttonEntry, which drops a button that is off for another reason', () => {
   const nav = readScreenSource(new URL('../../../renderer/pages/nav.js', import.meta.url), 'utf8');
-  for (const attr of ['data-command', 'data-palette']) assert.match(nav, new RegExp(`querySelectorAll\\('\\.action\\[${attr}\\]'\\)\\.forEach\\(node => addNode\\(node, 'Actions'`));
+  // Since Actions was retired (4 Dec 2026) both loops build each entry through task(), which calls addNode on the card's own Run (its busy state).
+  for (const attr of ['data-command', 'data-palette']) assert.match(nav, new RegExp(`querySelectorAll\\('\\.action\\[${attr}\\]'\\)\\.forEach\\(node => task\\(node, `));
+  assert.match(nav, /const task = \(node, key, hint\) => \{ const home = TASK_HOMES\[key\]; if \(home\) addNode\(node, /);
 });

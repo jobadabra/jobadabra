@@ -29,7 +29,7 @@ import {showFocusStarted} from './focus-onboarding.js';
 import {loadInterviews} from './interviews.js';
 import {pageOf, showIvTab} from './interview-tabs.js';
 import {loadEmployers} from './employers.js';
-import {movedPageOf, settingsSectionOf} from '../moved-pages.js';
+import {TASK_HOMES, movedPageOf, reportsTabOf, settingsSectionOf} from '../moved-pages.js';
 import {onSettingsPage} from './open-hooks.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
@@ -79,6 +79,8 @@ export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
 // section: the Settings section to show (a page that moved into Settings: Employers, owner, 4 Dec 2026), from every old way in. It rides with the
 // move, so a page that holds the move (Strategy's unsaved draft) and lets it go later still lands on the section, never on Overview (#4502 review).
 export function openView(name, options = {}) {
+  const tab = reportsTabOf(name);   // Actions → Reports → Run history (an event: reports.js imports this file)
+  if (tab) { document.dispatchEvent(new CustomEvent('reports-pick-tab', {detail: tab})); return openPage('reports', options); }
   const moved = settingsSectionOf(name);
   return moved ? openPage('settings', {...options, section: moved}) : openPage(name, options);
 }
@@ -174,8 +176,8 @@ export function paletteCommands() {
   // A button's ⌘K entry brings you to it and does not press it (owner, 18 Oct 2026: "I don't want necessarily to trigger the action, I just want you to focus
   // on it"): `open` shows its page, then the card scrolls into view, takes focus and pulses (palette-busy.js). A button off only because its task runs is listed too.
   // Every button entry goes through addNode.
-  const addNode = (node, group, label, hint, keywords, open, more = {}) => {
-    const entry = buttonEntry(node, {group, label, hint, keywords, run: () => { open(); reveal(node); }});
+  const addNode = (node, group, label, hint, keywords, open, {target = node, ...more} = {}) => {   // target: where the entry brings you, when not the node itself
+    const entry = buttonEntry(node, {group, label, hint, keywords, run: () => { open(); reveal(target); }});
     if (entry) add(entry.group, entry.label, entry.hint, entry.keywords, entry.run, {enter: entry.enter, running: entry.running, kind: 'part', ...more});
     if (entry?.label) commands[commands.length - 1].node = node;   // the probe in palette-every-action.test.js finds a button's entry by its node
   };
@@ -189,7 +191,7 @@ export function paletteCommands() {
     if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel]):not([data-settings-page])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
       () => { if (tab) showIvTab(tab); openView(view); });
   };
-  document.querySelectorAll('.nav').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));
+  document.querySelectorAll('.nav:not([data-retired])').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));
   // Each Interviews tab (Calendar among them since 3 Dec 2026, when it stopped being a menu button of its own).
   document.querySelectorAll('.iv-tabs [data-iv-tab]').forEach(tab => add('Go to', finalText('openName', {name: `${labelOf($('nav-interviews'))}: ${labelOf(tab)}`}), '',
     `page view tab interviews ${tab.dataset.ivTab === 'calendar' ? 'calendar month meetings schedule upcoming' : tab.dataset.ivTab}`, () => { showIvTab(tab.dataset.ivTab); openView('interviews'); }));
@@ -198,12 +200,12 @@ export function paletteCommands() {
     () => showRunsTab());
   add('Go to', finalText('nav8'), finalText('nav9'), 'current run running now activity details progress log',
     () => { shared.selectedRun = null; openActivity(true); });
-  // A card whose Run is off because its task runs or waits (runs-page.js syncRunButtons) is still listed: its entry brings you to the card.
-  document.querySelectorAll('.action[data-command]').forEach(node => addNode(node, 'Actions', labelOf(node.querySelector('b')).replace(/^\W+/, ''),
-    labelOf(node.querySelector('span')), PALETTE_KEYWORDS[node.dataset.command], () => openView('actions'), {kind: 'place'}));
-  // An action card with its own handler (not a Telegram command): "Tailor CVs" costs minutes of AI, so its entry only brings you to the card.
-  document.querySelectorAll('.action[data-palette]').forEach(node => addNode(node, 'Actions', labelOf(node.querySelector('b')).replace(/^\W+/, ''),
-    labelOf(node.closest('.task-body')?.querySelector('.task-words .muted')), PALETTE_KEYWORDS[node.dataset.palette], () => openView('actions'), {kind: 'place'}));
+  // A task of the retired Actions page (owner, 4 Dec 2026): one entry per task, still read from its card (its name, and whether its task runs or waits:
+  // runs-page.js syncRunButtons), that brings you to the task's new home (moved-pages.js TASK_HOMES). "Tailor CVs" costs minutes of AI: never pressed from here.
+  const task = (node, key, hint) => { const home = TASK_HOMES[key]; if (home) addNode(node, home.view[0].toUpperCase() + home.view.slice(1), labelOf(node.querySelector('b')).replace(/^\W+/, ''),
+    hint, PALETTE_KEYWORDS[key], () => openView(home.view), {kind: 'place', target: $(home.id)}); };
+  document.querySelectorAll('.action[data-command]').forEach(node => task(node, node.dataset.command, labelOf(node.querySelector('span'))));
+  document.querySelectorAll('.action[data-palette]').forEach(node => task(node, node.dataset.palette, labelOf(node.closest('.task-body')?.querySelector('.task-words .muted'))));
   add('Profile', finalText('nav10'), finalText('nav11'), 'linkedin import profile experience education skills languages update connect', () => openImport());
   add('Profile', finalText('nav12'), finalText('nav13'), 'cv resume build create write new no cv from scratch', () => openBuild());
   // Tune and Analyze left the Actions page (owner, 28 Oct 2026: shown in Focus or Jobs only when they make sense); ⌘K is their one manual door (spec PR 1a).
@@ -377,14 +379,14 @@ export function paletteCommands() {
   // (18 Oct 2026: Chrome extension was missing from ⌘K; palette-every-action.test.js fails on any button left out). Buttons in a dialog, hidden by their state
   // or already listed are skipped; Settings has its own sweep above.
   const listed = new Set(commands.map(command => command.node).filter(Boolean));
-  document.querySelectorAll('.view:not([data-view="settings"]) button[id]').forEach(node => {
+  document.querySelectorAll('.view:not([data-view="settings"]):not([data-retired]) button[id]').forEach(node => {
     const view = node.closest('.view').dataset.view, page = view[0].toUpperCase() + view.slice(1), label = labelOf(node) || node.getAttribute('aria-label') || '';
     if (listed.has(node) || twins.has(node) || node.closest('dialog, [role="dialog"], [hidden]:not(.view)') || !/\p{L}{2}/u.test(label)) return;
     addNode(node, page, `${paletteGroup(page)}: ${label}`, node.title, `${view} page`, () => openView(view));
   });
   // Every card and section heading on the other pages (Focus' Insight, Reports, Calendar's Coming up): the card scrolls into view and flashes.
   const named = new Set(commands.map(command => `${command.group}|${command.label}`));
-  document.querySelectorAll('.view:not([data-view="settings"]) :is(h2, h3, h4)').forEach(heading => {
+  document.querySelectorAll('.view:not([data-view="settings"]):not([data-retired]) :is(h2, h3, h4)').forEach(heading => {
     const view = heading.closest('.view').dataset.view, page = view[0].toUpperCase() + view.slice(1), name = labelOf(heading);
     if (!/\p{L}{2}/u.test(name) || named.has(`${page}|${name}`) || heading.closest('dialog, [role="dialog"], [hidden]:not(.view)')) return;
     named.add(`${page}|${name}`);
