@@ -6,6 +6,18 @@ from unittest import mock
 
 from src.sources import google, google_auth, google_scopes as scopes
 
+# These test the Gmail-through-Google code kept behind google_scopes.GMAIL_THROUGH_GOOGLE (off; owner, 8 Dec 2026: "just comment it,
+# hide/disable it"), so they run with it on; tests/unit/sources/test_google_calendar_only.py tests it off.
+_GMAIL_THROUGH_GOOGLE = mock.patch.object(scopes, 'GMAIL_THROUGH_GOOGLE', True)
+
+
+def setUpModule():
+    _GMAIL_THROUGH_GOOGLE.start()
+
+
+def tearDownModule():
+    _GMAIL_THROUGH_GOOGLE.stop()
+
 GMAIL_URL, CAL_URL = scopes.SCOPE_URLS['gmail'], scopes.SCOPE_URLS['calendar']
 CASES = {'none': '', 'gmail only': GMAIL_URL, 'calendar only': CAL_URL, 'both': f'{GMAIL_URL} {CAL_URL}'}
 WANT = {'none': (), 'gmail only': ('gmail',), 'calendar only': ('calendar',), 'both': ('gmail', 'calendar')}

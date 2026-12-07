@@ -1,5 +1,6 @@
 // Gmail offered at the right moment (owner, 2 Nov 2026, spec docs/superpowers/specs/2026-11-02-gmail-offer-timing-design.md): the ONE dialog behind the first Submit and a page that asks for a mailed code,
-// the window's copy of "is Gmail connected" (for the Suggestions card and ⌘K), and the connect press, which is Settings' own button so there is one sign-in flow.
+// the window's copy of "is Gmail connected" (for the Suggestions card and ⌘K), and the connect press, which is Settings → Gmail's own button so there is one flow
+// (its app-password dialog, pages/gmail-imap.js; the Google sign-in reads Calendar only: owner, 8 Dec 2026, "IMAP only (Recommended)").
 // Invariants: one dialog at a time; the main process decides when (lib/gmail-offer.js) and the window only shows what it is told; connected → nothing is shown. Guard: test/unit/renderer/gmail-offer.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -17,13 +18,13 @@ export function setGmailConnected(connected) {
 }
 /** Read the connection from the app. */
 export async function refreshGmail() {
-  const google = await window.pilot.googleStatus().catch(() => null);
-  if (google) setGmailConnected(!!google.connected);
+  const gmail = await window.pilot.gmailStatus().catch(() => null);
+  if (gmail) setGmailConnected(!!gmail.connected);
   return view;
 }
 
-/** Start the connect flow: the Settings card's own button (its warning dialog, the sign-in and the "Connected" line), whichever door was used. */
-export const connectGmail = () => $('google-connect').click();
+/** Start the connect flow: the Settings → Gmail card's own button (its 3-step app-password dialog and the "Connected" line), whichever door was used. */
+export const connectGmail = () => $('gmail-connect').click();
 
 /** Show the dialog for `offer` ({why, employer, host}); resolves true when Connect was chosen. Never shown twice at once or once connected. */
 export async function openGmailOffer(offer) {

@@ -19,6 +19,7 @@ const rows = {
   turnOffAlways: ["Turn off Always on","Dauerbetrieb ausschalten","Désactiver le fonctionnement continu","Disattiva Sempre attivo","Desactivar Siempre activo","Dezactivează funcționarea continuă","Выключить постоянную работу"],
   turnOffTelegram: ["Turn off Telegram buttons","Telegram-Schaltflächen ausschalten","Désactiver les boutons Telegram","Disattiva pulsanti Telegram","Desactivar botones Telegram","Dezactivează butoanele Telegram","Выключить кнопки Telegram"],
   disconnectGmail: ["Disconnect Gmail","Gmail trennen","Déconnecter Gmail","Disconnetti Gmail","Desconectar Gmail","Deconectează Gmail","Отключить Gmail"],
+  disconnectCalendar: ["Disconnect Google Calendar","Google Kalender trennen","Déconnecter Google Agenda","Disconnetti Google Calendar","Desconectar Google Calendar","Deconectează Google Calendar","Отключить Google Календарь"],
   disconnectTelegram: ["Disconnect Telegram","Telegram trennen","Déconnecter Telegram","Disconnetti Telegram","Desconectar Telegram","Deconectează Telegram","Отключить Telegram"],
   keyRejected: ["That key was rejected","Dieser Schlüssel wurde abgelehnt","Cette clé a été refusée","Chiave rifiutata","Esa clave fue rechazada","Cheia a fost respinsă","Ключ отклонён"],
   pasteJob: ["Paste a job link…","Stellenlink einfügen…","Coller un lien d’offre…","Incolla link offerta…","Pega enlace de empleo…","Lipește link de job…","Вставьте ссылку на вакансию…"],

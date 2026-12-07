@@ -12,7 +12,7 @@ test('a mail with a confirm link: found by the address, the https link opened, t
   assert.equal(await confirmAccount(args), 'confirmed');
   assert.deepEqual(calls.opened, ['https://career2.successfactors.eu/verify?t=SECRET']);
   assert.equal(calls.marked, 1);
-  assert.deepEqual(run.args.slice(0, 4), ['src.sources.google', 'verify', '--to', 'me+x@example.com']);
+  assert.deepEqual(run.args.slice(0, 4), ['src.sources.gmail_imap', 'verify', '--to', 'me+x@example.com']);
   assert.ok(!calls.logs.some(([message, fields]) => /SECRET|me\+x/.test(message + fields)), 'the link and the address never reach the log');
 });
 

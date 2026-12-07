@@ -71,6 +71,16 @@ def credentials():
     return (address.strip(), password) if address and password else None
 
 
+
+def gmail_reader(google=None):
+    """Who reads Gmail here: the app password when one is saved (with `google`, the Google sign-in, for Calendar), else the Google
+    sign-in only where it may still read Gmail (src/sources/google_scopes.py GMAIL_THROUGH_GOOGLE), else None."""
+    imap = GmailImap.from_env(calendar=google)
+    if imap:
+        return imap
+    from . import google_scopes
+    return google if google and google_scopes.GMAIL in (google_scopes.offered() if google.scopes is None else google.scopes) else None
+
 def _text(value):
     return value.decode(errors='replace') if isinstance(value, bytes) else value
 
@@ -300,9 +310,22 @@ def check(address, password, connect=None, save=False):
 
 def main(argv=None, stdin=None, stdout=None):
     parser = argparse.ArgumentParser(prog='python -m src.sources.gmail_imap')
-    parser.add_argument('command', choices=('check', 'forget'))
+    parser.add_argument('command', choices=('check', 'forget', 'verify'))
     parser.add_argument('--save', action='store_true', help='check: keep the address and app password after a sign-in that worked')
+    parser.add_argument('--from', dest='sender', default='', help="verify: sender domain or address, e.g. the employer's careers host")
+    parser.add_argument('--to', default='', help='verify: the address the account was made with')
+    parser.add_argument('--minutes', type=int, default=15, help='verify: only emails from the last N minutes')
+    parser.add_argument('--wait', type=int, default=180, help='verify: keep checking for up to N seconds')
     args = parser.parse_args(argv)
+    if args.command == 'verify':   # a sign-up's confirmation mail (desktop/lib/account-confirm.js), read by whoever reads Gmail here
+        from .google import Google, wait_for_confirmation
+        gmail = gmail_reader(Google.from_env())
+        if not gmail:
+            print('Gmail is not connected: Settings → Connections → Gmail.', file=sys.stderr)
+            return 2
+        found = wait_for_confirmation(gmail, args.sender, args.minutes, args.wait, to=args.to)
+        print(json.dumps(found or {'error': 'no confirmation email yet'}), file=stdout or sys.stdout)
+        return 0 if found else 1
     if args.command == 'forget':
         for service in KEYCHAIN.values():
             secret_store.delete(service)

@@ -2,13 +2,14 @@
 // and tells the window; the window draws the dialog (renderer/pages/gmail-offer.js). Nothing is asked on day one and nothing once Gmail is connected.
 // Invariants: `gmailOffer.asked` in the app's settings is written only here (0..MAX_ASKS, counted when the window is told); the code dialog is once per app run and never limited by that count.
 // Guard: test/unit/renderer/gmail-offer.test.js.
-import {googleSecrets} from './google-keys.js';
+import {gmailState} from './gmail-imap-handlers.js';
 
 export const MAX_ASKS = 2;   // the first Submit and one later one; then only Settings, ⌘K and Suggestions (owner, 2 Nov 2026)
 export const WAITING = 'the code from your e-mail: connect Gmail';   // the parked job's reason: the existing "needs you" line (terminals.noteStuck, accountNeeds)
 
-/** Whether a Google sign-in is held (all three Keychain items; the same read Always on uses). */
-export const gmailConnected = (read = googleSecrets) => Object.keys(read() || {}).length > 0;
+/** Whether Gmail is connected: its address and app password are kept (lib/gmail-imap-handlers.js). The Google sign-in reads Calendar only
+ * (owner, 8 Dec 2026: "IMAP only (Recommended)"; src/sources/google_scopes.py GMAIL_THROUGH_GOOGLE). */
+export const gmailConnected = (read = gmailState) => !!read()?.connected;
 
 /** The window's copy of the counter. */
 export const state = storage => ({asked: Math.min(MAX_ASKS, Math.max(0, Number(storage.settings().gmailOffer?.asked) || 0))});

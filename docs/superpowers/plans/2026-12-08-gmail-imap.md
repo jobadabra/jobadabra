@@ -35,7 +35,7 @@ stays in the code, off behind one switch (off by default), its UI hidden and its
 |---|---|
 | 1/4 | Engine: `GmailImap` reader with the same interface, Keychain item, chosen by `src/ai/mail.py` when an app password is saved; tests on a fake IMAP server |
 | 2/4 | Settings: the Gmail card and its 3-step dialog (screens shown to the owner before the commit), in all 7 languages |
-| 3/4 | Connect Google asks for Calendar only; the Gmail offer (pages/gmail-offer.js) opens the new dialog; the old warning dialog goes |
+| 3/4 | Connect Google asks for Calendar only; the Gmail offer (pages/gmail-offer.js) opens the new dialog; the warning dialog stays, reworded for Calendar, until Google verifies the Calendar-only consent screen (owner, 8 Dec 2026: "Ship, keep warning") |
 | 4/4 | Always on (GitHub Actions) reads the app password from a repo secret set from the Keychain; privacy policy wording (web repo) |
 
 ## Owner steps (not PRs)
@@ -49,7 +49,7 @@ stays in the code, off behind one switch (off by default), its UI hidden and its
   sign-in path for Gmail stays in the code (own Google app), so it can come back, with the assessment, if needed.
 
 ## Progress
-- [ ] 1/4 Engine reader
-- [ ] 2/4 Settings Gmail card and dialog
-- [ ] 3/4 Calendar-only Google sign-in
+- [x] 1/4 Engine reader (#4525) (proof: tests/unit/sources/test_gmail_imap.py @a212f205)
+- [x] 2/4 Settings Gmail card and dialog (#4529) (proof: desktop/test/unit/main/gmail-imap-handlers.test.js @36fe7f55)
+- [x] 3/4 Calendar-only Google sign-in (proof: tests/unit/sources/test_google_calendar_only.py)
 - [ ] 4/4 Always on and privacy wording

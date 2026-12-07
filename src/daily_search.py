@@ -363,8 +363,9 @@ def gather_alerts(feed_db, report):
     from .ai import engine
     if features.enabled('job_alerts') and engine.ready():
         from .sources import google as google_api, google_scopes, job_alerts
-        gmail = google_api.Google.from_env()
-        if gmail and (gmail.scopes is None or 'gmail' in gmail.scopes):   # Gmail left unticked: no alert emails to read
+        from .sources.gmail_imap import gmail_reader
+        gmail = gmail_reader(google_api.Google.from_env())
+        if gmail:   # Gmail not connected (an app password, or a Google sign-in that may read it): no alert emails to read
             try:
                 alerts = job_alerts.scan(feed_db, gmail, engine.client(action='mail'))
                 report['jobs'] += alerts['jobs']

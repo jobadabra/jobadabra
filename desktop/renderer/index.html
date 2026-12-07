@@ -1430,8 +1430,8 @@
         <p class="message" id="gmail-message"></p>
       </div>
       <div class="setting conn-panel" id="setting-google" hidden>
-        <div><h3 data-i18n="screenStaticConnections.text437">📧 Gmail and Calendar</h3><p class="muted status-line" id="google-status" data-i18n="screenCommon.checking">Checking…</p>
-          <p class="muted small" data-i18n="screenStaticConnections.text438">Read-only. Tracks replies and interviews. Nothing is ever sent or changed.</p></div>
+        <div><h3 data-i18n="screenStaticConnections.text437">📅 Google Calendar</h3><p class="muted status-line" id="google-status" data-i18n="screenCommon.checking">Checking…</p>
+          <p class="muted small" data-i18n="screenStaticConnections.text438">Read-only. Finds your interviews in your calendar. Nothing is ever sent or changed.</p></div>
         <div class="inline"><button class="secondary" id="google-connect" data-i18n="screenStaticConnections.text439">Connect Google</button><span id="google-more" hidden></span></div>
         <p class="message" id="google-message"></p>
         <details class="conn-setup plain" id="alerts-guide" data-parked="job_alerts" hidden><summary data-i18n="screenStaticConnections.text440">Get LinkedIn, jobs.ch and Indeed jobs from your job alerts</summary>
@@ -2398,17 +2398,17 @@
 </dialog>
 <dialog id="google-warning-dialog" class="panel-dialog">
   <form method="dialog">
-    <div class="dialog-head"><span class="dialog-icon"><i data-icon="mail"></i></span>
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="calendar"></i></span>
       <h2 data-i18n="screenStaticDialogsTwo.text799">Google shows a warning first</h2>
       <button class="icon-button" value="cancel" formnovalidate title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button>
     </div>
-    <p class="dialog-lead"><span data-i18n="screenStaticDialogsTwo.text800" data-i18n-slot>Jobadabra is free and Google has not reviewed it yet, so its sign-in page says</span> <b data-i18n="screenStaticDialogsTwo.text801">"Google hasn't verified this app"</b><span data-i18n="screenStaticDialogsTwo.text802" data-i18n-slot>. That is expected. Three clicks get you through:</span></p>
+    <p class="dialog-lead"><span data-i18n="screenStaticDialogsTwo.text800" data-i18n-slot>Google hasn't finished reviewing Jobadabra yet, so its sign-in page says</span> <b data-i18n="screenStaticDialogsTwo.text801">"Google hasn't verified this app"</b><span data-i18n="screenStaticDialogsTwo.text802" data-i18n-slot>. That's expected for new apps. Three clicks get you through:</span></p>
     <ol class="dialog-steps">
       <li><span data-i18n="screenStaticDialogsTwo.text803" data-i18n-slot>Click</span> <b data-i18n="screenCommon.advanced">Advanced</b> <span data-i18n="screenStaticDialogsTwo.text804" data-i18n-slot>at the bottom left of Google's page (Google writes it in your language: Avansat, Erweitert, Avancé…).</span></li>
       <li><span data-i18n="screenStaticDialogsTwo.text803" data-i18n-slot>Click</span> <b data-i18n="screenStaticDialogsTwo.text805">Go to Jobadabra (unsafe)</b><span data-i18n="screenStaticDialogsTwo.text806" data-i18n-slot>, the link that appears.</span></li>
-      <li><span data-i18n="screenStaticDialogsTwo.text807" data-i18n-slot>Tick the Gmail and Calendar read access and press</span> <b data-i18n="screenCommon.continue">Continue</b>.</li>
+      <li><span data-i18n="screenStaticDialogsTwo.text807" data-i18n-slot>Tick the Calendar read access and press</span> <b data-i18n="screenCommon.continue">Continue</b>.</li>
     </ol>
-    <p class="muted small" data-i18n="screenStaticDialogsTwo.text808">Read-only: Jobadabra can read your mail and calendar to track replies and interviews, and never sends, changes or deletes anything. The sign-in stays on this computer, in its Keychain or Credential Manager.</p>
+    <p class="muted small" data-i18n="screenStaticDialogsTwo.text808">Read-only: Jobadabra reads your calendar to find interviews, and never sends, changes or deletes anything. Gmail connects on its own card, with an app password. The sign-in stays on this computer, in its Keychain or Credential Manager.</p>
     <div class="dialog-foot">
       <button class="secondary" value="cancel" formnovalidate data-i18n="screenCommon.cancel">Cancel</button>
       <button id="google-warning-go" type="button" class="primary" value="default" data-i18n="screenStaticDialogsTwo.text809">Continue to Google</button>
