@@ -333,10 +333,9 @@
            open in place to every item, grouped by what it does (pages/focus-suggestions.js renderJobsSuggestions, renderer/jobs-notices.js). -->
       <section class="card jobs-attention" id="jobs-suggestions" hidden aria-label="Needs your attention" data-i18n-aria-label="screenStaticMain.text95">
         <div class="attention-row" id="jobs-suggestions-row"><i data-icon="alert"></i><span class="attention-summary" id="jobs-suggestions-summary"></span>
-          <span class="attention-dots" id="jobs-suggestions-dots"></span><span class="attention-lead" id="jobs-suggestions-lead"></span>
-          <button type="button" class="secondary" id="jobs-suggestions-more" aria-expanded="false" hidden></button></div>
+          <span class="attention-dots" id="jobs-suggestions-dots"></span>
+          <button type="button" class="secondary" id="jobs-suggestions-more" aria-expanded="false" aria-controls="jobs-suggestions-list" hidden></button></div>
         <ol class="focus-list" id="jobs-suggestions-list" hidden></ol>
-        <button type="button" class="link jobs-attention-less" id="jobs-suggestions-less" aria-expanded="true" hidden></button>
       </section>
       <!-- The two drawers and the cover letter are rows of the bar above and of Focus → Suggestions (renderer/question-entries.js; owner, 28 Oct 2026, insights PR 1c). -->
       <!-- In conversation left Jobs (owner, 8 Dec 2026: "Move '5 in conversation' off Jobs. It's already in Focus's Up next."). -->
