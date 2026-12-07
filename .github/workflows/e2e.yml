@@ -411,7 +411,7 @@ jobs:
         run: npm ci || npm install
       - name: Does the suite use a browser
         id: browser
-        timeout-minutes: 5
+        timeout-minutes: 5   # every e2e.yml step has a cap, 5 the floor (tests/tooling/ci/test_e2e_step_timeouts.py); a grep, it never touches the build
         working-directory: desktop/e2e
         # A suite says it needs one: `export const browser = true` (the app's extension browser) or `export const needsChromium = true` (a plain Chromium).
         run: |

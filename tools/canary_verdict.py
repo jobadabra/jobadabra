@@ -22,6 +22,7 @@ HARNESS_SETUP = (
     "Electron's zip from the cache (a GitHub 504 only hits a cold cache)",
     "Install the tests",
     "A virtual display and Electron's libraries (Linux only)",
+    "Does the suite use a browser",
 )
 
 
