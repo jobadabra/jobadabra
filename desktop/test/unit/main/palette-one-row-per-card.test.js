@@ -15,7 +15,7 @@ const TOP = {
   extension: 'Settings → Connections → Chrome extension',
   chrome: 'Settings → Connections → Chrome extension',
   telegram: 'Settings → Connections → Telegram',
-  gmail: 'Settings → Connections → Gmail and Calendar',
+  gmail: 'Settings → Connections → Gmail',   // Settings → Gmail with an app password (owner, 8 Dec 2026: "IMAP only (Recommended)")
   notion: 'Settings → Connections → Notion',
   calendar: 'Open Interviews: Calendar',
   cv: 'Profile → CV',
