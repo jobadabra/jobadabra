@@ -21,7 +21,7 @@ from .ai import engine as _engine
 from .store_access import open_run
 from .sources import describe, feeds, google_jobs
 from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_matches, log_crawl, new_cron_run,
-                            new_job_lines, save_run, scoring_plan, starter_sources, top_new, url_stages)
+                            new_job_lines, save_run, scoring_plan, starter_sources, top_new, run_stages)
 
 from . import time_budget
 from .press import plan, resume, scorer, stage, step_yield
@@ -169,7 +169,7 @@ def application_stages(stores, run):
     hidden, saved, dismissed = frozenset(), frozenset(), frozenset()
     stages = None   # job URL -> Stage: also what the pool's outcome counts read (src/contribute.py outcomes)
     try:
-        stages = url_stages(stores)
+        stages = run_stages(stores)
         hidden = frozenset(u for u, st in stages.items() if st not in notion_client.VISIBLE_STAGES)
         saved = frozenset(u for u, st in stages.items() if st == 'Saved')
         dismissed = frozenset(u for u, st in stages.items() if st == 'Dismissed')

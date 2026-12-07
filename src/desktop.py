@@ -24,7 +24,7 @@ from .paths import JOBS_DB
 # The pieces live in desktop_jobs.py, desktop_status.py and desktop_strategy.py; their names stay reachable here (src.desktop.jobs, ...),
 # and the tests patch the shared modules (digest, score, store) through this one.
 from .desktop_jobs import (GONE, blank_profile, NO_POSTING, NOT_ELIGIBLE, NOT_YET, _deleted_urls, _fit_detail, has_kit, jobs, store_posting, posting,  # noqa: F401
-                           stage_status)
+                           needs_kinds, origin_events, stage_status, with_kinds)
 from .desktop_status import NOTION_STAGES, InProcess, _mark, _matches_rows, delete_job, set_status  # noqa: F401
 from .desktop_strategy import (COMPONENTS, mark_outdated, profile_for_scores, GOAL_ROWS, _goals, _quietly, _readable, _section, _visits, calendar_jobs,  # noqa: F401
                                feeds_remote_wanted, strategy)
@@ -275,6 +275,13 @@ def _jobs(db, args):
         from .desktop_store_jobs import store_jobs
         stores = open_stores()
         found = store_jobs(stores)
+    if needs_kinds(found):
+        try:
+            stores = stores or open_stores(tracker=notion)
+            found = with_kinds(found, origin_events(found, stores.events))
+        except Exception as error:  # noqa: BLE001 — the list still shows; an empty Origin is then derived from the row alone
+            print(f'Warning: application events unavailable, Origin read from the row alone: {type(error).__name__}: {error}',
+                  file=__import__('sys').stderr)
     current = None  # the inputs a kit would be drafted from now: to tell current kits from earlier ones
     if found and any(has_kit(job.get('stage'), job.get('next_step') or '') for job in found):
         try:

@@ -23,6 +23,19 @@ def url_stages(stores):
     return {record['url'].strip(): record['stage'] or None for record in stores.applications.list() if record.get('url')}
 
 
+def run_stages(stores):
+    """url_stages for a search run, after giving each match marked Applied its application row (src/stores/rules.py
+    applied_matches), so the run's hidden set and every Applied count read the same applications. A failed write leaves the
+    stages as read: the next run tries again."""
+    from .stores import rules
+    stages = url_stages(stores)
+    try:
+        return rules.applied_matches(stores, stages)
+    except Exception as error:  # noqa: BLE001 — the search goes on; the match stays as it was
+        print(f'Warning: matches marked Applied not added to your applications: {type(error).__name__}: {error}', flush=True)
+        return stages
+
+
 def profile_copy_path():
     """The Profile's last-good text, beside the search settings cache in the user's config folder."""
     return CONFIG / 'profile-copy.json'

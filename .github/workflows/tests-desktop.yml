@@ -70,6 +70,7 @@ on:
       - 'src/notion/cron_report.py'   # desktop/test/unit/main/automation.test.js reads CRAWL_MODES from it
       - 'src/notion/ledger.py'
       - 'src/stores/notion_texts.py'
+      - 'tests/fixtures/applied_count.json'
       - 'tests/fixtures/eta-sequence.json'
       - 'tests/fixtures/opportunity_origin.json'
       - 'tests/fixtures/run-result.json'

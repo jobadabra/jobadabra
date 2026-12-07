@@ -197,7 +197,11 @@ class FocusTests(unittest.TestCase):
                   event('f', 'Applied', '2026-09-10T09:00:00Z'), event('f', 'Recruiter lead', '2026-09-01T09:00:00Z')]
         result = focus.build(rows, events, now=NOW)['funnel']
         self.assertEqual(result['inbound']['steps'][0]['urls'], ['https://x.test/f'])
-        self.assertEqual(result['steps'][1]['urls'], ['https://x.test/e'])
+        # Both are applications you sent (Applied on): the funnel's Applied counts them as the Jobs Applied card does (owner, 8 Dec 2026:
+        # "Fix the data (Recommended)"); f stays in the Inbound funnel too.
+        self.assertEqual(result['steps'][1]['urls'], ['https://x.test/e', 'https://x.test/f'])
+        rows[1]['applied_on'] = ''   # a recruiter's lead you never applied to: Inbound only
+        self.assertEqual(focus.build(rows, events, now=NOW)['funnel']['steps'][1]['urls'], ['https://x.test/e'])
 
     def test_reminder_only_when_worth_it(self):
         calm = {'today': {'applied': 30, 'target': 30}, 'items': []}

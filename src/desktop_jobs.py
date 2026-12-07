@@ -79,6 +79,31 @@ def _waits(job, fit, held):
     return bool(held) and not fit and (job.get('application_status') or 'unreviewed') == 'unreviewed' and (job.get('notes') or '') != 'imported'
 
 
+def with_kinds(found, events):
+    """The list's rows, each application without an Origin carrying its events' kinds, oldest first (`events`: the store's events).
+    Why (8 Dec 2026, owner: "Fix the data (Recommended)"): an Origin left empty is derived from the first contact (src/notion/origin.py);
+    the funnel read the events and the Jobs screen did not, so one job was inbound in Focus and outbound on the Jobs Applied card."""
+    kinds = {}
+    for event in sorted(events or (), key=lambda event: event.get('at') or ''):
+        kinds.setdefault((event.get('app_id') or '').replace('-', ''), []).append(event.get('kind') or '')
+    return [{**item, 'kinds': kinds.get((item.get('page_id') or '').replace('-', ''), [])} if item.get('page_id') and not item.get('origin') else item
+            for item in found]
+
+
+def needs_kinds(found):
+    """True when some application has no Origin: only then is the events read worth its time."""
+    return any(item.get('page_id') and not item.get('origin') for item in found or ())
+
+
+def origin_events(found, events):
+    """The events with_kinds needs, read scoped (`events`: the store's Events): a derived Origin changes only when a "Recruiter lead"
+    event is there (src/notion/origin.py), so one read of those, then each listed application without an Origin that has one reads
+    its own events (their order decides). Not the whole history on every Jobs refresh (Gitar, #4550)."""
+    wanted = {(item.get('page_id') or '').replace('-', ''): item['page_id'] for item in found if item.get('page_id') and not item.get('origin')}
+    leads = {(event.get('app_id') or '').replace('-', '') for event in events.list(kind='Recruiter lead')} & set(wanted)
+    return [event for key in sorted(leads) for event in events.list(app_id=wanted[key])]
+
+
 def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=None, hide_unscored=False):
     """The Jobs list, best fit first (unscored after scored, then the rule-based rank).
 
@@ -151,6 +176,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
                             kit_state=kit_state, next_interview=item.get('next_interview') or '',
                             # Outbound or inbound (desktop/renderer/origin.js), and what the "In conversation" rows show.
                             origin=item.get('origin') or '', source=item.get('source') or '', notes=item.get('notes') or '',
+                            kinds=item.get('kinds') or [],   # its events' kinds, oldest first: origin.js decides as the funnel does (with_kinds)
                             applied_on=item.get('applied_on') or '',
                             # Why (13 Nov 2026, owner: "Fix it in this PR"): the stored apply check (desktop/lib/apply-readiness.js owns its format), so a row keeps "Needs you" and "Account needed" after a restart.
                             apply_readiness=item.get('apply_readiness') or '',

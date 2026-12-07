@@ -14,7 +14,7 @@ from .notion import client as notion, cron_runs, matches
 from .paths import JOBS_DB, REPORTS, load_search_config
 from .sources import ats, feeds
 from .stores import open_stores, rules
-from .store_access import profile_source, run_stores, url_stages  # noqa: F401 -- daily_search and tests use them from here
+from .store_access import profile_source, run_stages, run_stores, url_stages  # noqa: F401 -- daily_search and tests use them from here
 
 
 new_cron_run = run_log.new_run  # kept for callers and tests
