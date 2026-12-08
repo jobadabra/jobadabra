@@ -19,6 +19,7 @@ import email
 import email.errors
 import email.policy
 import base64
+import codecs
 import imaplib
 import json
 import os
@@ -92,6 +93,14 @@ def _header(message, name):
         return ''
 
 
+def _codec(charset):
+    """The declared charset if Python knows it, else utf-8: an unknown name raised LookupError, which callers read as "no such email" (#4552)."""
+    try:
+        return codecs.lookup(charset or 'utf-8').name
+    except LookupError:
+        return 'utf-8'
+
+
 def _payload(part):
     """One MIME part in the Gmail API's payload shape, so google.body_text and calendar_text read IMAP mail unchanged."""
     node = {'mimeType': part.get_content_type(), 'filename': part.get_filename() or '', 'body': {}}
@@ -99,7 +108,7 @@ def _payload(part):
         node['parts'] = [_payload(child) for child in part.iter_parts()]
     elif node['mimeType'].startswith('text/') or node['filename'].lower().endswith('.ics'):
         data = part.get_payload(decode=True) or b''
-        text = data.decode(part.get_content_charset() or 'utf-8', errors='replace')
+        text = data.decode(_codec(part.get_content_charset()), errors='replace')
         node['body']['data'] = base64.urlsafe_b64encode(text.encode()).decode()
     return node
 
