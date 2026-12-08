@@ -62,6 +62,7 @@ export const routes = {
   '/extension/background-apply': {auth: 'token', open: true, handles: [L('apply-handlers.js'), L('background-apply-controller.js')], request: {owner: 'string?', session: 'string?', action: 'string?'},
     response: {ok: 'boolean?', jobs: 'any?', closes: 'any?', handoffs: 'any?', checks: 'any?'}},
   '/extension/linkedin-session': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {cookies: 'array'}, response: {}},
+  '/extension/fill-settings': {auth: 'token', handles: [L('fill-settings.js')], request: {carry: 'object?'}, response: {ok: 'boolean', checkEligibility: 'boolean', clickDropdowns: 'boolean', acceptConsents: 'boolean', testMode: 'boolean'}},
   '/extension/linkedin-pending': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {}, response: {revoke: 'boolean', refresh: 'boolean'}},
   '/extension/linkedin-refresh': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {cookies: 'array?', held: 'boolean?'}, response: {}},
   '/extension/ready-handoff': {auth: 'token', handles: [L('ready-handlers.js')], request: {url: 'string'}, response: {handoff: 'any?'}},

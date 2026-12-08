@@ -43,6 +43,8 @@ import {registerReportHandlers} from './report-handlers.js';
 import {createUploader} from './report-upload.js';
 // A test run never counts; a live-test twin does: its fills are real use (owner, 9 Oct 2026; lib/telemetry.js learningOff).
 const testRun = () => !!process.env.JOBADABRA_E2E;
+// The extension's "Open in Jobadabra" buttons that open a Settings card, not a session: the panel's cover letter, the options page's Settings → Apply → Filling (owner, 8 Dec 2026).
+const SETUP_CARDS = Object.freeze({'setup:cover-letter': 'letter', 'setup:apply-settings': 'apply-filling'});
 
 export function registerExtServerHandlers(ctx) {
   const {DEMO, app, createWindow, cvOf, flow, ipcMain, notify, readSites, scoreVisitJobs, sessionNeedsYou, storage, getTelemetry, toWindow, getWindow, setRecipeReporter} = ctx;
@@ -240,12 +242,12 @@ export function registerExtServerHandlers(ctx) {
   });
   server.setFocusHandler(payload => review.noteFocus(terminals.list(), payload));
   server.setOpenHandler(id => {   // the panel's "Open in Jobadabra"
-    if (id !== 'setup:cover-letter' && !terminals.get(id)) return false;
+    if (!SETUP_CARDS[id] && !terminals.get(id)) return false;
     if (!getWindow() || getWindow().isDestroyed()) createWindow();
     getWindow().show();
     getWindow().focus();
     app.focus({steal: true});
-    if (id === 'setup:cover-letter') toWindow('openTarget', {card: 'letter'});
+    if (SETUP_CARDS[id]) toWindow('openTarget', {card: SETUP_CARDS[id]});
     else toWindow('session', 'open', {id});
     return true;
   });

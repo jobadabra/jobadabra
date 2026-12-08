@@ -40,23 +40,18 @@ function environment(file, initial = {}) {
   return {byId,stored,set};
 }
 
-test('options defaults to Follow desktop, offers seven native names, preserves connection and consent settings', async () => {
+// Owner, 8 Dec 2026 ("Only Chrome-only stays"): no language pick (the page follows the app), no fill switches (Settings → Apply → Filling in the app), no Save button.
+test('options follows the app\'s language and keeps only the connection, the Chrome permissions and the door to the app', async () => {
   const env = environment('options.html', {acceptConsents:false});
   await import(new URL('options.js', root));
-  assert.equal(env.byId.get('displayLanguage').children.length, 8);
-  assert.equal(env.byId.get('displayLanguage').value, 'desktop');
-  assert.equal(env.byId.get('acceptConsents').checked, false);
+  for (const gone of ['displayLanguage', 'acceptConsents', 'clickDropdowns', 'testMode', 'checkEligibility', 'save']) assert.equal(env.byId.get(gone), undefined, `${gone} is not on the page`);
+  for (const kept of ['pair', 'anySite', 'carryLogins', 'open-settings', 'advanced', 'workerUrl', 'token']) assert.ok(env.byId.get(kept), `${kept} stays`);
   const url = env.byId.get('workerUrl').value;
   await env.set({desktopDisplayLocale:'ru'}); await settle();
   assert.equal(globalThis.document.documentElement.lang, 'ru');
-  assert.equal(env.byId.get('save'), undefined, 'no Save button: the fields save themselves');
+  assert.equal(env.byId.get('open-settings').textContent, catalogs.ru.openSettings);
   assert.equal(env.byId.get('workerUrl').value, url);
-  env.byId.get('displayLanguage').value = 'ro';
-  await env.byId.get('displayLanguage').handlers.change(); await settle();
-  await env.set({desktopDisplayLocale:'fr'}); await settle();
-  assert.equal(globalThis.document.documentElement.lang, 'ro');
-  assert.equal(env.stored.extensionLanguage, 'ro');
-  assert.equal(env.stored.acceptConsents, false);
+  assert.equal(env.stored.acceptConsents, false, 'an old Chrome value is left for the app to take on the next fill (fill-settings.js), not dropped here');
 });
 
 test('popup defaults to English and redraws translated connection status on later desktop changes', async () => {

@@ -20,6 +20,7 @@ import {decide, span} from './log.js';
 import {guarded} from './read-gen.js';   // the one guard for every AI answer applied to a page (a newer judgment of the same page, a page left)
 import './popup-guard.js';   // the worker's answer to the page's gate (page/guard-gate.js)
 import {readReply} from './ai-reply.js';   // the AI's reply checked in one place; error texts a person sees
+import {readFillSettings, withValues} from './fill-settings.js';   // the fill switches, asked from the app (Settings → Apply → Filling)
 import {verdictFields} from './eligibility-verdict.js';   // a cycle (log.js reads settings from here) that ES modules allow: both use the other only at run time
 export const JOB_SITES = [
   'https://*.greenhouse.io/*', 'https://jobs.lever.co/*', 'https://jobs.ashbyhq.com/*',
@@ -125,8 +126,13 @@ async function clickCombosNow(tabId) {
 // The approved cover letter PDF travels inside the resume argument: the page helper attaches it to a file input labelled Cover letter.
 const withLetterFile = (resume, file, status) => ({...(resume || {}), ...(file ? {coverLetterFile: file} : {}), ...(status ? {coverLetterStatus: status} : {})});
 
+// The connection (and the e2e harness's ladderAct, ladder/fill-climb.js). The fill switches are not here: they are the app's (withFillSettings below; owner, 8 Dec 2026).
 export async function settings() {
-  return chrome.storage.local.get(['workerUrl', 'token', 'profile', 'resume', 'checkEligibility', 'testMode', 'clickDropdowns', 'acceptConsents', 'ladderAct']);   // ladderAct: the e2e harness's switch only (ladder/fill-climb.js)
+  return chrome.storage.local.get(['workerUrl', 'token', 'profile', 'resume', 'ladderAct']);
+}
+/** A copy of config with the app's four fill switches (checkEligibility, clickDropdowns, acceptConsents, testMode: fill-settings.js); every fill path starts from it. */
+export async function withFillSettings(config) {
+  return withValues(config, await readFillSettings({storage: chrome.storage.local, ask: (path, init) => api(config, path, init)}));
 }
 
 // The Jobadabra Mac app gives its connection to this extension only (it checks the extension's ID).
@@ -141,6 +147,7 @@ export async function pair() {
   const {url, token, displayLocale} = await response.json();
   await cacheDesktopLocale(chrome.storage.local, displayLocale).catch(() => {});
   await chrome.storage.local.set({workerUrl: url, token});
+  await Promise.resolve().then(() => chrome.storage.local.remove('extensionLanguage')).catch(() => {});   // the extension follows the app's language (owner, 8 Dec 2026): an older page's own pick is dropped
   return {workerUrl: url, token};
 }
 
@@ -179,10 +186,10 @@ const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({targe
 const cacheKey = tab => `fill:${tab.id}`;
 // open: the questions this fill would ask. A reply is reused only for a form it was asked about: a single-page app keeps one address from sign-in to the form, and the
 // sign-in page's reply (a password) was taken for the form's own (16 Oct 2026, Workday My Information: its questions were never asked).
-export async function cachedAI(tab, open = null) {
+// testMode: the app's switch for this fill (withFillSettings): a reply asked in the other mode is not reused.
+export async function cachedAI(tab, open = null, testMode = false) {
   const entry = (await chrome.storage.session.get(cacheKey(tab)))[cacheKey(tab)];
-  const {testMode = false} = await chrome.storage.local.get('testMode');
-  if (!entry || entry.url !== tab.url.split('#')[0] || !!entry.test !== testMode) return null;
+  if (!entry || entry.url !== tab.url.split('#')[0] || !!entry.test !== !!testMode) return null;
   const asked = new Set(entry.asked || (entry.ai?.answers || []).map(a => a.field));
   return !open || open.every(f => asked.has(f.field)) ? entry.ai : null;
 }
@@ -228,7 +235,8 @@ async function prepareAnswerPage(tab, config) {
  * Plan answers for a triage read using the fill's own readers and contact partition; returns {form, contactFields, answers}.
  * Invariants: never invokes a fill, upload or input operation; a dropped answer stays null, and failures propagate to the read's report/close path.
  */
-export async function planAnswers(tab, config) {
+export async function planAnswers(tab, connection) {
+  const config = await withFillSettings(connection);
   const me = await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(tab.url.split('#')[0])}`);
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab);
@@ -239,18 +247,19 @@ export async function planAnswers(tab, config) {
 
 // A page that already shows a form (fill-flow.js consider): its open questions go to the AI now, beside the page-kind ask; the fill takes the answer
 // if this page is filled as a form with the same questions (early-answers.js). Not with a kit (Claude answers after that fill) or a cached answer.
-export async function askEarly(tab, config, jobUrl = '') {
+export async function askEarly(tab, connection, jobUrl = '') {
   // Why (30 Oct 2026, owner): reads plan only after the judge calls the form usable, never speculatively beside the page-kind ask.
   const session = await sessionOf(tab.id);
   if (session && (await createBackgroundSession({chrome}).inspect(session))?.mode === 'read') return false;
   if (hasEarly(tab.id, tab.url)) return false;
+  const config = await withFillSettings(connection);
   const job = (jobUrl || tab.url).split('#')[0];
   const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(job)}`).catch(() => ({})),
     apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(() => null)]);
   if (kitStance({kitAnswers: kit?.kit?.answers || [], hasKit: !!kit?.kit}).withKit) return false;
   await prepareAnswerPage(tab, config);
   const {open} = await openQuestions(tab, await readForm(tab), [], me, config);
-  if (!open.length || await cachedAI(tab, open)) return false;
+  if (!open.length || await cachedAI(tab, open, config.testMode)) return false;
   keepEarly(tab.id, tab.url, open, askAnswers(tab, config, open));
   return true;
 }
@@ -260,8 +269,9 @@ export async function askEarly(tab, config, jobUrl = '') {
 // The page scripts a fill needs, in order (also loaded for one field's "Use" from the app: fill-flow.js).
 export {PAGE_FILES};   // extension/page-files.js
 // Runs one fill through preparation, answers, typing, verification and reporting in that order.
-export async function fillTab(tab, config, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
+export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
   const startedAt = new Date();
+  const config = await withFillSettings(connection);   // the app's switches, read once per fill
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
   const job = (jobUrl || tab.url).split('#')[0];
   chrome.storage.session.set({[KEY.job(tab.id)]: job, [KEY.from(tab.id)]: job});

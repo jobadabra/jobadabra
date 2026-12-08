@@ -12,7 +12,7 @@ import {preparePage, readPage, askPage, correctPage, describePage} from './fill-
 import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
-import {PAGE_FILES, apiFor, clickCombos, settings} from './flow.js';
+import {PAGE_FILES, apiFor, clickCombos, settings, withFillSettings} from './flow.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
@@ -66,7 +66,7 @@ function onFillOne(message, sender, reply) {
     }
     // A menu armed with the app's choice (the one that means the same: "Suisse" for "+41") is picked at once when "Fill drop-down menus too" is
     // on, as during the fill; it used to wait for your click every time (owner, 8 Oct 2026: "why are we always stopped at this field?").
-    if (!result.ok && result.armed && (await settings()).clickDropdowns !== false) {
+    if (!result.ok && result.armed && (await withFillSettings(await settings())).clickDropdowns !== false) {
       const combos = await clickCombos(tabId).catch(() => []);
       const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
       const mine = combos.find(combo => combo.picked && same(combo.label) === same(label));

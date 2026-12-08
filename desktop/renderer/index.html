@@ -1341,6 +1341,22 @@
               <span><span data-i18n="screenStaticAutomation.text423">Apply to jobs marked not eligible</span><span class="muted small" id="allow-ineligible-note" data-i18n="screenStaticAutomation.text424">Include jobs even when the application kit says you are not eligible.</span></span>
             </label>
           </div>
+          <div class="setting panel" id="setting-apply-filling" data-keywords="eligibility check drop-down dropdown menus select test mode dummy values extension fill filling">
+            <div class="summary-head"><i data-icon="edit"></i><h3 data-i18n="screenStaticAutomation.text429">Filling</h3></div>
+            <p class="muted panel-lead" data-i18n="screenStaticAutomation.text430">How the Chrome extension fills a form for you.</p>
+            <label class="switch-row">
+              <span class="switch"><input type="checkbox" id="fill-eligibility" aria-describedby="fill-eligibility-note"><span></span></span>
+              <span><span data-i18n="screenStaticAutomation.text431">Check eligibility before filling</span><span class="muted small" id="fill-eligibility-note" data-i18n="screenStaticAutomation.text432">On: Jobadabra doesn't fill a form when the job clearly excludes you (location, work permit, language), and tells you why; you can still choose Fill anyway. Turn it off to always fill, e.g. while testing.</span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch"><input type="checkbox" id="fill-dropdowns" aria-describedby="fill-dropdowns-note"><span></span></span>
+              <span><span data-i18n="screenStaticAutomation.text433">Fill drop-down menus too</span><span class="muted small" id="fill-dropdowns-note" data-i18n="screenStaticAutomation.text434">Some sites (e.g. Greenhouse) only open their drop-down menus for a real click. With this on, the extension clicks them for you; Chrome shows "Jobadabra started debugging this browser" while it does.</span></span>
+            </label>
+            <label class="switch-row" data-dev-only hidden>
+              <span class="switch"><input type="checkbox" id="fill-test-mode" aria-describedby="fill-test-mode-note"><span></span></span>
+              <span><span data-i18n="screenStaticAutomation.text435">Test mode: fill every field, inventing dummy values where unsure</span><span class="muted small" id="fill-test-mode-note" data-i18n="screenStaticAutomation.text436">For trying out the filling on real forms without submitting: Claude answers every field and never stops for eligibility. Turn it off for real applications.</span></span>
+            </label>
+          </div>
           <div class="setting panel" id="setting-consent">
             <div class="panel-top"><div class="summary-head"><i data-icon="check"></i><h3 data-i18n="screenStaticAutomation.text409">Consent boxes</h3></div>
               <label class="switch-row"><input type="checkbox" id="consent-tick"><span data-i18n="screenStaticAutomation.text410">Tick</span></label></div>

@@ -44,7 +44,7 @@ test('options and popup handlers do not wait for pending or rejected locale stor
   for(const file of ['options','popup']) {
     const p=await page(file);
     try {
-      for(const key of file==='options'?['displayLanguage:change','workerUrl:change','token:change','pair:click','anySite:change','carryLogins:change']:['stop:click','settings:click'])assert.ok(p.registered.has(key),file+': '+key+' registers before locale resolves');
+      for(const key of file==='options'?['workerUrl:change','token:change','pair:click','open-settings:click','anySite:change','carryLogins:change']:['stop:click','settings:click'])assert.ok(p.registered.has(key),file+': '+key+' registers before locale resolves');
       for(const read of p.pending)read.reject(Error('fictional locale unavailable'));
       await p.loaded;await flush();await (file==='options'?leave(p,'workerUrl'):press(p,'stop'));
       assert.ok(p.actions.some(value=>file==='options'?value.workerUrl==='http://fictional'&&value.token==='test':value.type==='stop'),'existing action uses loaded settings after locale rejection');
@@ -55,7 +55,7 @@ test('unloaded or rejected settings cannot write blank credentials or accept ear
   for(const reject of [false,true]) {
     const p=await page('options','settings');
     try {
-      for(const id of ['workerUrl','token','acceptConsents','clickDropdowns','testMode','checkEligibility'])assert.equal(p.nodes.getElementById(id).disabled,true,id+': unavailable until settings load');
+      for(const id of ['workerUrl','token'])assert.equal(p.nodes.getElementById(id).disabled,true,id+': unavailable until settings load');
       // Even a synthetic event cannot bypass the handler's data guard.
       p.nodes.getElementById('workerUrl').dispatchEvent(new p.dom.window.Event('change'));await flush();
       assert.equal(p.actions.length,0);
@@ -64,7 +64,7 @@ test('unloaded or rejected settings cannot write blank credentials or accept ear
       if(reject) {
         await leave(p,'workerUrl');assert.equal(p.actions.length,0);assert.equal(p.nodes.getElementById('workerUrl').disabled,true);
       } else {
-        assert.equal(p.nodes.getElementById('workerUrl').value,'http://saved-worker');assert.equal(p.nodes.getElementById('testMode').checked,true);
+        assert.equal(p.nodes.getElementById('workerUrl').value,'http://saved-worker');
         p.nodes.getElementById('workerUrl').value='http://edited-worker';await leave(p,'workerUrl');
         assert.deepEqual(p.actions.at(-1),{workerUrl:'http://edited-worker',token:'saved-token'});
       }
