@@ -138,3 +138,8 @@ test('refocusing a window that sat in the background swaps one tip, not a flash 
   assert.equal(advanced, 1);
   assert.equal(mayAdvance({now: 100000 + 10000, last}), true, 'the next line, a whole pass later');
 });
+
+test('the Applying screen shows no tip (owner, 8 Dec 2026: "let\'s hide the tip from \"Applying\" screen")', async () => {
+  const {TIPS_SHOWN} = await import('../../../renderer/tips.js');
+  assert.equal(TIPS_SHOWN, false);
+});
