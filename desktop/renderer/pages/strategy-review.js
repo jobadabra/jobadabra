@@ -1,6 +1,5 @@
 // Setup step 3: the drafted strategy. The cards are the Strategy page's own (pages/setup-strategy.js moves them in and feeds them the draft); this file
 // owns what only the setup has: the AI draft note, Regenerate draft and Replace my strategy. Guarded by test/unit/renderer/setup-strategy.test.js.
-import {settingsText} from '../../i18n/settings-native.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {ai} from '../ai-name.js';
@@ -148,7 +147,7 @@ export function renderRebuildGroups(groups) {
     boxes[group.id] = check;
     const text = el('span', 'review-text');
     const head = el('span', 'review-head');
-    head.append(el('b', '', group.title), pill(group.cost === 'Uses AI' ? t('pagesFinalLabels.usesAi') : group.cost === 'No AI cost' ? settingsText('noAiCost') : group.cost, group.cost === 'Uses AI' ? 'warn' : 'neutral'));
+    head.append(el('b', '', group.title), ...(group.cost ? [pill(group.cost === 'Uses AI' ? t('pagesFinalLabels.usesAi') : group.cost, group.cost === 'Uses AI' ? 'warn' : 'neutral')] : []));
     const list = el('ul', 'review-changes');
     list.append(...group.changes.slice(0, 8).map(change => el('li', '', change)), ...(group.changes.length > 8 ? [el('li', 'muted', t('pagesShortSettings.m349', {"value1": group.changes.length - 8}))] : []));
     text.append(head, list, el('span', 'muted small', group.impact));

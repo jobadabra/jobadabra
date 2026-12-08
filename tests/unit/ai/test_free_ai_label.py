@@ -54,12 +54,10 @@ class FreeAiLabelTests(unittest.TestCase):
         stats = {}
         cost.add(stats, 'claude-sonnet-5-5', ask(OPEN).usage)
         self.assertEqual(cron_report.billed_to({'score': stats}), 'Free AI')
-        self.assertEqual(cron_report.cost_text({'score': stats}).startswith('AI cost $0.000'), True)
-        for family in ('claude', 'openai', 'free'):
+        for family in ('claude', 'openai', 'free'):   # the words tables: billed_to's (the run's cost is no longer said in words, owner 8 Dec 2026)
             for calls in ('api_calls',) if family == 'free' else ('api_calls', 'cli_calls'):   # Free AI has no plan path
                 with self.subTest(family=family, calls=calls):
                     self.assertTrue(cron_report.billed_to({'score': {calls: 1, 'provider': family}}))
-                    self.assertIn(family, cron_report.PLAN_WORDS)
         claude = {}
         cost.add(claude, 'claude-sonnet-5-5', ask('claude-sonnet-5-5').usage)
         self.assertEqual(cron_report.billed_to({'score': claude}), 'Anthropic API credits')

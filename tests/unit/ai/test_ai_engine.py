@@ -373,16 +373,17 @@ class BillingTests(unittest.TestCase):
         properties, children = cron_runs.run_page(run)
         self.assertEqual(properties['AI cost (USD)'], {'number': 0})  # the budget guard sums this column
         self.assertEqual(properties['Billed to'], {'select': {'name': 'Claude subscription'}})
-        self.assertEqual(properties['Summary']['rich_text'][0]['text']['content'], 'Insight sent (Claude Code, your plan)')
+        self.assertEqual(properties['Summary']['rich_text'][0]['text']['content'], 'Insight sent')   # no AI cost in words (owner, 8 Dec 2026)
         stage = [c['bulleted_list_item']['rich_text'][0]['text']['content'] for c in children if c['type'] == 'bulleted_list_item']
-        self.assertTrue(any(line.endswith('Claude Code, your plan') for line in stage))
+        self.assertFalse(any('$' in line or 'your plan' in line for line in stage), 'no cost in a stage line')
 
     def test_api_and_fallback_rows(self):
         run = cron_runs.new_run('insight')
         run.update(headline='Insight sent', insight={'model': 'claude-sonnet-5-5', 'usd': 0.02, 'api_calls': 1})
         properties, _ = cron_runs.run_page(run)
         self.assertEqual(properties['Billed to'], {'select': {'name': 'Anthropic API credits'}})
-        self.assertEqual(properties['Summary']['rich_text'][0]['text']['content'], 'Insight sent (AI cost $0.020)')
+        self.assertEqual(properties['Summary']['rich_text'][0]['text']['content'], 'Insight sent')
+        self.assertEqual(properties['AI cost (USD)'], {'number': 0.02}, 'the cost stays a number for the budget, never words')
         run['insight']['cli_calls'] = 2
         self.assertEqual(cron_runs.billed_to(run), 'Both')
         self.assertIsNone(cron_runs.billed_to(cron_runs.new_run('scout')))

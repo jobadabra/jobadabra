@@ -28,7 +28,6 @@ export default {
   "localMac": "Этот Mac",
   "localPc": "Этот компьютер",
   "today": "сегодня",
-  "noAiCost": "Без затрат на ИИ",
   "draftReading": "Чтение вашего резюме",
   "draftSummary": "Составление сводки",
   "draftGoals": "Подготовка ваших целей",

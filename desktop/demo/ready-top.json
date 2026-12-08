@@ -44,7 +44,7 @@
     }
   ],
   "lines": {
-    "1": "1 job ready: nothing to prepare, no AI cost.",
+    "1": "1 job ready: nothing to prepare.",
     "3": "3 jobs: prepare 2 kits + 2 CVs with letters, about $0.20 of AI.",
     "5": "5 jobs: prepare 4 kits + 4 CVs with letters, about $0.40 of AI.",
     "10": "5 jobs: prepare 4 kits + 4 CVs with letters, about $0.40 of AI."

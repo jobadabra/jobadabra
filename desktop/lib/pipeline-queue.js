@@ -32,7 +32,17 @@ function pumpLane() {
 // when, why, what came out, and the log.
 export const RUN_HISTORY = 50;
 export function saveRuns(storage, list) { storage.writeText('runs.json', JSON.stringify(list.slice(0, RUN_HISTORY))); }
-export function runs(storage) { try { return JSON.parse(storage.readText('runs.json')) || []; } catch { return []; } }
+// Runs logged before 8 Dec 2026 still carry the engine's cost words ("Quiet run: nothing new from 0 feed(s); AI cost $0.000."): the window never shows them
+// (owner, 8 Dec 2026: "Remove any \"AI cost ...\" shown in the app", "We're not interested in showing the AI cost"). src/notion/cron_report.py no longer writes them.
+const COST = String.raw`(?:AI cost \$\d+(?:\.\d+)?(?: \+ Claude Code)?|Claude Code, your plan|Codex, your ChatGPT plan)`;
+/** A run's text without the AI cost words: "; AI cost $0.034" and "(AI cost $0.02)" go, and a "Scoring cost $… per job" line. */
+export const withoutCost = text => typeof text !== 'string' ? text : text
+  .replace(new RegExp(String.raw`\s*\(${COST}\)`, 'g'), '').replace(new RegExp(String.raw`;\s*${COST}`, 'g'), '')
+  .split('\n').filter(line => !/^\W*Scoring cost \$/.test(line)).join('\n');
+/** The past runs in runs.json (newest first), each summary and message read without cost words; [] when the file is missing or unreadable. */
+export function runs(storage) {
+  try { return (JSON.parse(storage.readText('runs.json')) || []).map(run => ({...run, summary: withoutCost(run.summary), message: withoutCost(run.message)})); } catch { return []; }
+}
 let current = null;
 export const running = () => current;
 // The task the Mac is running now (read by run() to tie a command to its task; the binding itself stays in this file).
