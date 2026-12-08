@@ -10,7 +10,8 @@ import {icon} from '../icons.js';
 import {SHOWN, barView, bySeverity, countWords, entryParts, focusRows, homeEntries, jobsEntries} from '../suggestions.js';
 import {barEntries, groupDots, groupOf, groupTitle, noticeEntries, summaryWords, toggleWords} from '../jobs-notices.js';
 import {rescoreEntries} from '../rescore-entry.js';
-import {confirmRescore, knownOutdated, rescoring} from './rescore-run.js';
+import {knownOutdated, rescoring} from './rescore-run.js';
+import {askRescore} from './score-first.js';
 import {drawerRows, questionEntries, withQuestions} from '../question-entries.js';
 import {skillEntries} from '../skill-entries.js';
 import {jobsState} from './jobs-state.js';
@@ -94,7 +95,7 @@ export const RUN = {
   open_details: () => import('./question-review.js').then(review => review.openQuestionReview({queue: 'details'})),
   open_learned: () => import('./question-review.js').then(review => review.openQuestionReview({queue: 'learned'})),
   retry_questions: () => loadQuestions({force: true}).catch(() => {}),
-  rescore: action => confirmRescore(action.count, {search: startSearch, reload: loadJobs, toast: toastMessage}),   // the Re-score dialog; the start is only its own button
+  rescore: () => askRescore({search: startSearch, reload: loadJobs, toast: toastMessage}),   // the Score first dialog (owner, 9 Dec 2026); the start is only its own button
   copy_desktop_ai: () => pressDesktopAi(),   // the Claude or ChatGPT desktop app answers the questions (pages/desktop-ai.js)
   // The Jobs page's own notices (renderer/jobs-notices.js): what their banner's and callout's buttons did.
   show_stuck: () => document.dispatchEvent(new Event('jobs-show-stuck')),   // pages/jobs.js filters the list to them
@@ -345,7 +346,7 @@ export function initSuggestions() {
     renderJobsSuggestions();
   });
   document.addEventListener('jobs-notices', renderJobsSuggestions);   // a notice's count changed (renderer/jobs-notices.js)
-  document.addEventListener('rescore-ask', () => RUN.rescore({count: knownOutdated().count}));   // ⌘K's Re-score N (pages/nav.js): the same dialog as the row's button
+  document.addEventListener('rescore-ask', () => RUN.rescore());   // ⌘K's Re-score N (pages/nav.js): the same dialog as the row's button
   document.addEventListener('rescore-state', () => { if (lastArgs) redraw(); else renderJobsSuggestions(); });   // old scores read, or a re-score started or ended (pages/rescore-run.js)
   window.addEventListener('experience-changed', () => { loadBank(); });
   window.addEventListener('linkedin-changed', () => { if (lastArgs) redraw(); });

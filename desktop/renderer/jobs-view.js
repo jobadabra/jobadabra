@@ -126,8 +126,14 @@ export function lastRunNew(runs, jobs) {
  *  Why (owner, 8 Dec 2026): "the list bar doesn't add up: 150 + 54 = 204 but Show 203 more"; the list bar and the not-scored notice read these numbers. */
 export function matchSplit(data, jobs) {
   const matched = openMatches(jobs || []);   // every strong match is loaded (the engine never cuts one): the rows past the cut are below or not scored
-  const strong = matched.filter(job => job.fit >= STRONG_FIT).length, unscored = matched.filter(job => job.fit == null).length;
-  return {strong, below: matched.length - strong - unscored + (data?.scored_beyond || 0), unscored: unscored + (data?.unscored_beyond || 0)};
+  const strong = matched.filter(job => job.fit >= STRONG_FIT).length, unscored = notScoredYet(data, jobs);
+  return {strong, below: matched.length - strong - unscored + (data?.scored_beyond || 0) + (data?.unscored_beyond || 0), unscored};
+}
+/** The one "not scored yet" count on Jobs: listed job matches with no score, loaded or past the cut (`unscored_beyond`). Never the jobs the engine holds out of the list
+ *  until their score is in (src/desktop_jobs.py _waits). Why (owner, 9 Dec 2026: "keep one count, \"not scored yet\", define it in one place"; "Only listed jobs"): the
+ *  notice bar's row and the list bar both read this (matchSplit); a "6 waiting" pill once counted the held-back ones instead. */
+export function notScoredYet(data, jobs) {
+  return openMatches(jobs || []).filter(job => job.fit == null).length + (data?.unscored_beyond || 0);
 }
 export const byFilter = (jobs, filter) => (filter === 'inbound' || filter === 'everything' ? jobs : filter === 'all' ? openMatches(jobs) : matchesOnly(jobs))
   .filter(job => inStatus(job, filter));

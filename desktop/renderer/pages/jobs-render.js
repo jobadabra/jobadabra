@@ -16,7 +16,7 @@ import {looksLikeLink, matches} from '../filter.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
 import {followFilter, searchingNow} from './jobs-find.js';
 import {icon} from '../icons.js';
-import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSplit, newOfTotal, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
+import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSplit, newOfTotal, notScoredYet, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
@@ -115,7 +115,7 @@ export function renderJobs() {
   // Jobs found but never scored: the AI step did not run (it is not answering, a limit, no engine). Say so, once, above the list: the
   // rows show "Not scored" and a friend took that for a bug (2 Oct 2026, a search whose AI calls had stalled).
   // A job whose place is unclear is not the AI failing: its row says why (unscoredWhy).
-  const unscored = matchSplit(jobsState.lastJobsData, shared.allJobs).unscored;   // the list bar's "M not scored yet" too (owner, 8 Dec 2026: the notice said 13 with ~3,600 unscored past the cut)
+  const unscored = notScoredYet(jobsState.lastJobsData, shared.allJobs);   // the list bar's "M not scored yet" too (owner, 8 Dec 2026: the notice said 13 with ~3,600 unscored past the cut)
   // The one callout: scores from the previous strategy (Re-score), else jobs not scored yet; the re-score's own card. While the queue after a search runs, its bar says it instead.
   paintScoreCall(unscored, searchingNow() || queueRuns());
   paintQueueBar();

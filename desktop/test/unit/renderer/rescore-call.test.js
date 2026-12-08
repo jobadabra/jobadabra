@@ -81,11 +81,11 @@ test('one re-score at a time, and a refused one ends cleanly', async () => {
   assert.equal(document.body.dataset.rescoring, undefined);
 });
 
-test('the row\'s Re-score opens the cost dialog, never starts by itself; the dialog\'s own button is the start', () => {
+test('Strategy\'s Re-score opens the cost dialog, never starts by itself; the dialog\'s own button is the start', () => {
   run.confirmRescore(5, how);
   assert.equal(dialog.opened, true);
   assert.equal(globalThis.document.getElementById('rescore-go').textContent, 'Re-score 5');
-  assert.match(read('renderer/pages/focus-suggestions.js'), /rescore: action => confirmRescore\(action\.count, /, 'the Jobs bar row runs the dialog');
+  assert.match(read('renderer/pages/focus-suggestions.js'), /rescore: \(\) => askRescore\(/, 'the Jobs bar row opens Score first (owner, 9 Dec 2026), played below');
   assert.doesNotMatch(read('renderer/pages/jobs.js'), /confirmRescore/, 'the callout no longer starts one');
   assert.equal((read('renderer/pages/rescore-run.js').match(/window\.pilot\.rescoreOutdated\(\)/g) || []).length, 1, 'one start in the app');
 });
@@ -93,7 +93,7 @@ test('the row\'s Re-score opens the cost dialog, never starts by itself; the dia
 test('every Find jobs press goes through the one gate: startSearch asks Score first before it does anything', () => {
   const jobs = read('renderer/pages/jobs.js');
   assert.match(jobs, /export async function startSearch\(why = undefined\) \{\n  const held = await scoreFirst\(why, [^\n]*\n  return held \|\| runSearch\(why\);/);
-  assert.match(read('renderer/pages/score-first.js'), /if \(why\?\.reason \|\| why\?\.employers \|\| !count \|\| rescoring\(\)\) return null;/, 'only the plain press; none while it runs; the first run has nothing stale');
+  assert.match(read('renderer/pages/score-first.js'), /if \(why\?\.reason \|\| why\?\.employers \|\| why\?\.asked \|\| !count \|\| rescoring\(\)\) return null;/, 'only the plain press; none while it runs; the first run has nothing stale');
   // The class: no surface starts a search any other way (the window's refresh call lives in startSearch alone).
   const surfaces = ['renderer/search-changed.js', 'renderer/pages/strategy-suggestions.js', 'renderer/pages/focus-suggestions.js', 'renderer/pages/activity-render.js', 'renderer/pages/activity-few-jobs.js', 'renderer/pages/jobs-find.js'];
   for (const file of surfaces) assert.doesNotMatch(read(file), /window\.pilot\.refresh\(/, `${file} must press through startSearch`);
@@ -142,6 +142,33 @@ test('Score first: Cancel starts nothing; "Find jobs without re-scoring" lets th
   closeWith('find');
   assert.equal(await find, null, 'null: the caller goes on to find');
   for (const why of [{reason: 'rescore', count: 4}, {employers: true}]) assert.equal(await gate.scoreFirst(why, how), null, 'only the plain press is held');
+});
+
+// Owner, 9 Dec 2026: "Add a row there: \"247 scored with old settings · Re-score\". Re-score opens the existing Score first dialog."
+test('the bar\'s Re-score (and ⌘K\'s) opens Score first: Re-score runs it, Find jobs searches without asking again, Cancel starts nothing', async () => {
+  run.noteOutdated({count: 4, method: 4, places: 0});
+  queued = 4; searches.length = 0;
+  let opened = first.opens;
+  let asked = gate.askRescore(how);
+  assert.equal(first.opens, opened + 1, 'the existing Score first dialog');
+  assert.match(globalThis.document.getElementById('score-first-lead').textContent, /^4 jobs were scored using previous search settings/, 'the row\'s number');
+  closeWith('go');
+  await asked;
+  assert.deepEqual(searches, [{reason: 'rescore', count: 4}]);
+  searches.length = 0;
+  asked = gate.askRescore(how);
+  closeWith('find');
+  await asked;
+  assert.deepEqual(searches, [{asked: true}], 'the search, marked answered');
+  assert.equal(await gate.scoreFirst({asked: true}, how), null, 'so the gate lets it through without a second dialog');
+  searches.length = 0; opened = first.opens;
+  asked = gate.askRescore(how);
+  closeWith('');
+  await asked;
+  assert.deepEqual(searches, []);
+  run.noteOutdated({count: 0});
+  await gate.askRescore(how);
+  assert.equal(first.opens, opened + 1, 'no old scores: nothing opens');
 });
 
 test('a plain Find search running: a re-score starts nothing and queues nothing, from every surface; it waits and says so (owner scenario: the old bar was greyed then)', async () => {

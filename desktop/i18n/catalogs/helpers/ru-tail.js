@@ -267,12 +267,8 @@ export const messages = {
     "few": "Сведения: {count}",
     "many": "Сведения: {count}"
   },
-  "oldScoreCount": {
-    "one": "{count} старая оценка",
-    "other": "{count} старых оценок",
-    "few": "{count} старые оценки",
-    "many": "{count} старых оценок"
-  },
+  "oldSettingsCount": {"one": "{count} оценена по старым настройкам", "few": "{count} оценены по старым настройкам", "many": "{count} оценены по старым настройкам", "other": "{count} оценены по старым настройкам"},
+  "rescoreShort": "Переоценить",
   "foldItems": {
     "one": "{count} элемент",
     "few": "{count} элемента",

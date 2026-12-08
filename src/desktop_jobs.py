@@ -74,7 +74,7 @@ STRONG_FIT = 70   # a Strong match (desktop/renderer/jobs-view.js STRONG_FIT, ma
 
 
 def _waits(job, fit, held):
-    """True for a job that is counted as waiting instead of listed: held back (`held`: every unscored one, or a close neighbour of the person's work), not scored yet,
+    """True for a job held out of the list until its score is in (not counted: owner, 9 Dec 2026, "drop the pill"): held back (`held`: every unscored one, or a close neighbour of the person's work), not scored yet,
     never looked at by the person and not imported by them. One rule for both list modes."""
     return bool(held) and not fit and (job.get('application_status') or 'unreviewed') == 'unreviewed' and (job.get('notes') or '') != 'imported'
 
@@ -112,7 +112,6 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     unsynced). Without it (Notion unreachable, or not connected) the list comes from the cache, marked stale.
     stages: job URL -> (Stage, Next step, page URL), for the cache-only list."""
     stages = stages or {}
-    waiting = 0
     close, key_of = _neighbours()
     candidates, blocked = digest.eligible_jobs(db)
     fits = score.load(db)
@@ -189,7 +188,6 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
                 unclear = not fit and _place_unclear(job)
                 # Why (12 Nov 2026, owner, asked via AskUserQuestion by sa: "Three answers, neighbours wait (Recommended)"): a close neighbour of the person's work is listed once its score is in, never before.
                 if not unclear and _waits(job, fit, hide_unscored or key_of(job.get('title')) in close):
-                    waiting += 1
                     continue
                 rows.append(row(job, fit.get('score') if fit else None, (fit.get('summary') or fit.get('reason')) if fit else '',
                                 job.get('application_status') or 'unreviewed', None, '', '', unsynced=True, fit_detail=_fit_detail(fit),
@@ -208,8 +206,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
                     store.set_application_status(db, job['id'], truth)
                     job = {**job, 'application_status': truth}
             if _waits(job, fit, key_of(job.get('title')) in close) and not _place_unclear(job):
-                waiting += 1   # a close neighbour of the person's work, not scored yet: listed with its score, as in the branch above (12 Nov 2026)
-                continue
+                continue   # a close neighbour of the person's work, not scored yet: listed with its score, as in the branch above (12 Nov 2026)
             rows.append(row(job, fit.get('score') if fit else None, (fit.get('summary') or fit.get('reason')) if fit else '',
                             job.get('application_status') or 'unreviewed', stage, step, page, fit_detail=_fit_detail(fit),
                             place_unclear=not fit and _place_unclear(job)))
@@ -223,7 +220,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     # New this week among the rows not sent: the app adds them to its own count, so a cut list's counts stay whole (7 Oct 2026: "200 new
     # this week" of 1,335). Rows not loaded are unscored or below-strong job matches, never applications.
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
-    return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked), 'waiting': waiting,
+    return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked),
             'review_beyond': sum(1 for r in beyond if r['status'] == 'unreviewed'),   # the Jobs badge counts them too
             # Scored / unscored among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts, notScored) stay whole on a cut list.
             'scored_beyond': sum(1 for r in beyond if r['fit'] is not None),

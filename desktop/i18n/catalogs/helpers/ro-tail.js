@@ -252,11 +252,8 @@ export const messages = {
     "other": "{count} de informații",
     "few": "{count} informații"
   },
-  "oldScoreCount": {
-    "one": "{count} scor vechi",
-    "other": "{count} de scoruri vechi",
-    "few": "{count} scoruri vechi"
-  },
+  "oldSettingsCount": {"one": "{count} evaluat cu setări vechi", "few": "{count} evaluate cu setări vechi", "other": "{count} de evaluate cu setări vechi"},
+  "rescoreShort": "Reevaluează",
   "foldItems": {
     "one": "{count} element",
     "few": "{count} elemente",

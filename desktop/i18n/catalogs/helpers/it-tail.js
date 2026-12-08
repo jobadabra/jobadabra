@@ -192,6 +192,7 @@ export const messages = {
   "urgentCount": {"one":"{count} urgente","other":"{count} urgenti","many":"{count} urgenti"},
   "warningCount": {"one":"{count} avviso","other":"{count} avvisi","many":"{count} avvisi"},
   "infoCount": {"one":"{count} informazione","other":"{count} informazioni","many":"{count} informazioni"},
-  "oldScoreCount": {"one":"{count} valutazione precedente","other":"{count} valutazioni precedenti","many":"{count} valutazioni precedenti"},
+  "oldSettingsCount": {"one": "{count} valutata con impostazioni precedenti", "other": "{count} valutate con impostazioni precedenti", "many": "{count} valutate con impostazioni precedenti"},
+  "rescoreShort": "Rivaluta",
   "foldItems": {"one":"{count} elemento","other":"{count} elementi","many":"{count} elementi"}
 };
