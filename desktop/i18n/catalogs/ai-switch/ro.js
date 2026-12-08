@@ -15,5 +15,6 @@ export default {
   "reasonCli": "{name} nu este pregătit pe acest computer",
   "reasonNone": "niciun AI nu este ales",
   "claudeKey": "Cheie API Claude",
-  "openaiKey": "Cheie API OpenAI"
+  "openaiKey": "Cheie API OpenAI",
+  "notWorking": "Nu funcționează · {reason}"
 };

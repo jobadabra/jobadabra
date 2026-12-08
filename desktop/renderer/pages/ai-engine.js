@@ -91,8 +91,9 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     let result;
     try { result = back || id === 'free' ? await window.pilot.useAiEngine(id) : {ok: true, settings: await window.pilot.setAiEngine(id)}; }
     catch (error) { result = {ok: false, error: error.message}; } finally { saves--; }
-    if (!result?.ok) { problem = result?.error || ''; render(); return false; }
+    if (!result?.ok) { problem = result?.error || ''; if (refreshPending) { refreshPending = false; follow(); } render(); return false; }
     await switched(result.settings);
+    refreshPending = false;   // switched() just read the window's state back: newer than any refresh that came meanwhile
     ({picked, family} = {picked: inUse(), family: inUse() === 'free' ? null : familyOf(inUse())});
     render();
     say(back ? {title: t('aiSwitch.switchedBack', {name: engineName(id)}), body: '', tone: 'good', target: NO_PLACE.itself}
@@ -124,6 +125,17 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     return false;
   };
   if (context === 'settings') settingsGuard = guard; else wizardGuard = guard;
+  // A Settings refresh: the shown card follows the AI in use while it was that one (a card the person opened stays open).
+  let refreshPending = false;
+  function follow() {
+    const now = inUse();
+    if (!picked || picked === lastInUse) {
+      picked = now || picked;
+      if (picked === 'free') family = null; else if (picked) family = familyOf(picked);
+    }
+    lastInUse = now;
+    if (!problemNow()) lastWorking = now;   // a key saved meanwhile (pages/connections.js) makes it the AI to come back to
+  }
   // One readiness state, drawn from lib/plan-readiness.js (the status carries it): the words and the one next step are renderer/ai-plan-guide.js.
   const stateOf = found => found.state || (found.installed ? (found.authenticated ? 'ready' : 'sign-in') : 'nothing');
   const RUNNING = {install: f => ({title: t('pagesShortActivity.m64', {"short": CLI[f].short}), text: t('pagesActivityMore.minuteDone')}),
@@ -222,17 +234,19 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const which = family;
     try { statuses[which] = await CLI[which].verify(); } catch { statuses[which] = {...statuses[which], installed: !!statuses[which]?.installed, authenticated: false, state: 'check-failed'}; }   // a failed check is a state, never its message
     busy = false;
+    if (refreshPending) { refreshPending = false; follow(); }   // a Settings refresh that came during the check is applied now, never lost (Gitar on #4556)
     render();
     return cliStatus(statuses[which], which).usable;
   }
   async function pick(id) {
     problem = ''; copied = false;
     if (context === 'settings') {   // a click switches at once (owner, 8 Dec 2026); Undo in the pop-up, the guard on leaving
+      const wanted = id !== inUse();   // decided at the click: a refresh during the check below must not turn it into a switch
       ({picked, family} = afterClick({picked, family}, id)); render();
       // The CLI is checked BEFORE the switch: a check owns the chooser (busy), and a Settings refresh arriving after the switch must not be skipped by it (#4556 Windows CI).
       if ((id === 'cli' || id === 'codex') && !cliStatus(statusOf(), family).usable) await check();
       // A refused switch (Built-in AI could not start, a key refused) shows the AI that still runs, not the card that failed; its error stays (Gitar on #4556).
-      if (id !== inUse() && !(await switchTo(id))) ({picked, family} = {picked: inUse(), family: inUse() === 'free' ? null : familyOf(inUse())});
+      if (wanted && id !== inUse() && !(await switchTo(id))) ({picked, family} = {picked: inUse(), family: inUse() === 'free' ? null : familyOf(inUse())});
       render(); onChange(picked);
       return;
     }
@@ -273,15 +287,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   document.addEventListener('visibilitychange', onVisible);
   return {picked: () => picked, family: () => family, status: () => statuses[familyOf(picked || CLI_OF[family])],
     refresh: () => {
-      if (!saves && !busy) {
-        const now = inUse();
-        if (!picked || picked === lastInUse) {   // the open card was the AI in use: it follows; a card the person opened stays open
-          picked = now || picked;
-          if (picked === 'free') family = null; else if (picked) family = familyOf(picked);
-        }
-        lastInUse = now;
-        if (!problemNow()) lastWorking = now;   // a key saved meanwhile (pages/connections.js) makes it the AI to come back to
-      }
+      if (saves || busy) refreshPending = true; else follow();   // during a switch or a check: applied when it ends
       render();
     }};
 }

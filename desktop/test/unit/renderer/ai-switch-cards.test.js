@@ -120,3 +120,24 @@ test('a refused switch keeps the AI that runs selected and says why (Gitar on #4
   assert.equal(card(box, 'free').classList.contains('is-selected'), false, 'not the card that failed');
   assert.match(box.textContent, /Built-in AI could not start/);
 });
+
+test('a Settings refresh that comes while Claude Code is being checked is applied when the check ends, never dropped (Gitar on #4556)', async t => {
+  calls.length = 0;
+  shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
+  const panel = document.createElement('div');
+  body.append(panel);
+  t.after(() => panel.remove());
+  let release;
+  const verify = window.pilot.verifyClaudeCode;
+  t.after(() => { window.pilot.verifyClaudeCode = verify; });
+  const chooser = mountEngine(panel, {context: 'settings'});
+  await settle();
+  window.pilot.verifyClaudeCode = () => new Promise(resolve => { release = () => resolve(missing); });
+  card(panel, 'cli').click(); await settle();   // the AI in use: no switch, its check runs and holds the chooser busy
+  assert.equal(typeof release, 'function', 'the check is running');
+  shared.state.settings = {aiEngine: 'api', aiFree: true};   // Settings loads a newer state meanwhile (Built-in AI)
+  chooser.refresh();
+  release(); await settle();
+  assert.equal(card(panel, 'free').classList.contains('is-selected'), true, 'the refresh was applied after the check');
+  assert.deepEqual(calls, [], 'and nothing was switched');
+});

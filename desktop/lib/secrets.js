@@ -20,7 +20,7 @@ export function cleanSecret(value) {
 // "Connected" or show its last four characters as "your API key" (2 Nov 2026, owner: "How it can show Connected on the API key if no API is set").
 // Their own key kept aside while Free AI holds the slot (lib/ai-free.js OWN_KEY, 8 Dec 2026) is still theirs: "Use API key" brings it back.
 const OURS = /^JPF?1\./, OWN_KEY = 'ANTHROPIC_OWN_KEY';
-const ownAnthropic = storage => { const slot = storage.secret('ANTHROPIC_API_KEY') || ''; return OURS.test(slot) ? storage.secret(OWN_KEY) || '' : slot; };
+const ownAnthropic = storage => { const slot = storage.secret('ANTHROPIC_API_KEY') || ''; if (!OURS.test(slot)) return slot; const kept = storage.secret(OWN_KEY) || ''; return OURS.test(kept) ? '' : kept; };
 /** secretsPresent() without Free AI's token: {NAME: boolean} of the keys the person saved themselves. */
 export function ownSecretsPresent(storage) {
   const present = storage.secretsPresent();

@@ -15,5 +15,6 @@ export default {
   "reasonCli": "{name} не готов на этом компьютере",
   "reasonNone": "ИИ не выбран",
   "claudeKey": "API-ключ Claude",
-  "openaiKey": "API-ключ OpenAI"
+  "openaiKey": "API-ключ OpenAI",
+  "notWorking": "Не работает · {reason}"
 };

@@ -11,6 +11,8 @@ import {betaText, testText, updateText} from '../update-text.js';
 import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
 import {aiService, aiSource, extensionFrom, justStarted} from '../service-status.js';
+import {aiProblem} from '../ai-switch-guard.js';
+import {chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
 import {openView, remembered} from './nav.js';
 import {aiLeaveGuard} from './ai-engine.js';
 import {profileBar} from './profile-save-bar.js';
@@ -91,7 +93,11 @@ async function openProfile() {
 const SERVICE_CACHE = 'serviceChecks';
 const lastChecks = () => { try { return JSON.parse(localStorage.getItem(SERVICE_CACHE) || 'null'); } catch { return null; } };
 function statusFrom({extension, google, gmail}) {
-  const ai = aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
+  // The chosen AI that cannot run (no key, a refused key) says why, in the guard's words: "Not working · The API key is missing" (owner, 8 Dec 2026), never "Connected".
+  const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');
+  const broken = engine && aiProblem(engine, shared.state);   // nothing chosen yet: "Not connected", as before
+  const ai = broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
+    : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,
     telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on};

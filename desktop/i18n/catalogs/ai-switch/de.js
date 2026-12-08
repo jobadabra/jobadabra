@@ -15,5 +15,6 @@ export default {
   "reasonCli": "{name} ist auf diesem Computer nicht bereit",
   "reasonNone": "keine KI ausgewählt",
   "claudeKey": "Claude-API-Schlüssel",
-  "openaiKey": "OpenAI-API-Schlüssel"
+  "openaiKey": "OpenAI-API-Schlüssel",
+  "notWorking": "Funktioniert nicht · {reason}"
 };
