@@ -104,7 +104,7 @@ export async function runLive(ctx, h) {
       seedImportedCv(ctx.profile);   // the imported CV the plain-node app holds too, so both legs of a pool row fill one applicant (lib/applicant-seed.mjs)
       if (process.env.LIVE_ESCALATION) await page.evaluate(() => window.pilot.saveSettings({escalation: 'on'}));   // the closer look is opt-in: this run turns it on
       console.log(`  live: this run ${process.env.LIVE_SUBMIT ? 'WILL press the consent and the account button on the real site' : 'is HELD: the extension will NOT accept the consent or press the account button (LIVE_SUBMIT=1 lets it)'}; watching ${seconds}s`);
-      await applyPoolEligibility(await ctx.browser.serviceWorker(), {say: line => console.log(`  live: ${line}`)});   // before Apply: a pool run measures filling (lib/pool-eligibility.mjs)
+      await applyPoolEligibility({appDir: ctx.profile, say: line => console.log(`  live: ${line}`)});   // before Apply: a pool run measures filling (lib/pool-eligibility.mjs)
       const workerConsole = keepWorkerConsole(ctx.browser.context);   // the extension's own console, beside app.log (lib/worker-console.mjs)
       await page.click('.nav[data-view="jobs"]');
       await page.evaluate(job => window.pilot.applyOne(job.url, {title: job.title, company: job.company, location: '', workMode: ''}), posting);

@@ -40,7 +40,6 @@ import {appKey, isCi, testKey} from './engine.mjs';
 import {keepRecord, netRecorder} from './net-record.mjs';
 import {seedRandom} from './seeded-random.mjs';
 import {hereZone} from './replay-date.mjs';
-import {extensionWorker} from './own-worker.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -104,7 +103,7 @@ export async function runLiveRow({posting, captureDir, extensionDir, ask = true,
     return '';
   };
   try {
-    await applyPoolEligibility(await extensionWorker(run.context), {say});   // before Apply: a pool run measures filling
+    await applyPoolEligibility({appDir: app.dir, say});   // before Apply: a pool run measures filling
     await app.call('saveContact', contactFor(CONTACT, accounts, posting.url));   // a host with a test account: that account's email (lib/test-accounts.mjs contactFor)
     // The posting as the Electron path has it (suites/apply.mjs): tracked, Saved, no kit, in this app's own store (lib/seed-data.mjs seedLivePosting).
     const store = {store: 'sqlite', profile: app.dir};

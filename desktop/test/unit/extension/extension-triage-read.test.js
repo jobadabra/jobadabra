@@ -95,7 +95,7 @@ for (const [name, extra, expected] of [
   assert.equal(answerCalls.length, ['no fields', 'unreadable form', 'profile contact only'].includes(name) ? 0 : 1);
   if (answerCalls.length) assert.equal(answerCalls[0].body.fields[0].field, 'a');
   assert.ok(state.files.includes('page/fill.js'), 'the shared form reader is prepared');
-  assert.ok(state.posted.every(call => /\/extension\/(me\?|aliases|answer|background-apply)/.test(call.url)), 'no fill or upload route');
+  assert.ok(state.posted.every(call => /\/extension\/(me\?|aliases|answer|background-apply|fill-settings)/.test(call.url)), 'no fill or upload route');   // fill-settings: the app's switches, a read (extension/fill-settings.js)
 });
 
 for (const judgment of [{...fillable, answer: 'blocked'}, {...fillable, answer: 'unsure'}, {...fillable, botCheck: true}, {...fillable, loginWall: true}, {...fillable, accountCreation: true}, {answer: 'ready'}]) test(`a non-fillable judgment skips the plan: ${JSON.stringify(judgment)}`, async t => {
