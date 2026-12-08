@@ -1304,6 +1304,17 @@ main { min-width: 0; }
 .ss-row-words > .ui-pill.dot::before { margin-inline: 3px; }
 .ss-row-words > .mode-pill { max-width: 100%; white-space: normal; }   /* the list column is narrow: a long chip wraps inside the row, never past it */
 .ss-subtitle { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-1); font-size: var(--fs-base); }
+/* One title, one status line (owner, 9 Dec 2026: "one status, one list, the rest folded"): the role beside the company, then what is left in words, its dot the state's tone. */
+.ss-title-role { font-size: var(--fs-xl); font-weight: 500; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: calc(-1 * var(--sp-2)); }
+.ss-title { min-width: 0; }
+.ss-status-line { gap: var(--sp-2); }
+.ss-status-line:has(.ss-next-title:empty) { display: none; }
+.ss-status-line::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); }
+.ss-status-line.tone-warn::before { background: var(--warn); }  .ss-status-line.tone-info::before { background: var(--info); }
+.ss-status-line.tone-good::before { background: var(--good); }  .ss-status-line.tone-bad::before { background: var(--bad); }
+.ss-status-line .ss-next-title { font-size: var(--fs-base); font-weight: 600; }
+.ss-status-line .muted { font-size: var(--fs-sm); }
+#ss-actions:empty { display: none; }
 .ss-empty { display: grid; justify-items: center; text-align: center; gap: var(--sp-2); padding: var(--sp-6) var(--sp-4); }
 .ss-empty-glyph { display: grid; place-items: center; width: 44px; height: 44px;
   background: var(--signal-soft); color: var(--signal-ink); font-size: var(--fs-lg); border-radius: var(--r-pill); }
@@ -1329,7 +1340,6 @@ main { min-width: 0; }
 .ss-row-top .muted { flex: none; white-space: nowrap; }
 .ss-main { display: flex; flex-direction: column; gap: var(--sp-3); }
 .ss-job-card { display: flex; align-items: center; gap: var(--sp-3); }
-.ss-job-card .logo { width: 34px; height: 34px; }
 .ss-job-words { display: flex; flex-direction: column; min-width: 0; }
 .ss-job-words b { font-size: var(--fs-base); }
 .ss-job-tab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* the session's Chrome tab: one line */
@@ -1344,8 +1354,6 @@ main { min-width: 0; }
 .ss-full { border-top: 1px solid var(--line); padding-top: var(--sp-2); color: var(--ink-2); max-height: 20em; overflow: auto; }
 .ss-question { color: var(--ink-2); max-height: 12em; overflow: auto; }
 .ss-decision-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.ss-submit-yours { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
-.ss-submit-yours .icon { width: 14px; height: 14px; }
 /* Before you submit / Form audit: two cards side by side (one full width when alone). */
 .ss-fact-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); background: var(--surface); }
 .ss-fact-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
@@ -1366,6 +1374,7 @@ main { min-width: 0; }
 .ss-audit { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
 /* Needs your attention: numbered plain rows, a thin amber edge, outlined buttons (owner, 27 Oct 2026: "too much yellow"; test/guards/rules/calm-session.test.js) */
 .ss-needs { border-color: var(--line); }
+.ss-needs .ss-fact-head { cursor: pointer; }
 .ss-needs .ss-fact-head .icon { color: var(--warn); }
 .ss-needs-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ss-needs-words b { font-size: var(--fs-lg); }
@@ -1401,8 +1410,18 @@ main { min-width: 0; }
 .ss-needs.is-all-done { border-color: var(--line); }
 /* Now vs history: handled rows show only on the footer's click; with nothing open, one line says so */
 .ss-needs:not(.show-history) .ss-need.is-done { display: none; }
-.ss-needs-none { display: none; margin: var(--sp-1) 0 0; }
-.ss-needs.is-all-done:not(.show-history) .ss-needs-none { display: block; }
+/* The list's thin bar: the form's required fields filled (session-summary.js listWords: the same 7/9 as the count beside the title). */
+.ss-needs-right { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ss-needs-count { font-variant-numeric: tabular-nums; }
+.ss-needs-bar { height: 4px; margin: 0 0 var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.ss-needs-bar span { display: block; height: 100%; width: 0; border-radius: var(--r-pill); background: var(--signal); transition: width .3s ease; }
+.ss-needs.is-ready .ss-needs-bar span { background: var(--good); }
+.ss-needs[data-kind='progress'] .ss-fact-head .icon { color: var(--info); }
+/* Details, folded: the job's facts, What happened (with the technical log) and Claude's report as parts of one card. */
+.ss-details .ss-job, .ss-details .ss-steps, .ss-details .ss-report { padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.ss-details .ss-job { border-top: 0; padding-top: 0; }
+.ss-detail-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.ss-detail-head > button { margin-left: auto; }
 /* What you already handled: one quiet row under the open ones. */
 .ss-needs-history { display: flex; align-items: center; gap: var(--sp-2); width: 100%; margin-top: var(--sp-2);
   padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: var(--surface-2);
@@ -1425,7 +1444,7 @@ main { min-width: 0; }
 .ss-need.is-ask .ss-need-actions { flex: none; }
 /* A knockout question's row (need-knockout.js): a warning edge and a bold line, the same edge as the other warning cards. */
 .ss-need.is-knockout { padding-left: calc(var(--sp-3) - 3px); border-left: 4px solid var(--warn); border-left-color: var(--warn); }
-.ss-need-knock { color: var(--warn); font-size: var(--fs-sm); }
+.ss-need-knock { justify-self: start; width: fit-content; color: var(--bad); background: var(--bad-soft); font-size: var(--fs-xs); font-weight: 600; padding: 1px var(--sp-2); border-radius: var(--r-pill); }   /* a tag: "Can reject you automatically" */
 /* What Claude did: folded by default (a report to look up, not a task). */
 .ss-done-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-4); background: var(--surface); margin: 0; }
 .ss-done-card > summary { list-style: none; cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
@@ -1438,25 +1457,6 @@ main { min-width: 0; }
 .ss-log-head { cursor: pointer; }
 .ss-audit-summary { margin: 0 0 var(--sp-2); }
 /* Form completion (as on the website): the count and the bar always; the fields folded under them. */
-.ss-form-head, .ss-form-progress, .ss-needs .ss-fact-head { cursor: pointer; }
-.ss-form-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3);
-  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.ss-form-head .ui-pill { text-transform: none; letter-spacing: normal; }
-.ss-form-progress { display: block; }
-.ss-form-count { display: flex; align-items: baseline; gap: var(--sp-1); }
-.ss-form-count b { font-size: var(--fs-2xl); line-height: 1.1; }
-.ss-form-count span { font-size: var(--fs-md); color: var(--ink-2); }
-.ss-form-count em { margin-left: var(--sp-2); font-style: normal; font-size: var(--fs-md); font-weight: 600; color: var(--good); }
-.ss-form-bar { height: 8px; margin-top: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
-.ss-form-bar span { display: block; height: 100%; width: 0; border-radius: var(--r-pill); background: var(--signal); transition: width .3s ease; }
-.ss-form.is-ready .ss-form-bar span { background: var(--good); }
-details.ss-form-more { margin: var(--sp-3) 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.ss-form-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--sp-2);
-  font-size: var(--fs-md); font-weight: 400; color: var(--muted); }
-.ss-form-more > summary::-webkit-details-marker { display: none; }
-#ss-form-summary::after { content: '▸'; display: inline-block; margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); transition: transform .15s; }
-.ss-form-more[open] #ss-form-summary::after { transform: rotate(90deg); }
-.ss-form-more > summary:hover { color: var(--ink); }
 .ss-form-fields { list-style: none; padding: var(--sp-2) 0 0; margin: var(--sp-2) 0 0; border-top: 1px solid var(--line);
   display: grid; gap: 5px; max-height: 280px; overflow: auto; font-size: var(--fs-md); }
 .ss-form-fields li { display: grid; grid-template-columns: 40px 14px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline; }

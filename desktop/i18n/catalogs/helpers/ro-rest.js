@@ -144,7 +144,7 @@ export const messages = {
   "proposalFormValue": "{from} („{value}” în acest formular)",
   "proposalNoChoice": "Nicio opțiune nu înseamnă „{value}”: alege una",
   "likelyAnswer": "Răspunsul probabil din profil și ofertă: verifică-l",
-  "fillNotTaken": "Propus la completare: formularul nu l-a acceptat",
+  "fillNotTaken": "Formularul nu l-a acceptat; verifică și folosește",
   "fromDetails": "Din datele tale",
   "fromProfileCheck": "Din profil: verifică",
   "fromCv": "Din CV",

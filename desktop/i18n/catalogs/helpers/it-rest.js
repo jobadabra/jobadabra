@@ -144,7 +144,7 @@ export const messages = {
   "proposalFormValue": "{from} (“{value}” in questo modulo)",
   "proposalNoChoice": "Nessuna scelta significa “{value}”: scegline una",
   "likelyAnswer": "Risposta probabile dal profilo e dall’offerta: controllala",
-  "fillNotTaken": "Proposto nella compilazione: il modulo non l’ha accettato",
+  "fillNotTaken": "Il modulo non l’ha accettata; controlla e usa",
   "fromDetails": "Dai tuoi dati",
   "fromProfileCheck": "Dal tuo profilo: controlla",
   "fromCv": "Dal tuo CV",

@@ -453,10 +453,11 @@
     <div class="view" data-view="sessions" hidden>
       <header class="view-head">
         <div class="ss-title">
-          <div class="ss-title-row"><h1 id="ss-title" data-i18n="screenStaticMain.text76">Application sessions</h1><span id="ss-status"></span><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span></div>
-          <div class="ss-subtitle"><span class="muted" id="ss-role"></span></div>
+          <!-- One title, one status line (owner, 9 Dec 2026: "one status, one list, the rest folded"): the company · role, then what is left in words. -->
+          <div class="ss-title-row"><h1 id="ss-title" data-i18n="screenStaticMain.text76">Application sessions</h1><span class="ss-title-role" id="ss-role"></span><span id="ss-status"></span><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span></div>
+          <div class="ss-subtitle ss-status-line" id="ss-status-line"><b class="ss-next-title" id="ss-next-title"></b><span class="muted" id="ss-next-state"></span><span id="ss-stage"></span><span id="ss-form-state"></span></div>
         </div>
-        <div class="head-actions"><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button><span id="ss-more"></span></div>
+        <div class="head-actions"><span class="ss-decision-actions" id="ss-actions"></span><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button><span id="ss-more"></span></div>
       </header>
       <div class="ss-tips" id="ss-tips" hidden aria-label="Tips while you apply" data-i18n-aria-label="screenStaticAttributes.text39"></div>
       <div id="ss-browser" data-browser-progress="quiet" hidden></div>   <!-- Jobadabra's browser for Background automation (pages/browser-progress.js) -->
@@ -483,42 +484,30 @@
           <ol class="ss-list" id="ss-list"></ol>
         </section>
         <section class="card ss-main" id="ss-main">
-          <div class="ss-job" id="ss-job"></div>
-          <!-- The one thing to do now: what Claude needs (or what's left for you), its steps and buttons; its state on the right. -->
+          <!-- What only this state needs said (a stop, a closed tab, Claude's own words, the hidden browser's live page); hidden when the status line says it all. -->
           <div class="ss-next" id="ss-decision">
-            <div class="ss-next-head"><b class="ss-next-title" id="ss-next-title"></b><span class="muted" id="ss-next-state"></span><span id="ss-stage"></span><span id="ss-form-state"></span></div>
             <div class="ss-question" id="ss-question"></div>
-            <div class="ss-decision-actions" id="ss-actions"></div>
           </div>
-          <!-- Form completion: how far the fill got, its fields folded under the bar. -->
-          <section class="ss-fact-card ss-form" id="ss-form-card" hidden>
-            <div class="ss-form-head"><span id="ss-form-title" data-i18n="screenStaticMain.text90">Form completion</span><span id="ss-form-pill"></span></div>
-            <div class="ss-form-progress">
-              <div class="ss-form-count" id="ss-form-count"></div>
-              <div class="ss-form-bar"><span id="ss-form-bar"></span></div>
-            </div>
-            <div class="ss-before" id="ss-before" hidden>
-              <div class="ss-before-row" id="ss-before-knock" hidden><span class="ss-before-mark">⛔</span><div><b id="ss-before-knock-title"></b><small id="ss-before-knock-list"></small></div></div>
-              <div class="ss-before-row" id="ss-before-letter" hidden><span class="ss-before-mark">!</span><div><b id="ss-before-letter-title" data-i18n="screenStaticMain.text91">HIGH PRIORITY · Cover letter</b><small id="ss-before-letter-sub"></small></div><button class="primary" id="ss-before-letter-btn" data-i18n="screenStaticMain.text92">Set cover letter</button></div>
-              <div class="ss-before-row" id="ss-before-cv" hidden><span class="ss-before-mark" id="ss-before-cv-mark"></span><div><b id="ss-before-cv-title"></b><small id="ss-before-cv-sub"></small></div>
-                <button class="secondary" id="ss-before-match-btn" hidden data-i18n="screenStaticMain.text93">Check match</button><button class="secondary" id="ss-before-cv-btn" hidden data-i18n="screenStaticMain.text94">Tailor my CV</button></div>
-            </div>
-            <details class="ss-form-more" id="ss-form-more">
-              <summary><span id="ss-form-summary"></span></summary>
-              <ul class="ss-form-fields" id="ss-form-fields"></ul>
-            </details>
-          </section>
-          <!-- Needs your attention: the numbered things only you can do, the handled ones folded into the footer. -->
+          <!-- The one list: what is left for you, numbered, with the form's progress as a thin bar; the handled ones folded into the footer. -->
           <section class="ss-fact-card ss-needs" id="ss-needs-card" hidden>
             <div class="ss-fact-head">
               <i data-icon="alert"></i>
-              <div class="ss-needs-words"><b id="ss-needs-title" data-i18n="screenStaticMain.text95">Needs your attention</b><span class="muted small" id="ss-needs-sub"></span></div>
-              <span id="ss-needs-count"></span>
+              <div class="ss-needs-words"><b id="ss-needs-title"></b><span class="muted small" id="ss-needs-sub"></span></div>
+              <span class="ss-needs-right"><span id="ss-form-pill"></span><span class="muted small ss-needs-count" id="ss-needs-count"></span></span>
+            </div>
+            <div class="ss-needs-bar" id="ss-needs-bar" hidden><span id="ss-form-bar"></span></div>
+            <div class="ss-before" id="ss-before" hidden>
+              <div class="ss-before-row" id="ss-before-letter" hidden><span class="ss-before-mark">!</span><div><b id="ss-before-letter-title" data-i18n="screenStaticMain.text91">HIGH PRIORITY · Cover letter</b><small id="ss-before-letter-sub"></small></div><button class="secondary" id="ss-before-letter-btn" data-i18n="screenStaticMain.text92">Set cover letter</button></div>
             </div>
             <ul class="ss-checks ss-needs-list" id="ss-needs"></ul>
             <div class="panel-foot" id="ss-needs-send" hidden><p class="message" id="ss-needs-send-text"></p><button class="primary" id="ss-needs-send-btn" data-wand data-i18n="screenStaticMain.text96">Send answers</button></div>
-            <p class="muted small ss-needs-none" data-i18n="screenStaticMain.text97">Nothing needs you now.</p>
             <button class="ss-needs-history" id="ss-needs-history" hidden></button>
+          </section>
+          <!-- Folded: the required fields the fill answered, to check if you want (their count is the bar's). -->
+          <section class="ss-fact-card ss-happened ss-filled" id="ss-form-card" hidden>
+            <div class="ss-fact-head" id="ss-form-head"><i data-icon="chevron"></i>
+              <div class="ss-needs-words"><b id="ss-form-title"></b><span class="muted small" id="ss-form-summary"></span></div></div>
+            <ul class="ss-form-fields" id="ss-form-fields"></ul>
           </section>
           <!-- Optional questions: the form's empty optional fields (never a consent), folded; they never count as left (owner, 9 Oct 2026). Rows as above. -->
           <section class="ss-fact-card ss-happened ss-optional" id="ss-optional-card" hidden>
@@ -526,20 +515,25 @@
               <div class="ss-needs-words"><b><span data-i18n="screenStaticMain.text98" data-i18n-slot>Optional questions</span> <span id="ss-optional-count"></span></b><span class="muted small" data-i18n="screenStaticMain.text99">They don't block Submit; filling them can help.</span></div></div>
             <ul class="ss-checks ss-needs-list" id="ss-optional"></ul>
           </section>
-          <section class="ss-fact-card ss-happened" id="ss-happened-card" hidden>
-            <div class="ss-fact-head" id="ss-happened-head"><i data-icon="chevron"></i><b><span data-ai>Claude</span><span data-i18n="screenStaticMain.text100" data-i18n-slot>'s report</span></b><span class="muted small" id="ss-happened-when"></span><span id="ss-audit-pill"></span></div>
-            <ul class="ss-checks" id="ss-happened"></ul>
-            <div class="ss-audit" id="ss-audit-card" hidden>
-              <p class="muted ss-audit-summary"><b data-i18n="screenStaticMain.text101">Form audit:</b> <span id="ss-audit-summary"></span></p>
-              <details class="ss-audit-more" id="ss-audit-more"><summary data-i18n="screenStaticMain.text102">View audit details</summary><div id="ss-audit-detail"></div></details>
+          <!-- Details, folded: the job and its Chrome tab, what happened, Claude's report and the technical log, in one place. -->
+          <section class="ss-fact-card ss-happened ss-details" id="ss-details-card">
+            <div class="ss-fact-head" id="ss-details-head"><i data-icon="chevron"></i><b id="ss-details-title"></b><span id="ss-audit-pill"></span></div>
+            <div class="ss-job" id="ss-job"></div>
+            <div class="ss-steps" id="ss-steps-card" hidden>
+              <div class="ss-detail-head"><b id="ss-steps-title"></b><button class="secondary small-button" id="ss-steps-log" data-i18n="screenStaticMain.text105">Technical log</button></div>
+              <ul class="activity-phases" id="ss-steps"></ul>
             </div>
-            <!-- Claude's own words, for when you want them: the cards above already sort them into what to do. -->
-            <button class="secondary small-button ss-full-toggle" id="ss-full-toggle" hidden><span data-ai>Claude</span><span data-i18n="screenStaticMain.text103" data-i18n-slot>'s full report ▾</span></button>
-            <div class="ss-full" id="ss-full" hidden></div>
-          </section>
-          <section class="ss-fact-card ss-steps" id="ss-steps-card" hidden>
-            <div class="ss-fact-head"><i data-icon="info"></i><b data-i18n="screenStaticMain.text104">What happened</b><span><button class="secondary small-button" id="ss-steps-log" data-i18n="screenStaticMain.text105">Technical log</button></span></div>
-            <ul class="activity-phases" id="ss-steps"></ul>
+            <div class="ss-report" id="ss-happened-card" hidden>
+              <div class="ss-detail-head" id="ss-happened-head"><b><span data-ai>Claude</span><span data-i18n="screenStaticMain.text100" data-i18n-slot>'s report</span></b><span class="muted small" id="ss-happened-when"></span></div>
+              <ul class="ss-checks" id="ss-happened"></ul>
+              <div class="ss-audit" id="ss-audit-card" hidden>
+                <p class="muted ss-audit-summary"><b data-i18n="screenStaticMain.text101">Form audit:</b> <span id="ss-audit-summary"></span></p>
+                <details class="ss-audit-more" id="ss-audit-more"><summary data-i18n="screenStaticMain.text102">View audit details</summary><div id="ss-audit-detail"></div></details>
+              </div>
+              <!-- Claude's own words, for when you want them: the list above already sorts them into what to do. -->
+              <button class="secondary small-button ss-full-toggle" id="ss-full-toggle" hidden><span data-ai>Claude</span><span data-i18n="screenStaticMain.text103" data-i18n-slot>'s full report ▾</span></button>
+              <div class="ss-full" id="ss-full" hidden></div>
+            </div>
           </section>
           <section class="ss-log" id="ss-log">
             <div class="ss-log-head" id="ss-log-head">

@@ -311,7 +311,8 @@ test('Claude stopped on an account page with things for you: "Needs you", never 
   assert.deepEqual(sessionState(item), ['Needs you', 'warn']);
   // The card of what Claude needs is shown whenever it has rows, also while Claude asks: its answer boxes and "Remember" live there (owner, 8 Oct 2026).
   const page = readScreenSource(new URL('../../../renderer/pages/session-next-step.js', import.meta.url), 'utf8');
-  assert.match(page, /show\(\$\('ss-needs-card'\), needs\.length \+ empty\.length > 0 && !gone\)/);
+  assert.match(page, /const rows = running \? \[\] : \[\.\.\.needs\.map\(/);   // the one list (owner, 9 Dec 2026): Claude's rows, then the form's empty fields; only a running fill shows progress alone
+  assert.match(page, /show\(card, !gone && \(rows\.length > 0 \|\| /);
   assert.doesNotMatch(page, /What Claude needs from you:'/, 'the list is the card below, not a second copy in the top card');
   const needs = readScreenSource(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8');
   assert.equal((needs.match(/if \(item\.stage !== 'account'\) actions\.append\(reviewButton\(/g) || []).length, 2, 'no form to review on the account step (decision and ask rows)');

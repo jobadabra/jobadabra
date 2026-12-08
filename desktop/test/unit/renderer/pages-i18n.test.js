@@ -184,11 +184,11 @@ test('unnamed field summaries keep the marker consumed by proposal-pick while th
   } finally { setLocale('en'); }
 });
 
-test('the nonrunning form summary translates its complete remaining count', () => {
+test('the Filled answers fold translates its count (one number: the bar\'s, renderer/session-summary.js)', () => {
   const source = fs.readFileSync(new URL('renderer/pages/session-form-card.js', root), 'utf8');
-  assert.match(source, /pagesFinalCopy\.remainingFields/);
+  assert.match(source, /pagesSessionSimple\.filledAnswers/);
   try {
     setLocale('ru');
-    assert.equal(t('pagesFinalCopy.remainingFields', {count: 3}), 'осталось: 3');
+    assert.equal(t('pagesSessionSimple.filledAnswers', {count: 7}), 'Заполненные ответы (7)');
   } finally { setLocale('en'); }
 });

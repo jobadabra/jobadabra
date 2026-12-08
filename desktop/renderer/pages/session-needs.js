@@ -17,6 +17,7 @@ import {openSession, renderSessionPage} from './session-log.js';
 import {firstLine, refreshSessions, renderDock, sessionCompany, sessionList} from './sessions.js';
 import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
+import {listWords} from '../session-summary.js';
 import {storeName} from '../store-words.js';
 import {reasonFor} from '../reason-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
@@ -107,15 +108,18 @@ export function tabStatus(item) {
   if (tabLost(item)) return [t('pagesSession.tabMissing'), 'warn'];
   return null;
 }
-// What's left, said the way you act on it: "2 actions remaining". The split it counts (in the form, to check) is the
-// pill's tooltip — the rows themselves say which is which.
+// What's left, said the way you act on it, from the open rows alone (session-summary.js listWords): the list's title ("Answer these 2") and, when the page's
+// status is the list's (renderCards sets data-status), the status line under the title ("Your turn: 2 answers, then submit in Chrome"). One number, said twice at most.
+// The split it counts (in the form, to check) is the title's tooltip: the rows themselves say which is which.
 export function updateNeedsCount() {
+  const card = $('ss-needs-card');
   const open = [...document.querySelectorAll('#ss-needs .ss-need:not(.is-done)')];
   const check = open.filter(li => li.classList.contains('is-confirm')).length, form = open.length - check;
   const detail = [form && t('pagesDynamicSessionReports.m347', {"form": form}), check && t('pagesDynamicSessionReports.m348', {"check": check})].filter(Boolean).join(' · ');
-  $('ss-needs-count').replaceChildren(open.length
-    ? pill(t('pagesShortSettings.m312', {"length": open.length, count: open.length}), 'neutral', {title: detail})
-    : pill(t('pagesSession.allHandled'), 'good', {dot: true}));
+  const words = listWords({open: open.length, kind: card.dataset.kind});
+  $('ss-needs-title').textContent = card.dataset.kind === 'progress' ? t('pagesSessionSimple.progress') : words.title;
+  $('ss-needs-title').title = detail;
+  if (card.dataset.status === 'list') $('ss-next-title').textContent = words.status;
   // The open rows are the numbered list you work through, in order.
   open.forEach((li, i) => { const number = li.querySelector('.ss-need-num'); if (number) number.textContent = String(i + 1); });
   // Now: only what's still open. What was handled (by you or in the form) is the history, one click away.
@@ -166,7 +170,6 @@ export function watchAgreements(item, needs) {
 export function showFormState(item) {
   const state = reviewStates.get(item.id);
   showFormCard(item, state);
-  $('ss-form-state').replaceChildren();  // the "Form completion" card says it (count, bar, pill): once
 }
 export function applyFormStates(item) {
   const state = reviewStates.get(item.id);
@@ -411,7 +414,7 @@ export function askRow(need, item) {
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
-  // The cards' header bars fold and unfold them: Form completion's field list, the needs' history.
+  // The cards' header bars fold and unfold them: Filled answers' field list, the needs' history.
   const toggleHistory = () => {
     if ($('ss-needs-history').hidden) return;
     $('ss-needs-card').classList.toggle('show-history');
@@ -419,8 +422,7 @@ export async function init() {
   };
   $('ss-needs-history').addEventListener('click', toggleHistory);
   $('ss-needs-card').querySelector('.ss-fact-head').addEventListener('click', event => { if (!event.target.closest('a, button, input, select')) toggleHistory(); });
-  for (const bar of ['.ss-form-head', '.ss-form-progress'])
-    $('ss-form-card').querySelector(bar).addEventListener('click', () => { const more = $('ss-form-more'); if (!more.hidden) more.open = !more.open; });
+  $('ss-form-head').addEventListener('click', () => $('ss-form-card').classList.toggle('is-open'));   // Filled answers, folded
   // A window that just loaded (⌘R, a restart) asks for every form's last state: the app passes them on only when they
   // change, so without this the ticks from the form stayed away until something changed there.
   window.pilot.reviewStates().then(states => {
