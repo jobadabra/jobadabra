@@ -72,14 +72,23 @@ export function fromRow(page, now = Date.now()) {
 }
 
 // One line on what it did: the row's Summary without the cost, or the count of new jobs for a search.
+// Runs logged before 8 Dec 2026 carry the engine's cost words ("Quiet run: nothing new from 0 feed(s); AI cost $0.000."): the window never shows them
+// (owner, 8 Dec 2026: "Remove any \"AI cost ...\" shown in the app", "We're not interested in showing the AI cost"). src/notion/cron_report.py no longer writes them.
+const COST = String.raw`(?:AI cost \$\d+(?:\.\d+)?(?: \+ Claude Code)?|Claude Code, your plan|Codex, your ChatGPT plan)`;
+/** A run's text without the AI cost words ("; AI cost $0.034", "(AI cost $0.02)", a "Scoring cost $… per job" line); a non-string is returned as is. */
+export const withoutCost = text => typeof text !== 'string' ? text : text
+  .replace(new RegExp(String.raw`\s*\(${COST}\)`, 'g'), '').replace(new RegExp(String.raw`;\s*${COST}`, 'g'), '')
+  .split('\n').filter(line => !/^\W*Scoring cost \$/.test(line)).join('\n');
+/** What the window shows of stored runs: each summary and message without cost words. The stored records keep their text. */
+export const shownRuns = list => (list || []).map(run => ({...run, summary: withoutCost(run.summary), message: withoutCost(run.message)}));
+
 export function result(summary, status, fresh, mode) {
   // Why (2 Nov 2026, owner: a Windows tester's footer read "Last refresh Mon 09:53 PM · never finished (see the log)"): a Running row nobody has touched for 30 minutes is a run that
   // went quiet and was never closed (a closer exists for a watchdog stop, a quit with jobs queued and an orphaned engine, but not for a machine that slept or a process the OS ended);
   // the cause is not in the row, so the line says what is known: it stopped without finishing, and the run in Recent activity has its last lines. It names no cause.
   // The closer for this row is lib/run-history.js closeQuiet() (#3025): it writes Failed on this Mac's next start; this line is for a row it has not reached (another machine's, or before the app starts).
   if (status === 'Running') return 'stopped without finishing (see Recent activity)';
-  const cost = String.raw`(?:AI cost \$[\d.]+(?: \+ Claude Code)?|Claude Code, your plan)`;
-  const line = summary.replace(new RegExp(String.raw`\s*\(${cost}\)\.?$`), '').replace(new RegExp(String.raw`;?\s*${cost}\.?$`), '').trim();
+  const bare = withoutCost(summary), line = (bare === summary ? summary : bare.replace(/\.$/, '')).trim();   // a cost-ended line lost its period with the cost, as before
   if (KIND[mode] === 'search' && fresh != null) return fresh ? `${fresh} new job${fresh === 1 ? '' : 's'}` : 'nothing new';
   return line || (status === 'Failed' ? 'failed' : 'done');
 }
