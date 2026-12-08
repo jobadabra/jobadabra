@@ -1,13 +1,21 @@
 // The Find jobs card on top of Jobs: its five states, the running step, the counts. The page code (pages/jobs-find.js) only draws this.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runCounts, findCard, stepChips, employersRead, addedSoFar, addedWords} from '../../../renderer/find-card-model.js';
+import {runCounts, findCard, stepChips, employersRead, addedSoFar, addedWords, findCardShown} from '../../../renderer/find-card-model.js';
 
 const run = log => ({kind: 'search', log});
 
 test('an empty first run offers the big button; a later visit shows nothing', () => {
   assert.equal(findCard({lastSearchAt: '', listed: 0}).state, 'empty');
   assert.equal(findCard({lastSearchAt: '2026-10-16T10:00:00Z', listed: 12}).state, 'none');
+});
+
+// Why (owner, 8 Dec 2026: "Hide the Find more jobs card while idle: it shows only during a search"): the idle card only repeated the header's Find jobs.
+test('the idle "Find more jobs" card is hidden; a search, its result, a refusal or a failure still show', () => {
+  assert.equal(findCardShown('none', true), false, 'idle: the header\'s Find jobs is the way');
+  for (const state of ['empty', 'searching', 'done', 'refused', 'failed']) assert.equal(findCardShown(state, true), true, state);
+  assert.equal(findCardShown('done', false), false, 'a list that holds no job matches (Applied) keeps "Search done" aside, as before');
+  for (const state of ['searching', 'refused', 'failed']) assert.equal(findCardShown(state, false), true, `${state}: news about a press, whatever the list`);
 });
 
 test('a running search shows its steps, last lines in words and the counts; the list grows below', () => {

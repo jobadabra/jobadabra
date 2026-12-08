@@ -8,12 +8,14 @@ const read = path => readScreenSource(new URL(path, import.meta.url), 'utf8');
 const html = read('../../../renderer/index.html'), nav = read('../../../renderer/pages/nav.js'), add = read('../../../renderer/pages/jobs-add.js');
 const FLOWS = {'import-open': 'Add job', 'applied-open': 'Add application', 'lead-open': 'Add job activity'};
 
-test('the toolbar shows one "+ Add" button; the three old openers stay, out of sight', () => {
+// "+ Add" moved into the ••• beside Find jobs (owner, 8 Dec 2026): its button stays, out of sight, beside the three flows' openers; the menu row presses it.
+test('"Add" is a row of the ••• menu that presses the Add button; the three old openers stay, out of sight', () => {
   const toolbar = html.slice(html.indexOf('<div class="toolbar">'), html.indexOf('<div class="list-bar">'));
-  assert.match(toolbar, /<button[^>]*id="add-open"[^>]*><i data-icon="plus"><\/i> Add<\/button>/);
-  const hidden = toolbar.slice(toolbar.indexOf('<span hidden>'), toolbar.indexOf('</span>'));
+  const hidden = toolbar.slice(toolbar.indexOf('<span hidden>'));
+  assert.match(hidden, /<button[^>]*id="add-open"[^>]*><i data-icon="plus"><\/i> Add<\/button>/);
   for (const id of Object.keys(FLOWS)) assert.match(hidden, new RegExp(`id="${id}"`), `${id} is still there for its flow, inside the hidden span`);
   assert.deepEqual([...toolbar.matchAll(/<button[^>]*id="(import-open|applied-open|lead-open)"/g)].map(m => m[1]).sort(), Object.keys(FLOWS).sort());
+  assert.match(read('../../../renderer/pages/actions.js'), /run: \(\) => \$\('add-open'\)\.click\(\)/);
 });
 
 test('each dialog row names an existing flow opener, in the owner\'s words', () => {
@@ -26,7 +28,7 @@ test('each dialog row names an existing flow opener, in the owner\'s words', () 
 });
 
 test('⌘K: "Add" opens the dialog; every flow keeps a direct entry named like its row', () => {
-  assert.match(nav, /button\('jobs', 'add-open'/);
+  assert.match(nav, /\['add-open', /, '"Add" opens its dialog from ⌘K (its button is out of sight, so the sweep skips it)');
   for (const [id, label] of Object.entries(FLOWS)) assert.match(nav, new RegExp(`\\['${id}', '${label}'`), `${label} has its own entry`);
 });
 

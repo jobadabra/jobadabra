@@ -26,6 +26,15 @@ test('Find jobs using your browser and Read this board: the ⋯ beside Jobs\' Fi
   assert.match(actions, /run: \(\) => \$\('board-run'\)\.click\(\), disabled: \$\('board-run'\)\.disabled/);
 });
 
+// Why (owner, 8 Dec 2026: "Move Add, Check apply readiness and Export into the ••• menu. The toolbar becomes search, filter, sort").
+test('the ••• beside Find jobs also holds Add, Check apply readiness and Export, each pressing its own opener; ⌘K keeps each', () => {
+  assert.match(view('jobs'), /id="find-more"[^>]*title="More"/, 'no longer only ways to find jobs');
+  assert.match(actions, /openMenu\(\$\('find-more'\), \[[\s\S]*'-'[\s\S]*\$\('add-open'\)\.click\(\)[\s\S]*\$\('triage-open'\)\.click\(\)[\s\S]*openExportMenu\(\$\('find-more'\)\)/);
+  const nav = read('pages/nav.js');
+  for (const id of ['add-open', 'triage-open']) assert.match(nav, new RegExp(`\\['${id}', `), `${id} has its own ⌘K entry`);
+  assert.match(nav, /openExportMenu\(\$\('find-more'\)\)/, 'Export from ⌘K opens its menu where it now lives');
+});
+
 test('a task\'s answer is said where it was pressed: on Actions its box, elsewhere a toast', () => {
   assert.match(actions, /export function answer\(text\) \{[\s\S]{0,400}data-view="actions"[\s\S]{0,200}toastMessage\(/);
 });

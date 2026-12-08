@@ -71,7 +71,7 @@ export async function runTriageCancelSteps(ctx, {urls}) {
       await waitOn(seen, 'the four fixture chips never appeared unchecked', () => screenOf(page, addresses), state => state.chips.every(chip => chip === CHIP_WORDS.notChecked));
       for (const job of jobs) if (await sessionOf(page, job.url)) throw new Error(`a session already holds ${job.url}`);
       const posted = forms.posts.length;
-      await page.click('#triage-open');
+      await page.click('#find-more'); await page.getByRole('menuitem', {name: 'Check apply readiness'}).click();   // in the ••• beside Find jobs since 8 Dec 2026 (owner: "The toolbar becomes search, filter, sort")
       await page.fill('#triage-n', String(jobs.length));
       await page.click('#triage-start');
       await waitOn(seen, 'Check never opened the first held page with progress visible', async () => ({screen: await screenOf(page, addresses), reads: [...held.reads]}), state => state.screen.shown && state.reads.includes(addresses[0]));

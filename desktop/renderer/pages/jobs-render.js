@@ -385,7 +385,8 @@ export function renderJobs() {
   // The engine sends the best rows only (src/desktop.py jobs): say how many are left out and offer them, never a silent cut (7 Oct 2026: 200 of 1,335).
   const notLoaded = Math.max(0, (jobsState.lastJobsData?.total ?? 0) - shared.allJobs.length);
   $('jobs-count').textContent = listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length,
-    total: jobCounts(jobsState.lastJobsData).total, parts: notLoaded ? matchSplit(jobsState.lastJobsData, shared.allJobs) : null});
+    total: jobCounts(jobsState.lastJobsData).total, parts: notLoaded ? matchSplit(jobsState.lastJobsData, shared.allJobs) : null}) +
+    (jobsState.lastJobsData?.filtered ? t('pagesShortJobs.m207', {filtered: jobsState.lastJobsData.filtered.toLocaleString()}) : '');   // the jobs your filters hide (owner, 8 Dec 2026: "'7 hidden' belongs in the list bar")
   show($('jobs-more'), notLoaded > 0);
   $('jobs-more').textContent = t('pagesShortJobs.m196', {"value1": Math.min(notLoaded, MORE)});
   show($('jobs-filter'), !!statLabel);

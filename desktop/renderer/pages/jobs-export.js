@@ -32,12 +32,15 @@ export function renderExport() {
 }
 
 export function wireExport() {
-  $('jobs-export').addEventListener('click', event => {
-    if (exportState(shared.licenseState || {}) === 'locked') return openProGate();
-    const shown = jobsState.visible || [], all = shared.allJobs || [];
-    openMenu(event.currentTarget, [
-      {label: t('pagesShortJobs.m175', {"plural": plural(shown.length)}), detail: t('pagesControlStatus.listShows'), disabled: !shown.length, run: () => exportJobs({urls: shown.map(job => job.url)})},
-      {label: t('pagesShortJobs.m176', {"plural": plural(all.length)}), detail: t('pagesControlStatus.everyJob'), disabled: !all.length, run: () => exportJobs({all: true})},
-    ]);
-  });
+  $('jobs-export').addEventListener('click', event => openExportMenu(event.currentTarget));
+}
+
+/** Export's two choices under an anchor: the ••• beside Find jobs, where Export lives since 8 Dec 2026 (pages/actions.js), or its own out-of-sight button. Locked: the Pro gate. */
+export function openExportMenu(anchor) {
+  if (exportState(shared.licenseState || {}) === 'locked') return openProGate();
+  const shown = jobsState.visible || [], all = shared.allJobs || [];
+  openMenu(anchor, [
+    {label: t('pagesShortJobs.m175', {"plural": plural(shown.length)}), detail: t('pagesControlStatus.listShows'), disabled: !shown.length, run: () => exportJobs({urls: shown.map(job => job.url)})},
+    {label: t('pagesShortJobs.m176', {"plural": plural(all.length)}), detail: t('pagesControlStatus.everyJob'), disabled: !all.length, run: () => exportJobs({all: true})},
+  ]);
 }

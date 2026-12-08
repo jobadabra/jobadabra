@@ -108,9 +108,9 @@ test('Board: the two cards carry no apply chip', live, () => {
   for (const card of board) assert.equal(card.chips, 0, card.text);
 });
 
-test('All matches: the new match keeps its apply chip and score, and the Find more jobs card is back', live, () => {
+test('All matches: the new match keeps its apply chip and score; the idle Find more jobs card stays hidden', live, () => {
   const {rows, findCardShown} = screens[1280].result.matches;
   assert.deepEqual(rows[0].roleChips, ['Not checked']);
   assert.equal(rows[0].ring, '82');
-  assert.equal(findCardShown, true);
+  assert.equal(findCardShown, false, 'idle: hidden (owner, 8 Dec 2026: "Hide the Find more jobs card while idle: it shows only during a search")');
 });

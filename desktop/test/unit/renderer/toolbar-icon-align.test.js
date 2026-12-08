@@ -14,17 +14,12 @@ test('no toolbar button gets its own icon-alignment rule by id', () => {
   assert.deepEqual(perId, []);
 });
 
-test('the toolbar buttons that carry an icon are direct children of the toolbar, so the shared rule reaches them', () => {
+// Why (owner, 8 Dec 2026: "Move Add, Check apply readiness and Export into the ••• menu. The toolbar becomes search, filter, sort").
+test('the toolbar is search, filter and sort; Add, Check apply readiness and Export stay in the page, out of sight, for the ••• menu to press', () => {
   const html = read('index.html');
-  for (const id of ['triage-open', 'jobs-export', 'add-open']) {
-    const tag = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))?.[0];
-    assert.ok(tag, `${id} exists`);
-    const before = html.slice(0, html.indexOf(tag));
-    const toolbar = before.lastIndexOf('<div class="toolbar">');
-    assert.ok(toolbar >= 0, `${id} follows a toolbar`);
-    const between = before.slice(toolbar).replace(/<!--[\s\S]*?-->/g, '');
-    const open = (between.match(/<(?:div|span|label|select|details|section|a|p)\b/g) || []).length;
-    const closed = (between.match(/<\/(?:div|span|label|select|details|section|a|p)>/g) || []).length;
-    assert.equal(open - closed, 1, `${id} sits directly in the toolbar: only the toolbar's own div is open before it, no wrapper element`);
-  }
+  const toolbar = html.slice(html.indexOf('<div class="toolbar">'), html.indexOf('<div class="list-bar">')).replace(/<!--[\s\S]*?-->/g, '');
+  const outside = toolbar.slice(0, toolbar.indexOf('<span hidden>'));
+  assert.deepEqual([...outside.matchAll(/id="([\w-]+)"/g)].map(m => m[1]), ['filter-text', 'filter-status', 'sort-by']);
+  const hidden = toolbar.slice(toolbar.indexOf('<span hidden>'));
+  for (const id of ['add-open', 'triage-open', 'jobs-export']) assert.match(hidden, new RegExp(`<button[^>]*id="${id}"`), `${id} kept for its flow`);
 });

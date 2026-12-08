@@ -105,7 +105,7 @@ export async function runReadSteps(ctx) {
         await page.fill('#filter-text', form.url);   // Why (2026-10-30, CI run 41092478435): a Saved job is no row of the "New matches" view; a pasted link finds a job whatever its status (renderJobs `anyStatus`)
         await chipBeforeRead(() => rowOf(page, form));
         const sessions = sessionsNow(ctx), posted = forms.posts.length;
-        await page.click('#triage-open');
+        await page.click('#find-more'); await page.getByRole('menuitem', {name: 'Check apply readiness'}).click();   // in the ••• beside Find jobs since 8 Dec 2026 (owner: "The toolbar becomes search, filter, sort")
         await stepWait('the triage dialog opened', timeout => page.waitForSelector('#triage-dialog[open]', {timeout}));
         await page.fill('#triage-n', '1');   // Why (2026-10-30, owner: the popup is becoming one field, the first N best matching jobs): the default "best" choice ranks by fit; this job is fit 90 and the suite's other fixture jobs sit below it, so the first 1 is this job
         await page.click('#triage-start');

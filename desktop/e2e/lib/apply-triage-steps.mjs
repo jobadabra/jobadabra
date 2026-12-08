@@ -58,7 +58,7 @@ export async function runTriageSteps(ctx) {
       await showFilter(page, 'saved');
       await stepWait('the twelve Saved triage rows to render', timeout => page.waitForFunction(urls => urls.every(url => [...document.querySelectorAll('article.job-row')].some(row => row.dataset.url === url)), urls, {timeout}));
       const before = sessionsNow(ctx);
-      await page.click('#triage-open');
+      await page.click('#find-more'); await page.getByRole('menuitem', {name: 'Check apply readiness'}).click();   // in the ••• beside Find jobs since 8 Dec 2026 (owner: "The toolbar becomes search, filter, sort")
       await stepWait('the triage dialog opened', timeout => page.waitForSelector('#triage-dialog[open]', {timeout}));
       // The flake's input, forced every run (Gitar on #3585): a run toast of another task is on screen while the check runs, as a failed kit draft's is; the old `.toast:last` read judged it.
       await page.evaluate(async () => { const {toastMessage} = await import('./pages/startup.js'); toastMessage('Application preparation had problems', 'A stray run toast the step puts up on purpose.', null, 'bad'); });
