@@ -286,8 +286,9 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
 
 // Settings → Connections → AI: the same chooser, mounted once, redrawn each time Settings loads.
 let settingsChooser = null, settingsGuard = null, wizardGuard = null;
-// The window's pop-up (pages/startup.js toastMessage), bound at start-up so this page does not import the start-up page.
 let say = () => {};
+/** Takes the window's pop-up function (pages/startup.js toastMessage, bound at start-up so this page does not import the start-up page); returns nothing.
+ *  Until it is bound a switch says nothing (tests bind their own); a switch's words come from the aiSwitch catalog. */
 export const bindEngineToast = toast => { say = toast; };
 /** The wizard's AI step (pages/wizard.js goStep): leaving it while the AI in use cannot run asks the same question (owner, 8 Dec 2026). -> true: go on. */
 export const aiStepGuard = proceed => !wizardGuard || wizardGuard(proceed);
