@@ -93,6 +93,12 @@ class ReadTests(ImapCase):
         self.assertEqual(got['invite_at'], '2026-12-10T13:00:00+00:00')
         self.assertEqual(reader.snippet('19a0b1c2d3e4f5a6')['snippet'], 'Grüße Sam, wir laden Sie ein.')
 
+    def test_a_charset_python_does_not_know_still_reads_the_email(self):   # #4552: it raised LookupError, read as "no such email"
+        for uid, charset in ((5, b'"x-unknown"'), (6, b'base64')):   # an unknown name, and a codec that is not a text encoding
+            reader = self.serve([mail(uid, 0x1a, raw=raw().replace(b'charset=utf-8', b'charset=' + charset))])
+            self.assertEqual(reader.message('1a')['body'], 'Thank you for applying to Acme.', charset)
+            self.assertEqual(reader.snippet('1a')['snippet'], 'Thank you for applying to Acme.', charset)
+
     def test_the_query_reaches_gmail_whole_and_results_come_newest_first(self):
         query = 'newer_than:2d (from:greenhouse.io OR subject:"Bewerbung für Ü") -in:spam'
         reader = self.serve([mail(u, 1000 + u) for u in (1, 2, 3, 4)])
