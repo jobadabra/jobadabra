@@ -139,7 +139,12 @@ test('refocusing a window that sat in the background swaps one tip, not a flash 
   assert.equal(mayAdvance({now: 100000 + 10000, last}), true, 'the next line, a whole pass later');
 });
 
-test('the Applying screen shows no tip (owner, 8 Dec 2026: "let\'s hide the tip from \"Applying\" screen")', async () => {
-  const {TIPS_SHOWN} = await import('../../../renderer/tips.js');
-  assert.equal(TIPS_SHOWN, false);
+test('the Applying screen shows no tip with a session open (owner, 8 Dec 2026: "let\'s hide the tip from \"Applying\" screen")', async () => {
+  const {syncTips} = await import('../../../renderer/tips.js');
+  const slot = Object.assign(new FakeNode(), {hidden: false, dataset: {}});
+  const before = globalThis.document.getElementById;
+  globalThis.document.getElementById = id => (id === 'ss-tips' ? slot : null);
+  try { syncTips({active: true, url: 'https://boards.greenhouse.io/x/jobs/1'}); } finally { globalThis.document.getElementById = before; }
+  assert.equal(slot.hidden, true);
+  assert.equal(slot.dataset.ready, undefined);
 });
