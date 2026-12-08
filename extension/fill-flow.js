@@ -66,7 +66,7 @@ function onFillOne(message, sender, reply) {
     }
     // A menu armed with the app's choice (the one that means the same: "Suisse" for "+41") is picked at once when "Fill drop-down menus too" is
     // on, as during the fill; it used to wait for your click every time (owner, 8 Oct 2026: "why are we always stopped at this field?").
-    if (!result.ok && result.armed && (await withFillSettings(await settings())).clickDropdowns !== false) {
+    if (!result.ok && result.armed && (await withFillSettings(await settings(), tabId)).clickDropdowns !== false) {
       const combos = await clickCombos(tabId).catch(() => []);
       const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
       const mine = combos.find(combo => combo.picked && same(combo.label) === same(label));

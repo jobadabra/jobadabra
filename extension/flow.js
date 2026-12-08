@@ -130,9 +130,9 @@ const withLetterFile = (resume, file, status) => ({...(resume || {}), ...(file ?
 export async function settings() {
   return chrome.storage.local.get(['workerUrl', 'token', 'profile', 'resume', 'ladderAct']);
 }
-/** A copy of config with the app's four fill switches (checkEligibility, clickDropdowns, acceptConsents, testMode: fill-settings.js); every fill path starts from it. */
-export async function withFillSettings(config) {
-  return withValues(config, await readFillSettings({storage: chrome.storage.local, ask: (path, init) => api(config, path, init)}));
+/** A copy of config with the app's four fill switches (checkEligibility, clickDropdowns, acceptConsents, testMode: fill-settings.js); every fill path starts from it. tabId: the tab whose silent clock stands still meanwhile. */
+export async function withFillSettings(config, tabId = null) {
+  return withValues(config, await readFillSettings({storage: chrome.storage.local, ask: (path, init) => apiFor(tabId, config, path, init)}));
 }
 
 // The Jobadabra Mac app gives its connection to this extension only (it checks the extension's ID).
@@ -236,7 +236,7 @@ async function prepareAnswerPage(tab, config) {
  * Invariants: never invokes a fill, upload or input operation; a dropped answer stays null, and failures propagate to the read's report/close path.
  */
 export async function planAnswers(tab, connection) {
-  const config = await withFillSettings(connection);
+  const config = await withFillSettings(connection, tab.id);
   const me = await apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(tab.url.split('#')[0])}`);
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab);
@@ -252,7 +252,7 @@ export async function askEarly(tab, connection, jobUrl = '') {
   const session = await sessionOf(tab.id);
   if (session && (await createBackgroundSession({chrome}).inspect(session))?.mode === 'read') return false;
   if (hasEarly(tab.id, tab.url)) return false;
-  const config = await withFillSettings(connection);
+  const config = await withFillSettings(connection, tab.id);
   const job = (jobUrl || tab.url).split('#')[0];
   const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(job)}`).catch(() => ({})),
     apiFor(tab.id, config, `/extension/me?url=${encodeURIComponent(job)}`).catch(() => null)]);
@@ -271,7 +271,7 @@ export {PAGE_FILES};   // extension/page-files.js
 // Runs one fill through preparation, answers, typing, verification and reporting in that order.
 export async function fillTab(tab, connection, {useAI = true, force = false, kitAnswers = [], hasKit = false, onStep = () => {}, reuse = true, coverLetter = '', jobUrl = '', me: early = null} = {}) {
   const startedAt = new Date();
-  const config = await withFillSettings(connection);   // the app's switches, read once per fill
+  const config = await withFillSettings(connection, tab.id);   // the app's switches, read once per fill
   const askedAnyway = force;   // the person's "Fill anyway", kept before a kit turns force on (the log line names who passed a "not eligible": eligibility-verdict.js)
   const job = (jobUrl || tab.url).split('#')[0];
   chrome.storage.session.set({[KEY.job(tab.id)]: job, [KEY.from(tab.id)]: job});

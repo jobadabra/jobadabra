@@ -32,9 +32,10 @@ test('manifest asks for activeTab, alarms, debugger, scripting and storage, and 
   // Every other site only through Settings → Work on every job site (asked from the options tab, which stays open).
   // Why (31 Oct 2026, LinkedIn jobs #2694): LinkedIn's origin is also declared by name, optional, so a Chrome Web Store reviewer sees exactly what the opt-in consent page (linkedin.html) asks for.
   assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'https://www.linkedin.com/*']);
-  assert.match(read('extension/options.js'), /chrome\.permissions\.request\(EVERY_SITE\)/);
+  assert.match(read('extension/options.js'), /permissionSwitch\('anySite', \{origins: \['https:\/\/\*\/\*'\]\}\)/);   // asked by Chrome from the switch's click (options.js permissionSwitch)
+  assert.match(read('extension/options.js'), /chrome\.permissions\.request\(wanted\)/);
   assert.deepEqual(manifest.optional_permissions, ['cookies']);
-  assert.match(read('extension/options.js'), /chrome\.permissions\.request\(COOKIES\)/);
+  assert.match(read('extension/options.js'), /permissionSwitch\('carryLogins', \{permissions: \['cookies'\]\}\)/);
 });
 
 test('contact details go into matching empty text fields, never over kit answers or filled fields', () => {

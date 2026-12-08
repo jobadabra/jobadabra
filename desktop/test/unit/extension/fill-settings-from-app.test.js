@@ -35,9 +35,9 @@ test('the filling code gets each value from the app: settings() carries none of 
   for (const key of OLD_KEYS) assert.doesNotMatch(settingsBody, new RegExp(key), `settings() reads ${key} from chrome.storage`);
   for (const head of ['export async function fillTab(tab, connection', 'export async function planAnswers(tab, connection', 'export async function askEarly(tab, connection']) {
     const body = flow.slice(flow.indexOf(head), flow.indexOf('\n}\n', flow.indexOf(head)));
-    assert.match(body, /const config = await withFillSettings\(connection\)/, head);
+    assert.match(body, /const config = await withFillSettings\(connection, tab\.id\)/, head);
   }
-  assert.match(source('fill-flow.js'), /\(await withFillSettings\(await settings\(\)\)\)\.clickDropdowns/);
+  assert.match(source('fill-flow.js'), /\(await withFillSettings\(await settings\(\), tabId\)\)\.clickDropdowns/);
   // No extension file reads one of the four from chrome.storage but the one that hands them over.
   const files = ['flow.js', 'fill-flow.js', 'fill-tab-inputs.js', 'fill-tab-finish.js', 'background.js', 'popup.js', 'options.js', 'background-apply.js'];
   for (const file of files) for (const key of OLD_KEYS) assert.doesNotMatch(source(file), new RegExp(`storage\\.local\\.get\\([^)]*${key}`), `${file} reads ${key} from chrome.storage`);
