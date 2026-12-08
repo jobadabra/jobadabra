@@ -37,7 +37,7 @@
 <input id="workerUrl" placeholder="https://your-bot.your-subdomain.workers.dev">
 <label for="token" data-i18n="token">Token</label>
 <input id="token" type="password" placeholder="filled in for you" data-i18n-placeholder="autoFilled">
-<div class="hint" data-i18n="connectionHint">Filled in for you when this page opens, and saved with it — press Save only if you type or change them yourself. Keep the Jobadabra app open while you apply.</div>
+<div class="hint"><span data-i18n="connectionHint">Filled in for you when this page opens. A URL or token you type yourself is saved when you leave the field. Keep the Jobadabra app open while you apply.</span> <span id="saved"></span></div>
 
 <h2 data-i18n="filling">Filling</h2>
 <p class="hint" data-i18n="autoSave">Each switch saves the moment you toggle it.</p>
@@ -69,7 +69,6 @@ read them), and Submit is left ready for you. Jobadabra presses Submit only if y
 <p class="hint" data-i18n="detailsHint">They live in the Jobadabra app (Settings → Your details for application forms), and the extension
 asks the app for them each time it fills a form. Change them there.</p>
 
-<button id="save" data-i18n="save">Save connection details</button><span id="saved"></span>
 <script src="options.js" type="module"></script>
 </body>
 </html>

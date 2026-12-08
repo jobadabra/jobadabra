@@ -26,7 +26,7 @@ language.addEventListener('change', () => i18n.preference(language.value));
 const APP_URL = 'http://127.0.0.1';
 const usesApp = url => !url || url.startsWith(APP_URL);   // the same rule as flow.js: not our own Worker
 // Settings fields cannot be edited or persisted before their own read succeeds; locale IO is independent.
-const settingsFields = ['workerUrl','token','save','acceptConsents','clickDropdowns','testMode','checkEligibility'];
+const settingsFields = ['workerUrl','token','acceptConsents','clickDropdowns','testMode','checkEligibility'];
 let settingsReady = false;
 for (const id of settingsFields) $(id).disabled = true;
 const storedSettings = chrome.storage.local.get(['workerUrl', 'token', 'checkEligibility', 'testMode', 'clickDropdowns', 'acceptConsents']);
@@ -100,9 +100,12 @@ window.addEventListener('focus', async () => {
   if (usesApp(config.workerUrl) && config.token) await api(config, '/extension/review', {method:'POST', body:'{}'}).catch(() => {});
 });
 
-$('save').addEventListener('click', async () => {
+// No Save button (owner, 8 Dec 2026: "should we remove the "save connection details" button ? There is no point of it"): the app fills both fields and
+// saves them itself; a URL or token typed by hand is saved when the field is left, like the switches below.
+async function saveConnection() {
   if (!settingsReady) return;
   await chrome.storage.local.set({workerUrl: $('workerUrl').value.trim(), token: $('token').value.trim()});
   $('saved').textContent = t('saved');
   setTimeout(() => { $('saved').textContent = ''; }, 2000);
-});
+}
+for (const id of ['workerUrl', 'token']) $(id).addEventListener('change', saveConnection);

@@ -49,7 +49,7 @@ test('options defaults to Follow desktop, offers seven native names, preserves c
   const url = env.byId.get('workerUrl').value;
   await env.set({desktopDisplayLocale:'ru'}); await settle();
   assert.equal(globalThis.document.documentElement.lang, 'ru');
-  assert.equal(env.byId.get('save').textContent, catalogs.ru.save);
+  assert.equal(env.byId.get('save'), undefined, 'no Save button: the fields save themselves');
   assert.equal(env.byId.get('workerUrl').value, url);
   env.byId.get('displayLanguage').value = 'ro';
   await env.byId.get('displayLanguage').handlers.change(); await settle();
@@ -77,4 +77,15 @@ test('answered older desktop resets cached language; transport only writes the r
   await cacheDesktopLocale(globalThis.chrome.storage.local, 'ro');
   assert.deepEqual(env.stored.profile, {name:'Fictional {pages} <b>Candidate</b>'});
   assert.equal(env.stored.token, 'fictional');
+});
+
+test('a URL or token typed by hand is saved when the field is left, with no Save button (owner, 8 Dec 2026)', async () => {
+  const env = environment('options.html');
+  await import(new URL('options.js?typed', root)); await settle();
+  env.byId.get('workerUrl').value = '  https://my-worker.invalid  ';
+  await env.byId.get('workerUrl').handlers.change(); await settle();
+  assert.equal(env.stored.workerUrl, 'https://my-worker.invalid');
+  env.byId.get('token').value = 'typed-token';
+  await env.byId.get('token').handlers.change(); await settle();
+  assert.equal(env.stored.token, 'typed-token');
 });
