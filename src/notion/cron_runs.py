@@ -22,7 +22,7 @@ from ..stores.notion_columns import without_missing as _without_missing
 # Rendering lives in cron_report.py; every name stays importable from here.
 from .cron_report import (  # noqa: F401
     STAGES, clip, _text, _para, _linked, _sender, _clock, EMAIL_ACTION, email_lines, total_usd, total_tokens,
-    billed_to, cost_text, status, mail_lines, ONE_OFF, STEP_NAME, report_lines, CRAWL_MODES, KINDS, TZ,
+    billed_to, status, mail_lines, ONE_OFF, STEP_NAME, report_lines, CRAWL_MODES, KINDS, TZ,
     SUBJECT_MAX, counted, job_subject, subject, title, JOB_LINE, log_job, run_page, plain, RESULT_PARAS,
     _result_paras, extra_blocks)
 

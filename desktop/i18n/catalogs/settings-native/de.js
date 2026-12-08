@@ -28,7 +28,6 @@ export default {
   "localMac": "Dieser Mac",
   "localPc": "Dieser PC",
   "today": "heute",
-  "noAiCost": "Keine KI-Kosten",
   "draftReading": "Dein Lebenslauf wird gelesen",
   "draftSummary": "Die Zusammenfassung wird geschrieben",
   "draftGoals": "Deine Ziele werden vorgeschlagen",

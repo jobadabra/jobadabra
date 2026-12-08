@@ -28,7 +28,6 @@ export default {
   "localMac": "Acest Mac",
   "localPc": "Acest PC",
   "today": "astăzi",
-  "noAiCost": "Fără cost IA",
   "draftReading": "Se citește CV-ul tău",
   "draftSummary": "Se scrie rezumatul",
   "draftGoals": "Se propun obiectivele tale",

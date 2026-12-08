@@ -17,7 +17,7 @@
    "field_count": 14,
    "unfilled_required": 0,
    "billed_to": "Claude subscription",
-   "reason": "Filled from the kit; AI cost $0.000",
+   "reason": "Filled from the kit",
    "data": {
     "fields": [
      {
@@ -123,7 +123,7 @@
    "field_count": 11,
    "unfilled_required": 2,
    "billed_to": "Anthropic API credits",
-   "reason": "The AI answered the form; AI cost $0.012",
+   "reason": "The AI answered the form",
    "data": {
     "fields": [
      {

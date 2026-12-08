@@ -247,7 +247,6 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(cron_report.billed_to({stage: {'cli_calls': 2, 'provider': 'openai'}}), 'ChatGPT plan')
         self.assertEqual(cron_report.billed_to({stage: {'api_calls': 2, 'provider': 'openai'}}), 'OpenAI API credits')
         self.assertEqual(cron_report.billed_to({stage: {'cli_calls': 2}}), 'Claude subscription')
-        self.assertEqual(cron_report.cost_text({stage: {'cli_calls': 1, 'provider': 'openai'}}), 'Codex, your ChatGPT plan')
 
     def test_limits_and_plan_lines_name_the_chosen_engine(self):
         from src import daily_helpers, scout

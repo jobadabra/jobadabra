@@ -32,7 +32,7 @@ export function runBlocks(run, minutes) {
   const li = (s) => ({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: t(s) } });
   const trace = (run.trace || []).slice(0, 90);
   const blocks = [p(`${run.kit ? 'Filled from the kit' : 'Claude answered the form on the page'} in ${minutes} min; ` +
-    `${trace.filter((f) => f.outcome === 'filled').length} of ${trace.length} fields filled; AI cost $${Number(run.usd || 0).toFixed(3)}.`)];
+    `${trace.filter((f) => f.outcome === 'filled').length} of ${trace.length} fields filled.`)];   // no AI cost in words (owner, 8 Dec 2026); the usd field keeps it
   if (trace.length) {
     blocks.push(h('Field by field'));
     const cells = (...values) => ({ type: 'table_row', table_row: { cells: values.map(t) } });
@@ -71,7 +71,7 @@ export function runRecord(run, job = {}) {
     fields: {job: job.title || '', company: job.company || '', agent: 'Extension', status, started: run.started, ended: run.ended, minutes,
       field_count: Number(run.fields) || 0, unfilled_required: Number(run.unfilled) || 0, tokens_total: 0,
       billed_to: BILLED.includes(run.billed_to) ? run.billed_to : run.usd ? 'Anthropic API credits' : 'Unknown',   // an older extension sends no billed_to
-      reason: `${run.kit ? 'Filled from the kit' : 'The AI answered the form'}; AI cost $${Number(run.usd || 0).toFixed(3)}`,
+      reason: run.kit ? 'Filled from the kit' : 'The AI answered the form',
       data: runData(run)}};
 }
 

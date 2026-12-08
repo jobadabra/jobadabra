@@ -42,14 +42,14 @@ class CostTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
     def test_a_one_off_job_never_gets_a_crawls_summary(self):
-        self.assertEqual(cron_runs.report_lines({'mode': 'add', 'warnings': []})[0], 'Logged activity done (AI cost $0.000)')
+        self.assertEqual(cron_runs.report_lines({'mode': 'add', 'warnings': []})[0], 'Logged activity done')
         self.assertTrue(cron_runs.report_lines({'mode': 'weekly', 'headline': '9 applications sent', 'warnings': []})[0]
                         .startswith('9 applications sent'))
         self.assertTrue(cron_runs.report_lines({'mode': 'scheduled', 'warnings': []})[0].startswith('Quiet run'))
 
     def test_report_headline_and_highlights(self):
         lines = cron_runs.report_lines(sample_run())
-        self.assertEqual(lines[0], '3 new and 1 changed job(s) from 40 feed(s); AI cost $0.034.')
+        self.assertEqual(lines[0], '3 new and 1 changed job(s) from 40 feed(s).')   # no AI cost in words (owner, 8 Dec 2026)
         self.assertIn('Top new match: Staff SRE at Grafana Labs (score 88).', lines)
         self.assertIn('Scored: 1 of 3 call(s) failed.', lines)
         self.assertIn('1 feed(s) failed: Acme.', lines)
@@ -88,7 +88,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(props['Application'], {'relation': [{'id': 'app-page-1'}]})
         self.assertEqual(props['AI cost (USD)']['number'], 0.0475)
         stages = [c['bulleted_list_item']['rich_text'][0]['text']['content'] for c in children if c['type'] == 'bulleted_list_item']
-        self.assertTrue(any('$0.0475' in line for line in stages), stages)  # the step's cost, on the page
+        self.assertFalse(any('$' in line for line in stages), stages)  # no AI cost in words (owner, 8 Dec 2026); the column keeps it
         self.assertFalse(any('0 of 0' in line for line in stages), stages)
 
     def test_a_logged_activity_run_links_the_job_it_created(self):
@@ -268,7 +268,7 @@ class RunTitleTest(unittest.TestCase):
             summary = sent[0]['properties']['Summary']['rich_text'][0]['text']['content']
             self.assertTrue(summary.startswith(f'{name} failed'), summary)
             self.assertNotIn('done', summary)
-        self.assertEqual(cron_runs.report_lines({'mode': 'insight', 'warnings': []})[0], 'Insight done (AI cost $0.000)')  # a run that finished is unchanged
+        self.assertEqual(cron_runs.report_lines({'mode': 'insight', 'warnings': []})[0], 'Insight done')  # a run that finished is unchanged
 
     def test_the_end_of_run_write_sets_the_title_once(self):
         from unittest import mock

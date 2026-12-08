@@ -98,7 +98,6 @@ def total_tokens(run):
 
 PLAN_BILLED = {'claude': 'Claude subscription', 'openai': 'ChatGPT plan'}       # the user's own plan (Claude Code, Codex)
 API_BILLED = {'claude': 'Anthropic API credits', 'openai': 'OpenAI API credits', 'free': 'Free AI'}   # their API key
-PLAN_WORDS = {'claude': 'Claude Code, your plan', 'openai': 'Codex, your ChatGPT plan', 'free': 'Free AI'}
 
 
 def _family(run):
@@ -116,12 +115,6 @@ def billed_to(run):
     return 'Both' if cli and api else PLAN_BILLED[family] if cli else API_BILLED[family] if api else None
 
 
-def cost_text(run):
-    """The run's AI cost in words: dollars for the API, "<CLI>, your plan" for the subscription."""
-    billed, usd, plan = billed_to(run), f'AI cost ${total_usd(run):.3f}', PLAN_WORDS[_family(run)]
-    return plan if billed in PLAN_BILLED.values() else f'{usd} + {plan.split(",")[0]}' if billed == 'Both' else usd
-
-
 def status(run):
     if run.get('warnings') or run.get('feed_errors'):
         return 'Warnings'
@@ -136,8 +129,7 @@ def mail_lines(run):
     """A Gmail check: what it read and each update it recorded in the application ledger."""
     info = run.get('mail') or {}
     updates = run.get('updates') or []
-    lines = [f"Gmail check: {info.get('done', 0)} new email(s) read, {len(updates)} update(s) recorded; "
-             f"{cost_text(run)}."]
+    lines = [f"Gmail check: {info.get('done', 0)} new email(s) read, {len(updates)} update(s) recorded."]
     lines += updates
     lines += [f'Warning: {w}' for w in run.get('warnings', [])]
     return lines
@@ -153,19 +145,20 @@ STEP_NAME = {'mail': 'Read job emails'}
 def report_lines(run):
     """The mini-report: a headline, then what stood out, most useful first."""
     if run.get('headline'):  # a one-off job (insight, weekly report, find employers…) says what it did
-        return [f"{run['headline']} ({cost_text(run)})"] + [f'Warning: {w}' for w in run.get('warnings', [])]
+        return [run['headline']] + [f'Warning: {w}' for w in run.get('warnings', [])]
     if run.get('mode') == 'mail':
         return mail_lines(run)
     if run.get('mode') in ONE_OFF:  # a one-off job without a result line: say which job, never a crawl's summary
-        return [f"{ONE_OFF[run['mode']]} {'failed' if run.get('failed') else 'done'} ({cost_text(run)})"] + [f'Warning: {w}' for w in run.get('warnings', [])]
+        return [f"{ONE_OFF[run['mode']]} {'failed' if run.get('failed') else 'done'}"] + [f'Warning: {w}' for w in run.get('warnings', [])]
     if run.get('mode') == 'rejection':  # its AI cost is kept under "insight" (a review of your own search)
-        return [f"Rejection review: {len(run.get('updates') or [])} application(s); {cost_text(run)}."] + \
+        return [f"Rejection review: {len(run.get('updates') or [])} application(s)."] + \
             list(run.get('updates') or []) + [f'Warning: {w}' for w in run.get('warnings', [])]
     new, changed = run.get('new', 0), run.get('changed', 0)
     feeds, errors = run.get('feeds', 0), run.get('feed_errors', 0)
-    cost = cost_text(run)
-    lines = [f'{new} new and {changed} changed job(s) from {feeds} feed(s); {cost}.'
-             if new or changed else f'Quiet run: nothing new from {feeds} feed(s); {cost}.']
+    # Why (owner, 8 Dec 2026: "Remove any 'AI cost ...' shown in the app" · "We're not interested in showing the AI cost"): the report says what the run did;
+    # its cost stays a number in the run's AI cost (USD) column (budget, Admin), never in words a person reads.
+    lines = [f'{new} new and {changed} changed job(s) from {feeds} feed(s).'
+             if new or changed else f'Quiet run: nothing new from {feeds} feed(s).']
     for title, company, score in run.get('top_new', [])[:3]:
         lines.append(f'Top new match: {title} at {company} (score {score}).')
     kits = run.get('kits') or {}
@@ -177,9 +170,6 @@ def report_lines(run):
             lines.append(f"{label}: {info['failed']} of {info.get('pending', '?')} call(s) failed.")
         if info.get('pending') and info.get('done', 0) < info['pending'] and not info.get('failed'):
             lines.append(f"{label}: stopped at {info.get('done', 0)} of {info['pending']} (API unavailable).")
-    scored = (run.get('score') or {}).get('done', 0)
-    if scored and (run.get('score') or {}).get('usd'):
-        lines.append(f"Scoring cost ${(run['score'].get('usd', 0) / scored):.4f} per job.")
     if errors:
         named = run.get('failing_feeds', [])[:6]
         rest = errors - len(named)   # never more failures than it names without saying so (owner's shot, 25 Oct 2026: 7 failed, 6 named)
@@ -326,9 +316,7 @@ def run_page(run, final=True):
             children.append(_para(
                 f"{heading} with {info.get('model', '?')}{done}; "
                 f"tokens in {info.get('tokens_in', 0)} (+{info.get('cache_read', 0)} cached), "
-                f"out {info.get('tokens_out', 0)}; "
-                + (PLAN_WORDS['openai' if info.get('provider') == 'openai' else 'claude'] if info.get('cli_calls') and not info.get('api_calls')
-                   else f"${info.get('usd', 0.0):.4f}"),
+                f"out {info.get('tokens_out', 0)}",   # no cost in words (owner, 8 Dec 2026): it stays in the AI cost (USD) column
                 'bulleted_list_item'))
     if run.get('matches'):
         children.append(_para(f"Job Matches: {run['matches']}", 'bulleted_list_item'))

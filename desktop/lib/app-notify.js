@@ -9,6 +9,7 @@ import * as notifyChannel from './notify-channel.js';
 import * as notifyWatch from './notify-watch.js';
 import * as pipeline from './pipeline.js';
 import * as runHistory from './run-history.js';
+import {shownRuns} from './run-rows.js';
 import {notCheckedNotice} from './not-checked-notice.js';
 import * as telegram from './telegram.js';
 import {useBotApi} from './waiting-message.js';
@@ -63,7 +64,7 @@ export function createAppNotify(ctx) {
     runState.pendingCloud = waiting;
     const settings = getStorage().settings();
     const cloud = cloudNextAt(settings);  // Always on: GitHub's schedule (the Mac's own is off then)
-    return {runs, running: pipeline.running() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
+    return {runs: shownRuns(runs), running: pipeline.running() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
       nextStep: settings.nextStep || null,   // what the newest Find jobs run's card says comes next (plan P3; read fresh at each redraw, renderer/pages/next-step-line.js)
       nextSearchAt: serversNextAt() ?? nextAt(settings) ?? cloud.search, nextMailAt: nextMailAt(settings) ?? cloud.mail, nextScoutAt: cloud.scout,
       cloud: !!settings.cloud?.repo, historyLoaded: !!runState.notionRuns,  // false until the run history was read from Notion

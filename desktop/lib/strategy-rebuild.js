@@ -99,13 +99,13 @@ export function rebuildGroups({search = {}, preferences = {}, profile = '', answ
   const linked = where.length > 0 && profileChanges.length > 0;
   return [
     {id: 'search', title: 'Search criteria', changes: searchChanges, linked: linked ? 'profile' : null,
-      impact: 'The next search crawls and ranks with them. Jobs found before stay until they are unseen for 7 days.', cost: 'No AI cost'},
-    {id: 'filters', title: 'Filters', changes: filterChanges, impact: 'Matching jobs are hidden at once.', cost: 'No AI cost'},
+      impact: 'The next search crawls and ranks with them. Jobs found before stay until they are unseen for 7 days.', cost: ''},
+    {id: 'filters', title: 'Filters', changes: filterChanges, impact: 'Matching jobs are hidden at once.', cost: ''},
     {id: 'profile', title: 'Profile (what the fit score reads)', changes: profileChanges, linked: linked ? 'search' : null,
       impact: `Marks ${scored} scored job${scored === 1 ? '' : 's'} as old scores; Re-score updates them, up to 60 at a time` +
         (kits ? `; ${kits} unsent application${kits === 1 ? '' : 's'} were prepared with the old Profile (prepare again the ones you still want)` : '') + '.',
-      cost: scored ? 'Uses AI' : 'No AI cost'},
-    {id: 'answers', title: 'Standard answers', changes: answerChanges, impact: 'Used by the next applications and form fills. Nothing is re-scored.', cost: 'No AI cost'},
+      cost: scored ? 'Uses AI' : ''},   // no "No AI cost" pill (owner, 8 Dec 2026: "We're not interested in showing the AI cost")
+    {id: 'answers', title: 'Standard answers', changes: answerChanges, impact: 'Used by the next applications and form fills. Nothing is re-scored.', cost: ''},
   ].filter(group => group.changes.length).map(group => rememberDisplay(group, {
     title: () => words(`group${group.id}`),
     impact: () => group.id === 'profile'

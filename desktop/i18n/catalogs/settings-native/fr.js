@@ -28,7 +28,6 @@ export default {
   "localMac": "Ce Mac",
   "localPc": "Ce PC",
   "today": "aujourd’hui",
-  "noAiCost": "Aucun coût d’IA",
   "draftReading": "Lecture de votre CV",
   "draftSummary": "Rédaction du résumé",
   "draftGoals": "Proposition de vos objectifs",
