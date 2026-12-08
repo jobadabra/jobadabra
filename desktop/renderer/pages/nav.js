@@ -42,7 +42,7 @@ import {openSession, renderSessionPage} from './session-log.js';
 import {bestSession, renderDock, sessionList} from './sessions.js';
 import {openSetting, settingsPage, showServicesNow} from './settings.js';
 import {drawerActions} from '../job-drawer/drawer-actions.js';
-import {exportState} from './jobs-export.js';
+import {exportState, openExportMenu} from './jobs-export.js';
 import {ENGINE_CHOICES} from '../ai-engine-view.js';
 import {openWaitlist} from './plan-waitlist.js';
 import {openTune} from './tune.js';
@@ -232,7 +232,7 @@ export function paletteCommands() {
   // Export job list (Pro, pages/jobs-export.js): the Jobs button opens its menu; a free user is taken to the Plan card once Pro is on at the site.
   const exporting = exportState(shared.licenseState || {});
   add('Jobs', finalText('nav24'), exporting === 'open' ? finalText('nav25') : finalText('nav26'), 'export download save csv json excel spreadsheet jobs list pro',
-    () => { if (exporting === 'locked') return openProGate(); openView('jobs'); setTimeout(() => $('jobs-export').click(), 150); }, exporting === 'locked' ? {badge: ['Pro']} : {});
+    () => { if (exporting === 'locked') return openProGate(); openView('jobs'); setTimeout(() => openExportMenu($('find-more')), 150); }, exporting === 'locked' ? {badge: ['Pro']} : {});   // under the ••• where Export lives
   FILTER_OPTIONS.forEach(option => add('Jobs', finalText('jobsFilter', {label: option.label}), option.title,
     'show menu filter saved views applications active applying in progress rejected this week', () => { openView('jobs'); setFilters([option.id]); document.dispatchEvent(new CustomEvent('jobs-rerender')); }));
   // Each Reports tab (pages/reports.js), by what it holds.
@@ -286,9 +286,11 @@ export function paletteCommands() {
   add('Strategy', finalText('nav56'), finalText('nav57'), 'job preferences review clean values ai',
     () => { openView('strategy'); setTimeout(() => { openCard('prefs'); reviewPreferences(); $('strategy-job-prefs')?.scrollIntoView({block: 'start'}); }, 300); });
   button('jobs', 'apply-open', 'apply fill forms');
-  button('jobs', 'add-open', 'add new job application message update recruiter');
-  // The three flows behind "+ Add" keep their own entries (their openers are out of sight, so the sweep above skips them): each opens its flow directly.
-  [['import-open', finalText('addJob'), finalText('addJobHint'), 'add job link paste posting'],
+  // Add and Check apply readiness live in the ••• beside Find jobs (owner, 8 Dec 2026): their buttons are out of sight, so the sweep skips them; each entry presses its button.
+  // The three flows behind "+ Add" keep their own entries too: each opens its flow directly.
+  [['add-open', labelOf($('add-open')), $('add-open').title, 'add new job application message update recruiter'],
+   ['triage-open', labelOf($('triage-open')), $('triage-open').title, 'check apply readiness kits forms ready prepare triage'],
+   ['import-open', finalText('addJob'), finalText('addJobHint'), 'add job link paste posting'],
    ['applied-open', finalText('addApplication'), finalText('addApplicationHint'), 'track add application applied elsewhere outside'],
    ['lead-open', finalText('addMessage'), finalText('addMessageHint'), 'log activity recruiter message email screenshot update']]
     .forEach(([id, label, hint, keywords]) => add('Jobs', label, hint, keywords, () => { openView('jobs'); $(id).click(); }));

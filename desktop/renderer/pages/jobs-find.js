@@ -10,7 +10,7 @@ import {cardHead, el, liveRows, pill, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {wand, wire} from '../magic.js';
 import {jobCounts} from '../jobs-view.js';
-import {findCard, keptFindCard, limitWords, readProgressModel, waitsForList} from '../find-card-model.js';
+import {findCard, findCardShown, keptFindCard, limitWords, readProgressModel, waitsForList} from '../find-card-model.js';
 import {keepBlock, keptBlock} from '../late-blocks.js';
 import {jobsState} from './jobs-state.js';
 import {$, show} from './core.js';
@@ -153,10 +153,10 @@ export function renderFindCard(runsNow = lastRuns) {
   if (!refused) keepBlock('find-card', keptFindCard(model));   // a refusal is this launch's news, never the next start's first paint
 }
 
-// "Find more jobs" belongs to the lists that hold job matches (jobs-filters.js findsMore): under Inbound or Applied a search would add rows to
-// none of them, so its idle cards step aside. A search in progress, a refusal or a failure stay: they are news about a press, wherever it was made.
+// "Search done" belongs to the lists that hold job matches (jobs-filters.js findsMore): under Inbound or Applied a search would add rows to
+// none of them, so it steps aside; the idle card never shows (find-card-model.js findCardShown). A search in progress, a refusal or a failure stay.
 let listFinds = true;
-const visible = state => listFinds || !(state === 'none' || state === 'done');
+const visible = state => findCardShown(state, listFinds);
 /** Called by every Jobs redraw with whether the ticked filters hold job matches; shows or hides the card already drawn. Takes a boolean; returns nothing. */
 export function followFilter(finds) {
   if (finds === listFinds) return;

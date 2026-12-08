@@ -3,7 +3,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {askLinkedinOnPress} from './linkedin-consent.js';
 import {badgeLabel} from '../badge-label.js';
-import {setCount} from '../components.js';
+import {el, setCount} from '../components.js';
 import {applicationStats, inProcess, lastRunNew, sentBreakdown, jobCounts, statClick, takenDown, toReview} from '../jobs-view.js';
 import {shared} from './shared.js';
 import {keepRunLine} from '../run-lines.js';
@@ -181,11 +181,11 @@ export function showJobsData(data) {
     document.dispatchEvent(new Event('menu:refresh'));   // pages/nav.js: Interviews appears with the first application
         // Total / high fit / new / companies count job matches; opportunities that found you are "In conversation".
     const count = jobCounts(data);   // one definition for every count (jobs-view.js), the Find jobs card's too
-    $('jobs-stats').textContent = t('pagesShortJobs.m206', {"total": count.total}) +
-      (count.week ? t('pagesDynamicJobs.m244', {"week": count.week}) : '') + (data.filtered ? t('pagesShortJobs.m207', {"filtered": data.filtered}) : '') +
-      // Found but not checked yet (the engine: not scored): the next refreshes take them, a batch at a time, best places first (src/daily.py).
-      (data.waiting ? t('pagesDynamicJobs.m245', {"waiting": data.waiting}) : '') +
-      (data.stale ? t('pagesJobsFinal.notionUnreachable') : '');   // about Notion
+    // Why (owner, 8 Dec 2026: "Shorten the header line… Keep only: 1,657 new this week · ● checked 2:19 AM · 22 added"): the total is the Total matches card,
+    // the hidden count is in the list bar (jobs-render.js), the jobs waiting for a score are a hint on Find jobs (showWaiting).
+    $('jobs-stats').textContent = [count.week ? t('pagesDynamicJobs.newThisWeek', {week: count.week.toLocaleString()}) : '',
+      data.stale ? t('pagesJobsFinal.notionUnreachable').replace(/^ · /, '') : ''].filter(Boolean).join(' · ');   // about Notion
+    showWaiting(data.waiting);
     $('jobs-stats').title = t('pagesDynamicJobs.m246', {"scored": count.scored}) + (data.filtered ? t('pagesDynamicJobs.m247', {"filtered": data.filtered}) : '');
     const totalBefore = $('stat-total').textContent, flash = setCount($('stat-total'), count.total);
     // Whether a person could see it (7 Oct 2026: "the flashing is not consistently working"): logs/app.log, area ui
@@ -211,6 +211,17 @@ export function showJobsData(data) {
     renderStuck();
     showSearchStatus().catch(() => {});   // a failed runs() read leaves the header as it was, never an unhandled rejection from the list paint; the header's "n added · n strong matches" reads the same lastRunNew once the list is here (activity-basics.js)
   }
+}
+
+// Found but not checked yet (the engine: not scored): the next Find jobs takes them, a batch at a time, best places first (src/daily.py). A small pill on
+// Find jobs (owner, 8 Dec 2026: "'6 waiting, run Find jobs again' becomes a small hint on Find jobs"); none waiting, no pill.
+function showWaiting(waiting) {
+  const find = $('refresh');
+  find.querySelector('.find-waiting')?.remove();
+  if (!waiting) return;
+  const hint = el('span', 'ui-pill tone-info find-waiting', t('pagesDynamicJobs.waitingPill', {waiting: waiting.toLocaleString()}));
+  hint.title = t('pagesDynamicJobs.waitingHint', {waiting: waiting.toLocaleString()});
+  find.append(hint);
 }
 
 // A kit's provenance, for its tag: "Current", "Drafted with earlier inputs" (which ones changed), or "Inputs unknown".

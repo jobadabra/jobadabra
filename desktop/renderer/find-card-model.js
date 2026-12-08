@@ -177,6 +177,10 @@ export function findCard({running = null, last = null, lastSearchAt = '', listed
   return {state: 'none'};
 }
 
+// Whether the card shows (pages/jobs-find.js). Why (owner, 8 Dec 2026: "Hide the Find more jobs card while idle: it shows only during a search"):
+// the idle "none" card only repeated the header's Find jobs (~150px). listFinds: the ticked filters hold job matches (under Applied, "Search done" steps aside too).
+export const findCardShown = (state, listFinds) => state !== 'none' && (listFinds || state !== 'done');
+
 // "empty" (no jobs yet) and "failed" (with none listed) depend on the list's count: before the list is read, the card keeps its first paint
 // (never the big empty card over a full list for a moment).
 export const waitsForList = (model, listKnown) => !listKnown && (model.state === 'empty' || model.state === 'failed');

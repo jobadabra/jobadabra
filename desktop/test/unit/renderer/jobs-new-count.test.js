@@ -55,11 +55,12 @@ function drawAll() {
   return showSearchStatus();
 }
 
+// The header keeps only "22 added" (owner, 8 Dec 2026: "Keep only: 1,657 new this week · ● checked 2:19 AM · 22 added"; the strong matches are on the card).
 test('the header, the New card and the bottom bar give one count: what the run added, then its strong matches', async () => {
   await drawAll();
   assert.deepEqual(lastRunNew(runs, jobs), {added: 22, strong: 0});
   assert.equal($('stat-fresh').textContent, '0', 'the New strong matches card');
-  assert.match(status.querySelector('b').textContent, /· 22 added · 0 strong matches$/, 'the header line');
+  assert.match(status.querySelector('b').textContent, /· 22 added$/, 'the header line: what the run added, no strong matches');
   assert.match($('activity-step').textContent, /· 22 added · 0 strong matches$/, 'the bottom bar');
   assert.match(doc.querySelector('[data-stat="fresh"]').title, /22 added · 0 strong matches/, 'the card says the split on hover');
 });
@@ -68,7 +69,7 @@ test('a strong match among the new rows counts in all three, and the card lists 
   jobs.push(row(5, 78, '2026-12-08T01:16:00Z'), row(6, 69, '2026-12-08T01:17:00Z'));
   try {
     await drawAll();
-    assert.match(status.querySelector('b').textContent, /22 added · 1 strong match$/);
+    assert.match(status.querySelector('b').textContent, /· 22 added$/);
     assert.match($('activity-step').textContent, /22 added · 1 strong match$/);
     assert.equal($('stat-fresh').textContent, '1');
     assert.deepEqual(byStat(jobs, 'fresh', Date.parse(END), START).map(each => each.fit), [78], 'the card\'s click: its one row, 69 is not strong');
@@ -101,4 +102,21 @@ test('no search known: the New strong matches card keeps its "–", never a made
   jobsState.lastRuns = null;
   showJobsData({jobs, total: jobs.length});
   assert.equal($('stat-fresh').textContent, '–');
+});
+
+// Why (owner, 8 Dec 2026): the header held 8 facts. "4288 matches" is the Total card, "7 hidden" belongs in the list bar, "6 waiting" is a hint on Find jobs.
+test('the header line says only what is new this week; hidden goes to the list bar, waiting to Find jobs', () => {
+  shared.state = {settings: {}, secrets: {}};
+  jobsState.lastRuns = runs; jobsState.filters = ['all']; jobsState.statFilter = null; jobsState.jobsLoading = false;
+  showJobsData({jobs, total: 4288, filtered: 7, waiting: 6});
+  const line = $('jobs-stats').textContent;
+  assert.doesNotMatch(line, /4,?288|matches|hidden|waiting/, line);
+  renderJobs();
+  assert.match($('jobs-count').textContent, / · 7 hidden$/, 'the list bar says how many the filters hide');
+  assert.match($('refresh').querySelector('.find-waiting')?.textContent || '', /^6 waiting$/, 'a small hint on Find jobs');
+  assert.match($('refresh').querySelector('.find-waiting').title, /6/);
+  showJobsData({jobs, total: 4288});
+  assert.equal($('refresh').querySelector('.find-waiting'), null, 'nothing waiting: no hint');
+  renderJobs();
+  assert.doesNotMatch($('jobs-count').textContent, /hidden/);
 });

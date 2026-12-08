@@ -313,8 +313,8 @@
         <div class="jobs-head-right">
         <div class="head-actions">
           <button class="secondary with-icon" id="refresh" title="Finds your first jobs in seconds, then reads the job boards and every employer site on your list, searches wider when it needs to, removes the jobs that are gone or outside your search, and scores the new ones with AI." data-wand data-i18n-title="screenStaticAttributes.text15"><i data-icon="refresh"></i><span data-i18n="screenCommon.findJobs">Find jobs</span></button>
-          <!-- More ways to find jobs (owner, 4 Dec 2026, from Actions' More): Find jobs using your browser, Read this board (pages/actions.js). -->
-          <button type="button" class="secondary ui-more" id="find-more" title="More ways to find jobs" aria-label="More ways to find jobs" aria-haspopup="menu" aria-expanded="false" data-i18n-title="screenStaticAttributes.text143" data-i18n-aria-label="screenStaticAttributes.text143"><i data-icon="more"></i></button>
+          <!-- More (owner, 4 Dec 2026, from Actions' More): Find jobs using your browser, Read this board; since 8 Dec 2026 also Add, Check apply readiness, Export (pages/actions.js). -->
+          <button type="button" class="secondary ui-more" id="find-more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false" data-i18n-title="screenCommon.more" data-i18n-aria-label="screenCommon.more"><i data-icon="more"></i></button>
           <button class="primary with-icon" id="apply-open"><i data-icon="send"></i><span data-i18n="screenStaticMain.text27">Apply to jobs…</span></button>
         </div>
         </div>
@@ -345,15 +345,16 @@
         <label class="sort-box"><i data-icon="sort"></i><select id="sort-by" aria-label="Sort by" data-i18n-aria-label="screenStaticAttributes.text21">
           <option value="best" data-i18n="screenStaticMain.text40">Best match</option><option value="newest" data-i18n="screenStaticMain.text41">Newest</option><option value="company" data-i18n="screenStaticMain.text42">Company A–Z</option>
         </select></label>
-        <button type="button" class="secondary add-button" id="add-open" title="Add a job, an application you sent elsewhere, or a message or update about a job" data-i18n-title="screenStaticAttributes.text22"><i data-icon="plus"></i> <span data-i18n="screenCommon.add" data-i18n-slot>Add</span></button>
-        <button type="button" class="secondary" id="triage-open" title="Gets each job ready to apply: its application kit when missing, then one read of its form. Nothing is filled or sent." data-i18n-title="screenStaticAttributes.text23"><i data-icon="zap"></i> <span data-i18n="screenStaticMain.text43" data-i18n-slot>Check apply readiness</span></button>
-        <!-- The three flows' own openers: the Add dialog (pages/jobs-add.js) presses them, openLogFor too; out of sight, so only "+ Add" shows. -->
+        <!-- Out of sight (owner, 8 Dec 2026: "Move Add, Check apply readiness and Export into the ••• menu. The toolbar becomes search, filter, sort"): the ••• beside
+             Find jobs presses Add, Check apply readiness and Export (pages/actions.js); the Add dialog (pages/jobs-add.js) presses the three flows' openers, openLogFor too. -->
         <span hidden>
+          <button type="button" class="secondary add-button" id="add-open" title="Add a job, an application you sent elsewhere, or a message or update about a job" data-i18n-title="screenStaticAttributes.text22"><i data-icon="plus"></i> <span data-i18n="screenCommon.add" data-i18n-slot>Add</span></button>
+          <button type="button" class="secondary" id="triage-open" title="Gets each job ready to apply: its application kit when missing, then one read of its form. Nothing is filled or sent." data-i18n-title="screenStaticAttributes.text23"><i data-icon="zap"></i> <span data-i18n="screenStaticMain.text43" data-i18n-slot>Check apply readiness</span></button>
           <button type="button" class="secondary" id="import-open" title="A job that is not in Jobadabra yet. Paste its link and it is scored like one the search found" data-i18n-title="screenStaticAttributes.text24"><i data-icon="plus"></i> <span data-i18n="screenStaticMain.text44" data-i18n-slot>Add job</span></button>
           <button type="button" class="secondary" id="applied-open" title="Applied to a job outside Jobadabra? Track it with the rest" data-i18n-title="screenStaticAttributes.text25"><i data-icon="plus"></i> <span data-i18n="screenStaticMain.text45" data-i18n-slot>Add application</span></button>
           <button type="button" class="secondary" id="lead-open" title="A recruiter's pitch, a reply, a rejection… paste the text or a screenshot" data-i18n-title="screenStaticAttributes.text26"><i data-icon="plus"></i> <span data-i18n="screenStaticMain.text46" data-i18n-slot>Add job activity</span></button>
+          <button type="button" class="secondary" id="jobs-export" aria-label="Export job list" hidden data-i18n-aria-label="screenStaticAttributes.text27"><i data-icon="external"></i> <span data-i18n="screenCommon.export" data-i18n-slot>Export</span></button>
         </span>
-        <button type="button" class="secondary" id="jobs-export" aria-label="Export job list" hidden data-i18n-aria-label="screenStaticAttributes.text27"><i data-icon="external"></i> <span data-i18n="screenCommon.export" data-i18n-slot>Export</span></button>
       </div>
       <div class="list-bar">
         <div class="list-left"><span id="jobs-count"></span>
