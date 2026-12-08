@@ -128,11 +128,11 @@ test('a Settings refresh that comes while Claude Code is being checked is applie
   body.append(panel);
   t.after(() => panel.remove());
   let release;
-  const verify = window.pilot.verifyClaudeCode;
-  t.after(() => { window.pilot.verifyClaudeCode = verify; });
+  const verify = globalThis.window.pilot.verifyClaudeCode;
+  t.after(() => { globalThis.window.pilot.verifyClaudeCode = verify; });
   const chooser = mountEngine(panel, {context: 'settings'});
   await settle();
-  window.pilot.verifyClaudeCode = () => new Promise(resolve => { release = () => resolve(missing); });
+  globalThis.window.pilot.verifyClaudeCode = () => new Promise(resolve => { release = () => resolve(missing); });
   card(panel, 'cli').click(); await settle();   // the AI in use: no switch, its check runs and holds the chooser busy
   assert.equal(typeof release, 'function', 'the check is running');
   shared.state.settings = {aiEngine: 'api', aiFree: true};   // Settings loads a newer state meanwhile (Built-in AI)
