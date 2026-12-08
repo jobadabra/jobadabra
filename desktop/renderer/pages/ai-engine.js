@@ -229,8 +229,9 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     problem = ''; copied = false;
     if (context === 'settings') {   // a click switches at once (owner, 8 Dec 2026); Undo in the pop-up, the guard on leaving
       ({picked, family} = afterClick({picked, family}, id)); render();
-      if (id !== inUse()) await switchTo(id);
+      // The CLI is checked BEFORE the switch: a check owns the chooser (busy), and a Settings refresh arriving after the switch must not be skipped by it (#4556 Windows CI).
       if ((id === 'cli' || id === 'codex') && !cliStatus(statusOf(), family).usable) await check();
+      if (id !== inUse()) await switchTo(id);
       render(); onChange(picked);
       return;
     }
