@@ -19,7 +19,6 @@ import email
 import email.errors
 import email.policy
 import base64
-import codecs
 import imaplib
 import json
 import os
@@ -93,12 +92,12 @@ def _header(message, name):
         return ''
 
 
-def _codec(charset):
-    """The declared charset if Python knows it, else utf-8: an unknown name raised LookupError, which callers read as "no such email" (#4552)."""
+def _text_in(data, charset):
+    """Bytes in their declared charset, utf-8 when Python has no text codec by that name (x-unknown, base64): it raised LookupError, read as "no such email" (#4552)."""
     try:
-        return codecs.lookup(charset or 'utf-8').name
+        return data.decode(charset or 'utf-8', errors='replace')
     except LookupError:
-        return 'utf-8'
+        return data.decode('utf-8', errors='replace')
 
 
 def _payload(part):
@@ -108,7 +107,7 @@ def _payload(part):
         node['parts'] = [_payload(child) for child in part.iter_parts()]
     elif node['mimeType'].startswith('text/') or node['filename'].lower().endswith('.ics'):
         data = part.get_payload(decode=True) or b''
-        text = data.decode(_codec(part.get_content_charset()), errors='replace')
+        text = _text_in(data, part.get_content_charset())
         node['body']['data'] = base64.urlsafe_b64encode(text.encode()).decode()
     return node
 
