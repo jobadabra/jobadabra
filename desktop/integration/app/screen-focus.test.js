@@ -38,7 +38,7 @@ before(() => {
       out.folded = document.querySelector('#focus-suggestions-count').textContent.trim();
       kit.showAll();
       out.suggested = kit.suggested(); out.drawers = kit.drawers(); out.kinds = kit.rowsIn('#focus-suggestions-list').map(row => row.kind);
-      out.note = document.querySelector('#focus-count-note').textContent.trim();
+      out.note = document.querySelector('#focus-tab-move').textContent.trim();
       out.summary = document.querySelector('#focus-summary').textContent.trim();
       out.numbers = kit.numbers();
       out.chartDays = document.querySelectorAll('#focus-chart .focus-chart-col').length;
@@ -76,7 +76,7 @@ before(() => {
       const beforeDone = kit.upNext().length;
       kit.press(kit.row('Huxley Partners'), 'Done');
       await kit.until(() => !kit.row('Huxley'), 'the answered recruiter to leave');
-      out.done = {before: beforeDone, after: kit.upNext().length, note: document.querySelector('#focus-count-note').textContent.trim()};
+      out.done = {before: beforeDone, after: kit.upNext().length, note: document.querySelector('#focus-tab-move').textContent.trim()};
       await kit.refresh();
       out.doneRefreshed = kit.all().some(item => item.headline.includes('Huxley'));
       kit.showAll();
@@ -127,7 +127,7 @@ test('"Up next" lists what can\'t wait and Suggestions the rest, in the right or
   }
   assert.match(first.result.folded, /^3 of \d+$/, 'Suggestions shows 3 first');
   assert.ok(![...first.result.upNext, ...first.result.suggested].some(item => /waiting/.test(item.headline)), '"1 application waiting" has no button: it should have left Focus');
-  assert.equal(first.result.note, '2 actions');
+  assert.equal(first.result.note, 'Your move (2)');   // the tab carries the count; the "N actions" pill went (owner, 8 Dec 2026)
   assert.equal(first.result.summary, 'Reply to recruiters first, then prepare for your interview.');
 });
 
@@ -182,7 +182,7 @@ test('"Edit target" keeps what is typed through a redraw and saves it; the saved
 test('marking an action Done removes it, writes it to the store and updates the counts', live, () => {
   const {done, doneRefreshed} = first.result;
   assert.equal(done.after, done.before - 1, 'Done removes exactly one row');
-  assert.match(done.note, /^1 action\b/);
+  assert.match(done.note, /^Your move \(1\)/);
   assert.equal(doneRefreshed, false, 'the answered recruiter came back after Focus was read again');
   // The button asks the engine for `src.focus done <page id> replied` (lib/pipeline-commands.js focusDone); one Replied event, and the next payload no longer lists the lead.
   const pageId = ids(payload, 'reply', 'Huxley');

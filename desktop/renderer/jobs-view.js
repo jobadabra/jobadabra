@@ -140,9 +140,23 @@ const OVER = new Set([...ENDED, 'Dismissed', 'Closed']);
 export const inConversation = jobs => jobs.filter(job => isInbound(job) ? !OVER.has(job.stage) : TALKING.has(job.stage))
   .sort((a, b) => (b.next_step ? 1 : 0) - (a.next_step ? 1 : 0) || String(a.company).localeCompare(String(b.company)));
 /** Focus's "Waiting on them" tab (owner, 8 Dec 2026: "Each conversation appears in exactly one tab"): the conversations with no Up next item of yours, matched by page id or job link. */
-export function waitingOnThem(jobs, items) {
+// The exact rule (owner, 8 Dec 2026: "Ship, exact rule next (Recommended)"): `turns` is the engine's who-wrote-last per page (src/focus_state.py turns).
+// Their message last makes it your move (theirTurn); yours last, or no message yet, keeps it Waiting. Without turns (an older engine): Waiting as before.
+const noItem = (jobs, items) => {
   const pages = new Set((items || []).map(item => item.page_id).filter(Boolean)), links = new Set((items || []).map(item => item.job_url).filter(Boolean));
   return inConversation(jobs || []).filter(job => !pages.has(job.page_id) && !links.has(job.url));
+};
+/** A job's who-wrote-last: by its page id (dashes aside, as the engine keys it), else by its link. */
+export function turnOf(job, turns = {}) {
+  return turns[String(job.page_id || '').replace(/-/g, '')] || (job.url ? Object.values(turns).find(turn => turn.url === job.url) : undefined);
+}
+/** Waiting on them: the conversations (jobs) with no Up next item (items) whose last message is yours, or none yet (turns, the engine's map; {} = none known). */
+export function waitingOnThem(jobs, items, turns = {}) {
+  return noItem(jobs, items).filter(job => turnOf(job, turns)?.last !== 'theirs');
+}
+/** The conversations with no Up next item whose last message is theirs: your move, listed under Up next's own items. */
+export function theirTurn(jobs, items, turns = {}) {
+  return noItem(jobs, items).filter(job => turnOf(job, turns)?.last === 'theirs');
 }
 // A job's status pill: its own status, except that an application shows where it stands in Notion (its Stage),
 // e.g. Rejected rather than Applied.
