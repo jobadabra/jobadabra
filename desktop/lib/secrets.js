@@ -18,14 +18,16 @@ export function cleanSecret(value) {
 
 // The keys the PERSON saved. Free AI keeps its own token (JPF1.…, and the older credit's JP1.…) in the Anthropic key slot (lib/ai-free.js); that is not their key, so Settings must not call it
 // "Connected" or show its last four characters as "your API key" (2 Nov 2026, owner: "How it can show Connected on the API key if no API is set").
-const OURS = /^JPF?1\./;
+// Their own key kept aside while Free AI holds the slot (lib/ai-free.js OWN_KEY, 8 Dec 2026) is still theirs: "Use API key" brings it back.
+const OURS = /^JPF?1\./, OWN_KEY = 'ANTHROPIC_OWN_KEY';
+const ownAnthropic = storage => { const slot = storage.secret('ANTHROPIC_API_KEY') || ''; if (!OURS.test(slot)) return slot; const kept = storage.secret(OWN_KEY) || ''; return OURS.test(kept) ? '' : kept; };
 /** secretsPresent() without Free AI's token: {NAME: boolean} of the keys the person saved themselves. */
 export function ownSecretsPresent(storage) {
   const present = storage.secretsPresent();
-  return {...present, ANTHROPIC_API_KEY: present.ANTHROPIC_API_KEY && !OURS.test(storage.secret('ANTHROPIC_API_KEY'))};
+  return {...present, ANTHROPIC_API_KEY: !!ownAnthropic(storage)};
 }
 // Saved keys as dots plus their last 4 characters (never the key), for the ones that are the person's own.
 export function ownSecretHints(storage, names = ['ANTHROPIC_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'OPENAI_API_KEY', 'BRAVE_SEARCH_API_KEY']) {
   const own = ownSecretsPresent(storage);
-  return Object.fromEntries(names.filter(name => own[name]).map(name => [name, `${'•'.repeat(12)}${storage.secret(name).slice(-4)}`]));
+  return Object.fromEntries(names.filter(name => own[name]).map(name => [name, `${'•'.repeat(12)}${(name === 'ANTHROPIC_API_KEY' ? ownAnthropic(storage) : storage.secret(name)).slice(-4)}`]));
 }

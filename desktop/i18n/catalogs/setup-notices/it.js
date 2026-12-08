@@ -2,6 +2,7 @@
 export default {
   "openaiRejected": "Questa chiave è stata rifiutata. Copiala di nuovo da platform.openai.com → API keys.",
   "anthropicRejected": "Questa chiave è stata rifiutata. Copiala di nuovo da console.anthropic.com.",
+  "keyMissing": "Aggiungi prima la tua chiave API: incollala nel campo qui sotto e premi Salva. Viene provata una volta e usata solo se funziona.",
   "badCharacter": "Il carattere {position} (\"{char}\", {code}) non può far parte di una chiave: sembra una lettera proveniente da un altro layout di tastiera o editor di testo. Copia di nuovo la chiave con il relativo pulsante e incollala qui.",
   "freeStartFailed": "Non è stato possibile avviare l’IA integrata. Controlla la connessione e riprova.",
   "freeNotRegular": "Questa non è un’installazione standard, quindi l’IA integrata non viene contattata.",

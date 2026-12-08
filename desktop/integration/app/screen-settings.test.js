@@ -113,10 +113,11 @@ test('a Settings refresh during an engine save keeps the picked card through the
   t.after(() => { if (addListener) globalThis.addEventListener = addListener; else delete globalThis.addEventListener; });
   window.dispatchEvent = () => {};
   const saved = {aiEngine: 'api'};
+  let latest = saved;   // what main holds: the switch reads the window's state back after its reply (pages/ai-engine.js switched)
   const saving = Promise.withResolvers(), reply = Promise.withResolvers(), changed = Promise.withResolvers();
   const ready = {installed: true, authenticated: true, state: 'ready'};
   window.pilot = {
-    state: async () => ({settings: saved, secrets: {}, ownSecrets: {}}),
+    state: async () => ({settings: latest, secrets: {}, ownSecrets: {}}),
     claudeCodeStatus: async () => ready, codexStatus: async () => ready,
     verifyClaudeCode: async () => ready, claudePrereqs: async () => ({}),
     setAiEngine: id => { saving.resolve(id); return reply.promise; },
@@ -138,7 +139,8 @@ test('a Settings refresh during an engine save keeps the picked card through the
   chooser.refresh();
   const duringSave = checked();
   at('finishing the save after the stale refresh');
-  reply.resolve({...saved, aiEngine: 'cli'});
+  latest = {...saved, aiEngine: 'cli'};
+  reply.resolve(latest);
   await changed.promise;
   assert.equal(shared.state.settings.aiEngine, 'cli');
   assert.deepEqual(checked(), ['cli'], 'the saved engine and shown card agree after the reply');

@@ -465,15 +465,16 @@ test('scenario: a sign-up fill leaves Captcha, Your password and Repeat Password
   assert.doesNotMatch(JSON.stringify(added), /captcha|password/i);
 });
 
-test('scenario: Free is on, the person presses the API key card: Free is left, its token forgotten, the chooser shows the API key and an empty key box (#1017)', async () => {
+test('scenario: Free is on, the person clicks the API key card: Free is left, the key box is empty, Free\'s token is kept for Undo (#1017; owner, 8 Dec 2026)', async () => {
   const {leave} = await import('../../../lib/ai-free.js');
   const {chosen} = await import('../../../renderer/ai-engine-view.js');
   let settings = {aiFree: true, aiEngine: 'api'}; const secrets = {ANTHROPIC_API_KEY: 'JPF1.inst.tok'};
   const storage = {settings: () => settings, saveSettings: p => { settings = {...settings, ...p}; }, secret: n => secrets[n] || '', setSecret: strictSetSecret((n, v) => { secrets[n] = v; })};
   assert.equal(chosen(settings, !!secrets.ANTHROPIC_API_KEY), 'free');
-  leave(storage, {});
+  assert.equal(leave(storage, {}), true);
   assert.equal(chosen(settings, !!secrets.ANTHROPIC_API_KEY), 'api');
   assert.equal(secrets.ANTHROPIC_API_KEY, '');
+  assert.equal(secrets.JOBADABRA_TRIAL_KEY, 'JPF1.inst.tok');
 });
 
 test('scenario: a DOB reported as a generic text field is reviewed with the calendar control', async () => {

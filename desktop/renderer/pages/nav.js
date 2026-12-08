@@ -75,7 +75,7 @@ export const panelClosed = run => { history = viewHistory.closePanel(history, ru
 // A page with unsaved work can hold a move away (Strategy's draft): guard(proceed) returns true to let it go, or false and calls proceed() later.
 const leaveGuards = {};
 let currentView = '';
-export const guardLeave = (view, guard) => { leaveGuards[view] = guard; };
+export const guardLeave = (view, guard) => { leaveGuards[view] = [...(leaveGuards[view] || []), guard]; };   // several per page: each must let the move go (Profile's drafts, the AI guard)
 // section: the Settings section to show (a page that moved into Settings: Employers, owner, 4 Dec 2026), from every old way in. It rides with the
 // move, so a page that holds the move (Strategy's unsaved draft) and lets it go later still lands on the section, never on Overview (#4502 review).
 export function openView(name, options = {}) {
@@ -87,7 +87,8 @@ export function openView(name, options = {}) {
 function openPage(name, {fromHistory = false, section = ''} = {}) {
   name = pageOf(name);   // Calendar is a tab of Interviews (owner, 3 Dec 2026)
   const leaving = currentView;
-  if (leaving && leaving !== name && leaveGuards[leaving] && !leaveGuards[leaving](() => { currentView = ''; openView(name, {fromHistory, section}); })) return;
+  const proceed = () => { currentView = ''; openView(name, {fromHistory, section}); };
+  if (leaving && leaving !== name && (leaveGuards[leaving] || []).some(guard => !guard(proceed))) return;
   leaveView(leaving, name);   // a page stops what runs behind it (the live view's stream on Applying: pages/view-leave.js)
   if (leaving !== name) closeJobPanel();   // the job's drawer covers the page it was opened from: going to another page closes it (a callback that opens a job does openView first)
   currentView = name;

@@ -15,6 +15,8 @@ import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
 import {toastMessage} from './startup.js';
+import {NO_PLACE} from '../targets.js';
+import '../../i18n/ai-switch.js';
 import {goStep} from './wizard.js';
 import {initGmailOffer} from './gmail-offer.js';
 import {bindGmail} from './gmail-imap.js';
@@ -391,7 +393,11 @@ export async function init() {
       const value = $(`set-${id}`).value.trim();
       if (!value) return;
       const checked = check ? await window.pilot[check](value) : {ok: true};   // a free call: is the key valid?
-      if (!checked.ok) { alertLine(name, checked.error || t('pagesFinalLabels.keyRejected')); return; }
+      if (!checked.ok) {
+        alertLine(name, checked.error || t('pagesFinalLabels.keyRejected'));
+        toastMessage({title: t('aiSwitch.keyRejected', {reason: checked.error || t('pagesFinalLabels.keyRejected')}), body: '', tone: 'bad', target: NO_PLACE.itself});
+        return;
+      }
       try {
         await window.pilot.saveSecret(name, value);
       } catch (error) {
@@ -399,6 +405,7 @@ export async function init() {
         return;
       }
       $(`set-${id}`).value = '';
+      if (check) toastMessage({title: t('aiSwitch.keyWorks'), body: '', tone: 'good', target: NO_PLACE.itself});   // its one test call passed (owner, 8 Dec 2026)
       loadSettings();
     });
   }
