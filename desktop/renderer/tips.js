@@ -129,12 +129,15 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 const barsOnScreen = () => [...document.querySelectorAll('.ss-tips[data-ready]')];
 function repaintAll() { for (const slot of barsOnScreen()) paint(slot); }
 
-// Called whenever the sessions page is drawn: shows the ticker while there is a session, otherwise hides the slot.
+// Off (owner, 8 Dec 2026, on the Applying screen: "let's hide the tip from "Applying" screen"); true brings the ticker back as it was.
+export const TIPS_SHOWN = false;
+
+// Called whenever the sessions page is drawn: shows the ticker while there is a session (and tips are shown), otherwise hides the slot.
 export function syncTips({active, url = ''}) {
   const slot = document.getElementById('ss-tips');
   if (!slot) return;
-  slot.hidden = !active;
-  if (!active) return;
+  slot.hidden = !active || !TIPS_SHOWN;
+  if (slot.hidden) return;
   ATS.set(slot, atsOf(url));
   askAudience();
   if (!slot.dataset.ready) { slot.dataset.ready = '1'; paint(slot); }
