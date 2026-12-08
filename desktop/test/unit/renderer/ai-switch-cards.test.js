@@ -7,11 +7,12 @@ import {install} from '../../tiny-dom.js';
 
 const body = install();
 const calls = [], toasts = [];
+let refuseNext = false;
 const missing = {family: 'claude', state: 'nothing', installed: false, authenticated: false, path: '', version: null, checkedAt: 1, login: ''};
 globalThis.window.pilot = new Proxy({platform: 'darwin',
   claudeCodeStatus: async () => missing, codexStatus: async () => ({...missing, family: 'openai'}), verifyClaudeCode: async () => missing,
   setAiEngine: async id => { calls.push(['setAiEngine', id]); return {aiEngine: id, aiFree: false}; },
-  useAiEngine: async id => { calls.push(['useAiEngine', id]); return {ok: true, settings: id === 'free' ? {aiEngine: 'api', aiFree: true} : {aiEngine: id, aiFree: false}}; },
+  useAiEngine: async id => { calls.push(['useAiEngine', id]); if (refuseNext) { refuseNext = false; return {ok: false, error: 'Built-in AI could not start just now.'}; } return {ok: true, settings: id === 'free' ? {aiEngine: 'api', aiFree: true} : {aiEngine: id, aiFree: false}}; },
   state: async () => null},
 {get: (target, key) => target[key] ?? (async () => ({}))});
 const document = globalThis.document;
@@ -106,4 +107,16 @@ test('the wizard\'s AI step asks the same when the person leaves it with an AI t
   assert.deepEqual(calls, [['useAiEngine', 'free']]);
   assert.equal(left, 1);
   assert.equal(aiStepGuard(() => {}), true, 'Built-in AI works: the step lets the person go');
+});
+
+test('a refused switch keeps the AI that runs selected and says why (Gitar on #4556)', async t => {
+  const box = await onFree(t);
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'api').click(); await settle();
+  refuseNext = true;
+  card(box, 'free').click(); await settle();
+  assert.equal(inUse(), 'api');
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true, 'the AI in use stays selected');
+  assert.equal(card(box, 'free').classList.contains('is-selected'), false, 'not the card that failed');
+  assert.match(box.textContent, /Built-in AI could not start/);
 });

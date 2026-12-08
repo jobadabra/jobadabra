@@ -1,4 +1,5 @@
-// Register the AI switch's words (Settings → Connections → AI: "Use <name>", "Now using <name>", "API key works · now in use") in every app language.
+// Register the AI switch's words in every app language (renderer/pages/ai-engine.js pop-ups, renderer/ai-switch-guard.js): "Switched to <name> · Undo",
+// "Switched back to <name>", "API key saved · works" / "API key rejected: <reason>", and the guard's "Your AI isn't working yet" with its reasons and buttons.
 import {registerMessages} from './index.js';
 import en from './catalogs/ai-switch/en.js';
 import de from './catalogs/ai-switch/de.js';

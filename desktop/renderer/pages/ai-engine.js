@@ -231,7 +231,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
       ({picked, family} = afterClick({picked, family}, id)); render();
       // The CLI is checked BEFORE the switch: a check owns the chooser (busy), and a Settings refresh arriving after the switch must not be skipped by it (#4556 Windows CI).
       if ((id === 'cli' || id === 'codex') && !cliStatus(statusOf(), family).usable) await check();
-      if (id !== inUse()) await switchTo(id);
+      // A refused switch (Built-in AI could not start, a key refused) shows the AI that still runs, not the card that failed; its error stays (Gitar on #4556).
+      if (id !== inUse() && !(await switchTo(id))) ({picked, family} = {picked: inUse(), family: inUse() === 'free' ? null : familyOf(inUse())});
       render(); onChange(picked);
       return;
     }
