@@ -85,15 +85,20 @@ test('the end-to-end journey\'s Free card takes the relay\'s key and never asks 
   assert.equal(seen.length, 1); assert.match(real.secrets.ANTHROPIC_API_KEY, /\.tok123$/);
 });
 
-// #1017: Free is stored as engine 'api', so pressing the API key card changed nothing and chosen() stayed 'free'.
-test('leave: the API key card pressed on Free leaves it, forgets the Free token, and the chooser then shows the API key', async () => {
+// #1017: Free is stored as engine 'api', so pressing the API key card changed nothing and chosen() stayed 'free'. 8 Dec 2026 (owner): that fix deleted Free's token on a click
+// and Apply said "Choose your AI first"; now leave keeps the token (TRIAL_KEY) and the slot takes the person's own key back (test/unit/main/ai-switch.test.js).
+test('leave: the API key card on Free leaves it and keeps its token; the slot is empty, or takes back an own key kept aside', async () => {
   const {chosen} = await import('../../../renderer/ai-engine-view.js');
+  const {leave, OWN_KEY, TRIAL_KEY} = await import('../../../lib/ai-free.js');
   const st = storage({aiFree: true, aiEngine: 'api'}); st.setSecret('ANTHROPIC_API_KEY', 'JPF1.inst.tok');
-  assert.equal(chosen(st.settings(), true), 'free');
-  const {leave} = await import('../../../lib/ai-free.js');
   assert.equal(leave(st, {}), true);
-  assert.equal(chosen(st.settings(), !!st.secret('ANTHROPIC_API_KEY')), 'api');
+  assert.equal(chosen(st.settings(), false), 'api');
   assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
+  assert.equal(st.secret(TRIAL_KEY), 'JPF1.inst.tok');
+  const kept = storage({aiFree: true, aiEngine: 'api'}); kept.setSecret('ANTHROPIC_API_KEY', 'JPF1.inst.tok'); kept.setSecret(OWN_KEY, 'sk-ant-own');
+  assert.equal(leave(kept, {}), true);
+  assert.equal(kept.secret('ANTHROPIC_API_KEY'), 'sk-ant-own');
+  assert.equal(kept.secret(TRIAL_KEY), 'JPF1.inst.tok');
 });
 
 test('leave keeps the person\'s own key, and does nothing when Free is off', async () => {
@@ -103,7 +108,7 @@ test('leave keeps the person\'s own key, and does nothing when Free is off', asy
   const off = storage({aiEngine: 'api'}); assert.equal(leave(off, {}), false);
 });
 
-test('Settings: an install that had Claude Code picked presses Free AI and it stays on; the API key card still leaves it (#1017)', async t => {
+test('Settings: an install that had Claude Code picked presses Free AI and it stays on; the API key card leaves it and keeps its token (#1017; 8 Dec 2026)', async t => {
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const {registerSetupHandlers} = await import('../../../lib/setup-handlers.js');
   const {createStorage} = await import('../../../lib/storage.js');
@@ -124,4 +129,5 @@ test('Settings: an install that had Claude Code picked presses Free AI and it st
   await invoke('setAiEngine', 'api');   // the API key card
   assert.equal(st.settings().aiFree, false);
   assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
+  assert.equal(st.secret('JOBADABRA_TRIAL_KEY'), 'JPF1.inst.tok', 'kept for Undo');
 });

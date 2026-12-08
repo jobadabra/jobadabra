@@ -1,0 +1,100 @@
+// The AI switch on the main side (lib/setup-handlers.js setAiEngine / useAiEngine, lib/ai-free.js): a card click switches, no switch deletes the AI left behind (so Undo is
+// instant), and Undo back to an API key tests it with one call first. Plays the owner's 17 Nov → 8 Dec 2026 case: on Free AI, the API key card was clicked, Free's token was deleted, and Apply said "Choose your AI first".
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {registerSetupHandlers} from '../../../lib/setup-handlers.js';
+import {createStorage} from '../../../lib/storage.js';
+import {keysOf, ready} from '../../../lib/ai/index.js';
+import {TRIAL_KEY} from '../../../lib/ai-free.js';
+import {chosen} from '../../../renderer/ai-engine-view.js';
+
+function app(t, settings = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));
+  const saved = {e2e: process.env.JOBADABRA_E2E, key: process.env.JOBADABRA_E2E_FREE_AI_KEY, fetch: globalThis.fetch};
+  process.env.JOBADABRA_E2E = '1'; process.env.JOBADABRA_E2E_FREE_AI_KEY = 'JPF1.inst.tok';   // the relay key: the first Free start never asks the website
+  const asked = [];
+  globalThis.fetch = async url => { asked.push(String(url)); throw new Error('no network in this test'); };
+  t.after(() => {
+    fs.rmSync(dir, {recursive: true, force: true});
+    globalThis.fetch = saved.fetch;
+    for (const [name, value] of [['JOBADABRA_E2E', saved.e2e], ['JOBADABRA_E2E_FREE_AI_KEY', saved.key]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+  });
+  const storage = createStorage(dir, {encrypt: value => value, decrypt: value => value});
+  storage.saveSettings(settings);
+  const handlers = new Map();
+  registerSetupHandlers({storage, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, handleImportant: () => {}, toWindow: () => {}});
+  const invoke = (name, ...args) => handlers.get(name)(null, ...args);
+  const aiReady = () => ready(storage.settings(), keysOf(storage));   // the gate Apply asks (lib/kit-handlers.js aiReady)
+  return {storage, invoke, aiReady, asked};
+}
+
+test('17 Nov case: on Free AI, the API key card is clicked with no key: Free is left but its token is kept; Undo brings Free back with no website call and Apply runs again', async t => {
+  const {storage, invoke, aiReady, asked} = app(t, {aiEngine: 'cli'});
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.equal(chosen(storage.settings(), false), 'free');
+  assert.ok(aiReady());
+  await invoke('setAiEngine', 'api');   // the API key card's click (renderer/pages/ai-engine.js pick)
+  assert.equal(chosen(storage.settings(), false), 'api');
+  assert.equal(aiReady(), false, 'no key: the window\'s guard asks before the person leaves');
+  assert.equal(storage.secret(TRIAL_KEY), 'JPF1.inst.tok', 'Free\'s token is kept, never deleted');
+  // A bad key typed: the one test call refuses it, nothing is saved.
+  storage.saveSettings({anthropicKeyTest: 'reject'});
+  assert.equal((await invoke('checkAnthropic', 'sk-ant-bad')).ok, false);
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), '');
+  // Undo / "Switch back to Built-in AI": instant, without asking the website again.
+  delete process.env.JOBADABRA_E2E_FREE_AI_KEY;
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.deepEqual(asked, []);
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+  assert.equal(chosen(storage.settings(), false), 'free');
+  assert.ok(aiReady(), 'Apply does not say "Choose your AI first"');
+});
+
+test('a key that works switches to it; going back to Free AI is instant (no website call) and the own key is kept for the way back', async t => {
+  const {storage, invoke, aiReady, asked} = app(t);
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  storage.saveSettings({anthropicKeyTest: 'accept'});
+  assert.equal((await invoke('checkAnthropic', 'sk-ant-own')).ok, true);
+  await invoke('saveSecret', 'ANTHROPIC_API_KEY', 'sk-ant-own');
+  await invoke('setAiEngine', 'api');
+  assert.equal(chosen(storage.settings(), true), 'api');
+  assert.equal(storage.secret(TRIAL_KEY), 'JPF1.inst.tok', 'Free\'s token kept while the own key is in use');
+  delete process.env.JOBADABRA_E2E_FREE_AI_KEY;   // from now on a Free start would have to ask the website: it must not need to
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.deepEqual(asked, []);
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+  assert.equal(chosen(storage.settings(), false), 'free');
+  const back = await invoke('useAiEngine', 'api');   // the kept own key, tested once, back in use
+  assert.equal(back.ok, true);
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'sk-ant-own');
+  assert.equal(chosen(storage.settings(), true), 'api');
+  assert.ok(aiReady());
+});
+
+test('"Use API key" with a kept key that no longer works: refused with why, the AI in use stays', async t => {
+  const {storage, invoke} = app(t);
+  storage.saveSettings({anthropicKeyTest: 'accept'});
+  await invoke('saveSecret', 'ANTHROPIC_API_KEY', 'sk-ant-own');
+  await invoke('setAiEngine', 'api');
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  storage.saveSettings({anthropicKeyTest: 'reject'});
+  const used = await invoke('useAiEngine', 'api');
+  assert.equal(used.ok, false); assert.match(used.error, /rejected/);
+  assert.equal(chosen(storage.settings(), true), 'free');
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+});
+
+test('Undo to an OpenAI key that was never saved is refused; Claude Code chosen and back keeps Free\'s token', async t => {
+  const {storage, invoke} = app(t);
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.equal((await invoke('useAiEngine', 'openai')).ok, false);
+  assert.equal(chosen(storage.settings(), false), 'free');
+  assert.equal((await invoke('useAiEngine', 'cli')).ok, true);
+  assert.equal(chosen(storage.settings(), false), 'cli');
+  delete process.env.JOBADABRA_E2E_FREE_AI_KEY;
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+});

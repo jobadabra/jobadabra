@@ -12,6 +12,7 @@ import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
 import {aiService, aiSource, extensionFrom, justStarted} from '../service-status.js';
 import {openView, remembered} from './nav.js';
+import {aiLeaveGuard} from './ai-engine.js';
 import {profileBar} from './profile-save-bar.js';
 import {detailsChanged} from './details-drafts.js';
 import {profileTab, showContact} from './profile.js';
@@ -30,6 +31,7 @@ import {beforeOpen, onSettingsPage} from './open-hooks.js';
 let pageNow = '';
 export function settingsPage(name) {
   if (pageNow === 'profile' && name !== 'profile' && !profileBar().leave(() => { pageNow = ''; settingsPage(name); })) return;   // unsaved Profile edits: ask first
+  if (pageNow === 'connections' && name !== 'connections' && !aiLeaveGuard(() => { pageNow = ''; settingsPage(name); })) return;   // an AI that cannot run: ask first (owner, 8 Dec 2026)
   if (pageNow === 'credentials' && name !== 'credentials') hideCredentialSecrets();   // a revealed password does not wait behind the page you left (#3530)
   pageNow = name;
   remembered('settingsPage', name);

@@ -7,7 +7,8 @@ import {applyAiNames} from '../ai-name.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {loadJobs} from './jobs.js';
-import {openView, remembered} from './nav.js';
+import {guardLeave, openView, remembered} from './nav.js';
+import {aiLeaveGuard, bindEngineToast} from './ai-engine.js';
 import {restoreView} from '../view-memory.js';
 import {PANEL_KEY, openActivity} from './activity.js';
 import {openSetting, refreshServices, settingsPage} from './settings.js';
@@ -51,6 +52,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   return toast;
 }
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)
+bindEngineToast(toastMessage);   // the AI switch's "Switched to <name> · Undo" (pages/ai-engine.js)
 bindOpenSetting(openSetting);   // its Chrome way's "connect the extension first" (owner, 3 Dec 2026: Chrome-first)
 
 // A start button's run was refused (renderer/refusal.js): no AI credit or a Free AI line opens the top-up dialog (owner, 26 Oct 2026: "Blocking, but showing a topup
@@ -68,6 +70,7 @@ export function sayRefused(title, result, {place = null, retry = null} = {}) {
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
+  guardLeave('settings', aiLeaveGuard);   // leaving Settings while the AI chosen there cannot run asks first (owner, 8 Dec 2026); here, not at load: nav.js may still be loading (an import cycle)
   applyAiNames();   // the static texts name the AI the user chose (renderer/ai-name.js)
   // A Free AI line found after a run or a refused AI step (lib/ai-caps.js): the top-up dialog, at most once per half hour for steps nobody pressed.
   window.pilot.onAiCap?.(cap => openTopupDialog({cap: cap.capped, resetsAt: cap.resetsAt, text: plainError(cap.message)}));

@@ -8,7 +8,7 @@ import {init as hostedInit} from './hosted.js';
 import {loadJobs} from './jobs.js';
 import {toDraft} from './strategy-review.js';
 import {hideCards} from './setup-strategy.js';
-import {mountEngine} from './ai-engine.js';
+import {aiStepGuard, mountEngine} from './ai-engine.js';
 import {canContinue, ownKeys} from '../ai-engine-view.js';
 import {initMagic, initWandBurst} from '../magic.js';
 
@@ -85,6 +85,9 @@ export function showSetupFinish() {
 
 // ---------- wizard ----------
 export function goStep(name) {
+  // Leaving the AI step (Skip, Back, the sidebar, Exit) while the AI in use cannot run asks first: "Stay and add key" / "Switch back to <previous>" (owner, 8 Dec 2026).
+  const onAi = document.querySelector('.step[data-step="ai"]') && !document.querySelector('.step[data-step="ai"]').hidden;
+  if (onAi && name !== 'ai' && !aiStepGuard(() => goStep(name))) return;
   refreshStepLabels();
   show($('setup-finish'), false);
   const index = STEPS.indexOf(name);
@@ -131,7 +134,8 @@ export async function init() {
     if (li.dataset.step === 'draft') toDraft(); else goStep(li.dataset.step);
   }));
   // Setup was done before (Run setup again, Rebuild from CV): leave the wizard any time, nothing changes.
-  $('wizard-exit').addEventListener('click', () => { hideCards(); show($('wizard'), false); show($('app')); loadJobs(); });
+  const exit = () => { hideCards(); show($('wizard'), false); show($('app')); loadJobs(); };
+  $('wizard-exit').addEventListener('click', () => { if (document.querySelector('.step[data-step="ai"]')?.hidden || aiStepGuard(exit)) exit(); });   // leaving from the AI step asks too
   // A key already there (e.g. Free AI already on): no AI step to do.
   document.querySelectorAll('[data-next]').forEach(b => b.addEventListener('click', () => goStep(aiDone() ? 'cv' : 'ai')));
   document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {

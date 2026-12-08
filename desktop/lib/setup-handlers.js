@@ -70,42 +70,49 @@ export function registerSetupHandlers(ctx) {
   ipcMain.handle('saveSecret', (_, name, pasted) => {
     const cleaned = cleanSecret(pasted), {value, error} = cleaned;
     if (error) throw new Error(displayText(cleaned, error));
+    const own = name === 'ANTHROPIC_API_KEY' && !aiFree.isFreeKey(value);
+    if (own) aiFree.keepToken(storage);   // Free's token is kept, so switching back is instant (owner, 8 Dec 2026)
     storage.setSecret(name, value);
-    if (name === 'ANTHROPIC_API_KEY' && !aiFree.isFreeKey(value)) aiFree.stop(storage);  // own key: leave Free AI
+    if (own) { storage.setSecret(aiFree.OWN_KEY, ''); aiFree.stop(storage); }  // own key (checked first by the window): leave Free AI
     return storage.secretsPresent();
   });
   // The AI engine (Settings → Connections → AI, the wizard's AI step; lib/claude-code.js): the user's own choice.
   ipcMain.handle('setAiEngine', (_, choice, options = {}) => {
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
-    // Free is stored as 'api': pressing the API key card must leave it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
+    // Free is stored as 'api': choosing the API key leaves it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
     // that had Claude or OpenAI picked pressed Free, startFreeAi turned it on, and this save turned it off again at once.
+    // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant; a key-less pick is caught when the person leaves the AI settings.
     if (choice === 'api' && !options.free) aiFree.leave(storage);
     storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {}),
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
     return forWindow(storage.settings());
   });
+  // Undo and "Switch back to <previous>" (Settings → Connections → AI, owner 8 Dec 2026): back to an AI that worked. Free reuses its kept token (no website call); an API key
+  // is tested with one call first, a refusal says why and nothing changes. Nothing left behind is deleted (Free's token, the own key). -> {ok, settings?, error?}
+  ipcMain.handle('useAiEngine', async (_, choice) => {
+    if (choice === 'free') {
+      const result = await aiFree.start(storage);
+      return result.ok ? {ok: true, settings: forWindow(storage.settings())} : {...result, error: displayText(result, result.error)};
+    }
+    if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
+    if (choice === 'api' || choice === 'openai') {
+      const key = choice === 'api' ? aiFree.ownKey(storage) : storage.secret('OPENAI_API_KEY');
+      if (!key) return {ok: false, error: setupText('keyMissing')};
+      const tested = await (choice === 'api' ? testAnthropic : testOpenAi)(key);
+      if (!tested.ok) return tested;
+      if (choice === 'api') aiFree.leave(storage);
+    }
+    storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {})});
+    appLog('ai', 'AI switched', {to: choice, decidedBy: 'the person: Use'});
+    return {ok: true, settings: forWindow(storage.settings())};
+  });
   // The status, Verify, file picker, install page and support details of Claude Code and Codex: lib/plan-handlers.js (the readiness states).
   registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell, clipboard: ctx.clipboard, track: ctx.track, DEMO, appVersion: ctx.app?.getVersion?.() || '', ...(ctx.plan || {})});
-  ipcMain.handle('checkOpenAI', async (_, pasted) => {
-    const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    if (error) return {ok: false, error: displayText(cleaned, error)};
-    try {
-      await checkOpenAiKey(key);   // free call: is the key valid?
-      return {ok: true};
-    } catch (error) {
-      return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message};
-    }
-  });
-  ipcMain.handle('setAiFallback', (_, on) => { storage.saveSettings({aiFallback: !!on}); return forWindow(storage.settings()); });
-  ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
-  // Free AI for everyone (lib/ai-free.js).
-  ipcMain.handle('startFreeAi', async () => {
-    const result = await aiFree.start(storage);
-    return result.ok ? result : {...result, error: displayText(result, result.error)};
-  });
-  ipcMain.handle('checkAnthropic', async (_, pasted) => {
-    const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    if (error) return {ok: false, error: displayText(cleaned, error)};
+  // One free test call per key: is it valid? -> {ok, error?} in the person's words.
+  const testOpenAi = async key => {
+    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  };
+  const testAnthropic = async key => {
     try {
       // Why (29 Oct 2026, run 40836904987; #2427 exposed it; names renamed 1 Nov 2026): backbone setup checks use a dummy key, never Anthropic; outside e2e the real validator is unchanged.
       const testKey = process.env.JOBADABRA_E2E && storage.settings().anthropicKeyTest;
@@ -118,6 +125,21 @@ export function registerSetupHandlers(ctx) {
     } catch (error) {
       return {ok: false, error: error.status === 401 ? setupText('anthropicRejected') : error.message};
     }
+  };
+  ipcMain.handle('checkOpenAI', async (_, pasted) => {
+    const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
+    return error ? {ok: false, error: displayText(cleaned, error)} : testOpenAi(key);
+  });
+  ipcMain.handle('setAiFallback', (_, on) => { storage.saveSettings({aiFallback: !!on}); return forWindow(storage.settings()); });
+  ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
+  // Free AI for everyone (lib/ai-free.js).
+  ipcMain.handle('startFreeAi', async () => {
+    const result = await aiFree.start(storage);
+    return result.ok ? result : {...result, error: displayText(result, result.error)};
+  });
+  ipcMain.handle('checkAnthropic', async (_, pasted) => {
+    const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
+    return error ? {ok: false, error: displayText(cleaned, error)} : testAnthropic(key);
   });
   ipcMain.handle('chooseCv', async () => {
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.chooseCv'), filters: [{name: t('native.cvFilter'), extensions: CV_FILES.extensions}], properties: ['openFile']});

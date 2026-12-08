@@ -31,7 +31,11 @@ export async function start(storage, env = process.env, fetcher = globalThis.fet
   // The end-to-end journey on CI's Free AI relay (desktop/e2e, lib/engine.mjs freeAi): the relay hands its own JPF1 key, so the Free card is pressed as a person
   // would, and the website is never asked. Never set for a user (the variable alone, without JOBADABRA_E2E, changes nothing).
   const relayKey = env.JOBADABRA_E2E && isFreeKey(env.JOBADABRA_E2E_FREE_AI_KEY) ? env.JOBADABRA_E2E_FREE_AI_KEY : '';
+  const slot = storage.secret('ANTHROPIC_API_KEY') || '';
+  const kept = [slot, storage.secret(TRIAL_KEY)].find(key => /^JPF1\./.test(key || ''));   // this install's token from an earlier Free AI: going back is instant (8 Dec 2026)
+  if (slot && !isFreeKey(slot)) storage.setSecret(OWN_KEY, slot);   // the person's own key stays for the way back (owner, 8 Dec 2026: "Never delete the previous AI's token")
   if (relayKey) storage.setSecret('ANTHROPIC_API_KEY', relayKey);
+  else if (kept) storage.setSecret('ANTHROPIC_API_KEY', kept);
   else if (siteOffForUser()) return withDisplay({ok: false, error: 'This is not a regular install, so Built-in AI is not asked.'}, 'setupNotice.freeNotRegular');
   else try {
     const install = installId(storage);
@@ -59,12 +63,24 @@ export function stop(storage, env = process.env) {
   apply(storage.settings(), env);
 }
 
-// The "API key" card pressed while Free is on (#1017): Free IS the 'api' engine, so the pick alone changes nothing. Leave Free and forget its token,
-// so the key box is empty and waiting for the person's own key. Not on Free: nothing to do. -> true when Free was left.
+// The person's own Anthropic key while Free AI holds the key slot (set by start, read back by leave and lib/secrets.js). Kept under this name.
+export const OWN_KEY = 'ANTHROPIC_OWN_KEY';
+/** Free's token in the slot is kept under TRIAL_KEY before the slot takes another key, so a later start needs no website call. Never throws on a missing token. */
+export function keepToken(storage) {
+  const slot = storage.secret('ANTHROPIC_API_KEY') || '';
+  if (/^JPF1\./.test(slot) && storage.secret(TRIAL_KEY) !== slot) storage.setSecret(TRIAL_KEY, slot);
+}
+// The person's own key, in the slot or kept aside while Free AI holds the slot: '' when they never saved one.
+export const ownKey = storage => { const slot = storage.secret('ANTHROPIC_API_KEY') || ''; return isFreeKey(slot) ? storage.secret(OWN_KEY) || '' : slot; };
+// Another AI chosen while Free is on with the 'api' engine (the API key card, #1017): Free IS the 'api' engine, so Free is left; the slot takes the person's own key
+// back (or stays empty, waiting for one) and Free's token is kept under TRIAL_KEY, never deleted, so Undo and switching back are instant (owner, 8 Dec 2026: the
+// 17 Nov case, one click deleted it and Apply said "Choose your AI first"). Not on Free: nothing to do. -> true when Free was left.
 export function leave(storage, env = process.env) {
   if (!isOn(storage.settings())) return false;
+  keepToken(storage);
+  storage.setSecret('ANTHROPIC_API_KEY', ownKey(storage));
+  storage.setSecret(OWN_KEY, '');
   stop(storage, env);
-  if (isFreeKey(storage.secret('ANTHROPIC_API_KEY'))) storage.setSecret('ANTHROPIC_API_KEY', '');
   return true;
 }
 
