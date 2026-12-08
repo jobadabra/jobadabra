@@ -28,7 +28,13 @@ async function page(file,blocked='locale') {
   await started;await flush();
   return{dom,nodes:dom.window.document,registered,pending,actions,loaded};
 }
-// Capture only the Save message's delayed clear; no timer wait is needed for the persistence assertion.
+// No Save button (owner, 8 Dec 2026): a connection field saves when it is left (its change event).
+async function leave(p,id) {
+  const original=globalThis.setTimeout;
+  try {globalThis.setTimeout=()=>1;p.nodes.getElementById(id).dispatchEvent(new p.dom.window.Event('change'));await flush();}
+  finally {globalThis.setTimeout=original;}
+}
+// Capture only the Saved message's delayed clear; no timer wait is needed for the persistence assertion.
 async function press(p,id) {
   const original=globalThis.setTimeout;
   try {globalThis.setTimeout=()=>1;p.nodes.getElementById(id).click();await flush();}
@@ -38,9 +44,9 @@ test('options and popup handlers do not wait for pending or rejected locale stor
   for(const file of ['options','popup']) {
     const p=await page(file);
     try {
-      for(const key of file==='options'?['displayLanguage:change','save:click','pair:click','anySite:change','carryLogins:change']:['stop:click','settings:click'])assert.ok(p.registered.has(key),file+': '+key+' registers before locale resolves');
+      for(const key of file==='options'?['workerUrl:change','token:change','pair:click','open-settings:click','anySite:change','carryLogins:change']:['stop:click','settings:click'])assert.ok(p.registered.has(key),file+': '+key+' registers before locale resolves');
       for(const read of p.pending)read.reject(Error('fictional locale unavailable'));
-      await p.loaded;await flush();await press(p,file==='options'?'save':'stop');
+      await p.loaded;await flush();await (file==='options'?leave(p,'workerUrl'):press(p,'stop'));
       assert.ok(p.actions.some(value=>file==='options'?value.workerUrl==='http://fictional'&&value.token==='test':value.type==='stop'),'existing action uses loaded settings after locale rejection');
     } finally {p.dom.window.close();}
   }
@@ -49,17 +55,17 @@ test('unloaded or rejected settings cannot write blank credentials or accept ear
   for(const reject of [false,true]) {
     const p=await page('options','settings');
     try {
-      for(const id of ['workerUrl','token','save','acceptConsents','clickDropdowns','testMode','checkEligibility'])assert.equal(p.nodes.getElementById(id).disabled,true,id+': unavailable until settings load');
+      for(const id of ['workerUrl','token'])assert.equal(p.nodes.getElementById(id).disabled,true,id+': unavailable until settings load');
       // Even a synthetic event cannot bypass the handler's data guard.
-      p.nodes.getElementById('save').dispatchEvent(new p.dom.window.Event('click'));await flush();
+      p.nodes.getElementById('workerUrl').dispatchEvent(new p.dom.window.Event('change'));await flush();
       assert.equal(p.actions.length,0);
       for(const read of p.pending)if(reject)read.reject(Error('fictional settings unavailable'));else read.resolve({workerUrl:'http://saved-worker',token:'saved-token',testMode:true});
       await p.loaded;await flush();
       if(reject) {
-        await press(p,'save');assert.equal(p.actions.length,0);assert.equal(p.nodes.getElementById('workerUrl').disabled,true);
+        await leave(p,'workerUrl');assert.equal(p.actions.length,0);assert.equal(p.nodes.getElementById('workerUrl').disabled,true);
       } else {
-        assert.equal(p.nodes.getElementById('workerUrl').value,'http://saved-worker');assert.equal(p.nodes.getElementById('testMode').checked,true);
-        p.nodes.getElementById('workerUrl').value='http://edited-worker';await press(p,'save');
+        assert.equal(p.nodes.getElementById('workerUrl').value,'http://saved-worker');
+        p.nodes.getElementById('workerUrl').value='http://edited-worker';await leave(p,'workerUrl');
         assert.deepEqual(p.actions.at(-1),{workerUrl:'http://edited-worker',token:'saved-token'});
       }
     } finally {p.dom.window.close();}

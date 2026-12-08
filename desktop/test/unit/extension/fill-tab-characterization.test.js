@@ -10,7 +10,9 @@ const PROFILE = {first_name: 'Ada'};
 const RESUME = {name: 'cv.pdf'};
 const QUESTION = {field: 'q', label: 'Availability', type: 'text', required: true};
 const AI = {answers: [{field: 'q', value: 'Soon', confidence: 'high'}], eligible: true, usd: 0.02, cover_letter: 'AI letter'};
-const CONFIG = {workerUrl: 'https://fake.invalid', token: 'fake', clickDropdowns: false, repairAct: false};
+const CONFIG = {workerUrl: 'https://fake.invalid', token: 'fake', repairAct: false};
+// The app's fill switches (Settings → Apply → Filling), asked first on every fill (extension/fill-settings.js).
+const FILLING = {ok: true, checkEligibility: true, clickDropdowns: false, acceptConsents: true, testMode: false};
 const ME = {contact: PROFILE, resume: RESUME};
 
 // Chrome and HTTP are the boundaries: page callbacks run against these deterministic page helpers.
@@ -71,7 +73,7 @@ async function run(options = {}, scenario = {}) {
     requests.push({path, body, method: init?.method, headers: init?.headers});
     if (path !== '/extension/log') record(path);
     if (path === '/extension/answer' && scenario.aiError) throw new Error('offline answer');
-    const replies = {'/extension/me': scenario.me ?? ME, '/extension/answer': scenario.ai ?? AI,
+    const replies = {'/extension/fill-settings': {...FILLING, ...scenario.filling}, '/extension/me': scenario.me ?? ME, '/extension/answer': scenario.ai ?? AI,
       '/extension/aliases': {aliases: ['meaning']}, '/extension/recipes': {recipes: {shape: 'recipe'}},
       '/extension/pick-upload': {title: 'CV document'}, '/extension/run': {id: 'run-id', url: 'https://fake.invalid/run'}};
     return new Response(JSON.stringify(replies[path] || {}), {status: 200});
@@ -95,7 +97,7 @@ async function run(options = {}, scenario = {}) {
 test('AI off: inject, fill, verify and report in order, preserving arguments and result', async () => {
   const got = await run({useAI: false, jobUrl: 'https://posting.example.test/job#anchor'});
   assert.ifError(got.error);
-  assert.deepEqual(got.calls, ['/extension/event', 'sections', 'inject', 'bridge', 'fingerprints', '/extension/aliases', 'upload titles', '/extension/me', 'form', 'fill', 'armed', 'snapshots', 'retype 15000', 'settled form', 'gave up', 'read back', 'drain', 'tries', 'retype 0', 'card id', '/extension/event', '/extension/run']);
+  assert.deepEqual(got.calls, ['/extension/fill-settings', '/extension/event', 'sections', 'inject', 'bridge', 'fingerprints', '/extension/aliases', 'upload titles', '/extension/me', 'form', 'fill', 'armed', 'snapshots', 'retype 15000', 'settled form', 'gave up', 'read back', 'drain', 'tries', 'retype 0', 'card id', '/extension/event', '/extension/run']);
   assert.deepEqual(got.fills, [[[], PROFILE, RESUME, '', true]]);
   assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…']);
   const {card, ...result} = got.result;
@@ -167,7 +169,7 @@ for (const cache of [true, false]) {
 }
 
 test('eligibility setting off preserves filling and the verdict', async () => {
-  const got = await run({}, {ai: {...AI, eligible: false}, config: {checkEligibility: false}});
+  const got = await run({}, {ai: {...AI, eligible: false}, filling: {checkEligibility: false}});
   assert.ifError(got.error); assert.equal(got.result.ineligible, undefined); assert.ok(got.run);
 });
 
@@ -181,7 +183,7 @@ test('explicit cover letter wins and approved PDF and consent setting travel wit
 
 test('page refuses injection: reject before reading details or filling', async () => {
   const got = await run({}, {injectError: true});
-  assert.equal(got.error.message, 'injection refused'); assert.deepEqual(got.calls, ['/extension/event', 'sections', 'inject']);
+  assert.equal(got.error.message, 'injection refused'); assert.deepEqual(got.calls, ['/extension/fill-settings', '/extension/event', 'sections', 'inject']);
   assert.deepEqual(got.steps, ['Reading the form…']); assert.equal(got.run, undefined);
 });
 
@@ -221,7 +223,7 @@ test('errored page fill returns its error before dropdowns or verification', asy
 });
 
 test('dropdowns on uses the shared debugger turn even when no menu is armed', async () => {
-  const got = await run({useAI: false}, {config: {clickDropdowns: true}});
+  const got = await run({useAI: false}, {filling: {clickDropdowns: true}});
   assert.ifError(got.error); assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…', 'Choosing the drop-down answers…']);
   assert.deepEqual(got.run.debug.steps.map(item => item.step), ['filled the page', 'clicked dropdowns']);
 });

@@ -49,6 +49,7 @@ import {init as update} from './pages/update.js';
 import {init as build} from './pages/build.js';
 import {init as telemetry} from './pages/telemetry.js';
 import {init as consentSetting} from './pages/consent-setting.js';
+import {init as fillSettings} from './pages/fill-settings.js';
 import {init as applySettings} from './pages/apply-settings.js';   // Settings → Apply
 import {init as applyChoice} from './pages/apply-choice.js';   // the first-Apply dialog
 import {init as find} from './pages/find.js';
@@ -99,6 +100,7 @@ await update();
 await build();
 await telemetry();
 consentSetting();
+fillSettings();   // Settings → Apply → Filling: the extension's fill switches (pages/fill-settings.js)
 applySettings(); applyChoice();
 await find();
 await poolShare();

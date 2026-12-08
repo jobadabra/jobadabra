@@ -59,6 +59,8 @@ if (process.env.JP_JOURNEY === '1' || process.env.JP_REVIEW === '1') {   // JP_R
   if (process.env.JP_JOURNEY === '1') hooks.setPageHandler((await import('../../lib/page-step.js')).pageStepHandler({terminals, review, appLog: (await import('../../lib/log.js')).log}));
   hooks.setReviewHandler(payload => { const report = review.report(terminals.list(), payload); return report.moved ? {...report, tab: review.tabOf(String(payload?.session || ''), String(payload?.boot || '')) || null} : report; });
 }
+// The extension asks the app for its fill switches (Settings → Apply → Filling, lib/fill-settings.js): served here as by the Electron app, so a replay's eligibility stop follows settings.json.
+(await import('../../lib/fill-settings.js')).registerFillSettings({DEMO: false, server: {setVisitRoute: (await import('../../lib/server-hooks.js')).setVisitRoute}, storage, packaged: false});
 const server = start(storage, error => console.error(`offline app: server error ${error?.message || error}`));
 await new Promise(resolve => server.once('listening', resolve));
 console.log(JSON.stringify({ready: true, guarded, port: PORT, token: extensionToken(storage), extensionId: EXTENSION_ID, dir}));

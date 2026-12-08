@@ -93,7 +93,7 @@ export async function resolveFillAnswers(run) {
     kitSkips = kitStance({kitAnswers, hasKit, matched: fromKit.size}).skipEligibility;
     if (kitSkips) force = true;
     if (withKit) later = open;
-    const cached = reuse && !withKit ? await cachedAI(tab, open) : null;
+    const cached = reuse && !withKit ? await cachedAI(tab, open, config.testMode) : null;
     if (withKit) { /* Claude after the fill */ } else if (cached) {
       ai = cached;
       if (!ai.eligible && !force && config.checkEligibility !== false) return {ineligible: true, note: ai.eligibility_note || '', usd: 0, ...verdictFields({ai})};

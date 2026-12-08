@@ -29,7 +29,7 @@ globalThis.chrome?.tabs?.onRemoved?.addListener(forgetReads);
 const FAMILIES = {'/extension/page-kind': 'page', '/extension/escalate': 'page', '/extension/account-judge': 'account', '/extension/answer': 'answer'};
 export const GUARDED_ROUTES = Object.keys(FAMILIES);
 // Routes asked with a tab that are NOT an AI answer applied to a page (a record, a secret, a ticket, a popup choice, a count): nothing to go stale.
-export const EXEMPT_ROUTES = ['/extension/event', '/extension/site-password', '/extension/account-code', '/extension/dismiss-popup', '/extension/pick-choice', '/extension/aliases', '/extension/recipes', '/extension/pick-upload', '/extension/run', '/extension/kit', '/extension/me',
+export const EXEMPT_ROUTES = ['/extension/event', '/extension/site-password', '/extension/account-code', '/extension/dismiss-popup', '/extension/pick-choice', '/extension/aliases', '/extension/recipes', '/extension/pick-upload', '/extension/run', '/extension/kit', '/extension/me', '/extension/fill-settings',
   '/extension/confirmation'];   // confirmation: the verdict on a submit the person made, about that event and not the page's state now (a redirect after it must not drop it)
 const CONFIDENT = 0.8;
 const judged = new Map();   // `${tab} ${family}${phase}` -> {key, at, by, answer}: the latest judgment landed

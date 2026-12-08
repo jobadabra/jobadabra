@@ -13,6 +13,7 @@ import {launchOnce} from './chrome-launch-once.js';
 import {extensionTarget, linkedinPageOpener, openExtensionPage} from './extension-target.js';
 import {newer} from './updater.js';
 import {registerLinkedinHandlers} from './linkedin-handlers.js';
+import {registerFillSettings} from './fill-settings.js';
 import {registerEasyApplyHandlers} from './easy-apply-handlers.js';
 import {createSignIn} from './linkedin-signin-window.js';
 
@@ -107,4 +108,5 @@ export function registerBrowserHandlers(ctx) {
   // A press that opened nothing says why (lib/extension-target.js): never "extension needed" while the extension has checked in.
   registerLinkedinHandlers({DEMO, ipcMain, server, storage, signIn: createSignIn({BrowserWindow, shell, hidden: HIDDEN}), openPage: linkedinPageOpener({server, installed: () => extensionInstall.installed({folder: extensionFolder()}), open: extensionInstall.openInChrome})});
   registerEasyApplyHandlers({DEMO, ipcMain, storage, packaged: app?.isPackaged ?? true});   // LinkedIn Easy Apply's switch (plan 1/5), beside LinkedIn jobs; no app known = packaged: not offered
+  registerFillSettings({DEMO, server, storage, packaged: app?.isPackaged ?? true});   // the extension's fill switches, kept in Settings → Apply (lib/fill-settings.js)
 }
