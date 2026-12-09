@@ -26,7 +26,7 @@ const rescoreKit = base => {
     call: () => ({outside: [...document.querySelectorAll('.view[data-view="jobs"] *')].filter(node => !node.closest('#jobs-suggestions') && !node.children.length && node.offsetParent).map(node => node.textContent).join(' ')}),
     // The old-scores item: the folded row's words, its dots and Show all; then, opened, its sentence and its button (renderer/rescore-entry.js).
     row: async () => {
-      const folded = await base.until(() => /old score/.test(document.getElementById('jobs-suggestions-summary').title) && {line: document.getElementById('jobs-suggestions-summary').title,
+      const folded = await base.until(() => /scored with old settings/.test(document.getElementById('jobs-suggestions-summary').title) && {line: document.getElementById('jobs-suggestions-summary').title,
         dots: [...document.querySelectorAll('#jobs-suggestions-dots .attention-dot')].map(dot => dot.getAttribute('aria-label')), toggle: document.getElementById('jobs-suggestions-more').textContent}, 'the folded Jobs bar');
       if (!document.getElementById('jobs-suggestions-more').hidden) document.getElementById('jobs-suggestions-more').click();
       return base.until(() => {
@@ -37,6 +37,7 @@ const rescoreKit = base => {
     rowGone: () => !document.querySelector('#jobs-suggestions-list [data-suggestion="rescore"]'),
     rows: () => [...document.querySelectorAll('#jobs-body .job-row .fit-cell')].map(cell => ({stale: cell.classList.contains('is-stale'), ring: cell.querySelector('.fit-ring')?.textContent.trim(), badge: !!cell.querySelector('.fit-ring.is-old .fit-old-badge'), label: cell.querySelector('.fit-label')?.textContent.trim() || '', tip: cell.title})),
     pressFind: () => document.getElementById('refresh').click(),
+    pressRow: () => document.querySelector('#jobs-suggestions-list [data-suggestion="rescore"] button').click(),   // the bar's Re-score (owner, 9 Dec 2026: it opens Score first)
     dialogOpen: async () => base.until(() => dialog().open && {title: document.getElementById('score-first-title').textContent, lead: document.getElementById('score-first-lead').textContent,
       buttons: [...dialog().querySelectorAll('button')].map(button => button.textContent.trim())}, 'the Score first dialog'),
     choose: label => press(label),
@@ -58,6 +59,11 @@ before(() => {
     kit.choose('Cancel');
     await kit.dialogClosed();
     out.afterCancel = kit.searchState() === before;
+    kit.pressRow();
+    out.rowDialog = await kit.dialogOpen();
+    kit.choose('Cancel');
+    await kit.dialogClosed();
+    out.afterRowCancel = kit.searchState() === before;
     kit.pressFind();
     await kit.dialogOpen();
     kit.choose('Find jobs without re-scoring');
@@ -86,8 +92,8 @@ test('after a strategy change every fit stays on its row as a dashed ring with a
 
 test('Jobs carries one call, an item of the Jobs bar: the Strategy notice\'s sentence, the same count, a Re-score button, the yellow dot; no notice above the list', live, () => {
   assert.match(stale.row.text, /^2 jobs were scored using previous search settings\./);
-  assert.equal(stale.row.button, 'Re-score 2');
-  assert.match(stale.row.line, /2 old scores/, 'the folded row names it');
+  assert.equal(stale.row.button, 'Re-score');
+  assert.match(stale.row.line, /2 scored with old settings/, 'the folded row names it (owner, 9 Dec 2026)');
   assert.ok(stale.row.dots.some(label => /improve/.test(label)), 'the yellow dot counts it');
   assert.equal(stale.row.toggle, 'Show all ▾');
   assert.doesNotMatch(stale.call.outside, /previous search settings/, 'no second notice outside the bar');
@@ -99,6 +105,8 @@ test('Find jobs with scores from the previous strategy asks "Score first" and st
   assert.deepEqual(stale.dialog.buttons, ['Cancel', 'Find jobs without re-scoring', 'Re-score 2']);
   assert.equal(stale.startedWithDialogOpen, false, 'the search started before the person chose');
   assert.equal(stale.afterCancel, true, 'Cancel started a search');
+  assert.deepEqual(stale.rowDialog, stale.dialog, 'the bar\'s Re-score opens the same Score first dialog, the same count (owner, 9 Dec 2026)');
+  assert.equal(stale.afterRowCancel, true, 'its Cancel started something');
   assert.ok(['searching', 'done'].includes(stale.afterSkip));
 });
 

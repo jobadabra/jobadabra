@@ -6,7 +6,7 @@ import {RESCORE_KEY, rescoreEntries} from '../../../renderer/rescore-entry.js';
 import {LOOK, SEVERITY, bySeverity, entryParts, severityOf} from '../../../renderer/suggestions.js';
 import {noticeTitle, callHint} from '../../../renderer/rescore-words.js';
 
-test('old scores are one row: the notice\'s own sentence, its hint, and the Re-score button with its count; none at 0 or while a re-score runs', () => {
+test('old scores are one row: the notice\'s own sentence, its hint, "N scored with old settings" and a Re-score button (it opens Score first); none at 0 or while a re-score runs', () => {
   const [entry, ...more] = rescoreEntries({count: 10});
   assert.equal(more.length, 0);
   assert.equal(entry.key, RESCORE_KEY);
