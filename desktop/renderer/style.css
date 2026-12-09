@@ -1418,7 +1418,7 @@ main { min-width: 0; }
 .ss-needs.is-ready .ss-needs-bar span { background: var(--good); }
 .ss-needs[data-kind='progress'] .ss-fact-head .icon { color: var(--info); }
 /* Details, folded: the job's facts, What happened (with the technical log) and Claude's report as parts of one card. */
-.ss-details .ss-job, .ss-details .ss-steps, .ss-details .ss-report { padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.ss-details .ss-job, .ss-details .ss-steps, .ss-details .ss-claude-report { padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
 .ss-details .ss-job { border-top: 0; padding-top: 0; }
 .ss-detail-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .ss-detail-head > button { margin-left: auto; }
