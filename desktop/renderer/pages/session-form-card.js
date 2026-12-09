@@ -47,14 +47,17 @@ export async function addJobFor(item) {
   if (added?.ok) { try { const fresh = (await window.pilot.jobs()).jobs; if (Array.isArray(fresh)) shared.allJobs = fresh; } catch {} }
   return added || {ok: false};
 }
-/** -> the ⋯ menu's CV entries for a session's job: Add job to my list until it is listed, then Check match and (unless tailored or tailoring) Tailor my CV. */
-export function cvMenu(item, {done = () => {}} = {}) {
+/** -> the ⋯ menu's CV entries for a session's job: Add job to my list until it is listed, then Check match and (unless tailored or tailoring) Tailor my CV.
+ * problem(title, text): says a refusal (the caller's toast; this module stays below startup.js). */
+export function cvMenu(item, {done = () => {}, problem = () => {}} = {}) {
   if (!item?.url || isSubmitted(item)) return [];
   const job = jobOf(item);
-  if (!job?.code) return [{label: t('pagesSessionSimple.addJobList'), run: async () => { await addJobFor(item); done(); }}];
+  // A refusal says so (the old row turned into Retry with the reason): the menu closes, so a toast carries it.
+  const failed = (title, result) => { if (!result?.ok) problem(title, result?.text || result?.error || t('pagesCommon.tryAgain')); };
+  if (!job?.code) return [{label: t('pagesSessionSimple.addJobList'), run: async () => { failed(t('pagesCommon.notAdded'), await addJobFor(item)); done(); }}];
   const info = [...cvSeen.entries()].filter(([key]) => key.startsWith(`${item.url}:`)).map(([, value]) => value.info).find(Boolean);
   return [{label: t('pagesSessionSimple.checkMatch'), run: () => openMatchCheck(job)},
-    ...(info?.tailored || info?.working ? [] : [{label: t('pagesSessionStates.tailorMyCv'), run: async () => { await tailorFor(item); done(); }}])];
+    ...(info?.tailored || info?.working ? [] : [{label: t('pagesSessionStates.tailorMyCv'), run: async () => { failed(t('pagesJobs.tailorFailed'), await tailorFor(item).catch(error => ({ok: false, error: error.message}))); done(); }}])];
 }
 // The missing approved letter: a row above the list (it decides an application more than any field), its pill beside the bar.
 function showBefore(item, account = false, letterGiven = false, letterAsked = false, letterFailed = false) {
@@ -80,28 +83,37 @@ function showBefore(item, account = false, letterGiven = false, letterAsked = fa
   });
 }
 const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-/** The form's progress on the page: the list's thin bar and its pill, and the "Filled answers" fold (formCounts: the one source of 7/9 and of the fold's count). */
-export function showFormCard(item, state) {
-  const card = $('ss-form-card'), gone = formGone(item);
-  const counts = formCounts(state), account = accountCardOf(item, state);
+// The list's thin bar and its count (listWords: the one source of 7/9), green when the form is ready.
+function showBar(item, state, {gone, counts, account}) {
   const bar = !gone && state?.total ? listWords({open: 0, counts: account ? {total: account.total, done: account.done} : counts}).bar : null;
   show($('ss-needs-bar'), !!bar);
   $('ss-needs-count').textContent = bar ? bar.text : '';
   $('ss-needs-count').title = bar ? bar.title : '';
   if (bar) $('ss-form-bar').style.width = bar.width;
   $('ss-needs-card').classList.toggle('is-ready', !!state?.ready && !gone);
-  $('ss-form-pill').replaceChildren(...(gone || !state?.total ? []
-    : account ? [pill(account.pill.text, account.pill.tone, {dot: true, title: t('pagesSessionStates.accountStep')})]
-    : isSubmitted(item) ? [pill(t('pagesSession.submitted'), 'good', {dot: true})]
-    : state.ready ? [pill(t('pagesSessionStates.readySubmit'), 'good', {dot: true})]
-    : state.needs && !state.left ? [pill(t('pagesDynamicSessionReports.m337', {"value1": state.needs === '1' ? t('pagesSessionStates.seeForm') : state.needs}), 'warn', {title: t('pagesSessionStates.onlyYou')})]   // the AI's veto (a consent link, a picklist the count cannot see)
-    : []));
-  card.hidden = !state?.total || gone;
-  if (card.hidden) { show($('ss-before'), false); return; }
-  showBefore(item, !!state.account, state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
-  // Who filled it: you (after the fill was over) or the fill (Claude, the extension); the time only when the app saw it. Sorted as filled.
+}
+// The list's pill: the account step, Submitted, Ready to submit, or the AI's veto (a consent link, a picklist the count cannot see); none otherwise.
+function formPill(item, state, {gone, account}) {
+  if (gone || !state?.total) return [];
+  if (account) return [pill(account.pill.text, account.pill.tone, {dot: true, title: t('pagesSessionStates.accountStep')})];
+  if (isSubmitted(item)) return [pill(t('pagesSession.submitted'), 'good', {dot: true})];
+  if (state.ready) return [pill(t('pagesSessionStates.readySubmit'), 'good', {dot: true})];
+  if (!state.needs || state.left) return [];
+  const value1 = state.needs === '1' ? t('pagesSessionStates.seeForm') : state.needs;
+  return [pill(t('pagesDynamicSessionReports.m337', {value1}), 'warn', {title: t('pagesSessionStates.onlyYou')})];
+}
+const fieldRow = (kind, time, mark, label, by = '') => {
+  const li = el('li', kind);
+  const text = el('span', 'ss-form-label', label);
+  text.title = label;
+  li.append(el('span', 'ss-form-time', time), el('b', 'ss-form-mark', mark), text);
+  if (by) li.append(el('span', 'ss-form-by', by));
+  return li;
+};
+// The "Filled answers" fold: who filled each answer (you, after the fill was over, or the fill), the time only when the app saw it, sorted as filled.
+// The account step has no list above (its empty fields are the account's): what is left for you there is listed here, first, and the fold opens.
+function fillFold(card, item, state, {counts, account}) {
   const filled = [...(account ? state.filled || [] : counts.filled)].sort((a, b) => a.at - b.at);
-  // The account step has no list above (its empty fields are the account's): what is left for you there is listed here, first, and the fold opens.
   const left = account ? account.left : [];
   const start = filled.find(field => field.at)?.at || 0;
   $('ss-form-title').textContent = account ? account.title : t('pagesSessionSimple.filledAnswers', {count: filled.length});
@@ -109,16 +121,25 @@ export function showFormCard(item, state) {
   card.classList.toggle('is-open', !!account || card.classList.contains('is-open') && card.dataset.session === item.id);
   card.dataset.session = item.id;
   card.hidden = !filled.length && !left.length;
-  const row = (kind, time, mark, label, by = '') => {
-    const li = el('li', kind);
-    const text = el('span', 'ss-form-label', label);
-    text.title = label;
-    li.append(el('span', 'ss-form-time', time), el('b', 'ss-form-mark', mark), text);
-    if (by) li.append(el('span', 'ss-form-by', by));
+  const leftRow = (label, index) => {
+    const li = fieldRow('is-left', '', '○', label, index === 0 && state.needs ? t('pagesAuditThird.a179') : '');
+    li.title = reasonFor(state, label) || '';   // why the fill left it (reason-words.js)
     return li;
   };
-  $('ss-form-fields').replaceChildren(
-    ...left.map((label, index) => { const li = row('is-left', '', '○', label, index === 0 && state.needs ? t('pagesAuditThird.a179') : ''); li.title = reasonFor(state, label) || ''; return li; }),   // why the fill left it (reason-words.js)
-    ...filled.map(field => row(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label,
-      field.by === 'you' ? 'you' : '')));
+  const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label, field.by === 'you' ? 'you' : '');
+  $('ss-form-fields').replaceChildren(...left.map(leftRow), ...filled.map(filledRow));
 }
+/** The form's progress on the page: the list's thin bar and its pill, and the "Filled answers" fold (formCounts: the one source of 7/9 and of the fold's count). */
+export function showFormCard(item, state) {
+  const card = $('ss-form-card'), gone = formGone(item);
+  const parts = {gone, counts: formCounts(state), account: accountCardOf(item, state)};
+  showBar(item, state, parts);
+  $('ss-form-pill').replaceChildren(...formPill(item, state, parts));
+  card.hidden = !state?.total || gone;
+  if (card.hidden) { show($('ss-before'), false); return; }
+  showBefore(item, !!state.account, state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
+  fillFold(card, item, state, parts);
+}
+// The session page's header reads these through shared (session-log.js would close an import cycle).
+shared.cvMenu = cvMenu;
+shared.cvLine = cvLine;

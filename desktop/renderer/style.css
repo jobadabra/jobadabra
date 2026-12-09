@@ -1444,7 +1444,7 @@ main { min-width: 0; }
 .ss-need.is-ask .ss-need-actions { flex: none; }
 /* A knockout question's row (need-knockout.js): a warning edge and a bold line, the same edge as the other warning cards. */
 .ss-need.is-knockout { padding-left: calc(var(--sp-3) - 3px); border-left: 4px solid var(--warn); border-left-color: var(--warn); }
-.ss-need-knock { justify-self: start; width: fit-content; color: var(--bad); background: var(--bad-soft); font-size: var(--fs-xs); font-weight: 600; padding: 1px var(--sp-2); border-radius: var(--r-pill); }   /* a tag: "Can reject you automatically" */
+.ss-need-knock { justify-self: start; width: fit-content; color: var(--bad); background: var(--bad-soft); font-size: var(--fs-xs); font-weight: 600; padding: 0 var(--sp-2); border-radius: var(--r-pill); }   /* a tag: "Can reject you automatically" */
 /* What Claude did: folded by default (a report to look up, not a task). */
 .ss-done-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-4); background: var(--surface); margin: 0; }
 .ss-done-card > summary { list-style: none; cursor: pointer; margin: 0; padding: var(--sp-1) 0; }

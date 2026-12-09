@@ -34,9 +34,8 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 const panelDead = new Set();
 const hhmmOf = iso => displayDate(new Date(iso), {hour: '2-digit', minute: '2-digit'});
 const sessionButton = actionButton;
-// A button the state offers that is not the next step: drawn in the header's ⋯ menu, not beside the status line (stepMenu, read by session-log.js when ⋯ opens).
+// A button the state offers that is not the next step: drawn in the header's ⋯ menu, not beside the status line (shared.stepMenu, read by session-log.js when ⋯ opens).
 const quiet = button => { button.dataset.menu = '1'; return button; };
-export let stepMenu = [];
 // A row that shows one line and unfolds the rest on click (a › that turns).
 function foldRow(short, more) {
   const li = el('li', 'ss-check');
@@ -338,7 +337,7 @@ export function renderNextStep(item) {
     if (toIt) { toIt.classList.replace('secondary', 'primary'); actions.splice(actions.indexOf(toIt), 1); actions.unshift(toIt); }
   }
   // Beside the status line: the way to the form, I submitted it and the state's own answer; the rest (Pause, Skip, Watch the log, Resume, Remove) in ⋯ (owner, 9 Dec 2026).
-  stepMenu = actions.filter(button => button.dataset?.menu).map(button => ({label: button.textContent.trim(), run: () => button.click()}));
+  shared.stepMenu = actions.filter(button => button.dataset?.menu).map(button => ({label: button.textContent.trim(), run: () => button.click()}));
   drawActions($('ss-actions'), actions.filter(button => !button.dataset?.menu));
   // The list leads the status line when the form's fields are what is left: open (in Chrome) and a filled form's review.
   const fromList = !gone && (open || review);

@@ -21,12 +21,10 @@ import {sessionPanels} from '../sessions-cache.js';
 import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
-import {stepMenu} from './session-next-step.js';
-import {cvLine, cvMenu} from './session-form-card.js';
 import {toastMessage} from './startup.js';
 import {syncTips} from '../tips.js';
 import {storeName} from '../store-words.js';
-import {NO_PLACE} from '../targets.js';
+import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 
@@ -79,8 +77,8 @@ function detailMenu(item) {
   if (again) menu.push({label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
   if (!isSubmitted(item)) menu.push({label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)});
   if ($('ss-cancel-all').dataset.offered) menu.push({label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
-  menu.push(...stepMenu);   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
-  menu.push(...cvMenu(item, {done: () => renderSessionPage()}));
+  menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
+  menu.push(...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || []));
   menu.push({label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
   // The session's own menu (sessions.js): its first entry, the posting, reads View job here.
   const own = sessionMenu(item);
@@ -151,7 +149,7 @@ export function renderSessionPage() {
     if (opened && !formGone(item) && !unknown) line.append(ticking(el('span'), t('pagesAuditThird.a183'), new Date(tab.tabAt).toISOString()));
     words.append(line);
   }
-  const cv = cvLine(item);
+  const cv = shared.cvLine?.(item) || '';
   if (cv) words.append(el('span', 'muted small', cv));
   const view = Object.assign(el('a', 'link small', t('pagesSessionStates.viewJob')), {href: '#'});
   view.addEventListener('click', event => { event.preventDefault(); window.pilot.openExternal(item.url); });
