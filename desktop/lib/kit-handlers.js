@@ -22,6 +22,7 @@ import {log as appLog} from './log.js';
 import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
 import {findOffice} from './office.js';
+import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 const NEEDS_AI = 'Choose your AI in Settings → Connections → AI first.';
 // Ready's night gets a job's kit through the app's one Apply readiness step (its kit, then its form check; spec 2026-11-07-apply-readiness-design.md, decision 3 "kit + check").
@@ -66,8 +67,8 @@ export function registerKitHandlers(ctx) {
     if (gate) return gate;
     const blocked = await allowanceBlock();
     if (blocked) return blocked;
-    // Why (5 Nov 2026, owner: "Confirm during the build that the computer has the AI it needs"): stop before engine work when this computer has no AI ready; explain it in the current display locale for UI calls while quiet pipeline errors stay canonical.
-    if (!aiReady()) return {ok: false, error: displayError(quiet,'kitNotice.needsAI',NEEDS_AI)};
+    // Why (5 Nov 2026, owner: "Confirm during the build that the computer has the AI it needs"; 8 Dec 2026, AI switch point 5): no engine work starts without a ready AI. A press from the window answers the reason and the AI to go back to (lib/ai-needed.js), so the window asks "Your AI isn't working yet" with Stay / Switch back; a quiet pipeline run keeps its canonical words.
+    if (!aiReady()) return (!quiet && aiNeed(storage)) || {ok: false, error: displayError(quiet,'kitNotice.needsAI',NEEDS_AI)};   // the window's own press asks the AI switch's question
     // Why (5 Nov 2026, owner: "One press, on this computer"): Apply prepares here even with Always on, so the form opens from the same press. The AI key GitHub uses is copied from this computer.
     // Why (5 Nov 2026, #3297 follow-up): an Always on search fills GitHub's job database; the copy here can lag up to 5 minutes, and a job missing from it is drafted with no posting text.
     if (storage.settings().cloud?.repo) await syncJobs(storage).catch(error => log(`Cloud job list: ${error.message}`));
@@ -94,7 +95,7 @@ export function registerKitHandlers(ctx) {
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
   const tailorCv = async (code, name = 'this job', {show = true, quiet = false} = {}) => {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
-    if (!key && !ai) return {ok: false, error: displayError(quiet,'kitNotice.needsAI',NEEDS_AI)};
+    if (!key && !ai) return (!quiet && aiNeed(storage)) || {ok: false, error: displayError(quiet,'kitNotice.needsAI',NEEDS_AI)};
     try {
       let cost = 0;
       if (!cvlib.baseCv(storage)) {

@@ -12,6 +12,15 @@ const call = name => (...args) => ipcRenderer.invoke(name, ...args).then(result 
   if (result && result.needsMove) { need = {name, args, reason: result.reason}; window.dispatchEvent(new CustomEvent('pilot-needs-move', {detail: {reason: result.reason, text: result.text}})); }
   // Apply with no Chrome extension to fill the form (lib/extension-gate.js): the window explains why and guides the install.
   if (result && result.needsExtension) window.dispatchEvent(new CustomEvent('pilot-needs-extension', {detail: {state: result.state, text: result.text}}));
+  // An AI task whose AI cannot run (lib/ai-needed.js, owner 8 Dec 2026): the press waits while the window asks "Your AI isn't working yet" (renderer/ai-needed-ask.js);
+  // Switch back runs the same press again (pilot-ai-back), Stay lets it go with its answer (pilot-ai-stay). Only the reason and the AI's name cross, as the event's detail.
+  if (result && result.needsAi) return new Promise(resolve => {
+    const done = again => { window.removeEventListener('pilot-ai-back', yes); window.removeEventListener('pilot-ai-stay', no); resolve(again ? call(name)(...args) : result); };
+    const yes = () => done(true), no = () => done(false);
+    window.addEventListener('pilot-ai-back', yes);
+    window.addEventListener('pilot-ai-stay', no);
+    window.dispatchEvent(new CustomEvent('pilot-needs-ai', {detail: {reason: String(result.reason || ''), previous: String(result.previous || '')}}));
+  });
   // First Apply (lib/apply-choice-gate.js): the pressed action waits while the window asks how to apply (renderer/pages/apply-choice.js), then runs
   // again; Not now answers {cancelled}. Plain events both ways: nothing crosses the bridge but the event's name.
   if (result && result.needsApplyChoice) return new Promise(resolve => {

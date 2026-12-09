@@ -16,5 +16,6 @@ export default {
   "reasonNone": "niciun AI nu este ales",
   "claudeKey": "Cheie API Claude",
   "openaiKey": "Cheie API OpenAI",
-  "notWorking": "Nu funcționează · {reason}"
+  "notWorking": "Nu funcționează · {reason}",
+  "notReady": "AI-ul tău nu funcționează încă: {reason}."
 };

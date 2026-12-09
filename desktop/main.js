@@ -102,7 +102,7 @@ import {registerJobsHandlers} from './lib/jobs-handlers.js';
 import {registerJobsExportHandlers} from './lib/jobs-export-handlers.js';
 import {registerStrategyDraftHandlers} from './lib/strategy-draft-handlers.js';
 import {registerDraftEditHandlers} from './lib/draft-edit-handlers.js';
-import {registerSetupHandlers} from './lib/setup-handlers.js';
+import {aiNeed, registerSetupHandlers} from './lib/setup-handlers.js';   // aiNeed: Apply's "Your AI isn't working yet" (lib/ai-needed.js)
 import {registerExtServerHandlers} from './lib/ext-server-handlers.js';
 import {registerBackgroundHandlers} from './lib/background-handlers.js';
 import {createAppNotify} from './lib/app-notify.js';
@@ -304,7 +304,7 @@ function handlers() {
   registerAppMetaHandlers({DEMO, FROM_SOURCE, FROM_STORE, restartAfterQuitGuard: reason => restarter.restart(reason), app, betaOn, checkForUpdate, cloud, dialog, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track,
     getLicense: () => license, getPlan, aiCaps, shell, getTelemetry: () => telemetry, getUpdateOffer, setUpdateOffer,
     getUpdateCheckedAt, getWindow: () => window, channels});   // lib/app-meta-handlers.js
-  const {showForm} = registerApplyHandlers({DEMO, extensionGate, allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track});   // lib/apply-handlers.js
+  const {showForm} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track});   // lib/apply-handlers.js
   registerCvAndLettersHandlers({BrowserWindow, DEMO, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, toWindow});   // lib/cv-handlers.js
   registerPortraitHandlers({DEMO, ipcMain, storage});   // lib/portrait-handlers.js
   registerCvBuildHandlers({dialog, getWindow: () => window, ipcMain, printPdf, shell, storage, syncCv});   // lib/cv-build-handlers.js

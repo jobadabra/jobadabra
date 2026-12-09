@@ -25,6 +25,7 @@ const modules={
   'github.js':{syncDatabase:forbidden('cloud')},
   'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);return true;}},
   'notion-gate.js':{notionInUse:()=>root().notion},
+  'ai-needed.js':{aiNeed:()=>null},   // the AI switch's question (lib/ai-needed.js): these tests read the words a quiet run prints
   'job-letter-handlers.js':{registerJobLetterHandlers:()=>({makeFor:async()=>root().letter})},
   'ready-handlers.js':{registerReadyHandlers:ctx=>{root().ready=ctx;}},
   'apply-readiness-registry.js':{readinessOf:()=>null},

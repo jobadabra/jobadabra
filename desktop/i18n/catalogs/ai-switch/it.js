@@ -16,5 +16,6 @@ export default {
   "reasonNone": "nessuna IA scelta",
   "claudeKey": "Chiave API Claude",
   "openaiKey": "Chiave API OpenAI",
-  "notWorking": "Non funziona · {reason}"
+  "notWorking": "Non funziona · {reason}",
+  "notReady": "La tua IA non funziona ancora: {reason}."
 };

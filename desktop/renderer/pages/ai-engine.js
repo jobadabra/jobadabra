@@ -306,8 +306,8 @@ export function aiLeaveGuard(proceed) {
   if (!settingsGuard || !document.getElementById('setting-ai')) return true;
   return settingsGuard(proceed);
 }
-// The engine's name in "Switched to <name>" and "Switch back to <name>".
-const engineName = id => ({free: builtInText(shared.plan?.plan).title, api: t('aiSwitch.claudeKey'), openai: t('aiSwitch.openaiKey'), cli: CLI.claude.short, codex: CLI.openai.short}[id] || id);
+// The engine's name in "Switched to <name>" and "Switch back to <name>" (also pages/ai-needed-ask.js).
+export const engineName = id => ({free: builtInText(shared.plan?.plan).title, api: t('aiSwitch.claudeKey'), openai: t('aiSwitch.openaiKey'), cli: CLI.claude.short, codex: CLI.openai.short}[id] || id);
 
 export function showEngineSettings() {
   const box = document.getElementById('ai-engine-settings');
@@ -316,3 +316,12 @@ export function showEngineSettings() {
 }
 // The plan answered (pages/plan.js): the Built-in AI card's line says what it costs on that plan, so a chooser already drawn is redrawn.
 export const planChanged = () => settingsChooser?.refresh();
+/** The AI was switched from outside the chooser (pages/ai-needed-ask.js: Switch back from an Apply): reads the state back, then every AI name and the chooser follow. */
+export async function aiSwitchedElsewhere() {
+  const fresh = await window.pilot.state?.().catch(() => null);
+  if (fresh?.settings) shared.state = fresh;
+  applyAiNames();
+  window.dispatchEvent(new Event('claude-help'));
+  refreshClaudeHelp();
+  settingsChooser?.refresh();
+}

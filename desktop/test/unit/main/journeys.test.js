@@ -15,6 +15,7 @@ import '../../journeys-linkedin-refresh.js';
 import '../../journeys-no-browser.js';
 import '../../journeys-reopen.js';
 import '../../journeys-background-queue.js';
+import '../../journeys-ai-need.js';
 import * as terminals from '../../../lib/terminals.js';
 import * as apply from '../../../lib/apply.js';
 import {createSessionFlow} from '../../../lib/session-flow.js';

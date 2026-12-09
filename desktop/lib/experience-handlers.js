@@ -9,6 +9,7 @@ import {registerLinkedinImportHandlers} from './linkedin-import-handlers.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {log as appLog} from './log.js';
+import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 // Demo mode (look-around, screenshots): a made-up bank, nothing read from disk.
 const DEMO_VIEW = {main: {name: 'Ada Example', roles: 2, skills: 'AWS, Terraform'},
@@ -28,7 +29,7 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
   const step = (what, extra = {}) => { const win = getWindow(); if (win && !win.isDestroyed()) win.webContents.send('experienceStep', {what, ...extra}); };
   const withChanges = (before, ok = true, extra = {}) => { const view = experience.view(storage); return {ok, ...view, changes: experience.viewChanges(before, view), ...extra}; };
   ipcMain.handle('experienceAddCv', async () => {
-    if (noAi()) return {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
+    if (noAi()) return aiNeed(storage) || {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
     if (!experience.view(storage).main) return {ok: false, error: 'Read your main CV first (CV → Read my CV PDF): other versions are compared with it.'};
     // Why (3 Nov 2026, #3055): at the limit the person is told before the file picker, not refused after choosing a PDF.
     if (experience.atLimit(storage)) return withChanges(experience.view(storage), false, {error: experience.LIMIT_ERROR});
@@ -50,7 +51,7 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
     return withChanges(before, ok, {results, ...(ok ? {} : {error: results.map(r => `${r.name}: ${r.error}`).join(' ')})});
   });
   ipcMain.handle('experienceAddLinkedin', async () => {
-    if (noAi()) return {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
+    if (noAi()) return aiNeed(storage) || {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
     if (!experience.view(storage).main) return {ok: false, error: 'Read your main CV first (CV → Read my CV PDF): LinkedIn is compared with it.'};
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.chooseLinkedin'), filters: [{name: t('native.linkedinFilter'), extensions: ['zip', 'pdf']}], properties: ['openFile']});
     if (picked.canceled || !picked.filePaths[0]) return {ok: false, cancelled: true};
@@ -79,7 +80,7 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
   });
   ipcMain.handle('experienceRemoveAdded', (_, id) => (DEMO ? {ok: true, ...experience.view(storage), added: DEMO_VIEW.added.filter(item => item.id !== String(id))} : withChanges(experience.view(storage), added.removeAdded(storage, id))));
   ipcMain.handle('experienceRematch', async () => {
-    if (noAi()) return {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
+    if (noAi()) return aiNeed(storage) || {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
     try {
       const before = experience.view(storage);
       const done = await experience.rematchStale(storage, {...ai(), onStep: what => step(what, {name: 'your other versions', index: 1, total: 1})});
