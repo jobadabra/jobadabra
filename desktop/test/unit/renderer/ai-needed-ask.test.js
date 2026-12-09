@@ -1,5 +1,5 @@
 // The AI switch's question where an AI task starts (owner, 8 Dec 2026, point 5), in the real renderer listener (renderer/pages/ai-needed-ask.js) on a tiny DOM:
-// Apply held by the bridge (preload.cjs, pilot-needs-ai) asks "Your AI isn't working yet: <reason>"; Switch back switches and lets the press run again, Stay opens Settings → AI.
+// Apply held by the bridge (preload.cjs, pilot-needs-ai) asks "Your AI isn't working yet: <reason>"; Switch back switches and lets the press run again, Stay opens Settings → Connections → AI.
 // Why: on 17 Nov → 8 Dec, Apply only said "Choose your AI in Settings → Connections → AI first", with no reason and no way back to Built-in AI.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -39,7 +39,7 @@ test('17 Nov case from Apply: the held press asks the reason; Switch back to Bui
   assert.deepEqual(opened, []);
 });
 
-test('Stay and add key opens Settings → AI and lets the press go; with no AI to go back to, Stay is the only button', async () => {
+test('Stay and add key opens Settings → Connections → AI and lets the press go; with no AI to go back to, Stay is the only button', async () => {
   held({reason: 'no AI is chosen', previous: ''});
   assert.equal(question().querySelectorAll('button').length, 1);
   button('Stay and add key').click(); await settle();
@@ -48,7 +48,7 @@ test('Stay and add key opens Settings → AI and lets the press go; with no AI t
   assert.deepEqual(calls, []);
 });
 
-test('a refused Switch back says why and goes to Settings → AI; the press is not run again', async () => {
+test('a refused Switch back says why and goes to Settings → Connections → AI; the press is not run again', async () => {
   refuse = true;
   held({reason: 'the API key is missing', previous: 'free'});
   button('Switch back to Built-in AI').click(); await settle();

@@ -1,6 +1,6 @@
 // The AI switch's question where an AI task starts (owner, 8 Dec 2026, point 5): Apply or any AI task whose AI cannot run answers {needsAi} (lib/ai-needed.js),
 // preload.cjs holds that press and raises pilot-needs-ai; this asks "Your AI isn't working yet: <reason>. [Stay and add key] [Switch back to <previous>]".
-// Switch back switches (useAiEngine: Built-in AI's kept token, or a key tested once) and the held press runs again (pilot-ai-back); Stay opens Settings → AI (pilot-ai-stay).
+// Switch back switches (useAiEngine: Built-in AI's kept token, or a key tested once) and the held press runs again (pilot-ai-back); Stay opens Settings → Connections → AI (pilot-ai-stay).
 import {t} from '../../i18n/index.js';
 import {askAiGuard} from '../ai-switch-guard.js';
 import {NO_PLACE} from '../targets.js';
