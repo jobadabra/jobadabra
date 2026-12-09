@@ -383,7 +383,7 @@
    "tier": 2,
    "steps": [
     {"integration": "desktop/integration/app/screen-apply.test.js", "test": "the Jobs popup has one field, the first N best matching jobs not checked before, and says how many"},
-    {"integration": "desktop/integration/app/screen-apply.test.js", "test": "the session page says it too: \"Before you submit\" counts the knockout question that is still the person's, and says which CV goes in"},
+    {"integration": "desktop/integration/app/screen-apply.test.js", "test": "the session page says it too: the knockout question still the person's is marked once, on its row, and Details says which CV goes in"},
     {"integration": "desktop/integration/app/screen-apply.test.js", "test": "a silent Chrome in Background automation: a queued hidden-browser job says why it waits when the app's link is off, and never talks of the person's Chrome"},
     {"integration": "desktop/integration/app/screen-apply.test.js", "test": "Apply on a saved job without a kit prepares first, and when the kit cannot be drafted says Retry apply and opens nothing"},
     {"integration": "desktop/integration/app/screen-apply.test.js", "test": "a scored job without a kit offers Apply and keeps preparation out of its menu"},
