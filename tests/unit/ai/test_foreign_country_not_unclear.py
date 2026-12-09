@@ -74,7 +74,6 @@ class ForeignCountryNotUnclearTests(unittest.TestCase):
         listers = {
             'Jobs list': lambda: [r['url'] for r in desktop.jobs(self.db, notion_jobs=[], hide_unscored=True)['jobs']],
             'Telegram digest': lambda: [u for u in urls.values() if u in ''.join(digest.build_digest(self.db, seed=1)[0])],
-            'waiting count': lambda: [] if desktop.jobs(self.db, notion_jobs=[], hide_unscored=True)['waiting'] == 0 else ['waiting'],
             'to score': lambda: [j['url'] for j in daily.to_score(self.db, set())],
         }
         for name, listed in listers.items():
@@ -82,8 +81,6 @@ class ForeignCountryNotUnclearTests(unittest.TestCase):
                 shown = listed()
                 for location in FOREIGN:
                     self.assertNotIn(urls[location], shown)
-                if name == 'waiting count':
-                    continue
                 if name != 'to score':   # an unread vague job is never scored, but is listed
                     self.assertIn(urls['Moldova'], shown)
 

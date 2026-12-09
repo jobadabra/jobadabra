@@ -46,13 +46,12 @@ class VagueUnreadListedTests(unittest.TestCase):
         row = next(row for row in result['jobs'] if row['url'] == URL)
         self.assertIsNone(row['fit'])
         self.assertTrue(row['place_unclear'], 'the app says its place is unclear and the posting could not be read')
-        self.assertEqual(result['waiting'], 0, 'not counted as waiting: no refresh will score it')
+        self.assertNotIn('waiting', result, 'held-back jobs are not counted (owner, 9 Dec 2026: "drop the pill"); this one is listed: no refresh will score it')
 
     def test_a_readable_vague_job_still_waits_for_its_reading(self):
         self.db.execute("UPDATE jobs SET description = 'At our Geneva site.' WHERE url = ?", (URL,))
         result = desktop.jobs(self.db, notion_jobs=[], hide_unscored=True)
-        self.assertNotIn(URL, [row['url'] for row in result['jobs']])
-        self.assertEqual(result['waiting'], 1)
+        self.assertNotIn(URL, [row['url'] for row in result['jobs']], 'held back until its score is in; not counted')
 
 
 if __name__ == '__main__':
