@@ -1,9 +1,5 @@
 [
  {
-  "seed": 20261202,
-  "pairs": []
- },
- {
   "seed": 20261203,
   "pairs": [
    "Profile: Build a CV with the AI → App: Read the app in another language"
@@ -34,5 +30,12 @@
  {
   "seed": 20261208,
   "pairs": []
+ },
+ {
+  "seed": 20261209,
+  "pairs": [
+   "start → App: Read the app in another language",
+   "App: Read the app in another language → Settings: Change app language"
+  ]
  }
 ]
