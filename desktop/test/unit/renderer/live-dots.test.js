@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL(`../../../renderer/${path}`, import.meta.url), 'utf8');
 // The running-step lists: the Find card's lines (liveRows) and the Ready card's steps (a pill with dot + is-live).
 const LISTS = [
-  {name: 'Find row log', file: 'pages/find-row.js', uses: /liveRows\(\[\.\.\.row\.log\]/},
+  {name: 'Find card lines', file: 'pages/jobs-find.js', uses: /liveRows\(model\.lines\)/},
   {name: 'Ready card steps', file: 'pages/ready-progress.js', uses: /dot: each\.state === 'now'[\s\S]*is-live/},
 ];
 

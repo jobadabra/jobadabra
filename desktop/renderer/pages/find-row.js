@@ -1,5 +1,6 @@
 // The Find jobs progress row on Jobs (owner, 9 Dec 2026, sketch "Find jobs progress: one compact row"): one line, never taller: its state mark, a title, a thin bar
-// while it runs, the run's numbers, and its actions at the right (Live updates ▾ · Stop; Details · Show N new · ×; Details · Try again). Live updates opens the log
+// while it runs, the run's numbers, and its actions at the right (Live updates ▾ · Stop; Details · Show N new · ×; Details · Try again), then ⤢ to open the full card
+// (owner, 9 Dec 2026: "add this compact version, that can be expanded in what we have as a current"). Live updates opens the log
 // under the row: four lines at most, newest on top. Words: renderer/find-row-model.js. Drawn into #find-card by pages/jobs-find.js. Guarded by: test/unit/renderer/find-row.test.js.
 import '../../i18n/screens-pages.js';
 import '../../i18n/screens-helpers.js';
@@ -13,6 +14,21 @@ const MARKS = {done: 'tick', failed: 'close'};   // problems and refused: a "!" 
 let logOpen = false;   // the Live updates fold: closed by default (the row never grows), the choice kept across the card's redraws
 
 const action = (text, onclick, className) => Object.assign(el('button', `small ${className}`, text), {type: 'button', onclick});
+// A secondary icon-only button with its words as tooltip and label (docs/rules/desktop-ui.md: icons alone only on secondary buttons).
+function iconButton(name, words, onclick, className) {
+  const node = action('', onclick, `secondary icon-btn ${className}`);
+  node.append(icon(name));
+  node.title = node.ariaLabel = words;
+  return node;
+}
+
+/** The full card's own controls when it is the row expanded (pages/jobs-find.js): collapse back to the row, and × on a finished search. */
+export function rowTools(row, on = {}) {
+  const tools = el('span', 'find-row-tools');
+  if (on.collapse) tools.append(iconButton('chevron', t('pagesFindRow.collapse'), on.collapse, 'find-row-collapse'));
+  if (row.actions?.dismiss && on.dismiss) tools.append(iconButton('close', t('pagesFindRow.dismiss'), on.dismiss, 'find-row-dismiss'));
+  return tools;
+}
 
 function mark(kind) {
   if (kind === 'running' || kind === 'starting') return Object.assign(el('span', 'spinner find-row-mark'), {ariaHidden: 'true'});
@@ -77,12 +93,8 @@ export function drawRow(card, row, on = {}, {stoppable = false} = {}) {
   if (row.actions?.details && on.details) actions.append(wand(action(t('pagesFindRow.details'), on.details, 'link find-row-details')));   // the old card's Full report → was a wand button too
   if (row.actions?.show && on.show) actions.append(wand(action(t('pagesFindRow.showNew', {amount: number(row.actions.show)}), on.show, 'primary find-row-show')));
   if (row.actions?.retry && on.retry) actions.append(wand(action(on.retryLabel || t('pagesCommon.tryAgainShort'), on.retry, 'secondary find-row-retry')));   // starts a search: an AI action
-  if (row.actions?.dismiss && on.dismiss) {
-    const close = action('', on.dismiss, 'secondary icon-btn find-row-dismiss');
-    close.append(icon('close'));
-    close.title = close.ariaLabel = t('pagesFindRow.dismiss');
-    actions.append(close);
-  }
+  if (on.expand) actions.append(iconButton('maximize', t('pagesFindRow.expand'), on.expand, 'find-row-expand'));
+  if (row.actions?.dismiss && on.dismiss) actions.append(iconButton('close', t('pagesFindRow.dismiss'), on.dismiss, 'find-row-dismiss'));
   line.append(actions);
   card.replaceChildren(line, ...(log ? [log] : []));
 }

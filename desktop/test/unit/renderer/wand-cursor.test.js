@@ -14,7 +14,7 @@ const STATIC = ['id="refresh"', 'data-refresh-jobs>', 'data-command="run"', 'id=
   'id="cvc-ai-run"', 'id="strategy-redo"', 'id="profile-empty-rebuild"', 'id="prep-go"', 'id="check-mail"',
   'id="iv-save-review"', 'id="rescore-go"', 'id="ss-needs-send-btn"', 'id="draft-build"', 'id="draft-redraft"', 'id="draft-again"', 'id="letter-draft"'];
 const BUILT = [['pages/activity-visits.js', "const claude = el('button'"], ['pages/strategy-rescore.js', "const go = el('button'"],
-  ['job-drawer/tab-documents.js', 'function tailorButton'], ['pages/find-row.js', "'link find-row-details'"], ['pages/find-row.js', "'primary find-row-show'"], ['pages/find-row.js', "'secondary find-row-retry'"], ['pages/jobs-find.js', 'const again = label'], ['pages/ready-card.js', "'Fill tonight on the server'"], ['pages/activity-mail.js', "'Prepare the interview'"], ['pages/jobs-render.js', "label: job.tailored ? 'Re-tailor"], ['pages/focus-suggestions.js', "const node = button(copyField(action, 'label')"],
+  ['job-drawer/tab-documents.js', 'function tailorButton'], ['pages/jobs-find.js', "button('Full report →'"], ['pages/jobs-find.js', 'const again = label'], ['pages/find-row.js', "'link find-row-details'"], ['pages/find-row.js', "'primary find-row-show'"], ['pages/find-row.js', "'secondary find-row-retry'"], ['pages/ready-card.js', "'Fill tonight on the server'"], ['pages/activity-mail.js', "'Prepare the interview'"], ['pages/jobs-render.js', "label: job.tailored ? 'Re-tailor"], ['pages/focus-suggestions.js', "const node = button(copyField(action, 'label')"],
   // A site read in Chrome (its AI filter and reading): Strategy's Open and page links, and the few-jobs card's site button (#2350).
   ['pages/strategy-suggestions.js', "const link = el('button', 'link'"], ['pages/strategy-suggestions.js', "const open = el('button', 'secondary with-icon', 'Open')"],
   ['pages/activity-few-jobs.js', "'Read them in Chrome'"]];
@@ -80,13 +80,12 @@ test('a press on any wand button bursts sparks and flashes it: one delegated lis
   assert.match(css, /\.magic-spark\.is-press\s*\{\s*position: fixed/);
 });
 
-// Why (owner, 9 Dec 2026 sketch "Find jobs progress: one compact row"): a finished search is the row (pages/find-row.js) with Show N new, Details, Try again and ×;
-// only the idle "Find more jobs" card (hidden, drawn for the first paint) keeps the compact card's one button on the right.
-test('the idle "Find more jobs" card keeps its one button on the right; a finished search is the compact row', () => {
+test('the compact Find jobs cards (done, and "Find more jobs" when no search finished here) carry the same one button, on the right', () => {
   const js = read('pages/jobs-find.js'), css = read('find-card.css');
+  assert.match(js, /card\.replaceChildren\(head, again\('Find jobs again'\)\)/);
   assert.match(js, /findHead\('Find more jobs'[\s\S]*again\('Find jobs'\)/);
-  assert.match(js, /drawRow\(card, row/);
-  assert.match(css, /\.find-card\.is-none \{[^}]*justify-content: space-between/);
+  assert.doesNotMatch(js, /show\(card, model\.state !== 'none'\)/, 'the none state draws the compact card');
+  assert.match(css, /\.find-card\.is-done, \.find-card\.is-none(, \.find-card\.is-refused)? \{[^}]*justify-content: space-between/);
 });
 
 test('an empty state whose action says the AI does the work is marked ai: true (the wand + burst), in every caller and in the gallery', () => {

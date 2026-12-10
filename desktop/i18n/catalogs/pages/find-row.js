@@ -32,6 +32,8 @@ const rows = {
   details: ["Details","Details","Détails","Dettagli","Detalles","Detalii","Подробнее"],
   showNew: ["Show {amount} new","{amount} neue zeigen","Voir les {amount} nouvelles","Mostra {amount} nuove","Ver {amount} nuevos","Arată {amount} noi","Показать {amount} новых"],
   newFromSearch: ["New from this search","Neu aus dieser Suche","Nouvelles de cette recherche","Nuove da questa ricerca","Nuevos de esta búsqueda","Noi din această căutare","Новые из этого поиска"],
+  expand: ["Show the full card","Ganze Karte zeigen","Afficher la carte complète","Mostra la scheda completa","Mostrar la tarjeta completa","Arată cardul complet","Показать всю карточку"],
+  collapse: ["Show as one row","Als eine Zeile zeigen","Afficher sur une ligne","Mostra su una riga","Mostrar en una fila","Arată pe un rând","Показать одной строкой"],
   dismiss: ["Dismiss","Ausblenden","Masquer","Nascondi","Ocultar","Ascunde","Скрыть"],
 };
 

@@ -65,3 +65,17 @@ test('the big first-run card and the hidden idle card are not rows', () => {
   assert.equal(findRow({state: 'empty'}), null);
   assert.equal(findRow({state: 'none'}), null);
 });
+
+// Owner, 9 Dec 2026: "add this compact version, that can be expanded in what we have as a current": the row by default, the full card when expanded, the choice kept.
+test('the row is the default view; its expand opens today\'s full card, kept across reloads; × on a finished search in both views', async () => {
+  const fs = await import('node:fs');
+  const read = file => fs.readFileSync(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
+  const find = read('pages/jobs-find.js'), row = read('pages/find-row.js');
+  assert.match(find, /if \(row && !expanded\(\)\) \{\s*drawRow\(/, 'collapsed: the row');
+  assert.match(find, /model\.state === 'searching'\) \{/, 'expanded: today\'s card still draws every state');
+  assert.match(find, /const expanded = \(\) => stored\(EXPANDED\) === '1'/, 'collapsed unless the person expanded it');
+  assert.match(find, /expand: \(\) => \{ store\(EXPANDED, '1'\)/);
+  assert.match(find, /collapse: \(\) => \{ store\(EXPANDED, '0'\)/);
+  assert.match(row, /if \(on\.expand\) actions\.append\(iconButton\('maximize'/);
+  assert.match(row, /export function rowTools[\s\S]*'find-row-collapse'[\s\S]*row\.actions\?\.dismiss && on\.dismiss/);
+});
