@@ -2,8 +2,8 @@
 // cards, Claude and OpenAI (with their marks), for people with their own account; the one picked opens that family's two cards (API key / its own CLI:
 // Claude Code or Codex), the CLI's status block with Verify,
 // the in-family plan-limit fallback and the note.
-// The user picks; in the wizard the step's Continue commits the pick. In Settings a click switches at once with a "Switched to <name> · Undo" pop-up; nothing left
-// behind is deleted, so Undo is instant; leaving the AI settings while the AI cannot run asks first (owner, 8 Dec 2026, after the 17 Nov case: renderer/ai-switch-guard.js).
+// The user picks; in the wizard the step's Continue commits the pick. In Settings a click switches only once that AI is proven (owner, 11 Dec 2026): a plan answers one
+// test call, a key is saved and passes its test; then "Switched to <name> · Undo"; until then the AI in use stays and the card says why. Nothing left behind is deleted, so Undo is instant; leaving the AI settings while the AI cannot run asks first (owner, 8 Dec 2026, after the 17 Nov case: renderer/ai-switch-guard.js).
 import '../../i18n/screens-pages.js';
 import '../../i18n/ai-switch.js';
 import {aiProblem, askAiGuard} from '../ai-switch-guard.js';
@@ -35,6 +35,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   let running = null, manual = false;   // running: the person's own Install / Sign in {what, family, since, seconds}; manual: an install did not finish, so its numbered steps are shown
   let family = picked && picked !== 'free' ? familyOf(picked) : null;   // null: no family open (Free picked, or nothing yet)
   const statuses = {claude: null, openai: null};   // each family's CLI, found and verified separately
+  let trying = null;   // Settings: the engine card clicked whose AI is not proven yet; its plan block or key box shows, the AI in use stays (owner, 11 Dec 2026)
   let saves = 0;   // Why (3 Dec 2026, PR #4467): a Settings refresh must not replace the person's pick while its IPC save still owns it.
   let lastInUse = inUse();   // a Settings refresh follows the AI in use only while the shown card is that one
   const statusOf = () => statuses[family];   // family is null while Free leads: nothing to read
@@ -44,7 +45,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
       text: TEXT.familyHint[id]})), {selected: family && `family-${family}`, label: TEXT.ownAccount, onPick: choice => {
       const id = choice.replace('family-', '');
       if (family !== id) {
-        ({picked, family} = afterClick({picked, family}, choice)); problem = ''; confirming = ''; render();
+        ({picked, family} = afterClick({picked, family}, choice)); problem = ''; confirming = ''; trying = null; render();
         // The wizard also picks its method, so one card carries the check; in Settings a provider card only opens its two cards (a pick there switches the AI).
         if (context !== 'settings') pick(defaultMethod(id, {saved: chosen(shared.state?.settings, hasKey(), context), cliUsable: cliStatus(statusOf(), id).usable}));
       }   // one selection: Free and the other family's pick let go
@@ -55,7 +56,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const render = () => {
     const cli = cliStatus(family && statusOf(), family || 'claude');
     const status = family && statusOf();
-    const chosenCards = selection({picked, family}).cards;   // (the offer banner "run these tasks on your own Claude Code" is gone: the subscription card is first now)
+    const chosenCards = selection({picked, family}).cards;   // the AI in use; a card being tried is not drawn selected
+    const shown = selection({picked: trying || picked, family});   // its details: the key box, the plan block, the note   // (the offer banner "run these tasks on your own Claude Code" is gone: the subscription card is first now)
     // Free leads: one big card (owner, 16 Oct 2026: most early users are not technical), in the wizard and in Settings.
     const builtIn = builtInText(shared.plan?.plan);
     const free = choiceCards([{id: 'free', icon: 'sparkle', title: builtIn.title, size: 'hero', text: context === 'settings' ? builtIn.short : builtIn.text}],
@@ -65,17 +67,18 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const cards = family ? choiceCards(FAMILY_CARDS[family].map(id => ({id, icon: ICONS[id], title: TEXT[id].title, text: context === 'settings' ? TEXT[id].short : TEXT[id].text,
       note: id === CLI_OF[family] && status && ['app-only', 'nothing', 'elsewhere', 'broken'].includes(status.state) ? t('pagesShortActivity.m63', {"cli": FAMILY[family].cli}) : ''})), {selected: chosenCards.find(id => FAMILY_CARDS[family].includes(id)), onPick: pick, label: TEXT.title}) : null;
     // Settings: the key box under the chooser shows only for the API key card of the open family (owner, 16 Oct 2026: hide technical details until asked).
-    if (context === 'settings') for (const foot of document.querySelectorAll('#setting-ai [data-family]')) foot.hidden = selection({picked, family}).keyBox !== API_OF[foot.dataset.family] || foot.dataset.family !== family;
+    if (context === 'settings') for (const foot of document.querySelectorAll('#setting-ai [data-family]')) foot.hidden = shown.keyBox !== API_OF[foot.dataset.family] || foot.dataset.family !== family;
     const head = el('div', 'engine-head');
     head.append(el('h3', '', TEXT.title), el('p', 'muted small', context === 'settings' ? TEXT.settingsSubtitle : TEXT.subtitle));
     const parts = [head];
     parts.push(free, el('p', 'muted small engine-own', TEXT.ownAccount), familyCards(), el('p', 'muted small engine-quality', TEXT.ownQuality), el('p', 'muted small engine-headroom', TEXT.ownHeadroom));
     if (cards) parts.push(cards);
-    if (selection({picked, family}).note) parts.push(cliNote());   // what the old confirm said, now a note under the selected card
+    if (shown.note) parts.push(cliNote());   // what the old confirm said, now a note under the selected card
     // Only the picked subscription card says more: one line (ready, or what is missing), the rest folded under "More about this".
-    const aboutCli = !!family && picked === CLI_OF[family];
+    const aboutCli = !!family && (trying || picked) === CLI_OF[family];
     if (aboutCli) parts.push(cli.checking || busy ? statusBlock(cli) : planBlock(status));
     if (aboutCli && copied) parts.push(el('p', 'muted small', t('pagesActivityMore.detailsCopied')));
+    if (trying && !busy) parts.push(notYet());
     if (problem) parts.push(el('p', 'message error', problem));   // our own words only (a file refused, Free AI could not start): never a CLI's raw message
     if (aboutCli && cli.usable) parts.push(moreAbout(cli));
     box.replaceChildren(...parts);
@@ -85,11 +88,11 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const problemNow = () => aiProblem(inUse(), shared.state, cliUsableOf(inUse()), statuses[familyOf(inUse())]?.installed === false);
   let lastWorking = problemNow() ? null : inUse();   // "Switch back to <previous>": the last AI that could run
   // One switch, from a card's click (setAiEngine; Free through its kept token) or back (Undo, the guard: useAiEngine tests an API key once). -> true when it switched.
-  async function switchTo(id, {back = false} = {}) {
+  async function switchTo(id, {back = false, test = false} = {}) {
     const before = inUse();
     problem = ''; saves++;
     let result;
-    try { result = back || id === 'free' ? await window.pilot.useAiEngine(id) : {ok: true, settings: await window.pilot.setAiEngine(id)}; }
+    try { result = back || test || id === 'free' ? await window.pilot.useAiEngine(id) : {ok: true, settings: await window.pilot.setAiEngine(id)}; }
     catch (error) { result = {ok: false, error: error.message}; } finally { saves--; }
     if (!result?.ok) { problem = result?.error || ''; if (refreshPending) { refreshPending = false; follow(); } render(); return false; }
     await switched(result.settings);
@@ -247,14 +250,17 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   }
   async function pick(id) {
     problem = ''; copied = false;
-    if (context === 'settings') {   // a click switches at once (owner, 8 Dec 2026); Undo in the pop-up, the guard on leaving
-      const wanted = id !== inUse();   // decided at the click: a refresh during the check below must not turn it into a switch
-      ({picked, family} = afterClick({picked, family}, id)); render();
-      // The CLI is checked BEFORE the switch: a check owns the chooser (busy), and a Settings refresh arriving after the switch must not be skipped by it (#4556 Windows CI).
-      if ((id === 'cli' || id === 'codex') && !cliStatus(statusOf(), family).usable) await check();
-      // A refused switch (Built-in AI could not start, a key refused) shows the AI that still runs, not the card that failed; its error stays (Gitar on #4556).
-      if (wanted && id !== inUse() && !(await switchTo(id))) ({picked, family} = {picked: inUse(), family: inUse() === 'free' ? null : familyOf(inUse())});
-      render(); onChange(picked);
+    if (context === 'settings') {   // a click switches only once that AI is proven (owner, 11 Dec 2026); Undo in the pop-up, the guard on leaving
+      if (id === inUse() || id === 'free') {
+        trying = null;
+        if (id !== inUse() && !(await switchTo(id))) { render(); onChange(picked); return; }   // Built-in AI could not start: its error stays
+        ({picked, family} = afterClick({picked, family}, id)); render();
+        if ((id === 'cli' || id === 'codex') && !cliStatus(statusOf(), family).usable) await check();   // the plan in use, not known to run: checked again
+        render(); onChange(picked);
+        return;
+      }
+      trying = id; family = familyOf(id); render();
+      await prove(id);
       return;
     }
     if (id === 'cli' || id === 'codex') {
@@ -270,6 +276,37 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     render();
     onChange(picked);
   }
+  // The card being tried: a plan answers one test call (lib/claude-code.js verify, lib/ai/codex-cli.js), a saved key is tested once (useAiEngine);
+  // only then the switch and its pop-up. A key not saved yet waits for its Save (the 'ai-key-saved' event below). The check never runs twice at once.
+  async function prove(id) {
+    if (trying !== id) return;
+    const isKey = id === 'api' || id === 'openai';
+    if (isKey && !(id === 'api' ? hasKey() : hasOpenAiKey())) { render(); onChange(picked); return; }
+    if (!isKey && !(await check())) { render(); onChange(picked); return; }
+    if (trying !== id) return;   // another card was clicked meanwhile
+    if (await switchTo(id, {test: isKey})) ({trying, picked, family} = {trying: null, picked: id, family: familyOf(id)});
+    render(); onChange(picked);
+  }
+  // Why the card being tried is not in use yet, with the AI that stays: "Add your key to use it…" or "<plan> can't run… Your AI stays <name>." [Try again].
+  function notYet() {
+    const stays = engineName(inUse()) || TEXT.free.title, isKey = trying === 'api' || trying === 'openai';
+    const line = el('div', 'engine-not-yet');
+    if (isKey) { line.append(el('p', 'muted small', t('aiSwitch.addKeyFirst', {name: stays}))); return line; }
+    line.append(el('p', 'message', t('aiSwitch.notSwitched', {reason: t('aiSwitch.reasonCli', {name: engineName(trying)}), name: stays})));
+    const again = Object.assign(el('button', 'secondary', t('aiSwitch.tryAgain')), {type: 'button'});
+    again.addEventListener('click', () => prove(trying));
+    line.append(again);
+    return line;
+  }
+  // A key saved and tested in the key box (pages/connections.js): the card being tried for that key switches now, with its pop-up.
+  const onKeySaved = event => {
+    if (!box.isConnected) { removeEventListener('ai-key-saved', onKeySaved); return; }   // a chooser Settings replaced never switches
+    const id = event.detail?.name === 'OPENAI_API_KEY' ? 'openai' : 'api';
+    if (trying !== id) return;
+    event.detail.switching = true;   // its pop-up says "Switched to …"; the key box's own "works" pop-up is left out
+    switchTo(id).then(done => { if (done) ({trying, picked, family} = {trying: null, picked: id, family: familyOf(id)}); render(); onChange(picked); });
+  };
+  if (context === 'settings') addEventListener('ai-key-saved', onKeySaved);
   render();
   // Each CLI's status is read now and again whenever it could have changed: the window regains focus (the user came back from installing it),
   // and every few seconds while one is still missing. Installing Codex or Claude Code never needs an app restart.
@@ -286,7 +323,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     }
   };
   recheck();
-  const watch = () => { if (!box.isConnected) { clearInterval(timer); removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVisible); } };
+  const watch = () => { if (!box.isConnected) { clearInterval(timer); removeEventListener('focus', onFocus); removeEventListener('ai-key-saved', onKeySaved); document.removeEventListener('visibilitychange', onVisible); } };
   const onFocus = () => recheck(true);
   const onVisible = () => { if (!document.hidden) recheck(true); };
   const timer = setInterval(() => { watch(); if (box.isConnected && Object.values(statuses).some(found => !found?.installed)) recheck(); }, RECHECK_MS);

@@ -405,7 +405,10 @@ export async function init() {
         return;
       }
       $(`set-${id}`).value = '';
-      if (check) toastMessage({title: t('aiSwitch.keyWorks'), body: '', tone: 'good', target: NO_PLACE.itself});   // its one test call passed (owner, 8 Dec 2026)
+      // The AI chooser switches to this key's card when the person was trying it (pages/ai-engine.js; owner, 11 Dec 2026): its "Switched to" says it, once.
+      const saved = {name, switching: false};
+      if (check) dispatchEvent(new CustomEvent('ai-key-saved', {detail: saved}));
+      if (check && !saved.switching) toastMessage({title: t('aiSwitch.keyWorks'), body: '', tone: 'good', target: NO_PLACE.itself});   // its one test call passed (owner, 8 Dec 2026)
       loadSettings();
     });
   }

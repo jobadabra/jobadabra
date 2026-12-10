@@ -21,5 +21,7 @@ export default {
   "changeKey": "Change {key}",
   "openCli": "Open {name} settings",
   "chooseAi": "Choose your AI",
-  "tryAgain": "Try again"
+  "tryAgain": "Try again",
+  "addKeyFirst": "Add your key to use it. Your AI stays {name} until then.",
+  "notSwitched": "{reason}. Your AI stays {name}."
 };

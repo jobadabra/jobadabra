@@ -21,5 +21,7 @@ export default {
   "changeKey": "Изменить: {key}",
   "openCli": "Открыть настройки {name}",
   "chooseAi": "Выбрать ИИ",
-  "tryAgain": "Повторить"
+  "tryAgain": "Повторить",
+  "addKeyFirst": "Добавьте ключ, чтобы им пользоваться. До тех пор ваш ИИ остаётся {name}.",
+  "notSwitched": "{reason}. Ваш ИИ остаётся {name}."
 };

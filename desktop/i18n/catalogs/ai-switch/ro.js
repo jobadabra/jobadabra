@@ -21,5 +21,7 @@ export default {
   "changeKey": "Schimbă {key}",
   "openCli": "Deschide setările {name}",
   "chooseAi": "Alege AI-ul",
-  "tryAgain": "Încearcă din nou"
+  "tryAgain": "Încearcă din nou",
+  "addKeyFirst": "Adaugă cheia ca s-o folosești. Până atunci, AI-ul tău rămâne {name}.",
+  "notSwitched": "{reason}. AI-ul tău rămâne {name}."
 };
