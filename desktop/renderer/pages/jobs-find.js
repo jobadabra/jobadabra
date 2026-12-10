@@ -108,13 +108,30 @@ function rowActions(model) {
   };
 }
 
+// The card for a model: the compact row while collapsed (the default), else today's card, which as the row expanded gets collapse and a finished search's ×.
 function draw(model) {
-  const card = $('find-card');
+  const card = $('find-card'), row = findRow(model, rowContext);
+  if (row && !expanded()) drawRow(card, row, rowActions(model), {stoppable: !!rowContext.stoppable});
+  else {
+    drawCard(card, model);
+    if (row) addRowTools(card, row, model);
+  }
+  card.removeAttribute('aria-busy');
+  show(card, visible(model.state));
+  document.body.dataset.findCard = model.state;
+}
+
+// The full card as the row expanded: collapse back to the row, and a finished search's ×, beside "This search", after the card's button, or at a failure's corner.
+function addRowTools(card, row, model) {
+  const tools = rowTools(row, rowActions(model));
+  if (model.state === 'searching') card.querySelector('.find-head').append(tools);
+  else card.append(tools);
+  tools.classList.toggle('is-corner', model.state === 'failed');
+}
+
+function drawCard(card, model) {
   card.className = `card find-card is-${model.state}`;
-  const row = findRow(model, rowContext);
-  if (row && !expanded()) {
-    drawRow(card, row, rowActions(model), {stoppable: !!rowContext.stoppable});
-  } else if (model.state === 'empty') {
+  if (model.state === 'empty') {
     drawEmpty(card);
   } else if (model.state === 'searching') {
     const chips = el('div', 'chip-row find-steps');
@@ -158,15 +175,6 @@ function draw(model) {
     card.replaceChildren(cardHead(t('pagesControlStatus.searchStopped'), t('pagesControlStatus.searchNotFinished'), {subtitles: [model.problem || t('pagesAuditSecond.a101')]}),
       button(t('pagesCommon.tryAgainShort'), () => start()));
   }
-  if (row && expanded()) {   // the full card: collapse back to the row, and a finished search's ×, at its top right
-    const tools = rowTools(row, rowActions(model));
-    if (model.state === 'searching') card.querySelector('.find-head').append(tools);   // beside "This search"
-    else card.append(tools);   // done and refused: after the card's button; failed: its top right corner
-    tools.classList.toggle('is-corner', model.state === 'failed');
-  }
-  card.removeAttribute('aria-busy');
-  show(card, visible(model.state));
-  document.body.dataset.findCard = model.state;
 }
 
 // The first paint (pages/jobs.js init): the card as it was last drawn; with nothing kept, index.html's skeleton stays until the runs answer.

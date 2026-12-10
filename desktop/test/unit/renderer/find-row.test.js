@@ -71,8 +71,8 @@ test('the row is the default view; its expand opens today\'s full card, kept acr
   const fs = await import('node:fs');
   const read = file => fs.readFileSync(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
   const find = read('pages/jobs-find.js'), row = read('pages/find-row.js');
-  assert.match(find, /if \(row && !expanded\(\)\) \{\s*drawRow\(/, 'collapsed: the row');
-  assert.match(find, /model\.state === 'searching'\) \{/, 'expanded: today\'s card still draws every state');
+  assert.match(find, /if \(row && !expanded\(\)\) drawRow\(/, 'collapsed: the row');
+  assert.match(find, /function drawCard\(card, model\) \{[\s\S]*model\.state === 'searching'\) \{/, 'expanded: today\'s card still draws every state');
   assert.match(find, /const expanded = \(\) => stored\(EXPANDED\) === '1'/, 'collapsed unless the person expanded it');
   assert.match(find, /expand: \(\) => \{ store\(EXPANDED, '1'\)/);
   assert.match(find, /collapse: \(\) => \{ store\(EXPANDED, '0'\)/);
