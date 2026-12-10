@@ -389,6 +389,9 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .conn-steps { list-style: none; margin: 0; padding: 0; counter-reset: conn-step; background: var(--surface-2); border-radius: var(--r-md); }
 .conn-steps li { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4); counter-increment: conn-step; }
 .conn-steps li + li { border-top: 1px solid var(--line); }
+.conn-steps li[hidden] + li { border-top: 0; }   /* a step shown only when needed (Settings → Gmail's 2-Step Verification) */
+/* Settings → Gmail: the link to the 2-Step Verification step under the steps. */
+#gmail-no-two-step { margin-top: var(--sp-2); }
 .conn-steps li::before { content: counter(conn-step); width: 30px; height: 30px; flex: none; display: grid; place-items: center;
   border-radius: 50%; background: var(--surface); color: var(--ink-2); font-size: var(--fs-md); font-weight: 600; }
 .conn-step-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

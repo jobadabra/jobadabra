@@ -1,5 +1,5 @@
 // Settings → Gmail with an app password (owner, 8 Dec 2026: "IMAP + app password (Recommended)"; plan docs/superpowers/plans/2026-12-08-gmail-imap.md 2/4): the card's state,
-// its 3-step dialog (2-Step Verification, an app password, paste and test), each failure in plain words, and Disconnect. The window keeps no app password: it is handed
+// its dialog (an app password, paste and test; 2-Step Verification only when Google refuses App passwords), how the app password is protected, each failure in plain words, and Disconnect. The window keeps no app password: it is handed
 // once to the app's Test (lib/gmail-imap-handlers.js), which keeps it in this computer's secret store only after a sign-in worked. Guard: test/unit/renderer/gmail-imap.test.js.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
@@ -23,6 +23,12 @@ export async function showGmail() {
   return gmail;
 }
 
+/** Show the 2-Step Verification step (hidden at first: App passwords is one Google sign-in; owner, 9 Dec 2026: "Start at App passwords (Recommended)"). */
+function showTwoStep() {
+  $('gmail-two-step').hidden = false;
+  $('gmail-no-two-step').hidden = true;
+}
+
 function openDialog() {
   $('gmail-password').value = '';
   message('gmail-imap-message', '');
@@ -38,7 +44,11 @@ async function test() {
   const answer = await window.pilot.gmailConnect({address: $('gmail-address').value.trim(), password: $('gmail-password').value})
     .catch(error => ({ok: false, error: error.message}));
   go.disabled = false;
-  if (!answer?.ok) { message('gmail-imap-message', failureWords(answer), 'error'); return; }
+  if (!answer?.ok) {
+    if (answer?.code === 'password') showTwoStep();   // Gmail refused the app password: 2-Step Verification may be off
+    message('gmail-imap-message', failureWords(answer), 'error');
+    return;
+  }
   $('gmail-password').value = '';
   $('gmail-imap-dialog').close();
   message('gmail-message', t('pagesGmailImap.connected', {email: answer.email}), 'ok');
@@ -57,6 +67,11 @@ export function bindGmail({wayOut, noteCheck}) {
   Object.assign(page, {wayOut, noteCheck});
   $('gmail-connect').addEventListener('click', openDialog);
   $('gmail-imap-go').addEventListener('click', test);
+  $('gmail-no-two-step').addEventListener('click', showTwoStep);
+  // How the app password is kept (owner, 9 Dec 2026: "Put an icon with a tooltip."): the shield's words, on hover or keyboard focus (style.css .tip).
+  const shield = $('gmail-security');
+  shield.dataset.tip = t('pagesGmailImap.securityText');
+  shield.setAttribute('aria-label', `${t('pagesGmailImap.security')}: ${t('pagesGmailImap.securityText')}`);
   $('gmail-imap-dialog').addEventListener('click', event => {
     const url = event.target.closest('[data-open-url]')?.dataset.openUrl;
     if (url && /^https:\/\//.test(url)) window.pilot.openExternal(url);
