@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from src.ai import mail
+from src.sources import gmail_route
 from src.sources import gmail_imap, google, google_scopes as scopes
 from src.sources.gmail_imap import GmailImap
 
@@ -43,6 +44,9 @@ class SignInAsksForCalendarOnlyTest(unittest.TestCase):
         self.assertNotIn('Gmail', scopes.say(parts))
 
 
+# The app password route is off since Truto (gmail_route.GMAIL_THROUGH_IMAP, owner 10 Dec 2026) but kept with its tests: on here only.
+@mock.patch.object(gmail_route, 'GMAIL_THROUGH_IMAP', True)
+@mock.patch.object(gmail_route.GmailTruto, 'from_env', classmethod(lambda cls, calendar=None: None))
 class GmailIsReadWithTheAppPasswordOnlyTest(unittest.TestCase):
     def reader(self, saved):
         calendar_only = google.Google('id', 'secret', 'refresh', opener=mock.Mock(), scopes=(scopes.CALENDAR,))
@@ -72,6 +76,8 @@ class GmailIsReadWithTheAppPasswordOnlyTest(unittest.TestCase):
         self.assertIn('Settings → Connections → Gmail', out.getvalue())
 
 
+@mock.patch.object(gmail_route, 'GMAIL_THROUGH_IMAP', True)   # the kept app password route, on here only
+@mock.patch.object(gmail_route.GmailTruto, 'from_env', classmethod(lambda cls, calendar=None: None))
 class SignUpCodesAreReadWithTheAppPasswordTest(unittest.TestCase):
     """desktop/lib/account-confirm.js runs `gmail_imap verify`: a mailed sign-up code is read by whoever reads Gmail here."""
 

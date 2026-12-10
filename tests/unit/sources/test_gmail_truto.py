@@ -1,20 +1,23 @@
 """Gmail through Truto (src/sources/gmail_truto.py) on a fake site and a fake Truto: the same search / message / snippet / profile as the
 other readers, Gmail's own ids, every read through the site's relay (never a Truto key here), and the route chooser (src/sources/gmail_route.py)."""
 import unittest
+import urllib.error
 from unittest import mock
 
 from src.sources import gmail_route, gmail_truto
 from src.sources.gmail_truto import GmailTruto, TrutoRefused
 
 SITE = 'https://site.test'
-MAIL = {'id': '18c2a9f0e1d2b3a4', 'subject': 'Interview at Acme', 'from': {'email': 'hr@acme.ch', 'name': 'Acme HR'},
-        'to': [{'email': 'ada@x.ch'}], 'cc': [], 'sent_at': '2026-12-09T10:00:00Z',
-        'content': {'type': 'html', 'value': '<p>Hello&nbsp;Ada,</p><p>Can you come <b>Monday</b>?</p>'},
-        'remote_data': {'snippet': 'Hello Ada, Can you come Monday?', 'labelIds': ['INBOX', 'IMPORTANT']}}
+B64 = 'SGVsbG8gQWRhLCBjYW4geW91IGNvbWUgTW9uZGF5Pw'   # "Hello Ada, can you come Monday?"
+MAIL = {'id': '18c2a9f0e1d2b3a4', 'threadId': '18c2a9f0e1d2b3a4', 'labelIds': ['INBOX', 'IMPORTANT'], 'snippet': 'Hello Ada, can you come Monday?',
+        'internalDate': '1765274400000',
+        'payload': {'mimeType': 'text/plain', 'headers': [{'name': 'From', 'value': 'Acme HR <hr@acme.ch>'}, {'name': 'To', 'value': 'ada@x.ch'},
+                    {'name': 'Subject', 'value': 'Interview at Acme'}, {'name': 'Date', 'value': 'Tue, 09 Dec 2026 10:00:00 +0000'}],
+                    'body': {'data': B64}}}
 
 
 class FakeRelay:
-    """The site's POST /api/gmail/read (jobadabra-web api/gmail-truto.js): Truto's answer to GET /unified/emails/<path>."""
+    """The site's POST /api/gmail/read: Gmail's own API answer, as Truto's proxy hands it back (probed 11 Dec 2026)."""
 
     def __init__(self, pages=None):
         self.calls, self.pages = [], pages or [[MAIL]]
@@ -22,9 +25,9 @@ class FakeRelay:
     def __call__(self, method, url, headers=None, body=None):
         self.calls.append((method, url, headers or {}, body))
         path, params = body['path'], body['params']
-        if path == 'users':
-            return 200, {'result': [{'id': 'u1', 'emails': [{'email': 'other@x.ch'}, {'email': 'ada@x.ch', 'is_primary': True}]}]}
-        if path.startswith('emails/'):
+        if path == 'profile':
+            return 200, {'email': 'ada@x.ch'}
+        if path.startswith('messages/'):
             return 200, MAIL
         page = int(params.get('next_cursor', '0'))
         return 200, {'result': self.pages[page], 'next_cursor': str(page + 1) if page + 1 < len(self.pages) else None}
@@ -38,7 +41,7 @@ class TrutoReader(unittest.TestCase):
     def test_search_passes_the_gmail_query_untouched_and_returns_gmail_ids_across_pages(self):
         fake = FakeRelay(pages=[[{'id': 'a1'}, {'id': 'a2'}], [{'id': 'a3'}]])
         self.assertEqual(reader(fake).search('from:acme newer_than:2d', limit=10), ['a1', 'a2', 'a3'])
-        self.assertEqual(fake.calls[0][3]['params'], {'remote_query[q]': 'from:acme newer_than:2d', 'limit': 10})
+        self.assertEqual(fake.calls[0][3]['params'], {'q': 'from:acme newer_than:2d', 'limit': 10})
         self.assertEqual(fake.calls[1][3]['params']['next_cursor'], '1')
 
     def test_every_read_goes_to_the_sites_relay_with_this_tenant_and_account_and_no_truto_key(self):
@@ -46,7 +49,7 @@ class TrutoReader(unittest.TestCase):
         reader(fake).search('x')
         method, url, headers, body = fake.calls[0]
         self.assertEqual((method, url), ('POST', f'{SITE}/api/gmail/read'))
-        self.assertEqual((body['tenant'], body['account'], body['path']), ('t' * 43, 'acc-1', 'emails'))
+        self.assertEqual((body['tenant'], body['account'], body['path']), ('t' * 43, 'acc-1', 'messages'))
         self.assertNotIn('Authorization', headers)
 
     def test_snippet_then_message_of_one_email_is_one_call(self):
@@ -55,19 +58,18 @@ class TrutoReader(unittest.TestCase):
         found.snippet(MAIL['id'])
         found.message(MAIL['id'])
         self.assertEqual(len(fake.calls), 1, 'Truto bills per call: one email is fetched once')
+        self.assertEqual(fake.calls[0][3]['params'], {'format': 'full'})
 
     def test_message_has_the_shape_google_message_gives(self):
         found = reader(FakeRelay()).message(MAIL['id'])
         self.assertEqual(found['from'], 'Acme HR <hr@acme.ch>')
         self.assertEqual(found['to'], 'ada@x.ch')
-        self.assertEqual(found['date'], '2026-12-09T10:00:00Z')
+        self.assertEqual(found['date'], '2026-12-09T10:00:00+00:00')
         self.assertEqual(found['labels'], ['INBOX', 'IMPORTANT'])
-        self.assertIn('Hello Ada', found['body'])
-        self.assertIn('Monday', found['body'])
-        self.assertNotIn('<b>', found['body'])
+        self.assertEqual(found['body'], 'Hello Ada, can you come Monday?')
 
-    def test_snippet_prefers_gmails_own(self):
-        self.assertEqual(reader(FakeRelay()).snippet(MAIL['id'])['snippet'], 'Hello Ada, Can you come Monday?')
+    def test_snippet_has_the_shape_google_snippet_gives(self):
+        self.assertEqual(reader(FakeRelay()).snippet(MAIL['id']), {'id': MAIL['id'], 'from': 'Acme HR <hr@acme.ch>', 'subject': 'Interview at Acme', 'snippet': 'Hello Ada, can you come Monday?'})
 
     def test_profile_names_the_primary_address(self):
         self.assertEqual(reader(FakeRelay()).profile(), {'emailAddress': 'ada@x.ch'})
@@ -85,13 +87,57 @@ class TrutoReader(unittest.TestCase):
         self.assertNotIn('t' * 43, repr(reader(FakeRelay())))
 
 
-class Route(unittest.TestCase):
-    def test_truto_stays_off_until_the_probe_proves_its_shapes(self):
-        with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=object()), \
-                mock.patch.object(gmail_route.GmailImap, 'from_env', return_value=None):
-            self.assertIsNone(gmail_route.mail_reader(), 'GMAIL_THROUGH_TRUTO is off until the plan\'s probe; 3/4 turns it on')
+class Disconnect(unittest.TestCase):
+    def setUp(self):
+        self.store = {gmail_truto.KEYCHAIN['tenant']: 't' * 43, gmail_truto.KEYCHAIN['account']: 'acc-1', gmail_truto.KEYCHAIN['email']: 'ada@x.ch'}
+        patches = [mock.patch.object(gmail_truto.secret_store, 'get', side_effect=self.store.get),
+                   mock.patch.object(gmail_truto.secret_store, 'delete', side_effect=lambda service: self.store.pop(service, None))]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
 
-    @mock.patch.object(gmail_route, 'GMAIL_THROUGH_TRUTO', True)
+    def truto(self, delete_status=204, session_status=200):
+        calls = []
+
+        def fetch(method, url, headers=None, body=None):
+            calls.append((method, url, headers or {}, body))
+            if url.endswith('/api/gmail/session'):
+                return session_status, ({'ok': True, 'token': 'st-1'} if session_status == 200 else {'error': 'not set up'})
+            return delete_status, {}
+        return calls, fetch
+
+    # Guard: privacy — Disconnect must remove the access at Truto (and so Google's grant), not only this Mac's items, or Truto keeps reading.
+    def test_disconnect_removes_the_connection_at_truto_with_a_session_token_then_the_items_here(self):
+        calls, fetch = self.truto()
+        self.assertTrue(gmail_truto.forget(fetch))
+        self.assertEqual(calls[0][3], {'tenant': 't' * 43})
+        self.assertEqual(calls[1][:2], ('DELETE', 'https://api.truto.one/integrated-account/acc-1'))
+        self.assertEqual(calls[1][2]['Authorization'], 'Bearer st-1')
+        self.assertEqual(self.store, {})
+
+    def test_an_unreachable_truto_keeps_everything_so_disconnect_never_says_done_while_truto_still_reads(self):
+        calls, fetch = self.truto(session_status=503)
+        self.assertFalse(gmail_truto.forget(fetch))
+        self.assertEqual(len(self.store), 3)
+        calls, fetch = self.truto(delete_status=404)
+        self.assertTrue(gmail_truto.forget(fetch), 'already gone at Truto: the items here go too')
+
+    def test_an_offline_computer_is_truto_not_reached_not_a_crash(self):
+        def offline(*_args, **_kwargs):
+            raise urllib.error.URLError('nodename nor servname provided')
+        self.assertFalse(gmail_truto.forget(offline))
+        self.assertEqual(len(self.store), 3)
+
+
+class Route(unittest.TestCase):
+    def test_truto_is_on_and_the_app_password_route_is_off_but_kept(self):
+        self.assertTrue(gmail_route.GMAIL_THROUGH_TRUTO)
+        self.assertFalse(gmail_route.GMAIL_THROUGH_IMAP, 'owner, 10 Dec 2026: the app password route stays in the code, switched off')
+        with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=None), \
+                mock.patch.object(gmail_route.GmailImap, 'from_env', return_value=object()):
+            self.assertIsNone(gmail_route.mail_reader(), 'a kept app password no longer reads mail')
+
+    @mock.patch.object(gmail_route, 'GMAIL_THROUGH_IMAP', True)
     def test_truto_first_then_the_app_password_while_its_switch_is_on(self):
         truto, imap = object(), object()
         with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=truto), \

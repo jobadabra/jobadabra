@@ -30,7 +30,7 @@ test('the Test sends the app password on the engine\'s stdin only, and logs only
     calls.push({args, env, input});
     return {code: args[1] === 'forget' ? 0 : 1, stdout: args[1] === 'forget' ? '{"ok": true}' : 'Signing in\n{"ok": false, "code": "password", "said": "[AUTHENTICATIONFAILED] Invalid credentials (Failure)"}'};
   }};
-  registerGmailHandlers({DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: (...line) => logged.push(line)});
+  registerGmailHandlers({truto: false, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: (...line) => logged.push(line)});
   const answer = await handlers.gmailConnect(null, {address: 'sam@example.com', password: PASSWORD});
   assert.deepEqual(answer, {ok: false, code: 'password', said: '[AUTHENTICATIONFAILED] Invalid credentials (Failure)'});
   assert.deepEqual(calls[0].args, ['src.sources.gmail_imap', 'check', '--save']);
@@ -56,7 +56,7 @@ test('with Always on, a saved app password goes to the repo and a Disconnect rem
     return {code: 0, stdout: JSON.stringify(args.includes('forget') ? {ok: true} : {ok: true, email: 'sam@example.com'})};
   }};
   const github = {updateRepo: async () => { sent.push('repo'); }, removeRepoSecrets: async (_storage, names) => { removed.push(...names); return true; }};
-  registerGmailHandlers({DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}, cloud: () => true, github});
+  registerGmailHandlers({truto: false, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}, cloud: () => true, github});
   assert.equal((await handlers.gmailConnect({}, {address: 'sam@example.com', password: PASSWORD})).ok, true);
   assert.deepEqual(sent, ['repo']);
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: true});

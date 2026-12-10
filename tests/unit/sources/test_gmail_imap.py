@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from src.sources import gmail_route
 from src.sources import gmail_imap, google_scopes
 from src.sources.gmail_imap import GmailImap
 from tests.gmail_imap_fake import FakeGmail
@@ -186,6 +187,9 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(answer['code'], 'offline')
 
 
+# The app password route is off since Truto (gmail_route.GMAIL_THROUGH_IMAP, owner 10 Dec 2026) but kept with its tests: on here only.
+@mock.patch.object(gmail_route, 'GMAIL_THROUGH_IMAP', True)
+@mock.patch.object(gmail_route.GmailTruto, 'from_env', classmethod(lambda cls, calendar=None: None))
 class ChoiceTests(unittest.TestCase):
     """src/ai/mail.py reads Gmail over IMAP when an app password is saved; the Google sign-in keeps working otherwise."""
 

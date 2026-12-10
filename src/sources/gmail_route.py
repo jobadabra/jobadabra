@@ -2,15 +2,16 @@
 
 Why (owner, 10 Dec 2026: "Truto for good", "leave the Google App Password implementation commented/disabled. Don't delete the code"): each older
 route stays in the code with its tests, behind its own switch: GMAIL_THROUGH_IMAP below (off once Truto works, plan
-docs/superpowers/plans/2026-12-10-gmail-truto.md 3/4) and google_scopes.GMAIL_THROUGH_GOOGLE (off since 8 Dec 2026). True brings a route back."""
+docs/superpowers/plans/2026-12-10-gmail-truto.md 5/6) and google_scopes.GMAIL_THROUGH_GOOGLE (off since 8 Dec 2026). True brings a route back."""
 from . import google_scopes
 from .gmail_imap import GmailImap
 from .gmail_truto import GmailTruto
 
-GMAIL_THROUGH_IMAP = True
-# Why (Gitar on #4585, 10 Dec 2026): the Truto reader is written from Truto's docs; the shapes it reads are proven only by the plan's probe on the
-# owner's Truto account. Off until then; 3/4 turns it on and GMAIL_THROUGH_IMAP off in the same change.
-GMAIL_THROUGH_TRUTO = False
+# Off since Truto works (owner, 10 Dec 2026: "When Truto works (Recommended)"; the probe on the owner's mailbox passed on 11 Dec 2026).
+GMAIL_THROUGH_IMAP = False
+# On: the reader reads Gmail API's own message shapes, which Truto's proxy passes through unchanged; a hand probe on the owner's mailbox (11 Dec 2026,
+# shapes looked at only, no capture kept) matched them. Gitar on #4585 asked for that check before switching on.
+GMAIL_THROUGH_TRUTO = True
 
 
 def mail_reader(google=None):

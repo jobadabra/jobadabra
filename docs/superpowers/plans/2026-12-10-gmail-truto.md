@@ -40,11 +40,12 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 ## PRs
 | PR | Repo | What |
 |---|---|---|
-| 1/5 | jobadabra-web | Worker: link token, session token, per-install tenant, no store; tests on a fake Truto |
-| 2/5 | jobadabra | Engine: `GmailTruto` reader with the same interface, behind `gmail_route.GMAIL_THROUGH_TRUTO` (off: its shapes come from Truto's docs until the probe); tests on a fake Truto |
-| 3/5 | jobadabra-web | The read relay `POST /api/gmail/read` (a session token cannot read `/unified/*`), and this repo's reader switched to it, each email fetched once |
-| 4/5 | jobadabra | After the probe: the fake's shapes aligned to the captured answers, `GMAIL_THROUGH_TRUTO = True`. App: Settings → Gmail connects through Truto (screens shown to the owner before the commit), the return through the app's own socket; Disconnect removes the connection at Truto first (`DELETE /integrated-account/{id}` with the tenant's session token, which Truto allows; Gitar on #4587), then the Keychain items; `GMAIL_THROUGH_IMAP = False`, the app-password card hidden |
-| 5/5 | both | Always on reads Gmail through the relay; privacy policy names Truto as the Gmail processor |
+| 1/6 | jobadabra-web | Worker: link token, session token, per-install tenant, no store; tests on a fake Truto |
+| 2/6 | jobadabra | Engine: `GmailTruto` reader with the same interface, behind `gmail_route.GMAIL_THROUGH_TRUTO` (off: its shapes come from Truto's docs until the probe); tests on a fake Truto |
+| 3/6 | both | The read relay `POST /api/gmail/read` (a session token cannot read `/unified/*`), and this repo's reader switched to it, each email fetched once |
+| 4/6 | jobadabra-web | The relay reads through Truto's **Proxy** API (Gmail's own answers), not Unified: Unified is a Pro add-on ($499/month after the trial), Proxy is on every plan (probe, 11 Dec 2026); the connect link adds `&integration=gmail` |
+| 5/6 | jobadabra | The reader on Proxy answers (google.gmail_email shared), `GMAIL_THROUGH_TRUTO = True`, `GMAIL_THROUGH_IMAP = False` (the app-password code and tests kept). App: Settings → Gmail → Connect Gmail in the browser (the card approved by the owner, 11 Dec 2026), the return through the app's own socket (`gmail-connect`); Disconnect removes the connection at Truto first (`DELETE /integrated-account/{id}` with the tenant's session token; Gitar on #4587), then the Keychain items |
+| 6/6 | both | Always on reads Gmail through the relay; privacy policy names Truto as the Gmail processor |
 
 ## Owner steps (not PRs)
 - Create the Truto account (free plan: 3 connections, 2,500 weighted calls in the first 30 days, then 429s) and send Truto's support
@@ -53,9 +54,10 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 - Moving past the free plan is paid: asked before, with the measured calls per user.
 
 ## Progress
-- [ ] Probe with the owner's Truto account (the 4 points above)
+- [x] Probe with the owner's Truto account (proof: none: run on the owner's mailbox 11 Dec 2026, shapes only; Unified 404 without the add-on, Proxy answers Gmail's own shapes, ids 16-hex)
 - [x] 1/5 Worker (proof: none: merged in jobadabra-web#687 @91f2fd8, a private-site PR this repo cannot point at)
 - [x] 2/5 Engine reader (proof: src/sources/gmail_truto.py @9198a935)
-- [ ] 3/5 Read relay (jobadabra-web) and the reader switched to it
-- [ ] 4/5 Settings, IMAP switched off
-- [ ] 5/5 Always on and privacy wording
+- [x] 3/5 Read relay (jobadabra-web) and the reader switched to it (proof: src/sources/gmail_truto.py @09023d10)
+- [ ] 4/6 The relay on Truto's Proxy (jobadabra-web)
+- [x] 5/6 Proxy reader, Settings → Connect Gmail, IMAP switched off (proof: desktop/lib/gmail-truto.js)
+- [ ] 6/6 Always on and privacy wording

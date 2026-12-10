@@ -335,7 +335,7 @@ export function registerApplyHandlers(ctx) {
     appLog('connections', 'Gmail disconnected', {from: 'settings', code, revoked: !!result.revoked, wasConnected: !!result.was_connected, github: inRepo});
     return code === 0 && result.ok ? {ok: true, revoked: !!result.revoked, github: inRepo} : {ok: false, error: 'Gmail could not be disconnected: try again'};
   });
-  registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud, github});   // Settings → Gmail: an app password, no Google sign-in (lib/gmail-imap-handlers.js)
+  registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud, github});   // Settings → Gmail: Connect through Truto in the browser (lib/gmail-imap-handlers.js, lib/gmail-truto.js)
   ipcMain.handle('openTabs', () => server.openTabs());
   let liveAt = 0, liveList = [];
   const liveTabs = async () => { if (Date.now() - liveAt > 1500) { liveList = await listTabs(); liveAt = Date.now(); } return liveList; };   // the poll runs every 2 s: one scripting call each
