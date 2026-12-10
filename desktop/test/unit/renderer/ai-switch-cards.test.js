@@ -1,5 +1,5 @@
 // The AI chooser in Settings, played in the real renderer page (renderer/pages/ai-engine.js) on a tiny DOM with a fake window.pilot (owner, 8 Dec 2026): a card click switches
-// with a "Switched to <name> · Undo" pop-up; leaving the AI settings while the AI cannot run asks "Stay and add key" / "Switch back to <previous>".
+// with a "Switched to <name> · Undo" pop-up; leaving the AI settings while the AI cannot run asks "Switch back to <previous>" / "Add Claude API key" (and Try again when set up but not running).
 // Why: on 17 Nov one click on the API key card while on Free AI switched the engine and deleted Free's token; on 8 Dec Apply said "Choose your AI first".
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -57,8 +57,8 @@ test('17 Nov case: on Free AI, the API key card is clicked, the person leaves: t
   let left = 0;
   assert.equal(aiLeaveGuard(() => { left++; }), false, 'no key: leaving is held');
   const dialog = document.querySelector('dialog.ai-guard');
-  assert.match(dialog.textContent, /Your AI isn't working yet.*The API key is missing\./);
-  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Stay and add key', 'Switch back to Built-in AI']);
+  assert.match(dialog.textContent, /Your AI isn't working yet.*The Claude API key is missing\./);
+  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Switch back to Built-in AI', 'Add Claude API key'], 'the fix names its AI; no Try again with no key');
   toasts.at(-1).action.run(); await settle();   // Undo
   assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
   assert.equal(inUse(), 'free');
@@ -67,13 +67,13 @@ test('17 Nov case: on Free AI, the API key card is clicked, the person leaves: t
   assert.equal(left, 0);
 });
 
-test('the guard\'s "Switch back to Built-in AI" switches back and lets the person go; "Stay and add key" keeps them', async t => {
+test('the guard\'s "Switch back to Built-in AI" switches back and lets the person go; "Add Claude API key" keeps them', async t => {
   const box = await onFree(t);
   card(box, 'family-claude').click(); await settle();
   card(box, 'api').click(); await settle();
   let left = 0;
   aiLeaveGuard(() => { left++; });
-  guardButton('Stay and add key').click(); await settle();
+  guardButton('Add Claude API key').click(); await settle();
   assert.equal(left, 0);
   assert.equal(inUse(), 'api');
   aiLeaveGuard(() => { left++; });
@@ -102,7 +102,7 @@ test('the wizard\'s AI step asks the same when the person leaves it with an AI t
   await settle();
   let left = 0;
   assert.equal(aiStepGuard(() => { left++; }), false);
-  assert.match(document.querySelector('dialog.ai-guard').textContent, /The API key is missing/);
+  assert.match(document.querySelector('dialog.ai-guard').textContent, /The Claude API key is missing/);
   guardButton('Switch back to Built-in AI').click(); await settle();
   assert.deepEqual(calls, [['useAiEngine', 'free']]);
   assert.equal(left, 1);
@@ -157,4 +157,35 @@ test('the setup\'s key save counts as the person\'s own key: from Built-in AI, A
   shared.state = withOwnKey(shared.state, 'ANTHROPIC_API_KEY', {ANTHROPIC_API_KEY: true});   // pages/wizard.js after saveSecret
   assert.equal(aiStepGuard(() => {}), true, 'Continue to the CV step');
   assert.equal(document.querySelector('dialog.ai-guard'), null, 'no question');
+});
+
+test('Claude Code that cannot run: Switch back, "Open Claude Code settings" and Try again; Try again checks the plan once more and lets the person go when it works (owner, 10 Dec 2026)', async t => {
+  calls.length = 0;
+  for (const old of document.querySelectorAll('dialog')) old.remove();
+  shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
+  const panel = document.createElement('div');
+  panel.id = 'setting-ai';
+  const box = document.createElement('div');
+  panel.append(box); body.append(panel);
+  t.after(() => panel.remove());
+  const pilot = globalThis.window.pilot, verify = pilot.verifyClaudeCode, status = pilot.claudeCodeStatus;
+  t.after(() => { pilot.verifyClaudeCode = verify; pilot.claudeCodeStatus = status; });
+  const limit = {...missing, state: 'limit', installed: true, authenticated: false, path: '/usr/local/bin/claude'};
+  let answer = limit, checks = 0;
+  pilot.claudeCodeStatus = async () => answer;
+  pilot.verifyClaudeCode = async () => { checks++; return answer; };
+  mountEngine(box, {context: 'settings'});
+  await settle();
+  card(box, 'cli').click(); await settle();   // the AI in use: its check runs and says the plan has run out
+  let left = 0;
+  assert.equal(aiLeaveGuard(() => { left++; }), false);
+  const dialog = document.querySelector('dialog.ai-guard');
+  assert.match(dialog.textContent, /Claude Code can't run: sign in, or your plan has run out\./);
+  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Switch back to Built-in AI', 'Open Claude Code settings', 'Try again']);
+  answer = {...limit, state: 'ready', authenticated: true, checkedAt: 2};   // the person paid their plan
+  const before = checks;
+  guardButton('Try again').click(); await settle();
+  assert.equal(checks, before + 1, 'Try again checked the plan once more');
+  assert.equal(left, 1, 'it works now: the person goes on');
+  assert.deepEqual(calls, [], 'nothing was switched');
 });

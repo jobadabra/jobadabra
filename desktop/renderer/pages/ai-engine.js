@@ -82,7 +82,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   };
   // The CLI's last check for an engine (null: not checked yet, never counted as a problem).
   const cliUsableOf = id => (id === 'cli' || id === 'codex') && statuses[familyOf(id)] && !cliStatus(statuses[familyOf(id)], familyOf(id)).checking ? cliStatus(statuses[familyOf(id)], familyOf(id)).usable : null;
-  const problemNow = () => aiProblem(inUse(), shared.state, cliUsableOf(inUse()));
+  const problemNow = () => aiProblem(inUse(), shared.state, cliUsableOf(inUse()), statuses[familyOf(inUse())]?.installed === false);
   let lastWorking = problemNow() ? null : inUse();   // "Switch back to <previous>": the last AI that could run
   // One switch, from a card's click (setAiEngine; Free through its kept token) or back (Undo, the guard: useAiEngine tests an API key once). -> true when it switched.
   async function switchTo(id, {back = false} = {}) {
@@ -113,15 +113,22 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     refreshClaudeHelp();
     onChange(picked);
   }
-  // Leaving the AI settings (nav.js guardLeave, settings.js settingsPage): with an AI that cannot run, ask "Stay and add key" / "Switch back to <previous>". -> true: go on.
+  // Leaving the AI settings (nav.js guardLeave, settings.js settingsPage): with an AI that cannot run, ask first (renderer/ai-switch-guard.js: Switch back / the fix / Try again). -> true: go on.
   const guard = proceed => {
     const found = problemNow();
     if (!found) return true;
     // Back to the last AI that ran, else Built-in AI (owner, 8 Dec 2026: "switch to Built-in AI"), never to the one that cannot run.
     const back = [lastWorking, 'free'].find(id => id && id !== inUse()) || '';
     askAiGuard({...found, previous: back ? engineName(back) : '',
-      onStay: () => document.querySelector(context === 'settings' ? `#setting-ai [data-family="${familyOf(inUse())}"] input` : (inUse() === 'openai' ? '#openai-key' : '#anthropic-key'))?.focus(),
-      onBack: async () => { if (await switchTo(back, {back: true})) proceed(); }});
+      onFix: () => document.querySelector(context === 'settings' ? `#setting-ai [data-family="${familyOf(inUse())}"] input` : (inUse() === 'openai' ? '#openai-key' : '#anthropic-key'))?.focus(),
+      onBack: async () => { if (await switchTo(back, {back: true})) proceed(); },
+      // Try again (owner, 10 Dec 2026: "I paid my codex/claude subscription. Try again"): the plan is checked again, a refused key is tested once more; it works -> go on, else ask again.
+      onRetry: async () => {
+        const id = inUse();
+        if (id === 'cli' || id === 'codex') { family = familyOf(id); await check(); }
+        else { const result = await window.pilot.useAiEngine(id).catch(() => null); if (result?.ok) await switched(result.settings); }
+        if (guard(proceed)) proceed();
+      }});
     return false;
   };
   if (context === 'settings') settingsGuard = guard; else wizardGuard = guard;
