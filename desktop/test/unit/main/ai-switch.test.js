@@ -136,3 +136,13 @@ test('the AI to go back to is the last one that could run; none is offered when 
   await invoke('setAiEngine', 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
   assert.equal(aiNeed(storage).previous, 'cli');
 });
+
+test('a key the provider refused does not stop a press (Apply never stopped on that verdict), and is never the AI to go back to', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'api'});
+  storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-api03-refused');
+  const {fingerprint} = await import('../../../lib/ai-key-health.js');
+  storage.saveSettings({aiKeyRejected: {engine: 'api', fp: fingerprint('sk-ant-api03-refused'), at: '2026-12-09T00:00:00.000Z'}});
+  assert.equal(aiNeed(storage), null, 'the e2e app of #4569: a placeholder key the stand-in refused; Apply still opens the job');
+  await invoke('setAiEngine', 'openai');
+  assert.equal(aiNeed(storage).previous, '', 'the refused key is not offered as the way back');
+});
