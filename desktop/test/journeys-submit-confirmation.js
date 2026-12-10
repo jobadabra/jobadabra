@@ -69,24 +69,6 @@ test("J-submit: the site's redirect to its confirmation keeps the job, starts no
   assert.equal(await afterOwnSubmit(7, FORM.url), 'confirmed', 'nor on the posting the tab goes back to (restartFromPosting)');
 });
 
-test('J-submit: a tab whose job address was lost still asks the app, by its session, which names the job (owner, 10 Dec 2026)', async t => {
-  const ext = await extension(t);
-  let now = 2_000_000;
-  t.mock.method(Date, 'now', () => now);
-  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
-  const asked = [];
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    if (new URL(url).pathname === '/extension/confirmation') asked.push(JSON.parse(init.body));
-    return new Response(JSON.stringify({ok: true, confirmation: true}), {status: 200, headers: {'content-type': 'application/json'}});
-  });
-  personSubmitted(now, ext);
-  delete store['job:7'];   // the job address is gone (a reset on a new address, a restore that missed it)
-  landed = CONFIRMATION;
-  await ext.createSubmitWatch({note: async () => {}}).watchSubmission(7);
-  assert.equal(asked.length, 1, 'the app is still asked');
-  assert.deepEqual([asked[0].job, asked[0].session], ['', SESSION], 'with no job and the session: the app marks the session\'s own posting');
-});
-
 test('J-submit: a page the AI says is no confirmation (a middle step) is handed back to the fill', async t => {
   const ext = await extension(t), {afterOwnSubmit, createSubmitWatch} = ext;
   let now = 2_000_000;

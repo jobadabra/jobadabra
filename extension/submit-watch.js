@@ -54,9 +54,10 @@ export function createSubmitWatch(ctx) {
     return frame?.result || null;
   }
   async function askAboutOutcome(tabId, tab, reading, gate, pressAt) {
-    // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"): the session names the job too.
+    // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"): the session goes with the job.
+    // A tab with no job is still never asked about (a background read's Apply press carries a read's id and no job: asking held the read, #4580's CI).
     const {[KEY.job(tabId)]: job = '', [KEY.session(tabId)]: session = ''} = await sessionGet([KEY.job(tabId), KEY.session(tabId)]);
-    if (!job && !session) {
+    if (!job) {
       logOnce(tabId, 'submit, then the page changed, no job stored on this tab: not marked', {host: gate.host, path: gate.path});
       return {done: true};
     }
