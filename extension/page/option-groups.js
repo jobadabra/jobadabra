@@ -15,11 +15,19 @@
   const onlyOptions = box => !!box && !box.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea');
   const titleOf = box => (box?.querySelector?.('legend')?.textContent || box?.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+  // Why (10 Dec 2026, ea; #4576, Record sites run 48121478280): a question drawn as an ARIA group (labelled, aria-required) around an inner ARIA group (aria-label only) that holds the
+  // options was read by the inner one: no required mark, so the panel counted 2 required left where the page had 3. The question is the OUTERMOST ARIA group holding the same options and nothing else.
+  const outer = box => {
+    let at = box;
+    for (let up = at?.parentElement?.closest('[role=radiogroup], [role=group]'); up && onlyOptions(up) && up.querySelectorAll(NATIVE).length === at.querySelectorAll(NATIVE).length; up = up.parentElement?.closest('[role=radiogroup], [role=group]')) at = up;
+    return at;
+  };
+
   function groupOf(el, doc = el?.ownerDocument || document) {
     if (!el || el.nodeType !== 1) return null;
     const type = (el.getAttribute('type') || '').toLowerCase();
     if (el.tagName === 'INPUT' && (type === 'checkbox' || type === 'radio')) {
-      const box = el.closest('fieldset, [role=radiogroup], [role=group]');
+      const box = outer(el.closest('fieldset, [role=radiogroup], [role=group]'));
       if (onlyOptions(box)) return {key: box, box, options: [...box.querySelectorAll(NATIVE)], title: titleOf(box)};
       const name = el.name && doc.querySelectorAll(`input[name="${CSS.escape(el.name)}"]`);
       if (name && name.length > 1) return {key: `options:${el.name}`, box: null, options: [...name], title: ''};

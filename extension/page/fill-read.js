@@ -4,7 +4,7 @@
 (() => {
   if (window.__jobadabraFillReadLoaded) return;
   window.__jobadabraFillReadLoaded = true;
-  const {LEGAL, asksQuestion, clean, labelOf, questionOf, fieldsetTitle, titleRequired, visible, isCombo, radioOps} = window.__jobadabraFillKit;
+  const {LEGAL, asksQuestion, clean, labelOf, questionOf, groupsOf, fieldsetTitle, titleRequired, visible, isCombo, radioOps} = window.__jobadabraFillKit;
 
   const PROFILE_LABELS = [
     ['first_name', /first\s*name|given\s*name|vorname|prénom/i],
@@ -127,7 +127,7 @@
         const question = questionOf(el) || labelOf(el);
         fields.push({field: `radio:${el.name}`, label: question, type: 'radio',
           required: radios.some(r => r.required || r.getAttribute('aria-required') === 'true') || titleRequired(fieldsetTitle(el.closest('fieldset')) || window.__jobadabraRequired.rowTitle(el))
-            || (group => !!group && (group.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.has(window.__jobadabraOwnName(group)?.el)))(el.closest('[role=radiogroup], [role=group]')),   // the group's own title carries the star (page/label-before.js)
+            || [el.closest('[role=radiogroup], [role=group]'), ...groupsOf(el)].some(group => !!group && (group.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.has(window.__jobadabraOwnName(group)?.el))),   // any group around it, nested ones too, marks it (page/label-before.js; #4576)
           options: radios.map(labelOf), filled: radios.some(r => r.checked), legal: LEGAL.test(question)});
       } else if (el.type === 'checkbox') {
         const label = labelOf(el);

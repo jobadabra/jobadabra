@@ -1,0 +1,44 @@
+{
+ "origin": "hand-cut",
+ "shape": "a required Yes/No radio question made of two nested role=radiogroup divs (outer: aria-labelledby its starred label + aria-required; inner: aria-label = the question), inside one fieldset that wraps the whole step under the page's own title legend",
+ "why": "Record sites run 48121478280 (8 Dec 2026, a discovered careers site, issue #4576): the page had 3 required controls empty and the panel counted 2. The question was read as the step's fieldset legend (\"You are applying for -\") and not required: the legend won over the nearer named group, and only the inner group (no aria-required) was asked. Markup cut from the capture's structure, words neutral, no real data.",
+ "control": {
+  "build": "0.9.788",
+  "failed": "notTraced: the fill's record has a row \"You are applying for -\"; pending: the question is not left in the panel's report (the agreement check: 1 required empty, the panel counts 0)"
+ },
+ "sample": "structure of the captured page, words replaced",
+ "pages": [
+  {
+   "url": "https://careers.example.com/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.95,
+   "rung": 2
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "eligibility_note": "",
+   "answers": []
+  }
+ },
+ "expect": {
+  "pending": [
+   "Have you worked for this company before?"
+  ],
+  "notTraced": [
+   "You are applying for -"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 60
+ }
+}

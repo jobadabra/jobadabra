@@ -21,6 +21,17 @@ test('options join by the box that holds only options: a fieldset, an ARIA group
   assert.equal(groups.groupOf(q(doc, '#y')).key, q(doc, '#r'));
 });
 
+// #4576 (Record sites run 48121478280): a labelled, aria-required ARIA group around an inner ARIA group (aria-label only) that holds the radios. The question is the outer group, so its mark counts.
+test('nested ARIA groups holding the same options are one question: the outermost, which carries the label and the required mark', { skip: !JSDOM }, () => {
+  const { doc, groups } = page(`<fieldset><legend>You are applying for -</legend><input type="text" id="name">
+    <div id="outer" role="radiogroup" aria-labelledby="t" aria-required="true"><label id="t" for="inner">Have you worked here before?*</label>
+      <div id="inner" role="radiogroup" aria-label="Have you worked here before?"><input type="radio" id="y" name="w" aria-label="Yes"><input type="radio" id="n" name="w" aria-label="No"></div></div>
+    <div id="lone" role="group" aria-label="Outer of another"><div id="two" role="radiogroup"><input type="radio" id="a" name="x"><input type="radio" id="b" name="x"></div><input type="radio" id="c" name="z"></div></fieldset>`);
+  assert.equal(groups.groupOf(q(doc, '#y')).key, q(doc, '#outer'));
+  assert.equal(groups.groupOf(q(doc, '#n')).box.getAttribute('aria-required'), 'true');
+  assert.equal(groups.groupOf(q(doc, '#a')).key, q(doc, '#two'), 'an outer group that also holds other options is another question: no climb');
+});
+
 test('a fieldset-less []-name checkbox group joins by its shared name; a lone box is no group', { skip: !JSDOM }, () => {
   const { doc, groups } = page(`<div><label>Ethnicity *</label><input type="checkbox" id="a" name="question_9547509101[]"><input type="checkbox" id="b" name="question_9547509101[]"><input type="checkbox" id="c" name="question_9547509101[]"></div>
     <input type="checkbox" id="terms" name="terms">`);

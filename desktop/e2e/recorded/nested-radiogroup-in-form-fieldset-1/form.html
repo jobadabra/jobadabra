@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply</title>
+<style>body{font-family:sans-serif;margin:24px} .row{display:flex;gap:16px;margin:10px 0} .row>label:first-child{width:320px} .required{color:#c00}</style></head>
+<body>
+<!-- Shape (a careers-site form builder, structure only, no real data): the WHOLE step is one fieldset whose legend is the page's "You are applying for -" line;
+     inside it, a Yes/No question is an outer div role=radiogroup (aria-labelledby its starred label, aria-required) holding an inner div role=radiogroup with aria-label = the question.
+     The radios carry only aria-label Yes/No and no required attribute. -->
+<form id="apply" onsubmit="return false">
+<fieldset id="" aria-labelledby="__title"><legend id="__title" role="heading">You are applying for -</legend>
+  <div class="row"><label for="givenName" id="givenName-label">Given Name(s)<span class="required" aria-hidden="true">*</span></label>
+    <input id="givenName" name="givenName" type="text" required aria-required="true"></div>
+  <div class="row" role="radiogroup" aria-labelledby="priorWorker-radio" aria-required="true">
+    <label for="priorWorker" id="priorWorker-radio">Have you worked for this company before?<span class="required" aria-hidden="true">*</span></label>
+    <div class="field-radio-group" id="priorWorker" role="radiogroup" aria-label="Have you worked for this company before?">
+      <div class="radio"><label id="priorWorker-true-label"><span><input type="radio" role="radio" name="priorWorker" id="priorWorker.true" aria-checked="false" aria-label="Yes" aria-labelledby="priorWorker-true-label"><span class="radio-text">Yes</span></span></label></div>
+      <div class="radio"><label id="priorWorker-false-label"><span><input type="radio" role="radio" name="priorWorker" id="priorWorker.false" aria-checked="false" aria-label="No" aria-labelledby="priorWorker-false-label"><span class="radio-text">No</span></span></label></div>
+    </div>
+  </div>
+</fieldset>
+<button type="button" id="next">Next</button>
+</form>
+</body></html>
