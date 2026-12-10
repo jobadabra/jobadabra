@@ -88,3 +88,19 @@ test('Always on gets the Truto connection; Connect sends it to the repo and Disc
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: true});
   assert.deepEqual(github.removed.sort(), ['GMAIL_TRUTO_ACCOUNT', 'GMAIL_TRUTO_TENANT']);
 });
+
+// Guard: privacy — the copy left in a repo after a failed removal reads nothing (Truto's connection is already gone), so Disconnect still says done; the
+// failure is logged for the person's Recent activity (Gitar on #4592).
+test('Disconnect: a failed removal from the repo is logged and Disconnect still says done', async () => {
+  const handlers = {}, logged = [];
+  const github = {updateRepo: async () => {}, removeRepoSecrets: async () => { throw new Error('GitHub answered 502'); }};
+  const pipeline = {run: async () => ({code: 0, stdout: '{"ok": true}'})};
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: (...line) => logged.push(line), cloud: () => true, github});
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: false});
+  assert.ok(logged.some(([area, what, data]) => area === 'connections' && what === 'Gmail secrets not removed from GitHub' && /502/.test(data.error)));
+  const truto = {run: async () => ({code: 0, stdout: '{"ok": false, "code": "site"}'})}, removed = [];
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline: truto, storage: {}, appLog: () => {}, cloud: () => true,
+    github: {removeRepoSecrets: async (_s, names) => { removed.push(...names); return true; }}});
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'site'});
+  assert.deepEqual(removed, [], 'Truto not reached: the repo keeps its copy, as this Mac keeps its items');
+});

@@ -92,8 +92,9 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
     const answer = answerOf(stdout);
     // Removed from the repo too once Truto ended it. Unlike the app password, a copy left in the repo reads nothing: Truto's connection is gone, so the
     // relay refuses it; a failed removal is logged and Disconnect still says done.
+    // github: true when removed there, false when there was nothing to remove or the removal failed (logged).
     const inRepo = code === 0 && answer?.ok && cloud() && github ? await github.removeRepoSecrets(storage, Object.keys(TRUTO_REPO_SECRETS))
-      .catch(error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return 'failed'; }) : false;
+      .then(Boolean, error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return false; }) : false;
     appLog('connections', 'Gmail disconnected', {from: 'settings', via: 'truto', code, ok: !!answer?.ok, github: inRepo});
     return code === 0 && answer?.ok ? {ok: true, github: inRepo} : {ok: false, code: answer?.code || 'failed'};
   });

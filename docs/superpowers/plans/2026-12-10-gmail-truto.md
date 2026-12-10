@@ -60,4 +60,4 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 - [x] 3/5 Read relay (jobadabra-web) and the reader switched to it (proof: src/sources/gmail_truto.py @09023d10)
 - [x] 4/6 The relay on Truto's Proxy (jobadabra-web) (proof: none: merged in jobadabra-web#690 @14747c4, a private-site PR this repo cannot point at)
 - [x] 5/6 Proxy reader, Settings → Connect Gmail, IMAP switched off (proof: desktop/lib/gmail-truto.js)
-- [ ] 6/6 Always on and privacy wording
+- [x] 6/6 Always on and privacy wording, the wording in jobadabra-web#693 (proof: desktop/lib/gmail-imap-handlers.js)
