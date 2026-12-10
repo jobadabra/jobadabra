@@ -65,7 +65,8 @@
   // sites run 48121478280): a form builder wraps the whole step in one fieldset titled "You are applying for -" and draws a Yes/No question as an outer radiogroup (labelled, aria-required)
   // around an inner one (aria-label = the question); the step's legend named the question. Inside a fieldset, that group's OWN accessible name is nearer than the legend.
   const questionBox = el => { const box = window.__jobadabraOptionGroups?.groupOf(el)?.box; return box && box.matches('[role=radiogroup], [role=group]') ? box : null; };
-  const nearGroupName = el => (el.closest('fieldset') && (box => box && window.__jobadabraOwnName(box)?.text)(questionBox(el))) || '';
+  // Only a group INSIDE the fieldset: a wrapper around the fieldset never names the question its legend asks (Gitar on #4582).
+  const nearGroupName = el => (set => (box => box && box !== set && set.contains(box) && window.__jobadabraOwnName(box)?.text)(set && questionBox(el)))(el.closest('fieldset')) || '';
   const questionOf = el => clean(nearGroupName(el) || R.read(fieldsetTitle(el.closest('fieldset'))) ||
     (['radio', 'checkbox'].includes(el.type) ? R.read(window.__jobadabraRequired.rowTitle(el)) : '') ||
     (group => group && (window.__jobadabraOwnName(group)?.text || R.read(group.querySelector('label, legend, span'))))(el.closest('[role=radiogroup], [role=group]')) || '');   // the group's own accessible name (aria-labelledby, aria-label: page/label-before.js), else its first title inside

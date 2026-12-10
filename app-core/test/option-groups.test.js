@@ -32,6 +32,19 @@ test('nested ARIA groups holding the same options are one question: the outermos
   assert.equal(groups.groupOf(q(doc, '#a')).key, q(doc, '#two'), 'an outer group that also holds other options is another question: no climb');
 });
 
+// The question's words (page/fill-labels.js questionOf, Gitar on #4582): inside a fieldset, the question's own named ARIA group wins over the legend; a nameless group, or a named wrapper
+// AROUND the fieldset, leaves the legend.
+test('questionOf: a named group inside a fieldset names the question; a nameless group or a wrapper around the fieldset keeps the legend', { skip: !JSDOM }, () => {
+  const { window, doc } = page(`<fieldset><legend>Page title</legend><input type="text" id="t">
+      <div role="radiogroup" aria-label="Gender"><input type="radio" id="g1" name="g"><input type="radio" id="g2" name="g"></div></fieldset>
+    <fieldset><legend>Page title two</legend><input type="text" id="t2"><div role="radiogroup"><input type="radio" id="b1" name="b"><input type="radio" id="b2" name="b"></div></fieldset>
+    <div role="group" aria-label="Eligibility"><fieldset><legend>Are you 18?</legend><input type="radio" id="a1" name="a"><input type="radio" id="a2" name="a"></fieldset></div>`);
+  const { questionOf } = window.__jobadabraFillKit;
+  assert.equal(questionOf(q(doc, '#g1')), 'Gender');
+  assert.equal(questionOf(q(doc, '#b1')), 'Page title two');
+  assert.equal(questionOf(q(doc, '#a1')), 'Are you 18?');
+});
+
 test('a fieldset-less []-name checkbox group joins by its shared name; a lone box is no group', { skip: !JSDOM }, () => {
   const { doc, groups } = page(`<div><label>Ethnicity *</label><input type="checkbox" id="a" name="question_9547509101[]"><input type="checkbox" id="b" name="question_9547509101[]"><input type="checkbox" id="c" name="question_9547509101[]"></div>
     <input type="checkbox" id="terms" name="terms">`);
