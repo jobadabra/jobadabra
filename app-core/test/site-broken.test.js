@@ -25,9 +25,9 @@ test('what the person reads: a fixed sentence per kind, with the status, at most
 
 // A fake flow: the loads, waits, reports and steps it was asked for.
 function flow(tabId, page = 'https://jobs.example/1') {
-  const calls = {reloads: 0, waits: [], reports: [], said: [], logged: []};
+  const calls = {reloads: 0, waits: [], reports: [], said: [], logged: [], ends: []};
   return {calls, deps: {key: `${tabId} ${page}`, tabId, host: 'jobs.example', wait: async ms => { calls.waits.push(ms); }, reload: async () => { calls.reloads += 1; },
-    report: async need => { calls.reports.push(need); }, say: text => calls.said.push(text), decide: (area, what) => calls.logged.push(what)}};
+    report: async need => { calls.reports.push(need); }, say: text => calls.said.push(text), decide: (area, what) => calls.logged.push(what), end: async state => { calls.ends.push(state); }}};
 }
 
 test('an error page is loaded again after each wait, then reported once with its status; the steps say so', async () => {
@@ -42,6 +42,24 @@ test('an error page is loaded again after each wait, then reported once with its
   assert.match(calls.said[0], /503/);
   assert.deepEqual(calls.logged, ['a broken page: loading it again', 'a broken page: loading it again', 'a broken page: reported as site_broken']);
   forgetBroken(1);
+});
+
+// Why (10 Dec 2026, ea; owner: "a person would wait forever too"; form round 48392923843, form 102 run 3): after its tries the page was reported, but nothing ended the
+// tab's step, so every load drew "The site answered with an error… trying again" with a spinner until the 480 s cap. A report that keeps the tab on its page ends the run with a
+// fixed state ({state: 'error', why: 'site_broken', kind, status}); a report that sent the tab back to the posting does not (the posting's own load runs the flow again).
+test('a page that keeps answering with an error ends the run after its tries: one fixed end state, never while it is still loaded again', async () => {
+  noteCommitted({tabId: 5, frameId: 0, transitionType: 'link'});
+  const {calls, deps} = flow(5);
+  for (let load = 0; load <= TRIES.error.length; load++) await onBrokenPage('error', {...deps, status: 502});
+  assert.deepEqual(calls.ends, [{state: 'error', why: 'site_broken', kind: 'error', status: 502, error: brokenNeed('error', 502)}]);
+  forgetBroken(5);
+  noteCommitted({tabId: 6, frameId: 0, transitionType: 'link'});
+  const moved = flow(6);
+  moved.deps.report = async need => { moved.calls.reports.push(need); return true; };   // restartFromPosting sent the tab back to the posting
+  for (let load = 0; load <= TRIES.error.length; load++) await onBrokenPage('error', {...moved.deps, status: 502});
+  assert.equal(moved.calls.reports.length, 1);
+  assert.deepEqual(moved.calls.ends, [], 'the posting\'s own load decides: no end here');
+  forgetBroken(6);
 });
 
 test('a gone posting is reported at once; an unreadable page is loaded again once', async () => {

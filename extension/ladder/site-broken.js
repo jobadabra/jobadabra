@@ -41,8 +41,10 @@ globalThis.chrome?.webNavigation?.onCommitted?.addListener(noteCommitted);
 globalThis.chrome?.tabs?.onRemoved?.addListener(forgetBroken);
 
 // One broken page: -> 'retry' (the tab is loaded again: the next load is judged by itself), 'reported' or null (not broken).
-// The fill flow's own parts are passed in (the page key, the 'site_broken' dead end as report, the panel's step as say, the log as decide).
-export async function onBrokenPage(kind, {key, tabId, status = 0, host = '', wait, reload, report, say = () => {}, decide = () => {}}) {
+// The fill flow's own parts are passed in (the page key, the 'site_broken' dead end as report, the panel's step as say, the log as decide, the run's end as end).
+// report -> true when it sent the tab back to the posting (that load runs the flow again); otherwise the run ends here: end gets the page's fixed end state.
+// Why (10 Dec 2026, ea; owner: "a person would wait forever too"; form round 48392923843): the report alone left the tab's step on, so "trying again…" spun until the cap.
+export async function onBrokenPage(kind, {key, tabId, status = 0, host = '', wait, reload, report, say = () => {}, decide = () => {}, end = async () => {}}) {
   if (!kind) return null;
   const done = tried.get(key) || 0, waits = TRIES[kind] || [];
   const fromForm = posted.get(tabId) !== false;   // unknown counts as a form's result: never sent twice
@@ -55,6 +57,7 @@ export async function onBrokenPage(kind, {key, tabId, status = 0, host = '', wai
     return 'retry';
   }
   decide('fill', 'a broken page: reported as site_broken', {host, kind, status, tries: done, fromForm});
-  await report(brokenNeed(kind, status));
+  const need = brokenNeed(kind, status);
+  if (await report(need) !== true) await end({state: 'error', why: 'site_broken', kind, status: Number(status) || 0, error: need});
   return 'reported';
 }

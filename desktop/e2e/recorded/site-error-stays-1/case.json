@@ -1,0 +1,44 @@
+{
+ "origin": "hand-cut",
+ "shape": "a posting whose site answers every load with a server error (503) and shows no form: after its tries the run reports site_broken and ENDS (the step and its spinner go away)",
+ "why": "10 Dec 2026, ea (form round 48392923843, form 102 run 3; owner: \"a person would wait forever too\"): the report was sent but nothing ended the tab's step, so every load drew \"The site answered with an error\u2026 trying again\" with a spinner until the 480 s cap.",
+ "control": {
+  "build": "0.9.788",
+  "failed": "notPanelSays: the panel says \"trying again\""
+ },
+ "rung": 2,
+ "sample": "hand-cut page of the shape (invented host and text); the replay serves it as 503 every time (pages[].status)",
+ "pages": [
+  {
+   "url": "https://careers.down.example/jobs/sales-associate-4711",
+   "file": "page.html",
+   "status": [
+    503,
+    503,
+    503,
+    503,
+    503,
+    503
+   ]
+  }
+ ],
+ "ai": {},
+ "expect": {
+  "told": [
+   "a broken page: loading it again",
+   "a broken page: reported as site_broken"
+  ],
+  "stuck": [
+   "site_broken|The site answered with an error (503)"
+  ],
+  "ending": [
+   "site_broken"
+  ],
+  "notPanelSays": [
+   "trying again"
+  ],
+  "endAfter": 5000,
+  "maxNewTabs": 0,
+  "seconds": 60
+ }
+}
