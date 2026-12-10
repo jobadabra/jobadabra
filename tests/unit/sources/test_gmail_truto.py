@@ -133,7 +133,8 @@ class AlwaysOn(unittest.TestCase):
     """Always on has no secret store: the person's GitHub repo hands the connection to the engine as GMAIL_TRUTO_* (plan 6/6)."""
 
     def test_the_connection_comes_from_the_environment_first(self):
-        with mock.patch.dict(gmail_truto.os.environ, {'GMAIL_TRUTO_TENANT': 'e' * 43, 'GMAIL_TRUTO_ACCOUNT': 'acc-env'}), \
+        # CI turns mail off (JOBADABRA_DISABLE=mail); this test is about where the connection comes from, so mail is on here.
+        with mock.patch.dict(gmail_truto.os.environ, {'GMAIL_TRUTO_TENANT': 'e' * 43, 'GMAIL_TRUTO_ACCOUNT': 'acc-env', 'JOBADABRA_DISABLE': ''}), \
                 mock.patch.object(gmail_truto.secret_store, 'get', return_value=None):
             self.assertEqual(gmail_truto.credentials(), ('e' * 43, 'acc-env'))
             self.assertEqual(gmail_truto.GmailTruto.from_env().account, 'acc-env')
