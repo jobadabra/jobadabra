@@ -55,7 +55,7 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 ## Progress
 - [ ] Probe with the owner's Truto account (the 4 points above)
 - [x] 1/5 Worker (proof: none: merged in jobadabra-web#687 @91f2fd8, a private-site PR this repo cannot point at)
-- [x] 2/5 Engine reader (proof: #4587)
+- [x] 2/5 Engine reader (proof: src/sources/gmail_truto.py @9198a935)
 - [ ] 3/5 Read relay (jobadabra-web) and the reader switched to it
 - [ ] 4/5 Settings, IMAP switched off
 - [ ] 5/5 Always on and privacy wording
