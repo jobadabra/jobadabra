@@ -183,8 +183,8 @@ class WiringTests(unittest.TestCase):
         with mock.patch.object(desktop.digest, 'eligible_jobs', return_value=([row], [])), mock.patch.object(desktop.score, 'load', return_value={}):
             hidden = desktop.jobs(sqlite3.connect(':memory:'), notion_jobs=[], hide_unscored=True)
             shown = desktop.jobs(sqlite3.connect(':memory:'), notion_jobs=[], hide_unscored=False)
-        self.assertEqual((len(hidden['jobs']), hidden['waiting']), (0, 1))
-        self.assertEqual((len(shown['jobs']), shown['waiting']), (1, 0))
+        self.assertEqual((len(hidden['jobs']), len(shown['jobs'])), (0, 1))
+        self.assertNotIn('waiting', shown, 'not counted: the Jobs screen has one "not scored yet" count, of listed jobs (owner, 9 Dec 2026)')
         self.assertIsNone(shown['jobs'][0]['score'] if 'score' in shown['jobs'][0] else None, 'no score yet: the window says Scoring…')
 
     def test_the_jobs_command_lists_found_jobs_before_their_score(self):

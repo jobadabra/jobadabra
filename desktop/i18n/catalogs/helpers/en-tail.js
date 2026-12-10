@@ -237,10 +237,8 @@ export const messages = {
     "one": "{count} info",
     "other": "{count} info"
   },
-  "oldScoreCount": {
-    "one": "{count} old score",
-    "other": "{count} old scores"
-  },
+  "oldSettingsCount": {"one": "{count} scored with old settings", "other": "{count} scored with old settings"},
+  "rescoreShort": "Re-score",
   "foldItems": {
     "one": "{count} item",
     "other": "{count} items"

@@ -39,7 +39,10 @@ const {showJobsData} = await import('../../../renderer/pages/jobs.js');
 const {showSearchStatus} = await import('../../../renderer/pages/activity-basics.js');
 const {renderActivity} = await import('../../../renderer/pages/activity-render.js');
 const {renderJobs} = await import('../../../renderer/pages/jobs-render.js');
-const {lastRunNew, byStat, matchSplit, jobCounts} = await import('../../../renderer/jobs-view.js');
+const {lastRunNew, byStat, matchSplit, jobCounts, notScoredYet} = await import('../../../renderer/jobs-view.js');
+const {rescoreEntries} = await import('../../../renderer/rescore-entry.js');
+const {knownOutdated} = await import('../../../renderer/pages/rescore-run.js');
+const {askRescore} = await import('../../../renderer/pages/score-first.js');
 const {noticeEntries} = await import('../../../renderer/jobs-notices.js');
 const $ = id => doc.getElementById(id);
 
@@ -104,19 +107,36 @@ test('no search known: the New strong matches card keeps its "–", never a made
   assert.equal($('stat-fresh').textContent, '–');
 });
 
-// Why (owner, 8 Dec 2026): the header held 8 facts. "4288 matches" is the Total card, "7 hidden" belongs in the list bar, "6 waiting" is a hint on Find jobs.
-test('the header line says only what is new this week; hidden goes to the list bar, waiting to Find jobs', () => {
+// Why (owner, 8 Dec 2026): the header held 8 facts. "4288 matches" is the Total card, "7 hidden" belongs in the list bar.
+// Owner, 9 Dec 2026: "6 waiting, but then re-score 60" · "drop the pill. Find jobs stays a plain button. All counts live in the notice bar only"; one count, "not scored yet",
+// of listed jobs only ("Only listed jobs: 54"); a row "247 scored with old settings · Re-score" that opens the Score first dialog, the bar and the dialog on the same number.
+// The fixture: 6 held back by the engine (never listed, never counted: an old engine's `waiting` is ignored), 54 listed unscored (2 loaded, 52 past the cut), 247 old scores.
+test('one count each: the notice bar, the list bar and the Score first dialog agree; Find jobs is a plain button', async () => {
+  const loaded = [...jobs, row(7, null, '2026-12-08T01:18:00Z'), row(8, null, '2026-12-08T01:18:00Z')];
+  const data = {jobs: loaded, total: loaded.length + 152, filtered: 7, waiting: 6, scored_beyond: 100, unscored_beyond: 52, outdated: {count: 247, method: 0, places: 247}};
   shared.state = {settings: {}, secrets: {}};
   jobsState.lastRuns = runs; jobsState.filters = ['all']; jobsState.statFilter = null; jobsState.jobsLoading = false;
-  showJobsData({jobs, total: 4288, filtered: 7, waiting: 6});
-  const line = $('jobs-stats').textContent;
-  assert.doesNotMatch(line, /4,?288|matches|hidden|waiting/, line);
+  $('sort-by').value = 'best'; $('filter-text').value = '';
+  showJobsData(data);
+  assert.doesNotMatch($('jobs-stats').textContent, /4,?288|matches|hidden|waiting/);
   renderJobs();
-  assert.match($('jobs-count').textContent, / · 7 hidden$/, 'the list bar says how many the filters hide');
-  assert.match($('refresh').querySelector('.find-waiting')?.textContent || '', /^6 waiting$/, 'a small hint on Find jobs');
-  assert.match($('refresh').querySelector('.find-waiting').title, /6/);
+  assert.equal($('refresh').querySelector('.find-waiting, .ui-pill'), null, 'Find jobs is a plain button: no "6 waiting" pill');
+  const unscored = notScoredYet(data, loaded);
+  assert.equal(unscored, 54, 'listed jobs only: the 6 held back are not in it');
+  assert.equal(matchSplit(data, loaded).unscored, unscored, 'the list bar\'s part is the same function');
+  assert.match($('jobs-count').textContent, / 54 not scored · 7 hidden$/, 'the list bar');
+  const bar = noticeEntries();
+  assert.match(bar.find(each => each.kind === 'unscored')?.title || '', /^54 jobs are not scored yet/, 'the notice bar: the same 54');
+  const old = rescoreEntries({count: knownOutdated().count})[0];
+  assert.equal(old.short, '247 scored with old settings');
+  assert.deepEqual(old.actions.map(action => [action.label, action.do]), [['Re-score', 'rescore']]);
+  const dialog = $('score-first-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  askRescore({search: async () => ({ok: true}), reload: async () => {}, toast: () => {}});   // the row's Re-score (focus-suggestions.js RUN.rescore): the Score first dialog
+  assert.equal(dialog.open, true, 'Re-score opens the existing Score first dialog');
+  assert.match($('score-first-lead').textContent, /^247 jobs were scored using previous search settings/, 'the dialog says the row\'s number');
+  dialog.open = false;
   showJobsData({jobs, total: 4288});
-  assert.equal($('refresh').querySelector('.find-waiting'), null, 'nothing waiting: no hint');
   renderJobs();
   assert.doesNotMatch($('jobs-count').textContent, /hidden/);
 });

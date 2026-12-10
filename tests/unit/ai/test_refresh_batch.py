@@ -1,5 +1,5 @@
 """A refresh takes one batch end to end (owner, 7 Oct 2026: "a batch should handle it from start to finish"): the jobs it reads are the ones it
-scores, the rest waits for the next refresh, and jobs not scored yet are counted as waiting, not listed as matches."""
+scores, the rest waits for the next refresh, and jobs not scored yet are held back, not listed as matches (no longer counted: owner, 9 Dec 2026)."""
 import sqlite3
 import unittest
 from unittest import mock
@@ -19,15 +19,14 @@ class WaitingTests(unittest.TestCase):
                 mock.patch.object(desktop.score, 'load', return_value={1: {'score': 70, 'summary': 'ok'}}):
             return desktop.jobs(sqlite3.connect(':memory:'), notion_jobs=[], hide_unscored=hide)
 
-    def test_unscored_jobs_wait_counted_but_yours_stay(self):
+    def test_unscored_jobs_wait_but_yours_stay(self):
         result = self.listed(True)
         self.assertEqual({r['url'] for r in result['jobs']}, {'https://x/1', 'https://x/3', 'https://x/4'})
-        self.assertEqual(result['waiting'], 1, 'job 2: found, not scored, not touched by you')
+        self.assertNotIn('https://x/2', {r['url'] for r in result['jobs']}, 'job 2: found, not scored, not touched by you: held back, not counted (owner, 9 Dec 2026)')
 
     def test_without_an_ai_everything_found_is_listed(self):
         result = self.listed(False)
         self.assertEqual(len(result['jobs']), 4)
-        self.assertEqual(result['waiting'], 0)
 
 
 class BatchTests(unittest.TestCase):

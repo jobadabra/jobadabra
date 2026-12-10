@@ -29,3 +29,6 @@ export const scoreFirstTitle = t('helperFlow.scoreFirst');
 /** The Score first dialog's text, from the count: Strategy's own sentence, why it matters for new jobs, then the cost line ("Cost: not calculated"). */
 export const scoreFirstLead = count => t('helperFlow.scoreFirstLead', {notice: noticeTitle(count), lead: dialogLead(count)});
 export const scoreFirstSkip = t('helperFlow.findWithoutRescore');
+/** The Jobs notice bar's old-scores words: "247 scored with old settings"; its button says only "Re-score" (owner, 9 Dec 2026). */
+export const oldSettingsShort = count => t('helperTail.oldSettingsCount', {count});
+export const rescoreShort = t('helperTail.rescoreShort');

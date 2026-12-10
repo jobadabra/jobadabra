@@ -6,16 +6,16 @@ import {RESCORE_KEY, rescoreEntries} from '../../../renderer/rescore-entry.js';
 import {LOOK, SEVERITY, bySeverity, entryParts, severityOf} from '../../../renderer/suggestions.js';
 import {noticeTitle, callHint} from '../../../renderer/rescore-words.js';
 
-test('old scores are one row: the notice\'s own sentence, its hint, and the Re-score button with its count; none at 0 or while a re-score runs', () => {
+test('old scores are one row: the notice\'s own sentence, its hint, "N scored with old settings" and a Re-score button (it opens Score first); none at 0 or while a re-score runs', () => {
   const [entry, ...more] = rescoreEntries({count: 10});
   assert.equal(more.length, 0);
   assert.equal(entry.key, RESCORE_KEY);
   assert.equal(entry.title, noticeTitle(10), 'the sentence Strategy says');
   assert.equal(entry.detail, callHint);
-  assert.deepEqual(entry.actions, [{label: 'Re-score 10', do: 'rescore', count: 10}]);
+  assert.equal(entry.short, '10 scored with old settings', 'the bar\'s words (owner, 9 Dec 2026)');
+  assert.deepEqual(entry.actions, [{label: 'Re-score', do: 'rescore', count: 10}], 'the press opens the Score first dialog, which says what it re-scores');
   assert.deepEqual(entry.answers, [], 'no Not now: an old score is not a suggestion to dismiss');
   assert.equal(entry.blocking, false, 'a named row of the folded line, like the drawers\' rows');
-  assert.equal(rescoreEntries({count: 100})[0].actions[0].label, 'Re-score 60 now', 'one press scores at most 60');
   assert.deepEqual(rescoreEntries({count: 0}), []);
   assert.deepEqual(rescoreEntries({count: 5, running: true}), [], 'while it runs its own card says so');
   assert.deepEqual(rescoreEntries(), []);

@@ -247,8 +247,10 @@ test('a job whose place is unclear says so instead of "not scored yet"', async (
   assert.equal(unscoredWhy({fit: 80, place_unclear: true}), '', 'a scored job needs no reason');
   const render = readScreenSource(new URL('../../../renderer/pages/jobs-render.js', import.meta.url), 'utf8');
   assert.match(render, /pill\(PLACE_UNCLEAR, 'warn'\)/, 'the row shows the badge');
-  // Why (owner, 8 Dec 2026: the list bar's parts add up): a job whose place is unclear is not scored, so it counts in "not scored" on the bar and the notice alike; its row says why.
-  assert.match(render, /const unscored = matchSplit\(/, 'the notice counts with matchSplit, as the list bar does');
+  // Why (owner, 8 Dec 2026: the list bar's parts add up; 9 Dec 2026: "keep one count, \"not scored yet\", define it in one place"): a job whose place is unclear is not scored, so it counts
+  // in notScoredYet, which the bar (through matchSplit) and the notice both read; its row says why.
+  assert.match(render, /const unscored = notScoredYet\(/, 'the notice counts with notScoredYet, the one "not scored yet" (owner, 9 Dec 2026)');
+  assert.match(readScreenSource(new URL('../../../renderer/jobs-view.js', import.meta.url), 'utf8'), /unscored = notScoredYet\(data, jobs\)/, 'and the list bar\'s matchSplit reads the same function');
 });
 
 test('tags are the skills the AI read from the posting, for any trade and language, never a word list', () => {
