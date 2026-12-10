@@ -17,9 +17,10 @@
 
   // Why (10 Dec 2026, ea; #4576, Record sites run 48121478280): a question drawn as an ARIA group (labelled, aria-required) around an inner ARIA group (aria-label only) that holds the
   // options was read by the inner one: no required mark, so the panel counted 2 required left where the page had 3. The question is the OUTERMOST ARIA group holding the same options and nothing else.
+  const ANY = `${ROLE_OPTIONS}, ${NATIVE}`;   // every option kind: a wrapper that also holds ARIA options is another question (Gitar on #4583)
   const outer = box => {
     let at = box;
-    for (let up = at?.parentElement?.closest('[role=radiogroup], [role=group]'); up && onlyOptions(up) && up.querySelectorAll(NATIVE).length === at.querySelectorAll(NATIVE).length; up = up.parentElement?.closest('[role=radiogroup], [role=group]')) at = up;
+    for (let up = at?.parentElement?.closest('[role=radiogroup], [role=group]'); up && onlyOptions(up) && up.querySelectorAll(ANY).length === at.querySelectorAll(ANY).length; up = up.parentElement?.closest('[role=radiogroup], [role=group]')) at = up;
     return at;
   };
 

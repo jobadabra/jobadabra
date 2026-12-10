@@ -45,6 +45,12 @@ test('questionOf: a named group inside a fieldset names the question; a nameless
   assert.equal(questionOf(q(doc, '#a1')), 'Are you 18?');
 });
 
+test('a wrapper holding another question made of ARIA options is not climbed to (Gitar on #4583)', { skip: !JSDOM }, () => {
+  const { doc, groups } = page(`<div id="w" role="group" aria-label="Two questions"><div id="native" role="radiogroup"><input type="radio" id="n1" name="n"><input type="radio" id="n2" name="n"></div>
+    <div id="aria" role="radiogroup"><div role="radio" id="r1" aria-checked="false">A</div><div role="radio" id="r2" aria-checked="false">B</div></div></div>`);
+  assert.equal(groups.groupOf(q(doc, '#n1')).key, q(doc, '#native'));
+});
+
 test('a fieldset-less []-name checkbox group joins by its shared name; a lone box is no group', { skip: !JSDOM }, () => {
   const { doc, groups } = page(`<div><label>Ethnicity *</label><input type="checkbox" id="a" name="question_9547509101[]"><input type="checkbox" id="b" name="question_9547509101[]"><input type="checkbox" id="c" name="question_9547509101[]"></div>
     <input type="checkbox" id="terms" name="terms">`);

@@ -5,6 +5,8 @@
   if (window.__jobadabraFillReadLoaded) return;
   window.__jobadabraFillReadLoaded = true;
   const {LEGAL, asksQuestion, clean, labelOf, questionOf, questionBox, fieldsetTitle, titleRequired, visible, isCombo, radioOps} = window.__jobadabraFillKit;
+  // Every ARIA group from the radio up to the question's own box (page/option-groups.js), middle ones too; never a wrapper beyond it (Gitar on #4583).
+  const between = el => { const top = questionBox(el), out = []; for (let g = el.closest('[role=radiogroup], [role=group]'); g && top && top.contains(g); g = g.parentElement?.closest('[role=radiogroup], [role=group]')) out.push(g); return out; };
 
   const PROFILE_LABELS = [
     ['first_name', /first\s*name|given\s*name|vorname|prénom/i],
@@ -127,7 +129,7 @@
         const question = questionOf(el) || labelOf(el);
         fields.push({field: `radio:${el.name}`, label: question, type: 'radio',
           required: radios.some(r => r.required || r.getAttribute('aria-required') === 'true') || titleRequired(fieldsetTitle(el.closest('fieldset')) || window.__jobadabraRequired.rowTitle(el))
-            || [el.closest('[role=radiogroup], [role=group]'), questionBox(el)].some(group => !!group && (group.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.has(window.__jobadabraOwnName(group)?.el))),   // its nearest group, or the question's own group (page/option-groups.js, as the panel reads it; #4576)
+            || [el.closest('[role=radiogroup], [role=group]'), questionBox(el), ...between(el)].some(group => !!group && (group.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.has(window.__jobadabraOwnName(group)?.el))),   // its nearest group, or the question's own group (page/option-groups.js, as the panel reads it; #4576)
           options: radios.map(labelOf), filled: radios.some(r => r.checked), legal: LEGAL.test(question)});
       } else if (el.type === 'checkbox') {
         const label = labelOf(el);
