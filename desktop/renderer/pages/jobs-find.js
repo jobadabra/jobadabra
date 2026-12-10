@@ -1,16 +1,16 @@
-// Jobs page, the "Find jobs" card on top (owner, 16 Oct 2026; centered magic card + moving searching card 24 Oct 2026): a big card on an empty first run, then the live progress of the search (steps, last
-// lines, counts) with the list growing below it, then a one-line result; a failure says what to do. Built from the shared header, number strip, pills and
-// rows (no new look). Data: renderer/find-card-model.js. Guarded by: test/unit/renderer/find-card.test.js.
+// Jobs page, the "Find jobs" card on top (owner, 16 Oct 2026; centered magic card 24 Oct 2026): a big card on an empty first run; a search, its outcome, a failure
+// or a refused press are one compact row (owner, 9 Dec 2026 sketch: "From a 290 px card to a 52 px row"; pages/find-row.js, renderer/find-row-model.js).
+// Data: renderer/find-card-model.js. Guarded by: test/unit/renderer/find-card.test.js, find-row.test.js.
 // It is in the page's first paint (owner, 26 Oct 2026: it came 2-3 s late and pushed the list down): as last drawn (renderer/late-blocks.js), else
 // index.html's skeleton in its place; activity.js draws the real state with its first runs answer, not 2 s later. Guarded by: test/unit/renderer/late-blocks.test.js.
 import {number as displayNumber} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {cardHead, el, liveRows, pill, tile} from '../components.js';
+import {el, pill, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {wand, wire} from '../magic.js';
 import {jobCounts} from '../jobs-view.js';
-import {findCard, findCardShown, keptFindCard, limitWords, readProgressModel, waitsForList} from '../find-card-model.js';
+import {findCard, findCardShown, keptFindCard, waitsForList} from '../find-card-model.js';
 import {keepBlock, keptBlock} from '../late-blocks.js';
 import {jobsState} from './jobs-state.js';
 import {$, show} from './core.js';
@@ -19,12 +19,24 @@ import {checkQueue} from './score-queue.js';
 import {openSetting} from './settings.js';
 import {openTopupDialog} from './topup-dialog.js';
 import {refusalAction} from '../refusal.js';
+import {findRow} from '../find-row-model.js';
+import {drawRow} from './find-row.js';
+import {freshSince, lastRunNew} from '../jobs-view.js';
+import {shared} from './shared.js';
+import {showJobsIn} from './jobs.js';
+import {showRunsTab} from './runs-tab.js';
+import {stopRunning} from '../stop-task.js';
 
 let signature = '', wasSearching = false, finishedHere = false, lastRuns = null;
 let start = () => {};
 let refused = null;   // the last press's refusal (renderer/refusal.js), shown on the card until the next press or search
-let liveOpen = true, liveFollow = true, liveShown = new Set();   // the fold: open, following its newest line, the lines drawn last time
 export const wireFindCard = startSearch => { start = startSearch; };
+// A finished search's row closed with × (coordinator 27 for the owner, 9 Dec 2026: "add an x (close) button"): that run's start is kept, so it stays closed after
+// a reload, until the next search. Every finished row has it: done, done with problems or the time limit, failed, refused.
+const DISMISSED = 'jobadabra.findRowDismissed';
+const dismissedRun = () => { try { return globalThis.localStorage?.getItem(DISMISSED) || ''; } catch { return ''; } };
+const dismissRun = key => { try { globalThis.localStorage?.setItem(DISMISSED, key); } catch { /* private storage off: closed for this window only */ } };
+let rowContext = {};   // what renderFindCard knows beyond the model: the running log, the finished run, its strong matches
 // The press's refusal (renderer/refusal.js), or null to clear it (a new press). -> whether the card is on screen to say it (else the caller says it in a pop-up).
 export function showFindRefused(why) {
   refused = why || null;
@@ -50,19 +62,6 @@ function findHead(title, model, lead, {done = false, spinner = false} = {}) {
 // The compact cards' one button, on the right (a done search and "Find more jobs"): a wand button, so it gets the cursor and the burst (magic.js).
 const again = label => wand(button(label, () => start(), 'primary find-again'));
 
-// Employers read as progress (bar + "1,953 of 2,251"); before the first count the bar slides, so the card never looks still. The raw count of
-// downloaded listings is not shown: 130k+ is noise (owner, 19 Oct 2026).
-function readProgress(model) {
-  const box = el('div', 'find-progress'), n = value => displayNumber(value), progress = readProgressModel(model.employers);
-  const head = el('div', 'progress-head'), bar = el('div', progress.kind === 'count' ? 'bar' : 'bar is-sliding'), fill = el('span');
-  if (progress.kind === 'count') fill.style.width = `${progress.percent}%`;
-  bar.append(fill);
-  const count = progress.kind === 'count' ? `${n(progress.done)} / ${n(progress.total)}${model.employers.stopped ? t('pagesAuditSecond.a97') : ''}` : t('pagesCommon.starting');
-  head.append(el('span', '', t('pagesJobs.employersChecked')), el('span', 'muted', count));
-  box.append(head, bar);
-  return box;
-}
-
 // The empty first run: the shared magic card (renderer/magic.css, like the Welcome card), the whole card is the Find jobs button (owner, 24 Oct 2026).
 function drawEmpty(card) {
   card.className = 'card find-card is-empty magic';
@@ -77,53 +76,32 @@ function drawEmpty(card) {
 function draw(model) {
   const card = $('find-card');
   card.className = `card find-card is-${model.state}`;
-  if (model.state === 'empty') {
+  const row = findRow(model, rowContext);
+  if (row) {
+    drawRow(card, row, rowActions(model), {stoppable: !!rowContext.stoppable});
+  } else if (model.state === 'empty') {
     drawEmpty(card);
-  } else if (model.state === 'searching') {
-    const chips = el('div', 'chip-row find-steps');
-    chips.append(...model.chips.map(chip => {
-      // skipped: decided not to run (the web search rested or off), said in its label, why in its tooltip; failed: it ran and gave no answer
-      const tone = {active: 'signal', done: 'good', failed: 'warn'}[chip.state] || 'neutral';
-      const node = pill(chip.label, tone, {dot: chip.state === 'active', title: chip.note || ''});
-      node.classList.add('find-step', `is-${chip.state}`);   // the active step pulses, a finished one shows a tick, a waiting one a clock (find-card.css)
-      if (chip.state === 'pending') node.prepend(icon('clock'));
-      return node;
-    }));
-    const lines = el('ul', 'run-card-rows');
-    lines.append(...liveRows(model.lines));
-    [...lines.children].forEach((row, i) => row.classList.toggle('is-new', !liveShown.has(model.lines[i])));   // only a new line rises in (find-card.css)
-    liveShown = new Set(model.lines);
-    lines.addEventListener('scroll', () => { liveFollow = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24; });   // scrolled up to read: stay there
-    // The live updates fold (owner, 24 Oct 2026): a native <details>, open by default; the choice survives the card's redraws.
-    const live = Object.assign(el('details', 'find-live'), {open: liveOpen});
-    live.append(el('summary', '', t('pagesJobs.liveUpdates')), lines);
-    live.addEventListener('toggle', () => { liveOpen = live.open; });
-    const steps = el('div', 'find-steps-row');   // the chips, with the fold's label at the right of the same row; the lines open below it
-    steps.append(chips, live);
-    card.replaceChildren(findHead(t('pagesControlStatus.findingJobs'), model, model.added ? t('pagesAuditSecond.a98') : t('pagesControlStatus.firstJobs'), {spinner: true}), readProgress(model), steps);
-    if (liveFollow) lines.scrollTop = lines.scrollHeight;
-  } else if (model.state === 'done') {
-    // Why (12 Nov 2026, owner, asked via AskUserQuestion: "Yes, one bar, a count (Recommended)"): while the queue checks the jobs this search had no time for, the card says so; the bar above the list counts them.
-    const checking = checkQueue(), still = checking ? t('pagesJobsHelp.checkLead', {total: checking.waiting}) : '';
-    const head = model.partial
-      ? findHead(t('pagesControlStatus.searchTimeLimit'), model, still || t('pagesDynamicJobs.m223', {"value1": limitWords(model.partial).replace(/^./, c => c.toUpperCase())}), {done: true})
-      : findHead(t('pagesControlStatus.searchDone'), model, still || t('pagesAuditSecond.a99'), {done: true});
-    if (model.runId) head.append(wand(button(t('pagesJobs.fullReport'), () => showFullReport(model.runId), 'link small')));   // every number of this search, in Reports → Searches
-    card.replaceChildren(head, again(t('pagesCommon.findAgain')));
   } else if (model.state === 'none') {   // a full list and no search finished here: the same compact card, one button (owner, 25 Oct 2026: "Find more jobs")
     const head = findHead(t('pagesControlStatus.findMore'), model, t('pagesAuditSecond.a100'));
     card.replaceChildren(head, again(t('pagesCommon.findJobs')));
-  } else if (model.state === 'refused') {   // the press was refused before anything ran (no AI credit, trial over, Always on): why, and the way out
-    const label = refusalAction(model);   // the compact "Find more jobs" card, its line the reason and its button the way out
-    card.replaceChildren(findHead(t('pagesControlStatus.findNotStarted'), model, model.problem),
-      label ? button(label, () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')), 'primary find-again') : again(t('pagesCommon.tryAgainShort')));
-  } else if (model.state === 'failed') {
-    card.replaceChildren(cardHead(t('pagesControlStatus.searchStopped'), t('pagesControlStatus.searchNotFinished'), {subtitles: [model.problem || t('pagesAuditSecond.a101')]}),
-      button(t('pagesCommon.tryAgainShort'), () => start()));
   }
   card.removeAttribute('aria-busy');
   show(card, visible(model.state));
   document.body.dataset.findCard = model.state;
+}
+
+// The row's buttons for this model: Stop, Details (the full report, else the run in Reports → Run history), Show N new, Try again (or a refusal's way out), ×.
+function rowActions(model) {
+  const run = rowContext.run;
+  const label = model.state === 'refused' ? refusalAction(model) : '';
+  return {
+    stop: button => stopRunning(button),
+    details: () => (model.runId ? showFullReport(model.runId) : showRunsTab(run?.pageId)),
+    show: () => showJobsIn(t('pagesFindRow.newFromSearch'), freshSince(shared.allJobs, run?.startedAt).map(job => job.url)),
+    retry: label ? () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')) : () => start(),
+    retryLabel: label || '',
+    dismiss: () => { if (model.state === 'refused') refused = null; else dismissRun(run?.startedAt || 'refused'); signature = ''; renderFindCard(); },
+  };
 }
 
 // The first paint (pages/jobs.js init): the card as it was last drawn; with nothing kept, index.html's skeleton stays until the runs answer.
@@ -145,8 +123,13 @@ export function renderFindCard(runsNow = lastRuns) {
     lastSearchAt: runsNow.lastSearchAt, listed: runsNow.listed ?? counts.total, anyJob: !!(runsNow.listed ?? counts.anyJob), finishedHere});   // runsNow.listed: only the screenshots set it
   if (waitsForList(model, runsNow.listed != null || !!jobsState.lastJobsData || !!jobsState.jobsRead)) return;   // the kept paint or the skeleton stays
   if (searching) refused = null;
-  const shown = refused ? {state: 'refused', problem: refused.text, credit: refused.credit, allowance: refused.allowance} : model;
-  const key = JSON.stringify(shown);
+  const last = (runsNow.runs || []).find(run => (run.kind || 'search') === 'search') || null;
+  const closed = (model.state === 'done' || model.state === 'failed') && last?.startedAt && dismissedRun() === last.startedAt;
+  const shown = refused ? {state: 'refused', problem: refused.text, credit: refused.credit, allowance: refused.allowance} : closed ? {state: 'none'} : model;
+  const fresh = model.state === 'done' ? lastRunNew(runsNow, shared.allJobs) : null, checking = checkQueue();
+  rowContext = {log: runsNow.running?.log || [], run: last, strong: fresh?.strong ?? null, checking: model.state === 'done' && checking ? checking.waiting : 0,
+    stoppable: !!(runsNow.running?.live !== false && runsNow.running?.stoppable)};
+  const key = JSON.stringify([shown, findRow(shown, rowContext)]);
   if (key === signature) return;
   signature = key;
   draw(shown);

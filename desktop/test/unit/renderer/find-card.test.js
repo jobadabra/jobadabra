@@ -44,10 +44,13 @@ test('a search that ended here is done, or failed with its reason; a failure on 
   assert.equal(findCard({last: {ok: false}, lastSearchAt: 'x', listed: 30}).state, 'none', 'an old failure never covers a full list');
 });
 
-test('every state of the card is drawn by jobs-find.js and nothing else offers Refresh jobs', async () => {
+test('every state of the card is drawn by jobs-find.js (a search and its outcome as the row, find-row-model.js) and nothing else offers Refresh jobs', async () => {
   const fs = await import('node:fs');
   const draw = fs.readFileSync(new URL('../../../renderer/pages/jobs-find.js', import.meta.url), 'utf8');
-  for (const state of ['empty', 'searching', 'done', 'failed']) assert.match(draw, new RegExp(`model.state === '${state}'`));
+  const row = fs.readFileSync(new URL('../../../renderer/find-row-model.js', import.meta.url), 'utf8');
+  assert.match(draw, /model.state === 'empty'/);
+  assert.match(draw, /drawRow\(card, row/);
+  for (const state of ['searching', 'done', 'failed', 'refused']) assert.match(row, new RegExp(`model.state === '${state}'`));
   const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
   assert.ok(!/<span>Refresh jobs<\/span>/.test(html));
 });

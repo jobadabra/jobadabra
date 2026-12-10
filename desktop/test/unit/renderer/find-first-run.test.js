@@ -52,13 +52,13 @@ test('the first-run screen is the empty card on every path: no search ever and n
   assert.notEqual(findCard({lastSearchAt: '', listed: 5}).state, 'empty', 'a list that already has jobs is not a first run');
 });
 
-test('the searching card moves: spinner, a bar that is always there, a pulsing step, rows that rise, all still with reduced motion', () => {
-  const draw = code('renderer/pages/jobs-find.js'), css = read('renderer/find-card.css');
-  assert.match(draw, /spinner/, 'a spinner beside the title');
-  assert.match(draw, /find-progress/, 'the bar');
-  for (const piece of ['find-sheen', 'find-ping', 'find-rise']) assert.match(css, new RegExp(`@keyframes ${piece}`), `${piece} animation is defined for the card`);
-  const reduced = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
-  for (const piece of ['.find-card']) assert.ok(reduced.includes(piece), 'the card\'s motion stops with reduced motion');
+test('the searching row moves: spinner, a bar that is always there (sliding before a count), the newest log line rises, all still with reduced motion', () => {
+  const draw = code('renderer/pages/find-row.js'), css = read('renderer/find-card.css');
+  assert.match(draw, /spinner/, 'a spinner before the title');
+  assert.match(draw, /find-row-bar/, 'the bar');
+  for (const piece of ['find-row-slide', 'find-rise']) assert.match(css, new RegExp(`@keyframes ${piece}`), `${piece} animation is defined for the row`);
+  const reduced = css.split('@media (prefers-reduced-motion: reduce)').slice(1).join(' ');
+  for (const piece of ['.find-row-bar', '.find-row-log']) assert.ok(reduced.includes(piece), 'the row\'s motion stops with reduced motion');
   assert.match(read('renderer/index.html'), /href="find-card\.css"/, 'the sheet is linked');
 });
 

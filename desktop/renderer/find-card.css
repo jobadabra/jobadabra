@@ -1,19 +1,10 @@
-/* The Find jobs card on Jobs (pages/jobs-find.js): what only it needs. The empty first run is the shared .magic card (magic.css); the searching state moves so it reads
-   as working at a glance: a spinner, a bar with a sheen (or sliding before the first count), the active step pulsing, new rows rising. Guard: test/unit/renderer/find-first-run.test.js. */
+/* The Find jobs card on Jobs (pages/jobs-find.js): what only it needs. The empty first run is the shared .magic card (magic.css); a search and its outcome are the
+   compact row below (pages/find-row.js), which moves so it reads as working at a glance: a spinner, a bar (sliding before the first count), the newest log line rising.
+   Guard: test/unit/renderer/find-first-run.test.js. */
 .find-card.is-empty { max-width: none; }   /* full width, in the list's place (owner, 24 Oct 2026) */
 body[data-find-card="empty"] #jobs-head, body[data-find-card="empty"] #jobs-empty { display: none; }   /* the card takes the list's place: no column titles over nothing */
 .find-card .spinner { flex: none; }
-.find-card .bar { position: relative; }
-.find-card .bar span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--surface) 55%, transparent) 50%, transparent 70%); transform: translateX(-100%); animation: find-sheen 1.6s ease-in-out infinite; }
-.find-card .bar.is-sliding span::after { display: none; }
-.find-card .find-step.is-active::before { animation: find-ping 1.2s ease-out infinite; border-radius: 50%; }
-.find-card .find-step.is-done::before { content: "✓"; font-size: .85em; margin-right: var(--sp-1); }
-/* Only a line new since the last redraw rises in (pages/jobs-find.js marks it): the kept step results stay still. */
-.find-card .run-card-row.is-new { animation: find-rise .5s var(--ease) both; }
-@keyframes find-sheen { to { transform: translateX(100%); } }
-@keyframes find-ping { from { box-shadow: 0 0 0 0 rgb(var(--signal-rgb) / .55); } to { box-shadow: 0 0 0 7px transparent; } }
 @keyframes find-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .find-card .bar span::after, .find-card .bar.is-sliding span, .find-card .find-step::before, .find-card .run-card-row.is-new { animation: none; } .find-card .bar.is-sliding span { position: static; width: 35%; } }
 /* The run card's one headline number in a rounded box, like every card (owner, 24 Oct 2026). */
 .run-card-top { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .run-card-top > .run-card-stats { border-bottom: 0; }
@@ -22,28 +13,44 @@ body[data-find-card="empty"] #jobs-head, body[data-find-card="empty"] #jobs-empt
 .find-title { margin: 0; font-size: var(--fs-card-title, 1.125rem); }
 .find-scope { margin-left: auto; }
 .find-lead { margin: var(--sp-1) 0 var(--sp-3); }
-.find-step .icon { width: 1em; height: 1em; margin-right: var(--sp-1); }
-/* The steps row: the chips, with the "Live updates" fold's label at the right of the same row (no line of its own, no box when folded); the lines open below it. */
-.find-steps-row { position: relative; margin-top: var(--sp-3); }
-.find-steps-row .chip-row { margin: 0; padding-right: 9rem; min-height: var(--sp-6); align-items: center; }
-.find-live { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.find-live > summary { position: absolute; top: 0; right: 0; min-height: var(--sp-6); display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; color: var(--signal); font-size: var(--fs-sm); list-style: none; }
-.find-live > summary::-webkit-details-marker { display: none; }
-.find-live > summary::after { content: ""; width: .5em; height: .5em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
-.find-live[open] > summary::after { transform: rotate(-135deg); }
-.find-live[open] > .run-card-rows { margin-top: var(--sp-3); }
-/* Every step's result stays in the fold until the run ends (owner, 26 Oct 2026); a long run's list scrolls inside it, at its newest line.
-   Why (#live-updates-3-lines, owner 27 Oct 2026: "it should be just 3 lines visible. the rest, either with scroll"): the fold is three rows high, each row one line
-   (a long one is cut with an ellipsis, in a grid column that may shrink; its full text is in the technical log), so the height is the row's own, never a pixel value. */
-.find-steps-row, .find-live { min-width: 0; }
-.find-live > .run-card-rows { min-width: 0; grid-template-columns: minmax(0, 1fr); --live-row: calc(1.5em + 2 * var(--sp-1)); max-height: calc(3 * var(--live-row)); overflow-y: auto; overscroll-behavior: contain; }
-.find-live > .run-card-rows > .run-card-row { box-sizing: border-box; height: var(--live-row); line-height: 1.5; }
-.find-live > .run-card-rows > .run-card-row > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The compact cards (a done search, "Find more jobs", a refused press): the words on the left, one button on the right, centred on the card (owner, 25 Oct 2026). */
-.find-card.is-done, .find-card.is-none, .find-card.is-refused { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
-.find-card.is-done .find-head-box, .find-card.is-none .find-head-box, .find-card.is-refused .find-head-box { flex: 1; min-width: 0; }
-.find-card.is-done .find-scope, .find-card.is-none .find-scope, .find-card.is-refused .find-scope { display: none; }
+/* The idle "Find more jobs" card (hidden, find-card-model.js findCardShown) and the first paint's skeleton: the words on the left, one button on the right (owner, 25 Oct 2026). */
+.find-card.is-none { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.find-card.is-none .find-head-box { flex: 1; min-width: 0; }
+.find-card.is-none .find-scope { display: none; }
 .find-again { flex: none; }
 /* The skeleton in the card's place until its state is known (index.html, renderer/late-blocks.js): the compact card's own title and lead lines
    hold its height, a shimmer bar in each, and its button. */
 .find-card.is-loading .find-title .skeleton, .find-card.is-loading .find-lead .skeleton { display: inline-block; vertical-align: middle; }
+/* The progress row (owner, 9 Dec 2026, sketch "Find jobs progress: one compact row"; pages/find-row.js): one line of 52 px that never grows (its text is cut
+   with … and whole on hover); Live updates opens the log under it, four lines at most, newest on top. Replaces the 290 px card's head, bar and step chips. */
+.find-card.find-row { display: block; padding: var(--sp-2) var(--sp-4); container-type: inline-size; }
+.find-row-line { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; min-width: 0; white-space: nowrap; }
+.find-row-mark { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: var(--fs-xs); font-weight: 700; line-height: 1; }
+.find-row-mark .icon { width: 12px; height: 12px; stroke-width: 3; }
+.find-row-mark.is-done { background: var(--good-soft); color: var(--good); }
+.find-row-mark.is-problems, .find-row-mark.is-refused { background: var(--warn-soft); color: var(--warn); }
+.find-row-mark.is-failed { background: var(--bad-soft); color: var(--bad); }
+.find-row-title { flex: none; font-size: var(--fs-sm); }
+.find-row-bar { flex: none; position: relative; width: 104px; height: 4px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.find-row-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--signal-edge); transition: width .4s var(--ease); }
+.find-row-bar.is-sliding > span { width: 20%; animation: find-row-slide 1.4s ease-in-out infinite alternate; }
+.find-row-parts { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); color: var(--ink-2); }
+.find-row-sep { margin: 0 var(--sp-2); color: var(--muted); }
+.find-row-part.is-strong, .find-row-part b { color: var(--ink); font-weight: 700; }
+.find-row-part.tone-warn { color: var(--warn); font-weight: 600; }
+.find-row-later { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.find-row-actions { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.find-live-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 0; background: none; color: var(--signal); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.find-live-toggle::after { content: ""; width: .4em; height: .4em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
+.find-live-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.find-live-toggle:disabled { color: var(--muted); cursor: default; }
+.find-row-details { color: var(--signal); font-weight: 600; }
+.find-row-dismiss { width: 28px; height: 28px; }
+.find-row-log { margin: var(--sp-1) 0 var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); grid-template-columns: minmax(0, 1fr); }
+.find-row-log > .run-card-row { line-height: 1.5; }
+.find-row-log > .run-card-row > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-row-log > .run-card-row:first-child { animation: find-rise .5s var(--ease) both; }
+@keyframes find-row-slide { from { left: 0; } to { left: 80%; } }
+@media (prefers-reduced-motion: reduce) { .find-row-bar.is-sliding > span, .find-row-log > .run-card-row:first-child { animation: none; } }
+/* A narrow row (the 640 px window, the app's minimum): the bar and the "+N later" go first, the numbers keep their place and cut with …; the actions stay whole. */
+@container (max-width: 720px) { .find-row-bar, .find-row-later, .find-row-sep:has(+ .find-row-later) { display: none; } .find-row-line { gap: var(--sp-2); } }

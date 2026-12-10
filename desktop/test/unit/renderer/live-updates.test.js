@@ -146,11 +146,9 @@ test('a lane read beside the engine (LinkedIn jobs) is one Live updates line, it
   assert.deepEqual(liveLines(['Job boards: done, 15 job(s) for your search']).filter(line => /LinkedIn/.test(line)), [], 'a lane that said nothing has no line');
 });
 
-test('the Live updates fold is three rows high, one line each, and scrolls', () => {
+// Why (owner, 9 Dec 2026 sketch "Find jobs progress: one compact row"): the log opens under the row, four lines at most (find-row-model.js, find-row.test.js), newest on top.
+test('the Live updates log under the row: one line each, cut with …, in a column that may shrink', () => {
   const css = fs.readFileSync(new URL('../../../renderer/find-card.css', import.meta.url), 'utf8');
-  assert.match(css, /\.find-live > \.run-card-rows \{[^}]*max-height: calc\(3 \* var\(--live-row\)\)[^}]*overflow-y: auto/);
-  assert.match(css, /\.find-live > \.run-card-rows > \.run-card-row \{[^}]*height: var\(--live-row\)/);
-  assert.match(css, /\.find-live > \.run-card-rows \{[^}]*grid-template-columns: minmax\(0, 1fr\)/, 'the grid column may shrink, or a long line stretches it');
-  assert.match(css, /text-overflow: ellipsis; white-space: nowrap/);
-  assert.doesNotMatch(css.match(/\.find-live > \.run-card-rows \{[^}]*\}/)[0], /\d+(px|rem)/, 'no pixel value');
+  assert.match(css, /\.find-row-log \{[^}]*grid-template-columns: minmax\(0, 1fr\)/, 'the grid column may shrink, or a long line stretches it');
+  assert.match(css, /\.find-row-log > \.run-card-row > span:last-child \{[^}]*text-overflow: ellipsis; white-space: nowrap/);
 });
