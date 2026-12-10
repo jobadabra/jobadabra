@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 from .. import secret_store
+from .ats import USER_AGENT
 from .google_scopes import CALENDAR, GMAIL, MissingScope
 
 SITE = 'https://www.jobadabra.top'
@@ -48,7 +49,7 @@ class TrutoRefused(RuntimeError):
 def _fetch(method, url, headers=None, body=None):
     """(status, parsed JSON) of one HTTP call; the one place this module touches the network (tests pass their own)."""
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json', **(headers or {})})
+    request = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json', 'User-Agent': USER_AGENT, **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             return response.status, json.loads(response.read() or b'{}')
