@@ -96,6 +96,23 @@ test('a yes marks the job and a no does not', async () => {
   assert.deepEqual(marks, [JOB]);
 });
 
+// Owner, 10 Dec 2026: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job".
+test('a confirmation whose tab lost its job address still marks the job its session was opened for', async () => {
+  const marks = [], judge = async () => ({confirmation: true, host: 'job-boards.greenhouse.io', path: '/jobs/5114768008/confirmation', inputs: 0});
+  const sessions = {get: id => ({live: {id: 'live', kind: 'form', url: JOB, outcome: ''}, done: {id: 'done', kind: 'form', url: JOB, outcome: 'applied'}}[id] || null)};
+  const mark = async url => { marks.push(url); return {ok: true}; };
+  const yes = await judgeConfirmation({}, {job: '', session: 'live', page: CONFIRM, title: 'Thanks'}, {client: null, judge, mark, sessions});
+  assert.equal(yes.confirmation, true);
+  assert.deepEqual(marks, [JOB], 'the session names the posting');
+  for (const session of ['done', 'unknown', '']) {
+    const no = await judgeConfirmation({}, {job: '', session, page: CONFIRM}, {client: null, judge, mark, sessions});
+    assert.equal(no.error, 'job url is required', `no guess for a session that is ${session || 'missing'}`);
+  }
+  assert.deepEqual(marks, [JOB]);
+  await judgeConfirmation({}, {job: 'https://jobs.example.test/other', session: 'live', page: CONFIRM}, {client: null, judge, mark, sessions});
+  assert.equal(marks.at(-1), 'https://jobs.example.test/other', 'a job the tab still holds is kept as it is');
+});
+
 test('actual challenge evidence overrides a contradictory receipt answer and hands off without marking Applied', async () => {
   const client = {messages: {create: async () => ({content: [{type: 'text', text: '{"confirmation":true,"bot_check":true}'}]})}};
   const judged = await judgePage(client, {url: 'https://jobs.example.test/result', title: 'Check', text: 'Human verification challenge'});

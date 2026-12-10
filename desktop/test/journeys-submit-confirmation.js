@@ -63,6 +63,7 @@ test("J-submit: the site's redirect to its confirmation keeps the job, starts no
   const confirmation = asked.filter(call => call.path === '/extension/confirmation');
   assert.equal(confirmation.length, 1, `the app was asked once whether the page confirms: ${JSON.stringify(asked.map(call => call.path))}`);
   assert.equal(confirmation[0].body.job, POSTING, 'the app is told the job the tab was opened for, so that job (not another) becomes Applied');
+  assert.equal(confirmation[0].body.session, SESSION, 'and the session, so a lost job address never loses the job (lib/server-pages.js confirmedJob)');
   assert.deepEqual(ends, [[7, true]], 'the confirmed Submit ends the Apply: the dim lifts');
   assert.equal(await afterOwnSubmit(7, CONFIRMATION.url), 'confirmed', 'and no fill starts on this page afterwards');
   assert.equal(await afterOwnSubmit(7, FORM.url), 'confirmed', 'nor on the posting the tab goes back to (restartFromPosting)');
