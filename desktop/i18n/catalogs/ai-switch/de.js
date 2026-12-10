@@ -16,5 +16,6 @@ export default {
   "reasonNone": "keine KI ausgewählt",
   "claudeKey": "Claude-API-Schlüssel",
   "openaiKey": "OpenAI-API-Schlüssel",
-  "notWorking": "Funktioniert nicht · {reason}"
+  "notWorking": "Funktioniert nicht · {reason}",
+  "notReady": "Ihre KI funktioniert noch nicht: {reason}."
 };

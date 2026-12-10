@@ -67,7 +67,7 @@ const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silen
 export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
 
 export function registerApplyHandlers(ctx) {
-  const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
+  const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, aiNeeded = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
   // Why (7 Nov 2026, owner's 0.9.13 retest): old extension code filled the forms and nothing said so; a press that opens Chrome says it ('' when the copy is current or unknown). Not for the hidden browser: it carries its own copy.
   const withNote = result => (result?.ok ? {...result, extensionNote: staleNote()} : result);
   const needExtension = () => (DEMO ? null : extensionGate());   // a Chrome form with no extension to fill it: install it first (lib/extension-gate.js)
@@ -107,7 +107,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('applyCheckRead', (_, plan, url) => checkFirst.readOne(plan, url));
   ipcMain.handle('applyCheckMatch', (_, plan) => checkFirst.matchAll(plan));
   ipcMain.handle('applyCheckConfirm', async (_, plan, autoUrls) => {
-    const blocked = needsNotion('apply') || await allowanceBlock();   // checked again: the answer may come many minutes after Start
+    const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock();   // checked again: the answer may come many minutes after Start
     if (blocked) { checkFirst.cancel(plan); return blocked; }
     return withNote(await checkFirst.confirm(plan, Array.isArray(autoUrls) ? autoUrls : []));   // the In Chrome group opens Chrome tabs: the stale-extension note applies
   });
@@ -130,7 +130,8 @@ export function registerApplyHandlers(ctx) {
     // Why (2026-10-28, Background apply B): the hidden browser runs only the person's saved mode, never a runner name the window sends.
     if (mode === 'background' && !fromSettings) return {ok: false, error: 'Choose Background automation in Settings → Apply first.'};
     const agents = mode === 'agents', hidden = mode === 'background';
-    const blocked = needsNotion('apply') || await allowanceBlock() || (agents || hidden ? null : needExtension());   // the hidden browser carries its own copy of the extension
+    // Why (owner, 8 Dec 2026, AI switch point 5): an AI that cannot run says why and offers the AI to go back to (lib/ai-needed.js); the window asks, Switch back runs this press again.
+    const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock() || (agents || hidden ? null : needExtension());   // the hidden browser carries its own copy of the extension
     if (blocked) return blocked;
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
@@ -139,7 +140,7 @@ export function registerApplyHandlers(ctx) {
     return hidden ? started : withNote(started);
   });
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
-    const gate = needsNotion('apply');
+    const gate = needsNotion('apply') || aiNeeded();   // an AI that cannot run: its reason and the AI to go back to (lib/ai-needed.js)
     if (gate) return gate;
     // Why (7 Nov 2026, owner; R2, 8 Nov 2026): one job runs in the saved mode unless its ⋯ menu picked one (below), always with the saved eligibility preference, captured on its hidden queue item.
     // Why (8 Nov 2026, owner, R2: "Yes, as drawn"): a mode picked in the job's ⋯ menu (`pick`) is that job's only and writes nothing to Settings; a Full automation pick carries its own confirmation (batchConfirmation), as a Jobs-dialog pick does.

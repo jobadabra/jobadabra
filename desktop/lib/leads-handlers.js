@@ -6,6 +6,7 @@ import * as pipeline from './pipeline.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {smallCopy} from './shots.js';
+import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 export function registerLeadsHandlers(ctx) {
   const {DEMO, aiReady, app, clipboard, ipcMain, log, nativeImage, needsNotion, storage, toWindow} = ctx;
@@ -17,8 +18,9 @@ export function registerLeadsHandlers(ctx) {
   // Jobs → Recruiter message: a recruiter lead read by Claude, waited for so the list shows it.
   // Two steps: proposeLead reads it (Claude, once; nothing written), the window asks you to confirm the channel and the
   // start date, then addLead(…, {proposal, confirmed}) writes it to Notion with those instead of Claude's guesses.
+  const needFields = () => { const need = aiNeed(storage); return need ? {needsAi: true, reason: need.reason, previous: need.previous} : {}; };   // the AI switch's question (lib/ai-needed.js)
   const leadCheck = () => needsNotion('lead')
-    || (!aiReady() ? {ok: false, text: 'Reading a message or screenshot needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).'} : null);
+    || (!aiReady() ? {ok: false, text: 'Reading a message or screenshot needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', ...needFields()} : null);
   // Screenshots (up to 5) go to temporary files for the run (then to Notion, on the job's page), deleted after.
   const withShots = async (image, task) => {
     const exts = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif'};

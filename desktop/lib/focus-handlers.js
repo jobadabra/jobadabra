@@ -16,12 +16,15 @@ import path from 'node:path';
 import {log as appLog} from './log.js';
 import {afterWrite, sharedRead} from './shared-read.js';
 import {demoPath} from './demo.js';
+import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 function authoredFailure(field, canonical, key, variables = {}) {
   return copyFields({ok: false, [field]: canonical}, {[field]: copyMessage(`focusCards.${key}`, canonical, variables)});
 }
 
 export function registerFocusHandlers(ctx) {
+  // The authored words stay for screens that print them; the AI switch's question's fields are added, so the window asks why and offers the AI to go back to (lib/ai-needed.js).
+  const asked = failure => { const need = aiNeed(ctx.storage); return need ? {...failure, needsAi: true, reason: need.reason, previous: need.previous} : failure; };
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
   const {DEMO, aiReady, app, applyTheme, clearlyTechnical, here, ipcMain, log, needsNotion, settingsDeps, storage, toWindow, track} = ctx;
   // One prep kit (src/ai/prep.py), clicked or built ahead: its lines and result also go to logs/app.log (a failed kit left no trace before).
@@ -112,7 +115,7 @@ export function registerFocusHandlers(ctx) {
       if (item) Object.assign(item, {prep_at: new Date().toLocaleDateString('en-CA'), prep_stale: false});
       return {ok: true, text: 'Interview preparation ready (demo): nothing was written.'};
     }
-    if (!aiReady()) return authoredFailure('text', 'The prep kit needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', 'mainPrepNeedsAi');
+    if (!aiReady()) return asked(authoredFailure('text', 'The prep kit needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', 'mainPrepNeedsAi'));
     return autoPrep.buildOnce(String(pageId), () => buildPrep(String(pageId)));   // joins a kit the loop below is already building
   });
   // Every interview coming up gets its kit without a click (lib/auto-prep.js; Settings → Focus & reminders turns it off).
@@ -144,7 +147,7 @@ export function registerFocusHandlers(ctx) {
   // A rejected job's menu → Why was I rejected? (also runs by itself after the Gmail check logs a rejection).
   ipcMain.handle('reviewRejection', async (_, url) => {
     if (DEMO) return {ok: true, text: 'Reviewed (demo): nothing was written.'};
-    if (!aiReady()) return authoredFailure('text', 'The review needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', 'mainReviewNeedsAi');
+    if (!aiReady()) return asked(authoredFailure('text', 'The review needs AI: choose an AI engine: Claude Code, Codex or an API key (Settings → Connections → AI).', 'mainReviewNeedsAi'));
     try { return focusDisplayReply(await pipeline.reviewRejection(storage, url, log)); } catch (error) { return {ok: false, text: error.message}; }
   });
 }

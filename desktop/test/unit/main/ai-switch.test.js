@@ -10,6 +10,8 @@ import {createStorage} from '../../../lib/storage.js';
 import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
+import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
+import {aiNeed} from '../../../lib/ai-needed.js';
 
 function app(t, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));
@@ -97,4 +99,50 @@ test('Undo to an OpenAI key that was never saved is refused; Claude Code chosen 
   delete process.env.JOBADABRA_E2E_FREE_AI_KEY;
   assert.equal((await invoke('useAiEngine', 'free')).ok, true);
   assert.equal(storage.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
+});
+
+// Point 5 (owner, 8 Dec 2026): Apply with an AI that cannot run answers the reason and the AI to go back to; the window asks, and Switch back runs the same press again.
+function applyHandlers(storage) {
+  const handles = new Map(), opened = [];
+  registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null, aiNeeded: () => aiNeed(storage),
+    claudeConsent: async () => true, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here: process.cwd(), storage, toWindow: () => {}, track: () => {}, shell: {},
+    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {},
+    applyRunner: {applyOne: async (_storage, url) => { opened.push(url); return {ok: true}; }, start: async () => ({ok: true})}});
+  return {press: (...args) => handles.get('applyOne')(null, ...args), batch: options => handles.get('apply')(null, options), opened};
+}
+
+test('17 Nov case from Apply: on Free AI, the API key card is clicked, then Apply: the reason and "back to Built-in AI" come back; after Switch back the same Apply runs', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'cli'});
+  await invoke('useAiEngine', 'free');
+  await invoke('setAiEngine', 'api');   // the API key card's click, no key saved
+  const apply = applyHandlers(storage);
+  const refused = await apply.press('https://jobs.example.com/1', {title: 'SRE'});
+  assert.deepEqual({needsAi: refused.needsAi, reason: refused.reason, previous: refused.previous, error: refused.error},
+    {needsAi: true, reason: 'the API key is missing', previous: 'free', error: "Your AI isn't working yet: The API key is missing."});
+  assert.deepEqual(apply.opened, [], 'nothing was opened');
+  assert.equal((await apply.batch({mode: 'settings'})).needsAi, true, 'a batch asks the same');
+  assert.equal((await invoke('useAiEngine', refused.previous)).ok, true);   // Switch back to Built-in AI: its kept token, no sign-in
+  assert.equal((await apply.press('https://jobs.example.com/1', {title: 'SRE'})).ok, true);
+  assert.deepEqual(apply.opened, ['https://jobs.example.com/1']);
+});
+
+test('the AI to go back to is the last one that could run; none is offered when nothing ran before', async t => {
+  const {storage, invoke} = app(t, {});
+  assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous], ['no AI is chosen', '']);
+  await invoke('setAiEngine', 'cli');
+  assert.equal(aiNeed(storage), null, 'Claude Code: its own check speaks when a run starts');
+  await invoke('setAiEngine', 'openai');
+  assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous], ['the API key is missing', 'cli']);
+  await invoke('setAiEngine', 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
+  assert.equal(aiNeed(storage).previous, 'cli');
+});
+
+test('a key the provider refused does not stop a press (Apply never stopped on that verdict), and is never the AI to go back to', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'api'});
+  storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-api03-refused');
+  const {fingerprint} = await import('../../../lib/ai-key-health.js');
+  storage.saveSettings({aiKeyRejected: {engine: 'api', fp: fingerprint('sk-ant-api03-refused'), at: '2026-12-09T00:00:00.000Z'}});
+  assert.equal(aiNeed(storage), null, 'the e2e app of #4569: a placeholder key the stand-in refused; Apply still opens the job');
+  await invoke('setAiEngine', 'openai');
+  assert.equal(aiNeed(storage).previous, '', 'the refused key is not offered as the way back');
 });

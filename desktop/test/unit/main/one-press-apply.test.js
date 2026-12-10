@@ -62,10 +62,12 @@ test('without Always on nothing is read from GitHub', async () => {
   assert.equal(synced, 0);
 });
 
-test('no AI on this computer: Apply says so in words, and no run starts', async () => {
+test('no AI on this computer: the window\'s Apply answers the reason for the AI switch\'s question, a quiet batch says it in words, and no run starts', async () => {
   pipeline.setDemo(true);
-  const {press, notes} = prepareKit({aiReady: () => false});
-  assert.deepEqual(await press(), {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'});
+  const {press, notes, handed} = prepareKit({aiReady: () => false});
+  // Owner, 8 Dec 2026 (AI switch point 5): the press asks "Your AI isn't working yet: <reason>" with Stay / Switch back (lib/ai-needed.js, preload.cjs, renderer/pages/ai-needed-ask.js).
+  assert.deepEqual(await press(), {ok: false, needsAi: true, reason: 'no AI is chosen', previous: '', error: "Your AI isn't working yet: No AI is chosen."});
+  assert.deepEqual(await handed.prepareKitFor('ab12cd34', 'Analyst · Birch', {quiet: true}), {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'});
   assert.equal(notes.length, 0);
 });
 

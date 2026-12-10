@@ -30,6 +30,8 @@ import {registerLiveViewHandlers} from './live-view-handlers.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
+import {keepPrevious} from './ai-needed.js';
+export {aiNeed} from './ai-needed.js';   // main.js hands it to Apply (one import line there: main.js is at its size limit)
 
 // Stop on one session: its own mark (a visible session) and, for a hidden-browser job, the hand-over to the person at once, before its next fill report can clear the mark (review of [ap] 6/7).
 const stopSession = async (storage, id) => {
@@ -82,6 +84,7 @@ export function registerSetupHandlers(ctx) {
     // Free is stored as 'api': choosing the API key leaves it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
     // that had Claude or OpenAI picked pressed Free, startFreeAi turned it on, and this save turned it off again at once.
     // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant; a key-less pick is caught when the person leaves the AI settings.
+    keepPrevious(storage, choice === 'api' && options.free ? 'free' : choice);   // the AI to offer going back to when this one cannot run (lib/ai-needed.js)
     if (choice === 'api' && !options.free) aiFree.leave(storage);
     storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {}),
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
@@ -91,6 +94,7 @@ export function registerSetupHandlers(ctx) {
   // is tested with one call first, a refusal says why and nothing changes. Nothing left behind is deleted (Free's token, the own key). -> {ok, settings?, error?}
   ipcMain.handle('useAiEngine', async (_, choice) => {
     if (choice === 'free') {
+      keepPrevious(storage, 'free');
       const result = await aiFree.start(storage);
       return result.ok ? {ok: true, settings: forWindow(storage.settings())} : {...result, error: displayText(result, result.error)};
     }
@@ -100,8 +104,9 @@ export function registerSetupHandlers(ctx) {
       if (!key) return {ok: false, error: setupText('keyMissing')};
       const tested = await (choice === 'api' ? testAnthropic : testOpenAi)(key);
       if (!tested.ok) return tested;
-      if (choice === 'api') aiFree.leave(storage);
     }
+    keepPrevious(storage, choice);
+    if (choice === 'api') aiFree.leave(storage);
     storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {})});
     appLog('ai', 'AI switched', {to: choice, decidedBy: 'the person: Use'});
     return {ok: true, settings: forWindow(storage.settings())};
@@ -134,6 +139,7 @@ export function registerSetupHandlers(ctx) {
   ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
   // Free AI for everyone (lib/ai-free.js).
   ipcMain.handle('startFreeAi', async () => {
+    keepPrevious(storage, 'free');
     const result = await aiFree.start(storage);
     return result.ok ? result : {...result, error: displayText(result, result.error)};
   });
