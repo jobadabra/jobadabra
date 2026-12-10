@@ -18,9 +18,23 @@ import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
+import {parseMark} from './tab-pages.js';
+
+// Why (10 Dec 2026, owner, Proton on Greenhouse: "after the redirect. instead of marking the job of applied, extension popup started again to read/fill the page"): the pages after this
+// tab's own Submit are that press's outcome, which the app's AI judges (askAboutOutcome), never a new page to fill nor a new job (a site's redirect to its confirmation keeps the mark).
+// -> 'confirmed' (the app marked it Applied), 'judging' (the watch is still reading the outcome) or '' (fill as usual: no press, or the address names another application the app opened).
+// Guard: desktop/test/journeys-submit-confirmation.js.
+export async function afterOwnSubmit(tabId, url = '') {
+  const {[`submit:${tabId}`]: submit, [`judged:${tabId}`]: judged, [KEY.session(tabId)]: session} = await sessionGet([`submit:${tabId}`, `judged:${tabId}`, KEY.session(tabId)]);
+  const named = parseMark(url);
+  if (named && session && named !== session) return '';
+  if (judged) return 'confirmed';
+  return submit?.at && !submit.closed && Date.now() - submit.at < SUBMIT_WAIT_MS ? 'judging' : '';
+}
 
 export function createSubmitWatch(ctx) {
-  const {note} = ctx;
+  // ended(tabId, confirmed): the watch's end. Confirmed: the Apply is over (the dim lifts); not a confirmation: the page is read as usual (the fill afterOwnSubmit held back).
+  const {note, ended = async () => {}} = ctx;
   // Submitted? The submit press starts a short watch. A redirect or a change on the same page (a confirmation
   // message where the form was) is then read by the app. The address alone is not a submission, and a press
   // that leaves the page unchanged is not one either.
@@ -74,7 +88,7 @@ export function createSubmitWatch(ctx) {
       await chrome.storage.session.remove(`submit:${tabId}`);
       decide('submitted', 'marked Applied', {host: gate.host, path: gate.path});
       await note(tabId, '✈️ Submitted: marked Applied in Jobadabra and Notion.', pageKey(tab.url));
-      return {done: true};
+      return {done: true, confirmed: true};
     } catch (error) {
       decide('submitted', `could not reach the app: ${error.message}`, {host: gate.host, path: gate.path});
       await note(tabId, `✈️ Submitted, but Jobadabra couldn't reach the app to mark it Applied (${plainWhy(error)}). Open Jobadabra to mark it Applied.`, pageKey(tab.url));
@@ -131,10 +145,12 @@ export function createSubmitWatch(ctx) {
         if (result.done) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});
+          if (result.confirmed) await ended(tabId, true);
           return;
         }
         stableSince = Date.now();
       }
+      if (calls) await ended(tabId, false);   // the AI read the page and it is no confirmation (a middle step's Next counted as a submit): fill it
     } finally {
       if (watching.get(tabId) === pressAt) watching.delete(tabId);
     }
@@ -157,6 +173,7 @@ export function createSubmitWatch(ctx) {
       const gate = {host: page.host, path: page.path, why: 'late confirmation'};
       const result = await askAboutOutcome(tabId, tab, await readLandedPage(tabId), gate, submit.at);
       if (result.done) await chrome.storage.session.set({[`submit:${tabId}`]: {...submit, closed: true}});
+      if (result.confirmed) await ended(tabId, true);
       return;
     }
     const miss = missedConfirmation({url: tab.url, job});

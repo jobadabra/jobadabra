@@ -1,0 +1,101 @@
+// The pages after a tab's own Submit (extension/submit-watch.js afterOwnSubmit): the outcome the app judges, never a new job or a new fill.
+// Replays the owner's case (10 Dec 2026, Proton on Greenhouse, Standard mode): the person pressed Submit on the app's tab, the site redirected to its
+// /confirmation page and the address kept #jobpilotto-fill=<session>; a new fill read the "Thank you for applying." page and the job stayed New.
+// Real: submit-watch.js, tab-identity.js, tab-pages.js, flow.js. Stood in: Chrome's storage, tabs and scripting, and the app's /extension/confirmation answer. No site, no app, no owner data.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {test} from 'node:test';
+
+const store = {}, local = {workerUrl: 'http://app.test', token: 't'};
+let landed = null;   // the page the tab shows now: {url, reading}
+const fakeChrome = {
+  runtime: {getManifest: () => ({version: 'scenario'}), sendMessage: async () => {}, onMessage: {addListener() {}}},
+  storage: {
+    local: {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in local).map(key => [key, local[key]])), set: async items => Object.assign(local, items), remove: async () => {}},
+    session: {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in store).map(key => [key, store[key]])), set: async items => { Object.assign(store, items); }, remove: async keys => { for (const key of [].concat(keys)) delete store[key]; }},
+  },
+  tabs: {get: async id => (id === 7 && landed ? {id, url: landed.url, status: 'complete'} : null)},
+  scripting: {executeScript: async () => [{result: landed?.reading || null}]},
+};
+/** The extension's modules, loaded under the fake Chrome, which lives only for this test (journeys.test.js runs other scenarios in the same process). */
+async function extension(t) {
+  const saved = globalThis.chrome;
+  globalThis.chrome = fakeChrome;
+  t.after(() => { if (saved === undefined) delete globalThis.chrome; else globalThis.chrome = saved; });
+  const [watch, identity, pages] = await Promise.all(['submit-watch.js', 'tab-identity.js', 'tab-pages.js'].map(file => import(`../../extension/${file}`)));
+  return {...watch, ...identity, ...pages};
+}
+
+const SESSION = 'fc7b4029', POSTING = 'https://job-boards.example.test/acme/jobs/4897535101';
+const FORM = {url: `${POSTING}#jobpilotto-fill=${SESSION}`, reading: {title: 'Job Application for SRE', headings: ['Apply for this job'], text: 'First name Last name Email Resume Submit application', inputs: 9}};
+const CONFIRMATION = {url: `${POSTING}/confirmation#jobpilotto-fill=${SESSION}`, reading: {title: 'Thank you', headings: ['Thank you for applying.'], text: 'Your application has been received.', inputs: 0}};
+
+/** The tab the app opened for one job (its posting and session bound), then the person's own Submit press on it, as messages-learning.js stores it. */
+function personSubmitted(now, {pageKey, pageFingerprint}) {
+  for (const key of Object.keys(store)) delete store[key];
+  Object.assign(store, {'armed:7': true, 'job:7': POSTING, 'from:7': POSTING, 'session:7': SESSION});
+  landed = FORM;
+  store['submit:7'] = {at: now, url: pageKey(FORM.url), fingerprint: pageFingerprint(FORM.reading), calls: 0};
+}
+/** background.js's fill-mark listener on the redirected page, line for line: the job is reset only when the page is not this tab's Submit outcome. */
+async function markedPageLoads(url, {afterOwnSubmit, startJob, stripMark}) {
+  if (!(await afterOwnSubmit(7, url))) await startJob(7, stripMark(url));
+}
+
+test("J-submit: the site's redirect to its confirmation keeps the job, starts no fill, and the app's confirmation marks that job Applied (owner, 10 Dec 2026)", async t => {
+  const ext = await extension(t), {afterOwnSubmit, createSubmitWatch, jobOf} = ext;
+  let now = 1_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    asked.push({path: new URL(url).pathname, body: JSON.parse(init?.body || '{}')});
+    return new Response(JSON.stringify({ok: true, confirmation: true}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  landed = CONFIRMATION;   // Greenhouse moved the tab to /confirmation; the mark came along
+  assert.equal(await afterOwnSubmit(7, CONFIRMATION.url), 'judging', 'the redirected page is the Submit\'s outcome while the app judges it: no fill, no "Starting…"');
+  await markedPageLoads(CONFIRMATION.url, ext);
+  assert.equal(await jobOf({id: 7, url: CONFIRMATION.url}), POSTING, 'the job is still the posting, not the confirmation page');
+  const ends = [];
+  const watch = createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed]); }});
+  await watch.watchSubmission(7);
+  const confirmation = asked.filter(call => call.path === '/extension/confirmation');
+  assert.equal(confirmation.length, 1, `the app was asked once whether the page confirms: ${JSON.stringify(asked.map(call => call.path))}`);
+  assert.equal(confirmation[0].body.job, POSTING, 'the app is told the job the tab was opened for, so that job (not another) becomes Applied');
+  assert.deepEqual(ends, [[7, true]], 'the confirmed Submit ends the Apply: the dim lifts');
+  assert.equal(await afterOwnSubmit(7, CONFIRMATION.url), 'confirmed', 'and no fill starts on this page afterwards');
+  assert.equal(await afterOwnSubmit(7, FORM.url), 'confirmed', 'nor on the posting the tab goes back to (restartFromPosting)');
+});
+
+test('J-submit: a page the AI says is no confirmation (a middle step) is handed back to the fill', async t => {
+  const ext = await extension(t), {afterOwnSubmit, createSubmitWatch} = ext;
+  let now = 2_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}));
+  personSubmitted(now, ext);
+  landed = {url: `${POSTING}/step-2#jobpilotto-fill=${SESSION}`, reading: {title: 'Step 2', headings: ['Your experience'], text: 'Years of experience', inputs: 4}};
+  const ends = [];
+  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed]); }}).watchSubmission(7);
+  assert.deepEqual(ends, [[7, false]], 'the watch hands the page to the fill');
+  assert.equal(await afterOwnSubmit(7, landed.url), '', 'and nothing holds the fill back any more');
+});
+
+test('J-submit: the app opening this tab for another application (a different session in the mark) is a new job: the old Submit holds nothing back', async t => {
+  const ext = await extension(t), {afterOwnSubmit} = ext;
+  personSubmitted(Date.now(), ext);
+  store['judged:7'] = store['submit:7'].at;
+  const other = 'https://job-boards.example.test/acme/jobs/1111#jobpilotto-fill=0a1b2c3d';
+  assert.equal(await afterOwnSubmit(7, other), '');
+  await markedPageLoads(other, ext);
+  assert.equal(store['judged:7'], undefined, 'the new job starts with no Submit of its own');
+  assert.equal(await afterOwnSubmit(7, `${other.split('#')[0]}#jobpilotto-fill`), '');
+});
+
+test('J-submit: background.js resets the job and spins "Starting…" only on a page that is not this tab\'s Submit outcome (the lines markedPageLoads replays)', () => {
+  const source = fs.readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8');
+  assert.match(source, /if \(!\(await afterOwnSubmit\(tabId, tab\.url\)\)\) await startJob\(tabId, stripMark\(tab\.url\)\);/);
+  assert.match(source, /info\.status === 'loading' && !\(await afterOwnSubmit\(tabId, tab\.url\)\)\) noteStart\(/);
+  assert.match(source, /createSubmitWatch\(\{note, ended:/);
+});
