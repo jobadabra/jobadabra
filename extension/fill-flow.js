@@ -265,12 +265,20 @@ export async function readAgain(tab, jobUrl) {
 export const readNextStep = (tab, before, frameId = 0) => readAfterNextStep(tab, before, {still: tabId => pageStill(tabId, {maxMs: 3000}), getTab: tabId => chrome.tabs.get(tabId).catch(() => null), signature: live => pageSignature(live, frameId),
   read: async live => readAgain(live, await jobOf(live)), log: text => decide('fill', text, {})});   // readAgain: the one in-place reader (forget the address's mark, wait, read)
 useNextStepRead(readNextStep);
+// Invariant 5: a page after this tab's own Submit (after-submit.js) is not read; once the app confirmed it, the Apply's dim lifts. -> true when held.
+async function heldAfterSubmit(tab) {
+  const submitted = await afterOwnSubmit(tab.id, tab.url);
+  if (!submitted) return false;
+  const confirmed = submitted === 'confirmed';
+  decide('fill', confirmed ? "the page after this tab's confirmed Submit: no new fill" : "the page after this tab's Submit: the app judges it first, no fill", {});
+  if (confirmed) await progress(tab.id, '', '', 'done').catch(() => {});
+  return true;
+}
 // Read one armed page through the guards, page decisions, fill and after-fill steps.
 export async function consider(tab, jobUrl) {
   if (isStopped()) return;   // stopped by the person: nothing is read, pressed or filled until they press Apply again (stop.js)
   if (!(await backgroundMayFill(tab.id))) return;
-  const submitted = await afterOwnSubmit(tab.id, tab.url);   // invariant 5: the outcome of the person's Submit is the app's to judge, not a page to fill
-  if (submitted) { decide('fill', submitted === 'confirmed' ? "the page after this tab's confirmed Submit: no new fill" : "the page after this tab's Submit: the app judges it first, no fill", {}); if (submitted === 'confirmed') await progress(tab.id, '', '', 'done').catch(() => {}); return; }
+  if (await heldAfterSubmit(tab)) return;   // invariant 5: the outcome of the person's Submit is the app's to judge, not a page to fill
   const key = fillKey(tab.id, tab.url);
   if (started.has(key)) return;
   started.add(key);
