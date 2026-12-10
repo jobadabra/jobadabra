@@ -77,8 +77,8 @@ test('J-submit: a page the AI says is no confirmation (a middle step) is handed 
   personSubmitted(now, ext);
   landed = {url: `${POSTING}/step-2#jobpilotto-fill=${SESSION}`, reading: {title: 'Step 2', headings: ['Your experience'], text: 'Years of experience', inputs: 4}};
   const ends = [];
-  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed]); }}).watchSubmission(7);
-  assert.deepEqual(ends, [[7, false]], 'the watch hands the page to the fill');
+  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed, await afterOwnSubmit(tabId, landed.url)]); }}).watchSubmission(7);
+  assert.deepEqual(ends, [[7, false, '']], 'the watch hands the page to the fill, which nothing holds back any more');
   assert.equal(await afterOwnSubmit(7, landed.url), '', 'and nothing holds the fill back any more');
 });
 
@@ -92,9 +92,9 @@ test('J-submit: a middle step that keeps its address (its content changed in pla
   personSubmitted(now, ext);
   landed = {url: FORM.url, reading: {title: FORM.reading.title, headings: ['Your experience'], text: 'Years of experience', inputs: 4}};
   const ends = [];
-  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed]); }}).watchSubmission(7);
+  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed, await afterOwnSubmit(tabId, landed.url)]); }}).watchSubmission(7);
   assert.equal(asks, 1, 'the AI was asked once about the changed page');
-  assert.deepEqual(ends, [[7, false]], 'the watch hands the page to the fill when it ends');
+  assert.deepEqual(ends, [[7, false, '']], 'the watch hands the page to the fill when it ends, the hold already lifted');
   assert.equal(await afterOwnSubmit(7, landed.url), '');
 });
 

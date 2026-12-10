@@ -28,6 +28,8 @@ export function createSubmitWatch(ctx) {
   async function handBack(tabId, pressAt) {
     if (notConfirmation.get(tabId) !== pressAt) return;
     notConfirmation.delete(tabId);
+    const key = `submit:${tabId}`, latest = await sessionGet(key);
+    if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});   // the hold ends here, not when its 20 s run out (Gitar on #4573)
     await ended(tabId, false);
   }
   // Submitted? The submit press starts a short watch. A redirect or a change on the same page (a confirmation
@@ -85,7 +87,7 @@ export function createSubmitWatch(ctx) {
       decide('submitted', 'marked Applied', {host: gate.host, path: gate.path});
       await note(tabId, '✈️ Submitted: marked Applied in Jobadabra and Notion.', pageKey(tab.url));
       notConfirmation.delete(tabId);
-      await ended(tabId, true);   // the Apply is over: the dim lifts
+      await ended(tabId, true).catch(() => {});   // the Apply is over: the dim lifts; a failure here never reads as the mark failing (Gitar on #4573)
       return {done: true};
     } catch (error) {
       decide('submitted', `could not reach the app: ${error.message}`, {host: gate.host, path: gate.path});
