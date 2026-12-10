@@ -5,6 +5,7 @@
 import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withFormJudge} from './background-proof.mjs';
 import {advancePastDue, hangOf, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
+import {pollUntil} from './wait-on-state.mjs';
 import {POSTING} from './apply-fixtures.mjs';
 import {liveCard} from '../../renderer/live-card.js';
 
@@ -44,12 +45,21 @@ async function holdJob(ctx, {form, seed, mode, seen, judge = null}) {
 }
 
 /** Opens this session's live card, waits for its held state to be drawn, checks the countdown's own words, and clicks its real Stop. */
+// Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop): the earlier step's Submit is this app's first, so the app offers
+// Gmail (lib/gmail-offer.js owns its counter). Once it was made, the person answers "Not now" before pressing Stop on the card, as anyone would.
+async function answerGmailOffer(ctx) {
+  const {page} = ctx;
+  if (ctx.gmailOfferAnswered) return;
+  const asked = await page.evaluate(async () => (await window.pilot.state()).settings.gmailOffer?.asked || 0);
+  if (!asked) return;   // no Submit yet: no offer
+  await pollUntil(() => page.locator('#gmail-offer-dialog[open]').count(), open => open > 0, {label: ms => `the Gmail offer opened ${ms} ms after the wait started`});
+  await page.click('#gmail-offer-no');
+  ctx.gmailOfferAnswered = true;
+}
+
 async function stopOnCard(ctx, form, held, seen) {
   const {page} = ctx, id = await sessionOf(page, form.url);
-  // Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop): the earlier step's Submit is this app's first, so the app offers
-  // Gmail (lib/gmail-offer.js); the person answers "Not now" as anyone would before pressing Stop on the card, and no new offer comes in this suite.
-  await page.evaluate(() => window.pilot.saveSettings({gmailOffer: {asked: 2}}));
-  if (await page.locator('#gmail-offer-dialog[open]').count()) await page.click('#gmail-offer-no');
+  await answerGmailOffer(ctx);
   await openSessionCard(page, form);
   seen.what = 'the live card never drew this job in its held state';
   const shown = await waitOn(ctx, seen, async () => (seen.state = await cardOf(page)), card => card.id === id && card.background?.state === held.state &&
