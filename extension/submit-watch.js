@@ -54,9 +54,9 @@ export function createSubmitWatch(ctx) {
     return frame?.result || null;
   }
   async function askAboutOutcome(tabId, tab, reading, gate, pressAt) {
-    const jobKey = KEY.job(tabId);
-    const {[jobKey]: job} = await sessionGet(jobKey);
-    if (!job) {
+    // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job"): the session names the job too.
+    const {[KEY.job(tabId)]: job = '', [KEY.session(tabId)]: session = ''} = await sessionGet([KEY.job(tabId), KEY.session(tabId)]);
+    if (!job && !session) {
       logOnce(tabId, 'submit, then the page changed, no job stored on this tab: not marked', {host: gate.host, path: gate.path});
       return {done: true};
     }
@@ -70,7 +70,7 @@ export function createSubmitWatch(ctx) {
       const background = await backgroundContext(tabId), submit = (await sessionGet(`submit:${tabId}`))[`submit:${tabId}`];
       if (background?.manual && submit?.automation) return {done: true};
       const verdict = await apiFor(tabId, config, '/extension/confirmation', {method: 'POST', body: JSON.stringify({
-        job, page: pageKey(tab.url), title: reading?.title || '', headings: reading?.headings || [], text: reading?.text || '', inputs: reading?.inputs || 0, background: background ? {...background, attempt: submit?.automation ? submit.attempt : '', humanAt: submit?.automation ? 0 : pressAt} : null,
+        job, session, page: pageKey(tab.url), title: reading?.title || '', headings: reading?.headings || [], text: reading?.text || '', inputs: reading?.inputs || 0, background: background ? {...background, attempt: submit?.automation ? submit.attempt : '', humanAt: submit?.automation ? 0 : pressAt} : null,
       })});
       if (verdict.manual) { await backgroundChallenge(tabId, verdict.reason || 'captcha_runtime'); return {done: true}; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       if (!verdict.confirmation) {

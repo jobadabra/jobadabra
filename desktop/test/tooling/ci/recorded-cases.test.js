@@ -89,6 +89,8 @@ test('hole 1: every extension file a replay loads is covered, found by structure
   assert.ok(unloaded.includes('desktop/lib/session-flow.js') && unloaded.length < 15, `flow files outside the replay: ${unloaded.join(', ')}`);
   assert.match(missingCase([commit(['desktop/lib/session-flow.js'], 'Fix a tab')], covered), /recorded page/);
   assert.equal(missingCase([commit(['desktop/lib/session-flow.js', 'desktop/test/unit/main/journeys.test.js'], 'Fix a tab')], covered), '');
+  assert.equal(missingCase([commit(['desktop/lib/session-flow.js', 'desktop/test/journeys-submit-confirmation.js'], 'Fix a tab')], covered), '', 'a scenario file journeys.test.js imports is a scenario');
+  assert.notEqual(missingCase([commit(['desktop/lib/session-flow.js', 'desktop/test/journeys-helper/x.js'], 'Fix a tab')], covered), '', 'not any file under that name');
   // The harness, tools and tests are not covered: they may say Recorded-unneeded (or nothing).
   for (const file of ['desktop/e2e/lib/live-row.mjs', 'tools/ship.sh', 'desktop/test/x.test.js', 'docs/x.md', 'extension/manifest.json']) assert.ok(!covered.has(file), file);
 });

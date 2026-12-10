@@ -14,7 +14,8 @@ import {fileURLToPath} from 'node:url';
 import fs from 'node:fs';
 import {replayFiles} from './replay-files.mjs';
 
-export const PROOF = /^desktop\/(e2e\/recorded\/|e2e\/ladder-fixtures\/|test\/unit\/main\/journeys\.test\.js$)/;   // a recorded page, a ladder fixture (a decision fix) or a scenario
+// Why (10 Dec 2026, sc): journeys.test.js loads its scenarios from desktop/test/journeys-*.js (it sits at the 500-line limit), so a scenario added there is a scenario too.
+export const PROOF = /^desktop\/(e2e\/recorded\/|e2e\/ladder-fixtures\/|test\/unit\/main\/journeys\.test\.js$|test\/journeys-[\w-]+\.js$)/;   // a recorded page, a ladder fixture (a decision fix) or a scenario
 // Why (#3710 PR 2, 12 Nov 2026): reading a job list (extension/visit.js, visit-page.js) has its own recorded pages, desktop/e2e/fixtures/visits/, read by the extension's
 // page functions in integration/extension/; a commit that changes only those two files is proven by one in the same push. Any other acting file still needs the proofs above.
 export const READ_PROOF = /^desktop\/e2e\/fixtures\/visits\/[^/]+\.html$/;
