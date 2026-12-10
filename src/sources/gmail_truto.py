@@ -3,8 +3,10 @@
 Why (owner, 10 Dec 2026: "Truto for good"): reading Gmail through our own Google app needs gmail.readonly, a restricted scope with a yearly
 paid security assessment; Truto's Google app has passed it already. Plan: docs/superpowers/plans/2026-12-10-gmail-truto.md.
 - No Truto key here: this computer keeps a random tenant id (`jobadabra.gmail.truto-tenant`, the credential: never in a log, the store or
-  Notion) and the connected account's id. The site (api/gmail-truto.js in jobadabra-web) turns the tenant into a 15-minute Truto session
-  token for that tenant only, and this reader calls Truto with it directly, so mail never passes our server.
+  Notion) and the connected account's id. Every read goes to the site's relay (POST /api/gmail/read, api/gmail-truto.js in jobadabra-web),
+  which holds the Truto key, checks the account belongs to this tenant and hands Truto's answer back, keeping nothing: a Truto session token
+  cannot read /unified/* (owner, 11 Dec 2026, asked via AskUserQuestion: "Worker relays (Recommended)").
+- Each email is fetched once per reader: snippet() then message() of the same id costs one Truto call (Truto bills per call).
 - Search: Gmail's own search words, passed to Gmail untouched through Truto's `remote_query[q]`, so src/ai/mail_read.py's queries work.
 - Ids: meant to be Gmail's own message ids, so an email logged before (Google sign-in or IMAP) is never logged twice. Unverified: the
   plan's probe point 3 checks them, and gmail_route.GMAIL_THROUGH_TRUTO stays off until it passes.
@@ -22,7 +24,6 @@ import os
 import re
 import secrets
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,15 +33,15 @@ from .ats import USER_AGENT
 from .google_scopes import CALENDAR, GMAIL, MissingScope
 
 SITE = 'https://www.jobadabra.top'
-TRUTO = 'https://api.truto.one'
 KEYCHAIN = {'tenant': 'jobadabra.gmail.truto-tenant', 'account': 'jobadabra.gmail.truto-account'}
-EMAILS = '/unified/emails/emails'
+EMAILS = 'emails'
 PAGE = 50
+KEPT = 200   # emails kept in one reader, so snippet() then message() of one id is one call
 TIMEOUT = 30
 
 
 class TrutoRefused(RuntimeError):
-    """Truto or the site said no (`code`: session = no token for this tenant, account = the Gmail connection is gone, http = another answer)."""
+    """Truto or the site said no (`code`: site = the relay is not set up or did not answer, account = the Gmail connection is gone, http = another answer)."""
 
     def __init__(self, code, said):
         self.code, self.said = code, said
@@ -83,7 +84,7 @@ def save(account):
 
 def forget():
     """Remove the tenant id and the account id from this computer's secret store; missing items are fine. Local only: the connection at
-    Truto (and its Google grant) is removed by the site, which holds the Truto key (plan 3/4: Disconnect calls /api/gmail/disconnect first)."""
+    Truto (and its Google grant) is removed first with the tenant's session token (plan 4/5: DELETE /integrated-account/{id})."""
     for service in KEYCHAIN.values():
         secret_store.delete(service)
 
@@ -130,12 +131,11 @@ def _rows(answer):
 class GmailTruto:
     """Gmail through Truto, plus Calendar through the Google sign-in when there is one (as GmailImap)."""
 
-    def __init__(self, tenant_id, account, calendar=None, fetch=_fetch, site=None, truto=None, clock=time.monotonic):
+    def __init__(self, tenant_id, account, calendar=None, fetch=_fetch, site=None):
         self._tenant, self.account, self.calendar = tenant_id, account, calendar
-        self._call, self._clock = fetch, clock
+        self._call = fetch
         self.site = (site or os.environ.get('JOBADABRA_SITE_URL') or SITE).rstrip('/')
-        self.truto = (truto or os.environ.get('JOBADABRA_TRUTO_URL') or TRUTO).rstrip('/')
-        self._token, self._until = None, 0.0
+        self._kept = {}
 
     def __repr__(self):   # never the tenant
         return f'GmailTruto({self.account!r})'
@@ -164,25 +164,17 @@ class GmailTruto:
 
     # ---------- Truto ----------
 
-    def _session(self, fresh=False):
-        """A Truto session token for this tenant, from the site, kept until a minute before it ends."""
-        if fresh or not self._token or self._clock() >= self._until:
-            status, answer = self._call('POST', f'{self.site}/api/gmail/session', body={'tenant': self._tenant})
-            if status != 200 or not answer.get('token'):
-                raise TrutoRefused('session', str(answer.get('error') or f'the site answered {status}'))
-            self._token, self._until = answer['token'], self._clock() + max(60, int(answer.get('expires_in') or 900) - 60)
-        return self._token
-
     def _get(self, path, **params):
-        query = urllib.parse.urlencode({'integrated_account_id': self.account, **params})
-        url = f'{self.truto}{path}?{query}'
-        status, answer = self._call('GET', url, headers={'Authorization': f'Bearer {self._session()}'})
-        if status == 401:   # the 15 minutes ran out between two calls: one new token, then the same call once
-            status, answer = self._call('GET', url, headers={'Authorization': f'Bearer {self._session(fresh=True)}'})
+        """Truto's answer to GET /unified/emails/<path>, through the site's relay for this tenant's own account."""
+        status, answer = self._call('POST', f'{self.site}/api/gmail/read',
+                                    body={'tenant': self._tenant, 'account': self.account, 'path': path, 'params': params})
+        said = str(answer.get('message') or answer.get('error') or f'the site answered {status}')
         if status in (401, 403, 404) and 'integrated' in json.dumps(answer).lower():
             raise TrutoRefused('account', 'the Gmail connection is gone: connect Gmail again in Settings')
+        if status in (502, 503):
+            raise TrutoRefused('site', said)
         if status != 200:
-            raise TrutoRefused('http', str(answer.get('message') or answer.get('error') or f'Truto answered {status}'))
+            raise TrutoRefused('http', said)
         return answer
 
     # ---------- what the mail check reads ----------
@@ -203,7 +195,11 @@ class GmailTruto:
         return found[:limit]
 
     def _one(self, message_id):
-        return self._get(f'{EMAILS}/{urllib.parse.quote(str(message_id), safe="")}')
+        if message_id not in self._kept:
+            if len(self._kept) >= KEPT:
+                self._kept.clear()
+            self._kept[message_id] = self._get(f'{EMAILS}/{urllib.parse.quote(str(message_id), safe="")}')
+        return self._kept[message_id]
 
     def snippet(self, message_id):
         """{id, from, subject, snippet}: Gmail's own snippet when Truto passes it on, else the start of the body."""
@@ -224,7 +220,7 @@ class GmailTruto:
     def profile(self):
         """The account's address, as Gmail's API profile names it (raises TrutoRefused when the connection is gone)."""
         self.need(GMAIL)
-        for user in _rows(self._get('/unified/emails/users')):
+        for user in _rows(self._get('users')):
             emails = [item for item in user.get('emails') or [] if isinstance(item, dict) and item.get('email')]
             primary = next((item for item in emails if item.get('is_primary')), emails[0] if emails else None)
             if primary:
