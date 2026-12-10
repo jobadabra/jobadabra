@@ -119,7 +119,7 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   window.dispatchEvent = () => {};
   const saved = {aiEngine: 'api'};
   let latest = saved;   // what main holds: the switch reads the window's state back after its reply (pages/ai-engine.js switched)
-  const saving = Promise.withResolvers(), reply = Promise.withResolvers(), changed = Promise.withResolvers();
+  const saving = Promise.withResolvers(), reply = Promise.withResolvers(), switched = Promise.withResolvers();
   const ready = {installed: true, authenticated: true, state: 'ready'};
   window.pilot = {
     state: async () => ({settings: latest, secrets: {}, ownSecrets: {}}),
@@ -133,7 +133,7 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   const box = document.createElement('div');
   body.append(box);
   t.after(() => box.remove());
-  const chooser = mountEngine(box, {onChange: picked => changed.resolve(picked)});
+  const chooser = mountEngine(box, {onChange: picked => { if (picked === 'cli') switched.resolve(); }});   // the chooser reports the new AI once the switch is saved
   const checked = () => [...box.querySelectorAll('[role="radio"]')].filter(card => ['cli', 'api'].includes(card.dataset.choice) && card.getAttribute('aria-checked') === 'true').map(card => card.dataset.choice);
   assert.deepEqual(checked(), ['api']);
   at('picking Claude Code with the save reply held');
@@ -147,9 +147,7 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   at('finishing the save after the stale refresh');
   latest = {...saved, aiEngine: 'cli'};
   reply.resolve(latest);
-  await changed.promise;
-  for (let i = 0; i < 50 && shared.state.settings.aiEngine !== 'cli'; i++) await new Promise(resolve => setImmediate(resolve));   // the switch lands after the reply (a status re-read may report a change first)
-  for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));   // and the chooser finishes it
+  await switched.promise;
   assert.equal(shared.state.settings.aiEngine, 'cli');
   assert.deepEqual(checked(), ['cli'], 'the saved engine and shown card agree after the reply');
   assert.deepEqual(duringSave, ['cli'], 'a refresh during the save does not undo the card being tried');
