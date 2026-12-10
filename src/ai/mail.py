@@ -17,7 +17,8 @@ Each run (3 times a day by default, and 5 minutes after an application is marked
    before (and the morning of) an interview, Telegram gets a prep message; a few hours after it,
    a nudge to send the transcript for an interview review.
 
-Gmail is read over IMAP with an app password when one is saved (src/sources/gmail_imap.py), else through the Google sign-in.
+Gmail is read through Truto's verified Google app when connected (src/sources/gmail_truto.py), else over IMAP with an app password
+(src/sources/gmail_imap.py, while gmail_route.GMAIL_THROUGH_IMAP is on), else through the Google sign-in: src/sources/gmail_route.py.
 A Telegram summary lists what changed. Nothing in Gmail or Calendar is modified.
 
 Usage:
@@ -30,7 +31,7 @@ import sys
 from .. import run_log, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
 from ..sources.google import Google
-from ..sources.gmail_imap import GmailImap
+from ..sources.gmail_route import mail_reader
 from ..sources.google_scopes import CALENDAR, GMAIL, PART_NAMES, WHAT_IT_LOSES, MissingScope, offered
 from ..stores import open_stores
 from . import cost
@@ -79,11 +80,11 @@ def _allowed(google, part):
 
 
 def reader():
-    """Where the check reads mail: Gmail over IMAP when an app password is saved (owner, 8 Dec 2026: no paid Google assessment),
-    with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
+    """Where the check reads mail: the Gmail route src/sources/gmail_route.py picks (Truto, then the app password while it is
+    switched on), with Calendar through the Google sign-in if there is one; otherwise the Google sign-in alone (Calendar only while
     google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected."""
     google = Google.from_env()
-    return GmailImap.from_env(calendar=google) or google
+    return mail_reader(google) or google
 
 
 def _no_gmail(gaps):
