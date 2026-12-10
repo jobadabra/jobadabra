@@ -11,7 +11,7 @@ import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
-import {aiNeed} from '../../../lib/ai-needed.js';
+import {aiNeed, cliStates, needFields} from '../../../lib/ai-needed.js';
 
 function app(t, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));
@@ -118,7 +118,8 @@ test('17 Nov case from Apply: on Free AI, the API key card is clicked, then Appl
   const apply = applyHandlers(storage);
   const refused = await apply.press('https://jobs.example.com/1', {title: 'SRE'});
   assert.deepEqual({needsAi: refused.needsAi, reason: refused.reason, previous: refused.previous, error: refused.error},
-    {needsAi: true, reason: 'the API key is missing', previous: 'free', error: "Your AI isn't working yet: The API key is missing."});
+    {needsAi: true, reason: 'the Claude API key is missing', previous: 'free', error: "Your AI isn't working yet: The Claude API key is missing."});
+  assert.deepEqual([refused.fix, refused.engine, refused.retry], ['add', 'api', false], 'the button: "Add Claude API key"; no Try again with no key saved');
   assert.deepEqual(apply.opened, [], 'nothing was opened');
   assert.equal((await apply.batch({mode: 'settings'})).needsAi, true, 'a batch asks the same');
   assert.equal((await invoke('useAiEngine', refused.previous)).ok, true);   // Switch back to Built-in AI: its kept token, no sign-in
@@ -128,13 +129,27 @@ test('17 Nov case from Apply: on Free AI, the API key card is clicked, then Appl
 
 test('the AI to go back to is the last one that could run; none is offered when nothing ran before', async t => {
   const {storage, invoke} = app(t, {});
+  const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });   // never the machine's own Claude Code
   assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous], ['no AI is chosen', '']);
   await invoke('setAiEngine', 'cli');
-  assert.equal(aiNeed(storage), null, 'Claude Code: its own check speaks when a run starts');
+  assert.equal(aiNeed(storage), null, 'Claude Code checked and signed in: the press goes on');
   await invoke('setAiEngine', 'openai');
-  assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous], ['the API key is missing', 'cli']);
+  assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous, aiNeed(storage).fix], ['the OpenAI API key is missing', 'cli', 'add']);
   await invoke('setAiEngine', 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
   assert.equal(aiNeed(storage).previous, 'cli');
+});
+
+// Gitar on #4586: the Focus and leads tasks copied only reason and previous, so their question offered "Choose your AI" for a missing key.
+test('a task that adds the question to its own answer carries every field: the fix, the engine and Try again', async t => {
+  const {storage, invoke} = app(t, {});
+  const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });
+  await invoke('setAiEngine', 'cli');
+  await invoke('setAiEngine', 'openai');
+  const {ok: _ok, error: _error, ...fields} = aiNeed(storage);
+  assert.deepEqual(needFields(storage), fields);
+  assert.deepEqual([fields.fix, fields.engine, fields.retry, fields.previous], ['add', 'openai', false, 'cli']);
+  await invoke('setAiEngine', 'cli');
+  assert.deepEqual(needFields(storage), {}, 'the AI can run: nothing to add');
 });
 
 test('a key the provider refused does not stop a press (Apply never stopped on that verdict), and is never the AI to go back to', async t => {
@@ -145,4 +160,22 @@ test('a key the provider refused does not stop a press (Apply never stopped on t
   assert.equal(aiNeed(storage), null, 'the e2e app of #4569: a placeholder key the stand-in refused; Apply still opens the job');
   await invoke('setAiEngine', 'openai');
   assert.equal(aiNeed(storage).previous, '', 'the refused key is not offered as the way back');
+});
+
+test('Claude Code or Codex that cannot run stops the press with Try again (owner, 10 Dec 2026: "I paid my codex/claude subscription. Try again"); after the plan works, Try again runs it', async t => {
+  const {storage, invoke} = app(t, {});
+  let state = 'ready';
+  const real = cliStates.of; cliStates.of = family => (family === 'claude' ? state : 'ready'); t.after(() => { cliStates.of = real; });
+  await invoke('useAiEngine', 'free');
+  await invoke('setAiEngine', 'cli');
+  const apply = applyHandlers(storage);
+  for (const [now, reason] of [['limit', "Claude Code can't run: sign in, or your plan has run out"], ['sign-in', "Claude Code can't run: sign in, or your plan has run out"], ['nothing', "Claude Code isn't installed on this computer"]]) {
+    state = now;
+    const held = await apply.press('https://jobs.example.com/2', {});
+    assert.deepEqual([held.needsAi, held.reason, held.fix, held.engine, held.retry, held.previous], [true, reason, 'cli', 'cli', true, 'free'], now);
+  }
+  state = 'ready';   // the person paid or signed in; Try again checked the plan (renderer/pages/ai-needed-ask.js) and the press runs again
+  assert.equal((await apply.press('https://jobs.example.com/2', {})).ok, true);
+  state = 'checking';   // never checked yet: the run's own check speaks, the press is not held
+  assert.equal(aiNeed(storage), null);
 });

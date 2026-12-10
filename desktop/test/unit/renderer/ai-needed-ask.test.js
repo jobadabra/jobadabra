@@ -14,6 +14,7 @@ Object.assign(globalThis.window, {
 });
 let refuse = false;
 globalThis.window.pilot = new Proxy({platform: 'darwin', state: async () => null,
+  verifyClaudeCode: async () => { calls.push('verify'); return {}; },
   useAiEngine: async id => { calls.push(id); return refuse ? {ok: false, error: 'Built-in AI could not start just now.'} : {ok: true, settings: {aiEngine: 'api', aiFree: true}}; }},
 {get: (target, key) => target[key] ?? (async () => ({}))});
 const document = globalThis.document;
@@ -27,10 +28,10 @@ const question = () => document.querySelector('dialog.ai-guard');
 const button = label => [...question().querySelectorAll('button')].find(item => item.textContent === label);
 
 test('17 Nov case from Apply: the held press asks the reason; Switch back to Built-in AI switches with no sign-in and the press runs again', async () => {
-  held({reason: 'the API key is missing', previous: 'free'});
+  held({reason: 'the Claude API key is missing', fix: 'add', engine: 'api', retry: false, previous: 'free'});
   assert.match(question().textContent, /^Your AI isn't working yet/);
-  assert.equal(question().querySelector('.dialog-lead').textContent, 'The API key is missing.');
-  assert.ok(button('Stay and add key'));
+  assert.equal(question().querySelector('.dialog-lead').textContent, 'The Claude API key is missing.');
+  assert.deepEqual([...question().querySelectorAll('button')].map(item => item.textContent), ['Switch back to Built-in AI', 'Add Claude API key']);
   button('Switch back to Built-in AI').click(); await settle();
   assert.deepEqual(calls, ['free']);
   assert.ok(fired.includes('pilot-ai-back'), 'the held Apply runs again');
@@ -39,10 +40,10 @@ test('17 Nov case from Apply: the held press asks the reason; Switch back to Bui
   assert.deepEqual(opened, []);
 });
 
-test('Stay and add key opens Settings → Connections → AI and lets the press go; with no AI to go back to, Stay is the only button', async () => {
-  held({reason: 'no AI is chosen', previous: ''});
+test('the fix opens Settings → Connections → AI and lets the press go; with no AI chosen and none to go back to, "Choose your AI" is the only button', async () => {
+  held({reason: 'no AI is chosen', fix: 'choose', engine: '', retry: false, previous: ''});
   assert.equal(question().querySelectorAll('button').length, 1);
-  button('Stay and add key').click(); await settle();
+  button('Choose your AI').click(); await settle();
   assert.deepEqual(opened, ['ai']);
   assert.ok(fired.includes('pilot-ai-stay') && !fired.includes('pilot-ai-back'));
   assert.deepEqual(calls, []);
@@ -50,10 +51,19 @@ test('Stay and add key opens Settings → Connections → AI and lets the press 
 
 test('a refused Switch back says why and goes to Settings → Connections → AI; the press is not run again', async () => {
   refuse = true;
-  held({reason: 'the API key is missing', previous: 'free'});
+  held({reason: 'the Claude API key is missing', fix: 'add', engine: 'api', retry: false, previous: 'free'});
   button('Switch back to Built-in AI').click(); await settle();
   refuse = false;
   assert.equal(toasts.at(-1).title, 'Built-in AI could not start just now.');
   assert.deepEqual(opened, ['ai']);
   assert.ok(fired.includes('pilot-ai-stay') && !fired.includes('pilot-ai-back'));
+});
+
+test('Claude Code that cannot run: "Open Claude Code settings" and Try again; Try again checks the plan once more and runs the press again ("I paid my subscription")', async () => {
+  held({reason: "Claude Code can't run: sign in, or your plan has run out", fix: 'cli', engine: 'cli', retry: true, previous: 'free'});
+  assert.deepEqual([...question().querySelectorAll('button')].map(item => item.textContent), ['Switch back to Built-in AI', 'Open Claude Code settings', 'Try again']);
+  button('Try again').click(); await settle();
+  assert.deepEqual(calls, ['verify'], 'the plan was checked again; nothing switched');
+  assert.ok(fired.includes('pilot-ai-back'), 'the held press runs again (main asks again if it still cannot run)');
+  assert.deepEqual(opened, []);
 });

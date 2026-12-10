@@ -66,7 +66,7 @@ test('no AI on this computer: the window\'s Apply answers the reason for the AI 
   pipeline.setDemo(true);
   const {press, notes, handed} = prepareKit({aiReady: () => false});
   // Owner, 8 Dec 2026 (AI switch point 5): the press asks "Your AI isn't working yet: <reason>" with Stay / Switch back (lib/ai-needed.js, preload.cjs, renderer/pages/ai-needed-ask.js).
-  assert.deepEqual(await press(), {ok: false, needsAi: true, reason: 'no AI is chosen', previous: '', error: "Your AI isn't working yet: No AI is chosen."});
+  assert.deepEqual(await press(), {ok: false, needsAi: true, reason: 'no AI is chosen', fix: 'choose', engine: '', retry: false, previous: '', error: "Your AI isn't working yet: No AI is chosen."});
   assert.deepEqual(await handed.prepareKitFor('ab12cd34', 'Analyst · Birch', {quiet: true}), {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'});
   assert.equal(notes.length, 0);
 });

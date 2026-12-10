@@ -16,7 +16,7 @@ import path from 'node:path';
 import {log as appLog} from './log.js';
 import {afterWrite, sharedRead} from './shared-read.js';
 import {demoPath} from './demo.js';
-import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
+import {needFields} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 function authoredFailure(field, canonical, key, variables = {}) {
   return copyFields({ok: false, [field]: canonical}, {[field]: copyMessage(`focusCards.${key}`, canonical, variables)});
@@ -24,7 +24,7 @@ function authoredFailure(field, canonical, key, variables = {}) {
 
 export function registerFocusHandlers(ctx) {
   // The authored words stay for screens that print them; the AI switch's question's fields are added, so the window asks why and offers the AI to go back to (lib/ai-needed.js).
-  const asked = failure => { const need = aiNeed(ctx.storage); return need ? {...failure, needsAi: true, reason: need.reason, previous: need.previous} : failure; };
+  const asked = failure => ({...failure, ...needFields(ctx.storage)});
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
   const {DEMO, aiReady, app, applyTheme, clearlyTechnical, here, ipcMain, log, needsNotion, settingsDeps, storage, toWindow, track} = ctx;
   // One prep kit (src/ai/prep.py), clicked or built ahead: its lines and result also go to logs/app.log (a failed kit left no trace before).
