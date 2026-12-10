@@ -18,9 +18,20 @@ import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
+export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
 export function createSubmitWatch(ctx) {
-  const {note} = ctx;
+  // ended(tabId, confirmed): the watch's end. Confirmed: the Apply is over (the dim lifts); not a confirmation: the page is read as usual (the fill afterOwnSubmit held back).
+  const {note, ended = async () => {}} = ctx;
+  const notConfirmation = new Map();   // tab id -> the press the AI judged "no confirmation" (a middle step): its page goes back to the fill when the watch ends
+  // The watch of press `pressAt` ended: a page the AI judged no confirmation is handed back to the fill (also one that kept its address: Gitar on #4573). An unread or unknown page is not.
+  async function handBack(tabId, pressAt) {
+    if (notConfirmation.get(tabId) !== pressAt) return;
+    notConfirmation.delete(tabId);
+    const key = `submit:${tabId}`, latest = await sessionGet(key);
+    if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});   // the hold ends here, not when its 20 s run out (Gitar on #4573)
+    await ended(tabId, false);
+  }
   // Submitted? The submit press starts a short watch. A redirect or a change on the same page (a confirmation
   // message where the form was) is then read by the app. The address alone is not a submission, and a press
   // that leaves the page unchanged is not one either.
@@ -63,6 +74,7 @@ export function createSubmitWatch(ctx) {
       })});
       if (verdict.manual) { await backgroundChallenge(tabId, verdict.reason || 'captcha_runtime'); return {done: true}; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       if (!verdict.confirmation) {
+        if (!verdict.error) notConfirmation.set(tabId, pressAt);
         decide('submitted?', verdict.error ? `page not read (${verdict.error}): not marked` : 'page is not a confirmation: not marked', {host: gate.host, path: gate.path});
         return {done: false};
       }
@@ -74,6 +86,8 @@ export function createSubmitWatch(ctx) {
       await chrome.storage.session.remove(`submit:${tabId}`);
       decide('submitted', 'marked Applied', {host: gate.host, path: gate.path});
       await note(tabId, '✈️ Submitted: marked Applied in Jobadabra and Notion.', pageKey(tab.url));
+      notConfirmation.delete(tabId);
+      await ended(tabId, true).catch(() => {});   // the Apply is over: the dim lifts; a failure here never reads as the mark failing (Gitar on #4573)
       return {done: true};
     } catch (error) {
       decide('submitted', `could not reach the app: ${error.message}`, {host: gate.host, path: gate.path});
@@ -136,6 +150,7 @@ export function createSubmitWatch(ctx) {
         stableSince = Date.now();
       }
     } finally {
+      await handBack(tabId, pressAt);
       if (watching.get(tabId) === pressAt) watching.delete(tabId);
     }
   }

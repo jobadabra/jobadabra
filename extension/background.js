@@ -9,7 +9,7 @@ import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
 import {logFieldsLine} from './fill-fields.js';
 import {createLearningMessages} from './messages-learning.js';
-import {createSubmitWatch} from './submit-watch.js';
+import {afterOwnSubmit, createSubmitWatch} from './submit-watch.js';
 import {createTabReport} from './tab-report.js';
 import {createPanelMessages} from './messages-panel.js';
 import {createAppMessages} from './messages-app.js';
@@ -83,12 +83,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     const prior = await fromOf(tabId);
     if (!startsOwnJob(prior, tab.url)) { /* same page again: keep its job */ } else {
       // Nor the session a tab that happened to be active handed it (8 Oct 2026, e2e: the app's new tab for one job reported as another job's).
-      await startJob(tabId, stripMark(tab.url));
+      if (!(await afterOwnSubmit(tabId, tab.url))) await startJob(tabId, stripMark(tab.url));   // a site's redirect after this tab's Submit (its confirmation) keeps the job it confirms
     }
   }
   await bindMark(tabId, tab.url);   // the session the app opened this tab for: bound now, never inferred later
   await arm(tabId, 'fill mark');  // while the document loads, so Apply with Claude finds the hook
-  if (info.status === 'loading') noteStart(stepNow, tabId, tab.url);   // the panel spins "Starting…" until the fill's first step (panel-start.js)
+  if (info.status === 'loading' && !(await afterOwnSubmit(tabId, tab.url))) noteStart(stepNow, tabId, tab.url);   // the panel spins "Starting…" until the fill's first step (panel-start.js)
   if (info.status !== 'complete') return;
   await readyHandoff.restoreHandoff(tabId);   // the night's values first; the normal fill takes over for the rest
   // The job, not this page: a page the extension carried the mark onto (an agency's form) belongs to the posting that led to it.
@@ -486,7 +486,7 @@ export function newer(a, b) {
   return false;
 }
 
-const {watchSubmission, onTabSettled} = createSubmitWatch({note});   // submit-watch.js
+const {watchSubmission, onTabSettled} = createSubmitWatch({note, ended: async (tabId, confirmed) => { const tab = await chrome.tabs.get(tabId).catch(() => null); if (!tab) return; if (confirmed) await progress(tabId, '', '', 'done'); else await consider(tab, await jobOf(tab)); }});   // submit-watch.js
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.status === 'complete') onTabSettled(tabId, tab); });
 
 // The fill flow (fill-flow.js) gets what lives on with this worker: the tabs a fill started on, the fill, its report, onPage.

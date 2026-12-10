@@ -8,6 +8,7 @@
 //  2. A popup is closed before the page is read, and a link that leaves the page is never pressed (fdd9638; app-core/test/visit-consent.test.js, app-core/test/popup-page.test.js).
 //  3. A fill that put nothing in climbs the closer-look ladder, then reports 'incomplete', kept until something is filled (c1a2fcc; desktop/test/unit/main/session-flow.test.js).
 //  4. After a fill the AI is asked what the page needs next; a middle step's Next is pressed under the Submit floors, Submit never (app-core/test/form-ready.test.js).
+//  5. A page after this tab's own Submit is never filled while the app judges it, nor after it confirmed it (owner, 10 Dec 2026; after-submit.js afterOwnSubmit; desktop/test/journeys-submit-confirmation.js).
 import {preparePage, readPage, askPage, correctPage, describePage} from './fill-flow-read.js';
 import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
@@ -37,6 +38,7 @@ import {notePage, noteProgress, useProgressLog} from './ladder/progress.js';
 import {onTop} from './on-top.js';
 import {pageSignature, useNextStepRead} from './form-ready.js';
 import {readAfterNextStep} from './next-step-read.js';
+import {afterOwnSubmit} from './after-submit.js';
 import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
 import {setApply} from './apply-state.js';
 import {dropIfLate, openRead} from './read-gen.js';
@@ -263,10 +265,20 @@ export async function readAgain(tab, jobUrl) {
 export const readNextStep = (tab, before, frameId = 0) => readAfterNextStep(tab, before, {still: tabId => pageStill(tabId, {maxMs: 3000}), getTab: tabId => chrome.tabs.get(tabId).catch(() => null), signature: live => pageSignature(live, frameId),
   read: async live => readAgain(live, await jobOf(live)), log: text => decide('fill', text, {})});   // readAgain: the one in-place reader (forget the address's mark, wait, read)
 useNextStepRead(readNextStep);
+// Invariant 5: a page after this tab's own Submit (after-submit.js) is not read; once the app confirmed it, the Apply's dim lifts. -> true when held.
+async function heldAfterSubmit(tab) {
+  const submitted = await afterOwnSubmit(tab.id, tab.url);
+  if (!submitted) return false;
+  const confirmed = submitted === 'confirmed';
+  decide('fill', confirmed ? "the page after this tab's confirmed Submit: no new fill" : "the page after this tab's Submit: the app judges it first, no fill", {});
+  if (confirmed) await progress(tab.id, '', '', 'done').catch(() => {});
+  return true;
+}
 // Read one armed page through the guards, page decisions, fill and after-fill steps.
 export async function consider(tab, jobUrl) {
   if (isStopped()) return;   // stopped by the person: nothing is read, pressed or filled until they press Apply again (stop.js)
   if (!(await backgroundMayFill(tab.id))) return;
+  if (await heldAfterSubmit(tab)) return;   // invariant 5: the outcome of the person's Submit is the app's to judge, not a page to fill
   const key = fillKey(tab.id, tab.url);
   if (started.has(key)) return;
   started.add(key);

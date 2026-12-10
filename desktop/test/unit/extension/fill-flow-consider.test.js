@@ -50,6 +50,7 @@ async function rig(t, options = {}) {
     notePage: record('page'), noteProgress: record('progress'), forgetGivenUp: record('forget'),
     handGivenUpToPerson: asyncRecord('hand'), formNext: asyncRecord('next'), setApply: record('applyState'),
     ownSpan: (_tabId, _name, run) => run(), decide: asyncRecord('decide'), STILL_MS: {maxMs: 5000},
+    afterOwnSubmit: async () => options.afterSubmit || '',   // submit-watch.js: not recorded, so the orders below stay those of a tab with no Submit
   };
   const root = new URL('../../../../extension/', import.meta.url);
   const source = fs.readdirSync(root).filter(file => /^fill-flow.*\.js$/.test(file)).map(file => fs.readFileSync(new URL(file, root), 'utf8')).join('\n');
@@ -110,6 +111,19 @@ for (const [name, options, expected] of [
   assert.deepEqual(order(r.calls), expected);
   assert.deepEqual(lines(r.calls), []);
   assert.deepEqual(sayings(r.calls), []);
+});
+
+// Owner, 10 Dec 2026 (Proton on Greenhouse): the redirect to /confirmation after the person's Submit kept the mark, and a new fill read it ("Reading this page…"), then went back to the posting.
+for (const [state, line, say] of [
+  ['judging', "the page after this tab's Submit: the app judges it first, no fill", []],
+  ['confirmed', "the page after this tab's confirmed Submit: no new fill", [['say', 7, '', '', 'done']]],
+]) test(`consider exits on the page after this tab's own Submit (${state}): nothing is read, pressed or filled`, async t => {
+  const r = await rig(t, {afterSubmit: state});
+  assert.equal(await r.run(), undefined);
+  assert.deepEqual(order(r.calls).filter(name => name !== 'decide' && name !== 'say'), ['stopped', 'mayFill']);
+  assert.deepEqual(lines(r.calls), [line]);
+  assert.deepEqual(sayings(r.calls), say, 'a confirmed Submit ends the Apply: the dim lifts, no "Reading this page…"');
+  assert.equal(r.started.size, 0, 'the page is not marked as read: the watch may still hand it back to a fill');
 });
 
 test('popup closes and settles before sections expand and the page is read', async t => {
