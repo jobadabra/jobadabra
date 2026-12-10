@@ -16,7 +16,7 @@ const on = Object.fromEntries(['stop', 'details', 'show', 'retry', 'dismiss', 'e
 const find = (root, cls) => { const all = [root, ...root.querySelectorAll('*')]; return all.find(node => String(node.className || '').split(' ').includes(cls)) || null; };
 
 test('a running search is one line with Live updates, Stop and expand; the log opens under it and the line stays one line', () => {
-  const card = document.createElement('section');
+  const card = globalThis.document.createElement('section');
   drawRow(card, findRow(findCard({running: {kind: 'search', log: LOG}}), {log: LOG}), on, {stoppable: true});
   assert.ok(find(card, 'find-row-line'));
   assert.ok(find(card, 'find-row-stop') && find(card, 'find-row-expand'));
@@ -34,7 +34,7 @@ test('a running search is one line with Live updates, Stop and expand; the log o
 test('a finished search has × and expand; the full card gets collapse and × (a running one only collapse)', () => {
   const run = {ok: true, new: 14, startedAt: '2026-12-09T10:00:00Z', endedAt: '2026-12-09T10:04:00Z', log: LOG};
   const row = findRow(findCard({last: run, finishedHere: true, listed: 20}), {run, strong: 3});
-  const card = document.createElement('section');
+  const card = globalThis.document.createElement('section');
   drawRow(card, row, on);
   pressed.length = 0;
   find(card, 'find-row-show').onclick(); find(card, 'find-row-dismiss').onclick(); find(card, 'find-row-expand').onclick();
