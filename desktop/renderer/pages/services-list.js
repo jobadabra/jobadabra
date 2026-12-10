@@ -18,7 +18,7 @@ const ALL_SERVICES = [
     why: t('pagesDetails.notionWhy')},
   {id: 'google', name: t('pagesLinkedinServices.googleCalendar'), icon: 'calendar', what: t('pagesDetails.readOnly'), required: true,
     why: t('pagesDetails.calendarWhy')},   // Calendar only (owner, 8 Dec 2026: "IMAP only (Recommended)"); Gmail is the next row
-  {id: 'gmail', name: 'Gmail', icon: 'mail', what: t('pagesGmailImap.what'), required: false,   // an app password, no Google sign-in (pages/gmail-imap.js, plan 2026-12-08-gmail-imap 2/4)
+  {id: 'gmail', name: 'Gmail', icon: 'mail', what: t('pagesGmailTruto.what'), required: false,   // Google's sign-in through Truto (pages/gmail-imap.js, plan 2026-12-10-gmail-truto 5/6)
     why: t('pagesGmailImap.why')},
   {id: 'extension', name: t('pagesDetails.extensionName'), icon: 'puzzle', what: t('pagesDetails.formFilling'), required: true,
     why: t('pagesDetails.extensionWhy')},

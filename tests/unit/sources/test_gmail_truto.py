@@ -86,13 +86,51 @@ class TrutoReader(unittest.TestCase):
         self.assertNotIn('t' * 43, repr(reader(FakeRelay())))
 
 
-class Route(unittest.TestCase):
-    def test_truto_stays_off_until_the_probe_proves_its_shapes(self):
-        with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=object()), \
-                mock.patch.object(gmail_route.GmailImap, 'from_env', return_value=None):
-            self.assertIsNone(gmail_route.mail_reader(), 'GMAIL_THROUGH_TRUTO is off until the plan\'s probe; 3/4 turns it on')
+class Disconnect(unittest.TestCase):
+    def setUp(self):
+        self.store = {gmail_truto.KEYCHAIN['tenant']: 't' * 43, gmail_truto.KEYCHAIN['account']: 'acc-1', gmail_truto.KEYCHAIN['email']: 'ada@x.ch'}
+        patches = [mock.patch.object(gmail_truto.secret_store, 'get', side_effect=self.store.get),
+                   mock.patch.object(gmail_truto.secret_store, 'delete', side_effect=lambda service: self.store.pop(service, None))]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
 
-    @mock.patch.object(gmail_route, 'GMAIL_THROUGH_TRUTO', True)
+    def truto(self, delete_status=204, session_status=200):
+        calls = []
+
+        def fetch(method, url, headers=None, body=None):
+            calls.append((method, url, headers or {}, body))
+            if url.endswith('/api/gmail/session'):
+                return session_status, ({'ok': True, 'token': 'st-1'} if session_status == 200 else {'error': 'not set up'})
+            return delete_status, {}
+        return calls, fetch
+
+    # Guard: privacy — Disconnect must remove the access at Truto (and so Google's grant), not only this Mac's items, or Truto keeps reading.
+    def test_disconnect_removes_the_connection_at_truto_with_a_session_token_then_the_items_here(self):
+        calls, fetch = self.truto()
+        self.assertTrue(gmail_truto.forget(fetch))
+        self.assertEqual(calls[0][3], {'tenant': 't' * 43})
+        self.assertEqual(calls[1][:2], ('DELETE', 'https://api.truto.one/integrated-account/acc-1'))
+        self.assertEqual(calls[1][2]['Authorization'], 'Bearer st-1')
+        self.assertEqual(self.store, {})
+
+    def test_an_unreachable_truto_keeps_everything_so_disconnect_never_says_done_while_truto_still_reads(self):
+        calls, fetch = self.truto(session_status=503)
+        self.assertFalse(gmail_truto.forget(fetch))
+        self.assertEqual(len(self.store), 3)
+        calls, fetch = self.truto(delete_status=404)
+        self.assertTrue(gmail_truto.forget(fetch), 'already gone at Truto: the items here go too')
+
+
+class Route(unittest.TestCase):
+    def test_truto_is_on_and_the_app_password_route_is_off_but_kept(self):
+        self.assertTrue(gmail_route.GMAIL_THROUGH_TRUTO)
+        self.assertFalse(gmail_route.GMAIL_THROUGH_IMAP, 'owner, 10 Dec 2026: the app password route stays in the code, switched off')
+        with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=None), \
+                mock.patch.object(gmail_route.GmailImap, 'from_env', return_value=object()):
+            self.assertIsNone(gmail_route.mail_reader(), 'a kept app password no longer reads mail')
+
+    @mock.patch.object(gmail_route, 'GMAIL_THROUGH_IMAP', True)
     def test_truto_first_then_the_app_password_while_its_switch_is_on(self):
         truto, imap = object(), object()
         with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=truto), \

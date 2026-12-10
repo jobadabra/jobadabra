@@ -14,9 +14,10 @@ paid security assessment; Truto's Google app has passed it already. Plan: docs/s
 
 Usage (the app's Settings → Gmail):
   python -m src.sources.gmail_truto tenant    # {"tenant"}: this computer's tenant id, made once
-  python -m src.sources.gmail_truto save      # {"account"} as JSON on stdin: keeps the account id the connect page handed back
+  python -m src.sources.gmail_truto save      # {"account"} as JSON on stdin: keeps the account id the connect page handed back, reads
+                                              # its address once and keeps it: {"ok": true, "email"} or {"ok": false, "code", "said"}
   python -m src.sources.gmail_truto check     # one read of the account's address: {"ok": true, "email"} or {"ok": false, "code", "said"}
-  python -m src.sources.gmail_truto forget    # removes both items (Settings → Gmail → Disconnect)"""
+  python -m src.sources.gmail_truto forget    # removes the connection at Truto, then the items here (Settings → Gmail → Disconnect)"""
 import argparse
 import html
 import json
@@ -34,7 +35,8 @@ from .google import gmail_email
 from .google_scopes import CALENDAR, GMAIL, MissingScope
 
 SITE = 'https://www.jobadabra.top'
-KEYCHAIN = {'tenant': 'jobadabra.gmail.truto-tenant', 'account': 'jobadabra.gmail.truto-account'}
+KEYCHAIN = {'tenant': 'jobadabra.gmail.truto-tenant', 'account': 'jobadabra.gmail.truto-account', 'email': 'jobadabra.gmail.truto-email'}
+TRUTO = 'https://api.truto.one'
 EMAILS = 'messages'
 PAGE = 50
 KEPT = 200   # emails kept in one reader, so snippet() then message() of one id is one call
@@ -83,11 +85,34 @@ def save(account):
     secret_store.put(KEYCHAIN['account'], account, comment='Jobadabra: the connected Gmail account at Truto (read-only)')
 
 
-def forget():
-    """Remove the tenant id and the account id from this computer's secret store; missing items are fine. Local only: the connection at
-    Truto (and its Google grant) is removed first with the tenant's session token (plan 4/5: DELETE /integrated-account/{id})."""
+def _site():
+    return (os.environ.get('JOBADABRA_SITE_URL') or SITE).rstrip('/')
+
+
+def revoke(fetch=_fetch):
+    """Remove this computer's Gmail connection at Truto, which also asks Google to end the grant (Truto docs, uninstalling): with a
+    15-minute session token for this tenant from the site (`DELETE /integrated-account/{id}` is on its list), never the Truto key.
+    -> True when Truto removed it or it was already gone."""
+    found = credentials()
+    if not found:
+        return True
+    tenant_id, account = found
+    status, answer = fetch('POST', f'{_site()}/api/gmail/session', body={'tenant': tenant_id})
+    if status != 200 or not answer.get('token'):
+        return False
+    status, _ = fetch('DELETE', f'{os.environ.get("JOBADABRA_TRUTO_URL") or TRUTO}/integrated-account/{urllib.parse.quote(account, safe="")}',
+                      headers={'Authorization': f'Bearer {answer["token"]}'})
+    return status in (200, 204, 404)
+
+
+def forget(fetch=_fetch):
+    """Disconnect: the connection at Truto first, then the items in this computer's secret store (missing items are fine). -> False,
+    with nothing removed here, when Truto could not be reached, so Disconnect never says done while Truto still reads the mail."""
+    if not revoke(fetch):
+        return False
     for service in KEYCHAIN.values():
         secret_store.delete(service)
+    return True
 
 
 class GmailTruto:
@@ -96,7 +121,7 @@ class GmailTruto:
     def __init__(self, tenant_id, account, calendar=None, fetch=_fetch, site=None):
         self._tenant, self.account, self.calendar = tenant_id, account, calendar
         self._call = fetch
-        self.site = (site or os.environ.get('JOBADABRA_SITE_URL') or SITE).rstrip('/')
+        self.site = (site or _site()).rstrip('/')
         self._kept = {}
 
     def __repr__(self):   # never the tenant
@@ -213,12 +238,15 @@ def main(argv=None):
             print(json.dumps({'ok': False, 'code': 'account', 'said': 'no account id'}))
             return 1
         save(account)
-        print(json.dumps({'ok': True}))
+        found = check()   # one read of the address through the relay: the connection works end to end
+        if found['ok']:
+            secret_store.put(KEYCHAIN['email'], found['email'], comment='Jobadabra: the connected Gmail address (read-only)')
+        print(json.dumps(found))
     elif action == 'check':
         print(json.dumps(check()))
     else:
-        forget()
-        print(json.dumps({'ok': True}))
+        done = forget()
+        print(json.dumps({'ok': True} if done else {'ok': False, 'code': 'site', 'said': 'Truto could not be reached to remove the access'}))
     return 0
 
 

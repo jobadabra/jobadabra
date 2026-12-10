@@ -6,7 +6,7 @@
 // state only this app knows, has no one else to go to. Guard: test/unit/main/oauth-handoff.test.js (every flow).
 import crypto from 'node:crypto';
 
-export const FLOWS = ['notion-connect', 'linkedin-signin', 'linkedin-import'];   // the website's shared/oauth-handoff.js FLOWS: the same names
+export const FLOWS = ['notion-connect', 'linkedin-signin', 'linkedin-import', 'gmail-connect'];   // the website's shared/oauth-handoff.js FLOWS: the same names
 const MAX_FIELDS = 12, MAX_VALUE = 4096;
 
 const waiting = new Map();   // flow -> {state, done, timer}: one consent per flow at a time; a new one cancels the old

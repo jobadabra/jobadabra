@@ -1,0 +1,57 @@
+// Settings → Gmail → Connect Gmail through Truto's Google-verified app, the app's side (owner, 10 Dec 2026: "Truto for good"; the card approved 11 Dec 2026,
+// "Ship as shown (Recommended)"; plan docs/superpowers/plans/2026-12-10-gmail-truto.md 5/6). The engine owns the secret-store items (src/sources/gmail_truto.py:
+// the tenant, the account, its address); here: the browser step. The app asks the website for Truto's connect link for this computer's tenant, opens it in the
+// person's own browser (Google forbids its sign-in inside an app window), and waits for the account id the website hands to this app's own socket after the
+// consent (lib/oauth-handoff.js, flow `gmail-connect`); then the engine keeps it and reads the address once. No Truto key and no mail ever pass this file.
+// Guard: test/unit/main/gmail-truto.test.js.
+import {begin, cancel as cancelFlow, fail} from './oauth-handoff.js';
+
+export const SITE = process.env.JOBADABRA_SITE || 'https://www.jobadabra.top';
+const FLOW = 'gmail-connect';
+// The route the app offers (the engine's src/sources/gmail_route.py GMAIL_THROUGH_TRUTO: the same switch). Off brings back the app-password card, kept in the
+// code (owner, 10 Dec 2026: "leave the Google App Password implementation commented/disabled. Don't delete the code").
+export const GMAIL_THROUGH_TRUTO = true;
+export const TRUTO_KEYCHAIN = {account: 'jobadabra.gmail.truto-account', email: 'jobadabra.gmail.truto-email'};
+
+/** {connected, email, via: 'truto'} from the secret store alone, no call: connected when the account and its address are kept. */
+export function trutoState(readItem) {
+  const account = readItem(TRUTO_KEYCHAIN.account), email = readItem(TRUTO_KEYCHAIN.email);
+  return account && email ? {connected: true, email, via: 'truto'} : {connected: false, via: 'truto'};
+}
+
+/** POST JSON to the website, 15 s at most. */
+export async function postJson(url, body) {
+  const response = await fetch(url, {method: 'POST', body: JSON.stringify(body), headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(15000)});
+  return response.json().catch(() => ({ok: false, error: `the website answered ${response.status}`}));
+}
+export const WAIT_MS = 10 * 60 * 1000;   // choosing an account and reading Google's screen can take a while; Cancel ends it sooner
+
+/** The engine's one JSON answer line, or null when it printed none (a crash). */
+const answerOf = stdout => { try { return JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { return null; } };
+
+/** Ends a waiting Connect Gmail (the Cancel button): connectGmail then answers {ok: false, code: "cancelled"}; nothing to cancel is a no-op. */
+export const cancel = () => cancelFlow(FLOW);
+
+/**
+ * Connect Gmail: `run(args, input)` runs `python -m <args>` (input on stdin) and resolves {code, stdout}; `openExternal(url)` opens the person's browser;
+ * `post(url, body)` resolves the website's JSON answer.
+ * @returns {Promise<{ok: true, email: string} | {ok: false, code: string, said?: string}>} code: site (no link), browser, cancelled, timeout, account, or the engine's own
+ */
+export async function connectGmail({run, openExternal, post, site = SITE, timeout = WAIT_MS}) {
+  const tenant = answerOf((await run(['src.sources.gmail_truto', 'tenant'])).stdout)?.tenant;
+  if (!tenant) return {ok: false, code: 'failed'};
+  const {state, result} = begin(FLOW, {timeout, timeoutError: 'timeout'});
+  const linked = await post(`${site}/api/gmail/link`, {tenant, state}).catch(error => ({ok: false, error: error.message}));
+  if (!linked?.ok || !/^https:\/\//.test(linked.url || '')) {
+    fail(FLOW, 'site');
+    await result;
+    return {ok: false, code: 'site', said: linked?.error || ''};
+  }
+  try { await openExternal(linked.url); } catch { fail(FLOW, 'browser'); }
+  const answer = await result;
+  if (!answer.ok) return {ok: false, code: {Cancelled: 'cancelled', timeout: 'timeout', browser: 'browser'}[answer.error] || 'failed'};
+  const account = answer.fields.integrated_account_id;
+  if (!account) return {ok: false, code: 'account'};
+  const saved = answerOf((await run(['src.sources.gmail_truto', 'save'], JSON.stringify({account}))).stdout);
+  return saved || {ok: false, code: 'failed'};
+}

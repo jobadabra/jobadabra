@@ -5,6 +5,7 @@
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
 import {googleSecrets} from './google-keys.js';
+import {GMAIL_THROUGH_TRUTO, cancel as cancelTruto, connectGmail, postJson, trutoState} from './gmail-truto.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
 const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
@@ -41,8 +42,13 @@ export async function gmailConnect({address = '', password = ''} = {}, run) {
   return answerOf(stdout) || {ok: false, code: 'failed'};
 }
 
-/** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailDisconnect. */
-export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud = () => false, github = null}) {
+// The person's own browser (Electron's shell, loaded on first use so this file's tests run without Electron).
+const openInBrowser = async url => (await import('electron')).shell.openExternal(url);
+
+/** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailConnectCancel, gmailDisconnect.
+ * Through Truto while GMAIL_THROUGH_TRUTO (lib/gmail-truto.js); the app password's handlers below stay, switched off. */
+export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud = () => false, github = null, openExternal = openInBrowser, truto = GMAIL_THROUGH_TRUTO}) {
+  if (truto) return registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal});
   const run = (args, input) => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
   // Demo mode: never this computer's store (the reference screenshots). The demo account has Gmail connected, as it had through the Google
   // sign-in, so Focus and Suggestions draw as before; JOBADABRA_DEMO_GMAIL=off shows the card not connected.
@@ -63,5 +69,25 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
       .catch(error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return 'failed'; }) : false;
     appLog('connections', 'Gmail disconnected', {from: 'settings', code, github: inRepo});
     return code === 0 && answerOf(stdout)?.ok && inRepo !== 'failed' ? {ok: true, github: inRepo} : {ok: false, code: 'failed'};
+  });
+}
+
+/** Settings → Gmail through Truto: the state from the secret store, Connect in the person's browser (lib/gmail-truto.js), Cancel, and Disconnect (the engine
+ * removes the connection at Truto first, then the items here). Always on does not read Gmail through Truto yet (plan 6/6). */
+function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal}) {
+  const run = (args, input = '') => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
+  ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com', via: 'truto'} : {connected: false, via: 'truto'})
+    : trutoState(keychain)));
+  ipcMain.handle('gmailConnect', async () => {
+    const answer = await connectGmail({run, openExternal, post: postJson}).catch(() => ({ok: false, code: 'failed'}));
+    appLog('connections', 'Gmail connected through Truto', {ok: !!answer.ok, code: answer.code || ''});   // never the address, the tenant or the account id
+    return answer;
+  });
+  ipcMain.handle('gmailConnectCancel', () => { cancelTruto(); return {ok: true}; });
+  ipcMain.handle('gmailDisconnect', async () => {
+    const {code, stdout} = await run(['src.sources.gmail_truto', 'forget']);
+    const answer = answerOf(stdout);
+    appLog('connections', 'Gmail disconnected', {from: 'settings', via: 'truto', code, ok: !!answer?.ok});
+    return code === 0 && answer?.ok ? {ok: true} : {ok: false, code: answer?.code || 'failed'};
   });
 }
