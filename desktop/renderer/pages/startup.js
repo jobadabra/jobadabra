@@ -71,7 +71,7 @@ export function sayRefused(title, result, {place = null, retry = null} = {}) {
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
-  listenForAiNeed({toast: toastMessage, openAi: () => openSetting('ai')});   // Apply or an AI task with an AI that cannot run asks the AI switch's question (owner, 8 Dec 2026)
+  listenForAiNeed({openAi: () => openSetting('ai')});   // Apply or an AI task with an AI that cannot run asks the AI switch's question (owner, 8 Dec 2026)
   guardLeave('settings', aiLeaveGuard);   // leaving Settings while the AI chosen there cannot run asks first (owner, 8 Dec 2026); here, not at load: nav.js may still be loading (an import cycle)
   applyAiNames();   // the static texts name the AI the user chose (renderer/ai-name.js)
   // A Free AI line found after a run or a refused AI step (lib/ai-caps.js): the top-up dialog, at most once per half hour for steps nobody pressed.

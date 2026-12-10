@@ -7,7 +7,6 @@ export default {
   "keyRejected": "API key rejected: {reason}",
   "guardTitle": "Your AI isn't working yet",
   "guardLead": "{reason}.",
-  "switchBack": "Switch back to {name}",
   "reasonKeyMissing": "the {key} is missing",
   "reasonKeyRejected": "the {key} was refused",
   "reasonCli": "{name} can't run: sign in, or your plan has run out",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "Not working · {reason}",
   "notReady": "Your AI isn't working yet: {reason}.",
   "reasonCliMissing": "{name} isn't installed on this computer",
-  "addKey": "Add {key}",
-  "changeKey": "Change {key}",
-  "openCli": "Open {name} settings",
-  "chooseAi": "Choose your AI",
   "tryAgain": "Try again",
   "addKeyFirst": "Add your key to use it. Your AI stays {name} until then.",
-  "notSwitched": "{reason}. Your AI stays {name}."
+  "notSwitched": "{reason}. Your AI stays {name}.",
+  "fixInSettings": "Fix in Settings",
+  "stayAndFix": "Stay and fix",
+  "useBuiltIn": "Use {name}"
 };

@@ -89,7 +89,6 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   // The CLI's last check for an engine (null: not checked yet, never counted as a problem).
   const cliUsableOf = id => (id === 'cli' || id === 'codex') && statuses[familyOf(id)] && !cliStatus(statuses[familyOf(id)], familyOf(id)).checking ? cliStatus(statuses[familyOf(id)], familyOf(id)).usable : null;
   const problemNow = () => aiProblem(inUse(), shared.state, cliUsableOf(inUse()), statuses[familyOf(inUse())]?.installed === false);
-  let lastWorking = problemNow() ? null : inUse();   // "Switch back to <previous>": the last AI that could run
   // One switch, from a card's click (setAiEngine; Free through its kept token) or back (Undo, the guard: useAiEngine tests an API key once). -> true when it switched.
   async function switchTo(id, {back = false, test = false} = {}) {
     const before = inUse();
@@ -113,28 +112,19 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const fresh = await window.pilot.state?.().catch(() => null);
     if (fresh?.settings) shared.state = fresh;
     lastInUse = inUse();
-    if (!problemNow()) lastWorking = inUse();
     applyAiNames();   // the window's static texts name the new engine at once
     window.dispatchEvent(new Event('claude-help'));   // and every Claude entry point (Jobs ⋯, Apply dialog, sessions) shows or hides with the family
     refreshClaudeHelp();
     onChange(picked);
   }
-  // Leaving the AI settings (nav.js guardLeave, settings.js settingsPage): with an AI that cannot run, ask first (renderer/ai-switch-guard.js: Switch back / the fix / Try again). -> true: go on.
+  // Leaving the AI settings (nav.js guardLeave, settings.js settingsPage) or the setup's AI step with an AI that cannot run: Stay and fix, or Use Built-in AI, which always
+  // runs (owner, 11 Dec 2026: "If everything he tries doesn't work and he still wants to leave, we should suggest to fallback to Built-in AI"). -> true: go on.
   const guard = proceed => {
     const found = problemNow();
     if (!found) return true;
-    // Back to the last AI that ran, else Built-in AI (owner, 8 Dec 2026: "switch to Built-in AI"), never to the one that cannot run.
-    const back = [lastWorking, 'free'].find(id => id && id !== inUse()) || '';
-    askAiGuard({...found, previous: back ? engineName(back) : '',
+    askAiGuard({reason: found.reason, where: 'settings', builtIn: inUse() === 'free' ? '' : engineName('free'),
       onFix: () => document.querySelector(context === 'settings' ? `#setting-ai [data-family="${familyOf(inUse())}"] input` : (inUse() === 'openai' ? '#openai-key' : '#anthropic-key'))?.focus(),
-      onBack: async () => { if (await switchTo(back, {back: true})) proceed(); },
-      // Try again (owner, 10 Dec 2026: "I paid my codex/claude subscription. Try again"): the plan is checked again, a refused key is tested once more; it works -> go on, else ask again.
-      onRetry: async () => {
-        const id = inUse();
-        if (id === 'cli' || id === 'codex') { family = familyOf(id); await check(); }
-        else { const result = await window.pilot.useAiEngine(id).catch(() => null); if (result?.ok) await switched(result.settings); }
-        if (guard(proceed)) proceed();
-      }});
+      onBuiltIn: async () => { if (await switchTo('free', {back: true})) proceed(); }});
     return false;
   };
   if (context === 'settings') settingsGuard = guard; else wizardGuard = guard;
@@ -147,7 +137,6 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
       if (picked === 'free') family = null; else if (picked) family = familyOf(picked);
     }
     lastInUse = now;
-    if (!problemNow()) lastWorking = now;   // a key saved meanwhile (pages/connections.js) makes it the AI to come back to
   }
   // One readiness state, drawn from lib/plan-readiness.js (the status carries it): the words and the one next step are renderer/ai-plan-guide.js.
   const stateOf = found => found.state || (found.installed ? (found.authenticated ? 'ready' : 'sign-in') : 'nothing');
@@ -364,12 +353,3 @@ export function showEngineSettings() {
 }
 // The plan answered (pages/plan.js): the Built-in AI card's line says what it costs on that plan, so a chooser already drawn is redrawn.
 export const planChanged = () => settingsChooser?.refresh();
-/** The AI was switched from outside the chooser (pages/ai-needed-ask.js: Switch back from an Apply): reads the state back, then every AI name and the chooser follow. */
-export async function aiSwitchedElsewhere() {
-  const fresh = await window.pilot.state?.().catch(() => null);
-  if (fresh?.settings) shared.state = fresh;
-  applyAiNames();
-  window.dispatchEvent(new Event('claude-help'));
-  refreshClaudeHelp();
-  settingsChooser?.refresh();
-}

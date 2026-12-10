@@ -22,7 +22,7 @@ export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine |
 
 /**
  * Can the AI in use run? -> null when it can, else {reason, fix, engine, retry}: the reason in the person's words (lower case, no full stop; the window capitalises it),
- * fix 'add' | 'change' | 'cli' | 'choose' (the button that fixes it, named for its AI: renderer/ai-switch-guard.js fixLabel), retry: offer "Try again" (set up, but it could not run:
+ * fix 'add' | 'change' | 'cli' | 'choose' (what fixes it, in Settings → Connections → AI), retry: offer "Try again" (set up, but it could not run:
  * a plan to sign in to or pay, owner 10 Dec 2026: "I paid my codex/claude subscription. Try again").
  * refused: also count a key the provider refused (lib/ai-key-health.js). A press does not: Apply never stopped on that verdict, which can be stale (e2e #4569, 9 Dec 2026);
  * the AI to go back to does, so a refused key is never offered. cliState(family, settings): a test's stand-in for the CLI's state.

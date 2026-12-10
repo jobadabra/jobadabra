@@ -7,7 +7,6 @@ export default {
   "keyRejected": "Cheia API a fost respinsă: {reason}",
   "guardTitle": "AI-ul tău nu funcționează încă",
   "guardLead": "{reason}.",
-  "switchBack": "Revino la {name}",
   "reasonKeyMissing": "lipsește {key}",
   "reasonKeyRejected": "{key} a fost refuzată",
   "reasonCli": "{name} nu poate rula: autentifică-te, sau abonamentul tău s-a epuizat",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "Nu funcționează · {reason}",
   "notReady": "AI-ul tău nu funcționează încă: {reason}.",
   "reasonCliMissing": "{name} nu este instalat pe acest computer",
-  "addKey": "Adaugă {key}",
-  "changeKey": "Schimbă {key}",
-  "openCli": "Deschide setările {name}",
-  "chooseAi": "Alege AI-ul",
   "tryAgain": "Încearcă din nou",
   "addKeyFirst": "Adaugă cheia ca s-o folosești. Până atunci, AI-ul tău rămâne {name}.",
-  "notSwitched": "{reason}. AI-ul tău rămâne {name}."
+  "notSwitched": "{reason}. AI-ul tău rămâne {name}.",
+  "fixInSettings": "Rezolvă în Setări",
+  "stayAndFix": "Rămân și rezolv",
+  "useBuiltIn": "Folosește {name}"
 };

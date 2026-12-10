@@ -7,7 +7,6 @@ export default {
   "keyRejected": "API-Schlüssel abgelehnt: {reason}",
   "guardTitle": "Ihre KI funktioniert noch nicht",
   "guardLead": "{reason}.",
-  "switchBack": "Zurück zu {name}",
   "reasonKeyMissing": "der {key} fehlt",
   "reasonKeyRejected": "der {key} wurde abgelehnt",
   "reasonCli": "{name} kann nicht laufen: Melden Sie sich an, oder Ihr Abo ist aufgebraucht",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "Funktioniert nicht · {reason}",
   "notReady": "Ihre KI funktioniert noch nicht: {reason}.",
   "reasonCliMissing": "{name} ist auf diesem Computer nicht installiert",
-  "addKey": "{key} hinzufügen",
-  "changeKey": "{key} ändern",
-  "openCli": "{name}-Einstellungen öffnen",
-  "chooseAi": "KI auswählen",
   "tryAgain": "Erneut versuchen",
   "addKeyFirst": "Füge deinen Schlüssel hinzu, um ihn zu nutzen. Bis dahin bleibt deine KI {name}.",
-  "notSwitched": "{reason}. Deine KI bleibt {name}."
+  "notSwitched": "{reason}. Deine KI bleibt {name}.",
+  "fixInSettings": "In den Einstellungen beheben",
+  "stayAndFix": "Bleiben und beheben",
+  "useBuiltIn": "{name} verwenden"
 };
