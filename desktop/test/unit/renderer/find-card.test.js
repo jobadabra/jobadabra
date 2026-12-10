@@ -50,7 +50,7 @@ test('every state of the card is drawn by jobs-find.js (a search and its outcome
   const row = fs.readFileSync(new URL('../../../renderer/find-row-model.js', import.meta.url), 'utf8');
   assert.match(draw, /model.state === 'empty'/);
   assert.match(draw, /drawRow\(card, row/);
-  for (const state of ['searching', 'done', 'failed', 'refused']) assert.match(row, new RegExp(`model.state === '${state}'`));
+  for (const state of ['searching', 'done', 'failed', 'refused']) assert.match(row, new RegExp(`^  ${state}: `, 'm'), `find-row-model.js ROWS draws ${state}`);
   const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
   assert.ok(!/<span>Refresh jobs<\/span>/.test(html));
 });
