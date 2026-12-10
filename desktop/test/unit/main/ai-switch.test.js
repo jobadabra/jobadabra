@@ -11,7 +11,15 @@ import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
-import {aiNeed, cliStates, needFields} from '../../../lib/ai-needed.js';
+import {aiNeed, cliStates, keepPrevious, needFields} from '../../../lib/ai-needed.js';
+import * as aiFree from '../../../lib/ai-free.js';
+
+// The state an install saved before 11 Dec 2026, when a card click switched to an API key AI with no key (setAiEngine refuses it now): the guard still meets it.
+function keyless(storage, engine) {
+  keepPrevious(storage, engine);
+  if (engine === 'api') aiFree.leave(storage);
+  storage.saveSettings({aiEngine: engine});
+}
 
 function app(t, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));
@@ -38,7 +46,7 @@ test('17 Nov case: on Free AI, the API key card is clicked with no key: Free is 
   assert.equal((await invoke('useAiEngine', 'free')).ok, true);
   assert.equal(chosen(storage.settings(), false), 'free');
   assert.ok(aiReady());
-  await invoke('setAiEngine', 'api');   // the API key card's click (renderer/pages/ai-engine.js pick)
+  keyless(storage, 'api');   // the API key card's click (renderer/pages/ai-engine.js pick)
   assert.equal(chosen(storage.settings(), false), 'api');
   assert.equal(aiReady(), false, 'no key: the window\'s guard asks before the person leaves');
   assert.equal(storage.secret(TRIAL_KEY), 'JPF1.inst.tok', 'Free\'s token is kept, never deleted');
@@ -61,7 +69,7 @@ test('a key that works switches to it; going back to Free AI is instant (no webs
   storage.saveSettings({anthropicKeyTest: 'accept'});
   assert.equal((await invoke('checkAnthropic', 'sk-ant-own')).ok, true);
   await invoke('saveSecret', 'ANTHROPIC_API_KEY', 'sk-ant-own');
-  await invoke('setAiEngine', 'api');
+  keyless(storage, 'api');
   assert.equal(chosen(storage.settings(), true), 'api');
   assert.equal(storage.secret(TRIAL_KEY), 'JPF1.inst.tok', 'Free\'s token kept while the own key is in use');
   delete process.env.JOBADABRA_E2E_FREE_AI_KEY;   // from now on a Free start would have to ask the website: it must not need to
@@ -80,7 +88,7 @@ test('"Use API key" with a kept key that no longer works: refused with why, the 
   const {storage, invoke} = app(t);
   storage.saveSettings({anthropicKeyTest: 'accept'});
   await invoke('saveSecret', 'ANTHROPIC_API_KEY', 'sk-ant-own');
-  await invoke('setAiEngine', 'api');
+  keyless(storage, 'api');
   assert.equal((await invoke('useAiEngine', 'free')).ok, true);
   storage.saveSettings({anthropicKeyTest: 'reject'});
   const used = await invoke('useAiEngine', 'api');
@@ -114,7 +122,7 @@ function applyHandlers(storage) {
 test('17 Nov case from Apply: on Free AI, the API key card is clicked, then Apply: the reason and "back to Built-in AI" come back; after Switch back the same Apply runs', async t => {
   const {storage, invoke} = app(t, {aiEngine: 'cli'});
   await invoke('useAiEngine', 'free');
-  await invoke('setAiEngine', 'api');   // the API key card's click, no key saved
+  keyless(storage, 'api');   // the API key card's click, no key saved
   const apply = applyHandlers(storage);
   const refused = await apply.press('https://jobs.example.com/1', {title: 'SRE'});
   assert.deepEqual({needsAi: refused.needsAi, reason: refused.reason, previous: refused.previous, error: refused.error},
@@ -133,9 +141,9 @@ test('the AI to go back to is the last one that could run; none is offered when 
   assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous], ['no AI is chosen', '']);
   await invoke('setAiEngine', 'cli');
   assert.equal(aiNeed(storage), null, 'Claude Code checked and signed in: the press goes on');
-  await invoke('setAiEngine', 'openai');
+  keyless(storage, 'openai');
   assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous, aiNeed(storage).fix], ['the OpenAI API key is missing', 'cli', 'add']);
-  await invoke('setAiEngine', 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
+  keyless(storage, 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
   assert.equal(aiNeed(storage).previous, 'cli');
 });
 
@@ -144,7 +152,7 @@ test('a task that adds the question to its own answer carries every field: the f
   const {storage, invoke} = app(t, {});
   const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });
   await invoke('setAiEngine', 'cli');
-  await invoke('setAiEngine', 'openai');
+  keyless(storage, 'openai');
   const {ok: _ok, error: _error, ...fields} = aiNeed(storage);
   assert.deepEqual(needFields(storage), fields);
   assert.deepEqual([fields.fix, fields.engine, fields.retry, fields.previous], ['add', 'openai', false, 'cli']);
@@ -153,12 +161,12 @@ test('a task that adds the question to its own answer carries every field: the f
 });
 
 test('a key the provider refused does not stop a press (Apply never stopped on that verdict), and is never the AI to go back to', async t => {
-  const {storage, invoke} = app(t, {aiEngine: 'api'});
+  const {storage} = app(t, {aiEngine: 'api'});
   storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-api03-refused');
   const {fingerprint} = await import('../../../lib/ai-key-health.js');
   storage.saveSettings({aiKeyRejected: {engine: 'api', fp: fingerprint('sk-ant-api03-refused'), at: '2026-12-09T00:00:00.000Z'}});
   assert.equal(aiNeed(storage), null, 'the e2e app of #4569: a placeholder key the stand-in refused; Apply still opens the job');
-  await invoke('setAiEngine', 'openai');
+  keyless(storage, 'openai');
   assert.equal(aiNeed(storage).previous, '', 'the refused key is not offered as the way back');
 });
 
@@ -178,4 +186,14 @@ test('Claude Code or Codex that cannot run stops the press with Try again (owner
   assert.equal((await apply.press('https://jobs.example.com/2', {})).ok, true);
   state = 'checking';   // never checked yet: the run's own check speaks, the press is not held
   assert.equal(aiNeed(storage), null);
+});
+
+// Owner, 11 Dec 2026: "It should be not possible to save the AI settings, without AI key being set".
+test('an API key AI is never saved without its key: setAiEngine refuses it and the AI in use stays', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'cli'});
+  await assert.rejects(async () => invoke('setAiEngine', 'api'), /key/i);
+  await assert.rejects(async () => invoke('setAiEngine', 'openai'), /key/i);
+  assert.equal(storage.settings().aiEngine, 'cli');
+  storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-test');
+  assert.equal((await invoke('setAiEngine', 'api')).aiEngine, 'api', 'with its key saved first, it is saved');
 });

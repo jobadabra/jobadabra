@@ -53,6 +53,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     cards.classList.add('is-pair');
     return cards;
   };
+  // Settings: the key box under the chooser shows only for the API key card of the open family (owner, 16 Oct 2026: hide technical details until asked).
+  const showKeyBox = keyBox => { for (const foot of document.querySelectorAll('#setting-ai [data-family]')) foot.hidden = keyBox !== API_OF[foot.dataset.family] || foot.dataset.family !== family; };
   const render = () => {
     const cli = cliStatus(family && statusOf(), family || 'claude');
     const status = family && statusOf();
@@ -66,8 +68,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     // The engine cards of the open family (API key / its own CLI), only once a family is open.
     const cards = family ? choiceCards(FAMILY_CARDS[family].map(id => ({id, icon: ICONS[id], title: TEXT[id].title, text: context === 'settings' ? TEXT[id].short : TEXT[id].text,
       note: id === CLI_OF[family] && status && ['app-only', 'nothing', 'elsewhere', 'broken'].includes(status.state) ? t('pagesShortActivity.m63', {"cli": FAMILY[family].cli}) : ''})), {selected: chosenCards.find(id => FAMILY_CARDS[family].includes(id)), onPick: pick, label: TEXT.title}) : null;
-    // Settings: the key box under the chooser shows only for the API key card of the open family (owner, 16 Oct 2026: hide technical details until asked).
-    if (context === 'settings') for (const foot of document.querySelectorAll('#setting-ai [data-family]')) foot.hidden = shown.keyBox !== API_OF[foot.dataset.family] || foot.dataset.family !== family;
+    if (context === 'settings') showKeyBox(shown.keyBox);
     const head = el('div', 'engine-head');
     head.append(el('h3', '', TEXT.title), el('p', 'muted small', context === 'settings' ? TEXT.settingsSubtitle : TEXT.subtitle));
     const parts = [head];
