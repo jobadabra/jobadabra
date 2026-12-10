@@ -11,15 +11,8 @@ import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
-import {aiNeed, cliStates, keepPrevious, needFields} from '../../../lib/ai-needed.js';
-import * as aiFree from '../../../lib/ai-free.js';
-
-// The state an install saved before 11 Dec 2026, when a card click switched to an API key AI with no key (setAiEngine refuses it now): the guard still meets it.
-function keyless(storage, engine) {
-  keepPrevious(storage, engine);
-  if (engine === 'api') aiFree.leave(storage);
-  storage.saveSettings({aiEngine: engine});
-}
+import {aiNeed, cliStates, needFields} from '../../../lib/ai-needed.js';
+import {keyless} from '../../keyless-ai.js';
 
 function app(t, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));

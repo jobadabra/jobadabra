@@ -85,7 +85,7 @@ export function registerSetupHandlers(ctx) {
     if (!options.free && ((choice === 'api' && !aiFree.ownKey(storage)) || (choice === 'openai' && !storage.secret('OPENAI_API_KEY')))) throw new Error(setupText('keyMissing'));
     // Free is stored as 'api': choosing the API key leaves it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
     // that had Claude or OpenAI picked pressed Free, startFreeAi turned it on, and this save turned it off again at once.
-    // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant; a key-less pick is caught when the person leaves the AI settings.
+    // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant. A key-less API key save is refused above (owner, 11 Dec 2026).
     keepPrevious(storage, choice === 'api' && options.free ? 'free' : choice);   // the AI to offer going back to when this one cannot run (lib/ai-needed.js)
     if (choice === 'api' && !options.free) aiFree.leave(storage);
     storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {}),
