@@ -41,6 +41,34 @@ test('the owner\'s run: a beta whose build fails sends ONE alert naming the vers
   assert.deepEqual(n.site().at(-1).body, {event: 'release-failed', fallback: true, state: 'beta:0.9.12'}, 'and the switchboard is told it was sent without it');
 });
 
+// Beta 0.9.50 (run 48461063507): the shared Mac + Linux wizard suite went red; Windows built and passed its own gate, and its lane check refused because of that suite.
+test('beta 0.9.50: the alert names the red job, not only the stage, so a red shared suite does not read as a Windows failure', async () => {
+  const needs = {...OWNERS_RUN, build: ok, 'test-mac': failure, 'test-windows': ok, 'release-windows': failure};
+  const jobs = {jobs: [{name: 'E2E · Mac + Linux · wizard', conclusion: 'failure', html_url: 'u1'}, {name: 'Release · Windows beta', conclusion: 'failure', html_url: 'u2'},
+    {name: 'Release · Mac beta', conclusion: 'failure', html_url: 'u3'}, {name: 'Unit tests · Mac', conclusion: 'success', html_url: 'u4'}]};
+  const calls = [];
+  const fetcher = async (url, init = {}) => {
+    calls.push({url: String(url), body: init.body ? JSON.parse(init.body) : null});
+    if (String(url).includes('/actions/runs/42056409953/jobs')) return new Response(JSON.stringify(jobs), {status: 200});
+    return new Response(JSON.stringify({ok: true, sent: true, id: 7}), {status: 200});
+  };
+  await alertReleaseFailed({kind: 'beta', version: '0.9.50', needs, env: RUN, fetcher});
+  const text = calls.find(call => call.url.includes('/ops/notify')).body.text;
+  assert.ok(text.includes('Red: E2E · Mac + Linux · wizard'), text);
+  assert.ok(!/Red:[^\n]*Release · /.test(text), `a lane job is a consequence, not named as red while a suite is: ${text}`);
+});
+
+test('a red lane job alone is still named, and an unreadable jobs list leaves the lanes as they were', async () => {
+  const needs = {...OWNERS_RUN, build: ok, 'test-mac': ok, 'test-windows': ok, 'release-mac': failure, 'release-windows': failure};
+  const only = {jobs: [{name: 'Release · Mac beta', conclusion: 'failure', html_url: 'u'}]};
+  const run = async answer => { const calls = []; await alertReleaseFailed({kind: 'beta', version: '0.9.51', needs, env: RUN, fetcher: async (url, init = {}) => {
+    calls.push({url: String(url), body: init.body ? JSON.parse(init.body) : null});
+    return String(url).includes('/jobs') ? answer() : new Response(JSON.stringify({ok: true, sent: true, id: 8}), {status: 200}); }}); return calls.find(call => call.url.includes('/ops/notify')).body.text; };
+  assert.ok((await run(() => new Response(JSON.stringify(only), {status: 200}))).includes('Red: Release · Mac beta'));
+  const blind = await run(() => new Response('{}', {status: 502}));
+  assert.ok(blind.includes('Mac: Lane check failed') && !blind.includes('Red:'), blind);
+});
+
 test('the switchboard first: when it delivers or holds the alert (owner\'s switch), the old bot is not used', async () => {
   const delivered = net({site: 200, body: {ok: true, sent: true, id: 5}});
   await alertReleaseFailed({kind: 'beta', version: '0.9.12', needs: OWNERS_RUN, env: RUN, fetcher: delivered.fetcher});

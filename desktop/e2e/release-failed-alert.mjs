@@ -7,7 +7,7 @@
 // Job: report health
 import path from 'node:path';
 import {card} from './lib/tg-card.mjs';
-import {send} from './ci-alert.mjs';
+import {send, failedJobLinks} from './ci-alert.mjs';
 
 const EVENT = 'release-failed';
 // Per lane, the stages of the beta in order; the first that is not green is where the lane stopped (the later ones were skipped because of it).
@@ -32,13 +32,25 @@ export const gateOf = value => String(value ?? '').trim() === 'true';
 
 const said = result => (result === 'failure' ? 'failed' : result === 'cancelled' ? 'was cancelled' : 'did not run');
 
-/** The Telegram message: what did not ship, where each lane stopped, the run. */
-export function failedMessage({kind, version, lanes, env = process.env}) {
+// Why (10 Dec 2026, ea; Engineering channel, betas 0.9.46-0.9.50): a lane names the STAGE it stopped at, so one red Mac + Linux suite read "Windows: Lane check failed" and a red unit test
+// read "Mac: E2E gate failed"; the owner could not tell what was red. The run's own red jobs are named too. A lane job ("Release · …") is a consequence, named only when nothing else is red.
+/** The run's red jobs, the cause first: [name]; unreadable = none (the lanes still say where it stopped). */
+export async function redJobs(env = process.env, fetcher = fetch) {
+  if (!env.GITHUB_RUN_ID || !env.GITHUB_REPOSITORY) return [];
+  try {
+    const names = [...new Set((await failedJobLinks(env.GITHUB_RUN_ID, env, fetcher)).map(job => job.name))];
+    const causes = names.filter(name => !/^Release · /.test(name));
+    return causes.length ? causes : names;
+  } catch { return []; }
+}
+
+/** The Telegram message: what did not ship, where each lane stopped, which jobs were red, the run. */
+export function failedMessage({kind, version, lanes, red = [], env = process.env}) {
   const server = env.GITHUB_SERVER_URL || 'https://github.com', repo = env.GITHUB_REPOSITORY || '';
   const run = env.GITHUB_RUN_ID && repo ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : '';
   const word = kind === 'stable' ? 'Stable' : 'Beta';
   return card({level: 'red', headline: `${word} ${version} did not ship`, why: lanes.map(({lane, step, result}) => ({icon: '✗', text: `${lane}: ${step} ${said(result)}`})), whyTitle: 'Where it stopped',
-    verdict: {ok: false, text: kind === 'stable' ? 'It was not promoted to stable.' : 'No lane was offered to beta testers.'}, link: run ? {text: 'Open the run', url: run} : null});
+    facts: red.length ? [`🔴 Red: ${red.slice(0, 3).join(', ')}${red.length > 3 ? ` and ${red.length - 3} more` : ''}`] : [], verdict: {ok: false, text: kind === 'stable' ? 'It was not promoted to stable.' : 'No lane was offered to beta testers.'}, link: run ? {text: 'Open the run', url: run} : null});
 }
 
 /** Decides and sends; returns the line to print. Never throws, never prints a token. */
@@ -48,7 +60,8 @@ export async function alertReleaseFailed({kind = 'beta', version, needs = {}, la
     const offered = !lanes && LANES.some(({stages}) => resultOf(needs, stages.at(-1)[0]) === 'success');
     // A cancelled RUN never gets here (the workflow step is `!cancelled()`); a job that timed out may read `cancelled` and is told as "was cancelled" (code review of 3/4b: a hang must not be silent).
     if (!version || !stopped.length || offered) return 'release-failed-alert: nothing to tell (a lane was offered, or nothing failed)';
-    return await send(failedMessage({kind, version, lanes: stopped, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
+    const red = lanes ? [] : await redJobs(env, fetcher);
+    return await send(failedMessage({kind, version, lanes: stopped, red, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
   } catch (error) { return `release-failed-alert: not sent (${String(error?.name || 'error')})`; }
 }
 
