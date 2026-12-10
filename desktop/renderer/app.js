@@ -19,12 +19,12 @@ import {init as nav, paletteCommands} from './pages/nav.js';
 import {drawerActions} from './job-drawer/drawer-actions.js';
 import {openReadinessQueue} from './pages/jobs-readiness-queue.js';
 import {init as sidebarRail} from './sidebar-rail.js';
-import {init as jobs} from './pages/jobs.js';
+import {init as jobs, showJobsIn} from './pages/jobs.js';
 import {init as strategy} from './pages/strategy.js';
 import {init as profile} from './pages/profile.js';
 import {init as connections} from './pages/connections.js';
 import {init as actions} from './pages/actions.js';
-import {init as runsTab} from './pages/runs-tab.js';
+import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
 import {init as data} from './pages/data.js';
 import {init as startup} from './pages/startup.js';
@@ -68,7 +68,8 @@ import {init as notifyMoment} from './pages/notify-moment.js';
 import {init as employers} from './pages/employers.js';
 import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
-import {renderFindCard} from './pages/jobs-find.js';
+import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
+import {stopRunning} from './stop-task.js';
 drawerActions.openQueue = openReadinessQueue;   // the drawer's Apply readiness buttons that open the answers queue; set here, in the one module nothing imports, so the drawer and the pages form no import cycle (arch-check no-circular; #4394)
 
 await core();
@@ -94,6 +95,7 @@ await profile();
 await connections();
 await actions();
 runsTab();
+wireFindRow({showJobsIn, showRunsTab, stopRunning});   // the Find jobs row's buttons: handed in here, as jobs-find.js importing their pages would close import cycles
 await reassign();
 await prep();
 await update();

@@ -23,9 +23,6 @@ import {findRow} from '../find-row-model.js';
 import {drawRow} from './find-row.js';
 import {freshSince, lastRunNew} from '../jobs-view.js';
 import {shared} from './shared.js';
-import {showJobsIn} from './jobs.js';
-import {showRunsTab} from './runs-tab.js';
-import {stopRunning} from '../stop-task.js';
 
 let signature = '', wasSearching = false, finishedHere = false, lastRuns = null;
 let start = () => {};
@@ -36,7 +33,10 @@ export const wireFindCard = startSearch => { start = startSearch; };
 const DISMISSED = 'jobadabra.findRowDismissed';
 const dismissedRun = () => { try { return globalThis.localStorage?.getItem(DISMISSED) || ''; } catch { return ''; } };
 const dismissRun = key => { try { globalThis.localStorage?.setItem(DISMISSED, key); } catch { /* private storage off: closed for this window only */ } };
-let rowContext = {};   // what renderFindCard knows beyond the model: the running log, the finished run, its strong matches
+let rowContext = {};
+let pages = {showJobsIn: () => {}, showRunsTab: () => {}, stopRunning: () => {}};   // app.js wireFindRow: the pages the row's buttons open, handed in (no import cycle)
+/** The row's page actions, from app.js: {showJobsIn, showRunsTab, stopRunning}. */
+export const wireFindRow = given => { pages = {...pages, ...given}; };   // what renderFindCard knows beyond the model: the running log, the finished run, its strong matches
 // The press's refusal (renderer/refusal.js), or null to clear it (a new press). -> whether the card is on screen to say it (else the caller says it in a pop-up).
 export function showFindRefused(why) {
   refused = why || null;
@@ -95,9 +95,9 @@ function rowActions(model) {
   const run = rowContext.run;
   const label = model.state === 'refused' ? refusalAction(model) : '';
   return {
-    stop: button => stopRunning(button),
-    details: () => (model.runId ? showFullReport(model.runId) : showRunsTab(run?.pageId)),
-    show: () => showJobsIn(t('pagesFindRow.newFromSearch'), freshSince(shared.allJobs, run?.startedAt).map(job => job.url)),
+    stop: button => pages.stopRunning(button),
+    details: () => (model.runId ? showFullReport(model.runId) : pages.showRunsTab(run?.pageId)),
+    show: () => pages.showJobsIn(t('pagesFindRow.newFromSearch'), freshSince(shared.allJobs, run?.startedAt).map(job => job.url)),
     retry: label ? () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')) : () => start(),
     retryLabel: label || '',
     dismiss: () => { if (model.state === 'refused') refused = null; else dismissRun(run?.startedAt || 'refused'); signature = ''; renderFindCard(); },

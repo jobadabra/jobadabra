@@ -74,9 +74,9 @@ export function drawRow(card, row, on = {}, {stoppable = false} = {}) {
     actions.append(toggle);
     if (stoppable && on.stop) { const stop = action(t('helperFlow.stop'), () => on.stop(stop), 'secondary find-row-stop'); actions.append(stop); }
   }
-  if (row.actions?.details && on.details) actions.append(action(t('pagesFindRow.details'), on.details, 'link find-row-details'));
+  if (row.actions?.details && on.details) actions.append(wand(action(t('pagesFindRow.details'), on.details, 'link find-row-details')));   // the old card's Full report → was a wand button too
   if (row.actions?.show && on.show) actions.append(wand(action(t('pagesFindRow.showNew', {amount: number(row.actions.show)}), on.show, 'primary find-row-show')));
-  if (row.actions?.retry && on.retry) actions.append(action(on.retryLabel || t('pagesCommon.tryAgainShort'), on.retry, 'secondary find-row-retry'));
+  if (row.actions?.retry && on.retry) actions.append(wand(action(on.retryLabel || t('pagesCommon.tryAgainShort'), on.retry, 'secondary find-row-retry')));   // starts a search: an AI action
   if (row.actions?.dismiss && on.dismiss) {
     const close = action('', on.dismiss, 'secondary icon-btn find-row-dismiss');
     close.append(icon('close'));
