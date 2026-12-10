@@ -51,7 +51,7 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 
 ## Progress
 - [ ] Probe with the owner's Truto account (the 4 points above)
-- [ ] 1/4 Worker (jobadabra-web)
+- [x] 1/4 Worker (jobadabra-web#687, open)
 - [ ] 2/4 Engine reader
 - [ ] 3/4 Settings, IMAP switched off
 - [ ] 4/4 Always on and privacy wording
