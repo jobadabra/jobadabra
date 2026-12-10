@@ -50,9 +50,6 @@ export async function markReportedConfirmations(_storage, tabUrls, {
   }
 }
 
-// The extension saw a submit press and then the page changed (a redirect, or new content where the form was).
-// Read that page; mark Applied only when the read says it is the site's confirmation. `judge` is injectable
-// so a test never calls a model.
 // The job a confirmation is about: the tab's own job address, else the posting its session was opened for (a live form session only; never a guess).
 // Why (10 Dec 2026, owner: "send the session id with every extension report (confirmation included) so a lost job URL never loses the job").
 function confirmedJob(body, sessions) {
@@ -61,6 +58,9 @@ function confirmedJob(body, sessions) {
   const own = sessions.get(String(body.session));
   return own && own.kind === 'form' && !own.outcome ? String(own.url || '') : job;
 }
+// The extension saw a submit press and then the page changed (a redirect, or new content where the form was).
+// Read that page; mark Applied only when the read says it is the site's confirmation. `judge` is injectable
+// so a test never calls a model.
 /** Asks the AI whether the page after the person's Submit is the site's confirmation (body: the extension's report {job, session, page, title, headings, text, inputs, background}).
  * A yes marks the job Applied (the tab's job, else its live session's posting) and answers {ok, confirmation: true}; a no, a bot check or a missing job marks nothing and says why. */
 export async function judgeConfirmation(storage, body, {judge = judgePage, client, mark, background, sessions = terminals} = {}) {
