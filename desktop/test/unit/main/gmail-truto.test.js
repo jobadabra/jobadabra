@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
-import {GMAIL_THROUGH_TRUTO, connectGmail, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
+import {GMAIL_THROUGH_TRUTO, connectGmail, trutoSecrets, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
 import {receive} from '../../../lib/oauth-handoff.js';
-import {registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
+import {alwaysOnMailSecrets, registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
 
 const TENANT = 't'.repeat(43);
 const engine = (saved = {ok: true, email: 'sam@example.com'}) => {
@@ -68,4 +68,23 @@ test('the app offers the Gmail route the engine reads (src/sources/gmail_route.p
   const engine = fs.readFileSync(new URL('../../../../src/sources/gmail_route.py', import.meta.url), 'utf8').match(/^GMAIL_THROUGH_TRUTO = (True|False)$/m);
   assert.ok(engine, 'gmail_route.py still sets GMAIL_THROUGH_TRUTO on one line');
   assert.equal(GMAIL_THROUGH_TRUTO, engine[1] === 'True');
+});
+
+// Guard: privacy — Always on reads Gmail from the person's own GitHub repo: it gets the Truto connection (not the switched-off app password), and Disconnect
+// removes it there too (plan 6/6).
+test('Always on gets the Truto connection; Connect sends it to the repo and Disconnect removes it there', async () => {
+  const store = {'jobadabra.gmail.truto-tenant': 't'.repeat(43), 'jobadabra.gmail.truto-account': 'acc-1', 'jobadabra.gmail.address': 'old@example.com', 'jobadabra.gmail.app-password': 'p'};
+  const read = service => store[service] || '';
+  assert.deepEqual(trutoSecrets(read), {GMAIL_TRUTO_TENANT: 't'.repeat(43), GMAIL_TRUTO_ACCOUNT: 'acc-1'});
+  assert.deepEqual(trutoSecrets(() => ''), {});
+  const sent = alwaysOnMailSecrets(read, true);
+  assert.equal(sent.GMAIL_TRUTO_ACCOUNT, 'acc-1');
+  assert.ok(!('GMAIL_APP_PASSWORD' in sent), 'the switched-off app password is not sent while Truto is the route');
+  assert.equal(alwaysOnMailSecrets(read, false).GMAIL_APP_PASSWORD, 'p', 'the kept route sends its own when switched back on');
+
+  const handlers = {}, github = {updated: 0, removed: [], updateRepo: async () => { github.updated += 1; }, removeRepoSecrets: async (_s, names) => { github.removed.push(...names); return true; }};
+  const pipeline = {run: async (_storage, args) => ({code: 0, stdout: args[1] === 'forget' ? '{"ok": true}' : ''})};
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}, cloud: () => true, github});
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: true, github: true});
+  assert.deepEqual(github.removed.sort(), ['GMAIL_TRUTO_ACCOUNT', 'GMAIL_TRUTO_TENANT']);
 });
