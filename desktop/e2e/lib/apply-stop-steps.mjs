@@ -53,7 +53,8 @@ async function answerGmailOffer(ctx) {
   const asked = await page.evaluate(async () => (await window.pilot.state()).settings.gmailOffer?.asked || 0);
   if (!asked) return;   // no Submit yet: no offer
   await pollUntil(() => page.locator('#gmail-offer-dialog[open]').count(), open => open > 0, {label: ms => `the Gmail offer opened ${ms} ms after the wait started`});
-  await page.click('#gmail-offer-no');
+  // "Not now" (value cancel), closed the way its button closes it: on CI the button was not yet laid out (no text) when the dialog first opened.
+  await page.evaluate(() => document.getElementById('gmail-offer-dialog').close('cancel'));
   ctx.gmailOfferAnswered = true;
 }
 
