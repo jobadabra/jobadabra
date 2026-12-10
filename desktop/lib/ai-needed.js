@@ -54,6 +54,12 @@ export function aiNeed(storage, options = {}) {
   return {ok: false, needsAi: true, reason, fix, engine, retry, previous, error: t('aiSwitch.notReady', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)})};
 }
 
+/** The question's fields for a task that adds them to its own answer (Focus, leads): all of aiNeed's but ok and error; {} when the AI can run. */
+export function needFields(storage, options = {}) {
+  const {ok: _ok, error: _error, ...fields} = aiNeed(storage, options) || {};
+  return fields;
+}
+
 /** Called by every switch BEFORE it changes the AI: keeps the AI in use as settings.aiPrevious when it could run, so "Switch back" has somewhere to go. */
 export function keepPrevious(storage, next) {
   const now = inUse(storage.settings());

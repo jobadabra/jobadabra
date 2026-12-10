@@ -11,7 +11,7 @@ import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
-import {aiNeed, cliStates} from '../../../lib/ai-needed.js';
+import {aiNeed, cliStates, needFields} from '../../../lib/ai-needed.js';
 
 function app(t, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-switch-'));
@@ -137,6 +137,19 @@ test('the AI to go back to is the last one that could run; none is offered when 
   assert.deepEqual([aiNeed(storage).reason, aiNeed(storage).previous, aiNeed(storage).fix], ['the OpenAI API key is missing', 'cli', 'add']);
   await invoke('setAiEngine', 'api');   // from a key-less OpenAI: still back to Claude Code, never to an AI that could not run
   assert.equal(aiNeed(storage).previous, 'cli');
+});
+
+// Gitar on #4586: the Focus and leads tasks copied only reason and previous, so their question offered "Choose your AI" for a missing key.
+test('a task that adds the question to its own answer carries every field: the fix, the engine and Try again', async t => {
+  const {storage, invoke} = app(t, {});
+  const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });
+  await invoke('setAiEngine', 'cli');
+  await invoke('setAiEngine', 'openai');
+  const {ok: _ok, error: _error, ...fields} = aiNeed(storage);
+  assert.deepEqual(needFields(storage), fields);
+  assert.deepEqual([fields.fix, fields.engine, fields.retry, fields.previous], ['add', 'openai', false, 'cli']);
+  await invoke('setAiEngine', 'cli');
+  assert.deepEqual(needFields(storage), {}, 'the AI can run: nothing to add');
 });
 
 test('a key the provider refused does not stop a press (Apply never stopped on that verdict), and is never the AI to go back to', async t => {
