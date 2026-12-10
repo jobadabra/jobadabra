@@ -53,7 +53,10 @@ export function createTabReport(ctx) {
     const kept = Object.fromEntries(Object.keys(stored).filter(key => key.startsWith('read:')).map(key => [Number(key.slice(5)), stored[key]]));
     const {reading, mark} = readTabs(every, kept);
     if (Object.keys(mark).length) await chrome.storage.session.set(Object.fromEntries(Object.entries(mark).map(([id, ticket]) => [`read:${id}`, ticket]))).catch(() => {});
-    const ids = reportedIds({jobSiteIds: open.map(tab => tab.id), armedIds: [...armedIds, ...Object.values(reading)], existingIds: every.map(tab => tab.id)});
+    // Why (10 Dec 2026, owner: a stopped sign-up tab showed "The form tab was closed" while open): a tab Stop cleared is still the app's (stop.js `stoppedTab:`), so it stays
+    // in the report of open tabs; it is not armed, so nothing is read or done on it (no corrections below).
+    const stoppedIds = Object.keys(stored).filter(key => key.startsWith('stoppedTab:') && stored[key]).map(key => Number(key.slice(11))).filter(Number.isInteger);
+    const ids = reportedIds({jobSiteIds: open.map(tab => tab.id), armedIds: [...armedIds, ...stoppedIds, ...Object.values(reading)], existingIds: every.map(tab => tab.id)});
     for (const id of armedIds) reportCorrections(config, id);
     // Which tabs exist (ids), and which browser run they belong to: Chrome numbers tabs again after a restart.
     const boot = await bootId(), browser = await browserId();
@@ -119,7 +122,7 @@ export function createTabReport(ctx) {
   });
   chrome.tabs.onRemoved.addListener(async tabId => {
     reportTabs();  // the app's session page learns that a form tab was closed without waiting for the 30 s report
-    await chrome.storage.session.remove([...IDENTITY_KEYS(tabId), `role:${tabId}`, `armed:${tabId}`, `submit:${tabId}`, `judged:${tabId}`, `read:${tabId}`]).catch(() => {});
+    await chrome.storage.session.remove([...IDENTITY_KEYS(tabId), `role:${tabId}`, `armed:${tabId}`, `submit:${tabId}`, `judged:${tabId}`, `read:${tabId}`, `stoppedTab:${tabId}`]).catch(() => {});   // stoppedTab: a closed tab's id must not stay "open" for the next tab
     for (const mark of [...armedLogged]) if (mark.startsWith(`${tabId}:`)) armedLogged.delete(mark);
     // A closed tab's id is reused for the next tab. `started` holds that id as a number, so a string check never
     // matched it and the new tab was treated as already filled.
