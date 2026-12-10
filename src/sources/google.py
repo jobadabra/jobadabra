@@ -166,23 +166,8 @@ class Google:
     def message(self, message_id):
         """{id, from, to, subject, date (ISO), body} of one email; the body is plain text, capped."""
         self.need(google_scopes.GMAIL)
-        data = self.get(f'https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}', {'format': 'full'})
-        headers = {h['name'].lower(): h['value'] for h in data['payload'].get('headers', [])}
-        try:
-            sent = parsedate_to_datetime(headers.get('date', '')).isoformat()
-        except (TypeError, ValueError):
-            sent = datetime.fromtimestamp(int(data.get('internalDate', 0)) / 1000, timezone.utc).isoformat()
-        email = {'id': data['id'], 'from': headers.get('from', ''), 'to': headers.get('to', ''), 'cc': headers.get('cc', ''),
-                 'subject': headers.get('subject', ''), 'date': sent, 'body': body_text(data['payload'])[:4000],
-                 'labels': data.get('labelIds') or []}
-        # An emailed calendar invitation: its start comes from the invitation itself, never from the email's text
-        # (Outlook's text often has no date at all, only the meeting link).
-        ics = calendar_text(data['payload'], lambda attachment: self.get(
-            f'https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}/attachments/{attachment}'))
-        start = invite_start(ics) if ics else None
-        if start:
-            email['invite_at'] = start
-        return email
+        url = f'https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}'
+        return gmail_email(self.get(url, {'format': 'full'}), lambda attachment: self.get(f'{url}/attachments/{attachment}'))
 
     def profile(self):
         self.need(google_scopes.GMAIL)
@@ -197,6 +182,21 @@ class Google:
             'timeMin': start.isoformat(), 'timeMax': end.isoformat(), 'singleEvents': 'true',
             'orderBy': 'startTime', 'maxResults': 250})
         return page.get('items', [])
+
+
+def gmail_email(data, fetch_attachment=None):
+    """{id, from, to, cc, subject, date, body (plain, capped), labels[, invite_at]} of one Gmail API message: Google's and GmailTruto's."""
+    headers = {h['name'].lower(): h['value'] for h in data['payload'].get('headers', [])}
+    try:
+        sent = parsedate_to_datetime(headers.get('date', '')).isoformat()
+    except (TypeError, ValueError):
+        sent = datetime.fromtimestamp(int(data.get('internalDate', 0)) / 1000, timezone.utc).isoformat()
+    email = {'id': data['id'], 'from': headers.get('from', ''), 'to': headers.get('to', ''), 'cc': headers.get('cc', ''),
+             'subject': headers.get('subject', ''), 'date': sent, 'body': body_text(data['payload'])[:4000],
+             'labels': data.get('labelIds') or []}
+    ics = calendar_text(data['payload'], fetch_attachment)   # an invitation's start comes from it, never the text (Outlook's has no date)
+    start = invite_start(ics) if ics else None
+    return {**email, 'invite_at': start} if start else email
 
 
 def _decode(data):

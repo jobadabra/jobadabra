@@ -7,10 +7,10 @@ paid security assessment; Truto's Google app has passed it already. Plan: docs/s
   which holds the Truto key, checks the account belongs to this tenant and hands Truto's answer back, keeping nothing: a Truto session token
   cannot read /unified/* (owner, 11 Dec 2026, asked via AskUserQuestion: "Worker relays (Recommended)").
 - Each email is fetched once per reader: snippet() then message() of the same id costs one Truto call (Truto bills per call).
-- Search: Gmail's own search words, passed to Gmail untouched through Truto's `remote_query[q]`, so src/ai/mail_read.py's queries work.
-- Ids: meant to be Gmail's own message ids, so an email logged before (Google sign-in or IMAP) is never logged twice. Unverified: the
-  plan's probe point 3 checks them, and gmail_route.GMAIL_THROUGH_TRUTO stays off until it passes.
-- What the docs leave open (the plan's probe settles it) lives in one place each: `_rows`, `_address`, `_body`, `_labels`.
+- Truto's Proxy API, not its Unified one: Unified is a Pro add-on ($499/month after the trial), Proxy is on every plan (Truto's billing
+  page, 11 Dec 2026). Proxy hands back Gmail's own API answer, so google.gmail_email reads it unchanged and the ids are Gmail's own
+  (an email logged before through Google or IMAP is never logged twice). Probed on the owner's mailbox, 11 Dec 2026: `q` reaches Gmail,
+  16-hex ids, `next_cursor` pages without repeats, `format=full` gives payload, labelIds and snippet.
 
 Usage (the app's Settings → Gmail):
   python -m src.sources.gmail_truto tenant    # {"tenant"}: this computer's tenant id, made once
@@ -30,11 +30,12 @@ import urllib.request
 
 from .. import secret_store
 from .ats import USER_AGENT
+from .google import gmail_email
 from .google_scopes import CALENDAR, GMAIL, MissingScope
 
 SITE = 'https://www.jobadabra.top'
 KEYCHAIN = {'tenant': 'jobadabra.gmail.truto-tenant', 'account': 'jobadabra.gmail.truto-account'}
-EMAILS = 'emails'
+EMAILS = 'messages'
 PAGE = 50
 KEPT = 200   # emails kept in one reader, so snippet() then message() of one id is one call
 TIMEOUT = 30
@@ -87,45 +88,6 @@ def forget():
     Truto (and its Google grant) is removed first with the tenant's session token (plan 4/5: DELETE /integrated-account/{id})."""
     for service in KEYCHAIN.values():
         secret_store.delete(service)
-
-
-def _text(value):
-    return value if isinstance(value, str) else ''
-
-
-def _address(value):
-    """One unified address ({email, name}) or a list of them, as a header line ("Ada <ada@x.ch>, ...")."""
-    items = value if isinstance(value, list) else [value] if value else []
-    parts = []
-    for item in items:
-        if isinstance(item, dict):
-            email, name = _text(item.get('email')), _text(item.get('name'))
-            parts.append(f'{name} <{email}>' if name and email else email or name)
-        elif isinstance(item, str):
-            parts.append(item)
-    return ', '.join(part for part in parts if part)
-
-
-def _body(found):
-    """The email as plain text: Truto's unified `content` ({type: plain_text|html, value}), tags removed from HTML."""
-    content = found.get('content') or {}
-    value = _text(content.get('value'))
-    if content.get('type') == 'html':
-        value = re.sub(r'(?is)<(script|style).*?</\1>', ' ', value)
-        value = re.sub(r'(?i)<br\s*/?>|</p>|</div>|</li>', '\n', value)
-        value = re.sub(r'[ \t\xa0]+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', value)))
-    return value.strip()
-
-
-def _labels(found):
-    """Gmail's own label ids ('INBOX', 'SENT', ...) from the raw Gmail answer Truto keeps beside the unified one."""
-    raw = found.get('remote_data') or {}
-    labels = raw.get('labelIds') if isinstance(raw, dict) else None
-    return [label for label in labels if isinstance(label, str)] if isinstance(labels, list) else []
-
-
-def _rows(answer):
-    return [row for row in answer.get('result') or [] if isinstance(row, dict) and row.get('id')]
 
 
 class GmailTruto:
@@ -184,48 +146,42 @@ class GmailTruto:
         self.need(GMAIL)
         found, cursor = [], None
         while len(found) < limit:
-            params = {'remote_query[q]': query, 'limit': min(PAGE, limit - len(found))}
+            params = {'q': query, 'limit': min(PAGE, limit - len(found))}
             if cursor:
                 params['next_cursor'] = cursor
             answer = self._get(EMAILS, **params)
-            found += [row['id'] for row in _rows(answer)]
+            found += [row['id'] for row in answer.get('result') or [] if isinstance(row, dict) and row.get('id')]
             cursor = answer.get('next_cursor')
             if not cursor:
                 break
         return found[:limit]
 
     def _one(self, message_id):
+        """Gmail's own answer for one email (format=full), fetched once per reader."""
         if message_id not in self._kept:
             if len(self._kept) >= KEPT:
                 self._kept.clear()
-            self._kept[message_id] = self._get(f'{EMAILS}/{urllib.parse.quote(str(message_id), safe="")}')
+            self._kept[message_id] = self._get(f'{EMAILS}/{urllib.parse.quote(str(message_id), safe="")}', format='full')
         return self._kept[message_id]
 
     def snippet(self, message_id):
-        """{id, from, subject, snippet}: Gmail's own snippet when Truto passes it on, else the start of the body."""
+        """{id, from, subject, snippet}, as Google.snippet gives it."""
         self.need(GMAIL)
-        found = self._one(message_id)
-        raw = found.get('remote_data') if isinstance(found.get('remote_data'), dict) else {}
-        text = ' '.join((_text(raw.get('snippet')) or _body(found)).split())
-        return {'id': message_id, 'from': _address(found.get('from')), 'subject': _text(found.get('subject')), 'snippet': html.unescape(text)[:200]}
+        data = self._one(message_id)
+        headers = {h['name'].lower(): h['value'] for h in (data.get('payload') or {}).get('headers', [])}
+        return {'id': data.get('id', message_id), 'from': headers.get('from', ''), 'subject': headers.get('subject', ''),
+                'snippet': html.unescape(data.get('snippet', ''))}
 
     def message(self, message_id):
-        """{id, from, to, cc, subject, date (ISO), body, labels} of one email, as Google.message gives it; the body is plain text, capped."""
+        """{id, from, to, cc, subject, date (ISO), body, labels[, invite_at]}, as Google.message gives it."""
         self.need(GMAIL)
-        found = self._one(message_id)
-        return {'id': message_id, 'from': _address(found.get('from')), 'to': _address(found.get('to')), 'cc': _address(found.get('cc')),
-                'subject': _text(found.get('subject')), 'date': _text(found.get('sent_at') or found.get('created_at')),
-                'body': _body(found)[:4000], 'labels': _labels(found)}
+        quoted = urllib.parse.quote(str(message_id), safe='')
+        return gmail_email(self._one(message_id), lambda attachment: self._get(f'{EMAILS}/{quoted}/attachments/{attachment}'))
 
     def profile(self):
         """The account's address, as Gmail's API profile names it (raises TrutoRefused when the connection is gone)."""
         self.need(GMAIL)
-        for user in _rows(self._get('users')):
-            emails = [item for item in user.get('emails') or [] if isinstance(item, dict) and item.get('email')]
-            primary = next((item for item in emails if item.get('is_primary')), emails[0] if emails else None)
-            if primary:
-                return {'emailAddress': primary['email']}
-        return {'emailAddress': ''}
+        return {'emailAddress': self._get('profile').get('email') or ''}
 
     def events(self, start, end, calendar='primary'):
         self.need(CALENDAR)
