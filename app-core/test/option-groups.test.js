@@ -21,6 +21,36 @@ test('options join by the box that holds only options: a fieldset, an ARIA group
   assert.equal(groups.groupOf(q(doc, '#y')).key, q(doc, '#r'));
 });
 
+// #4576 (Record sites run 48121478280): a labelled, aria-required ARIA group around an inner ARIA group (aria-label only) that holds the radios. The question is the outer group, so its mark counts.
+test('nested ARIA groups holding the same options are one question: the outermost, which carries the label and the required mark', { skip: !JSDOM }, () => {
+  const { doc, groups } = page(`<fieldset><legend>You are applying for -</legend><input type="text" id="name">
+    <div id="outer" role="radiogroup" aria-labelledby="t" aria-required="true"><label id="t" for="inner">Have you worked here before?*</label>
+      <div id="inner" role="radiogroup" aria-label="Have you worked here before?"><input type="radio" id="y" name="w" aria-label="Yes"><input type="radio" id="n" name="w" aria-label="No"></div></div>
+    <div id="lone" role="group" aria-label="Outer of another"><div id="two" role="radiogroup"><input type="radio" id="a" name="x"><input type="radio" id="b" name="x"></div><input type="radio" id="c" name="z"></div></fieldset>`);
+  assert.equal(groups.groupOf(q(doc, '#y')).key, q(doc, '#outer'));
+  assert.equal(groups.groupOf(q(doc, '#n')).box.getAttribute('aria-required'), 'true');
+  assert.equal(groups.groupOf(q(doc, '#a')).key, q(doc, '#two'), 'an outer group that also holds other options is another question: no climb');
+});
+
+// The question's words (page/fill-labels.js questionOf, Gitar on #4582): inside a fieldset, the question's own named ARIA group wins over the legend; a nameless group, or a named wrapper
+// AROUND the fieldset, leaves the legend.
+test('questionOf: a named group inside a fieldset names the question; a nameless group or a wrapper around the fieldset keeps the legend', { skip: !JSDOM }, () => {
+  const { window, doc } = page(`<fieldset><legend>Page title</legend><input type="text" id="t">
+      <div role="radiogroup" aria-label="Gender"><input type="radio" id="g1" name="g"><input type="radio" id="g2" name="g"></div></fieldset>
+    <fieldset><legend>Page title two</legend><input type="text" id="t2"><div role="radiogroup"><input type="radio" id="b1" name="b"><input type="radio" id="b2" name="b"></div></fieldset>
+    <div role="group" aria-label="Eligibility"><fieldset><legend>Are you 18?</legend><input type="radio" id="a1" name="a"><input type="radio" id="a2" name="a"></fieldset></div>`);
+  const { questionOf } = window.__jobadabraFillKit;
+  assert.equal(questionOf(q(doc, '#g1')), 'Gender');
+  assert.equal(questionOf(q(doc, '#b1')), 'Page title two');
+  assert.equal(questionOf(q(doc, '#a1')), 'Are you 18?');
+});
+
+test('a wrapper holding another question made of ARIA options is not climbed to (Gitar on #4583)', { skip: !JSDOM }, () => {
+  const { doc, groups } = page(`<div id="w" role="group" aria-label="Two questions"><div id="native" role="radiogroup"><input type="radio" id="n1" name="n"><input type="radio" id="n2" name="n"></div>
+    <div id="aria" role="radiogroup"><div role="radio" id="r1" aria-checked="false">A</div><div role="radio" id="r2" aria-checked="false">B</div></div></div>`);
+  assert.equal(groups.groupOf(q(doc, '#n1')).key, q(doc, '#native'));
+});
+
 test('a fieldset-less []-name checkbox group joins by its shared name; a lone box is no group', { skip: !JSDOM }, () => {
   const { doc, groups } = page(`<div><label>Ethnicity *</label><input type="checkbox" id="a" name="question_9547509101[]"><input type="checkbox" id="b" name="question_9547509101[]"><input type="checkbox" id="c" name="question_9547509101[]"></div>
     <input type="checkbox" id="terms" name="terms">`);

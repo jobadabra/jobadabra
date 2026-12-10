@@ -61,13 +61,19 @@
     Array.from(set.querySelectorAll('label')).find(l => !l.control && !l.querySelector('input, select, textarea')));
   const titleRequired = title => !!title && (window.__jobadabraRequired.has(title) || /required/i.test(String(title.className || '')) ||
     String(getComputedStyle(title, '::after').content || '').includes('*'));
-  const questionOf = el => clean(R.read(fieldsetTitle(el.closest('fieldset'))) ||
+  // The question's own ARIA group (page/option-groups.js groupOf: the outermost group holding the same options, the one rule the panel uses too). Why (10 Dec 2026, ea; #4576, Record
+  // sites run 48121478280): a form builder wraps the whole step in one fieldset titled "You are applying for -" and draws a Yes/No question as an outer radiogroup (labelled, aria-required)
+  // around an inner one (aria-label = the question); the step's legend named the question. Inside a fieldset, that group's OWN accessible name is nearer than the legend.
+  const questionBox = el => { const box = window.__jobadabraOptionGroups?.groupOf(el)?.box; return box && box.matches('[role=radiogroup], [role=group]') ? box : null; };
+  // Only a group INSIDE the fieldset: a wrapper around the fieldset never names the question its legend asks (Gitar on #4582).
+  const nearGroupName = el => (set => (box => box && box !== set && set.contains(box) && window.__jobadabraOwnName(box)?.text)(set && questionBox(el)))(el.closest('fieldset')) || '';
+  const questionOf = el => clean(nearGroupName(el) || R.read(fieldsetTitle(el.closest('fieldset'))) ||
     (['radio', 'checkbox'].includes(el.type) ? R.read(window.__jobadabraRequired.rowTitle(el)) : '') ||
     (group => group && (window.__jobadabraOwnName(group)?.text || R.read(group.querySelector('label, legend, span'))))(el.closest('[role=radiogroup], [role=group]')) || '');   // the group's own accessible name (aria-labelledby, aria-label: page/label-before.js), else its first title inside
   const isCombo = el => el.getAttribute('role') === 'combobox';
   const comboControl = el => el.closest('[class*=control]') || el;
   const comboValue = el => window.__jobadabraReadBack.comboValue(el);   // react-select's chip or a labelled hidden input: the one reading of a control (page/read-back.js, injected first)
   const radioOps = window.__jobadabraRadios({clean, norm, labelOf, questionOf, LEGAL, visible});   // page/radios.js, injected first
-  window.__jobadabraFillKit = {LEGAL, asksQuestion, clean, norm, once, sleep, visible, looseLabel, labelOf, fieldsetTitle, titleRequired, questionOf,
+  window.__jobadabraFillKit = {LEGAL, asksQuestion, clean, norm, once, sleep, visible, looseLabel, labelOf, fieldsetTitle, titleRequired, questionOf, questionBox,
     isCombo, comboControl, comboValue, radioOps};
 })();
