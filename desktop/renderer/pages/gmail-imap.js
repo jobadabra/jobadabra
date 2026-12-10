@@ -68,12 +68,10 @@ export function bindGmail({wayOut, noteCheck}) {
   $('gmail-connect').addEventListener('click', openDialog);
   $('gmail-imap-go').addEventListener('click', test);
   $('gmail-no-two-step').addEventListener('click', showTwoStep);
-  // How the app password is kept (owner, 9 Dec 2026): the title is the hover tooltip; a click or Enter opens the same words below, for the keyboard.
-  $('gmail-security').addEventListener('click', () => {
-    const open = $('gmail-security-text').hidden;
-    $('gmail-security-text').hidden = !open;
-    $('gmail-security').setAttribute('aria-expanded', String(open));
-  });
+  // How the app password is kept (owner, 9 Dec 2026: "Put an icon with a tooltip."): the shield's words, on hover or keyboard focus (style.css .tip).
+  const shield = $('gmail-security');
+  shield.dataset.tip = t('pagesGmailImap.securityText');
+  shield.setAttribute('aria-label', `${t('pagesGmailImap.security')}: ${t('pagesGmailImap.securityText')}`);
   $('gmail-imap-dialog').addEventListener('click', event => {
     const url = event.target.closest('[data-open-url]')?.dataset.openUrl;
     if (url && /^https:\/\//.test(url)) window.pilot.openExternal(url);

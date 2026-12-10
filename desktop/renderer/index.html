@@ -1433,9 +1433,9 @@
       <div class="setting conn-panel" id="setting-gmail" hidden>   <!-- Gmail with an app password (pages/gmail-imap.js, plan 2026-12-08-gmail-imap 2/4) -->
         <div><h3>📧 Gmail</h3><p class="muted status-line" id="gmail-status" data-i18n="screenCommon.checking">Checking…</p>
           <p class="muted small"><span data-i18n="pagesGmailImap.note">Read-only, with an app password. Tracks replies and interviews. Nothing is ever sent or changed.</span>
-            <!-- Why (owner, 9 Dec 2026: "add a security tooltip/icon information here where we explain how we protect/secure the user's gmail account credentials"): hover shows it, a click or Enter opens it below. -->
-            <button type="button" class="link gmail-security" id="gmail-security" aria-expanded="false" aria-controls="gmail-security-text" data-i18n-title="pagesGmailImap.securityText" title=""><i data-icon="shield"></i><span data-i18n="pagesGmailImap.security">How your Gmail is protected</span></button></p>
-          <p class="muted small gmail-security-text" id="gmail-security-text" data-i18n="pagesGmailImap.securityText" hidden></p></div>
+            <!-- Why (owner, 9 Dec 2026: "add a security tooltip/icon information here where we explain how we protect/secure the user's gmail account credentials";
+                 then "Make it as a tooltip, avoid this long text. Put an icon with a tooltip."): a shield whose words show on hover or keyboard focus (the shared .tip). -->
+            <span class="tip help-dot" id="gmail-security" tabindex="0"><i data-icon="shield"></i></span></p></div>
         <div class="inline"><button class="secondary" id="gmail-connect" data-i18n="pagesGmailImap.connect">Connect Gmail</button><span id="gmail-more" hidden></span></div>
         <p class="message" id="gmail-message"></p>
       </div>
@@ -1536,7 +1536,7 @@
             on Claude Code, its own web search is used first (on your Claude plan); this key, then your SerpApi key, come after.</span></p></div>
         <div class="inline"><input type="password" id="set-brave" placeholder="Brave Search key" data-i18n-placeholder="screenStaticAttributes.text86"><button class="secondary" id="set-brave-save" data-i18n="screenCommon.save">Save</button></div>
       </div>
-          <p class="muted small keychain-note"><i data-icon="shield"></i><span data-i18n="screenStaticConnections.text504" data-i18n-slot>Credentials are stored in your Mac’s Keychain and never leave this Mac, except to the service they belong to.</span></p>
+          <p class="muted small keychain-note"><i data-icon="shield"></i><span data-i18n="screenStaticConnections.text504" data-i18n-slot>Credentials are stored in this computer’s Keychain or Credential Manager and sent only to the service they belong to. With Always on, the ones it uses (AI, Notion, Telegram, search, Google Calendar, Gmail) are also encrypted secrets of your own GitHub repository.</span></p>
           <details class="troubleshoot"><summary data-i18n="screenStaticConnections.text505">Troubleshooting other services</summary>
             <ul class="small">
               <li><b>Notion</b> <span data-i18n="screenStaticConnections.text506" data-i18n-slot>says it lost access: Manage →</span> <b data-i18n="screenStaticConnections.text429">Reconnect with Notion</b> <span data-i18n="screenStaticConnections.text507" data-i18n-slot>and pick your Jobadabra page again.</span></li>
