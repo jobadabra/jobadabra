@@ -20,7 +20,7 @@ for (const target of [globalThis, document]) { target.addEventListener ??= () =>
 globalThis.window.dispatchEvent ??= () => true;
 const {shared} = await import('../../../renderer/pages/shared.js');
 const {aiLeaveGuard, aiStepGuard, bindEngineToast, mountEngine} = await import('../../../renderer/pages/ai-engine.js');
-const {chosen} = await import('../../../renderer/ai-engine-view.js');
+const {chosen, withOwnKey} = await import('../../../renderer/ai-engine-view.js');
 bindEngineToast(toast => toasts.push(toast));
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -140,4 +140,21 @@ test('a Settings refresh that comes while Claude Code is being checked is applie
   release(); await settle();
   assert.equal(card(panel, 'free').classList.contains('is-selected'), true, 'the refresh was applied after the check');
   assert.deepEqual(calls, [], 'and nothing was switched');
+});
+
+// Main red after #4569 (10 Dec 2026, wizard e2e "a valid API key is accepted and saved: expected the cv step, the app shows ai"): on Built-in AI the setup's key save
+// updated state.secrets only; state.ownSecrets still said "no Claude key", so the AI step's guard held Continue on "the API key is missing".
+test('the setup\'s key save counts as the person\'s own key: from Built-in AI, API key card, key saved, Continue goes on with no question', async t => {
+  calls.length = 0;
+  for (const old of document.querySelectorAll('dialog')) old.remove();
+  shared.state = {settings: {aiFree: true, aiEngine: 'api'}, secrets: {ANTHROPIC_API_KEY: true}, ownSecrets: {ANTHROPIC_API_KEY: false}};
+  const box = document.createElement('div');
+  body.append(box);
+  t.after(() => box.remove());
+  mountEngine(box, {context: 'wizard'});
+  await settle();
+  shared.state.settings = {aiFree: false, aiEngine: 'api'};   // the API key card (wizard: its own Save sets the engine)
+  shared.state = withOwnKey(shared.state, 'ANTHROPIC_API_KEY', {ANTHROPIC_API_KEY: true});   // pages/wizard.js after saveSecret
+  assert.equal(aiStepGuard(() => {}), true, 'Continue to the CV step');
+  assert.equal(document.querySelector('dialog.ai-guard'), null, 'no question');
 });

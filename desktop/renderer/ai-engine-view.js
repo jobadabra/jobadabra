@@ -148,6 +148,11 @@ export function runOutcome(what, result, stateAfter, which = 'claude') {
 }
 // The keys the person saved themselves: Free AI's token in the same slot is not one (state.ownSecrets, lib/secrets.js).
 export const ownKeys = state => state?.ownSecrets || state?.secrets || {};
+/**
+ * The window's state after the person saved their own key `name`: saveSecret's answer (`secrets`) and that key marked as theirs in ownSecrets.
+ * Why (10 Dec 2026, main red after #4569): from Built-in AI, ownSecrets still said "no Claude key" after the setup saved one, and the AI step's guard held Continue.
+ */
+export const withOwnKey = (state, name, secrets) => ({...state, secrets, ownSecrets: {...ownKeys(state), [name]: !!secrets?.[name]}});
 
 // Wizard: Continue once a card is picked and it can run (Claude Code verified; the API card with a key saved or typed;
 // Free AI always (nothing to type).
