@@ -79,3 +79,10 @@ test('the row is the default view; its expand opens today\'s full card, kept acr
   assert.match(row, /if \(on\.expand\) actions\.append\(iconButton\('maximize'/);
   assert.match(row, /export function rowTools[\s\S]*'find-row-collapse'[\s\S]*row\.actions\?\.dismiss && on\.dismiss/);
 });
+
+// Why (owner, 12 Nov 2026, "Yes, one bar, a count (Recommended)"): while the queue checks the jobs a search had no time for, its result says so; the row keeps the card's line.
+test('a done row keeps the card\'s "checking N" line while the queue checks what the search had no time for, and only then', () => {
+  const run = {ok: true, new: 3, log: []}, model = findCard({last: run, finishedHere: true, listed: 20});
+  assert.equal(findRow(model, {run, checking: 0}).parts.some(part => /checking/i.test(part.label)), false);
+  assert.match(words(findRow(model, {run, checking: 5})).join(' · '), /checking 5/i);
+});
