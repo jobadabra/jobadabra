@@ -58,8 +58,10 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const render = () => {
     const cli = cliStatus(family && statusOf(), family || 'claude');
     const status = family && statusOf();
-    const chosenCards = selection({picked, family}).cards;   // the AI in use; a card being tried is not drawn selected
-    const shown = selection({picked: trying || picked, family});   // its details: the key box, the plan block, the note   // (the offer banner "run these tasks on your own Claude Code" is gone: the subscription card is first now)
+    // The card being tried is the one drawn selected, with its details (key box, plan block, note) under it; the line under it says the AI in use stays
+    // (owner, 11 Dec 2026: "the api key field/input should not be shown when subscription card is selected"). Nothing is saved until it works.
+    const shown = selection({picked: trying || picked, family});
+    const chosenCards = shown.cards;   // (the offer banner "run these tasks on your own Claude Code" is gone: the subscription card is first now)
     // Free leads: one big card (owner, 16 Oct 2026: most early users are not technical), in the wizard and in Settings.
     const builtIn = builtInText(shared.plan?.plan);
     const free = choiceCards([{id: 'free', icon: 'sparkle', title: builtIn.title, size: 'hero', text: context === 'settings' ? builtIn.short : builtIn.text}],

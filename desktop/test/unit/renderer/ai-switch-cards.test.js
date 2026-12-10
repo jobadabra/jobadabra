@@ -65,7 +65,9 @@ test('17 Nov case: on Free AI, the API key card with no key saved switches nothi
   assert.deepEqual(calls, [], 'no switch, no test: there is no key to test');
   assert.equal(inUse(), 'free');
   assert.deepEqual(toasts, [], 'no "Switched to" pop-up');
-  assert.equal(card(box, 'api').classList.contains('is-selected'), false, 'the card being tried is not drawn as the AI in use');
+  // Owner, 11 Dec 2026: "the api key field/input should not be shown when subscription card is selected": the key box belongs to the card drawn selected.
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true, 'the card being tried is the one drawn selected, its key box under it');
+  assert.equal(inUse(), 'free', 'nothing is saved until a key works');
   assert.match(box.textContent, /Add your key to use it\. Your AI stays Built-in AI until then\./);
   assert.equal(aiLeaveGuard(() => {}), true, 'Built-in AI still runs: leaving asks nothing');
 });
@@ -119,6 +121,18 @@ test('the plan card makes one test call first: a plan that cannot run keeps Buil
   assert.deepEqual(calls, [['setAiEngine', 'cli']]);
   assert.equal(toasts.at(-1).title, 'Switched to Claude Code');
   assert.equal(card(box, 'cli').classList.contains('is-selected'), true);
+});
+
+test('the key box shows only under the API key card drawn selected: a plan card selected never shows it (owner, 11 Dec 2026)', async t => {
+  const box = await onFree(t);
+  const foot = document.createElement('div'); foot.dataset.family = 'claude'; document.getElementById('setting-ai').append(foot);
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'api').click(); await settle();
+  assert.equal(foot.hidden, false, 'the API key card: its key box shows');
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true);
+  card(box, 'cli').click(); await settle();   // the plan card (here not installed: it cannot run)
+  assert.equal(card(box, 'cli').classList.contains('is-selected'), true, 'the plan card is the one drawn selected');
+  assert.equal(foot.hidden, true, 'with a plan card selected, no key box');
 });
 
 test('a plan whose program is not on this computer says so, not "sign in" (Gitar on #4591)', async t => {

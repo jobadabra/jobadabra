@@ -34,7 +34,7 @@ before(() => {
         return {checked: ['cli', 'api'].filter(other => card(other).getAttribute('aria-checked') === 'true'), saved: await engine(), severe: kit.severe('settings')};
       };
       const cli = await choose('cli');
-      // The API key card with no key saved switches nothing (owner, 11 Dec 2026): its key box opens with "Add your key…", Claude Code stays chosen and saved.
+      // The API key card with no key saved switches nothing (owner, 11 Dec 2026): it is drawn selected with its key box and "Add your key…"; Claude Code stays saved.
       card('api').click();
       await kit.until(() => document.querySelector('#ai-engine-settings .engine-not-yet'), 'the API key card to say "Add your key to use it"');
       const api = {checked: ['cli', 'api'].filter(other => card(other).getAttribute('aria-checked') === 'true'), saved: await engine(), severe: kit.severe('settings'),
@@ -86,11 +86,11 @@ before(() => {
 
 const facts = name => { const value = seen.result[name]; assert.equal(value?.error, undefined, `${name}: ${value?.error}`); return value; };
 
-test('the AI engine panel is coherent: Claude Code chosen and saved; the API key card with no key saved switches nothing and says why; no layout problems', live, () => {
+test('the AI engine panel is coherent: Claude Code chosen and saved; the API key card with no key saved opens its key box and saves nothing; no layout problems', live, () => {
   const {cards, cli, api} = facts('engine');
   assert.equal(cards, 1, 'expected exactly one Claude or OpenAI service card');
   assert.deepEqual([cli.checked, cli.saved], [['cli'], 'cli']);
-  assert.deepEqual([api.checked, api.saved], [['cli'], 'cli'], 'the API key card with no key saved switches nothing');
+  assert.deepEqual([api.checked, api.saved], [['api'], 'cli'], 'the API key card with no key is drawn selected with its key box; nothing is saved: Claude Code stays');
   assert.match(api.note, /Add your key to use it\. Your AI stays Claude Code until then\./);
   assert.deepEqual([...cli.severe, ...api.severe], []);
 });
@@ -139,8 +139,8 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   at('picking Claude Code with the save reply held');
   [...box.querySelectorAll('[role="radio"]')].find(card => card.textContent.includes(TEXT.cli.title)).click();
   assert.equal(await saving.promise, 'cli');
-  // Owner, 11 Dec 2026: a card switches only once its AI is proven; until the save answers, the AI in use stays the one drawn selected.
-  assert.deepEqual(checked(), ['api'], 'the AI in use stays selected until the switch is saved');
+  // Owner, 11 Dec 2026: the card being tried is drawn selected; it becomes the AI in use only once its save answers.
+  assert.deepEqual(checked(), ['cli'], 'the card being tried is drawn selected before the save answers');
   // Why (3 Dec 2026, PR #4467 CI): loadSettings reads state, awaits secretHints, then refreshes this chooser; its old snapshot can land during setAiEngine.
   chooser.refresh();
   const duringSave = checked();
@@ -148,10 +148,11 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   latest = {...saved, aiEngine: 'cli'};
   reply.resolve(latest);
   await changed.promise;
-  for (let i = 0; i < 50 && checked()[0] !== 'cli'; i++) await new Promise(resolve => setImmediate(resolve));   // the switch lands after the reply (a status re-read may report a change first)
+  for (let i = 0; i < 50 && shared.state.settings.aiEngine !== 'cli'; i++) await new Promise(resolve => setImmediate(resolve));   // the switch lands after the reply (a status re-read may report a change first)
+  for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));   // and the chooser finishes it
   assert.equal(shared.state.settings.aiEngine, 'cli');
   assert.deepEqual(checked(), ['cli'], 'the saved engine and shown card agree after the reply');
-  assert.deepEqual(duringSave, ['api'], 'during the save the AI in use is still the one shown; the refresh did not undo the switch that followed');
+  assert.deepEqual(duringSave, ['cli'], 'a refresh during the save does not undo the card being tried');
   shared.state.settings = saved;
   chooser.refresh();
   assert.deepEqual(checked(), ['api'], 'an idle chooser still adopts a newly loaded setting');
