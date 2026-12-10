@@ -8,11 +8,14 @@ from .gmail_imap import GmailImap
 from .gmail_truto import GmailTruto
 
 GMAIL_THROUGH_IMAP = True
+# Why (Gitar on #4585, 10 Dec 2026): the Truto reader is written from Truto's docs; the shapes it reads are proven only by the plan's probe on the
+# owner's Truto account. Off until then; 3/4 turns it on and GMAIL_THROUGH_IMAP off in the same change.
+GMAIL_THROUGH_TRUTO = False
 
 
 def mail_reader(google=None):
     """A Gmail reader of a route that is connected and switched on (with `google`, the Google sign-in, for Calendar), else None."""
-    truto = GmailTruto.from_env(calendar=google)
+    truto = GmailTruto.from_env(calendar=google) if GMAIL_THROUGH_TRUTO else None
     if truto:
         return truto
     return GmailImap.from_env(calendar=google) if GMAIL_THROUGH_IMAP else None

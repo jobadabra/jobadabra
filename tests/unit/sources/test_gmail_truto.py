@@ -87,6 +87,12 @@ class TrutoReader(unittest.TestCase):
 
 
 class Route(unittest.TestCase):
+    def test_truto_stays_off_until_the_probe_proves_its_shapes(self):
+        with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=object()), \
+                mock.patch.object(gmail_route.GmailImap, 'from_env', return_value=None):
+            self.assertIsNone(gmail_route.mail_reader(), 'GMAIL_THROUGH_TRUTO is off until the plan\'s probe; 3/4 turns it on')
+
+    @mock.patch.object(gmail_route, 'GMAIL_THROUGH_TRUTO', True)
     def test_truto_first_then_the_app_password_while_its_switch_is_on(self):
         truto, imap = object(), object()
         with mock.patch.object(gmail_route.GmailTruto, 'from_env', return_value=truto), \

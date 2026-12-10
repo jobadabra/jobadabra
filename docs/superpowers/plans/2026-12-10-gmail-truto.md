@@ -39,8 +39,8 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 | PR | Repo | What |
 |---|---|---|
 | 1/4 | jobadabra-web | Worker: link token, session token, webhook (signature checked), per-install tenant; tests on a fake Truto |
-| 2/4 | jobadabra | Engine: `GmailTruto` reader with the same interface, chosen by `src/ai/mail.py` when a Truto account is connected; tests on a fake Truto |
-| 3/4 | jobadabra | App: Settings → Gmail connects through Truto (screens shown to the owner before the commit), the `jobadabra://` return; `GMAIL_THROUGH_IMAP = False`, the app-password card hidden |
+| 2/4 | jobadabra | Engine: `GmailTruto` reader with the same interface, behind `gmail_route.GMAIL_THROUGH_TRUTO` (off: its shapes come from Truto's docs until the probe); tests on a fake Truto |
+| 3/4 | jobadabra | After the probe: the fake's shapes aligned to the captured answers, `GMAIL_THROUGH_TRUTO = True`. App: Settings → Gmail connects through Truto (screens shown to the owner before the commit), the `jobadabra://` return; `GMAIL_THROUGH_IMAP = False`, the app-password card hidden |
 | 4/4 | both | Always on reads Gmail through Truto (session token from the Worker); privacy policy names Truto as the Gmail processor |
 
 ## Owner steps (not PRs)
