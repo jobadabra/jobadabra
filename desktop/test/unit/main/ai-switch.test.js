@@ -115,9 +115,9 @@ function applyHandlers(storage, {prepareKitFor = async () => ({})} = {}) {
 // Owner's manual test, 11 Dec 2026 (practice app): a job's Apply first drafts its kit (Apply readiness); with no AI ready the kit's gate answered needsAi inside `kit`, the window only
 // lifts a top-level needsAi (preload.cjs), so the row showed "Apply did not start" instead of the question.
 test('a job\'s Apply that drafts its kit first asks the same question: the kit\'s AI answer rises to the top of the readiness answer', async t => {
-  const {storage, invoke} = app(t, {aiEngine: 'cli'});
+  const {storage} = app(t, {aiEngine: 'cli'});
   const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });
-  await invoke('setAiEngine', 'api');   // the API key card, no key saved
+  keyless(storage, 'api');   // an install that saved the API key card with no key before 11 Dec (setAiEngine refuses it now)
   const apply = applyHandlers(storage, {prepareKitFor: async () => aiNeed(storage)});   // the kit's own gate (lib/kit-handlers.js noAi)
   const answer = await apply.ready({url: 'https://jobs.example.com/1', code: 'job-1', title: 'SRE · Acme'});
   assert.deepEqual([answer.needsAi, answer.reason, answer.fix, answer.previous], [true, 'the Claude API key is missing', 'add', 'cli']);
