@@ -121,6 +121,15 @@ test('the plan card makes one test call first: a plan that cannot run keeps Buil
   assert.equal(card(box, 'cli').classList.contains('is-selected'), true);
 });
 
+test('a plan whose program is not on this computer says so, not "sign in" (Gitar on #4591)', async t => {
+  const box = await onFree(t);   // the fake pilot answers Claude Code as not installed
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'cli').click(); await settle();
+  assert.deepEqual(calls, [], 'no switch');
+  assert.match(box.textContent, /Claude Code isn't installed on this computer\. Your AI stays Built-in AI\./);
+  assert.doesNotMatch(box.textContent, /sign in, or your plan has run out/);
+});
+
 test('an AI chosen that cannot run (the API key, no key): leaving asks; "Add Claude API key" keeps the person, "Switch back to Built-in AI" switches back and lets them go', async t => {
   await onBrokenKey(t);
   let left = 0;

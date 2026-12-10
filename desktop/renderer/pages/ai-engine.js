@@ -293,7 +293,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const stays = engineName(inUse()) || TEXT.free.title, isKey = trying === 'api' || trying === 'openai';
     const line = el('div', 'engine-not-yet');
     if (isKey) { line.append(el('p', 'muted small', t('aiSwitch.addKeyFirst', {name: stays}))); return line; }
-    line.append(el('p', 'message', t('aiSwitch.notSwitched', {reason: t('aiSwitch.reasonCli', {name: engineName(trying)}), name: stays})));
+    const missing = statuses[familyOf(trying)]?.installed === false;   // not on this computer: say so, never "sign in" (Gitar on #4591)
+    line.append(el('p', 'message', t('aiSwitch.notSwitched', {reason: t(missing ? 'aiSwitch.reasonCliMissing' : 'aiSwitch.reasonCli', {name: engineName(trying)}), name: stays})));
     const again = Object.assign(el('button', 'secondary', t('aiSwitch.tryAgain')), {type: 'button'});
     again.addEventListener('click', () => prove(trying));
     line.append(again);
