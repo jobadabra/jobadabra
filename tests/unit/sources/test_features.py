@@ -25,6 +25,14 @@ class FeaturesTest(unittest.TestCase):
         self.assertTrue(features.configured('mail', {**base, 'GOOGLE_REFRESH_TOKEN': 't'}))
         self.assertFalse(features.configured('mail', base))
 
+    def test_mail_and_job_alerts_are_on_with_the_truto_connection(self):
+        # Owner, 10 Dec 2026: "Truto for good": Always on reads Gmail through Truto with the repo's GMAIL_TRUTO_* secrets (plan 6/6).
+        base = {'NOTION_TOKEN': 'n', 'ANTHROPIC_API_KEY': 'k'}
+        truto = {'GMAIL_TRUTO_TENANT': 't' * 43, 'GMAIL_TRUTO_ACCOUNT': 'acc-1'}
+        self.assertTrue(features.configured('mail', {**base, **truto}))
+        self.assertTrue(features.configured('job_alerts', {**base, **truto}))
+        self.assertFalse(features.configured('mail', {**base, 'GMAIL_TRUTO_ACCOUNT': 'acc-1'}))   # the relay needs the tenant too
+
     def test_disable_list_and_all(self):
         env = {'SERPAPI_API_KEY': 'x', 'JOBADABRA_DISABLE': ' Google_Jobs , mail '}
         self.assertFalse(features.enabled('google_jobs', env))

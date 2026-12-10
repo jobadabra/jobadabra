@@ -5,7 +5,7 @@
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
 import {googleSecrets} from './google-keys.js';
-import {GMAIL_THROUGH_TRUTO, cancel as cancelTruto, connectGmail, postJson, trutoState} from './gmail-truto.js';
+import {GMAIL_THROUGH_TRUTO, TRUTO_REPO_SECRETS, cancel as cancelTruto, connectGmail, postJson, trutoSecrets, trutoState} from './gmail-truto.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
 const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
@@ -23,8 +23,9 @@ export function gmailSecrets(readItem = keychain) {
   return Object.values(values).every(Boolean) ? values : {};
 }
 
-/** Every mail secret Always on gets from this computer (main.js setExtraSecrets): the Google sign-in (Calendar) and Gmail's app password. */
-export const alwaysOnMailSecrets = () => ({...googleSecrets(), ...gmailSecrets()});
+/** Every mail secret Always on gets from this computer (main.js setExtraSecrets): the Google sign-in (Calendar) and Gmail's connection of the route that
+ * is on: Truto's (plan 6/6) or, switched off but kept, the app password. `truto` is the route switch (tests pass their own). */
+export const alwaysOnMailSecrets = (readItem = keychain, truto = GMAIL_THROUGH_TRUTO) => ({...googleSecrets(), ...(truto ? trutoSecrets(readItem) : gmailSecrets(readItem))});
 
 /** The engine's one JSON answer line, or null when it printed none (a crash). */
 export function answerOf(stdout) {
@@ -48,7 +49,7 @@ const openInBrowser = async url => (await import('electron')).shell.openExternal
 /** The IPC of Settings → Gmail (registered by lib/apply-handlers.js beside Google's): gmailStatus, gmailConnect, gmailConnectCancel, gmailDisconnect.
  * Through Truto while GMAIL_THROUGH_TRUTO (lib/gmail-truto.js); the app password's handlers below stay, switched off. */
 export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog, cloud = () => false, github = null, openExternal = openInBrowser, truto = GMAIL_THROUGH_TRUTO}) {
-  if (truto) return registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal});
+  if (truto) return registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal, cloud, github});
   const run = (args, input) => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
   // Demo mode: never this computer's store (the reference screenshots). The demo account has Gmail connected, as it had through the Google
   // sign-in, so Focus and Suggestions draw as before; JOBADABRA_DEMO_GMAIL=off shows the card not connected.
@@ -73,21 +74,28 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
 }
 
 /** Settings → Gmail through Truto: the state from the secret store, Connect in the person's browser (lib/gmail-truto.js), Cancel, and Disconnect (the engine
- * removes the connection at Truto first, then the items here). Always on does not read Gmail through Truto yet (plan 6/6). */
-function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal}) {
+ * removes the connection at Truto first, then the items here). With Always on, the connection goes to the person's GitHub repo too, and Disconnect removes it
+ * there as well (plan 6/6, as the app password did). */
+function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal, cloud = () => false, github = null}) {
   const run = (args, input = '') => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
   ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com', via: 'truto'} : {connected: false, via: 'truto'})
     : trutoState(keychain)));
   ipcMain.handle('gmailConnect', async () => {
     const answer = await connectGmail({run, openExternal, post: postJson}).catch(() => ({ok: false, code: 'failed'}));
     appLog('connections', 'Gmail connected through Truto', {ok: !!answer.ok, code: answer.code || ''});   // never the address, the tenant or the account id
+    if (answer.ok && cloud() && github) github.updateRepo(storage).catch(error => appLog('connections', 'Gmail not sent to GitHub', {error: error.message}));
     return answer;
   });
   ipcMain.handle('gmailConnectCancel', () => { cancelTruto(); return {ok: true}; });
   ipcMain.handle('gmailDisconnect', async () => {
     const {code, stdout} = await run(['src.sources.gmail_truto', 'forget']);
     const answer = answerOf(stdout);
-    appLog('connections', 'Gmail disconnected', {from: 'settings', via: 'truto', code, ok: !!answer?.ok});
-    return code === 0 && answer?.ok ? {ok: true} : {ok: false, code: answer?.code || 'failed'};
+    // Removed from the repo too once Truto ended it. Unlike the app password, a copy left in the repo reads nothing: Truto's connection is gone, so the
+    // relay refuses it; a failed removal is logged and Disconnect still says done.
+    // github: true when removed there, false when there was nothing to remove or the removal failed (logged).
+    const inRepo = code === 0 && answer?.ok && cloud() && github ? await github.removeRepoSecrets(storage, Object.keys(TRUTO_REPO_SECRETS))
+      .then(Boolean, error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return false; }) : false;
+    appLog('connections', 'Gmail disconnected', {from: 'settings', via: 'truto', code, ok: !!answer?.ok, github: inRepo});
+    return code === 0 && answer?.ok ? {ok: true, github: inRepo} : {ok: false, code: answer?.code || 'failed'};
   });
 }

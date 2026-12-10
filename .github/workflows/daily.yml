@@ -204,6 +204,8 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           GOOGLE_SCOPES: ${{ secrets.GOOGLE_SCOPES }}   # which of Gmail / Calendar the user allowed (src/sources/google_scopes.py)
+          GMAIL_TRUTO_TENANT: ${{ secrets.GMAIL_TRUTO_TENANT }}   # job-alert emails through Truto, via the site's relay (src/sources/gmail_truto.py)
+          GMAIL_TRUTO_ACCOUNT: ${{ secrets.GMAIL_TRUTO_ACCOUNT }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}   # job-alert emails over IMAP with an app password (src/sources/gmail_imap.py)
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           JOBADABRA_GOOGLE_AUTH_AT: ${{ vars.JOBADABRA_GOOGLE_AUTH_AT }}

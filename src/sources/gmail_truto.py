@@ -65,9 +65,12 @@ def _fetch(method, url, headers=None, body=None):
             return error.code, {}
 
 
+ENV = {'tenant': 'GMAIL_TRUTO_TENANT', 'account': 'GMAIL_TRUTO_ACCOUNT'}   # Always on: the person's GitHub repo's secrets (the app sends them, plan 6/6)
+
+
 def credentials():
-    """(tenant, account) when Gmail is connected through Truto on this computer, else None."""
-    tenant, account = secret_store.get(KEYCHAIN['tenant']), secret_store.get(KEYCHAIN['account'])
+    """(tenant, account) from the environment (Always on) or this computer's secret store when Gmail is connected through Truto, else None."""
+    tenant, account = (os.getenv(ENV[key]) or secret_store.get(KEYCHAIN[key]) for key in ('tenant', 'account'))
     return (tenant, account) if tenant and account else None
 
 

@@ -72,9 +72,9 @@ jobs:
     timeout-minutes: 20
     env:
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-      # Mail is connected by Gmail's app password (src/sources/gmail_imap.py; owner, 8 Dec 2026: "IMAP only (Recommended)") or,
-      # for an older install, the Google sign-in; the app sends both from Settings → Connections (lib/gmail-imap-handlers.js).
-      MAIL_ON: ${{ (secrets.GMAIL_ADDRESS != '' && secrets.GMAIL_APP_PASSWORD != '') || secrets.GOOGLE_REFRESH_TOKEN != '' }}
+      # Mail is connected through Truto (src/sources/gmail_truto.py; owner, 10 Dec 2026: "Truto for good"), by Gmail's app password (switched off,
+      # kept: src/sources/gmail_imap.py) or, for an older install, the Google sign-in; the app sends them from Settings → Connections (lib/gmail-imap-handlers.js).
+      MAIL_ON: ${{ (secrets.GMAIL_TRUTO_TENANT != '' && secrets.GMAIL_TRUTO_ACCOUNT != '') || (secrets.GMAIL_ADDRESS != '' && secrets.GMAIL_APP_PASSWORD != '') || secrets.GOOGLE_REFRESH_TOKEN != '' }}
     steps:
       # A check someone started (Telegram, the app) gets an answer: here, what to do in the app.
       - name: Not connected yet
@@ -128,6 +128,8 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_SCOPES: ${{ secrets.GOOGLE_SCOPES }}   # which of Gmail / Calendar the user allowed (src/sources/google_scopes.py)
+          GMAIL_TRUTO_TENANT: ${{ secrets.GMAIL_TRUTO_TENANT }}   # Gmail through Truto, read via the site's relay (src/sources/gmail_truto.py credentials)
+          GMAIL_TRUTO_ACCOUNT: ${{ secrets.GMAIL_TRUTO_ACCOUNT }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}   # Gmail over IMAP with an app password (src/sources/gmail_imap.py credentials)
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}

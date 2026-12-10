@@ -12,6 +12,14 @@ const FLOW = 'gmail-connect';
 // code (owner, 10 Dec 2026: "leave the Google App Password implementation commented/disabled. Don't delete the code").
 export const GMAIL_THROUGH_TRUTO = true;
 export const TRUTO_KEYCHAIN = {account: 'jobadabra.gmail.truto-account', email: 'jobadabra.gmail.truto-email'};
+// Always on's names for the connection (the person's own GitHub repo's secrets; src/sources/gmail_truto.py credentials reads them there first).
+export const TRUTO_REPO_SECRETS = {GMAIL_TRUTO_TENANT: 'jobadabra.gmail.truto-tenant', GMAIL_TRUTO_ACCOUNT: 'jobadabra.gmail.truto-account'};
+
+/** The Truto connection for Always on (plan 6/6): {GMAIL_TRUTO_TENANT, GMAIL_TRUTO_ACCOUNT} when both are kept here, else {}; never logged. */
+export function trutoSecrets(readItem) {
+  const values = Object.fromEntries(Object.entries(TRUTO_REPO_SECRETS).map(([name, service]) => [name, readItem(service)]));
+  return Object.values(values).every(Boolean) ? values : {};
+}
 
 /** {connected, email, via: 'truto'} from the secret store alone, no call: connected when the account and its address are kept. */
 export function trutoState(readItem) {
