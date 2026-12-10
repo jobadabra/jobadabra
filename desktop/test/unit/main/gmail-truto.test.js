@@ -2,7 +2,8 @@
 // taken only from this app's own socket for the state it made, then the engine keeps it. And the IPC: status from the secret store, Cancel, Disconnect through the engine.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {connectGmail, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
+import fs from 'node:fs';
+import {GMAIL_THROUGH_TRUTO, connectGmail, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
 import {receive} from '../../../lib/oauth-handoff.js';
 import {registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
 
@@ -60,4 +61,11 @@ test('status comes from the secret store alone; Disconnect is the engine\'s forg
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'site'}, 'Truto unreachable: Disconnect does not say done');
   assert.deepEqual(ran[0], ['src.sources.gmail_truto', 'forget']);
   assert.deepEqual(await handlers.gmailConnectCancel(), {ok: true});
+});
+
+// Gitar on #4590: the app's switch and the engine's are two lines; read the engine's from its file so a flip of one alone fails here.
+test('the app offers the Gmail route the engine reads (src/sources/gmail_route.py GMAIL_THROUGH_TRUTO)', () => {
+  const engine = fs.readFileSync(new URL('../../../../src/sources/gmail_route.py', import.meta.url), 'utf8').match(/^GMAIL_THROUGH_TRUTO = (True|False)$/m);
+  assert.ok(engine, 'gmail_route.py still sets GMAIL_THROUGH_TRUTO on one line');
+  assert.equal(GMAIL_THROUGH_TRUTO, engine[1] === 'True');
 });

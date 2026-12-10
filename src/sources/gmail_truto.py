@@ -97,11 +97,14 @@ def revoke(fetch=_fetch):
     if not found:
         return True
     tenant_id, account = found
-    status, answer = fetch('POST', f'{_site()}/api/gmail/session', body={'tenant': tenant_id})
-    if status != 200 or not answer.get('token'):
+    try:   # offline or a DNS failure (URLError is an OSError) is "not reached", like a 5xx: Disconnect says so and keeps the items
+        status, answer = fetch('POST', f'{_site()}/api/gmail/session', body={'tenant': tenant_id})
+        if status != 200 or not answer.get('token'):
+            return False
+        status, _ = fetch('DELETE', f'{os.environ.get("JOBADABRA_TRUTO_URL") or TRUTO}/integrated-account/{urllib.parse.quote(account, safe="")}',
+                          headers={'Authorization': f'Bearer {answer["token"]}'})
+    except OSError:
         return False
-    status, _ = fetch('DELETE', f'{os.environ.get("JOBADABRA_TRUTO_URL") or TRUTO}/integrated-account/{urllib.parse.quote(account, safe="")}',
-                      headers={'Authorization': f'Bearer {answer["token"]}'})
     return status in (200, 204, 404)
 
 

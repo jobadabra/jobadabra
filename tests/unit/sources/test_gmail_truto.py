@@ -1,6 +1,7 @@
 """Gmail through Truto (src/sources/gmail_truto.py) on a fake site and a fake Truto: the same search / message / snippet / profile as the
 other readers, Gmail's own ids, every read through the site's relay (never a Truto key here), and the route chooser (src/sources/gmail_route.py)."""
 import unittest
+import urllib.error
 from unittest import mock
 
 from src.sources import gmail_route, gmail_truto
@@ -120,6 +121,12 @@ class Disconnect(unittest.TestCase):
         self.assertEqual(len(self.store), 3)
         calls, fetch = self.truto(delete_status=404)
         self.assertTrue(gmail_truto.forget(fetch), 'already gone at Truto: the items here go too')
+
+    def test_an_offline_computer_is_truto_not_reached_not_a_crash(self):
+        def offline(*_args, **_kwargs):
+            raise urllib.error.URLError('nodename nor servname provided')
+        self.assertFalse(gmail_truto.forget(offline))
+        self.assertEqual(len(self.store), 3)
 
 
 class Route(unittest.TestCase):

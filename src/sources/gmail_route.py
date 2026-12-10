@@ -9,7 +9,8 @@ from .gmail_truto import GmailTruto
 
 # Off since Truto works (owner, 10 Dec 2026: "When Truto works (Recommended)"; the probe on the owner's mailbox passed on 11 Dec 2026).
 GMAIL_THROUGH_IMAP = False
-# On: the shapes the reader reads were proven on the owner's mailbox through Truto's proxy (11 Dec 2026; Gitar on #4585 asked for that proof).
+# On: the reader reads Gmail API's own message shapes, which Truto's proxy passes through unchanged; a hand probe on the owner's mailbox (11 Dec 2026,
+# shapes looked at only, no capture kept) matched them. Gitar on #4585 asked for that check before switching on.
 GMAIL_THROUGH_TRUTO = True
 
 
