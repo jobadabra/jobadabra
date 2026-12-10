@@ -19,12 +19,29 @@ import {checkQueue} from './score-queue.js';
 import {openSetting} from './settings.js';
 import {openTopupDialog} from './topup-dialog.js';
 import {refusalAction} from '../refusal.js';
+import {findRow} from '../find-row-model.js';
+import {drawRow, rowTools} from './find-row.js';
+import {freshSince, lastRunNew} from '../jobs-view.js';
+import {shared} from './shared.js';
 
 let signature = '', wasSearching = false, finishedHere = false, lastRuns = null;
 let start = () => {};
 let refused = null;   // the last press's refusal (renderer/refusal.js), shown on the card until the next press or search
 let liveOpen = true, liveFollow = true, liveShown = new Set();   // the fold: open, following its newest line, the lines drawn last time
 export const wireFindCard = startSearch => { start = startSearch; };
+
+// The compact row (owner, 9 Dec 2026: "I don't want to transform/switch from the current design to a compact. But to add this compact version, that can be
+// expanded in what we have as a current"): a search and its outcome show as one row (pages/find-row.js) by default; its expand control opens this card in its
+// place, and collapse goes back. The choice is the person's, kept across reloads. A finished search's × (owner, same day: "add an x (close) button") closes it
+// in both views, by that run's start, also kept: closed until the next search.
+const EXPANDED = 'jobadabra.findRowExpanded', DISMISSED = 'jobadabra.findRowDismissed';
+const stored = key => { try { return globalThis.localStorage?.getItem(key) || ''; } catch { return ''; } };
+const store = (key, value) => { try { globalThis.localStorage?.setItem(key, value); } catch { /* storage off: this window only */ } };
+const expanded = () => stored(EXPANDED) === '1';
+let rowContext = {};   // what renderFindCard knows beyond the model: the running log, the finished run, its strong matches, whether Stop applies
+let pages = {showJobsIn: () => {}, showRunsTab: () => {}, stopRunning: () => {}};   // app.js wireFindRow: the pages the row's buttons open, handed in (no import cycle)
+/** The row's page actions, from app.js: {showJobsIn, showRunsTab, stopRunning}. */
+export const wireFindRow = given => { pages = {...pages, ...given}; };
 // The press's refusal (renderer/refusal.js), or null to clear it (a new press). -> whether the card is on screen to say it (else the caller says it in a pop-up).
 export function showFindRefused(why) {
   refused = why || null;
@@ -74,8 +91,45 @@ function drawEmpty(card) {
   wire(card);
 }
 
+// The row's buttons for this model: Stop, Details (the full report, else the run in Reports → Run history), Show N new, Try again (or a refusal's way out),
+// ×, and expand / collapse between the row and this card.
+function rowActions(model) {
+  const run = rowContext.run, label = model.state === 'refused' ? refusalAction(model) : '';
+  const redraw = () => { signature = ''; renderFindCard(); };
+  return {
+    stop: button => pages.stopRunning(button),
+    details: () => (model.runId ? showFullReport(model.runId) : pages.showRunsTab(run?.pageId)),
+    show: () => pages.showJobsIn(t('pagesFindRow.newFromSearch'), freshSince(shared.allJobs, run?.startedAt).map(job => job.url)),
+    retry: label ? () => (refused?.credit ? openTopupDialog(refused, {action: t('pagesCommon.findJobs'), retry: () => start()}) : openSetting('plan')) : () => start(),
+    retryLabel: label || '',
+    dismiss: () => { if (model.state === 'refused') refused = null; else store(DISMISSED, run?.startedAt || 'refused'); redraw(); },
+    expand: () => { store(EXPANDED, '1'); redraw(); },
+    collapse: () => { store(EXPANDED, '0'); redraw(); },
+  };
+}
+
+// The card for a model: the compact row while collapsed (the default), else today's card, which as the row expanded gets collapse and a finished search's ×.
 function draw(model) {
-  const card = $('find-card');
+  const card = $('find-card'), row = findRow(model, rowContext);
+  if (row && !expanded()) drawRow(card, row, rowActions(model), {stoppable: !!rowContext.stoppable});
+  else {
+    drawCard(card, model);
+    if (row) addRowTools(card, row, model);
+  }
+  card.removeAttribute('aria-busy');
+  show(card, visible(model.state));
+  document.body.dataset.findCard = model.state;
+}
+
+// The full card as the row expanded: collapse back to the row, and a finished search's ×, beside "This search", after the card's button, or at a failure's corner.
+function addRowTools(card, row, model) {
+  const tools = rowTools(row, rowActions(model));
+  if (model.state === 'searching') card.querySelector('.find-head').append(tools);
+  else card.append(tools);
+  tools.classList.toggle('is-corner', model.state === 'failed');
+}
+
+function drawCard(card, model) {
   card.className = `card find-card is-${model.state}`;
   if (model.state === 'empty') {
     drawEmpty(card);
@@ -121,9 +175,6 @@ function draw(model) {
     card.replaceChildren(cardHead(t('pagesControlStatus.searchStopped'), t('pagesControlStatus.searchNotFinished'), {subtitles: [model.problem || t('pagesAuditSecond.a101')]}),
       button(t('pagesCommon.tryAgainShort'), () => start()));
   }
-  card.removeAttribute('aria-busy');
-  show(card, visible(model.state));
-  document.body.dataset.findCard = model.state;
 }
 
 // The first paint (pages/jobs.js init): the card as it was last drawn; with nothing kept, index.html's skeleton stays until the runs answer.
@@ -145,8 +196,13 @@ export function renderFindCard(runsNow = lastRuns) {
     lastSearchAt: runsNow.lastSearchAt, listed: runsNow.listed ?? counts.total, anyJob: !!(runsNow.listed ?? counts.anyJob), finishedHere});   // runsNow.listed: only the screenshots set it
   if (waitsForList(model, runsNow.listed != null || !!jobsState.lastJobsData || !!jobsState.jobsRead)) return;   // the kept paint or the skeleton stays
   if (searching) refused = null;
-  const shown = refused ? {state: 'refused', problem: refused.text, credit: refused.credit, allowance: refused.allowance} : model;
-  const key = JSON.stringify(shown);
+  const last = (runsNow.runs || []).find(run => (run.kind || 'search') === 'search') || null;
+  const closed = (model.state === 'done' || model.state === 'failed') && last?.startedAt && stored(DISMISSED) === last.startedAt;
+  const shown = refused ? {state: 'refused', problem: refused.text, credit: refused.credit, allowance: refused.allowance} : closed ? {state: 'none'} : model;
+  const fresh = model.state === 'done' ? lastRunNew(runsNow, shared.allJobs) : null, checking = checkQueue();
+  rowContext = {log: runsNow.running?.log || [], run: last, strong: fresh?.strong ?? null, checking: model.state === 'done' && checking ? checking.waiting : 0,
+    stoppable: !!(runsNow.running?.live !== false && runsNow.running?.stoppable)};
+  const key = JSON.stringify([shown, findRow(shown, rowContext), expanded()]);
   if (key === signature) return;
   signature = key;
   draw(shown);

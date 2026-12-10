@@ -10,6 +10,7 @@ import {messages as profile} from './catalogs/pages/profile.js';
 import {messages as downloads} from './catalogs/pages/downloads.js';
 import {messages as session} from './catalogs/pages/session.js';
 import {messages as jobs} from './catalogs/pages/jobs.js';
+import {messages as findRow} from './catalogs/pages/find-row.js';
 import {messages as setup} from './catalogs/pages/setup.js';
 import {messages as activity} from './catalogs/pages/activity.js';
 import {messages as activityMore} from './catalogs/pages/activity-more.js';
@@ -70,6 +71,7 @@ for (const [locale, messages] of Object.entries(profile)) registerMessages(local
 for (const [locale, messages] of Object.entries(downloads)) registerMessages(locale, 'pagesDownloads', messages);
 for (const [locale, messages] of Object.entries(session)) registerMessages(locale, 'pagesSession', messages);
 for (const [locale, messages] of Object.entries(jobs)) registerMessages(locale, 'pagesJobs', messages);
+for (const [locale, messages] of Object.entries(findRow)) registerMessages(locale, 'pagesFindRow', messages);
 for (const [locale, messages] of Object.entries(setup)) registerMessages(locale, 'pagesSetup', messages);
 for (const [locale, messages] of Object.entries(activity)) registerMessages(locale, 'pagesActivity', messages);
 for (const [locale, messages] of Object.entries(activityMore)) registerMessages(locale, 'pagesActivityMore', messages);
