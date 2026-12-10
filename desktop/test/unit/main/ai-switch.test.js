@@ -103,14 +103,25 @@ test('Undo to an OpenAI key that was never saved is refused; Claude Code chosen 
 });
 
 // Point 5 (owner, 8 Dec 2026): Apply with an AI that cannot run answers the reason and the AI to go back to; the window asks, and Switch back runs the same press again.
-function applyHandlers(storage) {
+function applyHandlers(storage, {prepareKitFor = async () => ({})} = {}) {
   const handles = new Map(), opened = [];
   registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null, aiNeeded: () => aiNeed(storage),
     claudeConsent: async () => true, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here: process.cwd(), storage, toWindow: () => {}, track: () => {}, shell: {},
-    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {},
+    prepareKitFor, startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {},
     applyRunner: {applyOne: async (_storage, url) => { opened.push(url); return {ok: true}; }, start: async () => ({ok: true})}});
-  return {press: (...args) => handles.get('applyOne')(null, ...args), batch: options => handles.get('apply')(null, options), opened};
+  return {press: (...args) => handles.get('applyOne')(null, ...args), batch: options => handles.get('apply')(null, options), ready: job => handles.get('applyReadiness')(null, job, {say: true}), opened};
 }
+
+// Owner's manual test, 11 Dec 2026 (practice app): a job's Apply first drafts its kit (Apply readiness); with no AI ready the kit's gate answered needsAi inside `kit`, the window only
+// lifts a top-level needsAi (preload.cjs), so the row showed "Apply did not start" instead of the question.
+test('a job\'s Apply that drafts its kit first asks the same question: the kit\'s AI answer rises to the top of the readiness answer', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'cli'});
+  const real = cliStates.of; cliStates.of = () => 'ready'; t.after(() => { cliStates.of = real; });
+  await invoke('setAiEngine', 'api');   // the API key card, no key saved
+  const apply = applyHandlers(storage, {prepareKitFor: async () => aiNeed(storage)});   // the kit's own gate (lib/kit-handlers.js noAi)
+  const answer = await apply.ready({url: 'https://jobs.example.com/1', code: 'job-1', title: 'SRE · Acme'});
+  assert.deepEqual([answer.needsAi, answer.reason, answer.fix, answer.previous], [true, 'the Claude API key is missing', 'add', 'cli']);
+});
 
 test('17 Nov case from Apply: on Free AI, the API key card is clicked, then Apply: the reason and "back to Built-in AI" come back; after Switch back the same Apply runs', async t => {
   const {storage, invoke} = app(t, {aiEngine: 'cli'});
