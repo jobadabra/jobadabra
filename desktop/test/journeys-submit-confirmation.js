@@ -99,8 +99,10 @@ test('J-submit: a middle step that keeps its address (its content changed in pla
 });
 
 test('J-submit: the app opening this tab for another application (a different session in the mark) is a new job: the old Submit holds nothing back', async t => {
+  const now = 4_000_000;
+  t.mock.method(Date, 'now', () => now);
   const ext = await extension(t), {afterOwnSubmit} = ext;
-  personSubmitted(Date.now(), ext);
+  personSubmitted(now, ext);
   store['judged:7'] = store['submit:7'].at;
   const other = 'https://job-boards.example.test/acme/jobs/1111#jobpilotto-fill=0a1b2c3d';
   assert.equal(await afterOwnSubmit(7, other), '');
