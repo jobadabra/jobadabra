@@ -1778,6 +1778,7 @@ jobs:
         timeout-minutes: 5
         env:
           NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}   # reads the run's red jobs for the alert
           VERSION: ${{ needs.changes.outputs.version }}
           GATE: ${{ needs.changes.outputs.gate }}
           CI_ALERTS_TELEGRAM_BOT_TOKEN: ${{ secrets.CI_ALERTS_TELEGRAM_BOT_TOKEN }}
