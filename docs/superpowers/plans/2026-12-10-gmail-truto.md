@@ -13,11 +13,10 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 
 ## Target
 - Settings → Gmail: "Connect Gmail" opens Truto's connect page (`https://app.truto.one/connect-account?link_token=...`) in the
-  browser; it returns to the app through a `jobadabra://` redirect carrying `integrated_account_id`.
-- The Truto API key lives only in a `jobadabra-web` Worker secret (`TRUTO_API_TOKEN`), never in the app. The Worker, called with the
-  install's existing licence/install token, (a) creates the link token (`POST /link-token`, `tenant_id` = install id),
-  (b) gives the app a short-lived Truto session token for that tenant only (`POST /session-token`, 15 min), and (c) verifies Truto's
-  `integrated_account:active` webhook (`X-Truto-Signature`, HMAC-SHA256 of the raw body). The app then calls Truto directly, so mail
+  browser; Truto returns to the site, which hands `integrated_account_id` to the app's own socket (as Connect with Notion does).
+- The Truto API key lives only in a `jobadabra-web` Worker secret (`TRUTO_API_TOKEN`), never in the app. The app keeps a random
+  tenant id (43 characters, Keychain only), which is the credential: the Worker (a) creates the link token for it (`POST /link-token`),
+  and (b) gives the app a short-lived Truto session token for that tenant only (`POST /session-token`, 15 min). The app then calls Truto directly, so mail
   never passes our server. Fallback only if a session token cannot call email: the Worker forwards the calls (owner's second option).
 - The engine reads mail through the same interface as today (`search / message / snippet / profile`, src/sources/google.py and
   src/sources/gmail_imap.py). A new `GmailTruto` (src/sources/gmail_truto.py) implements them over Truto's Unified Emails API:
@@ -31,27 +30,27 @@ consent screen, and Google's rate limit is shared with every Truto customer. The
 ## To prove with the owner's Truto account before PR 2/4 (one probe, no real mail of anyone but the owner)
 1. A session token can call `/unified/emails/*` (the docs only name the connections widget).
 2. `remote_query[q]=<gmail query>` reaches Gmail's `q`.
-3. The unified list returns Gmail message ids (hex), and `remote_data` carries the snippet.
+3. The unified list returns Gmail message ids (hex), and `remote_data` carries the snippet and `labelIds`.
 4. Whether the Unified API is a paid add-on on the free plan (the docs list a 402 "UnifiedAddOnRequiredError"); if it is, ask the
    owner before enabling it, or use the Proxy API instead.
 
 ## PRs
 | PR | Repo | What |
 |---|---|---|
-| 1/4 | jobadabra-web | Worker: link token, session token, webhook (signature checked), per-install tenant; tests on a fake Truto |
+| 1/4 | jobadabra-web | Worker: link token, session token, per-install tenant, no store; tests on a fake Truto |
 | 2/4 | jobadabra | Engine: `GmailTruto` reader with the same interface, behind `gmail_route.GMAIL_THROUGH_TRUTO` (off: its shapes come from Truto's docs until the probe); tests on a fake Truto |
-| 3/4 | jobadabra | After the probe: the fake's shapes aligned to the captured answers, `GMAIL_THROUGH_TRUTO = True`. App: Settings → Gmail connects through Truto (screens shown to the owner before the commit), the `jobadabra://` return; `GMAIL_THROUGH_IMAP = False`, the app-password card hidden |
+| 3/4 | jobadabra | After the probe: the fake's shapes aligned to the captured answers, `GMAIL_THROUGH_TRUTO = True`. App: Settings → Gmail connects through Truto (screens shown to the owner before the commit), the return through the app's own socket; Disconnect removes the connection at Truto first (a Worker route `/api/gmail/disconnect`, `DELETE /integrated-account/{id}` with the key; Gitar on #4587), then the Keychain items; `GMAIL_THROUGH_IMAP = False`, the app-password card hidden |
 | 4/4 | both | Always on reads Gmail through Truto (session token from the Worker); privacy policy names Truto as the Gmail processor |
 
 ## Owner steps (not PRs)
 - Create the Truto account (free plan: 3 connections, 2,500 weighted calls in the first 30 days, then 429s) and send Truto's support
   the short use-case description they review before Gmail connects (https://truto.one/docs/guides/integrations/google.md).
-- Put the API token and the webhook signing secret into the Worker's secrets (Cloudflare), never in the repo.
+- Put the API token into the Worker's secrets (`npx wrangler@4 secret put TRUTO_API_TOKEN`), never in the repo.
 - Moving past the free plan is paid: asked before, with the measured calls per user.
 
 ## Progress
 - [ ] Probe with the owner's Truto account (the 4 points above)
-- [ ] 1/4 Worker (jobadabra-web#687, open; ticked when merged)
+- [x] 1/4 Worker (proof: none: merged in jobadabra-web#687 @91f2fd8, a private-site PR this repo cannot point at)
 - [ ] 2/4 Engine reader
 - [ ] 3/4 Settings, IMAP switched off
 - [ ] 4/4 Always on and privacy wording

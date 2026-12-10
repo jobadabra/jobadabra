@@ -6,7 +6,8 @@ paid security assessment; Truto's Google app has passed it already. Plan: docs/s
   Notion) and the connected account's id. The site (api/gmail-truto.js in jobadabra-web) turns the tenant into a 15-minute Truto session
   token for that tenant only, and this reader calls Truto with it directly, so mail never passes our server.
 - Search: Gmail's own search words, passed to Gmail untouched through Truto's `remote_query[q]`, so src/ai/mail_read.py's queries work.
-- Ids: Gmail's own message ids, so an email logged before (Google sign-in or IMAP) is never logged twice.
+- Ids: meant to be Gmail's own message ids, so an email logged before (Google sign-in or IMAP) is never logged twice. Unverified: the
+  plan's probe point 3 checks them, and gmail_route.GMAIL_THROUGH_TRUTO stays off until it passes.
 - What the docs leave open (the plan's probe settles it) lives in one place each: `_rows`, `_address`, `_body`, `_labels`.
 
 Usage (the app's Settings → Gmail):
@@ -81,7 +82,8 @@ def save(account):
 
 
 def forget():
-    """Remove the tenant id and the account id from this computer's secret store (Settings → Gmail → Disconnect); missing items are fine."""
+    """Remove the tenant id and the account id from this computer's secret store; missing items are fine. Local only: the connection at
+    Truto (and its Google grant) is removed by the site, which holds the Truto key (plan 3/4: Disconnect calls /api/gmail/disconnect first)."""
     for service in KEYCHAIN.values():
         secret_store.delete(service)
 
