@@ -8,7 +8,7 @@
 //  2. A popup is closed before the page is read, and a link that leaves the page is never pressed (fdd9638; app-core/test/visit-consent.test.js, app-core/test/popup-page.test.js).
 //  3. A fill that put nothing in climbs the closer-look ladder, then reports 'incomplete', kept until something is filled (c1a2fcc; desktop/test/unit/main/session-flow.test.js).
 //  4. After a fill the AI is asked what the page needs next; a middle step's Next is pressed under the Submit floors, Submit never (app-core/test/form-ready.test.js).
-//  5. A page after this tab's own Submit is never filled while the app judges it, nor after it confirmed it (owner, 10 Dec 2026; submit-watch.js afterOwnSubmit; desktop/test/journeys-submit-confirmation.js).
+//  5. A page after this tab's own Submit is never filled while the app judges it, nor after it confirmed it (owner, 10 Dec 2026; after-submit.js afterOwnSubmit; desktop/test/journeys-submit-confirmation.js).
 import {preparePage, readPage, askPage, correctPage, describePage} from './fill-flow-read.js';
 import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
@@ -38,7 +38,7 @@ import {notePage, noteProgress, useProgressLog} from './ladder/progress.js';
 import {onTop} from './on-top.js';
 import {pageSignature, useNextStepRead} from './form-ready.js';
 import {readAfterNextStep} from './next-step-read.js';
-import {afterOwnSubmit} from './submit-watch.js';
+import {afterOwnSubmit} from './after-submit.js';
 import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
 import {setApply} from './apply-state.js';
 import {dropIfLate, openRead} from './read-gen.js';

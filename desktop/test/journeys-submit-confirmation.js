@@ -82,6 +82,22 @@ test('J-submit: a page the AI says is no confirmation (a middle step) is handed 
   assert.equal(await afterOwnSubmit(7, landed.url), '', 'and nothing holds the fill back any more');
 });
 
+test('J-submit: a middle step that keeps its address (its content changed in place), judged no confirmation, also goes back to the fill (Gitar on #4573)', async t => {
+  let now = 3_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {afterOwnSubmit, createSubmitWatch} = ext;
+  let asks = 0;
+  t.mock.method(globalThis, 'fetch', async url => { if (new URL(url).pathname === '/extension/confirmation') asks += 1; return new Response(JSON.stringify({ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}}); });
+  personSubmitted(now, ext);
+  landed = {url: FORM.url, reading: {title: FORM.reading.title, headings: ['Your experience'], text: 'Years of experience', inputs: 4}};
+  const ends = [];
+  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { ends.push([tabId, confirmed]); }}).watchSubmission(7);
+  assert.equal(asks, 1, 'the AI was asked once about the changed page');
+  assert.deepEqual(ends, [[7, false]], 'the watch hands the page to the fill when it ends');
+  assert.equal(await afterOwnSubmit(7, landed.url), '');
+});
+
 test('J-submit: the app opening this tab for another application (a different session in the mark) is a new job: the old Submit holds nothing back', async t => {
   const ext = await extension(t), {afterOwnSubmit} = ext;
   personSubmitted(Date.now(), ext);

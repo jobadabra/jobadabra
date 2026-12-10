@@ -17,7 +17,7 @@ export const sessionOf = async tabId => (tabId == null ? '' : (await sessionGet(
 export const fromOf = async tabId => (await sessionGet(KEY.from(tabId)))[KEY.from(tabId)];
 // A page the app opened starts its own job: the session and job a tab that happened to open it handed over are dropped (background.js).
 export async function startJob(tabId, posting) {
-  await chrome.storage.session.remove([KEY.job(tabId), KEY.session(tabId), `submit:${tabId}`, `judged:${tabId}`]);   // a new job: the last one's Submit no longer holds its pages back (submit-watch.js afterOwnSubmit)
+  await chrome.storage.session.remove([KEY.job(tabId), KEY.session(tabId), `submit:${tabId}`, `judged:${tabId}`]);   // a new job: the last one's Submit no longer holds its pages back (after-submit.js afterOwnSubmit)
   await chrome.storage.session.set({[KEY.from(tabId)]: posting});
 }
 // What a tab opened by an application's tab inherits from it (tabs.js followOpener): its entries to set on the new tab, from the opener's stored values.

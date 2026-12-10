@@ -18,19 +18,7 @@ import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {submissionOutcome} from './tab-pages.js';
 import {tabArmed} from './tab-pages.js';
-import {parseMark} from './tab-pages.js';
-
-// Why (10 Dec 2026, owner, Proton on Greenhouse: "after the redirect. instead of marking the job of applied, extension popup started again to read/fill the page"): the pages after this
-// tab's own Submit are that press's outcome, which the app's AI judges (askAboutOutcome), never a new page to fill nor a new job (a site's redirect to its confirmation keeps the mark).
-// -> 'confirmed' (the app marked it Applied), 'judging' (the watch is still reading the outcome) or '' (fill as usual: no press, or the address names another application the app opened).
-// Guard: desktop/test/journeys-submit-confirmation.js.
-export async function afterOwnSubmit(tabId, url = '') {
-  const {[`submit:${tabId}`]: submit, [`judged:${tabId}`]: judged, [KEY.session(tabId)]: session} = await sessionGet([`submit:${tabId}`, `judged:${tabId}`, KEY.session(tabId)]);
-  const named = parseMark(url);
-  if (named && session && named !== session) return '';
-  if (judged) return 'confirmed';
-  return submit?.at && !submit.closed && Date.now() - submit.at < SUBMIT_WAIT_MS ? 'judging' : '';
-}
+export {afterOwnSubmit} from './after-submit.js';   // the gate fill-flow.js and background.js read: its own module, below the flow (no import cycle)
 
 export function createSubmitWatch(ctx) {
   // ended(tabId, confirmed): the watch's end. Confirmed: the Apply is over (the dim lifts); not a confirmation: the page is read as usual (the fill afterOwnSubmit held back).
@@ -132,6 +120,7 @@ export function createSubmitWatch(ctx) {
           await chrome.storage.session.set({[key]: {...submit, closed: true}});
           await backgroundChallenge(tabId, 'submission_outcome_unknown');
           logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
+          if (calls) await ended(tabId, false);   // the AI already read this page as no confirmation (a middle step that kept its address): it goes back to the fill (Gitar on #4573)
           return;
         }
         // A blank document mid-navigation is not the outcome. Wait for content, unless this is the last sample.
