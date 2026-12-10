@@ -46,6 +46,10 @@ async function holdJob(ctx, {form, seed, mode, seen, judge = null}) {
 /** Opens this session's live card, waits for its held state to be drawn, checks the countdown's own words, and clicks its real Stop. */
 async function stopOnCard(ctx, form, held, seen) {
   const {page} = ctx, id = await sessionOf(page, form.url);
+  // Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop): the earlier step's Submit is this app's first, so the app offers
+  // Gmail (lib/gmail-offer.js); the person answers "Not now" as anyone would before pressing Stop on the card, and no new offer comes in this suite.
+  await page.evaluate(() => window.pilot.saveSettings({gmailOffer: {asked: 2}}));
+  if (await page.locator('#gmail-offer-dialog[open]').count()) await page.click('#gmail-offer-no');
   await openSessionCard(page, form);
   seen.what = 'the live card never drew this job in its held state';
   const shown = await waitOn(ctx, seen, async () => (seen.state = await cardOf(page)), card => card.id === id && card.background?.state === held.state &&
