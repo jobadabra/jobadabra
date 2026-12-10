@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {apply, isFreeKey, migrate, start, stop, FREE_BASE} from '../../../lib/ai-free.js';
+import {keyless} from '../../keyless-ai.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const storage = (settings = {}) => { let s = settings; const secrets = {};
@@ -126,7 +127,7 @@ test('Settings: an install that had Claude Code picked presses Free AI and it st
   await invoke('setAiEngine', 'api', {free: true});   // what the Free card sends next (renderer/pages/ai-engine.js pick)
   assert.equal(st.settings().aiFree, true, 'Free stays on');
   assert.equal(st.secret('ANTHROPIC_API_KEY'), 'JPF1.inst.tok');
-  await invoke('setAiEngine', 'api');   // the API key card
+  keyless(st, 'api');   // the API key card, as clicked before 11 Dec 2026 (setAiEngine now refuses it without a key)
   assert.equal(st.settings().aiFree, false);
   assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
   assert.equal(st.secret('JOBADABRA_TRIAL_KEY'), 'JPF1.inst.tok', 'kept for Undo');

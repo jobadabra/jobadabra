@@ -1,5 +1,5 @@
-// The AI chooser in Settings, played in the real renderer page (renderer/pages/ai-engine.js) on a tiny DOM with a fake window.pilot (owner, 8 Dec 2026): a card click switches
-// with a "Switched to <name> · Undo" pop-up; leaving the AI settings while the AI cannot run asks "Switch back to <previous>" / "Add Claude API key" (and Try again when set up but not running).
+// The AI chooser in Settings, played in the real renderer page (renderer/pages/ai-engine.js) on a tiny DOM with a fake window.pilot (owner, 8 Dec 2026; 11 Dec 2026): a card
+// switches only once its AI is proven (a plan answers one test call, a key is saved and passes its test), with a "Switched to <name> · Undo" pop-up; leaving the AI settings while the AI cannot run asks "Switch back to <previous>" / "Add Claude API key" (and Try again when set up but not running).
 // Why: on 17 Nov one click on the API key card while on Free AI switched the engine and deleted Free's token; on 8 Dec Apply said "Choose your AI first".
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -16,6 +16,10 @@ globalThis.window.pilot = new Proxy({platform: 'darwin',
   state: async () => null},
 {get: (target, key) => target[key] ?? (async () => ({}))});
 const document = globalThis.document;
+const listeners = new Map();   // the window's own events: the key box's 'ai-key-saved' reaches the chooser
+globalThis.addEventListener = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); };
+globalThis.removeEventListener = (name, fn) => listeners.get(name)?.delete(fn);
+const fire = (name, detail) => { for (const fn of listeners.get(name) || []) fn({detail}); return detail; };
 for (const target of [globalThis, document]) { target.addEventListener ??= () => {}; target.removeEventListener ??= () => {}; }
 globalThis.window.dispatchEvent ??= () => true;
 const {shared} = await import('../../../renderer/pages/shared.js');
@@ -44,49 +48,120 @@ async function onFree(t) {
   return box;
 }
 
-test('17 Nov case: on Free AI, the API key card is clicked, the person leaves: the guard asks; Undo brings Built-in AI back at once', async t => {
+async function onBrokenKey(t) {   // the API key chosen with no key saved (an install from before this rule, or a key deleted): the guard's state
   const box = await onFree(t);
-  assert.equal(aiLeaveGuard(() => {}), true, 'Built-in AI works: leaving asks nothing');
+  shared.state = {settings: {aiFree: false, aiEngine: 'api'}, secrets: {}, ownSecrets: {}};
+  box.replaceChildren(); mountEngine(box, {context: 'settings'}); await settle();
+  calls.length = 0; toasts.length = 0;
+  return box;
+}
+
+// Owner, 11 Dec 2026: "we switched to API key, but no api key added... This should not remain selected. Should inform the user this cannot be set".
+test('17 Nov case: on Free AI, the API key card with no key saved switches nothing: its key box opens, Built-in AI stays, leaving asks nothing', async t => {
+  const box = await onFree(t);
   card(box, 'family-claude').click(); await settle();
   assert.deepEqual(calls, [], 'the Claude card only opens its two cards');
   card(box, 'api').click(); await settle();
-  assert.deepEqual(calls, [['setAiEngine', 'api']], 'the API key card switched, once');
-  assert.equal(inUse(), 'api');
+  assert.deepEqual(calls, [], 'no switch, no test: there is no key to test');
+  assert.equal(inUse(), 'free');
+  assert.deepEqual(toasts, [], 'no "Switched to" pop-up');
+  // Owner, 11 Dec 2026: "the api key field/input should not be shown when subscription card is selected": the key box belongs to the card drawn selected.
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true, 'the card being tried is the one drawn selected, its key box under it');
+  assert.equal(inUse(), 'free', 'nothing is saved until a key works');
+  assert.match(box.textContent, /Add your key to use it\. Your AI stays Built-in AI until then\./);
+  assert.equal(aiLeaveGuard(() => {}), true, 'Built-in AI still runs: leaving asks nothing');
+});
+
+test('the key saved and tested in its box switches to it, with "Switched to Claude API key" and Undo; Undo brings Built-in AI back', async t => {
+  const box = await onFree(t);
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'api').click(); await settle();
+  shared.state = withOwnKey(shared.state, 'ANTHROPIC_API_KEY', {ANTHROPIC_API_KEY: true});   // pages/connections.js: the key passed its test and was saved
+  const saved = fire('ai-key-saved', {name: 'ANTHROPIC_API_KEY', switching: false}); await settle();
+  assert.equal(saved.switching, true, 'the key box leaves its own "works" pop-up out');
+  assert.deepEqual(calls, [['setAiEngine', 'api']], 'switched once; the key was just tested');
   assert.equal(toasts.at(-1).title, 'Switched to Claude API key');
-  assert.equal(toasts.at(-1).action.label, 'Undo');
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true);
+  toasts.at(-1).action.run(); await settle();   // Undo
+  assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
+  assert.equal(toasts.at(-1).title, 'Switched back to Built-in AI');
+});
+
+test('a saved key is tested before the switch; a refused key keeps Built-in AI and says why', async t => {
+  const box = await onFree(t);
+  shared.state = withOwnKey(shared.state, 'ANTHROPIC_API_KEY', {ANTHROPIC_API_KEY: true});
+  const pilot = globalThis.window.pilot, use = pilot.useAiEngine;
+  t.after(() => { pilot.useAiEngine = use; });
+  pilot.useAiEngine = async id => { calls.push(['useAiEngine', id]); return {ok: false, error: 'The Claude API key was refused.'}; };
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'api').click(); await settle();
+  assert.deepEqual(calls, [['useAiEngine', 'api']], 'one test of the key (lib/setup-handlers.js useAiEngine)');
+  assert.equal(shared.state.settings.aiFree, true, 'Built-in AI stays');
+  assert.deepEqual(toasts, []);
+  assert.match(box.textContent, /The Claude API key was refused\./);
+});
+
+// Owner, 11 Dec 2026: "if he chooses claude/chatgpt subscription... we should test that their subscription work... Then only at that point we show a toast".
+test('the plan card makes one test call first: a plan that cannot run keeps Built-in AI, says why with Try again; Try again on a working plan switches', async t => {
+  const box = await onFree(t);
+  const pilot = globalThis.window.pilot, verify = pilot.verifyClaudeCode;
+  t.after(() => { pilot.verifyClaudeCode = verify; });
+  const signedOut = {...missing, state: 'sign-in', installed: true, path: '/usr/local/bin/claude', login: 'signed-out'};
+  let answer = signedOut, checks = 0;
+  pilot.verifyClaudeCode = async () => { checks++; return answer; };
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'cli').click(); await settle();
+  assert.equal(checks, 1, 'one test call through Claude Code');
+  assert.deepEqual(calls, [], 'no switch');
+  assert.equal(shared.state.settings.aiFree, true);
+  assert.match(box.textContent, /Claude Code can't run: sign in, or your plan has run out\. Your AI stays Built-in AI\./);
+  answer = {...signedOut, state: 'ready', authenticated: true, login: 'signed-in', checkedAt: 2};   // the person signed in
+  [...box.querySelectorAll('button')].find(button => button.textContent === 'Try again').click(); await settle();
+  assert.equal(checks, 2);
+  assert.deepEqual(calls, [['setAiEngine', 'cli']]);
+  assert.equal(toasts.at(-1).title, 'Switched to Claude Code');
+  assert.equal(card(box, 'cli').classList.contains('is-selected'), true);
+});
+
+test('the key box shows only under the API key card drawn selected: a plan card selected never shows it (owner, 11 Dec 2026)', async t => {
+  const box = await onFree(t);
+  const foot = document.createElement('div'); foot.dataset.family = 'claude'; document.getElementById('setting-ai').append(foot);
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'api').click(); await settle();
+  assert.equal(foot.hidden, false, 'the API key card: its key box shows');
+  assert.equal(card(box, 'api').classList.contains('is-selected'), true);
+  card(box, 'cli').click(); await settle();   // the plan card (here not installed: it cannot run)
+  assert.equal(card(box, 'cli').classList.contains('is-selected'), true, 'the plan card is the one drawn selected');
+  assert.equal(foot.hidden, true, 'with a plan card selected, no key box');
+});
+
+test('a plan whose program is not on this computer says so, not "sign in" (Gitar on #4591)', async t => {
+  const box = await onFree(t);   // the fake pilot answers Claude Code as not installed
+  card(box, 'family-claude').click(); await settle();
+  card(box, 'cli').click(); await settle();
+  assert.deepEqual(calls, [], 'no switch');
+  assert.match(box.textContent, /Claude Code isn't installed on this computer\. Your AI stays Built-in AI\./);
+  assert.doesNotMatch(box.textContent, /sign in, or your plan has run out/);
+});
+
+test('an AI chosen that cannot run (the API key, no key): leaving asks; "Add Claude API key" keeps the person, "Switch back to Built-in AI" switches back and lets them go', async t => {
+  await onBrokenKey(t);
   let left = 0;
   assert.equal(aiLeaveGuard(() => { left++; }), false, 'no key: leaving is held');
   const dialog = document.querySelector('dialog.ai-guard');
   assert.match(dialog.textContent, /Your AI isn't working yet.*The Claude API key is missing\./);
   assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Switch back to Built-in AI', 'Add Claude API key'], 'the fix names its AI; no Try again with no key');
-  toasts.at(-1).action.run(); await settle();   // Undo
-  assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
-  assert.equal(inUse(), 'free');
-  assert.equal(toasts.at(-1).title, 'Switched back to Built-in AI');
-  assert.equal(aiLeaveGuard(() => {}), true, 'Built-in AI works again: leaving asks nothing');
-  assert.equal(left, 0);
-});
-
-test('the guard\'s "Switch back to Built-in AI" switches back and lets the person go; "Add Claude API key" keeps them', async t => {
-  const box = await onFree(t);
-  card(box, 'family-claude').click(); await settle();
-  card(box, 'api').click(); await settle();
-  let left = 0;
-  aiLeaveGuard(() => { left++; });
   guardButton('Add Claude API key').click(); await settle();
   assert.equal(left, 0);
   assert.equal(inUse(), 'api');
   aiLeaveGuard(() => { left++; });
   guardButton('Switch back to Built-in AI').click(); await settle();
   assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
-  assert.equal(inUse(), 'free');
   assert.equal(left, 1, 'then the move goes on');
 });
 
 test('the guard is only about the AI settings: with that panel hidden, leaving asks nothing', async t => {
-  const box = await onFree(t);
-  card(box, 'family-claude').click(); await settle();
-  card(box, 'api').click(); await settle();
+  await onBrokenKey(t);
   document.getElementById('setting-ai').hidden = true;
   assert.equal(aiLeaveGuard(() => {}), true);
 });
@@ -109,10 +184,8 @@ test('the wizard\'s AI step asks the same when the person leaves it with an AI t
   assert.equal(aiStepGuard(() => {}), true, 'Built-in AI works: the step lets the person go');
 });
 
-test('a refused switch keeps the AI that runs selected and says why (Gitar on #4556)', async t => {
-  const box = await onFree(t);
-  card(box, 'family-claude').click(); await settle();
-  card(box, 'api').click(); await settle();
+test('a refused switch keeps the AI in use selected and says why (Gitar on #4556)', async t => {
+  const box = await onBrokenKey(t);
   refuseNext = true;
   card(box, 'free').click(); await settle();
   assert.equal(inUse(), 'api');

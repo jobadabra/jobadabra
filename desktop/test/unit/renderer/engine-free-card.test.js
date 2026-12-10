@@ -27,7 +27,7 @@ test('both provider marks are in the repo, drawn as masks so they follow the tex
 });
 
 test('with Free picked, no Claude Code or Codex status block is drawn', () => {
-  assert.match(read('../../../renderer/pages/ai-engine.js'), /const aboutCli = !!family && picked === CLI_OF\[family\]/);
+  assert.match(read('../../../renderer/pages/ai-engine.js'), /const aboutCli = !!family && \(trying \|\| picked\) === CLI_OF\[family\]/);
 });
 
 // Owner, 16 Oct 2026: Free preselected; the subscription card first (left), the API key second; technical detail folded until asked.

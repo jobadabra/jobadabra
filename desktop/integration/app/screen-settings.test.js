@@ -34,7 +34,11 @@ before(() => {
         return {checked: ['cli', 'api'].filter(other => card(other).getAttribute('aria-checked') === 'true'), saved: await engine(), severe: kit.severe('settings')};
       };
       const cli = await choose('cli');
-      const api = await choose('api');
+      // The API key card with no key saved switches nothing (owner, 11 Dec 2026): it is drawn selected with its key box and "Add your key…"; Claude Code stays saved.
+      card('api').click();
+      await kit.until(() => document.querySelector('#ai-engine-settings .engine-not-yet'), 'the API key card to say "Add your key to use it"');
+      const api = {checked: ['cli', 'api'].filter(other => card(other).getAttribute('aria-checked') === 'true'), saved: await engine(), severe: kit.severe('settings'),
+        note: document.querySelector('#ai-engine-settings .engine-not-yet').textContent.trim()};
       return {cards, cli, api};
     });
     // Settings sections: every section the page lists is opened as a person does and checked for the layout problems that fail a step (the J17 check, moved from the e2e `settings` suite, 1 Nov 2026).
@@ -82,11 +86,12 @@ before(() => {
 
 const facts = name => { const value = seen.result[name]; assert.equal(value?.error, undefined, `${name}: ${value?.error}`); return value; };
 
-test('the AI engine panel is coherent with each engine chosen: one card selected, the choice saved, no layout problems', live, () => {
+test('the AI engine panel is coherent: Claude Code chosen and saved; the API key card with no key saved opens its key box and saves nothing; no layout problems', live, () => {
   const {cards, cli, api} = facts('engine');
   assert.equal(cards, 1, 'expected exactly one Claude or OpenAI service card');
   assert.deepEqual([cli.checked, cli.saved], [['cli'], 'cli']);
-  assert.deepEqual([api.checked, api.saved], [['api'], 'api']);
+  assert.deepEqual([api.checked, api.saved], [['api'], 'cli'], 'the API key card with no key is drawn selected with its key box; nothing is saved: Claude Code stays');
+  assert.match(api.note, /Add your key to use it\. Your AI stays Claude Code until then\./);
   assert.deepEqual([...cli.severe, ...api.severe], []);
 });
 
@@ -104,7 +109,7 @@ test('⌘K opens the palette: every page is listed, every Settings page and sect
   assert.equal(stayedOpen, false, 'the palette stayed open after running a command');
 });
 
-test('a Settings refresh during an engine save keeps the picked card through the save reply', clocked(30000, async t => {
+test('a Settings refresh during an engine save never undoes the switch: the saved engine and the shown card agree after the reply', clocked(30000, async t => {
   const {install} = await import('../../test/tiny-dom.js');
   const body = install();
   t.mock.timers.enable({apis: ['setInterval']});
@@ -114,7 +119,7 @@ test('a Settings refresh during an engine save keeps the picked card through the
   window.dispatchEvent = () => {};
   const saved = {aiEngine: 'api'};
   let latest = saved;   // what main holds: the switch reads the window's state back after its reply (pages/ai-engine.js switched)
-  const saving = Promise.withResolvers(), reply = Promise.withResolvers(), changed = Promise.withResolvers();
+  const saving = Promise.withResolvers(), reply = Promise.withResolvers(), switched = Promise.withResolvers();
   const ready = {installed: true, authenticated: true, state: 'ready'};
   window.pilot = {
     state: async () => ({settings: latest, secrets: {}, ownSecrets: {}}),
@@ -128,23 +133,24 @@ test('a Settings refresh during an engine save keeps the picked card through the
   const box = document.createElement('div');
   body.append(box);
   t.after(() => box.remove());
-  const chooser = mountEngine(box, {onChange: picked => changed.resolve(picked)});
+  const chooser = mountEngine(box, {onChange: picked => { if (picked === 'cli') switched.resolve(); }});   // the chooser reports the new AI once the switch is saved
   const checked = () => [...box.querySelectorAll('[role="radio"]')].filter(card => ['cli', 'api'].includes(card.dataset.choice) && card.getAttribute('aria-checked') === 'true').map(card => card.dataset.choice);
   assert.deepEqual(checked(), ['api']);
   at('picking Claude Code with the save reply held');
   [...box.querySelectorAll('[role="radio"]')].find(card => card.textContent.includes(TEXT.cli.title)).click();
   assert.equal(await saving.promise, 'cli');
-  assert.deepEqual(checked(), ['cli'], 'the pick is shown before the save answers');
+  // Owner, 11 Dec 2026: the card being tried is drawn selected; it becomes the AI in use only once its save answers.
+  assert.deepEqual(checked(), ['cli'], 'the card being tried is drawn selected before the save answers');
   // Why (3 Dec 2026, PR #4467 CI): loadSettings reads state, awaits secretHints, then refreshes this chooser; its old snapshot can land during setAiEngine.
   chooser.refresh();
   const duringSave = checked();
   at('finishing the save after the stale refresh');
   latest = {...saved, aiEngine: 'cli'};
   reply.resolve(latest);
-  await changed.promise;
+  await switched.promise;
   assert.equal(shared.state.settings.aiEngine, 'cli');
   assert.deepEqual(checked(), ['cli'], 'the saved engine and shown card agree after the reply');
-  assert.deepEqual(duringSave, ['cli'], 'a refresh must not undo the pending pick');
+  assert.deepEqual(duringSave, ['cli'], 'a refresh during the save does not undo the card being tried');
   shared.state.settings = saved;
   chooser.refresh();
   assert.deepEqual(checked(), ['api'], 'an idle chooser still adopts a newly loaded setting');

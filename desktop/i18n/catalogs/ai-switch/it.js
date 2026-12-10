@@ -21,5 +21,7 @@ export default {
   "changeKey": "Cambia la {key}",
   "openCli": "Apri le impostazioni di {name}",
   "chooseAi": "Scegli la tua IA",
-  "tryAgain": "Riprova"
+  "tryAgain": "Riprova",
+  "addKeyFirst": "Aggiungi la tua chiave per usarla. Fino ad allora la tua IA resta {name}.",
+  "notSwitched": "{reason}. La tua IA resta {name}."
 };
