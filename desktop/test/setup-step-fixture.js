@@ -4,7 +4,7 @@ import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import vm from 'node:vm';
 import {install} from './tiny-dom.js';
-import {ownKeys} from '../renderer/ai-engine-view.js';   // the real one, so the fixture keeps the Free AI token rule (review of #3014)
+import {ownKeys, withOwnKey} from '../renderer/ai-engine-view.js';   // the real one, so the fixture keeps the Free AI token rule (review of #3014)
 install();
 const {el} = await import('../renderer/components.js');
 
@@ -56,7 +56,7 @@ export function wizardFixture() {
     cachedDraft: async () => cached, cacheDraftEdits: async edits => Object.assign(cached.draft, edits)};
   const context = {t, document, window, el, $, show: (node, on = true) => { node.hidden = !on; },
     shared: {state, draft: {}}, STEPS: [...read('pages/core.js').match(/STEPS = \[([^\]]*)\]/)[1].matchAll(/'([a-z]+)'/g)].map(m => m[1]),
-    hideCards() {}, refreshCv() {}, mountEngine: () => ({picked: () => null, status: () => null}), aiStepGuard: () => true, canContinue: () => false, ownKeys, setTimeout: fn => fn(), clearTimeout() {}, saveState: {},
+    hideCards() {}, refreshCv() {}, mountEngine: () => ({picked: () => null, status: () => null}), aiStepGuard: () => true, canContinue: () => false, ownKeys, withOwnKey, setTimeout: fn => fn(), clearTimeout() {}, saveState: {},
     message() {}, byStore: (_, local) => local, osText: text => text, loadJobs() {}, openView: name => opened.push(name),
     getComputedStyle: node => ({display: node.style.display || 'list-item', visibility: node.style.visibility || 'visible'})};
   const wizard = vm.runInNewContext(`${script('pages/wizard.js')}\n({goStep, showSetupFinish, labels: setupStepLabels})`, context);

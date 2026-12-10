@@ -9,7 +9,7 @@ import {loadJobs} from './jobs.js';
 import {toDraft} from './strategy-review.js';
 import {hideCards} from './setup-strategy.js';
 import {aiStepGuard, mountEngine} from './ai-engine.js';
-import {canContinue, ownKeys} from '../ai-engine-view.js';
+import {canContinue, ownKeys, withOwnKey} from '../ai-engine-view.js';
 import {initMagic, initWandBurst} from '../magic.js';
 
 // The AI step's engine chooser (pages/ai-engine.js): mounted the first time the step opens. Nothing is pre-selected;
@@ -51,7 +51,7 @@ async function saveOpenAiKey() {
   const result = await window.pilot.checkOpenAI(key);
   $('ai-save').disabled = false;
   if (!result.ok) { message('ai-openai-message', result.error, 'error'); return; }
-  shared.state.secrets = await window.pilot.saveSecret('OPENAI_API_KEY', key);
+  shared.state = withOwnKey(shared.state, 'OPENAI_API_KEY', await window.pilot.saveSecret('OPENAI_API_KEY', key));
   shared.state.settings = await window.pilot.setAiEngine('openai');
   $('openai-key').value = '';
   message('ai-openai-message', t('pagesCommon.saved'), 'ok');
@@ -166,7 +166,7 @@ export async function init() {
     const result = await window.pilot.checkAnthropic(key);
     $('ai-save').disabled = false;
     if (!result.ok) { message('ai-message', result.error, 'error'); return; }
-    shared.state.secrets = await window.pilot.saveSecret('ANTHROPIC_API_KEY', key);
+    shared.state = withOwnKey(shared.state, 'ANTHROPIC_API_KEY', await window.pilot.saveSecret('ANTHROPIC_API_KEY', key));   // their own key now: the AI step's guard reads ownSecrets
     shared.state.settings = await window.pilot.setAiEngine('api');
     $('anthropic-key').value = '';
     message('ai-message', t('pagesCommon.saved'), 'ok');
