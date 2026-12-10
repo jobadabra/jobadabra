@@ -75,10 +75,12 @@ def tenant():
 
 
 def save(account):
+    """Keep the connected account's Truto id (from the connect page's hand-off) in this computer's secret store; a refused write raises."""
     secret_store.put(KEYCHAIN['account'], account, comment='Jobadabra: the connected Gmail account at Truto (read-only)')
 
 
 def forget():
+    """Remove the tenant id and the account id from this computer's secret store (Settings → Gmail → Disconnect); missing items are fine."""
     for service in KEYCHAIN.values():
         secret_store.delete(service)
 
