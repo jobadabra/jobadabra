@@ -73,13 +73,9 @@ def credentials():
 
 
 def gmail_reader(google=None):
-    """Who reads Gmail here: the app password when one is saved (with `google`, the Google sign-in, for Calendar), else the Google
-    sign-in only where it may still read Gmail (src/sources/google_scopes.py GMAIL_THROUGH_GOOGLE), else None."""
-    imap = GmailImap.from_env(calendar=google)
-    if imap:
-        return imap
-    from . import google_scopes
-    return google if google and google_scopes.GMAIL in (google_scopes.offered() if google.scopes is None else google.scopes) else None
+    """Kept for its callers: the choice of route lives in src/sources/gmail_route.py (Truto, then this app password, then the Google sign-in)."""
+    from .gmail_route import gmail_reader as chosen
+    return chosen(google)
 
 def _text(value):
     return value.decode(errors='replace') if isinstance(value, bytes) else value
