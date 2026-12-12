@@ -8,7 +8,7 @@ import {setLocale} from '../../../i18n/index.js';
 
 const locales = ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru'];
 const read = file => fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
-const scout = fields => ({id: 41, kind: 'scout', where: 'mac', ok: true, warned: true, result: '6 checked · 6 new to the search · 0 new sources', endedAt: new Date().toISOString(), ...fields});
+const scout = fields => ({id: 41, kind: 'scout', where: 'mac', ok: true, warned: true, result: '6 checked · 6 new to the search · 0 new sources', endedAt: new Date().toISOString(), ...fields});   // clock: relative — announceRuns skips a run that ended over 5 minutes ago
 
 // What reaches the person for one run: main's toasts (macOS blocked) and the runs handed to the window.
 function announced(run, {focused, DEMO = false}) {
