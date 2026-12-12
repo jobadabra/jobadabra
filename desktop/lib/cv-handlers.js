@@ -13,7 +13,8 @@ import * as files from './files.js';
 import {availableLetter} from './letter-availability.js';
 import * as letters from './cover-letter.js';
 import * as matchCheck from './match-check.js';
-import {knownText} from './experience.js';
+import {knownText, withExtras} from './experience.js';
+import * as tailorRequest from './tailor-request.js';
 import * as pipeline from './pipeline.js';
 import * as server from './server.js';
 import * as strategy from './strategy.js';
@@ -42,16 +43,35 @@ export function registerCvAndLettersHandlers(ctx) {
       return {ok: true, ...matchCheck.save(storage, String(code), cv, job, {...result, usd: Math.round((result.usd + cost) * 100) / 100})};
     } catch (error) { return {ok: false, error: error.message}; }
   });
-  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status, tailorError: tailorErrors.get(server.pageKey(String(url || ''))) || ''}));   // the session card: tailored for this job already, or being tailored now
+  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status, ask: cvlib.forUrl(storage, String(url || ''))?.ask || '', tailorError: tailorErrors.get(server.pageKey(String(url || ''))) || ''}));   // the session card: tailored for this job already, or being tailored now
   const tailorErrors = new Map();   // page key → why its last tailoring failed, until the next one starts: a tab opened again during the run says it too (tab-documents.js follow)
+  // What a request about the tailored CV says that is new about the person, to confirm first (lib/tailor-request.js). Reads only: nothing is saved here.
+  ipcMain.handle('tailorRequest', async (_, words) => {
+    const asked = String(words || '').trim().slice(0, 1000);
+    if (!asked) return {ok: true, facts: []};
+    if (DEMO) return {ok: true, facts: demo.newFacts(asked)};
+    const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
+    if (!key && !ai) return {ok: false, error: cvNotice('chooseAi')};
+    try {
+      const {cv} = await atUpload.currentCv(storage, {client: ai, key, look: keepLook});
+      if (!cv) return {ok: false, error: cvNotice('addCvSettings')};
+      const {profile} = await strategy.profileTexts(storage);
+      const found = await tailorRequest.newFacts(asked, {cv: withExtras(storage, cv), profile, apiKey: key, client: ai});
+      appLog('cv', 'tailoring request read', {facts: found.facts.length, usd: found.usd});
+      return {ok: true, facts: found.facts};
+    } catch (error) { return {ok: false, error: error.message}; }
+  });
   // Every "Tailor my CV" in the window (the session page, where the form panel's "Tailor in Jobadabra" sends the person; Jobs; the job drawer): while it runs the form's panel says
   // "Tailoring in Jobadabra…" (cvOf → the review poll); when it is done, the job's open form starts again so the tailored CV is attached from the start (lib/tailored-restart.js).
-  // Why (27 Oct 2026, owner): the panel no longer starts tailoring itself; "the extension is not that smart to adapt on the fly and replace the general CV with the tailored one".
-  ipcMain.handle('tailorCv', async (_, code, name, url) => {
+  // Why (27 Oct 2026, owner; 12 Dec 2026): tailoring starts in the window, never in the form's panel ("the extension is not that smart to adapt on the fly and replace the general CV
+  // with the tailored one"); the job drawer's call also carries what the person asked of the CV and the facts they confirmed (lib/tailor-request.js).
+  ipcMain.handle('tailorCv', async (_, code, name, url, {ask = '', use = [], skip = []} = {}) => {
     const keys = [...new Set([].concat(url || []).filter(Boolean).map(server.pageKey))];   // the job's posting and its form session's address (cvOf is asked by either)
     for (const key of keys) { tailoring.add(key); tailorErrors.delete(key); }
     try {
-      const result = await tailorCv(code, name);
+      const main = use.length ? cvlib.baseCv(storage) : null;
+      if (main) { tailorRequest.saveFacts(storage, main, use); appLog('experience', 'facts confirmed while tailoring', {count: use.length}); }   // before the run: they are the person's facts whatever becomes of this CV
+      const result = await tailorCv(code, name, {request: {ask, use, skip}});
       if (!result?.ok && result?.error) for (const key of keys) tailorErrors.set(key, result.error);
       const restarted = result?.ok ? restartFormsOf(storage, code) : [];
       if (restarted.length) appLog('cv', 'tailored CV ready: the job\'s open form starts again with it', {code, forms: restarted.length});

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {registerHooks} from 'node:module';
 import {test,afterEach} from 'node:test';
+import {wishOf} from '../../../lib/tailor-feedback.js';
 import {setLocale,SUPPORTED_LOCALES} from '../../../i18n/index.js';
 import {catalogs,t as noticeText} from '../../../i18n/kit-notices.js';
 const lib=new URL('../../../lib/',import.meta.url).href;
@@ -20,6 +21,7 @@ const modules={
     applyTailoring:()=>({cv:{name:'Candidate <keep>'},warnings:root().warnings,review:[]}),writeHtml:record('fake-html',()=>'/fictional/render.html'),
     save:record('fake-save'),savePages:record('fake-pages'),pdfPath:()=>'/fictional/result.pdf'},
   'cv-inplace-run.js':{prepare:forbidden('read real CV'),make:forbidden('edit real CV')},
+  'tailor-feedback.js':{wishOf},
   'experience.js':{withExtras:(_storage,base)=>base,knownText:()=> 'Canonical facts'},
   'files.js':{tailoredToApplication:async(...args)=>{root().calls.push(['fake-notion',...args]);return root().inNotion;}},
   'github.js':{syncDatabase:forbidden('cloud')},
@@ -190,4 +192,19 @@ test('Tailor CV hands the AI the CV that was read now, not the one on disk, and 
   const result = await p.tailorCv('J1', 'SRE · Acme', {show: false});
   assert.deepEqual(p.state.calls.find(call => call[0] === 'fake-tailor')[1].base, {source: 'The CV read now'});
   assert.equal(result.usd, 0.3);
+});
+test('Tailor again: the person\'s words reach the AI inside the same limits, stay through the page-fit retry and are kept with the CV', async t => {
+  const p = rig(t, {overflow: [[2], []]});
+  const result = await p.tailorCv('J1', 'SRE · Acme', {show: false, request: {ask: ' Stress my on-call work '}});
+  assert.equal(result.ok, true);
+  const asked = p.state.calls.filter(call => call[0] === 'fake-tailor').map(call => call[1].feedback);
+  assert.equal(asked.length, 2);
+  for (const words of asked) { assert.match(words, /Stress my on-call work/); assert.match(words, /only facts from the CV/); }
+  assert.match(asked[1], /fit on page 2/);
+  assert.equal(p.state.calls.find(call => call[0] === 'fake-save')[3].ask, 'Stress my on-call work');
+});
+test('a first tailoring sends no request of the person', async t => {
+  const p = rig(t);
+  await p.tailorCv('J1', 'SRE · Acme', {show: false});
+  assert.equal(p.state.calls.find(call => call[0] === 'fake-tailor')[1].feedback, '');
 });

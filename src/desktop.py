@@ -82,7 +82,9 @@ def _parse_args(argv):
     sub.add_parser('strategy')
     sub.add_parser('rescore-outdated')
     sub.add_parser('refresh-locations').add_argument('--url', default='')   # one job's refresh from its drawer; none = every active one
-    sub.add_parser('score-tailored').add_argument('--url', required=True)   # after Tailor CV: what the tailored CV adds to this job's score (src/desktop_tailored.py)
+    tailored = sub.add_parser('score-tailored')   # after Tailor CV: what the tailored CV adds to this job's score (src/desktop_tailored.py)
+    tailored.add_argument('--url', required=True)
+    tailored.add_argument('--anew', action='store_true')
     sub.add_parser('places-now')   # the fingerprint of today's places: a job whose score used another says "older places" (lib/places-now.js)
     sub.add_parser('tune')   # Tune my strategy: what your outcomes say about the search settings (src/tune.py)
     sub.add_parser('explain-coverage')   # 'Explain with AI' on a jobs check with few new jobs (src/ai/few_jobs.py): on the user's click only

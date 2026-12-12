@@ -3,10 +3,10 @@
 import {log as appLog} from './log.js';
 import * as pipeline from './pipeline.js';
 
-/** The job at `url` scored again against its tailored CV -> {score: {fit, evidence}} for the run's answer, or null: nothing to look at (a score made before the requirements list) or the check failed. */
-export async function scoreAfterTailoring(storage, url, run = pipeline.run) {
+/** anew: the person just added to their Experience, so the fit is judged again too, not only the CV. The job at `url` scored again against its tailored CV -> {score: {fit, evidence}} for the run's answer, or null: nothing to look at (a score made before the requirements list) or the check failed. */
+export async function scoreAfterTailoring(storage, url, {anew = false, run = pipeline.run} = {}) {
   try {
-    const {code, stdout} = await run(storage, ['src.desktop', 'score-tailored', '--url', String(url)]);
+    const {code, stdout} = await run(storage, ['src.desktop', 'score-tailored', '--url', String(url), ...(anew ? ['--anew'] : [])]);
     const found = code === 0 ? JSON.parse(stdout.trim().split('\n').pop()) : null;
     if (!found?.scored) { appLog('cv', 'score after tailoring: not made', {why: found ? 'no requirements list yet' : `exit ${code}`}); return null; }
     appLog('cv', 'score after tailoring', {from: found.evidence?.before, to: found.fit});

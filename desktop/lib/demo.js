@@ -142,6 +142,8 @@ export const cvCheck = {hash: 'demo', at: '2026-10-02T09:00:00.000Z',
 // The uploaded CV's facts for the CV tab's document row (fictional).
 export const cvFile = {size: 335872, addedAt: '2026-10-12T08:30:00.000Z'};
 
+// Documents → "Tell the AI what to change": a fictional new fact for a request that says "I led …" (no AI in the demo).
+export const newFacts = words => (/\bI led\b/.test(words) ? [{kind: 'bullet', text: 'Led the migration of 40 services to Kubernetes.', job: 0, role: 0, where: 'Platform Engineer · Helvetic Cloud'}] : []);
 // The Documents tab's cover letter (fictional job; the drawer shows it for a tailored job).
 export const jobLetter = {text: 'Dear Helvetic Cloud team,\n\nI run reliability for a platform of 400 services and cut its incident hours by a third.\n\nI would like to talk about the role.', source: 'ai', pdf: true, warnings: []};
 
