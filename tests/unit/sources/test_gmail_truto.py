@@ -109,7 +109,7 @@ class Disconnect(unittest.TestCase):
     # Guard: privacy — Disconnect must remove the access at Truto (and so Google's grant), not only this Mac's items, or Truto keeps reading.
     def test_disconnect_removes_the_connection_at_truto_with_a_session_token_then_the_items_here(self):
         calls, fetch = self.truto()
-        self.assertTrue(gmail_truto.forget(fetch))
+        self.assertIs(gmail_truto.forget(fetch), True)   # 'site' and 'refused' are truthy too
         self.assertEqual(calls[0][3], {'tenant': 't' * 43})
         self.assertEqual(calls[1][:2], ('DELETE', 'https://api.truto.one/integrated-account/acc-1'))
         self.assertEqual(calls[1][2]['Authorization'], 'Bearer st-1')
@@ -120,7 +120,7 @@ class Disconnect(unittest.TestCase):
         self.assertEqual(gmail_truto.forget(fetch), 'site')
         self.assertEqual(len(self.store), 3)
         calls, fetch = self.truto(delete_status=404)
-        self.assertTrue(gmail_truto.forget(fetch), 'already gone at Truto: the items here go too')
+        self.assertIs(gmail_truto.forget(fetch), True, 'already gone at Truto: the items here go too')
 
     def test_a_refusal_is_told_apart_from_not_reached(self):
         # 11 Dec 2026: Truto answered 403 "Removing connections is not enabled for this environment's connections widget" and the app said

@@ -112,8 +112,11 @@ test('Disconnect refused by Truto reaches the card as refused, with its own word
   const pipeline = {run: async () => ({code: 0, stdout: '{"ok": false, "code": "refused", "said": "Truto refused to remove the access"}'})};
   registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}});
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'refused'});
-  const page = fs.readFileSync(new URL('../../../renderer/pages/gmail-imap.js', import.meta.url), 'utf8');
-  assert.match(page, /answer\?\.code === 'refused' \? 'disconnectRefused'/);
+  const {disconnectWords} = await import('../../../renderer/gmail-imap-words.js');
+  assert.match(disconnectWords({ok: false, code: 'refused'}, 'pagesGmailTruto', true), /^Gmail could not be disconnected: Truto refused/);
+  assert.match(disconnectWords({ok: false, code: 'site'}, 'pagesGmailTruto', true), /could not be reached/);
+  assert.match(disconnectWords({ok: true}, 'pagesGmailTruto', true), /^Gmail is disconnected/);
+  assert.doesNotMatch(disconnectWords({ok: false, code: 'refused'}, 'pagesGmailImap', false), /Truto refused/, 'the app-password card has no Truto');
   const {messages} = await import('../../../i18n/catalogs/pages/gmail-truto.js');
   for (const [locale, lines] of Object.entries(messages)) {
     assert.ok(lines.disconnectRefused?.includes('myaccount.google.com/permissions'), locale);

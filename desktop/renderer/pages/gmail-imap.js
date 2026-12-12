@@ -5,7 +5,7 @@
 // Google's sign-in through Truto in the person's browser, the button becomes Cancel while it waits, and only Disconnect shows once connected. The app-password dialog stays, unused.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
-import {failureWords} from '../gmail-imap-words.js';
+import {disconnectWords, failureWords} from '../gmail-imap-words.js';
 import {setGmailConnected} from './gmail-offer.js';
 
 // What the card needs from its page, given by bindGmail (pages/connections.js): the red way out and the service cards' noteCheck (no import back, no cycle).
@@ -87,9 +87,7 @@ async function disconnect() {
   message('gmail-message', t('pagesConnections.disconnecting'), 'waiting');
   const answer = await window.pilot.gmailDisconnect().catch(error => ({ok: false, error: error.message}));
   const words = page.truto ? 'pagesGmailTruto' : 'pagesGmailImap';
-  // Truto said no (src/sources/gmail_truto.py revoke 'refused') is told apart from Truto not reached: the first is ours to fix, waiting does not help.
-  const failed = page.truto && answer?.code === 'refused' ? 'disconnectRefused' : 'disconnectFailed';
-  message('gmail-message', answer?.ok ? t(`${words}.disconnected`) : answer?.error || t(`${words}.${failed}`), answer?.ok ? 'ok' : 'error');
+  message('gmail-message', disconnectWords(answer, words, page.truto), answer?.ok ? 'ok' : 'error');
   showGmail().catch(() => {});
 }
 
