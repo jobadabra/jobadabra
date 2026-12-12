@@ -108,8 +108,8 @@ def wikidata_query(country='Switzerland', staffed=True, of='Q4830453'):
     Why (12 Dec 2026): as one join this ran past the service's 60 s limit (HTTP 500 for Switzerland and Germany, in every run), because each
     organisation's class was walked up the class tree. Now the classes under `of` are listed once, and the reading follows the order written
     (optimizer "None"), from the smallest side: head counts (few worldwide) for a staffed list, the class for a narrow one (hospitals, schools),
-    the country for every business of a country. Measured that day, 7 countries: staffed 7-30 s, all businesses 11-21 s, hospitals and schools
-    5-16 s, schools in France 46 s; staffed lists read from the country's side still failed for Germany and the US.
+    the country for every business of a country. Measured that day (#4625), in up to six countries: staffed 7-30 s, all businesses 11-21 s, hospitals and
+    schools 2-28 s, schools in France 46 s; staffed lists read from the country's side still failed for Germany and the US.
     Invariant: the staffed list is cut only after it is sorted by size (a cut before would drop the biggest at random); the other one has no order
     worth waiting for, so it stops at WIKIDATA_ROWS."""
     country_is = f'wdt:P297 "{country}"' if re.fullmatch(r'[A-Z]{2}', country) else f'rdfs:label "{country}"@en; wdt:P297 []'   # an ISO code or an English name

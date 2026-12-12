@@ -1,5 +1,5 @@
 """The employer finder's open catalogs (src/scout_candidates.py): Wikidata's companies per country, the week they are kept, and what a
-harvest keeps. Split out of test_careers.py as a pure move (12 Dec 2026, file size)."""
+harvest keeps. Split out of test_careers.py (12 Dec 2026, file size), with the test of the query's shape added."""
 import sqlite3
 import tempfile
 import unittest
@@ -90,7 +90,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / 'cache' / 'w.json'
             self.assertEqual(len(scout.wikidata_rows(get, cache, clock=lambda: start)), 1)
-            self.assertGreaterEqual(asked[0], 90)                                    # the query takes ~65 s: 30 s failed every run
+            self.assertGreaterEqual(asked[0], 90)                                    # the service stops a query at 60 s; the rest is its queue
             scout.wikidata_rows(get, cache, clock=lambda: start + timedelta(days=3))
             self.assertEqual(len(asked), 1)                                          # within the week: no second query
             later = lambda: start + timedelta(days=8)
