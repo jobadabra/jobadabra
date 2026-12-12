@@ -31,6 +31,7 @@ import {messages as jobsFinal} from './catalogs/pages/jobs-final.js';
 import {messages as jobsPick} from './catalogs/pages/jobs-pick.js';
 import {messages as linkedinServices} from './catalogs/pages/linkedin-services.js';
 import {messages as easyApply} from './catalogs/pages/easy-apply.js';
+import {messages as extensionUpdate} from './catalogs/pages/extension-update.js';
 import {messages as gmailImap} from './catalogs/pages/gmail-imap.js';
 import {messages as gmailTruto} from './catalogs/pages/gmail-truto.js';
 import {messages as readinessTab} from './catalogs/pages/readiness-tab.js';
@@ -93,6 +94,7 @@ for (const [locale, messages] of Object.entries(jobsFinal)) registerMessages(loc
 for (const [locale, messages] of Object.entries(jobsPick)) registerMessages(locale, 'pagesJobsPick', messages);
 for (const [locale, messages] of Object.entries(linkedinServices)) registerMessages(locale, 'pagesLinkedinServices', messages);
 for (const [locale, messages] of Object.entries(easyApply)) registerMessages(locale, 'pagesEasyApply', messages);
+for (const [locale, messages] of Object.entries(extensionUpdate)) registerMessages(locale, 'pagesExtensionUpdate', messages);
 for (const [locale, messages] of Object.entries(gmailImap)) registerMessages(locale, 'pagesGmailImap', messages);
 for (const [locale, messages] of Object.entries(gmailTruto)) registerMessages(locale, 'pagesGmailTruto', messages);
 for (const [locale, messages] of Object.entries(readinessTab)) registerMessages(locale, 'pagesReadinessTab', messages);

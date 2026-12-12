@@ -10,6 +10,7 @@ import {extensionFrom, extensionState, justStarted} from '../service-status.js';
 import {foldFollows} from '../fold-follows.js';
 import {lookedText} from '../extension-looked.js';
 import {inBrowser, retarget} from '../browser-words.js';
+import {refreshExtensionUpdate} from './extension-update.js';
 import {keptExtension, noteCheck, stateLine} from './settings.js';
 import {toastMessage} from './startup.js';
 
@@ -65,6 +66,7 @@ export async function showExtensionStatus() {
   }
   browserApp = found?.browser || browserApp;
   drawCard(state);
+  refreshExtensionUpdate(browserApp);
   showStray((await window.pilot.strayChrome().catch(() => []))[0] || null);
   $('ext-path').textContent = found?.folder || '';  // what Chrome's Load unpacked dialog wants pasted (developer runs only)
   const looked = lookedText(found?.looked);  // where we looked: the answer when the profile is somewhere we can't know

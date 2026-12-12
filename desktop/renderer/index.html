@@ -1466,6 +1466,11 @@
           <span class="service-state is-checking" id="ext-status"><span class="spinner"></span><span data-i18n="screenCommon.checking" data-i18n-slot>Checking…</span></span>
         </div>
         <p class="message" id="ext-message"></p>
+        <div class="alert tone-warn settings-alert" id="ext-update" role="status" hidden>
+          <i data-icon="puzzle"></i>
+          <div><strong id="ext-update-title"></strong><p id="ext-update-step"></p><p class="small" id="ext-update-still"></p></div>
+          <button class="secondary" id="ext-update-open"></button>
+        </div>
         <div class="alert tone-warn" id="ext-stray" hidden>
           <i data-icon="info"></i>
           <div><strong id="ext-stray-title" data-i18n="screenStaticConnections.text458">A background Chrome is in the way</strong><p id="ext-stray-text"></p></div>
