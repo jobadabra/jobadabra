@@ -56,6 +56,30 @@ before(() => {
       }
       return {sections, layout};
     });
+    // Every connection row at the list's width in the narrowest window (about 430 px) and in a 1280 one (860): each state is given the longest words it can hold (a repo name).
+    await section('rows', async () => {
+      await kit.go('settings');
+      document.querySelector('[data-settings-go="connections"]').click();
+      const rows = () => [...document.querySelectorAll('#conn-on .service-card, #conn-off .service-card')].filter(row => row.offsetParent);
+      await kit.until(() => rows().length > 3, 'the connection rows');
+      const read = {};
+      for (const width of [430, 860]) {
+        read[width] = rows().map(row => {
+          row.parentElement.style.width = `${width}px`;
+          const state = row.querySelector('.service-state-text') || row.querySelector('.service-state').lastChild, words = state.textContent;
+          state.textContent = 'Connected · alexmorgan/jobadabra-personal-always-on';
+          const box = node => node.getBoundingClientRect();
+          const card = box(row), text = box(row.querySelector('.service-text')), pill = box(row.querySelector('.service-state')), button = box(row.querySelector('button'));
+          const apart = (one, other) => one.right <= other.left + 1 || other.right <= one.left + 1 || one.bottom <= other.top + 1 || other.bottom <= one.top + 1;
+          const bad = [text.width < 200 && `text ${Math.round(text.width)} px wide`, !apart(text, pill) && 'the state covers the text', !apart(pill, button) && 'the state covers the button',
+            !apart(text, button) && 'the button covers the text', Math.max(pill.right, button.right) > card.right && 'past the card'].filter(Boolean);
+          state.textContent = words;
+          return bad.length ? `${row.dataset.service}: ${bad.join(', ')}` : '';
+        }).filter(Boolean);
+      }
+      for (const row of rows()) row.parentElement.style.width = '';
+      return read;
+    });
     await section('palette', async () => {
       const press = init => document.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, ...init}));
       const pages = [...new Map([...document.querySelectorAll('.nav[data-view]')].map(nav => [nav.dataset.view, (nav.getAttribute('aria-label') || nav.title || nav.textContent).trim()])).entries()];
@@ -99,6 +123,11 @@ test('every Settings section the page lists opens and has no layout problems', l
   const {sections, layout} = facts('sections');
   assert.ok(sections.length >= 5, `Settings lists ${sections.length} sections: ${sections.join()}`);
   assert.deepEqual(layout, [], 'layout problems');
+});
+
+// Owner, 12 Dec 2026: at a narrow width the "GitHub · Always on" row had one word per line, under its own state.
+test('a connection row with a long state keeps its text readable, with nothing on top of anything, narrow and wide', live, () => {
+  assert.deepEqual(facts('rows'), {430: [], 860: []});
 });
 
 test('⌘K opens the palette: every page is listed, every Settings page and section and Export/Import are reachable, a typed command opens its page', live, () => {
