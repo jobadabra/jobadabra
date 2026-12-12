@@ -12,6 +12,7 @@ import * as storeFiles from './store/files.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {log as appLog} from './log.js';
+import {trackTailoring} from './tailor-flow.js';
 import {writePrivate} from './private-file.js';
 
 export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, storage}) {
@@ -33,18 +34,25 @@ export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, stora
   async function makeFor(job, tailoredCv, {feedback = '', previous = ''} = {}) {
     // Why (12 Dec 2026, a tester tailoring again): a letter the person edited is theirs; tailoring the CV again leaves it. Only "Write again" (feedback) replaces it.
     if (!feedback && jobLetter.load(storage, job.code)?.source === 'you') return {ok: true, usd: 0, source: 'you'};
+    return trackTailoring('letter', feedback ? 'again' : 'with-cv', flow => makeOne(flow, job, tailoredCv, {feedback, previous}));
+  }
+  async function makeOne(flow, job, tailoredCv, {feedback, previous}) {
     try {
+      flow.step('posting');
       let kitLetter = '';
       if (!feedback) kitLetter = (await jobPages.jobPage(storage, job.url).catch(() => null))?.kit?.cover_letter || '';
       const contact = await contactDetails.read(storage).catch(() => ({}));
+      flow.step('write');
       const made = await jobLetter.draft(storage, {job, cv: tailoredCv, kitLetter, feedback, previous,
         name: contact.full_name || [contact.first_name, contact.last_name].filter(Boolean).join(' '),
         apiKey: storage.secret('ANTHROPIC_API_KEY'), client: claudeCode.client(storage)});
+      flow.step('print');
       await keep(job, {job: {code: job.code, title: job.title, company: job.company, url: job.url}, text: made.text, source: made.source, createdAt: new Date().toISOString(),
         model: made.model, usd: made.usd, tokens: made.tokens, warnings: made.warnings});
       appLog('cover-letter', `job letter ${made.source === 'kit' ? 'from the kit' : 'drafted'}`, {code: job.code, usd: made.usd, tokens: made.tokens});
       return {ok: true, usd: made.usd, source: made.source};
     } catch (error) {
+      flow.why(error);
       appLog('cover-letter', 'job letter not made', {code: job.code, error: String(error.message).slice(0, 120)});
       return {ok: false, error: error.message, usd: 0};
     }
@@ -67,7 +75,7 @@ export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, stora
     const code = codeOf(which), record = jobLetter.load(storage, code), tailored = cvlib.load(storage, code);
     if (!record || !tailored) return {ok: false, error: editNotice('tailorFirst')};
     const job = await pipeline.posting(storage, code);
-    if (!job.ok) return {ok: false, error: job.error};
+    if (!job.ok) return trackTailoring('letter', 'again', async flow => { flow.step('posting'); flow.why('no-posting'); return {ok: false, error: job.error}; });
     const result = await makeFor({...record.job, description: job.description, location: job.location}, tailored.cv,
       {feedback: String(feedback || 'Write it again, fresh.').slice(0, 1000), previous: record.text});
     return result.ok ? {ok: true, ...jobLetter.status(storage, code)} : result;

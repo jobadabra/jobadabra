@@ -22,6 +22,7 @@ import {log as appLog} from './log.js';
 import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
 import {scoreAfterTailoring} from './score-after-tailoring.js';
+import {trackTailoring} from './tailor-flow.js';
 import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
@@ -94,18 +95,20 @@ export function registerKitHandlers(ctx) {
     if (exit === 0) track('kit_prepared', {});
     return {ok: exit === 0, ineligible: ineligible || ''};
   };
+  const tailorCv = (code, name = 'this job', options = {}) => trackTailoring('tailor', options.quiet ? 'batch' : 'you', flow => tailorOne(flow, code, name, options));   // Flow health
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
   // clean-code-ok: Why (12 Dec 2026): the function is as complex as before (52); only its head changed, to take the person's request (lib/tailor-feedback.js); splitting it is its own refactor.
-  const tailorCv = async (code, name = 'this job', {show = true, quiet = false, request = {}} = {}) => {
+  const tailorOne = async (flow, code, name, {show = true, quiet = false, request = {}}) => {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
-    if (!key && !ai) return noAi(quiet);
+    flow.step('posting');
+    if (!key && !ai) { flow.why('no-ai'); return noAi(quiet); }
     try {
       const current = await atUpload.currentCv(storage, {client: ai, key, look: keepLook}), main = current.cv;
-      if (!main) return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')};
+      if (!main) { flow.why('no-cv'); return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')}; }
       let cost = current.usd;
       const job = await pipeline.posting(storage, code);
-      if (!job.ok) return {ok: false, error: job.error};
+      if (!job.ok) { flow.why('no-posting'); return {ok: false, error: job.error}; }
       const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
       const {profile} = await strategy.profileTexts(storage);
       // The person's own PDF edited in place when it can be (same design, fonts and pages); otherwise today's template.
@@ -116,10 +119,13 @@ export function registerKitHandlers(ctx) {
       let feedback = wish.asked, result, applied, printed, edited = null;
       const about = await cvlib.aboutFor(storage);   // read once, for both attempts
       for (let attempt = 0; attempt < 2; attempt++) {
+        flow.step('write');
         const answer = await cvlib.tailor(storage, job, key, {client: ai, feedback, base, room: own.room, about});   // Why (owner, 28 Oct 2026, About you D1c): the prompt takes the About you bundle, not the whole Profile (salary stays out)
         cost += answer.usd;
         result = answer.result;
+        flow.step('check');
         applied = cvlib.applyTailoring(base, result, `${profile} ${experience.knownText(storage, main)}`);
+        flow.step('print');
         if (own.doc) {
           // A Word CV: its own .docx edited and drawn again (lib/cv-docx-tailor.js); else, or when that fails, its PDF edited in place.
           const docx = renderDocx && currentDocx(storage);
@@ -139,6 +145,7 @@ export function registerKitHandlers(ctx) {
         model: cvlib.MODEL, usd: Math.round(cost * 100) / 100, changes: result.changes, warnings: applied.warnings, cv: applied.cv, review: applied.review, result, ...wish.kept,
         ...(edited ? {inPlace: edited.inPlace} : {})};
       cvlib.save(storage, code, record, printed.pdf);
+      flow.done();
       if (edited) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), edited.inPlace.pages.length)); }
       catch (error) { appLog('cv', 'review pages not drawn', {code, error: error.message}); }
       const scoring = scoreAfterTailoring(storage, job.url, {anew: wish.anew});   // beside the letter, so the person waits for neither twice
@@ -166,6 +173,7 @@ export function registerKitHandlers(ctx) {
       if (show) openTailoredCv(code);   // from the form's panel the window stays behind: the person is on the form, the notification says it is ready
       return {ok: true, usd: Math.round(cost * 100) / 100, letter: letter.ok, ...await scoring};
     } catch (error) {
+      flow.why(error);
       if (!quiet) notify(t('kitNotice.cvFailedTitle'), t('kitNotice.nameReason',{name,reason:error.message}), {view: 'jobs', job: code}, 'bad');
       return {ok: false, error: error.message};
     }
