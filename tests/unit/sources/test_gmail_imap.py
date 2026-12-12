@@ -215,6 +215,16 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((chosen.scopes, chosen.reads_calendar), ((google_scopes.GMAIL,), False))
         google.events.assert_not_called()
 
+    def test_with_calendar_off_the_google_sign_in_alone_reads_no_calendar(self):
+        # Gitar on #4623: no Gmail route connected, so the reader is the bare Google sign-in; the check still reads no calendar.
+        from src.ai import mail
+        google = mock.Mock(scopes=(google_scopes.CALENDAR,), spec=['scopes', 'events'])
+        chosen = self.choose(None, google)
+        self.assertIs(chosen, google)
+        self.assertFalse(mail.reads_calendar(chosen))
+        with mock.patch.object(gmail_route, 'READ_CALENDAR', True):
+            self.assertTrue(mail.reads_calendar(chosen), 'switched back on, the sign-in reads it as before')
+
     def test_an_app_password_alone_reads_gmail_and_no_calendar(self):
         chosen = self.choose(('sam@example.com', 'pw'), None)
         self.assertEqual((chosen.scopes, chosen.reads_calendar), ((google_scopes.GMAIL,), False))

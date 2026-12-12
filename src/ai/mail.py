@@ -31,6 +31,7 @@ import sys
 from .. import run_log, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
 from ..sources.google import Google
+from ..sources import gmail_route
 from ..sources.gmail_route import mail_reader
 from ..sources.google_scopes import CALENDAR, GMAIL, PART_NAMES, WHAT_IT_LOSES, MissingScope, offered
 from ..stores import open_stores
@@ -85,6 +86,12 @@ def reader():
     google_scopes.GMAIL_THROUGH_GOOGLE is off). None: nothing connected."""
     google = Google.from_env()
     return mail_reader(google) or google
+
+
+def reads_calendar(found):
+    """Whether the check reads Google Calendar with this reader: only while src/sources/gmail_route.py READ_CALENDAR is on (off since 12 Dec 2026),
+    whatever reads mail, even the Google sign-in alone when no Gmail route is connected (Gitar on #4623); then as the reader says."""
+    return gmail_route.READ_CALENDAR and getattr(found, 'reads_calendar', True)
 
 
 def _no_gmail(gaps):
@@ -214,7 +221,7 @@ def main(argv=None):
     try:
         from ..paths import jobs_db
         from . import added  # jobs tracked from an email get facts and a fit score, like found ones
-        print(run(None, google, days=args.days, send=sender, calendar=not args.no_calendar and getattr(google, 'reads_calendar', True), dry_run=args.dry_run,
+        print(run(None, google, days=args.days, send=sender, calendar=not args.no_calendar and reads_calendar(google), dry_run=args.dry_run,
                   stats=stats, on_new=added.hook(stores, jobs_db(), log),
                   always_report=args.always_report, stores=stores, send_reminder=reminder_sender))
         if logged:
