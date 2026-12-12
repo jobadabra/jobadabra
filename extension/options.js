@@ -18,7 +18,7 @@ function renderLanguage() {
 }
 // This copy's version and, while the app answers, whether it is the newest: kept by the report every 30 s (tab-report.js, store-update.js standingOf).
 async function versionLine() {
-  const {version} = chrome.runtime.getManifest(), {versionStanding} = await chrome.storage.local.get('versionStanding');
+  const {version} = chrome.runtime.getManifest(), {versionStanding} = await chrome.storage.local.get('versionStanding').catch(() => ({}));   // storage that fails: the version alone
   const key = connectionState === 'connected' && versionStanding?.version === version && {current: 'version.current', update: 'version.update', 'on-way': 'version.onWay'}[versionStanding.standing];
   $('version').textContent = t(key || 'version.only', {version});
 }

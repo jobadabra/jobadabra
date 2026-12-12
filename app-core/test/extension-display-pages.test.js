@@ -23,7 +23,7 @@ async function page(file,blocked='locale') {
     const locale=Array.isArray(keys)&&keys.includes('extensionLanguage');
     if((blocked==='locale')===locale)return new Promise((resolve,reject)=>{pending.push({resolve,reject});began();});
     return Promise.resolve({workerUrl:'http://fictional',token:'test',extensionLanguage:'ro',testMode:true});
-  },set:async value=>{actions.push(value);}},onChanged:{addListener(){}}},permissions:{contains:async()=>false,request:async()=>false,remove:async()=>true},runtime:{openOptionsPage(){},sendMessage(message,reply){actions.push(message);reply?.({ok:true});}},tabs:{query:async()=>[{id:1,url:'https://fictional.example'}]}};
+  },set:async value=>{actions.push(value);}},onChanged:{addListener(){}}},permissions:{contains:async()=>false,request:async()=>false,remove:async()=>true},runtime:{getManifest:()=>({version:'0.9.786'}),openOptionsPage(){},sendMessage(message,reply){actions.push(message);reply?.({ok:true});}},tabs:{query:async()=>[{id:1,url:'https://fictional.example'}]}};
   const loaded=import(new URL(file+'.js?display-pages-'+serial++,base));
   await started;await flush();
   return{dom,nodes:dom.window.document,registered,pending,actions,loaded};
@@ -62,6 +62,7 @@ test('unloaded or rejected settings cannot write blank credentials or accept ear
       for(const read of p.pending)if(reject)read.reject(Error('fictional settings unavailable'));else read.resolve({workerUrl:'http://saved-worker',token:'saved-token',testMode:true});
       await p.loaded;await flush();
       if(reject) {
+        assert.equal(p.nodes.getElementById('version').textContent,'Extensia 0.9.786','storage that fails: the version, no claim that it is the newest');
         await leave(p,'workerUrl');assert.equal(p.actions.length,0);assert.equal(p.nodes.getElementById('workerUrl').disabled,true);
       } else {
         assert.equal(p.nodes.getElementById('workerUrl').value,'http://saved-worker');
