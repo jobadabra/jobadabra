@@ -42,12 +42,14 @@ export const cancel = () => cancelFlow(FLOW);
 
 /**
  * Connect Gmail: `run(args, input)` runs `python -m <args>` (input on stdin) and resolves {code, stdout}; `openExternal(url)` opens the person's browser;
- * `post(url, body)` resolves the website's JSON answer.
+ * `post(url, body)` resolves the website's JSON answer; `step(name)` hears each step as it begins (lib/flow-health.js FLOWS.gmail).
  * @returns {Promise<{ok: true, email: string} | {ok: false, code: string, said?: string}>} code: site (no link), browser, cancelled, timeout, account, or the engine's own
  */
-export async function connectGmail({run, openExternal, post, site = SITE, timeout = WAIT_MS}) {
+export async function connectGmail({run, openExternal, post, site = SITE, timeout = WAIT_MS, step = () => {}}) {
+  step('prepare');
   const tenant = answerOf((await run(['src.sources.gmail_truto', 'tenant'])).stdout)?.tenant;
   if (!tenant) return {ok: false, code: 'failed'};
+  step('link');
   const {state, result} = begin(FLOW, {timeout, timeoutError: 'timeout'});
   const linked = await post(`${site}/api/gmail/link`, {tenant, state}).catch(error => ({ok: false, error: error.message}));
   if (!linked?.ok || !/^https:\/\//.test(linked.url || '')) {
@@ -55,11 +57,13 @@ export async function connectGmail({run, openExternal, post, site = SITE, timeou
     await result;
     return {ok: false, code: 'site', said: linked?.error || ''};
   }
-  try { await openExternal(linked.url); } catch { fail(FLOW, 'browser'); }
+  step('browser');
+  try { await openExternal(linked.url); step('consent'); } catch { fail(FLOW, 'browser'); }
   const answer = await result;
-  if (!answer.ok) return {ok: false, code: {Cancelled: 'cancelled', timeout: 'timeout', browser: 'browser'}[answer.error] || 'failed'};
+  if (!answer.ok) return {ok: false, code: {'Cancelled.': 'cancelled', timeout: 'timeout', browser: 'browser'}[answer.error] || 'failed'};
   const account = answer.fields.integrated_account_id;
   if (!account) return {ok: false, code: 'account'};
+  step('save');
   const saved = answerOf((await run(['src.sources.gmail_truto', 'save'], JSON.stringify({account}))).stdout);
   return saved || {ok: false, code: 'failed'};
 }

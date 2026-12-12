@@ -1,0 +1,139 @@
+// Flow health (lib/flow-health.js): every attempt at a key flow reports one start and how it ended, so a broken or hung flow is seen without the person telling us
+// (owner, 12 Dec 2026, after a tester's Connect Gmail "got stuck"). Guard: privacy — only the listed words, a number and a random id leave the computer.
+import assert from 'node:assert/strict';
+import {afterEach, test} from 'node:test';
+import {EVENTS, cleanProps} from '../../../lib/analytics.js';
+import {FLOWS, createFlowHealth, startFlowHealth, trackFlow} from '../../../lib/flow-health.js';
+import {registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
+import {receive} from '../../../lib/oauth-handoff.js';
+import {event} from '../../../lib/telemetry.js';
+
+// One app: its files, its clock and timers (turned by hand), and what it sent to the site (`reports`) and to PostHog (`events`).
+function app({files = {}, version = '0.9.49', on = true} = {}) {
+  const sent = {reports: [], events: []}, timers = [];
+  let t = 1_000_000;
+  const storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
+  const deps = {storage, version, enabled: () => on, now: () => t, record: (kind, fields) => sent.reports.push(event(kind, fields, {install: 'install-1', version, now: t})),
+    track: (name, props) => sent.events.push({name, props}), setTimer: (fn, ms) => { const timer = {fn, at: t + ms}; timers.push(timer); return timer; }, clearTimer: timer => { if (timer) timer.off = true; }};
+  const pass = ms => { t += ms; for (const timer of timers) if (!timer.off && timer.at <= t) { timer.off = true; timer.fn(); } };
+  return {deps, files, sent, pass, ends: () => sent.reports.filter(item => item.act === 'end')};
+}
+afterEach(() => startFlowHealth(null));
+
+const TENANT = 't'.repeat(43);
+// Settings → Gmail's Connect as the window presses it, with a stand-in website and engine. `consent(state)` is what the person does in the browser.
+function gmail({consent = () => {}, site = {ok: true, url: 'https://app.truto.one/c'}, saved = {ok: true, email: 'sam@example.com'}} = {}) {
+  const handlers = {};
+  let state = '';
+  const pipeline = {run: async (_storage, args) => ({code: 0, stdout: JSON.stringify(args[1] === 'tenant' ? {tenant: TENANT} : saved)})};
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {},
+    post: async (_url, body) => { state = body.state; return site; }, openExternal: async () => { setImmediate(() => consent(state)); }});
+  return handlers;
+}
+const allow = state => receive('gmail-connect', new URLSearchParams({state, integrated_account_id: 'acc-1'}));
+
+test('Connect Gmail that works: one start, one ok with its last step, the same attempt, to the site and PostHog', async () => {
+  const one = app();
+  startFlowHealth(one.deps);
+  assert.equal((await gmail({consent: allow}).gmailConnect()).ok, true);
+  const [start, end, ...more] = one.sent.reports;
+  assert.equal(more.length, 0);
+  assert.deepEqual([start.kind, start.flow, start.act, start.route], ['flow', 'gmail', 'start', 'truto']);
+  assert.deepEqual([end.act, end.outcome, end.step, end.seconds, end.reason], ['end', 'ok', 'save', 0, undefined]);
+  assert.match(start.attempt, /^[a-z0-9]{8}$/);
+  assert.equal(end.attempt, start.attempt);
+  assert.deepEqual(one.sent.events.map(item => item.name), ['flow_start', 'flow_end']);
+});
+
+test('the website gives no link, or the engine refuses the account: failed, with the step and the code', async () => {
+  for (const [given, step, reason] of [[{site: {ok: false, error: 'no link for sam@example.com'}}, 'link', 'site'], [{consent: allow, saved: {ok: false, code: 'unreachable', said: 'sam@example.com'}}, 'save', 'unreachable']]) {
+    const one = app();
+    startFlowHealth(one.deps);
+    await gmail(given).gmailConnect();
+    assert.deepEqual(one.ends().map(item => [item.outcome, item.step, item.reason]), [['failed', step, reason]]);
+    assert.ok(!JSON.stringify(one.sent).includes('sam@'), 'what the site or the engine said never leaves');
+  }
+});
+
+test('Cancel is cancelled, not failed, for the window and for the report', async () => {
+  const one = app();
+  startFlowHealth(one.deps);
+  const handlers = gmail({consent: () => handlers.gmailConnectCancel()});
+  assert.deepEqual(await handlers.gmailConnect(), {ok: false, code: 'cancelled'});
+  assert.deepEqual(one.ends().map(item => [item.outcome, item.step]), [['cancelled', 'consent']]);
+});
+
+test('a connect nobody answers is abandoned after its limit; if it still finishes, that end is sent too', async () => {
+  const one = app();
+  startFlowHealth(one.deps);
+  let state = '';
+  const waiting = gmail({consent: given => { state = given; }}).gmailConnect();
+  while (!state) await new Promise(setImmediate);
+  one.pass(FLOWS.gmail.limitMs - 1);
+  assert.equal(one.ends().length, 0);
+  one.pass(1);
+  assert.deepEqual(one.ends().map(item => [item.outcome, item.step, item.reason]), [['abandoned', 'consent', 'no-answer']]);
+  allow(state);
+  await waiting;
+  assert.deepEqual(one.ends().map(item => item.outcome), ['abandoned', 'ok']);
+  assert.equal(new Set(one.sent.reports.map(item => item.attempt)).size, 1);
+});
+
+test('the app quit in the middle: the next start says so once, under the version that ran it', async () => {
+  const one = app();
+  createFlowHealth(one.deps).start('gmail', 'truto').step('consent');
+  const next = app({files: one.files, version: '0.9.50'});
+  createFlowHealth(next.deps);
+  assert.deepEqual(next.ends().map(item => [item.outcome, item.step, item.reason, item.version]), [['abandoned', 'consent', 'app-closed', '0.9.49']]);
+  assert.equal(next.ends()[0].attempt, one.sent.reports[0].attempt);
+  const third = app({files: one.files});
+  createFlowHealth(third.deps);
+  assert.equal(third.sent.reports.length, 0);
+});
+
+test('a finished or abandoned attempt is not told again at the next start; a broken file is an empty one', () => {
+  const one = app(), flows = createFlowHealth(one.deps);
+  flows.start('gmail', 'truto').end('ok');
+  flows.start('gmail', 'truto');
+  one.pass(FLOWS.gmail.limitMs);
+  for (const files of [one.files, {'flow-open.json': '{"a":'}, {'flow-open.json': '[null, {"flow": "nonsense"}]'}]) {
+    const next = app({files});
+    createFlowHealth(next.deps);
+    assert.equal(next.sent.reports.length, 0);
+  }
+});
+
+test('a flow that throws is failed and still throws; a code outside the list is "other"', async () => {
+  const one = app();
+  startFlowHealth(one.deps);
+  await assert.rejects(trackFlow('gmail', 'truto', async () => { throw new Error('token of sam@example.com'); }), /token of/);
+  await trackFlow('gmail', 'truto', async () => ({ok: false, code: 'Mail of sam@example.com refused'}));
+  assert.deepEqual(one.ends().map(item => item.reason), ['failed', 'other']);
+  assert.ok(!JSON.stringify(one.sent).includes('sam@'));
+});
+
+test('reports off, or never started (demo, tests, a run from source): the flow runs and nothing is sent or written', async () => {
+  const off = app({on: false});
+  startFlowHealth(off.deps);
+  assert.deepEqual(await trackFlow('gmail', 'truto', async flow => { flow.step('consent'); return {ok: true}; }), {ok: true});
+  startFlowHealth(null);
+  assert.deepEqual(await trackFlow('gmail', 'truto', async flow => { flow.step('consent'); return {ok: true}; }), {ok: true});
+  assert.deepEqual([off.sent.reports, off.sent.events, off.files], [[], [], {}]);
+});
+
+test('a failing disk or sender never breaks the flow', async () => {
+  const one = app(), broken = () => { throw new Error('disk full'); };
+  startFlowHealth({...one.deps, record: broken, track: broken, storage: {readText: broken, writeText: broken}});
+  assert.deepEqual(await trackFlow('gmail', 'truto', async () => ({ok: true})), {ok: true});
+});
+
+test('PostHog\'s allow-list takes both events with every property', async () => {
+  const one = app();
+  startFlowHealth(one.deps);
+  await gmail({site: {ok: false}}).gmailConnect();
+  for (const {name, props} of one.sent.events) {
+    assert.ok(EVENTS.includes(name), name);
+    assert.deepEqual(cleanProps(props), props, name);
+  }
+  assert.deepEqual(Object.keys(one.sent.events[1].props).sort(), ['attempt', 'flow', 'flow_version', 'outcome', 'reason', 'route', 'seconds', 'step']);
+});
