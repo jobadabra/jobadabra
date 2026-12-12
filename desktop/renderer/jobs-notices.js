@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 // The counts are set by pages/jobs-render.js (stuck) and pages/jobs-score-call.js (unscored); pages/focus-suggestions.js draws the bar. A later notice is one more
 // row here (its kind in suggestions.js LOOK and PROBLEMS, its action in NOTICE_DOES and focus-suggestions.js RUN). Guarded by test/unit/renderer/jobs-notices.test.js.
 
-export const NOTICE_DOES = ['show_stuck', 'check_now', 'open_suggestions'];
+export const NOTICE_DOES = ['show_stuck', 'check_now', 'update_extension', 'open_suggestions'];
 
 const counts = {stuck: 0, unscored: 0};
 /** Set one notice's count (`stuck` | `unscored`, 0 = nothing to say); the bar is redrawn on the `jobs-notices` event only when it changed. */
@@ -17,23 +17,32 @@ export function setNoticeCount(part, count) {
   globalThis.document?.dispatchEvent(new Event('jobs-notices'));
 }
 
+let extension = null;
+/** The Chrome extension is behind and can be updated ({title, short, detail, button} from pages/extension-update.js), or null; the bar is redrawn only when it changed. */
+export function setExtensionNotice(view) {
+  if (JSON.stringify(extension) === JSON.stringify(view)) return;
+  extension = view;
+  globalThis.document?.dispatchEvent(new Event('jobs-notices'));
+}
+
 // A row of the pool's shape (question-entries.js row): no Not now, a count is not a suggestion to dismiss; it goes when the count does.
 const row = (kind, fields) => ({kind, home: 'jobs', topic: 'applying', source: '', evidence: [], answers: [], ...fields});
 
-/** The notices' rows for these counts (the ones set last by default): [] when both are 0. */
-export function noticeEntries({stuck = counts.stuck, unscored = counts.unscored} = {}) {
+/** The notices' rows for these counts (the ones set last by default): [] when there is nothing to say. */
+export function noticeEntries({stuck = counts.stuck, unscored = counts.unscored, update = extension} = {}) {
   const rows = [];
   if (stuck > 0) rows.push(row('stuck', {key: 'jobs:stuck', blocking: true, title: t('pagesDynamicJobs.m231', {count: stuck}), short: t('pagesDynamicJobs.stuckShort', {count: stuck}), detail: '',
     actions: [{label: t('screenStaticMain.text47'), do: 'show_stuck'}]}));
   if (unscored > 0) rows.push(row('unscored', {key: 'jobs:unscored', blocking: false, title: t('pagesDynamicJobs.notScoredTitle', {unscored}), short: t('pagesDynamicJobs.notScoredShort', {unscored}),
     detail: t('pagesDynamicJobs.notScoredHint'), actions: [{label: t('screenStaticMain.text52'), do: 'check_now'}]}));
+  if (update) rows.push(row('extension', {key: 'jobs:extension', blocking: false, title: update.title, short: update.short, detail: update.detail, actions: [{label: update.button, do: 'update_extension'}]}));
   return rows;
 }
 
 // Urgency (owner, 8 Dec 2026): "things that block applying first (stuck in Applying, cover letter missing), then things that improve results (old scores, unscored, details
 // missing, search suggestions)". Kinds not named keep their own order after these, in the second group.
 export const BLOCKS = ['stuck', 'letter'];
-const IMPROVES = ['rescore', 'unscored', 'details'];
+const IMPROVES = ['extension', 'rescore', 'unscored', 'details'];
 const ORDER = [...BLOCKS, ...IMPROVES];
 const rank = entry => { const at = ORDER.indexOf(entry.kind); return at < 0 ? ORDER.length : at; };
 

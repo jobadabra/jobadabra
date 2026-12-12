@@ -27,7 +27,7 @@ export const LOOK = {insight: {icon: 'bulb', tone: 'warn', badge: 'Insight'}, fu
   'questions-error': {icon: 'alert', tone: 'bad', badge: 'Not loaded'},
   rescore: {icon: 'refresh', tone: 'warn', badge: 'Old scores'},   // the Jobs list's scores from the previous search settings (renderer/rescore-entry.js; was the yellow bar above the list)
   // The Jobs page's own notices (renderer/jobs-notices.js; owner, 8 Dec 2026: one notice area on Jobs): were the banner and the callout above the list
-  stuck: {icon: 'alert', tone: 'bad', badge: ''}, unscored: {icon: 'sparkle', tone: 'warn', badge: ''}, suggestions: {icon: 'bulb', tone: 'info', badge: ''},   // the bar shows no badge
+  stuck: {icon: 'alert', tone: 'bad', badge: ''}, unscored: {icon: 'sparkle', tone: 'warn', badge: ''}, suggestions: {icon: 'bulb', tone: 'info', badge: ''}, extension: {icon: 'puzzle', tone: 'warn', badge: ''},   // the bar shows no badge
   skills: {icon: 'file', tone: 'info', badge: 'Your CV'}};   // Insights PR 2 (#6): skills only the Experience bank has
 
 // Translate known app-owned badge/source names only; unknown source text stays original.

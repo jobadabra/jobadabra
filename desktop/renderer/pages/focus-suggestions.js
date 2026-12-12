@@ -27,6 +27,7 @@ import {loadReports} from './reports.js';
 import {funnelEntries} from './funnel-cards.js';
 import {runCommand, startTailor} from './actions.js';
 import {openActivity} from './activity.js';
+import {openExtensionUpdate} from './extension-update.js';
 import {openTune} from './tune.js';
 import {toastMessage} from './startup.js';
 import {pressDesktopAi, setDesktopAiSeams} from './desktop-ai.js';
@@ -100,6 +101,7 @@ export const RUN = {
   // The Jobs page's own notices (renderer/jobs-notices.js): what their banner's and callout's buttons did.
   show_stuck: () => document.dispatchEvent(new Event('jobs-show-stuck')),   // pages/jobs.js filters the list to them
   check_now: () => $('refresh').click(),   // Find jobs: the check scores what is not scored yet
+  update_extension: () => openExtensionUpdate(),   // the browser's extensions page and the step to take there (pages/extension-update.js)
   open_funnel: () => { openView('reports'); loadReports('funnel'); },   // the funnel advice item: Reports → Funnel, where the funnels live
   open_suggestions: () => { showAll = true; redraw(); openView('focus'); $('focus-suggestions')?.scrollIntoView({block: 'start'}); },   // where they live, opened to all: Always on or Analyze may be past the first 3
 };
@@ -254,8 +256,8 @@ function redraw() { if (lastArgs) renderFocusSuggestions({entries: pool, hidden:
 // The bar opened in place (this run only): every item, grouped; folded, the most urgent item in full and "+N more".
 let barOpen = false;
 // Kinds that need no Focus read (counts this window already has), so a Focus that cannot be read must not hide them.
-// Why (5 Nov 2026): the old-scores row is the one place that offers the re-score; 8 Dec 2026: the stuck and not-scored notices moved in beside it.
-const LOCAL = new Set(['rescore', 'stuck', 'unscored']);
+// Why (5 Nov 2026): the old-scores row is the one place that offers the re-score; 8 Dec 2026: the stuck and not-scored notices moved in beside it; 12 Dec 2026: the extension's version notice too.
+const LOCAL = new Set(['rescore', 'stuck', 'unscored', 'extension']);
 
 // Open: each group's heading, then its items (owner, 8 Dec 2026: "Replace the unlabelled coloured count badges with clear grouping").
 // Only the first item's button is filled (owner, 8 Dec 2026); the rest are outlined.

@@ -23,6 +23,12 @@ test('the stuck and not-scored notices are items: their words, their one button,
   assert.deepEqual(noticeEntries({stuck: 0, unscored: 0}), []);
 });
 
+test('an extension that can be updated is one item, with its one button', () => {
+  const [item] = noticeEntries({update: {title: 'behind', short: 'old', detail: 'press Update', button: 'Update it'}});
+  assert.deepEqual([item.kind, item.short, item.actions], ['extension', 'old', [{label: 'Update it', do: 'update_extension'}]]);
+  assert.deepEqual(barEntries([item]).map(entry => entry.kind), ['extension'], 'a problem, never counted as a search suggestion');
+});
+
 test('urgency: what blocks applying first (stuck, cover letter), then old scores, not scored, details; other kinds keep their order after', () => {
   const kinds = byUrgency(['details', 'tune', 'unscored', 'letter', 'rescore', 'stuck', 'week'].map(kind => row(kind))).map(entry => entry.kind);
   assert.deepEqual(kinds, ['stuck', 'letter', 'rescore', 'unscored', 'details', 'tune', 'week']);

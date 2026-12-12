@@ -1,0 +1,55 @@
+// Is the person's Chrome extension older than this app's, and what can be done about it: one answer for the Settings card and the Jobs bar (renderer/pages/extension-update.js).
+// Guard: desktop/test/unit/extension/extension-update.test.js.
+//
+// Why (12 Dec 2026, owner: "I think I'm not having the latest chrome extension... Can we add a popup to update the chrome Jobadabra extension every time there is a new version?"): a beta app,
+// or a stable one while Google still reviews, is ahead of the store. "Update it" is only true when the store has a newer version, so the app asks the store itself; that also answers for an
+// extension too old to ask (extension/store-update.js).
+import * as server from './server.js';
+import {STORE_EXTENSION_ID} from './server-env.js';
+import {olderThan} from './extension-target.js';
+import {guarded} from './real-world.js';
+
+// The address Chrome itself asks for updates (public, no login): the question holds the extension's public id and nothing about the person. prodversion: any Chrome the extension runs on.
+export const STORE_CHECK = `https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=150.0&x=id%3D${STORE_EXTENSION_ID}%26uc`;
+const KEEP_MS = 60 * 60 * 1000, RETRY_MS = 10 * 60 * 1000;
+export const GRACE_MS = 10 * 60 * 1000;   // the extension updates itself within minutes (extension/store-update.js): nothing is said before that
+
+/** The published version in the store's answer, '' when it names none. */
+export const storeVersionIn = xml => /<updatecheck\b[^>]*\sversion="([\d.]+)"/.exec(String(xml))?.[1] || '';
+
+/** Reads the published version, kept for an hour. A failed read keeps the last known one ('' before the first) and is tried again after 10 minutes. -> async now => version */
+export function storeReader(fetcher = guarded(globalThis.fetch, 'ask the Chrome Web Store for its version')) {
+  let kept = {until: 0, version: ''};
+  return async (now = Date.now()) => {
+    if (now < kept.until) return kept.version;
+    let version = '';
+    try { const answer = await fetcher(STORE_CHECK, {signal: AbortSignal.timeout(10000)}); if (answer.ok) version = storeVersionIn(await answer.text()); } catch { /* offline: asked again later */ }
+    kept = {until: now + (version ? KEEP_MS : RETRY_MS), version: version || kept.version};
+    return kept.version;
+  };
+}
+
+/**
+ * seen: the person's check-in {id, version} or null; latest: the version this app ships; store: the published one ('' = not known).
+ * -> {state, version, target}: '' nothing to say · 'update' the store has a newer one (target) · 'on-way' the store has none yet · 'reload' a copy loaded from a folder, whose files are newer (target).
+ */
+export function updateOf({seen, latest, store}) {
+  const version = seen?.version || '', none = {state: '', version, target: ''};
+  if (!version || !latest || !olderThan(version, latest)) return none;
+  if (seen.id !== STORE_EXTENSION_ID) return {state: 'reload', version, target: latest};
+  if (!store) return none;
+  return olderThan(version, store) ? {state: 'update', version, target: store} : {state: 'on-way', version, target: ''};
+}
+
+/** The window's question, answered from the last check-in; the store is asked only for a store copy older than the app. */
+export function createExtensionUpdate({seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
+  let first = {key: '', at: 0};
+  return async () => {
+    const copy = seen(), ships = latest();
+    const behind = copy?.id === STORE_EXTENSION_ID && !!copy.version && !!ships && olderThan(copy.version, ships);
+    const found = updateOf({seen: copy, latest: ships, store: behind ? await readStore(now()) : ''});
+    const key = found.target && `${found.version} ${found.target}`;
+    if (key !== first.key) first = {key, at: now()};
+    return key && now() - first.at < GRACE_MS ? {...found, state: ''} : found;
+  };
+}

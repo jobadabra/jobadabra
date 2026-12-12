@@ -57,6 +57,7 @@ import {openCard} from './strategy-cards.js';
 import {reviewPreferences} from './job-preferences.js';
 import * as viewHistory from '../view-history.js';
 import {buildCommands} from './build.js';
+import {extensionUpdateCommands} from './extension-update.js';
 import {initMenu, refreshMenu} from './menu.js';
 import {FILTER_OPTIONS} from '../jobs-filters.js';
 import {setFilters} from './jobs-filter-menu.js';
@@ -395,7 +396,7 @@ export function paletteCommands() {
     named.add(`${page}|${name}`);
     add(page, name, finalText('card', {page: paletteGroup(page)}), `${view} page card section`, () => { openView(view); reveal(heading); }, {node: heading});
   });
-  for (const command of buildCommands()) add(command.group, command.label, command.hint, command.keywords, command.run);   // Restart to get N fixes (pages/build.js)
+  for (const command of [...buildCommands(), ...extensionUpdateCommands()]) add(command.group, command.label, command.hint, command.keywords, command.run);   // Restart to get N fixes (pages/build.js), Update the Chrome extension (pages/extension-update.js)
   return commands;
 }
 

@@ -13,6 +13,7 @@ import {launchOnce} from './chrome-launch-once.js';
 import {extensionTarget, linkedinPageOpener, openExtensionPage} from './extension-target.js';
 import {newer} from './updater.js';
 import {registerLinkedinHandlers} from './linkedin-handlers.js';
+import {createExtensionUpdate} from './extension-update.js';
 import {registerFillSettings} from './fill-settings.js';
 import {registerEasyApplyHandlers} from './easy-apply-handlers.js';
 import {createSignIn} from './linkedin-signin-window.js';
@@ -74,6 +75,8 @@ export function registerBrowserHandlers(ctx) {
     return {folder: extensionFolder(), latest: server.latestExtension(), installed, browserUp, browser: apply.launchBrowser(),
       looked: extensionInstall.lookedFor({})};  // where it was looked for, for a browser that keeps profiles elsewhere
   });
+  const extensionUpdate = createExtensionUpdate();
+  ipcMain.handle('extensionUpdate', () => (DEMO ? storage.settings().demoExtensionUpdate || null : extensionUpdate()));   // is it older than this app, and can the store update it (lib/extension-update.js)
   // The computer's part of installing it, in one press: Chrome on its extensions page, the extension's folder in
   // front of the user, and its path on the clipboard — the Load unpacked dialog then takes ⌘⇧G, ⌘V, Return.
   // The step-1 chip: try to open Chrome on its extensions page, and put the URL on the clipboard too — Chrome

@@ -7,10 +7,10 @@ export function browserWords(app) {
   return {name, scheme, extensionsUrl: `${scheme}://extensions`};
 }
 
-// Chrome's wording -> that browser's. Text without Chrome in it is untouched ("Claude in Chrome" is another product: keep it out of what this reads).
+// Chrome's wording -> that browser's. Text without Chrome in it is untouched ("Claude in Chrome" is another product: keep it out of what this reads). The Chrome Web Store keeps its name: Edge and Brave install from it too.
 export function inBrowser(text, app) {
   const {name, scheme} = browserWords(app);
-  return String(text).replace(/chrome:\/\/extensions/g, `${scheme}://extensions`).replace(/\bChrome\b/g, name);
+  return String(text).replace(/chrome:\/\/extensions/g, `${scheme}://extensions`).replace(/\bChrome\b(?! Web Store)/g, name);
 }
 
 // Every text node under `root` (except those inside an element matching the selector `skip`), rewritten from its original so a second call with another browser starts from Chrome's words.
