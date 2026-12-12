@@ -343,7 +343,7 @@ export function aiLeaveGuard(proceed) {
   if (!settingsGuard || !document.getElementById('setting-ai')) return true;
   return settingsGuard(proceed);
 }
-// The engine's name in "Switched to <name>" and "Switch back to <name>" (also pages/ai-needed-ask.js).
+// The engine's name in "Switched to <name>", the card notes and the guard's "Use <name>".
 export const engineName = id => ({free: builtInText(shared.plan?.plan).title, api: t('aiSwitch.claudeKey'), openai: t('aiSwitch.openaiKey'), cli: CLI.claude.short, codex: CLI.openai.short}[id] || id);
 
 export function showEngineSettings() {

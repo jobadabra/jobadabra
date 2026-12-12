@@ -85,7 +85,7 @@ export function showSetupFinish() {
 
 // ---------- wizard ----------
 export function goStep(name) {
-  // Leaving the AI step (Skip, Back, the sidebar, Exit) while the AI in use cannot run asks first: "Stay and add key" / "Switch back to <previous>" (owner, 8 Dec 2026).
+  // Leaving the AI step (Skip, Back, the sidebar, Exit) while the AI in use cannot run asks first: "Stay and fix" / "Use Built-in AI" (owner, 8 + 11 Dec 2026; the chooser's guard, pages/ai-engine.js).
   const onAi = document.querySelector('.step[data-step="ai"]') && !document.querySelector('.step[data-step="ai"]').hidden;
   if (onAi && name !== 'ai' && !aiStepGuard(() => goStep(name))) return;
   refreshStepLabels();
