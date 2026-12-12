@@ -67,7 +67,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (info.status !== 'loading' && info.status !== 'complete' && !info.url?.includes(`#${FILL_MARK}`)) return;
   claimAppTab(tabId, tab.url);   // before any await: a followOpener still reading its opener's keys must not write over this job (tabs.js)
   let origin = '';
-  try { origin = new URL(tab.url).origin + '/*'; } catch { return; } if (await anotherWorks()) return;   // the other Jobadabra extension takes this page (one-copy.js)
+  try { origin = new URL(tab.url).origin + '/*'; } catch { return; } if (await anotherWorks()) { decide('panel', 'left to the other Jobadabra extension', {tab: tabId, at: info.status || ''}); return; }   // one-copy.js
   if (!(await chrome.permissions.contains({origins: [origin]}))) {
     // Not one of the supported job sites, and "Work on every job site" is off: wait for Allow, visibly (site-allow.js).
     if (info.status === 'complete') await fillWaitsForAllow(tabId, tab.url, {decide});

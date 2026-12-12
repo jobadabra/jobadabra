@@ -16,7 +16,7 @@ async function copy(id, {installed = [], named, owned = false, hangs = false} = 
   };
   const file = await import(`../../../../extension/one-copy.js?copy=${++load}`);
   file.answerCopies();
-  const tell = (message, sender) => new Promise(resolve => { if (answer(message, {id: sender}, resolve) !== true) resolve(undefined); });
+  const tell = (message, sender) => new Promise(resolve => { answer(message, {id: sender}, resolve); resolve(undefined); });
   return {...file, store, asked, tell};
 }
 
@@ -62,9 +62,15 @@ test('the hidden browser\'s copy never asks', async () => {
   assert.deepEqual(owned.asked, []);
 });
 
-test('only our own extensions are answered', async () => {
+// Gitar on #4626: the store copy answered "not here" to a beta copy the app did not name yet, and both worked.
+test('a copy the app does not name yet rests beside a named one, which answers it', async () => {
+  const store = await copy(STORE);
+  assert.deepEqual(await store.tell({type: 'jobadabra-here'}, BETA), {here: true});
+  const beta = await copy(BETA, {installed: [STORE]});
+  assert.equal(await beta.anotherWorks(0), true);
+});
+
+test('only that one question is answered', async () => {
   const folder = await copy(FOLDER);
-  assert.deepEqual(await folder.tell({type: 'jobadabra-here'}, STORE), {here: true});
-  assert.deepEqual(await folder.tell({type: 'jobadabra-here'}, 'a'.repeat(32)), {here: false});
-  assert.equal(await folder.tell({type: 'stop'}, STORE), undefined, 'any other message is not ours');
+  assert.equal(await folder.tell({type: 'stop'}, STORE), undefined);
 });

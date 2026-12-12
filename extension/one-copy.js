@@ -47,11 +47,10 @@ export function anotherWorks(now = Date.now()) {
   return last.found;
 }
 
-/** Answers the other copies. Registered while the worker starts, so that their question can wake it. Only our own extensions get an answer. */
+/**
+ * Answers the other copies. Registered while the worker starts, so that their question can wake it.
+ * Why (12 Dec 2026, Gitar on #4626): any asker gets the answer. Only a listed one did, so a copy the app does not name yet (the beta item) was told nobody was here, and both worked.
+ */
 export function answerCopies() {
-  chrome.runtime.onMessageExternal?.addListener((message, sender, reply) => {
-    if (message?.type !== HERE) return false;
-    copies().then(all => reply({here: all.includes(sender?.id)}), () => reply({here: false}));
-    return true;
-  });
+  chrome.runtime.onMessageExternal?.addListener((message, _sender, reply) => { if (message?.type === HERE) reply({here: true}); return false; });
 }

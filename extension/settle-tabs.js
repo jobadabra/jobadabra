@@ -1,6 +1,7 @@
 // After a reload (moved out of background.js, 13 Oct 2026, a pure move to keep that file under its size limit): put the panel back on tabs the app opened, and take it off every
 // other page (Calendly, a job site you were reading). The old script's listeners die with the reload; the pill they drew does not.
 import {decide} from './log.js';
+import {anotherWorks} from './one-copy.js';
 import {sessionGet} from './tab-memory.js';
 import {stripMark, tabArmed} from './tab-pages.js';
 import {bindMark, fromOf, startJob} from './tab-identity.js';
@@ -9,6 +10,8 @@ import {bindMark, fromOf, startJob} from './tab-identity.js';
 export function createSettleOpenTabs({arm, memoryReady}) {
   return async function settleOpenTabs() {
     await memoryReady();
+    // Why (12 Dec 2026, the beta listing): a copy installed beside a working one took the pages that one had open, and swept its panel off the rest as if it were an old one of its own.
+    if (await anotherWorks()) return;
     const tabs = await chrome.tabs.query({}).catch(() => []);
     for (const tab of tabs) {
       if (tab.id == null || !/^https:/.test(tab.url || '')) continue;
