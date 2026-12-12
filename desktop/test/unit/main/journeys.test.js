@@ -17,7 +17,7 @@ import '../../journeys-reopen.js';
 import '../../journeys-background-queue.js';
 import '../../journeys-ai-need.js';
 import '../../journeys-submit-confirmation.js';
-import '../../journeys-stopped-tab.js'; import '../../journeys-gmail-connect.js';
+import '../../journeys-stopped-tab.js'; import '../../journeys-gmail-connect.js'; import '../../journeys-replaced-cv.js';
 import * as terminals from '../../../lib/terminals.js';
 import * as apply from '../../../lib/apply.js';
 import {createSessionFlow} from '../../../lib/session-flow.js';

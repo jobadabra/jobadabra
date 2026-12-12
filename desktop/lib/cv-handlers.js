@@ -32,14 +32,11 @@ export function registerCvAndLettersHandlers(ctx) {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
     if (!key && !ai) return {ok: false, error: cvNotice('chooseAi')};
     try {
-      let cost = 0;
-      if (!cvlib.baseCv(storage)) {
-        if (!fs.existsSync(storage.path('cv.pdf'))) return {ok: false, error: cvNotice('addCvSettings')};
-        cost += (await atUpload.ensure(storage, {client: ai, key, look: keepLook})).usd || 0;
-      }
+      const {cv, usd: cost} = await atUpload.currentCv(storage, {client: ai, key, look: keepLook});
+      if (!cv) return {ok: false, error: cvNotice('addCvSettings')};
       const job = await pipeline.posting(storage, String(code));
       if (!job.ok) return {ok: false, error: job.error};
-      const cv = cvlib.baseCv(storage), {profile} = await strategy.profileTexts(storage).catch(() => ({profile: ''}));
+      const {profile} = await strategy.profileTexts(storage).catch(() => ({profile: ''}));
       const result = await matchCheck.check(storage, key, {job, cv, profile, client: ai, bank: knownText(storage, cv)});
       appLog('cv', 'match check', {grade: result.grade, musts: result.musts.length, knockouts: result.knockouts.length, usd: result.usd});
       return {ok: true, ...matchCheck.save(storage, String(code), cv, job, {...result, usd: Math.round((result.usd + cost) * 100) / 100})};
@@ -124,10 +121,7 @@ export function registerCvAndLettersHandlers(ctx) {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
     if (!key && !ai) return {ok: false, error: cvNotice('chooseAi')};
     try {
-      if (!cvlib.baseCv(storage)) {
-        if (!fs.existsSync(storage.path('cv.pdf'))) return {ok: false, error: cvNotice('addCv')};
-        await atUpload.ensure(storage, {client: ai, key, look: keepLook});
-      }
+      if (!(await atUpload.currentCv(storage, {client: ai, key, look: keepLook})).cv) return {ok: false, error: cvNotice('addCv')};
       const contact = await contactDetails.read(storage).catch(() => ({}));
       const result = await letters.generate(storage, {apiKey: key, client: ai, feedback: String(feedback).slice(0, 1000),
         name: contact.full_name || [contact.first_name, contact.last_name].filter(Boolean).join(' '), paidBy: letters.paidByOf({key, client: ai})});

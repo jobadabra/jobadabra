@@ -18,11 +18,21 @@ export function ensure(storage, {client = null, key = '', look = null, force = f
   const folder = cvlib.dir(storage);
   // An import already running read the PDF that was there when it started: if another CV was set meanwhile, that one is read next (issue #355).
   if (inflight.has(folder)) return inflight.get(folder).then(result => (cvlib.importedFrom(storage) === cvlib.pdfHash(storage) ? result : ensure(storage, {client, key, look, atUpload})));
-  const from = cvlib.importedFrom(storage);
-  if (!force && cvlib.baseCv(storage) && (from ? from === cvlib.pdfHash(storage) : !atUpload)) return Promise.resolve({skipped: 'already imported'});
+  const from = cvlib.importedFrom(storage), state = storage.settings().cvImport?.state;
+  if (!force && cvlib.baseCv(storage) && (from ? from === cvlib.pdfHash(storage) : !atUpload && (!state || state === 'done'))) return Promise.resolve({skipped: 'already imported'});
   const run = cvlib.importPdf(storage, key, client, {look}).finally(() => inflight.delete(folder));
   inflight.set(folder, run);
   return run;
+}
+
+/**
+ * The CV facts an AI task starts from (Tailor CV, CV match, the base letter): the CV on this computer, read now when its file was not read yet. -> {cv (null: no CV yet), usd}; it
+ * throws when the file cannot be read. Why (a tester, 11 Dec 2026): the callers asked only "is there a cv.json", so a replaced CV whose reading had failed or waited for an AI was
+ * passed over and the old CV was tailored, without a word.
+ */
+export async function currentCv(storage, options = {}) {
+  const {usd = 0} = await ensure(storage, options);
+  return {cv: cvlib.baseCv(storage), usd};
 }
 
 // The CV picked by the person (Settings, onboarding, Activity and the Actions card all call chooseCv). -> {name, review, done}: the upload is

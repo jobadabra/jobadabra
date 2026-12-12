@@ -13,7 +13,7 @@ const record=(name,value)=>(...args)=>{root().calls.push([name,...args]);return 
 const forbidden=name=>(...args)=>{root().forbidden.push([name,args]);throw Error('Forbidden real boundary: '+name);};
 const modules={
   'apply.js':{pickUntailored:record('pick',jobs=>jobs),nothingToTailor:()=> 'canonical empty result'},
-  'cv-import-at-upload.js':{ensure:forbidden('import CV')},
+  'cv-import-at-upload.js':{currentCv:async()=>({cv:root().missingCV?null:{source:'The CV read now'},usd:root().readingCost || 0})},
   'claude-code.js':{client:()=>root().missingAI?null:{fake:true}},
   'cv.js':{MODEL:'fake-model',baseCv:()=>root().missingCV?null:{source:'Fake base'},aboutFor:async()=>({fake:true}),
     tailor:async(_storage,_job,_key,options)=>{root().calls.push(['fake-tailor',options]);if(root().providerError)throw Error(root().providerError);return{usd:0.1,result:{changes:root().changes || ['one','two']}};},
@@ -184,4 +184,10 @@ test('real ready notice keeps English defaults and uses Russian/Romanian count f
     await p.tailorCv('J1','Raw',{show:false});const text=p.state.notes.at(-1)[1];
     assert.ok(text.includes(noticeText('kitNotice.changesCount',{count})));assert.ok(!text.includes(noticeText('kitNotice.warningsSuffix',{count:0})));
   }
+});
+test('Tailor CV hands the AI the CV that was read now, not the one on disk, and counts what the reading cost (#4603)', async t => {
+  const p = rig(t, {readingCost: 0.2});
+  const result = await p.tailorCv('J1', 'SRE · Acme', {show: false});
+  assert.deepEqual(p.state.calls.find(call => call[0] === 'fake-tailor')[1].base, {source: 'The CV read now'});
+  assert.equal(result.usd, 0.3);
 });

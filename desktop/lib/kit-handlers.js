@@ -17,7 +17,6 @@ import * as pipeline from './pipeline.js';
 import {registerReadyHandlers} from './ready-handlers.js';
 import {readinessOf} from './apply-readiness-registry.js';
 import * as strategy from './strategy.js';
-import fs from 'node:fs';
 import {log as appLog} from './log.js';
 import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
@@ -99,14 +98,12 @@ export function registerKitHandlers(ctx) {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
     if (!key && !ai) return noAi(quiet);
     try {
-      let cost = 0;
-      if (!cvlib.baseCv(storage)) {
-        if (!fs.existsSync(storage.path('cv.pdf'))) return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')};
-        cost += (await atUpload.ensure(storage, {client: ai, key, look: keepLook})).usd || 0;
-      }
+      const current = await atUpload.currentCv(storage, {client: ai, key, look: keepLook}), main = current.cv;
+      if (!main) return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')};
+      let cost = current.usd;
       const job = await pipeline.posting(storage, code);
       if (!job.ok) return {ok: false, error: job.error};
-      const main = cvlib.baseCv(storage), base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
+      const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
       const {profile} = await strategy.profileTexts(storage);
       // The person's own PDF edited in place when it can be (same design, fonts and pages); otherwise today's template.
       const own = readCvPdf ? await inPlace.prepare(storage, base, readCvPdf) : {why: 'no PDF reader'};
