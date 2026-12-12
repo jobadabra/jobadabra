@@ -4,6 +4,7 @@ The fit is not judged again: one small AI call reads the tailored CV and says, p
 subtraction (score_evidence.value). So a gain is only ever a requirement the CV now shows, never two scores that differ by chance.
 `before` keeps the score the main CV gave. A Re-score of a tailored job asks again with the CV the app kept (score_evidence.tailored_cv). Tests: tests/unit/ai/test_score_tailored.py."""
 import json
+import sys
 
 from . import engine, score_evidence
 
@@ -41,6 +42,15 @@ def with_answers(data, answers):
             listed.append({**item, 'shown_in': state, 'evidence': evidence or item['evidence']} if state else item)
     before = data['before'] if data.get('before') is not None else data['score']
     return {**data, 'requirements': listed, 'before': before, 'score': score_evidence.value(data['reachable'], listed)}
+
+
+def kept(client, model, data, cv):
+    """apply() beside a score just made: a check that fails leaves that score, the main CV's, as it is (it is made and paid for) and says so in the run's log."""
+    try:
+        return apply(client, model, data, cv)
+    except Exception as error:  # noqa: BLE001 (whatever the check hit, the fit stands without it)
+        print(f'Tailored CV not checked for this score: {type(error).__name__}', file=sys.stderr)
+        return data, None
 
 
 def apply(client, model, data, cv):

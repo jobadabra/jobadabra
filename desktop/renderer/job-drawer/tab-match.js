@@ -26,7 +26,7 @@ export function matchTab({job, page}, redraw = () => {}) {
   if (match.scoring_method === 'Previous') {
     nodes.push(stateCard({title: t('helpers.oldProfile'), text: t('helpers.oldProfileText')}));
   }
-  nodes.push(...scoreMade(match, job.code && !job.tailored ? tailorAction(job, redraw) : null));
+  nodes.push(...scoreMade(match, job.code ? tailorAction(job, redraw) : null));
   if (match.fit_detail) nodes.push(fitDetail(match));
   nodes.push(...matchGroups(match).filter(part => part.title === t('helpers.fit')).map(part => group(part.title, part.lines)));
   return nodes;

@@ -31,7 +31,7 @@ function requirement(item) {
   return row;
 }
 
-/** The Match tab's cards for this job: [] when the score has no list behind it. tailor: the "Tailor CV" button, or null where it has no meaning (already tailored, no posting). */
+/** The Match tab's cards for this job: [] when the score has no list behind it. tailor: the "Tailor CV" button, or null where it has no meaning (no posting). */
 export function scoreMade(job, tailor = null) {
   const needs = asked(job);
   if (!needs.length) return [];
@@ -39,7 +39,7 @@ export function scoreMade(job, tailor = null) {
   const made = el('section', 'jd-card');
   made.append(el('h3', '', t('helpers.scoreMade')), gain?.gained
     ? sum([[t('helpers.beforeTailoring'), gain.from, t('helpers.withMainCv')], '+', [t('helpers.wonByTailoring'), gain.gained, '', 'is-gain'], '=', [t('helpers.score'), job.fit, t('helpers.withTailoredCv')]])
-    : sum([[t('helpers.yourFit'), gain?.to ?? job.fit, t('helpers.yourFitNote')], '−', [t('helpers.leftOut'), gain?.possible ?? 0, gain ? t('helpers.leftOutNote', {count: hidden}) : t('helpers.nothingLeftOut')], '=', [t('helpers.score'), job.fit, t('helpers.withMainCv')]]));
+    : sum([[t('helpers.yourFit'), gain?.to ?? job.fit, t('helpers.yourFitNote')], '−', [t('helpers.leftOut'), gain?.possible ?? 0, gain ? t('helpers.leftOutNote', {count: hidden}) : t('helpers.nothingLeftOut')], '=', [t('helpers.score'), job.fit, t(job.fit_detail.evidence.before == null ? 'helpers.withMainCv' : 'helpers.withTailoredCv')]]));
   const cards = [made];
   if (ringGain(job)?.possible) cards.push(stateCard({icon: 'sparkle', tone: 'warn', title: t('helpers.canReach', {score: gain.to}), text: t('helpers.canReachText'), actions: tailor ? [tailor] : []}));
   const list = el('section', 'jd-card'), rest = needs.slice(FIRST);

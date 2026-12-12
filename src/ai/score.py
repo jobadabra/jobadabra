@@ -277,7 +277,7 @@ def score_one(client, model, job, profile, effort=None):
     data, usage = _score_once(client, model, job, profile, effort)   # on Free AI a job that can show is asked twice (score_agree)
     data, usage = score_agree.steady(data, usage, lambda: _score_once(client, model, job, profile, effort), RESCORE_MIN)
     data = score_evidence.apply(data)   # last, so two asks agree on the fit itself, then the CV's gap comes off once
-    data, again = score_tailored.apply(client, model, data, score_evidence.tailored_cv(job.get('url') or ''))   # a job tailored before this re-score keeps its gain
+    data, again = score_tailored.kept(client, model, data, score_evidence.tailored_cv(job.get('url') or ''))   # a job tailored before this re-score keeps its gain
     return data, cost.combined(usage, again) if again else usage
 
 

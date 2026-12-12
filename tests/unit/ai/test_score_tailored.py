@@ -51,6 +51,12 @@ class ScoreTailoredTest(unittest.TestCase):
             self.assertEqual(score_tailored.apply(ai, 'm', data, cv), (data, None))
         ai.messages.create.assert_not_called()
 
+    def test_a_failed_check_keeps_the_score_already_made(self):
+        first, broken = scored(), mock.Mock()
+        for failure in (RuntimeError('stopped with max_tokens'), ValueError('not json')):
+            broken.messages.create.side_effect = failure
+            self.assertEqual(score_tailored.kept(broken, 'm', first, 'cv'), (first, None))
+
     def test_the_list_survives_a_text_column_whole(self):
         kept = score_evidence.shown(scored())
         self.assertEqual(score_evidence.unpack(score_evidence.pack(kept)), kept)

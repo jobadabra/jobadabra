@@ -13,7 +13,8 @@ const job = (fit, evidence, more = {}) => ({fit, fit_detail: {evidence}, ...more
 test('points to win before tailoring, points won after it, and nothing when there is nothing to say', () => {
   assert.deepEqual(scoreGain(job(75, {reachable: 83})), {possible: 8, to: 83});
   assert.deepEqual(scoreGain(job(83, {reachable: 83, before: 75})), {gained: 8, from: 75});
-  for (const none of [job(83, {reachable: 83}), job(75, {reachable: 83, before: 75}), job(75, {reachable: 83}, {stale: true}), job(null, {reachable: 83}), {fit: 80}, {fit: 80, fit_detail: {}}, null]) assert.equal(scoreGain(none), null);
+  assert.deepEqual(scoreGain(job(75, {reachable: 83, before: 75})), {possible: 8, to: 83}, 'a tailoring that won nothing leaves the points to win');
+  for (const none of [job(83, {reachable: 83}), job(75, {reachable: 83}, {stale: true}), job(null, {reachable: 83}), {fit: 80}, {fit: 80, fit_detail: {}}, null]) assert.equal(scoreGain(none), null);
 });
 
 test('an application already sent: no points to win on the ring, the won ones stay, and the sum still adds up', () => {
@@ -34,6 +35,8 @@ test('the Match tab adds up: the fit, minus what the CV leaves out, is the score
   const text = scoreMade(job(75, {reachable: 83, requirements: [need('On call', 'experience'), need('Go', 'nowhere')]})).map(node => node.textContent).join(' ');
   assert.match(text, /Your fit83.*−Left out of your CV8.*=Score75/);
   assert.match(text, /Tailoring can take this to 83/);
+  const nothing = scoreMade(job(75, {reachable: 83, before: 75, requirements: [need('On call', 'experience')]})).map(node => node.textContent).join(' ');
+  assert.match(nothing, /Your fit83.*Left out of your CV8.*=Score75With your tailored CV/);
   const after = scoreMade(job(83, {reachable: 83, before: 75, requirements: [need('On call', 'cv')]})).map(node => node.textContent).join(' ');
   assert.match(after, /Before tailoring75.*\+From tailoring8=Score83/);
   assert.doesNotMatch(after, /can take this/);

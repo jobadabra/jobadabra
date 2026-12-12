@@ -1,11 +1,11 @@
 // What tailoring the CV does to a job's score, as the ring, the rows and the Match tab show it (src/ai/score_evidence.py makes the numbers): points it can win back, or points it won.
 // Why (owner, 12 Dec 2026: "the added scored with a different color... To hilight the gain in scoring/matching"): the gain is violet on the ring, never a second number. Pure; guarded by test/unit/renderer/score-gain.test.js.
 
-/** The job's {possible, to} (before tailoring), {gained, from} (after it), or null: nothing to gain, an old score, or a score made without a CV to look in. */
+/** The job's {possible, to} (before tailoring, or after one that won nothing), {gained, from} (after it), or null: nothing to gain, an old score, or a score made without a CV to look in. */
 export function scoreGain(job) {
   const {reachable = null, before = null} = job?.fit_detail?.evidence || {};
   if (job?.fit == null || job.stale) return null;
-  if (before != null) return job.fit > before ? {gained: job.fit - before, from: before} : null;
+  if (before != null && job.fit > before) return {gained: job.fit - before, from: before};
   return reachable != null && reachable > job.fit ? {possible: reachable - job.fit, to: reachable} : null;
 }
 

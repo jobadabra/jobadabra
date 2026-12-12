@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime, timezone
 
 from . import notification_cards as cards
-from .ai import kit as kit_module
+from .ai import kit as kit_module, score_evidence
 from .notion import ledger
 from .notion.ledger_record import RECORD_HEADING, build_fields, cv_version, record_markdown
 from .sources import ats
@@ -63,7 +63,7 @@ def _match_columns(found):
               for field, column, kind in COLUMNS}
     detail = found.get('fit_detail') or {}
     values.update({column: (detail.get('parts') or {}).get(part) for part, column in PARTS})
-    values.update({'Strengths': detail.get('strengths') or '', 'Gaps': detail.get('gaps') or ''})
+    values.update({'Strengths': detail.get('strengths') or '', 'Gaps': detail.get('gaps') or '', 'CV evidence': score_evidence.pack(detail.get('evidence'))})
     if found.get('last_update'):
         values['Last update'] = found['last_update']
     return values
