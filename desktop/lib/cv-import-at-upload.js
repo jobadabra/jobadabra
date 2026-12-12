@@ -36,20 +36,23 @@ export async function currentCv(storage, options = {}) {
 }
 
 // The CV picked by the person (Settings, onboarding, Activity and the Actions card all call chooseCv). -> {name, review, done}: the upload is
-// finished when this returns; done settles when the background import has (it never rejects).
+// finished when this returns; done settles when the background import has (it never rejects):
+// {ok}, or {ok: false, code, handoff?} for the flow report (lib/flow-health.js).
 export function setCv(storage, file, name, {client = null, key = '', look = null, toast = () => {}, now = new Date()} = {}) {
   const set = cvChange.replace(storage, file, name, now);
   const state = (value, extra = {}) => storage.saveSettings({cvImport: {state: value, at: new Date().toISOString(), ...extra}});
-  if (!client && !key) { state('waiting-for-ai'); return {...set, done: Promise.resolve()}; }
+  if (!client && !key) { state('waiting-for-ai'); return {...set, done: Promise.resolve({ok: false, handoff: true, code: 'no-ai'})}; }
   state('running');
   const done = ensure(storage, {client, key, look, atUpload: true}).then(result => {
     state('done');
     log('cv', 'CV read at upload', result.skipped ? {skipped: result.skipped} : {usd: result.usd});
+    return {ok: true};
   }).catch(error => {
     const message = String(error?.message || error).slice(0, 200);
     state('failed', {error: message});
     log('cv', 'CV not read at upload', {error: message});
     toast({title: 'CV not read yet', body: 'Your CV is saved. It will be read again when you tailor a CV.', target: {card: 'cv'}, tone: 'warn'});
+    return {ok: false, code: {401: 'refused', 402: 'refused', 429: 'limit'}[error?.status] || 'failed'};
   });
   return {...set, done};
 }

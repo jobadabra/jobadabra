@@ -1,4 +1,4 @@
-// Flow health: each attempt at a key flow (Connect Gmail, Connect Google) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
 // Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
 // it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
@@ -16,6 +16,10 @@ export const FLOWS = {
     reasons: ['site', 'browser', 'timeout', 'account', 'missing', 'password', 'refused', 'all-mail', 'offline', 'unreachable']},
   google: {steps: ['browser', 'consent', 'save'], limitMs: 7 * MIN,   // the engine waits 5 min for Google's answer (src/sources/google_auth.py)
     reasons: ['no-app', 'timeout', 'unreachable', 'refused', 'missing', 'token', 'check']},   // lib/google-connect-handlers.js ENDINGS
+  ai: {steps: ['install', 'sign-in', 'verify'], limitMs: 12 * MIN,   // lib/plan-install.js HANG_GUARD_MS: an install may take 10 min
+    reasons: ['timeout', 'offline', 'blocked', 'not-found', 'unsupported', 'opened-page', 'refused', 'unreachable', 'free-failed',
+      'nothing', 'elsewhere', 'app-only', 'broken', 'checking', 'needs-git', 'check-failed', 'sign-in']},   // this line: the lib/plan-readiness.js states that are not ready
+  cv: {steps: ['convert', 'save', 'read'], limitMs: 15 * MIN, reasons: ['no-ai', 'refused', 'limit']},   // lib/setup-handlers.js chooseCv; the reading goes on after the upload returned
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
@@ -82,15 +86,17 @@ export const startFlowHealth = deps => { tracker = deps ? quietly(() => createFl
 
 /**
  * Runs one attempt at `flow`: `work(attempt)` does it, calls attempt.step(name) on its way, and resolves the app's usual {ok, code}. Its answer (or its error) is passed on as it is.
- * ok is a success, code "cancelled" the person's Cancel, any other code a failure with that reason.
+ * ok is a success, code "cancelled" the person's Cancel, `handoff` the person's turn (never counted as a failure), any other code a failure with that reason.
+ * `read(answer)` gives those fields for an answer of another shape.
  */
-export async function trackFlow(flow, route, work) {
+export async function trackFlow(flow, route, work, read = answer => answer) {
   const attempt = tracker?.start(flow, route) || NO_ATTEMPT;
   try {
     const answer = await work(attempt);
-    if (answer?.ok) attempt.end('ok');
-    else if (answer?.code === 'cancelled') attempt.end('cancelled');
-    else attempt.end('failed', answer?.code || 'failed');
+    const said = read(answer);
+    if (said?.ok) attempt.end('ok');
+    else if (said?.code === 'cancelled') attempt.end('cancelled');
+    else attempt.end(said?.handoff ? 'handoff' : 'failed', said?.code || 'failed');
     return answer;
   } catch (error) { attempt.end('failed', 'failed'); throw error; }
 }
