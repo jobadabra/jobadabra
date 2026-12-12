@@ -2,6 +2,14 @@
    Tokens only (test/guards/rules/design.test.js). */
 .exp-add-row { gap: var(--sp-2); margin-bottom: var(--sp-3); flex-wrap: wrap; }
 
+/* The three cards that make Experience grow (pages/experience-grow.js, owner 12 Dec 2026). */
+#exp-tell > textarea { width: 100%; }
+.grow-found:empty, #exp-tell > .message:empty, :is(#exp-asked-message, #exp-tech-message):empty { display: none; }
+#exp-asked > button { margin-top: var(--sp-3); }
+.grow-found > h4 { margin: var(--sp-4) 0 0; }
+.grow-actions { gap: var(--sp-3); margin-top: var(--sp-3); flex-wrap: wrap; align-items: center; }
+#exp-tech > .values-input { margin-top: var(--sp-3); }
+
 .gap-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-md); }
 .gap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 .gap-row + .gap-row { border-top: 1px solid var(--line); }
