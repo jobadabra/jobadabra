@@ -5,7 +5,7 @@ import {scoutDue, searchSteps} from '../../../lib/search-steps.js';
 import {runWarned} from '../../../renderer/run-status.js';
 
 const storage = (settings = {}) => ({settings: () => ({aiEngine: 'cli', ...settings}), saveSettings: patch => Object.assign(settings, patch), secret: () => ''});
-const stale = () => new Date(Date.now() - 2 * 86400000).toISOString();
+const stale = () => new Date(Date.now() - 2 * 86400000).toISOString();   // clock: relative two days before the press, whenever this runs
 const justNow = () => new Date().toISOString();   // clock: relative the step compares "today" with a stamp made a moment ago, whenever this runs
 
 // Owner, 12 Dec 2026: "should we have More employers as a separate action/task? Shouldn't it happen inside Find jobs or in the background without informing the user?"
