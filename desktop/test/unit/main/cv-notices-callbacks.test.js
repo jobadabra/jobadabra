@@ -10,7 +10,7 @@ import {setLocale} from '../../../i18n/index.js';
 const state = globalThis.__cvNoticesTest = {trips: [], client: null, base: null, saved: null, record: null, raw: '', calls: []};
 const trip = name => { state.trips.push(name); throw new Error(`Forbidden test service: ${name}`); };
 const sources = {
-  'cv-import-at-upload.js': 'export const ensure = () => globalThis.__cvNoticesTrip("CV import"); export const setBuiltCv = () => globalThis.__cvNoticesTrip("CV write");',
+  'cv-import-at-upload.js': 'export const ensure = () => globalThis.__cvNoticesTrip("CV import"); export const currentCv = async () => ({cv: globalThis.__cvNoticesTest.base, usd: 0}); export const setBuiltCv = () => globalThis.__cvNoticesTrip("CV write");',
   'claude-code.js': 'export const client = () => globalThis.__cvNoticesTest.client;',
   'contact.js': 'export const read = () => globalThis.__cvNoticesTrip("contact read");',
   'cv-check.js': 'export const saved = () => globalThis.__cvNoticesTest.saved; export const review = () => globalThis.__cvNoticesTrip("AI review");',

@@ -106,3 +106,38 @@ test('a second CV picked while the first is still being read is read too, and im
   assert.equal(cv.baseCv(storage).name, 'From CV B');
   assert.equal(cv.importedFrom(storage), cv.pdfHash(storage), 'the facts on disk come from the PDF on disk');
 });
+
+// A tester, 11 Dec 2026: "after I updated my CV I can't regenerate the tailored CV". The old CV's cv.json was enough for Tailor, so a new CV not read yet was passed over in silence.
+for (const [state, client] of [['failed', calls => fakeClient(calls, {fail: true})], ['waiting-for-ai', () => null]]) {
+  for (const origin of ['known', 'unknown']) {
+    test(`a replaced CV not read yet (${state}, the old one of ${origin} origin) is read before it is used, never the old one`, async () => {
+      const calls = [], storage = tempStorage();
+      await atUpload.setCv(storage, pdf('old'), 'old.pdf', {client: fakeClient([]), key: ''}).done;
+      if (origin === 'unknown') fs.rmSync(path.join(cv.dir(storage), 'import.json'));   // a cv.json from before import.json was written
+      await atUpload.setCv(storage, pdf('new'), 'new.pdf', {client: client([]), key: ''}).done;
+      assert.equal(storage.settings().cvImport.state, state);
+      const reader = {messages: {create: async () => { calls.push(1); return {stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({...CV, name: 'From the new CV'})}], usage: {input_tokens: 10, output_tokens: 10}}; }}};
+      assert.equal((await atUpload.currentCv(storage, {client: reader, key: ''})).cv.name, 'From the new CV');
+      assert.equal((await atUpload.currentCv(storage, {client: reader, key: ''})).cv.name, 'From the new CV');
+      assert.equal(calls.length, 1, 'read once');
+      await assert.rejects(async () => {
+        await atUpload.setCv(storage, pdf('third'), 'third.pdf', {client: null, key: ''}).done;
+        await atUpload.currentCv(storage, {client: fakeClient([], {fail: true}), key: ''});
+      }, /model unavailable/, 'it cannot be read: say so, never go on with the old one');
+    });
+  }
+}
+
+test('no CV at all: null, no call; a cv.json the person edited, for the CV on this computer, is used as it is', async () => {
+  const calls = [], storage = tempStorage();
+  assert.deepEqual(await atUpload.currentCv(storage, {client: fakeClient(calls), key: ''}), {cv: null, usd: 0});
+  await atUpload.setCv(storage, pdf('mine'), 'mine.pdf', {client: fakeClient([]), key: ''}).done;
+  fs.writeFileSync(path.join(cv.dir(storage), 'cv.json'), JSON.stringify({...CV, summary: 'Edited by hand.'}));
+  assert.equal((await atUpload.currentCv(storage, {client: fakeClient(calls), key: ''})).cv.summary, 'Edited by hand.');
+  assert.equal(calls.length, 0);
+});
+
+test('everything that starts an AI task from the CV asks currentCv, never "is there a cv.json"', () => {
+  const guessed = sources.filter(([f, s]) => f !== 'cv-import-at-upload.js' && /if \(!cvlib\.baseCv\(storage\)\)/.test(s)).map(([f]) => f);
+  assert.deepEqual(guessed, [], 'use (await atUpload.currentCv(storage, {...})).cv');
+});
