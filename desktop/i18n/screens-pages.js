@@ -34,6 +34,7 @@ import {messages as easyApply} from './catalogs/pages/easy-apply.js';
 import {messages as extensionUpdate} from './catalogs/pages/extension-update.js';
 import {messages as gmailImap} from './catalogs/pages/gmail-imap.js';
 import {messages as gmailTruto} from './catalogs/pages/gmail-truto.js';
+import {messages as grow} from './catalogs/pages/grow.js';
 import {messages as readinessTab} from './catalogs/pages/readiness-tab.js';
 import {messages as misc} from './catalogs/pages/misc.js';
 import {messages as extraCommon} from './catalogs/pages/extra-common.js';
@@ -124,4 +125,5 @@ for (const [locale, messages] of Object.entries(shortJobs)) registerMessages(loc
 for (const [locale, messages] of Object.entries(shortReady)) registerMessages(locale, 'pagesShortReady', messages);
 for (const [locale, messages] of Object.entries(shortSettings)) registerMessages(locale, 'pagesShortSettings', messages);
 for (const [locale, messages] of Object.entries(auditpunct)) registerMessages(locale, 'pagesAuditPunct', messages);
+for (const [locale, messages] of Object.entries(grow)) registerMessages(locale, 'pagesGrow', messages);
 for (const [locale, messages] of Object.entries(finalCopy)) registerMessages(locale, 'pagesFinalCopy', messages);

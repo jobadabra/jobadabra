@@ -7,8 +7,10 @@ import {plainError} from '../run-warnings.js';
 import {el, pill, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {$, message, runWhen} from './core.js';
+import {shared} from './shared.js';
 import {loadExperienceProfile} from './experience-profile.js';
 import {swr} from '../swr.js';
+import {askedCard, bestAsks, techCard, tellCard} from './experience-grow.js';
 
 const plural = (n, word) => countedLabel(word, n);
 
@@ -149,6 +151,7 @@ export function showExperience(view) {
     if (answer.ok) showExperience(answer); else message('exp-message', answer.error || t('pagesEmployers.removeFailed'), 'error');
   };
   $('exp-versions').replaceChildren(...(view.sources.length ? [versionsBlock(rows, view.sources.length)] : []), ...addedBlock(view.added, removeAdded));
+  techCard($('setting-experience-tech'), $('exp-tech'), view, {saved: grown, remove: removeAdded});
   const extras = view.roles.reduce((n, r) => n + r.bullets.filter(b => b.from !== 'Main CV').length, 0);
   $('exp-count').textContent = view.roles.length ? `${plural(view.roles.length, 'role')}${extras ? t('pagesDynamicExperience.m155', {"plural": plural(extras, 'detail')}) : ''}` : '';
   $('setting-experience-sources').dataset.summary = sourcesSummary(view);   // the folded card's one line (profile-fold.js)
@@ -234,7 +237,16 @@ export function showLinkedin(status) {
     button(t('pagesProfile.disconnect'), 'link', async node => { node.disabled = true; await window.pilot.linkedinDisconnect(); showLinkedin(null); }));
 }
 
+// What the best jobs ask for and Experience lacks (experience-grow.js); read again after something was added, so it is not asked about any more.
+function loadAsked() {
+  const jobs = shared.allJobs?.length ? Promise.resolve({jobs: shared.allJobs}) : window.pilot.jobs();
+  return jobs.then(found => window.pilot.experienceAsked(bestAsks(found.jobs || []))).then(asked => askedCard($('setting-experience-asked'), $('exp-asked'), asked, {saved: showExperience})).catch(() => {});
+}
+const grown = view => { showExperience(view); loadAsked(); };
+
 export async function loadExperience() {
+  tellCard($('exp-tell'), {saved: grown});
+  loadAsked();
   loadExperienceProfile();   // Professional summary and Strengths, from the Profile page
   showLinkedin(await window.pilot.linkedinStatus().catch(() => null));
   message('exp-message', '');
