@@ -1,0 +1,94 @@
+// Flow health: each attempt at a key flow (Connect Gmail first) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
+// it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
+// Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
+// Invariants:
+//   - only a flow, a route, a step, an outcome and a reason from the lists here, seconds, and a random attempt id leave; any other reason is "other", never its text;
+//   - an attempt sends one start and one end; only one that finishes after it was called abandoned sends a second end, and the last end counts (the site's rule);
+//   - reporting never changes, delays or breaks the flow: every send and file write is caught.
+// Guard: test/unit/main/flow-health.test.js.
+import crypto from 'node:crypto';
+
+const MIN = 60_000;
+/** flow -> its steps in order, its own reason codes, and the time after which an attempt with no end is abandoned: longer than the flow's own time limit, so only a hang reaches it. */
+export const FLOWS = {
+  gmail: {steps: ['prepare', 'link', 'browser', 'consent', 'save'], limitMs: 12 * MIN,   // lib/gmail-truto.js WAIT_MS is 10 min
+    reasons: ['site', 'browser', 'timeout', 'account', 'missing', 'password', 'refused', 'all-mail', 'offline', 'unreachable']},
+};
+export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
+const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
+const OPEN_FILE = 'flow-open.json';   // the attempts running now, so the next start can tell the ones a quit cut off
+
+const quietly = work => { try { return work(); } catch { return undefined; } };
+const NO_ATTEMPT = {step() {}, end() {}};
+const newId = () => Array.from(crypto.randomBytes(8), byte => (byte % 36).toString(36)).join('');
+
+/**
+ * The tracker of one app run. `record(kind, fields)` is lib/telemetry.js, `track(name, props)` PostHog's (lib/analytics.js), `enabled()` the Technical reports switch.
+ * Creating it reports the attempts the last run left open. -> {start(flow, route) -> {step(name), end(outcome, reason)}}; neither ever throws.
+ */
+export function createFlowHealth({storage, version, record, track, enabled = () => true, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout}) {
+  const open = new Map();   // attempt id -> {flow, route, attempt, step, version}
+  const save = () => quietly(() => storage.writeText(OPEN_FILE, JSON.stringify([...open.values()])));
+  const send = (act, {flow, route, attempt, step, version: ran}, fields = {}) => {
+    const said = Object.fromEntries(Object.entries({flow, route, attempt, ...(act === 'end' ? {...fields, step} : {})}).filter(([, value]) => value !== undefined && value !== ''));
+    quietly(() => record('flow', {act, ...said, version: ran}));   // the version that ran the attempt, not the one that tells it after an update
+    quietly(() => track(`flow_${act}`, {...said, flow_version: ran}));
+  };
+  const reasonOf = (flow, reason) => (!reason || COMMON.includes(reason) || FLOWS[flow].reasons.includes(reason) ? reason : 'other');
+
+  const left = quietly(() => JSON.parse(storage.readText(OPEN_FILE) || '[]'));
+  const cut = (Array.isArray(left) ? left : []).filter(item => item && Object.hasOwn(FLOWS, item.flow) && /^[a-z0-9]{8}$/.test(item.attempt));
+  if (cut.length) {
+    save();
+    if (quietly(enabled)) for (const item of cut) send('end', {...item, step: FLOWS[item.flow].steps.includes(item.step) ? item.step : ''}, {outcome: 'abandoned', reason: 'app-closed'});
+  }
+
+  return {
+    start(flow, route) {
+      if (!Object.hasOwn(FLOWS, flow) || !quietly(enabled)) return NO_ATTEMPT;
+      const item = {flow, route, attempt: newId(), step: '', version}, began = now();
+      let ended = false;
+      const seconds = () => Math.round((now() - began) / 1000);
+      open.set(item.attempt, item);
+      save();
+      send('start', item);
+      const timer = setTimer(() => {
+        open.delete(item.attempt);
+        save();
+        send('end', item, {outcome: 'abandoned', reason: 'no-answer', seconds: seconds()});
+      }, FLOWS[flow].limitMs);
+      timer?.unref?.();
+      return {
+        step(name) { if (!ended && FLOWS[flow].steps.includes(name)) { item.step = name; if (open.has(item.attempt)) save(); } },
+        end(outcome, reason = '') {
+          if (ended || !OUTCOMES.includes(outcome)) return;
+          ended = true;
+          clearTimer(timer);
+          if (open.delete(item.attempt)) save();
+          send('end', item, {outcome, reason: outcome === 'ok' ? '' : reasonOf(flow, reason), seconds: seconds()});
+        },
+      };
+    },
+  };
+}
+
+// The one tracker of this app (started by lib/telemetry-handlers.js once reporting is on); without it every call is a no-op, as in demo mode and in tests.
+let tracker = null;
+/** Starts this app's tracker with createFlowHealth's deps; null stops it. */
+export const startFlowHealth = deps => { tracker = deps ? quietly(() => createFlowHealth(deps)) || null : null; };
+
+/**
+ * Runs one attempt at `flow`: `work(attempt)` does it, calls attempt.step(name) on its way, and resolves the app's usual {ok, code}. Its answer (or its error) is passed on as it is.
+ * ok is a success, code "cancelled" the person's Cancel, any other code a failure with that reason.
+ */
+export async function trackFlow(flow, route, work) {
+  const attempt = tracker?.start(flow, route) || NO_ATTEMPT;
+  try {
+    const answer = await work(attempt);
+    if (answer?.ok) attempt.end('ok');
+    else if (answer?.code === 'cancelled') attempt.end('cancelled');
+    else attempt.end('failed', answer?.code || 'failed');
+    return answer;
+  } catch (error) { attempt.end('failed', 'failed'); throw error; }
+}
