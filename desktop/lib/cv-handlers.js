@@ -42,15 +42,17 @@ export function registerCvAndLettersHandlers(ctx) {
       return {ok: true, ...matchCheck.save(storage, String(code), cv, job, {...result, usd: Math.round((result.usd + cost) * 100) / 100})};
     } catch (error) { return {ok: false, error: error.message}; }
   });
-  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status}));   // the session card: tailored for this job already, or being tailored now
+  ipcMain.handle('cvOf', (_, url, given = false, failed = false) => ({...cvOf(String(url || '')), coverLetterStatus: availableLetter(storage, String(url || ''), {given: given === true, failed: failed === true}).status, tailorError: tailorErrors.get(server.pageKey(String(url || ''))) || ''}));   // the session card: tailored for this job already, or being tailored now
+  const tailorErrors = new Map();   // page key → why its last tailoring failed, until the next one starts: a tab opened again during the run says it too (tab-documents.js follow)
   // Every "Tailor my CV" in the window (the session page, where the form panel's "Tailor in Jobadabra" sends the person; Jobs; the job drawer): while it runs the form's panel says
   // "Tailoring in Jobadabra…" (cvOf → the review poll); when it is done, the job's open form starts again so the tailored CV is attached from the start (lib/tailored-restart.js).
   // Why (27 Oct 2026, owner): the panel no longer starts tailoring itself; "the extension is not that smart to adapt on the fly and replace the general CV with the tailored one".
   ipcMain.handle('tailorCv', async (_, code, name, url) => {
     const keys = [...new Set([].concat(url || []).filter(Boolean).map(server.pageKey))];   // the job's posting and its form session's address (cvOf is asked by either)
-    for (const key of keys) tailoring.add(key);
+    for (const key of keys) { tailoring.add(key); tailorErrors.delete(key); }
     try {
       const result = await tailorCv(code, name);
+      if (!result?.ok && result?.error) for (const key of keys) tailorErrors.set(key, result.error);
       const restarted = result?.ok ? restartFormsOf(storage, code) : [];
       if (restarted.length) appLog('cv', 'tailored CV ready: the job\'s open form starts again with it', {code, forms: restarted.length});
       return result;

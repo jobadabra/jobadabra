@@ -37,13 +37,15 @@ function againButton(job, redraw, status) {
   const run = docButton(t('helpers.tailorAgain'), async () => {
     busy();
     const error = await tailor(job, redraw)();
-    if (!error) return;
+    if (error) failed(error);
+  });
+  const failed = error => {
     run.disabled = false; run.removeAttribute('aria-busy'); run.textContent = t('helpers.tailorAgain');
     status.replaceChildren(...readyStatus(), pill(t('helpers.failed'), 'bad'), error);   // the CV they have is still the good one
-  });
+  };
   const follow = async (seen = false) => {
-    const working = (await window.pilot.cvOf(job.url).catch(() => null))?.working;
-    if (working) { if (!seen) busy(); setTimeout(() => { if (status.isConnected !== false) follow(true); }, POLL); } else if (seen) redraw();
+    const {working = false, tailorError = ''} = await window.pilot.cvOf(job.url).catch(() => null) || {};
+    if (working) { if (!seen) busy(); setTimeout(() => { if (status.isConnected !== false) follow(true); }, POLL); } else if (seen) { if (tailorError) failed(tailorError); else redraw(); }
   };
   follow();
   return run;

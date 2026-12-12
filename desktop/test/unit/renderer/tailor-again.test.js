@@ -12,7 +12,7 @@ async function card({working = false} = {}) {
   const calls = [], opened = [], state = {redrawn: 0, working};
   let answer;
   globalThis.window.pilot = {
-    cvOf: async () => ({tailored: true, working: state.working}), jobLetter: async () => null, openTailoredCv: code => opened.push(code),
+    cvOf: async () => ({tailored: true, working: state.working, tailorError: state.tailorError || ''}), jobLetter: async () => null, openTailoredCv: code => opened.push(code),
     tailorCv: (...args) => { calls.push(args); return new Promise(resolve => { answer = resolve; }); },
   };
   const job = {code: 'J1', title: 'SRE', company: 'Acme', url: 'https://example.test/1', tailored: true};
@@ -55,4 +55,15 @@ test('a tab opened during a run shows it, and is drawn again when the run ends',
   t.mock.timers.tick(2000);
   await settle();
   assert.equal(c.state.redrawn, 1);
+});
+
+test('a run that failed while the tab was closed says why when it ends; the old CV stays ready', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const c = await card({working: true});
+  Object.assign(c.state, {working: false, tailorError: 'The AI is busy'});
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.match(c.cv.textContent, /Ready.*Failed.*The AI is busy/);
+  assert.equal(c.state.redrawn, 0);
+  assert.ok(c.button('Tailor again'), 'it can be tried again');
 });
