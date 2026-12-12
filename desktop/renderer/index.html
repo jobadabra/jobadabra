@@ -972,6 +972,20 @@
           </div>
           <div class="stale-draft" id="cv-changed" data-profile-panel="cv" data-wanted="0" hidden><span id="cv-changed-text"></span>
         <button class="secondary" id="cv-changed-open" data-i18n="screenStaticProfile.text202">Review what changes</button></div>
+          <div class="setting panel roomy" id="setting-experience-tell" data-profile-panel="experience" hidden>
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="sparkle"></i></span><div class="card-words"><h3 data-i18n="pagesGrow.tellTitle">Tell the AI what you have done</h3><p class="muted small" data-i18n="pagesGrow.tellLead">In your own words, any language. Tailoring picks from everything here, so the more it holds, the better each CV fits.</p></div></div></div>
+            <div id="exp-tell"></div>
+          </div>
+          <div class="setting panel roomy" id="setting-experience-asked" data-profile-panel="experience" data-wanted="0" hidden>
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="briefcase"></i></span><div class="card-words"><h3 data-i18n="pagesGrow.askedTitle">Jobs you match often ask for these</h3><p class="muted small" data-i18n="pagesGrow.askedLead">Not in your Experience yet. Say yes only to what you have really used.</p></div></div></div>
+            <div id="exp-asked"></div>
+            <p class="message" id="exp-asked-message"></p>
+          </div>
+          <div class="setting panel roomy" id="setting-experience-tech" data-profile-panel="experience" hidden>
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="layers"></i></span><div class="card-words"><h3 data-i18n="pagesGrow.techTitle">Technologies you have used</h3><p class="muted small" data-i18n="pagesGrow.techLead">From your CV versions and what you added. A tailored CV names the ones its job asks for.</p></div></div></div>
+            <div id="exp-tech"></div>
+            <p class="message" id="exp-tech-message"></p>
+          </div>
           <div class="setting panel roomy" id="setting-experience-sources" data-profile-panel="experience" hidden>
             <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="layers"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text257">Experience sources</h3><p class="muted small" data-i18n="screenStaticProfile.text258">Your main CV keeps its jobs, titles and dates; other versions only add facts to those jobs.</p></div></div></div>
             <div class="inline exp-add-row"><button class="secondary with-icon" id="exp-add-linkedin"><i data-icon="link"></i><span data-i18n="screenStaticProfile.text259">Add LinkedIn data</span></button>
