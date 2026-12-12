@@ -9,6 +9,7 @@ export default {
   "guardLead": "{reason}.",
   "reasonKeyMissing": "lipsește {key}",
   "reasonKeyRejected": "{key} a fost refuzată",
+  "reasonKeyNoCredits": "{key} nu mai are credit",
   "reasonCli": "{name} nu poate rula: autentifică-te, sau abonamentul tău s-a epuizat",
   "reasonNone": "niciun AI nu este ales",
   "claudeKey": "cheia API Claude",

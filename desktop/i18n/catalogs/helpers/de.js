@@ -271,6 +271,7 @@ export const messages = {
   "installedIdle": "Installiert · nicht verbunden",
   "notConnected": "Nicht verbunden",
   "keyRefused": "Schlüssel abgelehnt · neuen einfügen",
+  "keyNoCredits": "Kein Guthaben mehr · aufladen oder einen anderen einfügen",
   "connectedTick": "✓ Verbunden",
   "anyStatus": "Jeder Status",
   "queued": "Eingereiht",

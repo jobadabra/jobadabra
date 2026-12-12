@@ -39,7 +39,8 @@ export function aiTrouble(storage, {refused = false, cliState = cliStates.of} = 
   if (!KEYS[engine]) return null;
   const key = t(KEY_NAME[engine]);
   if (!storage.secret(KEYS[engine])) return {reason: t('aiSwitch.reasonKeyMissing', {key}), fix: 'add', engine, retry: false};
-  return refused && keyHealth(storage, engine).rejected ? {reason: t('aiSwitch.reasonKeyRejected', {key}), fix: 'change', engine, retry: true} : null;
+  const health = refused ? keyHealth(storage, engine) : null;
+  return health?.rejected ? {reason: t(health.why === 'credits' ? 'aiSwitch.reasonKeyNoCredits' : 'aiSwitch.reasonKeyRejected', {key}), fix: 'change', engine, retry: true} : null;
 }
 
 /**

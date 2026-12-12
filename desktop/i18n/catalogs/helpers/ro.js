@@ -271,6 +271,7 @@ export const messages = {
   "installedIdle": "Instalată · neconectată",
   "notConnected": "Neconectat",
   "keyRefused": "Cheie refuzată · lipește una nouă",
+  "keyNoCredits": "Fără credit · reîncarcă sau lipește alta",
   "connectedTick": "✓ Conectat",
   "anyStatus": "Orice stare",
   "queued": "În coadă",

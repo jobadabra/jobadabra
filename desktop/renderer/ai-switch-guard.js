@@ -11,7 +11,7 @@ const CLI_NAME = {cli: 'Claude Code', codex: 'Codex'};
 // The key's name in the person's language (aiSwitch.claudeKey / aiSwitch.openaiKey).
 export const keyName = engine => t(engine === 'openai' ? 'aiSwitch.openaiKey' : 'aiSwitch.claudeKey');
 /**
- * engine: 'free' | 'api' | 'openai' | 'cli' | 'codex' | null; state: the window's state ({ownSecrets, secrets, aiKeyBad}); cliUsable: the CLI's last check (null: not known yet);
+ * engine: 'free' | 'api' | 'openai' | 'cli' | 'codex' | null; state: the window's state ({ownSecrets, secrets, aiKeyBad, aiKeyWhy: 'refused' | 'credits'}); cliUsable: the CLI's last check (null: not known yet);
  * cliMissing: that check found no CLI on this computer.
  * -> {reason, fix, engine, retry} when it cannot run, or null. fix: 'add' | 'change' | 'cli' | 'choose' (the button that fixes it); retry: offer "Try again" (set up, but it could not run).
  * An unknown CLI state is never a problem: only a check that said no.
@@ -21,7 +21,7 @@ export function aiProblem(engine, state = {}, cliUsable = null, cliMissing = fal
   if (KEY[engine]) {
     const own = (state.ownSecrets || state.secrets || {})[KEY[engine]];
     if (!own) return {reason: t('aiSwitch.reasonKeyMissing', {key: keyName(engine)}), fix: 'add', engine, retry: false};
-    if (state.aiKeyBad === KEY[engine]) return {reason: t('aiSwitch.reasonKeyRejected', {key: keyName(engine)}), fix: 'change', engine, retry: true};
+    if (state.aiKeyBad === KEY[engine]) return {reason: t(state.aiKeyWhy === 'credits' ? 'aiSwitch.reasonKeyNoCredits' : 'aiSwitch.reasonKeyRejected', {key: keyName(engine)}), fix: 'change', engine, retry: true};
     return null;
   }
   if (CLI_NAME[engine] && cliUsable === false) {

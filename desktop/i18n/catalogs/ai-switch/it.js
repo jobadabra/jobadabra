@@ -9,6 +9,7 @@ export default {
   "guardLead": "{reason}.",
   "reasonKeyMissing": "manca la {key}",
   "reasonKeyRejected": "la {key} è stata rifiutata",
+  "reasonKeyNoCredits": "la {key} non ha più credito",
   "reasonCli": "{name} non può funzionare: accedi, oppure il tuo abbonamento è esaurito",
   "reasonNone": "nessuna IA scelta",
   "claudeKey": "chiave API Claude",

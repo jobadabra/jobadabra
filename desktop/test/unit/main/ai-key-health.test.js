@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {keyHealth, watchKeyHealth} from '../../../lib/ai-key-health.js';
+import {aiTrouble} from '../../../lib/ai-needed.js';
 import {AnthropicApi} from '../../../lib/ai/anthropic-api.js';
 import {OpenAiApi} from '../../../lib/ai/openai-api.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
@@ -20,7 +21,7 @@ test('a 401 on the user\'s own Anthropic key marks it refused (once), a good ans
   const stop = watchKeyHealth(() => store, {onRejected: engine => told.push(engine), now: () => '2026-11-03T02:00:00.000Z'});
   assert.equal(keyHealth(store, 'api').rejected, false, 'nothing heard yet: not refused');
   await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: refuse()})), /invalid x-api-key/);
-  assert.deepEqual(keyHealth(store, 'api'), {rejected: true, engine: 'api', secret: 'ANTHROPIC_API_KEY', at: '2026-11-03T02:00:00.000Z'});
+  assert.deepEqual(keyHealth(store, 'api'), {rejected: true, engine: 'api', secret: 'ANTHROPIC_API_KEY', at: '2026-11-03T02:00:00.000Z', why: 'refused'});
   await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: refuse()})));
   assert.deepEqual(told, ['api'], 'the window is told once, not on every failed step');
   assert.ok(!JSON.stringify(store.settings()).includes('fake-one'), 'the key itself is never stored in settings');
@@ -65,6 +66,38 @@ test('the streaming path (the strategy draft) tells the verdict too, and a secon
   assert.deepEqual(told, ['second'], 'one watcher, not two');
   assert.equal(keyHealth(store, 'api').rejected, true);
   await adapter(false).messages.stream(params).finalMessage();
+  assert.equal(keyHealth(store, 'api').rejected, false);
+  stop();
+});
+
+// Owner, 11 Dec 2026: "It could hapen though that API Key has no credits anymore" -> asked: "Yes, next PR (Recommended)": an empty balance counts like a refused key,
+// with its own words. Each provider says so in a field, never in the message: Anthropic a 402 billing_error, OpenAI a 429 with code insufficient_quota.
+test('a key with no credits left is marked like a refused key, with its own reason, on both providers; a plain 429 is not', async () => {
+  const store = storage({ANTHROPIC_API_KEY: 'sk-ant-fake-one', OPENAI_API_KEY: 'sk-fake-oa'}), told = [];
+  const stop = watchKeyHealth(() => store, {onRejected: engine => told.push(engine)});
+  const empty = {messages: {create: async () => { throw Object.assign(new Error('402 {"type":"error","error":{"type":"billing_error"}}'), {status: 402, type: 'billing_error'}); }}};
+  await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: empty})));
+  assert.deepEqual([keyHealth(store, 'api').rejected, keyHealth(store, 'api').why], [true, 'credits']);
+  store.saveSettings({aiEngine: 'api'});
+  assert.deepEqual(aiTrouble(store, {refused: true}), {reason: 'the Claude API key has no credits left', fix: 'change', engine: 'api', retry: true});
+  const quota = (code, status = 429) => new OpenAiApi({apiKey: 'sk-fake-oa', sdk: {responses: {create: async () => { throw Object.assign(new Error('no'), {status, code}); }}}});
+  await assert.rejects(quota('rate_limit_exceeded').create({model: 'm', max_tokens: 5, messages: [{role: 'user', content: 'hi'}]}));
+  assert.equal(keyHealth(store, 'openai').rejected, false, 'a plain 429 (slow down) says nothing about the key');
+  await assert.rejects(quota('insufficient_quota').create({model: 'm', max_tokens: 5, messages: [{role: 'user', content: 'hi'}]}));
+  assert.deepEqual([keyHealth(store, 'openai').rejected, keyHealth(store, 'openai').why], [true, 'credits']);
+  assert.deepEqual(told, ['api', 'openai']);
+  stop();
+});
+
+test('the same key refused, then out of credits, is told again with the new reason; a good answer clears either', async () => {
+  const store = storage({ANTHROPIC_API_KEY: 'sk-ant-fake-one'}), told = [];
+  const stop = watchKeyHealth(() => store, {onRejected: engine => told.push(engine)});
+  await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: refuse()})));
+  const empty = {messages: {create: async () => { throw Object.assign(new Error('billing'), {status: 402, type: 'billing_error'}); }}};
+  await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: empty})));
+  assert.equal(keyHealth(store, 'api').why, 'credits');
+  assert.deepEqual(told, ['api', 'api'], 'a new reason is news; the same one is not');
+  await ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: accept()}));
   assert.equal(keyHealth(store, 'api').rejected, false);
   stop();
 });
