@@ -95,7 +95,9 @@ const lastChecks = () => { try { return JSON.parse(localStorage.getItem(SERVICE_
 function statusFrom({extension, google, gmail}) {
   // The chosen AI that cannot run (no key, a refused key) says why, in the guard's words: "Not working · The API key is missing" (owner, 8 Dec 2026), never "Connected".
   const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');
-  const broken = engine && aiProblem(engine, shared.state);   // nothing chosen yet: "Not connected", as before
+  // A plan (Claude Code, Codex) that cannot run says why too (state().aiPlanTrouble, lib/ai-needed.js planTrouble: Verify's answer or a task's sign-out, lib/plan-health.js).
+  const plan = (engine === 'cli' || engine === 'codex') && shared.state.aiPlanTrouble ? {reason: shared.state.aiPlanTrouble} : null;
+  const broken = engine && (aiProblem(engine, shared.state) || plan);   // nothing chosen yet: "Not connected", as before
   const ai = broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
     : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,

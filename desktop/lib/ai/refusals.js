@@ -38,3 +38,16 @@ export function keyHeard(engine, apiKey, error) {
 }
 /** An adapter's good answer with this key: the provider accepts it. Never throws. */
 export const keyWorked = (engine, apiKey) => { if (apiKey) tell({engine, apiKey, ok: true}); };
+
+// The person's own plan (Claude Code, Codex), as a real task's call answered: "not logged in" means the plan cannot run until they sign in again (owner, 12 Dec 2026),
+// a good answer means it runs. A usage limit is not told: it resets by itself (lib/plan-health.js keeps the verdict).
+const planVerdicts = new Set();
+/** Listens for plan verdicts: listener({family: 'claude' | 'openai', ok}). Returns the stop function. */
+export const onPlanVerdict = listener => { planVerdicts.add(listener); return () => planVerdicts.delete(listener); };
+const tellPlan = verdict => { for (const listener of planVerdicts) { try { listener(verdict); } catch { /* a listener never breaks the caller */ } } };
+/** A CLI call's answer: its error ({kind}) or none. Never throws. */
+export function planHeard(family, error) {
+  if (!family) return;
+  if (!error) tellPlan({family, ok: true});
+  else if (error.kind === 'signed-out') tellPlan({family, ok: false});
+}

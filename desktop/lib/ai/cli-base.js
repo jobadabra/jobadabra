@@ -12,6 +12,7 @@ import path from 'node:path';
 import {Adapter, AiError, AiLimit, SUBSCRIPTION, attachments, plus, response} from './contract.js';
 import {parseJson, problems} from './schema.js';
 import {noteAiLimiter} from '../ext-http-timing.js';
+import {planHeard} from './refusals.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
 const ANSWERED_CLOSE_MS = 30000;   // a process that answered and has not closed down by then is killed
@@ -153,8 +154,13 @@ export class CliAdapter extends Adapter {
       this.timeouts += 1;
       if (this.timeouts >= TIMEOUTS_BEFORE_STOP) throw cliError({kind: 'limit', text: `${finished.error.text}, twice in a row; this run stops here.`});
     } else this.timeouts = 0;
-    if (finished.error) throw cliError(finished.error);
-    return this.parse(finished, folder, args);
+    // A real task's answer tells Settings whether the plan is still signed in (lib/plan-health.js); the adapters name a sign-out while parsing, so the parse is heard too.
+    const {family} = this.constructor;
+    if (finished.error) { planHeard(family, finished.error); throw cliError(finished.error); }
+    let parsed;
+    try { parsed = this.parse(finished, folder, args); } catch (error) { planHeard(family, error); throw error; }
+    planHeard(family, null);
+    return parsed;
   }
 
   async complete(request) {
