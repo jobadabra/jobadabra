@@ -4,13 +4,14 @@
 // It only watches: the session list's changes (lib/terminals.js onChange, through lib/session-handlers.js watchSessions) and each form report (lib/review.js onState). Nothing in applying reads it.
 // What counts:
 //   - Chrome: worked = the form was reached and something was filled in. Nobody took the tab = abandoned at "open" (lib/flow-health.js limit).
-//   - Background: starts when Jobadabra's browser takes the job from the queue. Worked = ready for the person's review, or in Full automation the site's receipt.
+//   - Background: starts when Jobadabra's browser takes the job from the queue; a job still queued after 10 minutes in which none was taken failed at "queue". Worked = ready for the person's review, or in Full automation the site's receipt.
 //   - the person's turn (an account, a bot check, an e-mail application) is a hand-off; Stop and Cancel are cancelled; neither is a failure.
 // Invariants: it never throws into its caller; no address, job, company or page text is read, only our own fixed codes (a code outside the flow's list is sent as "other").
 // Guard: test/unit/main/apply-flow-watch.test.js.
 import {startAttempt} from './flow-health.js';
 
 const FRESH_MS = 60_000;       // a session older than this came back from an earlier run: no attempt of this one
+const QUEUE_MS = 10 * 60_000;  // a job waits in the queue only while another one starts: none started in this time = Jobadabra's browser takes nothing
 const SETTLE_MS = 3 * 60_000;  // "can't reach the form" is often said of the posting just before its form opens: it counts when nothing better came in this time
 // The session's stuck reasons (lib/application-journey.js STUCK), as this flow's codes.
 const TURN = {account: 'account', email: 'by-email', told: 'told'};
@@ -24,6 +25,7 @@ const code = reason => String(reason || '').replace(/_/g, '-');
 
 /** The watcher of one app run. `start(flow, route)` is lib/flow-health.js startAttempt; now, setTimer, clearTimer and soon are a test's clock. -> {session(event, view), form(state)} */
 export function createApplyFlowWatch({start = startAttempt, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, soon = queueMicrotask} = {}) {
+  let takenAt = 0;   // when a background job last left the queue
   const items = new Map();   // session id -> {view, kind: '' | 'chrome' | 'background', attempt, settle, dead}
 
   const end = (item, outcome, reason = '') => {
@@ -47,10 +49,27 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
     return undefined;
   }
 
+  // A queued job says nothing by itself, so a browser that takes none is found by this wait; it starts over while other jobs are taken.
+  function queueWait(item) {
+    if (item.waiting) return;
+    item.waiting = true;
+    const since = now();
+    setTimer(() => quietly(() => {
+      item.waiting = false;
+      if (item.over || item.attempt || items.get(item.view.id) !== item || item.view.background?.state !== 'queued') return;
+      if (takenAt >= since) { queueWait(item); return; }
+      item.attempt = start('background', item.view.background.mode === 'auto' ? 'auto' : 'fill');
+      item.attempt.step('queue');
+      end(item, 'failed', 'never-started');
+    }), QUEUE_MS)?.unref?.();
+  }
+
   function background(item) {
     const {state, reason, mode} = item.view.background;
     if (!item.attempt) {
-      if (state === 'queued' || (HANDED.has(state) && !FAILED.has(reason))) return undefined;   // still waiting its turn, or it left the queue without a run
+      if (state === 'queued') { queueWait(item); return undefined; }   // still waiting its turn
+      if (HANDED.has(state) && !FAILED.has(reason)) return undefined;   // it left the queue without a run
+      takenAt = now();
       item.attempt = start('background', mode === 'auto' ? 'auto' : 'fill');
       item.attempt.step('queue');
     }

@@ -11,6 +11,7 @@ export const HOLD_MS = 30 * 60000;
 const details = job => ({url: job.url, title: job.title || '', company: job.company || ''});
 // Why (7 Nov 2026, the owner's choice on the fa sketch): a job the check could not read is not applied in this batch; the person applies to it from its row.
 const NOT_APPLIED = {unreadable: 'The form check could not read this form', unknown: 'The form check could not read this form', busy: "Jobadabra's browser was busy with another application", timeout: 'The form did not load in time', frame: 'The form sits in a frame the check cannot read', 'not eligible': 'Marked not eligible'};
+const NOT_READ = ['unreadable', 'unknown', 'timeout', 'frame'];   // the check's own failure, told to Flow health (lib/batch-flow.js); not eligible and busy are not
 const notApplied = reason => `${NOT_APPLIED[reason] || `The form check stopped here (${reason})`}. Not applied: apply to it from its row.`;
 const notStarted = (jobs, reason) => ({ok: false, error: reason, outcomes: jobs.map(job => ({...details(job), status: 'not-started', reason}))});
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -88,7 +89,7 @@ export function createCheckFirst({read, stored = async () => null, match = async
       const blocked = chromeBlocked();
       parts.push(blocked ? notStarted(jobsOf('check'), blocked.error || 'Chrome needs the Jobadabra extension first.') : await openInChrome(jobsOf('check')));
     }
-    const outcomes = [...parts.flatMap(part => part?.outcomes || []), ...split.none.map(({job, reason}) => ({...details(job), status: 'skipped', reason: notApplied(reason)}))];
+    const outcomes = [...parts.flatMap(part => part?.outcomes || []), ...split.none.map(({job, reason}) => ({...details(job), status: 'skipped', reason: notApplied(reason), ...(NOT_READ.includes(reason) ? {fault: 'not-read'} : {})}))];
     const started = outcomes.filter(item => item.status === 'started').length;
     if (!started) return {ok: false, outcomes, error: parts.find(part => part && !part.ok)?.error || 'Nothing was started.'};
     return {ok: true, outcomes, message: `${plural(started, 'application')} started. Review them in Sessions.`};

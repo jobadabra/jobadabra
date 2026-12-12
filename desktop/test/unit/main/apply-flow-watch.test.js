@@ -96,3 +96,23 @@ test('a session that came back from an earlier run is no attempt of this one; a 
   own.form({id: 'z9', total: 3, left: 0});
   assert.deepEqual(sent.filter(item => item.flow === 'apply'), []);
 });
+
+// Why (12 Dec 2026, red on Windows only): on the real clock two events of a fast computer shared one millisecond, so this test's own clock moves only when it says so.
+test('Background: a job no browser takes for 10 minutes failed at "queue"; while other jobs are taken it only waits', async () => {
+  let clock = Date.now();   // clock: relative, the sessions carry the real start time
+  const wait = () => { clock += 10 * 60_000; pass(10 * 60_000); };
+  const own = createApplyFlowWatch({now: () => clock, setTimer: (fn, ms) => { const timer = {fn, ms, on: true}; timers.push(timer); return timer; }, clearTimer: () => {}});
+  terminals.onChange(own.session);
+  await queued('a1'); await queued('b2');
+  clock += 1000;
+  state('b2', 'preflight');
+  wait();
+  assert.deepEqual(ended(), [], 'b2 was taken meanwhile: a1 is waiting its turn');
+  wait();
+  assert.deepEqual(ended(), [['failed', 'queue', 'never-started']], 'a1: no job was taken in these 10 minutes');
+  clock = Date.now() + 2000;   // clock: relative, the next sessions start now, after b2 was taken
+  await queued('c3', 'auto'); await queued('d4'); terminals.remove('d4');
+  wait();
+  assert.deepEqual(told().slice(-2), [['background', 'auto', 'start'], ['background', 'auto', 'end', 'failed', 'queue', 'never-started']]);
+  assert.equal(ended().length, 2, 'd4 left the queue before: it says nothing');
+});
