@@ -91,8 +91,10 @@ before(() => {
     await kit.go('sessions');
     const row = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
     row.click();
-    await kit.until(() => document.querySelector('#ss-before-knock:not([hidden])') && document.querySelector('#ss-before-cv:not([hidden])'), 'the "Before you submit" strip');
-    return {knock: document.getElementById('ss-before-knock').innerText.replace(/\s+/g, ' '), cv: document.getElementById('ss-before-cv').innerText.replace(/\s+/g, ' ')};
+    // The knockout is marked on its own row of the one list, the CV in Details (owner, 9 Dec 2026: "the visa question appears twice"; Tailor and Check match in ⋯).
+    const knocked = await kit.until(() => document.querySelector('#ss-needs .ss-need.is-knockout'), 'the knockout row of the list');
+    const cv = await kit.until(() => [...document.querySelectorAll('#ss-job .ss-job-words span')].find(line => /CV/.test(line.textContent)), 'the CV line in Details');
+    return {knock: knocked.innerText.replace(/\s+/g, ' '), cv: cv.textContent.replace(/\s+/g, ' '), knocks: document.querySelectorAll('#ss-needs .ss-need.is-knockout').length};
   }});
   silent = probeWindow({settings: {demoLinkOff: true, apply: {mode: 'fill', chosenAt: NOW}}, files: {'sessions.json': [QUEUED]}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
@@ -132,10 +134,11 @@ test('the Jobs popup keeps its number row and footer contained at a narrow windo
   assert.equal(fieldOverlap, false, 'the number field does not overlap either label');
 });
 
-test('the session page says it too: "Before you submit" counts the knockout question that is still the person\'s, and says which CV goes in', live, () => {
-  assert.match(strip.result.knock, /1 question can reject you automatically/i);
+test('the session page says it too: the knockout question still the person\'s is marked once, on its row, and Details says which CV goes in', live, () => {
+  assert.match(strip.result.knock, /Can reject you automatically/i);
   assert.match(strip.result.knock, /sponsorship/i);
-  assert.match(strip.result.cv, /This form gets your general CV|tailored to this job is ready/i, `the CV row says which CV goes in: ${strip.result.cv}`);
+  assert.equal(strip.result.knocks, 1, 'the visa question is listed once');
+  assert.match(strip.result.cv, /general CV|tailored to this job is ready/i, `Details says which CV goes in: ${strip.result.cv}`);
 });
 
 test("a silent Chrome in Background automation: a queued hidden-browser job says why it waits when the app's link is off, and never talks of the person's Chrome", live, () => {

@@ -34,6 +34,8 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 const panelDead = new Set();
 const hhmmOf = iso => displayDate(new Date(iso), {hour: '2-digit', minute: '2-digit'});
 const sessionButton = actionButton;
+// A button the state offers that is not the next step: drawn in the header's ⋯ menu, not beside the status line (shared.stepMenu, read by session-log.js when ⋯ opens).
+const quiet = button => { button.dataset.menu = '1'; return button; };
 // A row that shows one line and unfolds the rest on click (a › that turns).
 function foldRow(short, more) {
   const li = el('li', 'ss-check');
@@ -162,7 +164,7 @@ export function renderNextStep(item) {
   const review = !submitted && !stuck && !stopped && sessionReview(item, formReady(item)), asking = !submitted && !stuck && !stopped && !review && !outdatedAsk && (item.status === 'input' || (item.status === 'done' && item.kind !== 'form' && !item.inChrome && leftForYou(item))), running = !submitted && item.status === 'running';
   const open = !submitted && !stuck && !stopped && !review && !asking && (item.kind === 'form' || item.inChrome || outdatedAsk) && (item.status === 'done' || outdatedAsk);
   const {checks, needs: forYou, audit, done, intro} = readSessionMessage(submitted ? '' : item.question);
-  const tone = submitted ? 'good' : review || asking || stuck || stopped ? 'warn' : running ? 'info' : item.status === 'failed' ? 'bad' : 'neutral';
+  const tone = submitted ? 'good' : review || asking || stuck || stopped || open ? 'warn' : running ? 'info' : item.status === 'failed' ? 'bad' : 'neutral';
   $('ss-decision').className = `ss-next tone-${tone}`;
   const brief = item.brief || '';
   const ask = asksYou(item) && /\?$/.test(brief) ? brief : '';
@@ -181,9 +183,13 @@ export function renderNextStep(item) {
     : stuck ? (item.stuck === 'account' ? accountProgress(reviewStates.get(item.id)) : INFORM_STUCK.includes(item.stuck) ? '' : t('pagesAuditThird.a187'))
     : review ? (item.kind === 'form' || item.inChrome ? t('pagesDynamicSessionReports.m366', {"hhmmOf": hhmmOf(since)}) : ai(t('pagesDynamicSessionReports.m367', {"hhmmOf": hhmmOf(since)}))) : asking ? (isLive(item) ? t('pagesDynamicSessionReports.m368', {"hhmmOf": hhmmOf(since)}) : ai(t('pagesAuditPunct.a56')))
     : running ? t('pagesFinalCopy.working') : t('pagesDynamicSessionReports.m369', {"hhmmOf": hhmmOf(since)});
+  // The status line says the state once (owner, 9 Dec 2026): only an account step adds its pill ("Creating an account on …"); the fill's own step is the line itself.
   const stage = sessionStage(item, review);
-  $('ss-stage').replaceChildren(...(stage ? [pill(stage.text, stage.tone, {dot: true})] : []));
+  $('ss-stage').replaceChildren(...(stage?.step === 1 ? [pill(stage.text, stage.tone, {dot: true})] : []));
   if (running) ticking(state, t('pagesAuditThird.a188'), item.startedAt); else { delete state.dataset.since; delete state.dataset.prefix; }
+  // "ended at 03:47" beside "Complete the application" read as if something had ended (owner, 9 Dec 2026): the time is in Details → What happened; the line keeps
+  // a running clock and a submitted time; "then submit in Chrome" says who presses Submit.
+  if (!running && !submitted) state.textContent = '';
   // What to read: one line when the form is ready (Claude's words one click away), else Claude's own text.
   const said = intro.filter(line => line.replace(/\*/g, '') !== ask && !isDevTalk(line));
   $('ss-question').replaceChildren(...(submitted ? [el('p', 'rich-p', t('pagesDynamicSessionReports.m370', {"storeName": storeName()}))]
@@ -200,14 +206,16 @@ export function renderNextStep(item) {
     : stopped ? [el('p', 'rich-p', stopHelp(item))]
     : gone && asking ? [el('p', 'rich-p', t('pagesSessionHelp.closedQuestion'))]
     : gone ? [el('p', 'rich-p', item.kind === 'form' ? t('pagesSessionHelp.closedFormHelp') : t('pagesSessionHelp.closedFilledHelp'))]
-    : open ? [el('p', 'rich-p', t('pagesSessionHelp.completeRemaining')) ]
-    : review ? [el('p', 'rich-p', item.kind === 'form' || item.inChrome ? t('pagesSessionHelp.extensionFillReview') : t('pagesSessionHelp.reviewLegal'))]
+    : open ? []   // the status line and the list say it: "Your turn: 2 answers, then submit in Chrome" over "Answer these 2"
+    : review ? []   // "Ready for review: check 6 answers, then submit in Chrome" over "Check these 6" (the legal boxes are rows of the list)
     : asking ? (forYou.length
       // Claude listed what it needs: its first sentence for context, then each thing as a line, then where to answer.
       // Why Claude stopped stays in sight here (owner, 12 Oct 2026: it was folded away); each thing it needs is a row of the card below, with its answer box.
       ? [...(said.length ? richText(said.join('\n')) : []), ...(isLive(item) ? [answerHint()] : [])]
       : [...(said.length ? richText(said.join('\n')) : [el('p', 'rich-p', ai(t('pagesAuditPunct.a57')))]), ...(isLive(item) ? [answerHint()] : [])])
-    : [Object.assign(el('p', 'rich-p muted', (running && latestStep(sessionTail[item.id] || '')) || item.note || ''), {id: running ? 'ss-step' : ''})]));
+    : running ? [] : [el('p', 'rich-p muted', item.note || '')]));
+  // While it works, its latest step is part of the status line (owner, 9 Dec 2026: "Applying: one status line plus progress"); session-log.js updates #ss-step live.
+  $('ss-form-state').replaceChildren(...(running ? [Object.assign(el('span', 'muted ss-step', latestStep(sessionTail[item.id] || '') || item.note || ''), {id: 'ss-step'})] : []));
   const full = $('ss-full');
   full.replaceChildren(...(review && item.question ? richText(item.question) : []));
   if (fullFor !== item.id) { full.hidden = true; fullFor = item.id; }
@@ -230,7 +238,7 @@ export function renderNextStep(item) {
     if (offer.notes.length) $('ss-question').append(...offer.notes);
   }
   // Claude is the safety net, never the main action (owner, 9 Oct 2026: "remove Resume Claude from being orange"): always secondary; the way to the form is promoted below.
-  const resume = () => sessionButton(t('pagesSession.resumeClaude'), 'secondary', () => resumeSession(item), 'refresh');
+  const resume = () => quiet(sessionButton(t('pagesSession.resumeClaude'), 'secondary', () => resumeSession(item), 'refresh'));
   const pushResume = () => { if (resumeOffered()) actions.push(resume()); };   // off for now: see resumeOffered in claude-help.js
   if (gone || stopped) {
     // Nothing to bring forward: the tab is gone. The app opens the job with the fill mark, the way "Fill in Chrome" does.
@@ -280,11 +288,8 @@ export function renderNextStep(item) {
       toastMessage(t('pagesSession.reloadFailed'), why || t('pagesAuditThird.a195'), sessionPlace(item), 'bad');
     }, 'refresh'));
     if (item.kind !== 'form') actions.push(submittedButton(item));  // you pressed Submit in Chrome: say so here too (a form session's submit is seen by the extension)
-    if (live) actions.push(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item)));
+    if (live) actions.push(quiet(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item))));
     else if (item.resumable) pushResume();
-    const yours = el('span', 'ss-submit-yours muted small');
-    yours.append(icon('info'), el('span', '', t('pagesSession.submitIsYours')));
-    actions.push(yours);
   } else if (asking && !live) {
     if (item.resumable) pushResume();
     // Claude closed with the app, but the form may still be open in Chrome.
@@ -292,13 +297,13 @@ export function renderNextStep(item) {
       await openForm(item, event.currentTarget);
     }, 'link'));
     actions.push(submittedButton(item));
-    actions.push(sessionButton(t('pagesSession.removeList'), 'secondary', () => removeSession(item)));
+    actions.push(quiet(sessionButton(t('pagesSession.removeList'), 'secondary', () => removeSession(item))));
   } else if (asking) {
     // Continue only means something after a pause (Esc). When Claude asked for something, "Continue." gives it nothing
     // new and it asks again (a 4-hour loop on 1 Oct 2026): the main action is to answer it.
     if (/^Paused/i.test(item.note || '')) {
       actions.push(sessionButton(t('pagesCommon.continue'), 'primary', () => say('Continue.')));
-      actions.push(sessionButton(t('pagesSession.ownWords'), 'link', () => openLog(true), 'chat'));
+      actions.push(quiet(sessionButton(t('pagesSession.ownWords'), 'link', () => openLog(true), 'chat')));
     } else {
       actions.push(sessionButton(t('pagesCommon.answer'), 'primary', () => openLog(true), 'chat'));
     }
@@ -307,14 +312,14 @@ export function renderNextStep(item) {
       await openForm(item, event.currentTarget);
     }, 'link'));
     actions.push(submittedButton(item));
-    actions.push(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item)));
+    actions.push(quiet(sessionButton(t('pagesCommon.skipRole'), 'secondary', () => skipSession(item))));
   } else if (running) {
     if (item.url) actions.push(sessionButton(t('pagesCommon.openChrome'), 'primary', async event => {
       await openForm(item, event.currentTarget);
     }, 'link'));
-    actions.push(sessionButton(t('pagesSession.pause'), 'secondary', pauseSession));
+    actions.push(quiet(sessionButton(t('pagesSession.pause'), 'secondary', pauseSession)));
     actions.push(submittedButton(item));
-    actions.push(sessionButton(t('pagesSession.watchLog'), 'link', () => openLog(true), 'eye'));
+    actions.push(quiet(sessionButton(t('pagesSession.watchLog'), 'link', () => openLog(true), 'eye')));
   } else if (item.resumable && !submitted) {
     pushResume();
     actions.push(submittedButton(item));
@@ -331,21 +336,29 @@ export function renderNextStep(item) {
     const toIt = actions.find(button => toForm.test(button.textContent));
     if (toIt) { toIt.classList.replace('secondary', 'primary'); actions.splice(actions.indexOf(toIt), 1); actions.unshift(toIt); }
   }
-  drawActions($('ss-actions'), actions);
-  renderCards(item, {checks, forYou, audit, done, review, asking, gone});
+  // Beside the status line: the way to the form, I submitted it and the state's own answer; the rest (Pause, Skip, Watch the log, Resume, Remove) in ⋯ (owner, 9 Dec 2026).
+  shared.stepMenu = actions.filter(button => button.dataset?.menu).map(button => ({label: button.textContent.trim(), run: () => button.click()}));
+  drawActions($('ss-actions'), actions.filter(button => !button.dataset?.menu));
+  // The list leads the status line when the form's fields are what is left: open (in Chrome) and a filled form's review.
+  const fromList = !gone && (open || review);
+  renderCards(item, {checks, forYou, audit, done, review, asking, gone, running, fromList});
 }
 
 // The cards under the step: what Claude needs from you (answer, agree, confirm), then what happened (moved out of renderNextStep, 28 Oct 2026, for the live card).
-function renderCards(item, {checks, forYou, audit, done, review, asking, gone}) {
+function renderCards(item, {checks, forYou, audit, done, review, asking, gone, running = false, fromList = false}) {
   // Two sections under the step: what Claude needs from you (answer, agree, confirm), then what happened
   // (what it filled, the problems it hit, its audit). Its other report sections join what happened.
   const sorted = sortChecks(checks), mine = sortChecks(forYou, {forYou: true});
   const needs = [...mine.needs, ...sorted.needs], filled = sorted.filled;
   const empty = gone ? [] : emptyFields(item, needs);   // a closed tab has no empty fields to open
-  show($('ss-needs-card'), needs.length + empty.length > 0 && !gone);   // a closed tab's rows are stale: Reopen form asks what to keep
-  $('ss-needs-title').textContent = t('pagesSession.needsAttention');
-  $('ss-needs-sub').textContent = review ? t('pagesSession.checkBeforeSubmit') : asking ? ai(t('pagesAuditPunct.a62')) : t('pagesSession.completeItems');
-  $('ss-needs').replaceChildren(...needs.map(need => (need.kind === 'ask' ? askRow(need, item) : needRow(need, item))), ...empty.map(label => emptyRow(label, item)));
+  // The one list on the page (owner, 9 Dec 2026): what is left for you, its title and the status line counted from its open rows (updateNeedsCount); while the fill
+  // works, only its progress ("Applying: one status line plus progress, no task list"). A closed tab's rows are stale: Reopen form asks what to keep.
+  const rows = running ? [] : [...needs.map(need => (need.kind === 'ask' ? askRow(need, item) : needRow(need, item))), ...empty.map(label => emptyRow(label, item))];
+  const card = $('ss-needs-card');
+  show(card, !gone && (rows.length > 0 || !!reviewStates.get(item.id)?.total));
+  Object.assign(card.dataset, {kind: running ? 'progress' : review ? 'check' : 'answer', status: fromList ? 'list' : ''});
+  $('ss-needs-sub').textContent = asking && !fromList && rows.length ? ai(t('pagesAuditPunct.a62')) : '';
+  $('ss-needs').replaceChildren(...rows);
   watchAgreements(item, needs.filter(need => need.kind === 'agree' || need.kind === 'ask'));
   applyFormStates(item);
   showFormState(item);
@@ -390,13 +403,13 @@ function renderCards(item, {checks, forYou, audit, done, review, asking, gone}) 
     show($('ss-audit-more'), !!rest);
   }
   show($('ss-happened-card'), happened.length > 0 || !!audit || !!(review && item.question));
-  // Claude's report, from when it finished: folded (the cards above are today's state), open while a problem it hit
+  // Claude's report, from when it finished, is a part of Details (folded: the list above is today's state); Details opens itself while a problem it hit
   // still stands (the form isn't ready).
   $('ss-happened-when').textContent = `· ${hhmmOf(item.needsYouSince || item.endedAt || item.startedAt)}`;
   if (reportFor !== item.id) {
     reportFor = item.id;
-    $('ss-happened-card').classList.toggle('is-open', happened.some(entry => entry.problem) && !formReady(item));
+    $('ss-details-card').classList.toggle('is-open', happened.some(entry => entry.problem) && !formReady(item));
   }
   initOptional();
-  $('ss-happened-head').onclick = event => { if (!event.target.closest('a, button')) $('ss-happened-card').classList.toggle('is-open'); };
+  $('ss-details-head').onclick = event => { if (!event.target.closest('a, button')) $('ss-details-card').classList.toggle('is-open'); };
 }

@@ -1,21 +1,19 @@
-// Session page, "Form completion" card and "Before you submit" box (knockout questions, which CV goes in).
-// Moved out of session-needs.js, which calls showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js
-// and test/unit/renderer/need-proposal.test.js (npm test in desktop/).
+// Session page: the form's progress (the list's thin bar and its pill), the "Filled answers" fold, the missing-letter row, and the CV actions the ⋯ menu offers
+// (owner, 9 Dec 2026: one list, the rest folded; Tailor my CV, Check match and Add job to my list moved from a row into ⋯). Moved out of session-needs.js, which calls
+// showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js, test/unit/renderer/letter-applying.test.js and need-proposal.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {accountCardOf, isSubmitted} from '../session-state.js';
-import {KNOCKOUT} from '../knockout.js';
+import {formCounts, listWords} from '../session-summary.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openMatchCheck} from './match-check.js';
 import {reasonFor} from '../reason-words.js';
 import {formGone} from './session-needs.js';  // cycle by design: used inside functions only
 
-// "Form completion", as on the website: where, "16 / 17 required fields" and the bar always; the fields folded under
-// them: what's left first, then each filled one with its time since the fill started (the first field filled).
-// "Before you submit": what decides an application more than the CV, from what the form says is still open. The knockout questions (a hiring system can be set to
-// reject on them: private research jobadabra-lab:docs/research/ats-reddit-2026-10.md) and which CV goes in: the general one, or one tailored to this job, with a way to tailor it.
+// The letter row and the ⋯ menu's CV actions read which CV and letter go in (lib cvOf): the general CV or one tailored to this job, with a way to tailor it.
+// A knockout question is marked on its own row of the list (need-knockout.js), not in a row of its own here (owner, 9 Dec 2026: "the visa question appears twice").
 const fullKey = url => String(url || '').trim().replace(/\/$/, '');
 let beforeRead = 0; // only the latest card draw may use an asynchronous letter/CV answer
 const cvSeen = new Map();   // job url → {at, info}
@@ -26,108 +24,122 @@ async function cvInfo(url, given, failed) {
   cvSeen.set(key, {at: Date.now(), info});
   return info;
 }
-// A knockout: the English words, or the AI that read the form in any language (extension/page/categories.js -> the panel's `knockouts`).
-function showBefore(item, left, account = false, aiKnockouts = [], letterGiven = false, letterAsked = false, letterFailed = false) {
+const jobOf = item => shared.allJobs.find(candidate => fullKey(candidate.url) === fullKey(item.url));
+const lastDraw = new Map();   // session id → the arguments of its last letter check, so a tailoring from ⋯ redraws the row with them
+// The words of the CV line in Details: tailored, being tailored, the general CV, or not in your list yet ('' before the app answered).
+export function cvLine(item) {
+  const info = [...cvSeen.entries()].filter(([key]) => key.startsWith(`${item.url}:`)).map(([, value]) => value.info).find(Boolean);
+  if (!info) return '';
+  return info.tailored ? t('pagesSessionStates.tailoredReady') : info.working ? t('pagesSessionStates.tailoringJob') : jobOf(item)?.code ? t('pagesSessionStates.generalCv') : t('pagesSessionStates.jobNotListed');
+}
+/** Tailor this job's CV (the old row's button, now in ⋯): the app restarts the open form with it when done (lib/tailored-restart.js). */
+export async function tailorFor(item) {
+  const job = jobOf(item);
+  if (!job?.code) return {ok: false};
+  const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, [job.url, item.url]);
+  for (const given of [false, true]) for (const failed of [false, true]) cvSeen.delete(`${item.url}:${given}:${failed}`);
+  if (result.ok && lastDraw.has(item.id)) showBefore(item, ...lastDraw.get(item.id));
+  return result;
+}
+/** Add the job to the list (the panel's old "Add this job"): once listed, ⋯ offers Tailor my CV and Check match. */
+export async function addJobFor(item) {
+  const added = await window.pilot.importJob(String(item.url).split('#')[0]).catch(error => ({ok: false, text: error.message}));
+  if (added?.ok) { try { const fresh = (await window.pilot.jobs()).jobs; if (Array.isArray(fresh)) shared.allJobs = fresh; } catch {} }
+  return added || {ok: false};
+}
+/** -> the ⋯ menu's CV entries for a session's job: Add job to my list until it is listed, then Check match and (unless tailored or tailoring) Tailor my CV.
+ * problem(title, text): says a refusal (the caller's toast; this module stays below startup.js). */
+export function cvMenu(item, {done = () => {}, problem = () => {}} = {}) {
+  if (!item?.url || isSubmitted(item)) return [];
+  const job = jobOf(item);
+  // A refusal says so (the old row turned into Retry with the reason): the menu closes, so a toast carries it.
+  const failed = (title, result) => { if (!result?.ok) problem(title, result?.text || result?.error || t('pagesCommon.tryAgain')); };
+  if (!job?.code) return [{label: t('pagesSessionSimple.addJobList'), run: async () => { failed(t('pagesCommon.notAdded'), await addJobFor(item)); done(); }}];
+  const info = [...cvSeen.entries()].filter(([key]) => key.startsWith(`${item.url}:`)).map(([, value]) => value.info).find(Boolean);
+  return [{label: t('pagesSessionSimple.checkMatch'), run: () => openMatchCheck(job)},
+    ...(info?.tailored || info?.working ? [] : [{label: t('pagesSessionStates.tailorMyCv'), run: async () => { failed(t('pagesJobs.tailorFailed'), await tailorFor(item).catch(error => ({ok: false, error: error.message}))); done(); }}])];
+}
+// The missing approved letter: a row above the list (it decides an application more than any field), its pill beside the bar.
+function showBefore(item, account = false, letterGiven = false, letterAsked = false, letterFailed = false) {
   const read = ++beforeRead;
-  const knockouts = left.filter(label => KNOCKOUT.test(label) || aiKnockouts.includes(label));
-  const submitted = isSubmitted(item);
-  show($('ss-before-knock'), !submitted && knockouts.length > 0);
-  if (knockouts.length) {
-    $('ss-before-knock-title').textContent = t('pagesDynamicSessionReports.m336', {"length": knockouts.length, count: knockouts.length});
-    $('ss-before-knock-list').textContent = t('pagesShortSettings.m303', {"value2": knockouts.slice(0, 3).map(label => label.replace(/\s*\*\s*$/, '')).join(' · '), "value3": knockouts.length > 3 ? ' …' : '', count: knockouts.length});
-  }
-  const job = shared.allJobs.find(candidate => fullKey(candidate.url) === fullKey(item.url));
-  show($('ss-before-cv'), false);
+  lastDraw.set(item.id, [account, letterGiven, letterAsked, letterFailed]);
   show($('ss-before-letter'), false);
+  show($('ss-before'), false);
   // A sign-in or sign-up page is not the application: no CV goes there (owner, 8 Oct 2026).
-  if (submitted || !item.url || account) return show($('ss-before'), !submitted && knockouts.length > 0);
+  if (isSubmitted(item) || !item.url || account) return;
   cvInfo(item.url, letterGiven, letterFailed).then(info => {
     if (!info || read !== beforeRead) return;
     const letter = info.coverLetterStatus;
     const letterMissing = letterAsked && letter && !letter.ready;
     show($('ss-before-letter'), !!letterMissing);
-    if (letterMissing) {
-      $('ss-before-letter-title').textContent = t('pagesSessionStates.priorityLetter');
-      $('ss-before-letter-sub').textContent = letter.reason;
-      $('ss-before-letter-btn').textContent = letter.action;
-      $('ss-before-letter-btn').onclick = () => import('./settings.js').then(page => page.openSetting('letter'));
-      $('ss-form-pill').replaceChildren(pill(t('pagesSessionStates.letterSetup'), 'warn'));
-      $('ss-form-card').classList.remove('is-ready');
-    }
-    show($('ss-before-cv'), true);
-    $('ss-before-cv-mark').textContent = info.tailored ? '✓' : '○';
-    // Why (27 Oct 2026, owner): Localized display keys preserve this rule: the form's panel no longer tailors; its "Tailor in Jobadabra" opens this card, and a tailored CV restarts the form (lib/tailored-restart.js).
-    $('ss-before-cv-title').textContent = info.tailored ? t('pagesSessionStates.tailoredReady') : info.working ? t('pagesSessionStates.tailoringJob') : job?.code ? t('pagesSessionStates.generalCv') : t('pagesSessionStates.jobNotListed');
-    $('ss-before-cv-sub').textContent = info.tailored ? t('pagesSessionStates.fillAgainStart') : info.working ? t('pagesSessionStates.tailorTime')
-      : job?.code ? t('pagesSessionStates.tailorReplies') : t('pagesSessionStates.addToTailor');
-    const compare = $('ss-before-match-btn');
-    show(compare, !!job?.code);
-    compare.onclick = () => openMatchCheck(job);
-    const button = $('ss-before-cv-btn');
-    show(button, !info.tailored && !info.working);
-    button.disabled = false;
-    button.textContent = job?.code ? t('pagesSessionStates.tailorMyCv') : t('pagesSessionStates.addJob');
-    button.onclick = async () => {
-      button.disabled = true;
-      if (!job?.code) {   // the panel's old "Add this job", now here: once the job is listed, the same button tailors
-        button.textContent = t('pagesSessionStates.adding');
-        const added = await window.pilot.importJob(String(item.url).split('#')[0]).catch(error => ({ok: false, text: error.message}));
-        if (added?.ok) { try { const fresh = (await window.pilot.jobs()).jobs; if (Array.isArray(fresh)) shared.allJobs = fresh; } catch {} }
-        button.textContent = added?.ok ? t('pagesSessionStates.tailorMyCv') : t('pagesCommon.retry');
-        button.disabled = false;
-        if (added?.ok) showBefore(item, left, account, aiKnockouts, letterGiven, letterAsked, letterFailed);
-        else button.title = added?.text || '';
-        return;
-      }
-      button.textContent = t('pagesSessionStates.tailoringTime');
-      const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, [job.url, item.url]);
-      button.textContent = result.ok ? t('pagesSessionStates.tailored') : t('pagesCommon.retry');
-      button.disabled = !!result.ok;
-      for (const given of [false, true]) for (const failed of [false, true]) cvSeen.delete(`${item.url}:${given}:${failed}`);
-      if (result.ok) showBefore(item, left, account, aiKnockouts, letterGiven, letterAsked, letterFailed);
-    };
-    show($('ss-before'), true);
+    show($('ss-before'), !!letterMissing);
+    if (!letterMissing) return;
+    $('ss-before-letter-title').textContent = t('pagesSessionStates.priorityLetter');
+    $('ss-before-letter-sub').textContent = letter.reason;
+    $('ss-before-letter-btn').textContent = letter.action;
+    $('ss-before-letter-btn').onclick = () => import('./settings.js').then(page => page.openSetting('letter'));
+    $('ss-form-pill').replaceChildren(pill(t('pagesSessionStates.letterSetup'), 'warn'));
+    $('ss-needs-card').classList.remove('is-ready');
   });
-  show($('ss-before'), knockouts.length > 0);
 }
 const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-export function showFormCard(item, state) {
-  const card = $('ss-form-card');
-  card.hidden = !state?.total || formGone(item);
-  if (card.hidden) return;
-  // A sign-in or sign-up page is the account step, not the application: its own title, count and what is left for you (never "Ready to submit").
-  const account = accountCardOf(item, state);
-  $('ss-form-title').textContent = account ? account.title : t('pagesSessionStates.formCompletion');
-  const done = state.total - state.left;
-  $('ss-form-pill').replaceChildren(account ? pill(account.pill.text, account.pill.tone, {dot: true, title: t('pagesSessionStates.accountStep')}) : isSubmitted(item) ? pill(t('pagesSession.submitted'), 'good', {dot: true})
-    : state.ready ? pill(t('pagesSessionStates.readySubmit'), 'good', {dot: true})
-    : state.needs && !state.left ? pill(t('pagesDynamicSessionReports.m337', {"value1": state.needs === '1' ? t('pagesSessionStates.seeForm') : state.needs}), 'warn', {title: t('pagesSessionStates.onlyYou')})   // the AI's veto (a consent link, a picklist the count cannot see)
-    : pill(t('pagesShortSettings.m304', {"left": state.left}), 'warn', {title: t('pagesDynamicSessionReports.m338', {"value1": state.total - state.left, "total": state.total})}));
-  const count = $('ss-form-count');
-  count.replaceChildren(el('b', '', String(done)), el('span', '', account ? account.count : t('pagesDynamicSessionReports.m339', {"total": state.total})));
-  $('ss-form-bar').style.width = `${Math.round(100 * done / state.total)}%`;
-  card.classList.toggle('is-ready', !!state.ready);
-  showBefore(item, state.pending || state.missing || [], !!state.account, state.knockouts || [], state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
-  // An extension older than 0.8.12 sends no filled fields: then only what's left.
-  const filled = [...(state.filled || [])].sort((a, b) => a.at - b.at);
-  const left = account ? account.left : state.pending || state.missing || [];
+// The list's thin bar and its count (listWords: the one source of 7/9), green when the form is ready.
+function showBar(item, state, {gone, counts, account}) {
+  const bar = !gone && state?.total ? listWords({open: 0, counts: account ? {total: account.total, done: account.done} : counts}).bar : null;
+  show($('ss-needs-bar'), !!bar);
+  $('ss-needs-count').textContent = bar ? bar.text : '';
+  $('ss-needs-count').title = bar ? bar.title : '';
+  if (bar) $('ss-form-bar').style.width = bar.width;
+  $('ss-needs-card').classList.toggle('is-ready', !!state?.ready && !gone);
+}
+// The list's pill: the account step, Submitted, Ready to submit, or the AI's veto (a consent link, a picklist the count cannot see); none otherwise.
+function formPill(item, state, {gone, account}) {
+  if (gone || !state?.total) return [];
+  if (account) return [pill(account.pill.text, account.pill.tone, {dot: true, title: t('pagesSessionStates.accountStep')})];
+  if (isSubmitted(item)) return [pill(t('pagesSession.submitted'), 'good', {dot: true})];
+  if (state.ready) return [pill(t('pagesSessionStates.readySubmit'), 'good', {dot: true})];
+  if (!state.needs || state.left) return [];
+  const value1 = state.needs === '1' ? t('pagesSessionStates.seeForm') : state.needs;
+  return [pill(t('pagesDynamicSessionReports.m337', {value1}), 'warn', {title: t('pagesSessionStates.onlyYou')})];
+}
+const fieldRow = (kind, time, mark, label, by = '') => {
+  const li = el('li', kind);
+  const text = el('span', 'ss-form-label', label);
+  text.title = label;
+  li.append(el('span', 'ss-form-time', time), el('b', 'ss-form-mark', mark), text);
+  if (by) li.append(el('span', 'ss-form-by', by));
+  return li;
+};
+// The "Filled answers" fold: who filled each answer (you, after the fill was over, or the fill), the time only when the app saw it, sorted as filled.
+// The account step has no list above (its empty fields are the account's): what is left for you there is listed here, first, and the fold opens.
+function fillFold(card, item, state, {counts, account}) {
+  const filled = [...(account ? state.filled || [] : counts.filled)].sort((a, b) => a.at - b.at);
+  const left = account ? account.left : [];
   const start = filled.find(field => field.at)?.at || 0;
-  $('ss-form-more').hidden = !filled.length && !left.length;
-  const leftCount = Math.max(left.length, state.left);
-  const leftText = leftCount ? t('pagesFinalCopy.remainingFields', {count: leftCount}) : '';
-  $('ss-form-summary').textContent = filled.length ? t('pagesDynamicSessionReports.m340', {"length": filled.length, "value3": leftText ? t('pagesDynamicSessionReports.andFields', {fields: leftText}) : '', count: filled.length})
-    : t('pagesDynamicSessionReports.m341', {"leftText": leftText});
-  // Who filled it: you (after the fill was over) or the fill (Claude, the extension); the time only when the app saw it.
-  const row = (kind, time, mark, label, by = '') => {
-    const li = el('li', kind);
-    const text = el('span', 'ss-form-label', label);
-    text.title = label;
-    li.append(el('span', 'ss-form-time', time), el('b', 'ss-form-mark', mark), text);
-    if (by) li.append(el('span', 'ss-form-by', by));
+  $('ss-form-title').textContent = account ? account.title : t('pagesSessionSimple.filledAnswers', {count: filled.length});
+  $('ss-form-summary').textContent = account ? `${account.done} ${account.count}` : t('pagesSessionSimple.filledSub');
+  card.classList.toggle('is-open', !!account || card.classList.contains('is-open') && card.dataset.session === item.id);
+  card.dataset.session = item.id;
+  card.hidden = !filled.length && !left.length;
+  const leftRow = (label, index) => {
+    const li = fieldRow('is-left', '', '○', label, index === 0 && state.needs ? t('pagesAuditThird.a179') : '');
+    li.title = reasonFor(state, label) || '';   // why the fill left it (reason-words.js)
     return li;
   };
-  $('ss-form-fields').replaceChildren(
-    ...left.map((label, index) => { const li = row('is-left', '', '○', label, account && index === 0 && state.needs ? t('pagesAuditThird.a179') : ''); li.title = reasonFor(state, label) || ''; return li; }),   // why the fill left it (reason-words.js)
-    ...filled.map(field => row(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label,
-      field.by === 'you' ? 'you' : '')));
+  const filledRow = field => fieldRow(field.by === 'you' ? 'is-filled is-yours' : 'is-filled', field.at ? clock(Math.max(0, field.at - start)) : '', '✓', field.label, field.by === 'you' ? 'you' : '');
+  $('ss-form-fields').replaceChildren(...left.map(leftRow), ...filled.map(filledRow));
 }
+/** The form's progress on the page: the list's thin bar and its pill, and the "Filled answers" fold (formCounts: the one source of 7/9 and of the fold's count). */
+export function showFormCard(item, state) {
+  const card = $('ss-form-card'), gone = formGone(item);
+  const parts = {gone, counts: formCounts(state), account: accountCardOf(item, state)};
+  showBar(item, state, parts);
+  $('ss-form-pill').replaceChildren(...formPill(item, state, parts));
+  card.hidden = !state?.total || gone;
+  if (card.hidden) { show($('ss-before'), false); return; }
+  showBefore(item, !!state.account, state.letterGiven === true, state.letterAsked === true, state.letterFailed === true);
+  fillFold(card, item, state, parts);
+}
+// The session page's header reads these through shared (session-log.js would close an import cycle).
+shared.cvMenu = cvMenu;
+shared.cvLine = cvLine;

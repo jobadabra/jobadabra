@@ -144,7 +144,7 @@ export const messages = {
   "proposalFormValue": "{from} («{value}» в этой форме)",
   "proposalNoChoice": "Ни один вариант не означает «{value}»: выберите вариант",
   "likelyAnswer": "Вероятный ответ по профилю и вакансии: проверьте",
-  "fillNotTaken": "Предложено при заполнении: форма не приняла",
+  "fillNotTaken": "Форма не приняла ответ; проверьте и используйте",
   "fromDetails": "Из ваших данных",
   "fromProfileCheck": "Из профиля: проверьте",
   "fromCv": "Из CV",

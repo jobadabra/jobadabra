@@ -145,14 +145,14 @@ export const labelOf = node => {
 const pathOf = (...steps) => steps.map(step => String(step || '').replace(/^\P{L}+/u, '').trim()).filter((step, i, all) => step && step !== all[i - 1]);
 /** ⌘K "Re-score N": listed only while old scores wait (the Jobs bar's row, rescore-entry.js); asks for the same Re-score dialog, never starts it.
  * Why (5 Nov 2026, arch-check no-circular): an event, not an import of jobs.js / startup.js, which import this page; pages/focus-suggestions.js answers it with the row's own handler. */
-/** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished). */
+/** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished; its button is pressed from the header's ⋯). */
 function addSessionExits(addNode) {
   // Why (7 Nov 2026, #2512): only the palette label/hint is localized; choosing this entry still opens Sessions and reveals Stop for 30 s, never presses it (owner, 18 Oct 2026; header reveal, 5 Nov 2026).
   addNode($('ss-stop'), 'Sessions', finalText('nav1'), finalText('nav2'), 'stop freeze halt panic extension chrome everything cancel emergency', () => {
     openView('sessions'); shared.stopPinnedUntil = Date.now() + 30 * 1000; $('ss-stop').hidden = false;
     setTimeout(() => { $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil); }, 30 * 1000 + 100);   // a later reveal moved the pin: the first timer must not hide it early
   });
-  if (!$('ss-cancel-all').hidden) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => openView('sessions'));
+  if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => openView('sessions'), {target: $('ss-more').querySelector('button') || $('ss-more')});   // the button lives in the header's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
 }
 /** ⌘K "Score found jobs": listed only while found jobs have no score and no scoring queue runs; the same press as a row's "Score" (an event, as Re-score's: jobs.js answers it). */
 function addScoreFoundCommand(add) {

@@ -144,7 +144,7 @@ export const messages = {
   "proposalFormValue": "{from} (\"{value}\" on this form)",
   "proposalNoChoice": "None of this form's choices means \"{value}\": pick one",
   "likelyAnswer": "Your most likely answer, from your profile and this job: check it",
-  "fillNotTaken": "Proposed by the fill: the form did not take it",
+  "fillNotTaken": "The form didn't accept it; check and use",
   "fromDetails": "From your details",
   "fromProfileCheck": "From your profile: check it",
   "fromCv": "From your CV",

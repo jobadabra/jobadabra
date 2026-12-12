@@ -144,7 +144,7 @@ export const messages = {
   "proposalFormValue": "{from} («{value}» en este formulario)",
   "proposalNoChoice": "Ninguna opción significa «{value}»: elige una",
   "likelyAnswer": "Tu respuesta probable según tu perfil y esta oferta: revísala",
-  "fillNotTaken": "Propuesto al rellenar: el formulario no lo aceptó",
+  "fillNotTaken": "El formulario no la aceptó; revísala y úsala",
   "fromDetails": "De tus datos",
   "fromProfileCheck": "De tu perfil: revísalo",
   "fromCv": "De tu CV",

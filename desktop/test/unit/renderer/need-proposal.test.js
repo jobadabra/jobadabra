@@ -10,7 +10,7 @@ import {keysFor} from '../../../lib/contact-keys.js';
 
 test('the proposed answer: what the fill proposed, else your detail, else the CV, else a box that keeps it; nothing known: no proposal', () => {
   const proposals = [{label: 'Formule d\'appel', value: 'Monsieur', key: ''}, {label: 'Numéro de téléphone', value: '', key: 'phone'}];
-  assert.deepEqual(pickProposal({proposals, label: 'Formule d\'appel'}), {value: 'Monsieur', key: '', source: 'fill_tried', from: 'Proposed by the fill: the form did not take it'});
+  assert.deepEqual(pickProposal({proposals, label: 'Formule d\'appel'}), {value: 'Monsieur', key: '', source: 'fill_tried', from: "The form didn't accept it; check and use"});
   // The AI's likely answer for you and this job (worker use: "propose"; kept through the app's review state): said to be one, to check.
   assert.equal(pickProposal({proposals: [{label: 'Disponible le week-end ?', value: 'Oui', key: '', guess: true}], label: 'Disponible le week-end ?'}).from,
     'Your most likely answer, from your profile and this job: check it');
