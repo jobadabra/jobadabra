@@ -6,9 +6,9 @@ import {inBrowser} from '../browser-words.js';
 import {updateView} from '../extension-update-view.js';
 import {setExtensionNotice} from '../jobs-notices.js';
 import {$, show} from './core.js';
-import {toastMessage} from './startup.js';
 
 let view = null, browserApp = 'Google Chrome';
+let toastMessage = () => {};   // startup.js's, handed in by app.js: importing it here makes a cycle through settings.js
 const words = text => inBrowser(text, browserApp);   // Edge's name and address when the extension is there
 
 function paint() {
@@ -40,8 +40,9 @@ export async function openExtensionUpdate() {
 /** ⌘K: the same action, only while there is something to update. */
 export const extensionUpdateCommands = () => (view?.button ? [{group: t('pagesExtraCommon.app'), label: words(t('pagesExtensionUpdate.palette')), hint: words(view.title), keywords: 'update upgrade chrome extension version old behind outdated', run: openExtensionUpdate}] : []);
 
-/** Binds the notice's button and starts asking: now, every minute and when the window gets focus. Called once at start (app.js); a failed ask keeps what is shown. */
-export function init() {
+/** Binds the notice's button and starts asking: now, every minute and when the window gets focus. Called once at start (app.js) with the window's pop-up; a failed ask keeps what is shown. */
+export function init({toast}) {
+  toastMessage = toast;
   $('ext-update-open').addEventListener('click', openExtensionUpdate);
   const ask = () => refreshExtensionUpdate();
   ask();

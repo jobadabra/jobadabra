@@ -36,7 +36,9 @@ test('the store is asked once an hour, and again after 10 minutes when it did no
   ok = true;
   assert.equal(await read(10 * 60 * 1000), '0.9.786');
   assert.equal(await read(69 * 60 * 1000), '0.9.786');
-  assert.deepEqual(asked, [STORE_CHECK, STORE_CHECK]);
+  ok = false;
+  assert.equal(await read(70 * 60 * 1000), '0.9.786', 'a failed read keeps the last known version: the notice stays');
+  assert.deepEqual(asked, [STORE_CHECK, STORE_CHECK, STORE_CHECK]);
 });
 
 test('nothing is said while the extension may still update itself, and it goes when the version matches', async () => {

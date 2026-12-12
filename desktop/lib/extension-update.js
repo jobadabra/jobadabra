@@ -17,15 +17,15 @@ export const GRACE_MS = 10 * 60 * 1000;   // the extension updates itself within
 /** The published version in the store's answer, '' when it names none. */
 export const storeVersionIn = xml => /<updatecheck\b[^>]*\sversion="([\d.]+)"/.exec(String(xml))?.[1] || '';
 
-/** Reads the published version, kept for an hour; a failed read is '' (unknown) and tried again after 10 minutes. -> async now => version */
+/** Reads the published version, kept for an hour. A failed read keeps the last known one ('' before the first) and is tried again after 10 minutes. -> async now => version */
 export function storeReader(fetcher = guarded(globalThis.fetch, 'ask the Chrome Web Store for its version')) {
   let kept = {until: 0, version: ''};
   return async (now = Date.now()) => {
     if (now < kept.until) return kept.version;
     let version = '';
-    try { const answer = await fetcher(STORE_CHECK, {signal: AbortSignal.timeout(10000)}); if (answer.ok) version = storeVersionIn(await answer.text()); } catch { /* offline: unknown, asked again later */ }
-    kept = {until: now + (version ? KEEP_MS : RETRY_MS), version};
-    return version;
+    try { const answer = await fetcher(STORE_CHECK, {signal: AbortSignal.timeout(10000)}); if (answer.ok) version = storeVersionIn(await answer.text()); } catch { /* offline: asked again later */ }
+    kept = {until: now + (version ? KEEP_MS : RETRY_MS), version: version || kept.version};
+    return kept.version;
   };
 }
 

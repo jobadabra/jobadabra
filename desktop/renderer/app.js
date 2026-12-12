@@ -27,7 +27,7 @@ import {init as actions} from './pages/actions.js';
 import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
 import {init as data} from './pages/data.js';
-import {init as startup} from './pages/startup.js';
+import {init as startup, toastMessage} from './pages/startup.js';
 import {init as calendar} from './pages/calendar.js';
 import {init as interviews} from './pages/interviews.js';
 import {init as reports} from './pages/reports.js';
@@ -101,7 +101,7 @@ await reassign();
 await prep();
 await update();
 await build();
-extensionUpdate();   // the extension is older than the app: its notice in Settings and on Jobs (pages/extension-update.js)
+extensionUpdate({toast: toastMessage});   // the extension is older than the app: its notice in Settings and on Jobs (pages/extension-update.js)
 await telemetry();
 consentSetting();
 fillSettings();   // Settings → Apply → Filling: the extension's fill switches (pages/fill-settings.js)
