@@ -72,6 +72,8 @@ export const messages = {
   "writing": "Rédaction…",
   "writingLetter": "Rédaction d'une nouvelle lettre pour cette offre",
   "letterKept": "La lettre ci-dessous reste jusqu'à ce que la nouvelle soit prête.",
+  "tailorAgain": "Adapter à nouveau",
+  "cvKept": "Le CV actuel reste jusqu'à ce que le nouveau soit prêt.",
   "openPdf": "Ouvrir le PDF",
   "textOnly": "Texte seul",
   "atGlance": "En bref",
