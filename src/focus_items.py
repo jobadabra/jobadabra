@@ -113,6 +113,9 @@ def present(item, gmail=True):
         headline = {'reply': text('focusCards.items.m008', 'Reply to {who} recruiter', {'who': who}) if item.get('lead') else text('focusCards.items.m009', 'Reply to {who}', {'who': who}),
                     'book': text('focusCards.items.m010', 'Book a call with {who}', {'who': who}), 'offer': text('focusCards.items.m011', "Answer {who}'s offer", {'who': who})}[kind]
         meta = [_short(item['job'], 40), enum_words(reached), _short(item['salary']), _short(item['location'])]
+    elif kind == 'still':   # their message is two weeks old or more (src/focus_waiting.py)
+        icon, badge, tone = 'chat', text('focusCards.items.m053', 'When you can'), 'neutral'
+        headline, meta = text('focusCards.waiting.stillIn', 'Still interested in {who}?', {'who': who}), [_short(item['job'], 40), _short(item['salary']), _short(item['location'])]
     elif kind == 'prepare':
         at = _when(item.get('at', ''))
         icon, badge, tone = 'mic', text('focusCards.items.m012', 'Interview {value}', {'value': date_words(at.astimezone(TZ), '%a %H:%M')}) if at else text('focusCards.items.m013', 'Interview'), 'bad' if item['priority'] == 1 else 'warn'

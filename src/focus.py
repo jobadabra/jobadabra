@@ -33,13 +33,11 @@ from html import escape
 from . import notification_cards as cards
 import json
 import os
-import re
 import sys
 from zoneinfo import ZoneInfo
 
 from . import telegram, tgcard, tz
 from .app_source import APP_SOURCE, is_app_source
-from .ai import meanings
 from . import feedback
 from .desktop_jobs import has_kit
 from .features import disabled
@@ -47,7 +45,7 @@ from .notion import client as notion
 from .notion import funnel as funnel_steps
 from .notion.ledger import OUTCOME_STAGES, REPLY
 from .stores import base
-from . import suggestions, suggestions_pay, suggestions_search
+from . import focus_cards, focus_waiting, suggestions, suggestions_pay, suggestions_search
 # The helpers live in focus_items.py and focus_state.py; every name stays importable from here.
 from .focus_items import (  # noqa: F401
     TZ, DEFAULT_TARGET, REPLIED, ENDED, NEEDS_ANSWER, WAITING_DAYS, QUIET_DAYS, SOON_HOURS, STALE_DAYS,
@@ -129,33 +127,8 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
         company = _field(row, 'company') or _field(row, 'via') or text('focusCards.build.m012', 'A recruiter')
         label = join(' — ', [company, _role(row)[:70]])
         if last and last['kind'] in NEEDS_ANSWER:
-            job_url = _field(row, 'url')
-            link = _gmail(last['source_id']) or (job_url if re.search(r'mail\.google\.com|linkedin\.com/messaging', job_url) else '')
-            reached = _field(row, 'reached_via') or ('LinkedIn' if 'linkedin' in link else 'Email' if 'mail.google' in link else '')
-            where = {'Email': text('focusCards.build.m013', 'by email'), 'LinkedIn': text('focusCards.build.m014', 'on LinkedIn'), 'Phone': text('focusCards.build.m015', 'by phone')}.get(reached, '')
-            when = _ago(last['at'], now) if last['at'] else ''
-            upcoming = _when(_field(row, 'next_interview'))
-            if last['kind'] == 'Offer':
-                items.append(_item(1, 'offer', '🎉', text('focusCards.build.m016', 'Answer the offer: {label}', {'label': label}), text('focusCards.build.m017', 'Offer {when}. {value}', {'when': when, 'value': last["note"][:140]}), row,
-                                   link, text('focusCards.build.m007', 'Open email') if link else '', done=True))
-            elif meanings.asks_to_book(last['note']):
-                # The call is already on the calendar (Next interview): "Book the call" is done. Prepare stays.
-                # A later "please confirm this time" is not a booking note, so that reply still shows beside Prepare.
-                if not (upcoming and upcoming > now):
-                    booking = _booking_link(last['note'])  # a chat's Calendly link: the button opens it, wherever they wrote
-                    items.append(_item(1, 'book', '📅', text('focusCards.build.m018', 'Book the call: {label}', {'label': label}), text('focusCards.build.m019', 'They asked you to pick a time ({when}). {value}', {'when': when, 'value': last["note"][:140]}),
-                                       row, booking or link, text('focusCards.build.m020', 'Open booking link') if booking else text('focusCards.build.m007', 'Open email') if 'mail.google' in link else text('focusCards.build.m021', 'Open'),
-                                       done=True))
-            else:
-                if last['kind'] == 'Recruiter lead':  # the facts that decide the answer, not the event's note
-                    facts = ' · '.join(p for p in (_field(row, 'salary'), _field(row, 'location'), _field(row, 'contact').split(' · ')[0]) if p)
-                    detail = text('focusCards.build.m022', 'Recruiter pitch {when}{value}. {facts}', {'when': when, 'value': join('', [' (', enum_words(reached), ')']) if reached else '', 'facts': facts})
-                else:
-                    detail = text('focusCards.build.m023', 'They wrote {when}. {value}', {'when': when, 'value': last["note"][:140]})
-                items.append(_item(1, 'reply', '💬', text('focusCards.build.m024', 'Reply {where}: {label}', {'where': where, 'label': label}) if where else text('focusCards.build.replyWithoutChannel', 'Reply: {label}', {'label': label}),
-                                   detail, row, link,
-                                   text('focusCards.build.m007', 'Open email') if 'mail.google' in link else text('focusCards.build.m027', 'Open LinkedIn') if 'linkedin' in link else '', done=True,
-                                   lead=last['kind'] == 'Recruiter lead'))
+            asked, upcoming = focus_waiting.answer_item(row, last, label, now), _when(_field(row, 'next_interview'))
+            items += [asked] if asked else []
             # An interview still ahead keeps its own "Prepare" item next to the answer that is waiting (the recruiter
             # asking you to confirm the time must not hide the preparation for it).
             if not (upcoming and upcoming > now and last['kind'] != 'Offer'):
@@ -227,9 +200,9 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
                            text('focusCards.build.m046', 'No human reply yet. For the ones you care most about, message the recruiter or a team member on LinkedIn; let the rest go (they close as No response after 21 days).')))
     order = {'offer': 0, 'book': 1, 'which_job': 1.2, 'happened': 1.3, 'details': 1.5, 'reply': 2, 'prepare': 3, 'review': 4,
              'follow_up': 4.5, 'feedback_review': 5,
-             'feedback': 6, 'nudge': 7, 'apply': 8, 'learn': 9, 'feedback_wait': 10, 'waiting': 11}
+             'feedback': 6, 'nudge': 7, 'apply': 8, 'learn': 9, 'still': 9.5, 'feedback_wait': 10, 'waiting': 11}
     items.sort(key=lambda i: (i['priority'], order[i['kind']]))
-    items = [{**present(item, gmail), 'place': suggestions.place(item['kind']), 'topic': suggestions.item_topic(item['kind'])} for item in items]
+    items = [{**present(item, gmail), 'age': focus_waiting.age_words(item), 'place': suggestions.place(item['kind']), 'topic': suggestions.item_topic(item['kind'])} for item in items]
     # The weekly report's door counts only when the app can carry it out now (src/suggestions.py DOORS).
     doors = {'find_jobs', 'tailor'} | ({'tune'} if suggestions.tune_entry(tune) else set()) | ({'prep'} if any(i['kind'] == 'prepare' for i in items) else set())
     return wire({'items': items, 'today': {'applied': done_today, 'target': target,
@@ -338,7 +311,7 @@ def reminder_card(focus, now=None):
     behind = today['applied'] < today['target'] * min(max((hour - 8) / 12, 0), 1)
     blocks = []
     for item in waiting[:3]:
-        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), cards.words('focus.waiting')))
+        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), focus_cards.waiting(item)))
     for item in soon[:2]:
         blocks.append(cards.block(escape(_who(item)), cards.words('focus.soon')))
     for item in learning[:3]:

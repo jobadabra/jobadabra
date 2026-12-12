@@ -68,6 +68,37 @@
     "many": "{count} ждут вашего ответа",
     "other": "{count} ждут вашего ответа"
   },
+  "focus.yesterday": "Вчера",
+  "focus.waitingDays": {
+    "one": "Ждёт {count} день",
+    "few": "Ждёт {count} дня",
+    "many": "Ждёт {count} дней",
+    "other": "Ждёт {count} дня"
+  },
+  "focus.waitingWeeks": {
+    "one": "Ждёт {count} неделю",
+    "few": "Ждёт {count} недели",
+    "many": "Ждёт {count} недель",
+    "other": "Ждёт {count} недели"
+  },
+  "focus.since": "с {day} {month}",
+  "focus.last": "последнее: {what}",
+  "focus.last.offer": "вам сделали предложение",
+  "focus.last.book": "вас попросили выбрать время",
+  "focus.last.lead": "вам написали о вакансии",
+  "focus.last.wrote": "вам написали",
+  "focus.month.1": "янв.",
+  "focus.month.2": "февр.",
+  "focus.month.3": "мар.",
+  "focus.month.4": "апр.",
+  "focus.month.5": "мая",
+  "focus.month.6": "июн.",
+  "focus.month.7": "июл.",
+  "focus.month.8": "авг.",
+  "focus.month.9": "сент.",
+  "focus.month.10": "окт.",
+  "focus.month.11": "нояб.",
+  "focus.month.12": "дек.",
   "focus.soonCount": {
     "one": "{count} собеседование скоро",
     "few": "{count} собеседования скоро",

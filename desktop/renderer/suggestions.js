@@ -71,8 +71,9 @@ export const upNext = items => (items || []).filter(item => ('place' in item ? i
 /** The Focus items that moved to Suggestions, in Focus's order (they keep their own buttons). */
 export const movedItems = items => (items || []).filter(item => item.place === 'suggestions');
 
-/** Focus's Suggestions list: the pool's entries as the engine sorted them (today's insight first), then the moved items. -> [{entry} | {item}] */
-export const focusRows = (entries, items) => [...(entries || []).map(entry => ({entry})), ...movedItems(items).map(item => ({item}))];
+const stillFirst = (items, first) => movedItems(items).filter(item => (item.kind === 'still') === first).map(item => ({item}));   // "Still interested?": a person who wrote is asked about before any tip
+/** Focus's Suggestions list: the old messages ("Still interested?"), the pool's entries as the engine sorted them (today's insight first), then the other moved items. -> [{entry} | {item}] */
+export const focusRows = (entries, items) => [...stillFirst(items, true), ...(entries || []).map(entry => ({entry})), ...stillFirst(items, false)];
 
 /**
  * The Jobs bar's entries: the search- and applying-related ones, Always on's card (alsoJobs, 2 Nov 2026) and today's insight whatever its topic.

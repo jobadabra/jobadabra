@@ -153,6 +153,7 @@ test('Up next keeps what cannot wait; a moved item keeps its row in Suggestions;
   assert.deepEqual(upNext(items).map(item => item.kind), ['reply', 'offer'], 'a saved Focus from before places keeps its items in Up next');
   assert.deepEqual(movedItems(items).map(item => item.kind), ['happened']);
   assert.deepEqual(focusRows([entry('week')], items).map(row => (row.entry || row.item).kind), ['week', 'happened'], 'the engine entries lead');
+  assert.deepEqual(focusRows([entry('week')], [...items, {kind: 'still', place: 'suggestions'}]).map(row => (row.entry || row.item).kind), ['still', 'week', 'happened'], 'an old message ("Still interested?") is not hidden under Show all');
 });
 
 test('the words: "3 of 5" and Show all, a row\'s parts', () => {

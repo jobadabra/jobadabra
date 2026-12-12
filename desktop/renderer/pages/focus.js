@@ -181,6 +181,12 @@ function focusPrimaryActions(actions, item) {
   }
 }
 
+const markDone = item => finishItem(item, () => window.pilot.focusDone(item.page_id, item.kind === 'follow_up' ? 'followed_up' : 'replied'));
+const doneButton = item => focusButton(t('pagesCommon.done'), 'secondary', () => markDone(item));
+
+// Not wanted any more: the application ends as Withdrawn. Never setStatus 'dismissed': the stores keep a real stage (Screening) over it, so the row came back at the next read.
+const letGo = item => finishItem(item, () => window.pilot.markOutcome({url: item.job_url, outcome: 'withdrawn'}).then(result => { if (result?.ok) jobsChanged(); return result; }));
+
 function focusPrepActions(actions, item, prep) {
   // The prep kit: built on the job's page (a button press: it costs about $0.04), then opened there. A kit from an
   // earlier call offers the new one first; the earlier kit stays on the page, in the ⋯ menu.
@@ -196,11 +202,12 @@ function focusPrepActions(actions, item, prep) {
     if (prep.primary.run === 'join') main.prepend(el('span', 'spinner small'));
     actions.append(main);
   }
+  if (item.kind === 'still' && !item.link && item.job_url) actions.append(focusButton(copyField(item, 'link_label'), 'primary', () => (openView('jobs'), openJobPanel(jobOf()))));
   if (!item.link && ['reply', 'book', 'offer', 'nudge', 'waiting', 'follow_up'].includes(item.kind) && item.job_url) {
     actions.append(focusButton(t('pagesCommon.open'), 'primary', () => (openView('jobs'), openJobPanel(jobOf()))));
   }
-  if (item.done && item.page_id) actions.append(focusButton(t('pagesCommon.done'), 'secondary', () => finishItem(item,
-    () => window.pilot.focusDone(item.page_id, item.kind === 'follow_up' ? 'followed_up' : 'replied'))));
+  if (item.kind === 'still' && item.job_url) actions.append(focusButton(t('pagesCommon.dismiss'), 'secondary', () => letGo(item)));
+  else if (item.done && item.page_id) actions.append(doneButton(item));
   return prepRun;
 }
 
@@ -215,7 +222,9 @@ function focusMoreActions(item) {
   if (item.job_url && item.job_url !== item.link && !/jobadabra|mail\.google/.test(item.job_url)) more.push({icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.job_url)});
   if (['follow_up', 'nudge', 'waiting'].includes(item.kind) && item.job_url && item.page_id) more.push({icon: 'close', label: t('pagesFocusReports.withdraw'),
     title: t('pagesDynamicFocusInterviews.m178', {"storeName": storeName()}),
-    run: () => finishItem(item, () => window.pilot.markOutcome({url: item.job_url, outcome: 'withdrawn'}).then(result => { if (result?.ok) jobsChanged(); return result; }))});
+    run: () => letGo(item)});
+  if (item.kind === 'still' && item.job_url && item.page_id) more.push({icon: 'tick', label: t('pagesCommon.done'), run: () => markDone(item)});   // already answered elsewhere
+  if (item.kind === 'offer' && item.job_url) more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => letGo(item)});   // an offer stays your move until Done or this
   if (item.kind === 'which_job') more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => moveEmail(item.event_id, 'none', item)});
   if (item.kind === 'prepare' && item.page_id) more.push({icon: 'close', label: t('pagesFocusReports.dismissInterview'),
     run: () => dismissInterview(item, {onConfirmed: () => holdItem(item), onFail: () => releaseItem(item)})});
@@ -236,6 +245,7 @@ export function focusCard(item) {
   const top = el('div', 'focus-top');  // the headline and its badge on one line: a compact row
   top.append(el('span', 'focus-headline', copyField(item, 'headline') || copyField(item, 'title')), pill(copyField(item, 'badge') || '', item.tone || 'neutral', {dot: true}));
   body.append(top, meta);
+  if (item.age) body.append(el('div', 'focus-meta muted small', copyField(item, 'age')));   // how long it has waited, since when, what happened last
   body.title = copyField(item, 'detail') || '';
   const actions = el('div', 'focus-actions');
   focusPrimaryActions(actions, item);
@@ -335,7 +345,7 @@ function renderFocus(data) {
   $('focus-count-note').replaceChildren();   // the Your move tab carries the count (owner, 8 Dec 2026: the "4 actions" pill went)
   $('focus-list').replaceChildren(...items.map(focusCard));
   show($('focus-empty'), !items.length && !historyShown);
-  renderWaiting(items, data.turns);
+  renderWaiting(items, data.turns, all.filter(item => item.kind === 'still'));
   setFunnel(funnel);   // its advice is a Suggestions item
   renderFocusSuggestions({entries: data.suggestions, hidden: data.suggestions_hidden, items: all, card: focusCard});
   const pct = Math.min(100, Math.round(100 * today.applied / Math.max(today.target, 1)));
