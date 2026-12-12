@@ -7,20 +7,23 @@
 import {trackFlow} from './flow-health.js';
 import {NO_CHROME} from './apply.js';
 
-const FAULT = {failed: 'not-prepared', skipped: 'not-read'};   // a job's status -> why the batch started nothing: its kit failed, or the form check could not read it
+// Why one job of a batch that started nothing is a failure, or ''. A row says its own cause in `fault` (not-read: lib/apply-check-first.js, not-saved: lib/background-apply-controller.js), because "skipped" also means
+// not eligible or busy; "failed" without one is a kit that could not be made (lib/apply.js draftMissing). (Gitar on #4632)
+const faultOf = item => item.fault || (item.status === 'failed' ? 'not-prepared' : '');
+const HOW = {chrome: 'extension', agents: 'claude'};   // PostHog's words for how, as a single Apply says them; any other route is the hidden browser
 /** A batch's answer -> {ok, code, handoff} for trackFlow. `code` on the answer is the app's own (BACKGROUND_BROWSER_MISSING). */
 export function batchEnding(answer) {
   if (answer?.check) return {ok: false, code: 'form-check', handoff: true};
   if (answer?.ok) return {ok: true};
   if (answer?.code === 'BACKGROUND_BROWSER_MISSING') return {ok: false, code: 'no-browser', handoff: true};   // the window offers its download
   if (answer?.error === NO_CHROME) return {ok: false, code: 'no-browser'};
-  const statuses = (answer?.outcomes || []).map(item => item.status), fault = Object.keys(FAULT).find(status => statuses.includes(status));
-  return fault ? {ok: false, code: FAULT[fault]} : {ok: false, code: 'none-to-start', handoff: true};
+  const fault = (answer?.outcomes || []).map(faultOf).find(Boolean);
+  return fault ? {ok: false, code: fault} : {ok: false, code: 'none-to-start', handoff: true};
 }
 
-/** Runs one batch (`work()` gives its answer, passed on) and reports how it ended. `track` is PostHog's (lib/analytics.js). `route`: chrome, fill, auto, or checked (the answer to a form check). A batch that started also counts as one apply_started in PostHog, as a single Apply does. */
+/** Runs one batch (`work()` gives its answer, passed on) and reports how it ended. `track` is PostHog's (lib/analytics.js). `route`: chrome, fill, auto, agents (Claude sessions), or checked (the answer to a form check). A batch that started also counts as one apply_started in PostHog, as a single Apply does. */
 export async function trackBatch(route, track, work) {
   const answer = await trackFlow('batch', route, attempt => { attempt.step(route === 'checked' ? 'start' : 'prepare'); return work(); }, batchEnding);
-  if (answer?.ok && !answer.check) track('apply_started', {how: route === 'chrome' ? 'extension' : 'background', batch: true, jobs: (answer.outcomes || []).filter(item => item.status === 'started').length || answer.jobs?.length || 0});
+  if (answer?.ok && !answer.check) track('apply_started', {how: HOW[route] || 'background', batch: true, jobs: (answer.outcomes || []).filter(item => item.status === 'started').length || answer.jobs?.length || answer.sessions || 0});
   return answer;
 }

@@ -197,7 +197,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         try { state = await store.queue(job.url, uuid().slice(0, 8), mode, chosen); } catch (error) {
           const kind = SKIPS[error?.code];   // Gitar on #3409: a live Full automation job is skipped and said like a not-eligible one, never a refusal after earlier jobs of the batch were queued
           const reason = String(error?.message || 'Could not start this application.');
-          if (!kind) { outcomes.push({...details, status: 'failed', reason}); return {ok: false, error: reason, outcomes}; }
+          if (!kind) { outcomes.push({...details, status: 'failed', reason, fault: 'not-saved'}); return {ok: false, error: reason, outcomes}; }
           tally[kind]++; outcomes.push({...details, status: OUTCOME_STATUS[error?.code] || 'skipped', reason}); continue;
         }
         // Why (8 Nov 2026, owner: "Yes, build it (Recommended)"; the twin's GLOCK said "queued" while its run was open in the person's browser): the store returns a run the person
