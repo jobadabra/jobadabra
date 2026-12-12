@@ -7,7 +7,6 @@ export default {
   "keyRejected": "Clé API refusée : {reason}",
   "guardTitle": "Votre IA ne fonctionne pas encore",
   "guardLead": "{reason}.",
-  "switchBack": "Revenir à {name}",
   "reasonKeyMissing": "la {key} manque",
   "reasonKeyRejected": "la {key} a été refusée",
   "reasonCli": "{name} ne peut pas fonctionner : connectez-vous, ou votre abonnement est épuisé",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "Ne fonctionne pas · {reason}",
   "notReady": "Votre IA ne fonctionne pas encore : {reason}.",
   "reasonCliMissing": "{name} n'est pas installé sur cet ordinateur",
-  "addKey": "Ajouter la {key}",
-  "changeKey": "Changer la {key}",
-  "openCli": "Ouvrir les réglages de {name}",
-  "chooseAi": "Choisir votre IA",
   "tryAgain": "Réessayer",
   "addKeyFirst": "Ajoute ta clé pour l'utiliser. D'ici là, ton IA reste {name}.",
-  "notSwitched": "{reason}. Ton IA reste {name}."
+  "notSwitched": "{reason}. Ton IA reste {name}.",
+  "fixInSettings": "Corriger dans les réglages",
+  "stayAndFix": "Rester et corriger",
+  "useBuiltIn": "Utiliser {name}"
 };

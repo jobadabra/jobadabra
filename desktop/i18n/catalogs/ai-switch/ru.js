@@ -7,7 +7,6 @@ export default {
   "keyRejected": "API-ключ отклонён: {reason}",
   "guardTitle": "Ваш ИИ пока не работает",
   "guardLead": "{reason}.",
-  "switchBack": "Вернуться к {name}",
   "reasonKeyMissing": "нет ключа: {key}",
   "reasonKeyRejected": "ключ отклонён: {key}",
   "reasonCli": "{name} не может работать: войдите в аккаунт или ваш тариф исчерпан",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "Не работает · {reason}",
   "notReady": "Ваш ИИ пока не работает: {reason}.",
   "reasonCliMissing": "{name} не установлен на этом компьютере",
-  "addKey": "Добавить: {key}",
-  "changeKey": "Изменить: {key}",
-  "openCli": "Открыть настройки {name}",
-  "chooseAi": "Выбрать ИИ",
   "tryAgain": "Повторить",
   "addKeyFirst": "Добавьте ключ, чтобы им пользоваться. До тех пор ваш ИИ остаётся {name}.",
-  "notSwitched": "{reason}. Ваш ИИ остаётся {name}."
+  "notSwitched": "{reason}. Ваш ИИ остаётся {name}.",
+  "fixInSettings": "Исправить в настройках",
+  "stayAndFix": "Остаться и исправить",
+  "useBuiltIn": "Использовать {name}"
 };

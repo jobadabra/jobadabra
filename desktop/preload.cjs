@@ -13,12 +13,9 @@ const call = name => (...args) => ipcRenderer.invoke(name, ...args).then(result 
   // Apply with no Chrome extension to fill the form (lib/extension-gate.js): the window explains why and guides the install.
   if (result && result.needsExtension) window.dispatchEvent(new CustomEvent('pilot-needs-extension', {detail: {state: result.state, text: result.text}}));
   // An AI task whose AI cannot run (lib/ai-needed.js, owner 8 Dec 2026): the press waits while the window asks "Your AI isn't working yet" (renderer/ai-needed-ask.js);
-  // Switch back or Try again runs the same press again (pilot-ai-back); the fix (the AI settings) lets it go with its answer (pilot-ai-stay). Only plain words cross, as the event's detail.
+  // its one button, Fix in Settings, opens the AI settings and lets the press go with its answer (pilot-ai-stay; owner, 11 Dec 2026). Only plain words cross, as the event's detail.
   if (result && result.needsAi) return new Promise(resolve => {
-    const done = again => { window.removeEventListener('pilot-ai-back', yes); window.removeEventListener('pilot-ai-stay', no); resolve(again ? call(name)(...args) : result); };
-    const yes = () => done(true), no = () => done(false);
-    window.addEventListener('pilot-ai-back', yes);
-    window.addEventListener('pilot-ai-stay', no);
+    window.addEventListener('pilot-ai-stay', () => resolve(result), {once: true});
     window.dispatchEvent(new CustomEvent('pilot-needs-ai', {detail: {reason: String(result.reason || ''), fix: String(result.fix || ''), engine: String(result.engine || ''), retry: !!result.retry, previous: String(result.previous || '')}}));
   });
   // First Apply (lib/apply-choice-gate.js): the pressed action waits while the window asks how to apply (renderer/pages/apply-choice.js), then runs

@@ -7,7 +7,6 @@ export default {
   "keyRejected": "Clave de API rechazada: {reason}",
   "guardTitle": "Tu IA todavía no funciona",
   "guardLead": "{reason}.",
-  "switchBack": "Volver a {name}",
   "reasonKeyMissing": "falta la {key}",
   "reasonKeyRejected": "la {key} fue rechazada",
   "reasonCli": "{name} no puede funcionar: inicia sesión, o tu plan se ha agotado",
@@ -17,11 +16,10 @@ export default {
   "notWorking": "No funciona · {reason}",
   "notReady": "Tu IA todavía no funciona: {reason}.",
   "reasonCliMissing": "{name} no está instalado en este ordenador",
-  "addKey": "Añadir la {key}",
-  "changeKey": "Cambiar la {key}",
-  "openCli": "Abrir los ajustes de {name}",
-  "chooseAi": "Elegir tu IA",
   "tryAgain": "Reintentar",
   "addKeyFirst": "Añade tu clave para usarla. Hasta entonces, tu IA sigue siendo {name}.",
-  "notSwitched": "{reason}. Tu IA sigue siendo {name}."
+  "notSwitched": "{reason}. Tu IA sigue siendo {name}.",
+  "fixInSettings": "Arreglar en Ajustes",
+  "stayAndFix": "Quedarme y arreglarlo",
+  "useBuiltIn": "Usar {name}"
 };

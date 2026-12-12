@@ -1,6 +1,7 @@
 // Why an AI task cannot run now, and which AI to go back to (owner, 8 Dec 2026, point 5 of the AI switch): Apply and every AI task answer
-// {needsAi, reason, fix, engine, retry, previous}; preload.cjs holds that press and the window asks "Your AI isn't working yet: <reason>" with Switch back / the fix / Try again
-// (renderer/pages/ai-needed-ask.js). Switch back and Try again run the same press again. The previous AI is the last one that could run, kept in settings.aiPrevious by every switch.
+// {needsAi, reason, fix, engine, retry, previous}; preload.cjs holds that press and the window asks "Your AI isn't working yet: <reason>" with one button, Fix in Settings
+// (renderer/pages/ai-needed-ask.js; owner, 11 Dec 2026), which opens Settings → Connections → AI and lets the press go. retry and previous stay in the answer (the main tests read
+// them) but the question no longer offers Try again or Switch back. The previous AI is the last one that could run, kept in settings.aiPrevious by every switch.
 import '../i18n/ai-switch.js';
 import {t} from '../i18n/index.js';
 import * as aiFree from './ai-free.js';
@@ -22,8 +23,8 @@ export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine |
 
 /**
  * Can the AI in use run? -> null when it can, else {reason, fix, engine, retry}: the reason in the person's words (lower case, no full stop; the window capitalises it),
- * fix 'add' | 'change' | 'cli' | 'choose' (the button that fixes it, named for its AI: renderer/ai-switch-guard.js fixLabel), retry: offer "Try again" (set up, but it could not run:
- * a plan to sign in to or pay, owner 10 Dec 2026: "I paid my codex/claude subscription. Try again").
+ * fix 'add' | 'change' | 'cli' | 'choose' (what fixes it, in Settings → Connections → AI), retry: set up, but it could not run
+ * (a plan to sign in to or pay); Settings' plan card checks it again there (owner, 10 Dec 2026: "I paid my codex/claude subscription. Try again").
  * refused: also count a key the provider refused (lib/ai-key-health.js). A press does not: Apply never stopped on that verdict, which can be stale (e2e #4569, 9 Dec 2026);
  * the AI to go back to does, so a refused key is never offered. cliState(family, settings): a test's stand-in for the CLI's state.
  */
@@ -60,7 +61,7 @@ export function needFields(storage, options = {}) {
   return fields;
 }
 
-/** Called by every switch BEFORE it changes the AI: keeps the AI in use as settings.aiPrevious when it could run, so "Switch back" has somewhere to go. */
+/** Called by every switch BEFORE it changes the AI: keeps the AI in use as settings.aiPrevious when it could run, so the answer can name the AI that last worked. */
 export function keepPrevious(storage, next) {
   const now = inUse(storage.settings());
   if (now && now !== next && !aiTrouble(storage, {refused: true})) storage.saveSettings({aiPrevious: now});

@@ -144,18 +144,19 @@ test('a plan whose program is not on this computer says so, not "sign in" (Gitar
   assert.doesNotMatch(box.textContent, /sign in, or your plan has run out/);
 });
 
-test('an AI chosen that cannot run (the API key, no key): leaving asks; "Add Claude API key" keeps the person, "Switch back to Built-in AI" switches back and lets them go', async t => {
+// Owner, 11 Dec 2026: "make sure when he leaves the page, he has a working configuration" · "suggest to fallback to Built-in AI".
+test('an AI chosen that cannot run (the API key, no key): leaving asks "Stay and fix" or "Use Built-in AI"; Stay keeps the person, Built-in AI switches and lets them go', async t => {
   await onBrokenKey(t);
   let left = 0;
   assert.equal(aiLeaveGuard(() => { left++; }), false, 'no key: leaving is held');
   const dialog = document.querySelector('dialog.ai-guard');
   assert.match(dialog.textContent, /Your AI isn't working yet.*The Claude API key is missing\./);
-  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Switch back to Built-in AI', 'Add Claude API key'], 'the fix names its AI; no Try again with no key');
-  guardButton('Add Claude API key').click(); await settle();
+  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Stay and fix', 'Use Built-in AI']);
+  guardButton('Stay and fix').click(); await settle();
   assert.equal(left, 0);
   assert.equal(inUse(), 'api');
   aiLeaveGuard(() => { left++; });
-  guardButton('Switch back to Built-in AI').click(); await settle();
+  guardButton('Use Built-in AI').click(); await settle();
   assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
   assert.equal(left, 1, 'then the move goes on');
 });
@@ -178,7 +179,7 @@ test('the wizard\'s AI step asks the same when the person leaves it with an AI t
   let left = 0;
   assert.equal(aiStepGuard(() => { left++; }), false);
   assert.match(document.querySelector('dialog.ai-guard').textContent, /The Claude API key is missing/);
-  guardButton('Switch back to Built-in AI').click(); await settle();
+  guardButton('Use Built-in AI').click(); await settle();
   assert.deepEqual(calls, [['useAiEngine', 'free']]);
   assert.equal(left, 1);
   assert.equal(aiStepGuard(() => {}), true, 'Built-in AI works: the step lets the person go');
@@ -232,7 +233,7 @@ test('the setup\'s key save counts as the person\'s own key: from Built-in AI, A
   assert.equal(document.querySelector('dialog.ai-guard'), null, 'no question');
 });
 
-test('Claude Code that cannot run: Switch back, "Open Claude Code settings" and Try again; Try again checks the plan once more and lets the person go when it works (owner, 10 Dec 2026)', async t => {
+test('Claude Code that cannot run: leaving asks Stay and fix or Use Built-in AI; Stay keeps the person on the page, where the card\'s own Try again lives', async t => {
   calls.length = 0;
   for (const old of document.querySelectorAll('dialog')) old.remove();
   shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
@@ -244,9 +245,8 @@ test('Claude Code that cannot run: Switch back, "Open Claude Code settings" and 
   const pilot = globalThis.window.pilot, verify = pilot.verifyClaudeCode, status = pilot.claudeCodeStatus;
   t.after(() => { pilot.verifyClaudeCode = verify; pilot.claudeCodeStatus = status; });
   const limit = {...missing, state: 'limit', installed: true, authenticated: false, path: '/usr/local/bin/claude'};
-  let answer = limit, checks = 0;
-  pilot.claudeCodeStatus = async () => answer;
-  pilot.verifyClaudeCode = async () => { checks++; return answer; };
+  pilot.claudeCodeStatus = async () => limit;
+  pilot.verifyClaudeCode = async () => limit;
   mountEngine(box, {context: 'settings'});
   await settle();
   card(box, 'cli').click(); await settle();   // the AI in use: its check runs and says the plan has run out
@@ -254,11 +254,8 @@ test('Claude Code that cannot run: Switch back, "Open Claude Code settings" and 
   assert.equal(aiLeaveGuard(() => { left++; }), false);
   const dialog = document.querySelector('dialog.ai-guard');
   assert.match(dialog.textContent, /Claude Code can't run: sign in, or your plan has run out\./);
-  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Switch back to Built-in AI', 'Open Claude Code settings', 'Try again']);
-  answer = {...limit, state: 'ready', authenticated: true, checkedAt: 2};   // the person paid their plan
-  const before = checks;
-  guardButton('Try again').click(); await settle();
-  assert.equal(checks, before + 1, 'Try again checked the plan once more');
-  assert.equal(left, 1, 'it works now: the person goes on');
+  assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Stay and fix', 'Use Built-in AI']);
+  guardButton('Stay and fix').click(); await settle();
+  assert.equal(left, 0, 'the person stays to fix it');
   assert.deepEqual(calls, [], 'nothing was switched');
 });
