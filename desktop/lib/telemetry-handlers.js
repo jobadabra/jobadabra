@@ -22,6 +22,7 @@ import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {startFlowHealth} from './flow-health.js';
+import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
 import {runFailure} from './run-failure.js';
@@ -81,13 +82,14 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     app.on('before-quit', () => { void analytics?.flush(); });
-    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, stopped, result, errorKind}) => {
+    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind}) => {
       telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       if (args[0] === 'src' && ['daily', 'check'].includes(args[1])) {
         const searched = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '';
         if (['run', 'scheduled'].includes(searched)) {
-          track('search_done', {ok: code === 0, seconds: Math.round(seconds / 10) * 10, mode: searched, timed_out: !!timedOut});
-          if (code === 0 && !storage.settings().firstSearchTracked) { storage.saveSettings({firstSearchTracked: true}); track('first_search_done', {seconds: Math.round(seconds / 10) * 10}); }
+          const facts = searchDoneFacts({code, seconds, timedOut, endedByTime}, searched);
+          track('search_done', facts);
+          if (facts.ok && !storage.settings().firstSearchTracked) { storage.saveSettings({firstSearchTracked: true}); track('first_search_done', {seconds: facts.seconds}); }
         }
       }
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';

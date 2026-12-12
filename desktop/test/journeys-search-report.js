@@ -1,4 +1,4 @@
-// A journey scenario of Find jobs, loaded by unit/main/journeys.test.js (which sits at the 500-line limit): a search ends, and its report leaves the computer whole.
+// A journey scenario of Find jobs, loaded by unit/main/journeys.test.js (which sits at the 500-line limit): a search ends, its report leaves the computer whole, and one that used its 3 minutes counts as finished.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -16,4 +16,13 @@ test('scenario: a search that read its sources every way ends: the request sent 
   const sent = posted.flatMap(body => body.events || body).find(item => item.kind === 'search');
   assert.deepEqual(Object.keys(FIELDS).filter(field => !(field in sent)), []);
   assert.deepEqual([sent.engine, sent.trigger, sent.result], ['api', 'schedule', 'done']);
+});
+
+// 12 Dec 2026: most searches use their 3 minutes; the app stops the engine then, so its exit code is not 0, and PostHog got "ok: false" and no first search. The watchdog and a crash stay failures.
+test('scenario: a search uses its 3 minutes and the app stops it: it counts as finished, whatever exit code the stop gave', async () => {
+  const {searchDoneFacts} = await import('../lib/search-flow.js');
+  const ok = facts => searchDoneFacts({seconds: 176, timedOut: '', endedByTime: false, ...facts}, 'run').ok;
+  assert.deepEqual([ok({code: 0}), ok({code: 143, endedByTime: true}), ok({code: null, endedByTime: true})], [true, true, true]);
+  assert.deepEqual([ok({code: 1}), ok({code: 124, timedOut: 'no output for 15 min'})], [false, false]);
+  assert.deepEqual(searchDoneFacts({code: 143, seconds: 176, timedOut: '', endedByTime: true}, 'scheduled'), {ok: true, seconds: 180, mode: 'scheduled', timed_out: false});
 });
