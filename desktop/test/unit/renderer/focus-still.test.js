@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 const body = install();
+const {document, window} = globalThis;
 const markup = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
 for (const [, tag, id] of markup.matchAll(/<([a-z][\w-]*)\b[^>]*\bid="([^"]+)"/gi)) {
   const node = document.createElement(tag); node.id = id; body.append(node);
