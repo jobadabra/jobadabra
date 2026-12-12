@@ -78,6 +78,17 @@ test('a key with no credits left is marked like a refused key, with its own reas
   const empty = {messages: {create: async () => { throw Object.assign(new Error('402 {"type":"error","error":{"type":"billing_error"}}'), {status: 402, type: 'billing_error'}); }}};
   await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-one', sdk: empty})));
   assert.deepEqual([keyHealth(store, 'api').rejected, keyHealth(store, 'api').why], [true, 'credits']);
+  // What the Messages API sends today for an empty balance (Gitar, #4599; anthropic-sdk-typescript#618): a 400 invalid_request_error whose one message says so.
+  const store400 = storage({ANTHROPIC_API_KEY: 'sk-ant-fake-two'});
+  const stop400 = watchKeyHealth(() => store400);
+  const low = {messages: {create: async () => { throw Object.assign(new Error('400 credit'), {status: 400, error: {type: 'error', error: {type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'}}}); }}};
+  const bad = {messages: {create: async () => { throw Object.assign(new Error('400 bad'), {status: 400, error: {type: 'error', error: {type: 'invalid_request_error', message: 'max_tokens: must be at least 1'}}}); }}};
+  await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-two', sdk: bad})));
+  assert.equal(keyHealth(store400, 'api').rejected, false, 'any other 400 says nothing about the key');
+  await assert.rejects(ask(new AnthropicApi({apiKey: 'sk-ant-fake-two', sdk: low})));
+  assert.equal(keyHealth(store400, 'api').why, 'credits');
+  stop400();
+  const stopAgain = watchKeyHealth(() => store, {onRejected: engine => told.push(engine)});   // a second watch replaced the first: watch store again
   store.saveSettings({aiEngine: 'api'});
   assert.deepEqual(aiTrouble(store, {refused: true}), {reason: 'the Claude API key has no credits left', fix: 'change', engine: 'api', retry: true});
   const quota = (code, status = 429) => new OpenAiApi({apiKey: 'sk-fake-oa', sdk: {responses: {create: async () => { throw Object.assign(new Error('no'), {status, code}); }}}});
@@ -86,6 +97,7 @@ test('a key with no credits left is marked like a refused key, with its own reas
   await assert.rejects(quota('insufficient_quota').create({model: 'm', max_tokens: 5, messages: [{role: 'user', content: 'hi'}]}));
   assert.deepEqual([keyHealth(store, 'openai').rejected, keyHealth(store, 'openai').why], [true, 'credits']);
   assert.deepEqual(told, ['api', 'openai']);
+  stopAgain();
   stop();
 });
 

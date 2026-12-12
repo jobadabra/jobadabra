@@ -19,13 +19,16 @@ export function heard(error, cap = null) {
 }
 
 // The user's OWN API key, as the provider answered it: a 401 means "this key does not work", an empty balance means "this key has no credits left"
-// (owner, 11 Dec 2026; each provider says so in a field: Anthropic a 402 billing_error, OpenAI a 429 with code insufficient_quota), a good answer means it works. One owner for that verdict
+// (owner, 11 Dec 2026), a good answer means it works. OpenAI says so in a field (a 429 with code insufficient_quota); Anthropic documents a 402 billing_error but its
+// Messages API sends a 400 invalid_request_error whose one fixed message says the credit balance is too low (Gitar, #4599): that one provider message is read, no other 400. One owner for that verdict
 // (lib/ai-key-health.js listens): every AI step goes through an adapter, so one rejected call tells Settings → Connections and the window, not each card.
 const verdicts = new Set();
 /** Listens for the user's own key verdicts: listener({engine, apiKey, ok, why}); why: 'refused' | 'credits' when not ok. Returns the stop function. */
 export const onKeyVerdict = listener => { verdicts.add(listener); return () => verdicts.delete(listener); };
 const tell = verdict => { for (const listener of verdicts) { try { listener(verdict); } catch { /* a listener never breaks the caller's error */ } } };
+const LOW_CREDIT = /credit balance is too low/i;
 const noCredits = error => error?.status === 402 || error?.type === 'billing_error' || error?.error?.error?.type === 'billing_error'
+  || (error?.status === 400 && LOW_CREDIT.test(String(error?.error?.error?.message || '')))
   || (error?.status === 429 && (error?.code || error?.error?.code) === 'insufficient_quota');
 /** An adapter's failed call: a 401 means the provider refused the key, an empty balance that it has no credits (other errors say nothing about the key). Never throws. */
 export function keyHeard(engine, apiKey, error) {
