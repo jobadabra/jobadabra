@@ -95,7 +95,8 @@ def _site():
 def revoke(fetch=_fetch):
     """Remove this computer's Gmail connection at Truto, which also asks Google to end the grant (Truto docs, uninstalling): with a
     15-minute session token for this tenant from the site (`DELETE /integrated-account/{id}` is on its list), never the Truto key.
-    -> True when Truto removed it or it was already gone."""
+    -> True when Truto removed it or it was already gone, else why not: 'site' (the site or Truto did not answer, or answered 5xx) or 'refused'
+    (a 401/403: Truto or the site said no, e.g. "Delete connections" off in the environment's Connections widget, 11 Dec 2026)."""
     found = credentials()
     if not found:
         return True
@@ -103,19 +104,20 @@ def revoke(fetch=_fetch):
     try:   # offline or a DNS failure (URLError is an OSError) is "not reached", like a 5xx: Disconnect says so and keeps the items
         status, answer = fetch('POST', f'{_site()}/api/gmail/session', body={'tenant': tenant_id})
         if status != 200 or not answer.get('token'):
-            return False
+            return 'refused' if status in (401, 403) else 'site'
         status, _ = fetch('DELETE', f'{os.environ.get("JOBADABRA_TRUTO_URL") or TRUTO}/integrated-account/{urllib.parse.quote(account, safe="")}',
                           headers={'Authorization': f'Bearer {answer["token"]}'})
     except OSError:
-        return False
-    return status in (200, 204, 404)
+        return 'site'
+    return True if status in (200, 204, 404) else 'refused' if status in (401, 403) else 'site'
 
 
 def forget(fetch=_fetch):
-    """Disconnect: the connection at Truto first, then the items in this computer's secret store (missing items are fine). -> False,
-    with nothing removed here, when Truto could not be reached, so Disconnect never says done while Truto still reads the mail."""
-    if not revoke(fetch):
-        return False
+    """Disconnect: the connection at Truto first, then the items in this computer's secret store (missing items are fine). -> True, or revoke's
+    code ('site' or 'refused') with nothing removed here, so Disconnect never says done while Truto still reads the mail."""
+    removed = revoke(fetch)
+    if removed is not True:
+        return removed
     for service in KEYCHAIN.values():
         secret_store.delete(service)
     return True
@@ -252,7 +254,8 @@ def main(argv=None):
         print(json.dumps(check()))
     else:
         done = forget()
-        print(json.dumps({'ok': True} if done else {'ok': False, 'code': 'site', 'said': 'Truto could not be reached to remove the access'}))
+        said = {'site': 'Truto could not be reached to remove the access', 'refused': 'Truto refused to remove the access'}
+        print(json.dumps({'ok': True} if done is True else {'ok': False, 'code': done, 'said': said[done]}))
     return 0
 
 

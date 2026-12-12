@@ -5,6 +5,14 @@ import {t} from '../i18n/index.js';
 // Each failed Test's code → its words in pagesGmailImap (desktop/i18n/catalogs/pages/gmail-imap.js).
 export const WORDS = {missing: 'missing', password: 'wrongPassword', 'all-mail': 'allMail', offline: 'offline', unreachable: 'unreachable'};
 
+/** The words of a Disconnect: the done line, Truto's refusal (src/sources/gmail_truto.py revoke 'refused': ours to fix, waiting does not help),
+ * else not done. `words` is the card's catalog (pagesGmailTruto or pagesGmailImap); only the Truto card has a refusal line. */
+export function disconnectWords(answer, words, truto) {
+  if (answer?.ok) return t(`${words}.disconnected`);
+  if (answer?.error) return answer.error;
+  return t(`${words}.${truto && answer?.code === 'refused' ? 'disconnectRefused' : 'disconnectFailed'}`);
+}
+
 /** The plain words for a Test or Disconnect that did not work ({code, said} from the app, or {error} from demo mode). Never a success line. */
 export function failureWords(answer) {
   if (WORDS[answer?.code]) return t(`pagesGmailImap.${WORDS[answer.code]}`);

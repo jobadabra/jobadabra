@@ -109,7 +109,7 @@ class Disconnect(unittest.TestCase):
     # Guard: privacy — Disconnect must remove the access at Truto (and so Google's grant), not only this Mac's items, or Truto keeps reading.
     def test_disconnect_removes_the_connection_at_truto_with_a_session_token_then_the_items_here(self):
         calls, fetch = self.truto()
-        self.assertTrue(gmail_truto.forget(fetch))
+        self.assertIs(gmail_truto.forget(fetch), True)   # 'site' and 'refused' are truthy too
         self.assertEqual(calls[0][3], {'tenant': 't' * 43})
         self.assertEqual(calls[1][:2], ('DELETE', 'https://api.truto.one/integrated-account/acc-1'))
         self.assertEqual(calls[1][2]['Authorization'], 'Bearer st-1')
@@ -117,15 +117,24 @@ class Disconnect(unittest.TestCase):
 
     def test_an_unreachable_truto_keeps_everything_so_disconnect_never_says_done_while_truto_still_reads(self):
         calls, fetch = self.truto(session_status=503)
-        self.assertFalse(gmail_truto.forget(fetch))
+        self.assertEqual(gmail_truto.forget(fetch), 'site')
         self.assertEqual(len(self.store), 3)
         calls, fetch = self.truto(delete_status=404)
-        self.assertTrue(gmail_truto.forget(fetch), 'already gone at Truto: the items here go too')
+        self.assertIs(gmail_truto.forget(fetch), True, 'already gone at Truto: the items here go too')
+
+    def test_a_refusal_is_told_apart_from_not_reached(self):
+        # 11 Dec 2026: Truto answered 403 "Removing connections is not enabled for this environment's connections widget" and the app said
+        # "Truto could not be reached", which hid the cause. A 401/403 is 'refused'; nothing is removed here either.
+        calls, fetch = self.truto(delete_status=403)
+        self.assertEqual(gmail_truto.forget(fetch), 'refused')
+        self.assertEqual(len(self.store), 3)
+        calls, fetch = self.truto(session_status=403)
+        self.assertEqual(gmail_truto.forget(fetch), 'refused')
 
     def test_an_offline_computer_is_truto_not_reached_not_a_crash(self):
         def offline(*_args, **_kwargs):
             raise urllib.error.URLError('nodename nor servname provided')
-        self.assertFalse(gmail_truto.forget(offline))
+        self.assertEqual(gmail_truto.forget(offline), 'site')
         self.assertEqual(len(self.store), 3)
 
 

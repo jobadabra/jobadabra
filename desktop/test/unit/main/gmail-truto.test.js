@@ -104,3 +104,22 @@ test('Disconnect: a failed removal from the repo is logged and Disconnect still 
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'site'});
   assert.deepEqual(removed, [], 'Truto not reached: the repo keeps its copy, as this Mac keeps its items');
 });
+
+// 11 Dec 2026: Truto answered 403 ("Delete connections" off in the environment) and the card said "Truto could not be reached. Try again in a minute",
+// which hid the cause and promised that waiting helps. A refusal reaches the card as 'refused' and has its own words, in every language.
+test('Disconnect refused by Truto reaches the card as refused, with its own words', async () => {
+  const handlers = {};
+  const pipeline = {run: async () => ({code: 0, stdout: '{"ok": false, "code": "refused", "said": "Truto refused to remove the access"}'})};
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}});
+  assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'refused'});
+  const {disconnectWords} = await import('../../../renderer/gmail-imap-words.js');
+  assert.match(disconnectWords({ok: false, code: 'refused'}, 'pagesGmailTruto', true), /^Gmail could not be disconnected: Truto refused/);
+  assert.match(disconnectWords({ok: false, code: 'site'}, 'pagesGmailTruto', true), /could not be reached/);
+  assert.match(disconnectWords({ok: true}, 'pagesGmailTruto', true), /^Gmail is disconnected/);
+  assert.doesNotMatch(disconnectWords({ok: false, code: 'refused'}, 'pagesGmailImap', false), /Truto refused/, 'the app-password card has no Truto');
+  const {messages} = await import('../../../i18n/catalogs/pages/gmail-truto.js');
+  for (const [locale, lines] of Object.entries(messages)) {
+    assert.ok(lines.disconnectRefused?.includes('myaccount.google.com/permissions'), locale);
+    assert.doesNotMatch(lines.disconnectRefused, /minute/i, `${locale}: waiting does not help a refusal`);
+  }
+});
