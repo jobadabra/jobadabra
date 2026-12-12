@@ -22,8 +22,9 @@ export const FLOWS = {
   cv: {steps: ['convert', 'save', 'read'], limitMs: 15 * MIN, reasons: ['no-ai', 'refused', 'limit']},   // lib/setup-handlers.js chooseCv; the reading goes on after the upload returned
   apply: {steps: ['open', 'take', 'fill'], limitMs: 10 * MIN,   // lib/apply-flow-watch.js; a form tab nobody took says nothing, so only this limit tells it
     reasons: ['no-browser', 'account', 'by-email', 'told', 'no-form', 'nothing-filled', 'unclear', 'site-broken', 'extension-stopped']},
+  batch: {steps: ['prepare', 'start'], limitMs: 90 * MIN, reasons: ['form-check', 'no-browser', 'not-prepared', 'not-read', 'none-to-start']},   // lib/batch-flow.js; up to 16 kits are drafted first, one at a time
   background: {steps: ['queue', 'fill', 'ready', 'send'], limitMs: 150 * MIN,   // the person's own wait before a send is up to 120 min (renderer/apply-settings-model.js LIMITS.waitMin)
-    reasons: ['cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
+    reasons: ['never-started', 'cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
       'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused']},
   search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)

@@ -192,7 +192,7 @@ export async function applyOne(storage, url, details = {}, {open = openBrowser, 
   return {ok: true, session};
 }
 
-const NO_CHROME = 'No supported browser was found. Install Chrome or Edge (with the Jobadabra extension) to fill applications.';
+export const NO_CHROME = 'No supported browser was found. Install Chrome or Edge (with the Jobadabra extension) to fill applications.';
 
 // How to open URLs in the browser that has the extension (Chrome, Edge, Brave, Vivaldi): see browser-launch.js.
 // `prefer` is that browser's app name. null when none is installed.

@@ -96,3 +96,16 @@ test('a session that came back from an earlier run is no attempt of this one; a 
   own.form({id: 'z9', total: 3, left: 0});
   assert.deepEqual(sent.filter(item => item.flow === 'apply'), []);
 });
+
+test('Background: a job no browser takes for 10 minutes failed at "queue"; while other jobs are taken it only waits', async () => {
+  await queued('a1');
+  await queued('b2'); state('b2', 'preflight');
+  pass(10 * 60_000);
+  assert.deepEqual(ended(), [], 'b2 was taken meanwhile: a1 is waiting its turn');
+  terminals.remove('b2');
+  watch = createApplyFlowWatch({now: () => Date.now(), setTimer: (fn, ms) => { const timer = {fn, ms, on: true}; timers.push(timer); return timer; }, clearTimer: () => {}});   // clock: relative, the sessions carry the real start time
+  terminals.onChange(watch.session);
+  await queued('c3', 'auto'); await queued('d4'); terminals.remove('d4');
+  pass(10 * 60_000);
+  assert.deepEqual(told().filter(row => row[1] === 'auto' || row[5] === 'never-started'), [['background', 'auto', 'start'], ['background', 'auto', 'end', 'failed', 'queue', 'never-started']]);
+});
