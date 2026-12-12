@@ -71,8 +71,9 @@ export function createAppNotify(ctx) {
       busy: critical.labels()};  // the app's own work under way (the start-up move into Notion…): its engine steps take the run lock too
   }
 
-  // While the app is open, every finished job is a notification, wherever it ran (this Mac, GitHub, a Telegram
-  // button): once per run. With the window in front the app shows it itself (its own pop-up), so no double.
+  // While the app is open, every finished job is announced once, wherever it ran (this Mac, GitHub, a Telegram button), and only from here.
+  // Why (12 Dec 2026, owner's picture: one More employers run, two pop-ups): the window announced runs too, by its own poll, so a run that ended with the
+  // window behind was said twice. Now the window in front (or a demo, which never sends a system notification) is handed the run and says it itself.
   const announced = new Set();
   let announcing = false;
   function announceRuns() {
@@ -82,8 +83,8 @@ export function createAppNotify(ctx) {
       if (announced.has(run.id)) continue;
       announced.add(run.id);
       if (Date.now() - Date.parse(run.endedAt || run.startedAt) > 5 * 60000) continue;
-      if (getWindow()?.isFocused()) continue;
       if (run.kind === 'prepare' && run.where === 'mac') continue;  // prepareKit gives its own ("Press Apply…")
+      if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', run); continue; }
       const locale = notificationLanguage(getStorage());
       const note = notCheckedNotice(run, locale) || runHistory.notice(run, locale);
       if (note) notify(note.title, note.body, note.target, runTone(run));   // a click opens that run's result

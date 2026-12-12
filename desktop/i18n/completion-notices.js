@@ -1,4 +1,5 @@
 // Explicit saved-language presentation for desktop completion notices and scrubbed private-user error framing.
+import {warningReason} from '../renderer/warning-reason.js';
 import {renderCopy} from '../shared/app-core/notification-copy.js';
 import en from './catalogs/completion-notices/en.js';
 import de from './catalogs/completion-notices/de.js';
@@ -32,3 +33,11 @@ export const completionGuide = locale => ({
   text: (key, variables) => renderCopy(guideCatalogs, locale, key.replace(/^helperGuide\./, ''), variables),
   formatNumber: value => new Intl.NumberFormat(Object.hasOwn(guideCatalogs, locale) ? locale : 'en').format(value),
 });
+
+/** What a warned run's pop-up adds after its result: the reason in plain words, when its record has one, then where the detail is. Why (12 Dec 2026, owner): "with warnings" never said what warned. */
+export function warnedWords(run, locale = 'en') {
+  const why = warningReason(run);
+  return (why ? ` ${completionText(locale, why.key, {count: why.count})}` : '') + completionText(locale, 'look');
+}
+/** A result line with the full stop a following sentence needs. */
+export const asSentence = text => String(text).replace(/(?<![.!?…])$/, '.');

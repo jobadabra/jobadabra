@@ -12,7 +12,7 @@ export default {
   "updateNoApp": "Der Download enthält keine App",
   "updateLimited": "GitHub begrenzt Update-Prüfungen aus diesem Netzwerk; nächster Versuch um {time}",
   "toastPermissionWindows": "Windows-Mitteilungen sind für diese App aus: Einstellungen → System → Benachrichtigungen → Jobadabra → Ein.",
-  "toastPermissionMac": "macOS-Mitteilungen sind für diese App aus: Systemeinstellungen → Mitteilungen → Electron (oder Jobadabra) → Mitteilungen erlauben.",
+  "toastPermissionMac": "macOS-Mitteilungen sind für diese App aus: Systemeinstellungen → Mitteilungen → Jobadabra → Mitteilungen erlauben.",
   "toastClickAction": "Klicken: {action}",
   "toastClickOpen": "Zum Öffnen klicken",
   "retry": "Erneut versuchen",

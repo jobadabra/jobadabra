@@ -21,8 +21,8 @@ export default {
   "failed": "{name}: si sono verificati problemi{where}",
   "done": "{name}: operazione completata{where}",
   "warned": "{name}: operazione completata con avvisi{where}",
-  "failedBody": "Apri Jobadabra e fai clic sulla barra delle attività per vedere cosa è successo.",
-  "look": " Apri Jobadabra per leggere il risultato.",
+  "failedBody": "Fai clic per vedere cosa è successo.",
+  "look": " Fai clic per leggere il risultato.",
   "noAdded": "Questa volta non sono state aggiunte offerte.",
   "fallback": "Completato.",
   "limitTitle": "{name}: limite di tempo raggiunto{where}",
@@ -45,11 +45,17 @@ export default {
     "many": "Gmail: {shown} aggiornamenti sulle candidature{where}"
   },
   "gmailNotChecked": "Gmail non controllato",
-  "gmailDisconnected": "Gmail non è collegato: apri Jobadabra per collegarlo.",
-  "gmailWhy": "Apri Jobadabra per scoprire il motivo e cosa fare.",
+  "gmailDisconnected": "Gmail non è collegato. Fai clic per vedere come collegarlo.",
+  "gmailWhy": "Fai clic per vedere il motivo e cosa fare.",
   "readinessLine": "{checked}: {parts}",
   "readinessChecked": {"one": "{shown} offerta controllata", "other": "{shown} offerte controllate", "many": "{shown} offerte controllate"},
   "readinessSimple": {"one": "{shown} semplice", "other": "{shown} semplici", "many": "{shown} semplici"},
   "readinessNeeds": {"one": "{shown} richiede il tuo intervento", "other": "{shown} richiedono il tuo intervento", "many": "{shown} richiedono il tuo intervento"},
-  "readinessUnread": {"one": "{shown} non leggibile", "other": "{shown} non leggibili", "many": "{shown} non leggibili"}
+  "readinessUnread": {"one": "{shown} non leggibile", "other": "{shown} non leggibili", "many": "{shown} non leggibili"},
+  "whyAi": "L’IA si è fermata prima della fine.",
+  "whyDelivery": "Il messaggio Telegram non è stato consegnato.",
+  "whyLists": {"one":"Non è stato possibile leggere {shown} elenco di aziende.","other":"Non è stato possibile leggere {shown} elenchi di aziende.","many":"Non è stato possibile leggere {shown} elenchi di aziende."},
+  "whySearches": {"one":"{shown} ricerca di aziende non è stata completata.","other":"{shown} ricerche di aziende non sono state completate.","many":"{shown} ricerche di aziende non sono state completate."},
+  "whyEmployers": {"one":"Non è stato possibile controllare {shown} azienda.","other":"Non è stato possibile controllare {shown} aziende.","many":"Non è stato possibile controllare {shown} aziende."},
+  "whySteps": {"one":"{shown} passaggio non è stato completato.","other":"{shown} passaggi non sono stati completati.","many":"{shown} passaggi non sono stati completati."}
 };

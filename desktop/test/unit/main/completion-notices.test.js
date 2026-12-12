@@ -16,10 +16,10 @@ test('actual announceRuns callback selects saved language and keeps exact native
   for (const [index, locale] of locales.entries()) {
     let rows = []; const output = [], settings = {displayLanguage: locale};
     const storage = {settings: () => settings, readText: () => JSON.stringify(rows)};
-    const app = createAppNotify({DEMO: true, Notification: {isSupported: () => false}, app: {}, getStorage: () => storage,
+    const app = createAppNotify({DEMO: false, Notification: {isSupported: () => false}, app: {}, getStorage: () => storage,
       targets: {clean: x => x}, toWindow: (...args) => output.push(args), getWindow: () => null});
     app.announceRuns(); setLocale('es');
-    rows = [{id: 41, kind: 'search', ok: true, new: 2, endedAt: new Date().toISOString()}];
+    rows = [{id: 41, kind: 'search', ok: true, new: 40, endedAt: new Date().toISOString()}];
     app.announceRuns(); app.announceRuns();
     assert.equal(output.length, 1); assert.equal(output[0][1].title, done[index]);
     assert.deepEqual(output[0][1].target, {run: 41});
@@ -88,7 +88,7 @@ test('actual not-checked announceRuns short-circuit uses saved language without 
   const titles = ['Gmail check not checked', 'Gmail wurde nicht geprüft', 'Gmail non vérifié', 'Gmail non controllato', 'Gmail sin revisar', 'Gmail nu a fost verificat', 'Gmail не проверен'];
   for (const [index, locale] of locales.entries()) for (const off of [true, false]) {
     let rows = []; const output = [], storage = {settings: () => ({displayLanguage: locale}), readText: () => JSON.stringify(rows)};
-    const app = createAppNotify({DEMO: true, Notification: {isSupported: () => false}, app: {}, getStorage: () => storage,
+    const app = createAppNotify({DEMO: false, Notification: {isSupported: () => false}, app: {}, getStorage: () => storage,
       targets: {clean: x => x}, toWindow: (...args) => output.push(args), getWindow: () => null});
     app.announceRuns(); setLocale('es');
     rows = [{id: 42, kind: 'mail', ok: false, off, problem: off ? '' : 'not checked: raw provider reason', endedAt: new Date().toISOString()}];

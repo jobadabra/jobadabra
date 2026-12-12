@@ -6,7 +6,7 @@ import {call} from './notion.js';   // Notion-only: copyLocal() writes this Mac'
 import {openStore} from './store/index.js';
 import {jobFrom} from './job-line.js';
 import {partialSearch, runWarned} from '../renderer/run-status.js';   // pure (no DOM): the Actions page and this pop-up must call a run "with warnings" by the same rule
-import {completionGuide, completionWords} from '../i18n/completion-notices.js';
+import {asSentence, completionGuide, completionWords, warnedWords} from '../i18n/completion-notices.js';
 import {partialWords} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
 
@@ -189,10 +189,10 @@ function rescoreNotice(run, locale) {
   const text = (key, variables, canonical) => completionWords(locale, key, variables, canonical);
   const suffix = run.where === 'github' ? text('where', {}, ' (on GitHub)') : '';
   const name = text('rescore', {}, 'Re-score');
-  if (run.ok === false || run.off) return {title: text('failed', {name, where: suffix}, `Re-score had problems${suffix}`), body: text('failedBody', {}, 'Open Jobadabra and click the activity bar to see what happened.')};
+  if (run.ok === false || run.off) return {title: text('failed', {name, where: suffix}, `Re-score had problems${suffix}`), body: text('failedBody', {}, 'Click to see what happened.')};
   const warned = runWarned(run);
   return {title: text(warned ? 'warned' : 'done', {name, where: suffix}, `Re-score ${warned ? 'finished with warnings' : 'done'}${suffix}`),
-    body: text('scores', {count: run.scored ?? 0}, `${run.scored ?? 0} score${run.scored === 1 ? '' : 's'} updated.`) + (warned ? text('look', {}, ' Open Jobadabra to see what it said.') : '')};
+    body: text('scores', {count: run.scored ?? 0}, `${run.scored ?? 0} score${run.scored === 1 ? '' : 's'} updated.`) + (warned ? warnedWords(run, locale) : '')};
 }
 /** Present a completed run; omitted locale preserves canonical callers, explicit saved locale localizes only authored framing. */
 export function notice(run, locale) {
@@ -212,14 +212,14 @@ function searchNotice(run, {where, verdict, look}, locale) {
 }
 function partialNoticeBody(run, locale) {
   return partialWords(run, run.new, locale === undefined ? undefined : completionGuide(locale)) + '.'
-    + completionWords(locale, 'look', {}, ' Open Jobadabra to see what it said.');
+    + completionWords(locale, 'look', {}, ' Click to see what it said.');
 }
 function noticeText(run, locale) {
   if (!NAMES[run.kind] && run.kind) return null;
   const text = (key, variables, canonical) => completionWords(locale, key, variables, canonical);
   const where = run.where === 'github' ? text('where', {}, ' (on GitHub)') : '';
   const name = text(`kind_${run.kind || 'search'}`, {}, NAMES[run.kind] || 'Find jobs');
-  if (run.ok === false || run.off) return {title: text('failed', {name, where}, `${name} had problems${where}`), body: text('failedBody', {}, 'Open Jobadabra and click the activity bar to see what happened.')};
+  if (run.ok === false || run.off) return {title: text('failed', {name, where}, `${name} had problems${where}`), body: text('failedBody', {}, 'Click to see what happened.')};
   if (run.kind === 'mail') {
     const count = run.updates?.length ?? Number(/(\d+) update/.exec(run.result || run.summary || '')?.[1] || 0);
     if (!count) return null;
@@ -228,9 +228,10 @@ function noticeText(run, locale) {
   }
   // A warning remains a warning in both the activity record and its user-facing notice.
   const verdict = runWarned(run) ? 'finished with warnings' : 'done';
-  const look = runWarned(run) ? text('look', {}, ' Open Jobadabra to see what it said.') : '';
+  const look = runWarned(run) ? warnedWords(run, locale) : '';
   if (!run.kind || run.kind === 'search') return searchNotice(run, {where, verdict, look}, locale);
+  const body = String(run.result || run.summary || run.message || text('fallback', {}, 'Done.')).split('\n')[0].slice(0, 180);
   return {title: text(runWarned(run) ? 'warned' : 'done', {name, where}, `${name} ${verdict}${where}`),
-    body: String(run.result || run.summary || run.message || text('fallback', {}, 'Done.')).split('\n')[0].slice(0, 180) + look};
+    body: look ? asSentence(body) + look : body};
 }
 export {KIND as RUN_KINDS};   // every app task kind must be here, or its runs never get a Notion row (test/unit/main/run-kinds.test.js)

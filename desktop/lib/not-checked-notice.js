@@ -7,6 +7,6 @@ export function notCheckedNotice(run, locale) {
   if (!notChecked(run)) return null;
   const text = (key, canonical) => completionWords(locale, key, {}, canonical);
   const where = run.where === 'github' ? text('where', ' (on GitHub)') : '';
-  return {title: text('gmailNotChecked', 'Gmail check not checked') + where, body: run.off ? text('gmailDisconnected', 'Gmail is not connected: open Jobadabra to connect it.') : text('gmailWhy', 'Open Jobadabra to see why and what to do.'),
+  return {title: text('gmailNotChecked', 'Gmail check not checked') + where, body: run.off ? text('gmailDisconnected', 'Gmail is not connected. Click to see how to connect it.') : text('gmailWhy', 'Click to see why and what to do.'),
     ...(run.id == null ? {} : {target: {run: run.id}})};   // a click opens that run's result, as for every notice
 }

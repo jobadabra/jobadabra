@@ -21,8 +21,8 @@ export default {
   "failed": "{name} : des problèmes sont survenus{where}",
   "done": "{name} : opération terminée{where}",
   "warned": "{name} : opération terminée avec des avertissements{where}",
-  "failedBody": "Ouvrez Jobadabra et cliquez sur la barre d’activité pour voir ce qui s’est passé.",
-  "look": " Ouvrez Jobadabra pour lire le résultat.",
+  "failedBody": "Cliquez pour voir ce qui s’est passé.",
+  "look": " Cliquez pour lire le résultat.",
   "noAdded": "Aucune offre ajoutée cette fois.",
   "fallback": "Terminé.",
   "limitTitle": "{name} : limite de temps atteinte{where}",
@@ -45,11 +45,17 @@ export default {
     "many": "Gmail : {shown} mises à jour de candidature{where}"
   },
   "gmailNotChecked": "Gmail non vérifié",
-  "gmailDisconnected": "Gmail n’est pas connecté : ouvrez Jobadabra pour le connecter.",
-  "gmailWhy": "Ouvrez Jobadabra pour connaître la raison et les prochaines étapes.",
+  "gmailDisconnected": "Gmail n’est pas connecté. Cliquez pour voir comment le connecter.",
+  "gmailWhy": "Cliquez pour voir pourquoi et que faire.",
   "readinessLine": "{checked} : {parts}",
   "readinessChecked": {"one": "{shown} offre vérifiée", "other": "{shown} offres vérifiées", "many": "{shown} offres vérifiées"},
   "readinessSimple": {"one": "{shown} simple", "other": "{shown} simples", "many": "{shown} simples"},
   "readinessNeeds": {"one": "{shown} demande votre aide", "other": "{shown} demandent votre aide", "many": "{shown} demandent votre aide"},
-  "readinessUnread": {"one": "{shown} illisible", "other": "{shown} illisibles", "many": "{shown} illisibles"}
+  "readinessUnread": {"one": "{shown} illisible", "other": "{shown} illisibles", "many": "{shown} illisibles"},
+  "whyAi": "L’IA s’est arrêtée avant la fin.",
+  "whyDelivery": "Le message Telegram n’a pas été remis.",
+  "whyLists": {"one":"{shown} liste d’employeurs n’a pas pu être lue.","other":"{shown} listes d’employeurs n’ont pas pu être lues.","many":"{shown} listes d’employeurs n’ont pas pu être lues."},
+  "whySearches": {"one":"{shown} recherche d’employeurs n’a pas abouti.","other":"{shown} recherches d’employeurs n’ont pas abouti.","many":"{shown} recherches d’employeurs n’ont pas abouti."},
+  "whyEmployers": {"one":"{shown} employeur n’a pas pu être vérifié.","other":"{shown} employeurs n’ont pas pu être vérifiés.","many":"{shown} employeurs n’ont pas pu être vérifiés."},
+  "whySteps": {"one":"{shown} étape ne s’est pas terminée.","other":"{shown} étapes ne se sont pas terminées.","many":"{shown} étapes ne se sont pas terminées."}
 };

@@ -2,10 +2,11 @@
 // Split out of activity.js as a pure move. Guarded by the tests that read the activity-*.js sources (desktop/test/activity-source.js) and the e2e activity suites.
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
-import {t} from '../../i18n/index.js';
+import {getLocale, t} from '../../i18n/index.js';
+import {asSentence, warnedWords} from '../../i18n/completion-notices.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
-import {doneTitle} from '../run-status.js';
+import {doneTitle, partialSearch, runWarned} from '../run-status.js';
 import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
 import {panelClosed, panelOpened, remembered} from './nav.js';
@@ -46,22 +47,22 @@ export function openActivity(open, {fromHistory = false} = {}) {
 
 registerOverlay('activity', {close: () => openActivity(false), open: () => openActivity(true)});
 
-// In-app notifications: a scheduled job starting, and any job ending (with its result); click one to see it.
-let announced = null;  // {running: id of the run announced as started, done: ids of finished runs already seen}
-export function announceRuns({running, runs}) {
-  if (!announced) { announced = {running: running?.id ?? null, done: new Set(runs.map(run => run.id))}; return; }
-  const where = run => run.source === 'github' ? t('pagesAuditPunct.a10') : '';
-  if (running && running.id !== announced.running) {
-    announced.running = running.id;
-    const kind = KIND[kindOf(running)] || KIND.search;
-    if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": where(running)}), target: {activity: true}, tone: 'info'});
-  }
-  for (const run of runs.filter(r => !announced.done.has(r.id))) {
-    announced.done.add(run.id);
-    if (Date.now() - Date.parse(run.endedAt || run.startedAt) > 3 * 60000) continue;  // history arriving (Notion), not news
-    const kind = KIND[kindOf(run)] || KIND.search;
-    toastMessage({title: doneTitle(kind.name, run), body: `${capital(outcome(run))}${where(run)}`, target: {run: run.id}, tone: runTone(run)});   // a click opens this run's result
-  }
+// In-app notifications: a scheduled job starting (this poll), and a finished run the app hands over (announceEnded); click one to see it.
+const whereOf = run => run.source === 'github' ? t('pagesAuditPunct.a10') : '';
+let announced;  // the id of the run announced as started (undefined until the first poll: what runs then is not news)
+/** Say that a scheduled job started, once per run. Takes the poll's activity; a finished run is never said here (announceEnded). */
+export function announceRuns({running}) {
+  if (announced === undefined) { announced = running?.id ?? null; return; }
+  if (!running || running.id === announced) return;
+  announced = running.id;
+  const kind = KIND[kindOf(running)] || KIND.search;
+  if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
+}
+/** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
+export function announceEnded(run) {
+  const kind = KIND[kindOf(run)] || KIND.search;
+  const said = `${capital(outcome(run))}${whereOf(run)}`;
+  toastMessage({title: doneTitle(kind.name, run), body: runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run)});   // a click opens this run's result
 }
 
 // Setup step 2's card: empty (drop-zone wording) or holding the chosen file (name, when added) with Replace as its one button.

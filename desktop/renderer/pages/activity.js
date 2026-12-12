@@ -21,7 +21,7 @@ import {showKeptStatusBar} from './activity-results.js';
 import {rerunKind} from './activity-problem-box.js';
 import {lastActivity, PANEL_HEIGHT, setPanelHeight, foldedWarnings, detailRunId, renderActivity, showMoreRuns, setFoldedWarnings} from './activity-render.js';
 import {showJumpToLatest, refreshActivity} from './activity-run-card.js';
-import {openActivity, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
+import {openActivity, announceEnded, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
 let wasRunning = false;
 let lastPhases = '';   // every session card's time-based phase as last drawn (session-state.js tabPhases)
 let answersTimer;
@@ -29,6 +29,7 @@ let answersTimer;
 // Every upcoming check shows, unless they don't fit the strip: then only the soonest and "+N" (style.css .is-tight).
 export async function init() {
   showKeptStatusBar();
+  window.pilot.onRunEnded(announceEnded);   // lib/app-notify.js: one finished run, one pop-up
   $('log').addEventListener('click', event => {
     const link = event.target.closest('a.log-link');
     if (!link) return;

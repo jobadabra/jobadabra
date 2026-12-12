@@ -21,8 +21,8 @@ export default {
   "failed": "{name}: Probleme aufgetreten{where}",
   "done": "{name} abgeschlossen{where}",
   "warned": "{name} mit Warnungen abgeschlossen{where}",
-  "failedBody": "Öffne Jobadabra und klicke auf die Aktivitätsleiste, um zu sehen, was passiert ist.",
-  "look": " Öffne Jobadabra, um die Meldung zu lesen.",
+  "failedBody": "Klicke, um zu sehen, was passiert ist.",
+  "look": " Klicke, um die Meldung zu lesen.",
   "noAdded": "Diesmal wurden keine Stellen hinzugefügt.",
   "fallback": "Erledigt.",
   "limitTitle": "{name} am Zeitlimit beendet{where}",
@@ -42,11 +42,17 @@ export default {
     "other": "Gmail: {shown} Bewerbungsupdates{where}"
   },
   "gmailNotChecked": "Gmail wurde nicht geprüft",
-  "gmailDisconnected": "Gmail ist nicht verbunden: Öffne Jobadabra, um es zu verbinden.",
-  "gmailWhy": "Öffne Jobadabra, um den Grund und die nächsten Schritte zu sehen.",
+  "gmailDisconnected": "Gmail ist nicht verbunden. Klicke, um zu sehen, wie du es verbindest.",
+  "gmailWhy": "Klicke, um zu sehen, warum und was zu tun ist.",
   "readinessLine": "{checked}: {parts}",
   "readinessChecked": {"one": "{shown} Stelle geprüft", "other": "{shown} Stellen geprüft"},
   "readinessSimple": {"one": "{shown} einfach", "other": "{shown} einfach"},
   "readinessNeeds": {"one": "{shown} braucht Sie", "other": "{shown} brauchen Sie"},
-  "readinessUnread": {"one": "{shown} nicht lesbar", "other": "{shown} nicht lesbar"}
+  "readinessUnread": {"one": "{shown} nicht lesbar", "other": "{shown} nicht lesbar"},
+  "whyAi": "Die KI hat vor dem Ende gestoppt.",
+  "whyDelivery": "Die Telegram-Nachricht wurde nicht zugestellt.",
+  "whyLists": {"one":"{shown} Arbeitgeberliste konnte nicht gelesen werden.","other":"{shown} Arbeitgeberlisten konnten nicht gelesen werden."},
+  "whySearches": {"one":"{shown} Arbeitgebersuche wurde nicht abgeschlossen.","other":"{shown} Arbeitgebersuchen wurden nicht abgeschlossen."},
+  "whyEmployers": {"one":"{shown} Arbeitgeber konnte nicht geprüft werden.","other":"{shown} Arbeitgeber konnten nicht geprüft werden."},
+  "whySteps": {"one":"{shown} Schritt wurde nicht abgeschlossen.","other":"{shown} Schritte wurden nicht abgeschlossen."}
 };

@@ -174,5 +174,6 @@ export function registerBackgroundHandlers(ctx) {
     setInterval(announceRuns, 5000);
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
   }
+  if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)
   if (!DEMO) setInterval(() => focusReminder().catch(() => {}), 5 * 60 * 1000);
 }
