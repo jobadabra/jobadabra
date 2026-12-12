@@ -62,6 +62,9 @@ test('a look Chrome refuses does not break the report or ask again at the next o
   const copy = await worker(t, {manifest: STORE, latest: '0.9.800', check: async () => { throw new Error('refused'); }});
   await copy.report();
   assert.equal(copy.seen.checks, 1);
+  assert.equal(copy.kept.storeAsked.latest, '0.9.800');
+  await copy.report();
+  assert.equal(copy.seen.checks, 1, 'not before ASK_EVERY_MS');
 });
 
 test('a downloaded update waits for the fill to end, then loads once', async t => {
