@@ -118,12 +118,15 @@ export function registerSetupHandlers(ctx) {
   registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell, clipboard: ctx.clipboard, track: ctx.track, DEMO, appVersion: ctx.app?.getVersion?.() || '', ...(ctx.plan || {})});
   // One free test call per key: is it valid? -> {ok, error?} in the person's words.
   const keyCode = error => (error.status === 401 ? 'refused' : error.status ? 'failed' : 'unreachable');
-  // A key typed by the person is one attempt; a refused key is theirs to correct, not a failure of the app.
-  const trackKey = (route, test) => trackFlow('ai', route, attempt => { attempt.step('verify'); return test(); }, done => ({...done, handoff: done.code === 'refused'}));
-  const testOpenAi = async key => {
-    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { return {ok: false, code: keyCode(error), error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  // A key typed by the person is one attempt; a refused key is theirs to correct, not a failure of the app. The code goes to the report only: the window's answer stays {ok, error?}.
+  const trackKey = (route, test, key) => {
+    let code = '';
+    return trackFlow('ai', route, attempt => { attempt.step('verify'); return test(key, error => { code = keyCode(error); }); }, done => ({ok: done.ok, code, handoff: code === 'refused'}));
   };
-  const testAnthropic = async key => {
+  const testOpenAi = async (key, failed = () => {}) => {
+    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { failed(error); return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  };
+  const testAnthropic = async (key, failed = () => {}) => {
     try {
       // Why (29 Oct 2026, run 40836904987; #2427 exposed it; names renamed 1 Nov 2026): backbone setup checks use a dummy key, never Anthropic; outside e2e the real validator is unchanged.
       const testKey = process.env.JOBADABRA_E2E && storage.settings().anthropicKeyTest;
@@ -134,12 +137,13 @@ export function registerSetupHandlers(ctx) {
       }
       return {ok: true};
     } catch (error) {
-      return {ok: false, code: keyCode(error), error: error.status === 401 ? setupText('anthropicRejected') : error.message};
+      failed(error);
+      return {ok: false, error: error.status === 401 ? setupText('anthropicRejected') : error.message};
     }
   };
   ipcMain.handle('checkOpenAI', async (_, pasted) => {
     const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('openai-key', () => testOpenAi(key));
+    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('openai-key', testOpenAi, key);
   });
   ipcMain.handle('setAiFallback', (_, on) => { storage.saveSettings({aiFallback: !!on}); return forWindow(storage.settings()); });
   ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
@@ -151,7 +155,7 @@ export function registerSetupHandlers(ctx) {
   });
   ipcMain.handle('checkAnthropic', async (_, pasted) => {
     const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('anthropic-key', () => testAnthropic(key));
+    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('anthropic-key', testAnthropic, key);
   });
   ipcMain.handle('chooseCv', async () => {
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.chooseCv'), filters: [{name: t('native.cvFilter'), extensions: CV_FILES.extensions}], properties: ['openFile']});
