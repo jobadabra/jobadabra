@@ -79,6 +79,17 @@ test('a connect nobody answers is abandoned after its limit; if it still finishe
   assert.equal(new Set(one.sent.reports.map(item => item.attempt)).size, 1);
 });
 
+// Gitar on #4619 (12 Dec 2026): a form tab nobody took, closed after its limit, ended as "cancelled", and the last end counts: the hang was hidden.
+test('a hang the person then closes stays a hang: a late Cancel sends nothing, a late failure still does', () => {
+  for (const [late, want] of [['cancelled', ['abandoned']], ['failed', ['abandoned', 'failed']]]) {
+    const one = app(), attempt = createFlowHealth(one.deps).start('apply', 'chrome');
+    attempt.step('open');
+    one.pass(FLOWS.apply.limitMs);
+    attempt.end(late, 'no-form');
+    assert.deepEqual(one.ends().map(item => item.outcome), want);
+  }
+});
+
 test('the app quit in the middle: the next start says so once, under the version that ran it', async () => {
   const one = app();
   createFlowHealth(one.deps).start('gmail', 'truto').step('consent');

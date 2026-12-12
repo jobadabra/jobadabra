@@ -89,9 +89,10 @@ test('Background: a bot check is the person\'s turn, Stop is cancelled, no form 
 });
 
 test('a session that came back from an earlier run is no attempt of this one; a broken view never reaches the caller', async () => {
+  const at = '2026-12-12T12:00:00Z', own = createApplyFlowWatch({now: () => Date.parse(at)});
   const old = {id: 'z9', kind: 'form', startedAt: '2026-12-01T10:00:00Z'};
-  watch.session('update', old); watch.session('update', null); watch.form(null); watch.session('update', {id: 'y8', kind: 'form', startedAt: new Date().toISOString(), background: 7});
+  own.session('update', old); own.session('update', null); own.form(null); own.session('update', {id: 'y8', kind: 'form', startedAt: at, background: 7});
   await settled();
-  watch.form({id: 'z9', total: 3, left: 0});
+  own.form({id: 'z9', total: 3, left: 0});
   assert.deepEqual(sent.filter(item => item.flow === 'apply'), []);
 });

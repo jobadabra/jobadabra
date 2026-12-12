@@ -4,7 +4,7 @@
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
 // Invariants:
 //   - only a flow, a route, a step, an outcome and a reason from the lists here, seconds, and a random attempt id leave; any other reason is "other", never its text;
-//   - an attempt sends one start and one end; only one that finishes after it was called abandoned sends a second end, and the last end counts (the site's rule);
+//   - an attempt sends one start and one end; only one that finishes after it was called abandoned sends a second end, and the last end counts (the site's rule); a late Cancel is not one;
 //   - reporting never changes, delays or breaks the flow: every send and file write is caught.
 // Guard: test/unit/main/flow-health.test.js.
 import crypto from 'node:crypto';
@@ -60,12 +60,13 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
     start(flow, route) {
       if (!Object.hasOwn(FLOWS, flow) || !quietly(enabled)) return NO_ATTEMPT;
       const item = {flow, route, attempt: newId(), step: '', version}, began = now();
-      let ended = false;
+      let ended = false, hung = false;
       const seconds = () => Math.round((now() - began) / 1000);
       open.set(item.attempt, item);
       save();
       send('start', item);
       const timer = setTimer(() => {
+        hung = true;
         open.delete(item.attempt);
         save();
         send('end', item, {outcome: 'abandoned', reason: 'no-answer', seconds: seconds()});
@@ -76,6 +77,7 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
         end(outcome, reason = '') {
           if (ended || !OUTCOMES.includes(outcome)) return;
           ended = true;
+          if (hung && outcome === 'cancelled') return;   // closing a tab that hung for its whole limit is how a hang ends: as the last end it would hide it (12 Dec 2026, Gitar on #4619)
           clearTimer(timer);
           if (open.delete(item.attempt)) save();
           send('end', item, {outcome, reason: outcome === 'ok' ? '' : reasonOf(flow, reason), seconds: seconds()});
