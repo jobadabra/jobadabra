@@ -18,13 +18,13 @@ from types import SimpleNamespace
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from .. import run_counts, store
-from . import cost, engine, hints, locations, schema_notes, score_agree, score_bands, score_not_a_job, score_search, slots
+from . import cost, engine, hints, locations, schema_notes, score_agree, score_bands, score_evidence, score_not_a_job, score_search, score_tailored, slots
 from .models import MAIN_MODEL
 from .providers.contract import detail, reason
 from ..press import resume
 
-# Bump when the prompt, the schema or a rule that decides a fit changes: an older stamp is an old score for Re-score (score_old.rescorable). Why (13 Nov 2026, owner: "Re-score scores made before a rule change"): 3 = the licence cap of 7 Nov (#3357); 4 (13 Nov, owner: "We should be realistic"; "Realistic ring, never hidden") = a career change keeps the scorer's own overall, no lift to the search fit; tests/guards/data/test_scorer_rules_version.py locks it.
-SCORER_VERSION = 4
+# Bump when the prompt, the schema or a rule that decides a fit changes: an older stamp is an old score for Re-score (score_old.rescorable). Why (13 Nov 2026, owner: "Re-score scores made before a rule change"): 3 = the licence cap of 7 Nov (#3357); 4 (13 Nov, owner: "We should be realistic"; "Realistic ring, never hidden") = a career change keeps the scorer's own overall, no lift to the search fit; 5 (12 Dec, owner: "I approve") = minus what the CV leaves out (score_evidence.py); tests/guards/data/test_scorer_rules_version.py locks it.
+SCORER_VERSION = 5
 DEFAULT_MODEL = os.getenv('JOBADABRA_SCORE_MODEL', MAIN_MODEL)
 # How hard the scorer thinks (medium by default; Haiku has no such setting and ignores it).
 EFFORT = os.getenv('JOBADABRA_SCORE_EFFORT', 'medium')
@@ -234,7 +234,7 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all')
             data = {}
         asked = row['input_hash'] == ''   # the user asked for it (Strategy → Re-score them now): no shortcut
         profile_only = row['scorer_version'] == SCORER_VERSION and not asked and data.get('job_hash', job_hash(job, job.get('ai'))) == job_hash(job, job.get('ai'))
-        previous = int(data.get('score') or 0)
+        previous = int(score_evidence.best(data))
         if profile_only and previous < RESCORE_MIN:
             # Only the Profile changed and this job was never going to show: keep its score, say so, spend nothing.
             data.update(method=PREVIOUS_METHOD, job_hash=job_hash(job, job.get('ai')))
@@ -275,7 +275,10 @@ def unread_parts(components, facts, basis=None):
 def score_one(client, model, job, profile, effort=None):
     profile = locations.without_place_rows(profile)   # what the AI reads; the caller's hash keeps the text it was given
     data, usage = _score_once(client, model, job, profile, effort)   # on Free AI a job that can show is asked twice (score_agree)
-    return score_agree.steady(data, usage, lambda: _score_once(client, model, job, profile, effort), RESCORE_MIN)
+    data, usage = score_agree.steady(data, usage, lambda: _score_once(client, model, job, profile, effort), RESCORE_MIN)
+    data = score_evidence.apply(data)   # last, so two asks agree on the fit itself, then the CV's gap comes off once
+    data, again = score_tailored.apply(client, model, data, score_evidence.tailored_cv(job.get('url') or ''))   # a job tailored before this re-score keeps its gain
+    return data, cost.combined(usage, again) if again else usage
 
 
 def _score_once(client, model, job, profile, effort):
@@ -310,16 +313,16 @@ def _whole(parts):
 
 
 def _ask(client, model, job, profile, effort, note, schema):
-    facts = json.dumps(job.get('ai') or {}, ensure_ascii=False)
+    facts, evidence = json.dumps(job.get('ai') or {}, ensure_ascii=False), score_evidence.read()
     params = dict(
         model=model,
-        max_tokens=4000,
+        max_tokens=6000 if evidence else 4000,
         # The profile is identical for every job, so it is cached across requests.
-        system=[{'type': 'text', 'text': SYSTEM + profile + score_search.block() + locations.block_now() + hints.text(hints.load()), 'cache_control': {'type': 'ephemeral'}}],
+        system=[{'type': 'text', 'text': SYSTEM + profile + score_search.block() + locations.block_now() + hints.text(hints.load()) + score_evidence.note(evidence), 'cache_control': {'type': 'ephemeral'}}],
         messages=[{'role': 'user', 'content': (
             f"Title: {job['title']}\nCompany: {job['company']}\nLocation: {job.get('location') or ''}\n"
             f"Extracted facts (stage 1): {facts}\n\nPosting:\n{job['description']}{note}")}],
-        output_config=engine.structured(schema, model, effort or EFFORT),
+        output_config=engine.structured(score_evidence.extend(schema, evidence), model, effort or EFFORT),
     )
     response = client.messages.create(**params)
     if response.stop_reason != 'end_turn':
@@ -398,7 +401,6 @@ def run(db, candidates, profile, model, max_jobs, client=None, workers=5, stats=
     from . import engine
     # Whatever the engine: down or busy (the next run continues), or a refusal of this one call (the job is skipped).
     transient, permanent = engine.transient_errors(), engine.permanent_errors()
-    from . import engine
     client = client or engine.client(action='score')
     scored = failures = 0
     usage_totals = {'input': 0, 'output': 0, 'cache_read': 0}
@@ -478,7 +480,7 @@ def run(db, candidates, profile, model, max_jobs, client=None, workers=5, stats=
         return escalate, halted
 
     if cascade:
-        escalate, halted = batch(jobs, first_pass, keep=lambda data: data['score'] >= escalate_min)
+        escalate, halted = batch(jobs, first_pass, keep=lambda data: score_evidence.best(data) >= escalate_min)
         if not halted and escalate:
             batch(escalate, model)
         if stats is not None:

@@ -20,6 +20,7 @@ import * as strategy from './strategy.js';
 import {log as appLog} from './log.js';
 import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
+import {scoreAfterTailoring} from './score-after-tailoring.js';
 import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
@@ -136,6 +137,7 @@ export function registerKitHandlers(ctx) {
       cvlib.save(storage, code, record, printed.pdf);
       if (edited) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), edited.inPlace.pages.length)); }
       catch (error) { appLog('cv', 'review pages not drawn', {code, error: error.message}); }
+      const scoring = scoreAfterTailoring(storage, job.url);   // beside the letter, so the person waits for neither twice
       // The job's cover letter with it (kit's or drafted from this CV); a failure leaves the CV standing and is said in the notification.
       const letter = await makeJobLetter({...job, code}, applied.cv);
       cost += letter.usd || 0;
@@ -158,7 +160,8 @@ export function registerKitHandlers(ctx) {
         letter:letter.ok ? t('kitNotice.letterMade') : t('kitNotice.letterFailed',{reason:String(letter.error || '').slice(0,80)}),
         location:!notionStore ? '' : inNotion ? t('kitNotice.savedNotion') : localCvNote()}), {view: 'jobs', job: code}, 'good');   // about Notion
       if (show) openTailoredCv(code);   // from the form's panel the window stays behind: the person is on the form, the notification says it is ready
-      return {ok: true, usd: Math.round(cost * 100) / 100, letter: letter.ok};
+      const score = await scoring;
+      return {ok: true, usd: Math.round(cost * 100) / 100, letter: letter.ok, ...(score ? {score} : {})};
     } catch (error) {
       if (!quiet) notify(t('kitNotice.cvFailedTitle'), t('kitNotice.nameReason',{name,reason:error.message}), {view: 'jobs', job: code}, 'bad');
       return {ok: false, error: error.message};

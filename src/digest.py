@@ -7,7 +7,7 @@ import random
 import re
 
 from . import store, digest_render, my_places, notification_language, work_rights
-from .ai import enrich, score, score_search
+from .ai import enrich, score, score_evidence, score_search
 from .notion import client as notion
 from .paths import CONFIG, keyword_regex, load_search_config
 
@@ -390,8 +390,9 @@ def build_digest(db, limit=50, rng=None, hidden_urls=frozenset(), page=1, seed=N
         job['saved'] = (job.get('url') or '').strip() in saved_urls
     # Scored jobs below digest_min_score stay in Notion Job Matches but don't use digest space;
     # saved ones always show, and unscored ones are shown so the digest still works without AI.
-    # Why (13 Nov 2026, owner: "Realistic ring, never hidden"): a role of the search on a career change stays, low score and all (score_search.searched).
-    low_fit = {j['id'] for j in everything if j['fit'] and j['fit']['score'] < MIN_DIGEST_SCORE and not j['saved'] and not score_search.searched(j['fit'])}
+    # Why (13 Nov 2026, owner: "Realistic ring, never hidden"): a role of the search on a career change stays, low score and all (score_search.searched);
+    # and (12 Dec 2026, owner: "I approve") a job counts by what a tailored CV can reach, so one the CV undersells is not left out.
+    low_fit = {j['id'] for j in everything if j['fit'] and score_evidence.best(j['fit']) < MIN_DIGEST_SCORE and not j['saved'] and not score_search.searched(j['fit'])}
     everything = [j for j in everything if j['id'] not in low_fit]
     if hide_unscored:   # an AI is ready: list what the app's Jobs list lists (16 Oct 2026: "506 new" in Telegram, 487 jobs in the app)
         everything = [j for j in everything if not waiting_for_score(j)]

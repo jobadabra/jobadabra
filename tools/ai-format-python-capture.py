@@ -217,6 +217,7 @@ def capture_engine(prompts=False):
                         _roles=lambda search=None: ['Site Reliability Engineer'])
     scorer = load('src/ai/score.py', ['_component', '_open_component', 'SCHEMA', 'SYSTEM', 'EFFORT', '_whole', '_ask'], engine=engine,
                   copy=copy, score_bands=bands, score_search=score_search, schema_notes=notes, locations=NS(block_now=lambda: ''),
+                  score_evidence=NS(read=lambda: None, note=lambda evidence: '', extend=lambda schema, evidence: schema),   # no CV in the capture: the request as before
                   hints=NS(load=lambda: {}, text=lambda value: ''))
     job = json.loads(read('desktop/e2e/fixtures/golden/truth.json'))[0]
     job['company'] = json.loads(read('desktop/e2e/fixtures/golden/sources.json'))[0]['company']
@@ -409,7 +410,7 @@ def mixed_prompt_template(entry, source, template, joins):
     entry['userTemplate'], entry['itemTemplates'] = template(content), joins(content)
     helpers = {'app.score': [('src/ai/score.py', '_score_once'), ('src/ai/score_not_a_job.py', 'RECHECK'),
                             ('src/ai/score_search.py', 'block'), ('src/ai/locations.py', 'block'),
-                            ('src/ai/hints.py', 'TEMPLATES'), ('src/ai/hints.py', 'text')],
+                            ('src/ai/hints.py', 'TEMPLATES'), ('src/ai/hints.py', 'text'), ('src/ai/score_evidence.py', 'NOTE')],
                'app.enrich': [('src/ai/enrich.py', 'AGAIN')],
                'app.interview': [('src/ai/interviews_ai.py', 'analyse')], 'mail': [('src/ai/mail_read.py', 'listing')]}
     entry['itemTemplates'] += [dict(instructions=strings(node)) for source, name in helpers[entry['kind']]

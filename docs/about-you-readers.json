@@ -95,9 +95,14 @@
     {
       "key": "score",
       "label": "Job fit score",
-      "live": false,
-      "through": [],
-      "pages": [],
+      "live": true,
+      "through": [
+        "cv"
+      ],
+      "pages": [
+        "details",
+        "strategy"
+      ],
       "never": [
         "sensitive answers"
       ]

@@ -156,10 +156,11 @@ test('every job row shows a pointer: a click anywhere on it opens the drawer, th
 });
 
 test('one score ring for the list and the drawer', () => {
-  assert.match(read('pages/jobs-render.js'), /fitRing\(job\.fit, '', old\)/);
+  assert.match(read('pages/jobs-render.js'), /fitRing\(job\.fit, '', old, gain\)/);
   const header = read('job-drawer/header.js');
   assert.match(header, /const old = isOldScore\(job\);/, 'both rings use the one old-score rule');
-  assert.match(header, /fitRing\(job\.fit, 'lg', old\)/);
+  assert.match(header, /fitRing\(job\.fit, 'lg', old, gain\)/);
+  for (const ring of [read('pages/jobs-render.js'), header]) assert.match(ring, /const gain = ringGain\(job\);/, 'both rings show a gain by the one rule');
   assert.match(header, /if \(old\) cell\.title = staleTip;/, 'the drawer says re-score too, as the list row does');
 });
 

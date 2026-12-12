@@ -8,7 +8,7 @@ import {test} from 'node:test';
 import {logTo} from '../../../lib/log.js';
 import * as engineLog from '../../../lib/engine-log.js';
 import * as pipeline from '../../../lib/pipeline.js';
-import {draftsKits} from '../../../lib/pipeline-args.js';
+import {draftsKits, scoresJobs} from '../../../lib/pipeline-args.js';
 
 const PROBE = `import json, os
 file = os.environ.get('JOBADABRA_ABOUT_YOU_FILE', '')
@@ -21,6 +21,13 @@ test('draftsKits: Prepare, Prepare top matches and a search with auto-kits; not 
   assert.ok(draftsKits(['src', 'daily', '--mode', 'run', '--auto-kit-max', '3']));
   assert.ok(!draftsKits(['src', 'daily', '--mode', 'today', '--auto-kit-max', '0']));
   assert.ok(!draftsKits(['src', 'daily', '--mode', 'run']));
+});
+
+test('scoresJobs: a search, the scoring queue, Re-score and a job added by its link; not a sync that scores nothing', () => {
+  for (const mode of ['run', 'score', 'rescore']) assert.ok(scoresJobs(['src', 'daily', '--mode', mode, '--score-max', '60']), mode);
+  for (const mode of ['add', 'import']) assert.ok(scoresJobs(['src', 'daily', '--mode', mode, '--job', 'https://example.test/1']), mode);
+  assert.ok(!scoresJobs(['src', 'daily', '--mode', 'today', '--score-max', '0']));
+  assert.ok(!scoresJobs(['src.ai.mail', '--days', '2']));
 });
 
 test('a kit run reads the CV from its own bundle file, removed after the run; another run gets no file', async () => {

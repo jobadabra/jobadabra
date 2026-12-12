@@ -8,7 +8,7 @@ import * as sections from './profile-sections.js';
 import * as contact from './contact.js';
 import * as verdicts from './question-verdicts.js';
 import * as formats from './question-formats.js';
-import {baseCv} from './cv.js';
+import {baseCv, tailoredCvs} from './cv.js';
 import * as letterStyle from './letter-style.js';
 import * as letters from './cover-letter.js';
 import * as experience from './experience.js';
@@ -29,7 +29,8 @@ export const READERS = {
   // Why (Gitar on #2337): the CV is CV tailoring's material, so it fits whole. TODO(AI): set each reader's budget from D1b/D1c's measured cost (28 Oct 2026)
   cv_tailor: {parts: ['details', 'cv', 'learned', 'strategy'], noSalary: true, learnedUse: 'summary', budget: 40000},
   letter: {parts: ['details', 'cv', 'learned', 'strategy', 'voice'], noSalary: true},
-  score: {parts: ['details', 'cv', 'learned', 'strategy']},
+  // Why (owner, 12 Dec 2026, "I approve"): the fit score looks in the CV for what a posting asks, beside the Profile it already reads (src/ai/score_evidence.py); the rest comes from that page.
+  score: {parts: ['cv'], budget: 16000},
   insights: {parts: ['details', 'cv', 'learned', 'strategy', 'history']},
   prep: {parts: ['details', 'cv', 'learned', 'history', 'this_job']},
   review: {parts: ['details', 'cv', 'learned', 'history']},
@@ -41,9 +42,9 @@ export const READERS = {
 // and this job come with D2): a cell is claimed only for a live reader's part that is gathered. PAGES: parts a step still reads straight from a page or file.
 // Add a reader to LIVE in the PR that wires it, and a part to GATHERED in the PR that reads it; test/guards/rules/about-you-readers.test.js fails when the exported JSON
 // (docs/about-you-readers.json) is out of date, or when GATHERED disagrees with a real aboutYou() call.
-export const LIVE = ['kit', 'portrait', 'cv_tailor', 'letter'];   // cv_tailor: lib/cv.js tailor takes its bundle (D1c-1); letter: job-letter.js and cover-letter.js (D1c-2, 28 Oct 2026)
+export const LIVE = ['kit', 'portrait', 'cv_tailor', 'letter', 'score'];   // cv_tailor: lib/cv.js tailor takes its bundle (D1c-1); letter: job-letter.js and cover-letter.js (D1c-2, 28 Oct 2026)
 export const GATHERED = ['details', 'cv', 'learned', 'strategy', 'voice'];
-export const PAGES = {form: ['details', 'cv', 'learned', 'strategy'], kit: ['details', 'learned', 'strategy']};
+export const PAGES = {form: ['details', 'cv', 'learned', 'strategy'], kit: ['details', 'learned', 'strategy'], score: ['details', 'strategy']};
 export const NAMES = {
   parts: {details: 'Your details', cv: 'CV + Experience bank', learned: 'What we learned', strategy: 'Strategy', history: 'History', voice: 'Voice', this_job: 'This job'},
   readers: {form: 'Form filling', kit: 'Kit answers', cv_tailor: 'CV tailoring', letter: 'Letters', score: 'Job fit score', insights: 'Insights and Analyze my search',
@@ -181,7 +182,26 @@ export function localBundle(storage, reader) {
   return bundleOf(Object.fromEntries(rule.parts.map(part => [part, LOCAL[part](storage)])), reader);
 }
 
-/** Writes a local reader's bundle (localBundle) to file, readable by this user only, for an engine step (src/ai/kit.py about_you). -> file, or '' when it could not. */
+// The words of a CV a reader of it sees, without the app's own keys.
+const readable = cv => ({summary: cv.summary || '', skills: cv.skills || '', languages: cv.languages || '', education: cv.education || [],
+  jobs: (cv.jobs || []).map(job => ({company: job.company, roles: (job.roles || []).map(({title, period, bullets, skills = ''}) => ({title, period, bullets, skills}))}))});
+
+/**
+ * What the fit score compares with a posting: `cv` = the main CV, `tailored` = {job address: the CV tailored for it} and `more` = what only the Experience holds
+ * (extra bullets per role, skills, corrections; null when nothing). null without a CV. A CV part over the score reader's budget is shortened, never dropped.
+ */
+export function scoreEvidence(storage) {
+  const main = baseCv(storage);
+  if (!main) return null;
+  const whole = cvOf(storage), had = new Set(String(main.skills || '').split(',').map(skill => skill.trim().toLowerCase()));
+  const skills = `${whole.skills || ''}, ${whole.extraSkills || ''}`.split(',').map(skill => skill.trim()).filter(skill => skill && !had.has(skill.toLowerCase()));
+  const roles = (whole.jobs || []).flatMap(job => job.roles.filter(role => role.extra?.length).map(role => ({company: job.company, title: role.title, bullets: role.extra.map(at => role.bullets[at])})));
+  const more = roles.length || skills.length || whole.corrections?.length ? {roles, skills: skills.join(', '), corrections: whole.corrections || []} : null;
+  const fit = part => bundleOf({cv: part}, 'score').parts.cv;
+  return {cv: fit(readable(main)), more: more && fit(more), tailored: Object.fromEntries(tailoredCvs(storage).filter(({job, cv}) => job?.url && cv).map(({job, cv}) => [job.url, fit(readable(cv))]))};
+}
+
+/** Writes a local reader's bundle (localBundle), with the fit score's part, to file, readable by this user only, for an engine step (src/ai/kit.py about_you, src/ai/score_evidence.py read). -> file, or '' when it could not. */
 export function writeBundle(storage, reader, file) {
-  try { writePrivate(file, JSON.stringify(localBundle(storage, reader))); return file; } catch { return ''; }
+  try { writePrivate(file, JSON.stringify({...localBundle(storage, reader), score: scoreEvidence(storage)})); return file; } catch { return ''; }
 }

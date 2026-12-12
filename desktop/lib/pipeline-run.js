@@ -19,7 +19,7 @@ import {awakeNow} from './awake.js';
 import {isDemo, pipelineEnv, python, readable, REPO} from './pipeline-env.js';
 import {quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
-import {draftsKits} from './pipeline-args.js';
+import {draftsKits, scoresJobs} from './pipeline-args.js';
 
 // Design (31 Oct 2026, owner: "the quit-ends-all-children fix is a user bug"; the area was patched before: effa70b reset exit, 6b7fec3 data job): an engine child has three states.
 //   running  → exited, by itself or by one of the two verdicts that end it:
@@ -164,9 +164,9 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       resolve({code, stdout, result, runId, timedOut, endedByTime});
     });
   });
-  // Why (owner, 28 Oct 2026, D1b): a run that drafts kits gets the CV with the Experience bank from About you, in a file of its own for this run.
+  // Why (owner, 28 Oct 2026, D1b; 12 Dec 2026, the fit score): a run that drafts kits or scores jobs gets the CV with the Experience bank from About you, in a file of its own for this run.
   // Loaded only for such a run: the store imports this file, and About you's CV reading pulls in the CV and form modules (an import cycle at load).
-  if (!draftsKits(args)) return start('');
+  if (!draftsKits(args) && !scoresJobs(args)) return start('');
   return import('./about-you.js').then(about => about.writeBundle(storage, 'kit', path.join(os.tmpdir(), `jp-about-you-${runId}.json`)), () => '').then(file => {
     if (!owner?.stopped) return start(file);
     try { if (file) fs.unlinkSync(file); } catch {}

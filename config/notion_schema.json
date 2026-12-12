@@ -862,6 +862,9 @@
         "Posted": {
           "type": "date"
         },
+        "CV evidence": {
+          "type": "rich_text"
+        },
         "Apply route": {
           "type": "select",
           "options": [
