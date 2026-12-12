@@ -59,6 +59,8 @@
   "focus.today": "Astăzi",
   "focus.progress": "Candidaturi: {applied}/{target}",
   "focus.waitingCount": "{count} așteaptă răspunsul tău",
+  "focus.doneButton": "Gata · {who}",
+  "focus.dismissButton": "Respinge",
   "focus.yesterday": "Ieri",
   "focus.waitingDays": {
     "one": "Așteaptă de {count} zi",

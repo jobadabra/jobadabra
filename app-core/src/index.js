@@ -5,6 +5,7 @@
 // workflow, which replies in Telegram when it finishes.
 
 import {botText, botHelp, botStage} from './bot-copy.js';
+import {focusAsked, focusPress, focusPressed} from './focus-buttons.js';
 import { handleReport } from './report.js';
 import { handleExtension } from './extension.js';
 import { githubFetch } from './github-fetch.js';
@@ -86,6 +87,7 @@ function notion(env, path, method = 'GET', body) {
 //   opick:<n>:<page>       number n tapped -> outcome rows for that application
 //   out:<k>:<page>:<n>     outcome k -> Stage on the Applications row + a 📈 Application Events row
 //   oclose                 hide the outcome rows
+// The "Your focus" message's buttons: focus-buttons.js.
 export const OUTCOMES = {
   c: 'Confirmation received', s: 'Screening', i: 'Interview scheduled', v: 'Interviewing',
   o: 'Offer', r: 'Rejected', n: 'No response', w: 'Withdrawn',
@@ -122,19 +124,25 @@ export function afterOutcome(markup, n, emoji) {
 }
 
 // Stage on the Applications row plus one event row: the history the learning reports read.
-export async function recordOutcome(env, page, stage) {
+export const recordOutcome = (env, page, stage) => recordEvent(env, page, stage, { stage });
+
+// One 📈 Application Events row for the application; `stage` also moves it there (an answer, "Replied", moves nothing).
+async function recordEvent(env, page, kind, { stage = '', note = '' } = {}) {
   const got = await notion(env, `pages/${page}`);
   if (!got.ok) throw new Error(`Notion page read failed: ${got.status}`);
   const props = (await got.json()).properties || {};
   const text = (prop) => (prop?.rich_text || prop?.title || []).map((t) => t.plain_text).join('');
-  const patched = await notion(env, `pages/${page}`, 'PATCH', { properties: { Stage: { select: { name: stage } } } });
-  if (!patched.ok) throw new Error(`Notion stage update failed: ${patched.status}`);
+  if (stage) {
+    const patched = await notion(env, `pages/${page}`, 'PATCH', { properties: { Stage: { select: { name: stage } } } });
+    if (!patched.ok) throw new Error(`Notion stage update failed: ${patched.status}`);
+  }
   const created = await notion(env, 'pages', 'POST', {
     parent: { database_id: env.NOTION_EVENTS_DB },
     properties: {
-      Event: { title: [{ text: { content: `${stage} · ${text(props.Company) || text(props.Job) || 'application'}`.slice(0, 200) } }] },
+      Event: { title: [{ text: { content: `${kind} · ${text(props.Company) || text(props.Job) || 'application'}`.slice(0, 200) } }] },
       Application: { relation: [{ id: page }] },
-      Kind: { select: { name: stage } },
+      Kind: { select: { name: kind } },
+      ...(note ? { Note: { rich_text: [{ text: { content: note } }] } } : {}),
       At: { date: { start: new Date().toISOString() } },
       Source: { select: { name: 'Telegram' } },
       ...(props['Job URL']?.url ? { 'Job URL': { url: props['Job URL'].url } } : {}),
@@ -277,6 +285,20 @@ async function editButtons(env, query, markup) {
   });
 }
 
+// Done or Dismiss under the "Your focus" message: saved first, then that person's row shows it (focus-buttons.js).
+async function handleFocusPress(env, query, press, answer) {
+  const { what, page } = press, markup = query.message.reply_markup;
+  if (what === 'ask') {
+    await editButtons(env, query, focusAsked(markup, page, env));
+    return answer(botText(env, 'focusAsk'));
+  }
+  if (what === 'done') await (env.store ? env.store.replied(page, REPLIED_NOTE) : recordEvent(env, page, 'Replied', { note: REPLIED_NOTE }));
+  else await (env.store ? env.store.recordOutcome(page, 'Withdrawn') : recordOutcome(env, page, 'Withdrawn'));
+  await editButtons(env, query, focusPressed(markup, press, env));
+  return answer(botText(env, what === 'done' ? 'focusDoneSaved' : 'focusDismissed'));
+}
+const REPLIED_NOTE = 'You answered (marked done in Telegram)';
+
 async function handleButton(env, query) {
   if (String(query.message?.chat?.id) !== String(env.OWNER_CHAT_ID)) return;
   const data = query.data || '';
@@ -287,6 +309,7 @@ async function handleButton(env, query) {
   const opick = /^opick:(\d{1,3}):([0-9a-f]{32})$/.exec(data);
   const out = /^out:([csivornw]):([0-9a-f]{32}):(\d{1,3})$/.exec(data);
   const ins = /^ins:([una]):([0-9a-f]{32})$/.exec(data);
+  const focus = focusPress(data);
   const answer = (text, alert = false) => telegram(env, 'answerCallbackQuery',
     { callback_query_id: query.id, text: text.slice(0, 200), show_alert: alert });
   try {
@@ -321,6 +344,8 @@ async function handleButton(env, query) {
       }
       await editButtons(env, query, { inline_keyboard: [[{ text: botText(env, label), callback_data: 'noop' }]] });
       await answer(botText(env, 'thanks'));
+    } else if (focus) {
+      await handleFocusPress(env, query, focus, answer);
     } else if (data === 'noop') {
       await answer(botText(env, 'already'));
     } else if (data === 'oclose') {

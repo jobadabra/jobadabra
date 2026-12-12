@@ -37,7 +37,7 @@ def _render(snapshot, locale):
     spec, buttons = snapshot
     markup = None
     if buttons:
-        markup = {'inline_keyboard': [[{**dict(fields), 'text': language.render(key, locale=locale)} for key, fields in row] for row in buttons]}
+        markup = {'inline_keyboard': [[{**dict(fields), 'text': _text(key, locale) if isinstance(key, tuple) else language.render(key, locale=locale)} for key, fields in row] for row in buttons]}
     return _text(spec, locale), markup
 
 
@@ -88,8 +88,8 @@ def card(title, subtitle='', blocks=(), emoji='', footer=''):
 
 
 def with_buttons(message, markup, keys):
-    """Tag explicitly known button captions; callback/url fields and the canonical message remain unchanged."""
-    rows = tuple(tuple((key, tuple((name, value) for name, value in button.items() if name != 'text'))
+    """Tag explicitly known button captions (a catalog key, or a words() part when the caption names someone); callback/url fields and the canonical message remain unchanged."""
+    rows = tuple(tuple((_spec(key) if getattr(key, '_renderer', None) is _render else key, tuple((name, value) for name, value in button.items() if name != 'text'))
                        for key, button in zip(row_keys, row)) for row_keys, row in zip(keys, markup['inline_keyboard']))
     return _message(_spec(message), rows)
 

@@ -57,6 +57,8 @@
   "focus.today": "Oggi",
   "focus.progress": "Candidature: {applied}/{target}",
   "focus.waitingCount": "{count} in attesa di te",
+  "focus.doneButton": "Fatto · {who}",
+  "focus.dismissButton": "Ignora",
   "focus.yesterday": "Ieri",
   "focus.waitingDays": "In attesa da {count} giorni",
   "focus.waitingWeeks": "In attesa da {count} settimane",

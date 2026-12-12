@@ -13,6 +13,11 @@ const newest = key => (a, b) => String(b[key] || '').localeCompare(String(a[key]
 
 export function telegramStore(storage, {call = engine.call, now = () => new Date()} = {}) {
   const store = (entity, method, kwargs) => call(storage, entity, method, kwargs);
+  // A button carries the id without dashes (callback data is short): back to the store's own id.
+  const ownId = async id => {
+    const bare = String(id).replace(/-/g, '');
+    return (await store('applications', 'list', {})).find(each => String(each.id).replace(/-/g, '') === bare)?.id || id;
+  };
   return {
     saved: async () => (await store('applications', 'list', {stages: ['Saved']})).sort(newest('created_at')).slice(0, LIMIT).map(item),
     applied: async () => (await store('applications', 'list', {})).filter(app => !NOT_APPLIED.includes(app.stage))
@@ -25,12 +30,14 @@ export function telegramStore(storage, {call = engine.call, now = () => new Date
     },
     // Stage on the application plus one event: the history the learning reports read (as the bot's Notion recordOutcome).
     async recordOutcome(id, stage) {
-      // A button carries the id without dashes (callback data is short): back to the store's own id.
-      const bare = String(id).replace(/-/g, '');
-      const appId = (await store('applications', 'list', {})).find(each => String(each.id).replace(/-/g, '') === bare)?.id || id;
+      const appId = await ownId(id);
       const app = await store('applications', 'update', {app_id: appId, fields: {stage}});
       await store('events', 'add', {app_id: appId, kind: stage, at: now().toISOString(), source: 'Telegram'});
       return app?.title || 'Application';
+    },
+    // Done under the "Your focus" message: one "Replied" event, as Done in the app (src/focus.py done); the stage stays.
+    async replied(id, note) {
+      await store('events', 'add', {app_id: await ownId(id), kind: 'Replied', at: now().toISOString(), source: 'Telegram', note});
     },
     // 👍/👎 under an insight: its `feedback` (src/stores INSIGHT_EXTRAS), read by the next insights. The button carries the id without dashes.
     async insightFeedback(id, feedback) {

@@ -60,6 +60,8 @@
     "one": "{count} wartet auf dich",
     "other": "{count} warten auf dich"
   },
+  "focus.doneButton": "Fertig · {who}",
+  "focus.dismissButton": "Verwerfen",
   "focus.yesterday": "Gestern",
   "focus.waitingDays": "Wartet seit {count} Tagen",
   "focus.waitingWeeks": "Wartet seit {count} Wochen",

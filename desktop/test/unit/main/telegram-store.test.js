@@ -75,6 +75,21 @@ test('an outcome tap on this Mac: the stage, one Telegram event, and "Saved" wit
   assert.match(said.find(([method]) => method === 'answerCallbackQuery')[1].text, /^SRE: .*\. Saved\.$/);
 });
 
+test('Done and Dismiss under the Focus message on this Mac: an answer moves no stage, a dismissal ends it as Withdrawn', async () => {
+  const {env, writes} = macEnv(), page = UUID.replace(/-/g, '');
+  globalThis.fetch = async (url) => (String(url).startsWith('https://api.telegram.org/botbot/') ? {ok: true, json: async () => ({ok: true})} : offline(url));
+  const press = data => handleUpdate({...env, TELEGRAM_BOT_TOKEN: 'bot', OWNER_CHAT_ID: '1'}, {callback_query: {id: 'q', data, message: {chat: {id: 1}, message_id: 5,
+    reply_markup: {inline_keyboard: [[{text: 'Done · Acme', callback_data: `fdone:${page}`}, {text: 'Dismiss', callback_data: `fask:${page}`}]]}}}});
+  try {
+    await press(`fask:${page}`);
+    assert.deepEqual(writes, [], 'the first tap on an offer writes nothing');
+    await press(`fdone:${page}`);
+    assert.deepEqual(writes.splice(0), [['event', UUID, 'Replied', 'Telegram']]);
+    await press(`fdrop:${page}`);
+    assert.deepEqual(writes, [['stage', UUID, 'Withdrawn'], ['event', UUID, 'Withdrawn', 'Telegram']]);
+  } finally { globalThis.fetch = offline; }
+});
+
 test('an insight feedback tap on this Mac: kept on the insight, its other fields untouched', async () => {
   const INSIGHT = '4c2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
   const writes = [];

@@ -57,6 +57,8 @@
   "focus.today": "Today",
   "focus.progress": "{applied} of {target} applications",
   "focus.waitingCount": "{count} waiting for you",
+  "focus.doneButton": "Done · {who}",
+  "focus.dismissButton": "Dismiss",
   "focus.yesterday": "Yesterday",
   "focus.waitingDays": "Waiting {count} days",
   "focus.waitingWeeks": "Waiting {count} weeks",

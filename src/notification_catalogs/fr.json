@@ -60,6 +60,8 @@
     "one": "{count} attend votre réponse",
     "other": "{count} attendent votre réponse"
   },
+  "focus.doneButton": "Terminé · {who}",
+  "focus.dismissButton": "Ignorer",
   "focus.yesterday": "Hier",
   "focus.waitingDays": "En attente depuis {count} jours",
   "focus.waitingWeeks": "En attente depuis {count} semaines",

@@ -68,6 +68,8 @@
     "many": "{count} ждут вашего ответа",
     "other": "{count} ждут вашего ответа"
   },
+  "focus.doneButton": "Готово · {who}",
+  "focus.dismissButton": "Отклонить",
   "focus.yesterday": "Вчера",
   "focus.waitingDays": {
     "one": "Ждёт {count} день",
