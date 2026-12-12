@@ -271,6 +271,7 @@ export const messages = {
   "installedIdle": "Instalada · sin conectar",
   "notConnected": "Sin conectar",
   "keyRefused": "Clave rechazada · pega una nueva",
+  "keyNoCredits": "Sin saldo · recarga o pega otra clave",
   "connectedTick": "✓ Conectado",
   "anyStatus": "Cualquier estado",
   "queued": "En cola",

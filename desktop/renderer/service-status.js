@@ -43,8 +43,9 @@ export const aiSource = state => {
   if (engine === 'cli' || engine === 'codex' || engine === 'openai') return engine;
   return ownKeys(state).ANTHROPIC_API_KEY ? 'api' : 'free';
 };
-// One key row of Connections → AI ([data-secret]): "✓ Connected", "Not set", or, for the one key the provider refused (aiKeyBad = that key's name), "Key refused".
-export const keyRow = (secret, isSet, keyBad) => {
+// One key row of Connections → AI ([data-secret]): "✓ Connected", "Not set", or, for the one key the provider turned down (aiKeyBad = that key's name), "Key refused",
+// or "No credits left" when why is 'credits' (state().aiKeyWhy; owner, 11 Dec 2026).
+export const keyRow = (secret, isSet, keyBad, why = 'refused') => {
   const refused = !!isSet && !!keyBad && secret === keyBad;
-  return {text: refused ? t('helpers.keyRefused') : isSet ? t('helpers.connectedTick') : t('helpers.notSet'), on: !!isSet && !refused};
+  return {text: refused ? t(why === 'credits' ? 'helpers.keyNoCredits' : 'helpers.keyRefused') : isSet ? t('helpers.connectedTick') : t('helpers.notSet'), on: !!isSet && !refused};
 };

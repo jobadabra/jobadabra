@@ -9,6 +9,7 @@ export default {
   "guardLead": "{reason}.",
   "reasonKeyMissing": "der {key} fehlt",
   "reasonKeyRejected": "der {key} wurde abgelehnt",
+  "reasonKeyNoCredits": "der {key} hat kein Guthaben mehr",
   "reasonCli": "{name} kann nicht laufen: Melden Sie sich an, oder Ihr Abo ist aufgebraucht",
   "reasonNone": "keine KI ausgewählt",
   "claudeKey": "Claude-API-Schlüssel",

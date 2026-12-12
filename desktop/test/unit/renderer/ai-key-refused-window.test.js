@@ -8,6 +8,7 @@ import {install} from '../../tiny-dom.js';
 install();
 globalThis.window.pilot = new Proxy({state: async () => ({settings: {}, secrets: {}})}, {get: (all, key) => all[key] || (() => null)});
 const {aiService, keyRow} = await import('../../../renderer/service-status.js');
+const {aiProblem} = await import('../../../renderer/ai-switch-guard.js');
 const {portraitView} = await import('../../../renderer/pages/portrait.js');
 const fs = await import('node:fs');
 
@@ -19,7 +20,7 @@ test('Connections: a saved key the provider refused is not "Connected"; it says 
   assert.match(page, /aiService\(aiReady\(\), shared\.state\.aiKeyBad\)/, 'the card reads the one flag');
   assert.match(page, /ai: ai\.words/);
   const keyRowSource = fs.readFileSync(new URL('../../../renderer/pages/profile.js', import.meta.url), 'utf8');
-  assert.match(keyRowSource, /keyRow\(line\.dataset\.secret, set, shared\.state\.aiKeyBad\)/, 'the key rows read the one flag');
+  assert.match(keyRowSource, /keyRow\(line\.dataset\.secret, set, shared\.state\.aiKeyBad, shared\.state\.aiKeyWhy\)/, 'the key rows read the one flag and its reason');
 });
 
 test('Portrait: an outdated text with a note says it is not updated and why, instead of "Updating soon"', () => {
@@ -36,4 +37,13 @@ test('Connections → AI key rows: only the refused key says "Key refused"; the 
   assert.deepEqual(keyRow('ANTHROPIC_API_KEY', true, 'OPENAI_API_KEY'), {text: '✓ Connected', on: true}, 'an OpenAI refusal leaves the Anthropic row alone');
   assert.deepEqual(keyRow('ANTHROPIC_API_KEY', true, ''), {text: '✓ Connected', on: true});
   assert.deepEqual(keyRow('OPENAI_API_KEY', false, 'OPENAI_API_KEY'), {text: 'Not set', on: false});
+});
+
+// Owner, 11 Dec 2026: "It could hapen though that API Key has no credits anymore": an empty balance is said as such, in the key's row and in the question.
+test('a key with no credits left: its row says so and what to do; the question and the AI row give that reason', () => {
+  assert.deepEqual(keyRow('ANTHROPIC_API_KEY', true, 'ANTHROPIC_API_KEY', 'credits'), {text: 'No credits left · add credits or paste another key', on: false});
+  assert.deepEqual(keyRow('ANTHROPIC_API_KEY', true, 'ANTHROPIC_API_KEY', 'refused'), {text: 'Key refused · paste a new one', on: false});
+  const state = {ownSecrets: {ANTHROPIC_API_KEY: true}, aiKeyBad: 'ANTHROPIC_API_KEY'};
+  assert.equal(aiProblem('api', {...state, aiKeyWhy: 'credits'}).reason, 'the Claude API key has no credits left');
+  assert.equal(aiProblem('api', state).reason, 'the Claude API key was refused', 'a verdict kept before the reason existed is a refusal');
 });

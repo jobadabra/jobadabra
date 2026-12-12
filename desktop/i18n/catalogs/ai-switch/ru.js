@@ -9,6 +9,7 @@ export default {
   "guardLead": "{reason}.",
   "reasonKeyMissing": "нет ключа: {key}",
   "reasonKeyRejected": "ключ отклонён: {key}",
+  "reasonKeyNoCredits": "закончились кредиты: {key}",
   "reasonCli": "{name} не может работать: войдите в аккаунт или ваш тариф исчерпан",
   "reasonNone": "ИИ не выбран",
   "claudeKey": "API-ключ Claude",
