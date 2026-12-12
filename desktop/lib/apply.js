@@ -192,7 +192,7 @@ export async function applyOne(storage, url, details = {}, {open = openBrowser, 
   return {ok: true, session};
 }
 
-const NO_CHROME = 'No supported browser was found. Install Chrome or Edge (with the Jobadabra extension) to fill applications.';
+export const NO_CHROME = 'No supported browser was found. Install Chrome or Edge (with the Jobadabra extension) to fill applications.';
 
 // How to open URLs in the browser that has the extension (Chrome, Edge, Brave, Vivaldi): see browser-launch.js.
 // `prefer` is that browser's app name. null when none is installed.
@@ -443,7 +443,7 @@ async function startAgents(storage, n, {list, launch, next, prepare, report, eli
   (here ? session.launchInApp(storage, urls, {claude: claudeBinary(), open: openForm, details: urls.details || {}}) : launch(storage, urls, {claude: claudeBinary(), open: openForm})).catch(() => {});
   n = urls.length;
   const first = drafted ? `Prepared ${drafted} application${drafted === 1 ? '' : 's'} first. ` : '';
-  return {ok: true, inApp: here, message: first + (here
+  return {ok: true, inApp: here, sessions: n, message: first + (here
     ? `Starting ${n} Claude session(s) in the app, a few seconds apart. Each shows in Application sessions at the bottom; you're notified when one needs you. It stops before Submit for your review.`
     : `Starting ${n} Claude session(s), one window per job. Each reads sign-up emails itself, asks you in its window for a CAPTCHA, and stops before Submit for your review.`)};
 }

@@ -118,7 +118,7 @@ test('in a batch, an ineligible job is skipped and said while the others still s
   const broken = await make({config: fillConfig, store: {queue: async () => { throw new Error('Could not write the application record.'); }}, browser: {ready: () => true, start: spy('browser.start')}})
     .enqueue([{url: 'https://jobs.example.test/a'}, {url: 'https://jobs.example.test/b'}], 'fill');
   assert.deepEqual(broken, {ok: false, error: 'Could not write the application record.', outcomes: [
-    {url: 'https://jobs.example.test/a', title: '', company: '', status: 'failed', reason: 'Could not write the application record.'},
+    {url: 'https://jobs.example.test/a', title: '', company: '', status: 'failed', reason: 'Could not write the application record.', fault: 'not-saved'},
   ]}, 'a real failure stays distinct from "not eligible" and is shown for its job');
 });
 

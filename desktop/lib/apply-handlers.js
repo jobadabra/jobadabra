@@ -4,6 +4,7 @@
 // it runs the whole scenario matrix (npm run flows). Guards: the apply, review and credentials tests in desktop/test and the e2e rows.
 import * as applicationOutcomes from './outcomes.js';
 import * as apply from './apply.js';
+import {trackBatch} from './batch-flow.js';
 import * as credentials from './credentials.js';
 import * as profileAccounts from './profile-accounts.js';
 import * as extensionInstall from './extension-install.js';
@@ -109,7 +110,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('applyCheckConfirm', async (_, plan, autoUrls) => {
     const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock();   // checked again: the answer may come many minutes after Start
     if (blocked) { checkFirst.cancel(plan); return blocked; }
-    return withNote(await checkFirst.confirm(plan, Array.isArray(autoUrls) ? autoUrls : []));   // the In Chrome group opens Chrome tabs: the stale-extension note applies
+    return withNote(await trackBatch('checked', track, () => checkFirst.confirm(plan, Array.isArray(autoUrls) ? autoUrls : [])));   // the In Chrome group opens Chrome tabs: the stale-extension note applies
   });
   ipcMain.handle('applyCheckCancel', async (_, plan) => {
     const {held} = checkFirst.cancel(plan);
@@ -135,8 +136,8 @@ export function registerApplyHandlers(ctx) {
     if (blocked) return blocked;
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
-    const started = await applyRunner.start(storage, {...options, mode, applyMode}, undefined, undefined, undefined, undefined,
-      job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit), text => toWindow('applyProgress', text), {enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))});
+    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, () => applyRunner.start(storage, {...options, mode, applyMode}, undefined, undefined, undefined, undefined,
+      job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit), text => toWindow('applyProgress', text), {enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}));
     return hidden ? started : withNote(started);
   });
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
