@@ -11,7 +11,7 @@ import urllib.parse
 from datetime import datetime, timedelta
 from html import unescape
 from pathlib import Path
-from . import scout_core
+from . import finder_reads, scout_core
 from .paths import CONFIG, keyword_regex, load_search_config, place_regex
 from .sources import ats
 from .scout_core import HN_THREADS, ensure_tables, SEED_ORIGINS, TECH_LIST_ORIGINS, _SEARCH, _get_json, _get_text, clean_name, key_for, now
@@ -151,7 +151,9 @@ def wikidata_rows(get=_get_json, cache=None, clock=None, query=WIKIDATA_QUERY):
     url = 'https://query.wikidata.org/sparql?format=json&query=' + urllib.parse.quote(query)
     try:
         rows = get(url, timeout=WIKIDATA_TIMEOUT_S)['results']['bindings']
+        finder_reads.note(finder_reads.WIKIDATA, True)
     except Exception as error:  # noqa: BLE001 — the copy from before, when there is one
+        finder_reads.note(finder_reads.WIKIDATA, False)
         if not kept:
             raise
         print(f'Warning: Wikidata not reached ({type(error).__name__}): using its list from {kept_at.date().isoformat()}')
@@ -384,9 +386,12 @@ def _harvest(db, seeds, sources, skip, until):
         if until is not None and time.monotonic() >= until:
             print(f"Scout: its time for new names is up: {len(sources) - number} employer list(s) wait for the next run")
             break
+        word = finder_reads.LISTS.get(getattr(source, 'list_name', ''))
         try:
             candidates = list(source())
+            finder_reads.note(word, True)
         except Exception as error:
+            finder_reads.note(word, False)
             print(f'Warning: candidate source skipped: {type(error).__name__}: {error}')
             continue
         for c in candidates:
