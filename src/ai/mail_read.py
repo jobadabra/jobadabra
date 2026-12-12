@@ -122,6 +122,10 @@ def classify(client, model, apps, items, stats=None):
         )
         cost.add(stats, model, response.usage)
         for result in json.loads(next(b.text for b in response.content if b.type == 'text'))['results']:
+            if result.get('not_hiring'):
+                # Why (12 Dec 2026, owner): an employment office's appointment became a job at stage Interview scheduled. The model called
+                # such emails relevant in 5 of 5 eval runs; asked who is hiring, in none. Decided once here, for emails and calendar events alike.
+                result['relevant'] = False
             results[result['index']] = result
     return results
 

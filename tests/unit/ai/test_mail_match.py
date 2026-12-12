@@ -142,6 +142,21 @@ class MailMatchTests(MailCase):
         self.assertEqual(tracker.updates, [])
         self.assertIn('Which job is this for?', ' '.join(sent))
 
+    def test_an_appointment_that_is_not_about_being_hired_makes_no_job_and_no_question(self):
+        """12 Dec 2026 (owner): an employment office's appointment became a job at stage Interview scheduled. An email the AI marks
+        not_hiring is dropped on every way in: an interview for an untracked job, a pitch, and an invitation it calls irrelevant."""
+        convocation = email('o1', 'Convocation - premier entretien', sender='Sam Roe <sam.roe@office.test>', body='Votre conseiller vous attend.')
+        invitation = {**email('o2', 'Invitation: Entretien Alex / Sam @ Thu 8 Oct 2026 10:00', sender='Sam Roe <sam.roe@office.test>', body='Teams'),
+                      'invite_at': '2026-10-08T10:00:00+02:00'}
+        for n, (one, kind, relevant) in enumerate(((convocation, 'Interview scheduled', True), (convocation, 'Recruiter outreach', True),
+                                                 (convocation, 'Reply received', True), (invitation, 'Interview scheduled', True), (invitation, 'Other', False))):
+            with self.subTest(subject=one['subject'], kind=kind, relevant=relevant):
+                tracker = FakeTracker([app('p1', 'Scale AI', 'SRE')])
+                with mock.patch('src.ai.opportunity.extract', side_effect=RuntimeError('must not be read as a job')):
+                    _, sent = self.run_mail(tracker, FakeGoogle([{**one, 'id': f'o{n}'}]),
+                                            [[{**result(0, -1, kind, relevant=relevant, company='Office'), 'not_hiring': True}]])
+                self.assertEqual((tracker.created, tracker.updates, sent), ([], [], []))
+
     def test_an_invitation_whose_calendar_file_could_not_be_read_is_still_asked_about(self):
         self.assertTrue(mail._unread_invitation(email('b3', 'Invitation from an unknown sender: Igor and Acme DM @ Mon 5 Oct')))
         self.assertFalse(mail._unread_invitation(email('b4', 'Notification: Igor and Acme DM @ Mon 5 Oct')))
