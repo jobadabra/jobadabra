@@ -98,26 +98,40 @@ def local_company_candidates(db):
                    website=row['website'] or None)
 
 
-WIKIDATA_QUERY = """SELECT ?label ?site (MAX(?staff) AS ?employees) WHERE {
-  ?c wdt:P17 wd:Q39; wdt:P31/wdt:P279* wd:Q4830453; wdt:P856 ?site; wdt:P1128 ?staff. FILTER(?staff >= 30)
-  ?c rdfs:label ?label. FILTER(LANG(?label) = "en") } GROUP BY ?label ?site ORDER BY DESC(?employees) LIMIT 1500"""
-
-# Any other country (8 Oct 2026: a search in Lisbon had only Swiss companies): the same query, the country found by its English name and
-# an ISO code (so "Georgia" is the country). `staffed=False` also takes companies with no head count, which Wikidata lacks for many countries.
+WIKIDATA_ROWS = 1500   # rows one list keeps
 
 
 def wikidata_query(country='Switzerland', staffed=True, of='Q4830453'):
-    """Wikidata's organisations of class `of` (a business by default) in this country, with their websites."""
-    if country == 'Switzerland' and staffed and of == 'Q4830453':
-        return WIKIDATA_QUERY
+    """Wikidata's organisations of class `of` (a business by default) in this country, with their websites. The country is found by its English
+    name and an ISO code, so "Georgia" is the country (8 Oct 2026: a search in Lisbon had only Swiss companies). `staffed=False` also takes
+    companies with no head count, which Wikidata lacks for many countries.
+    Why (12 Dec 2026): as one join this ran past the service's 60 s limit (HTTP 500 for Switzerland and Germany, in every run), because each
+    organisation's class was walked up the class tree. Now the classes under `of` are listed once, and the reading follows the order written
+    (optimizer "None"), from the smallest side: head counts (few worldwide) for a staffed list, the class for a narrow one (hospitals, schools),
+    the country for every business of a country. Measured that day (#4625), in up to six countries: staffed 7-30 s, all businesses 11-21 s, hospitals and
+    schools 2-28 s, schools in France 46 s; staffed lists read from the country's side still failed for Germany and the US.
+    Invariant: the staffed list is cut only after it is sorted by size (a cut before would drop the biggest at random); the other one has no order
+    worth waiting for, so it stops at WIKIDATA_ROWS."""
     country_is = f'wdt:P297 "{country}"' if re.fullmatch(r'[A-Z]{2}', country) else f'rdfs:label "{country}"@en; wdt:P297 []'   # an ISO code or an English name
-    where = (f'?country {country_is}. ?c wdt:P17 ?country; wdt:P31/wdt:P279* wd:{of}; wdt:P856 ?site'
-             + ('; wdt:P1128 ?staff. FILTER(?staff >= 30)' if staffed else '. OPTIONAL { ?c wdt:P1128 ?staff }'))
-    return ('SELECT ?label ?site (MAX(?staff) AS ?employees) WHERE {\n  ' + where + '\n  ?c rdfs:label ?label. FILTER(LANG(?label) = "en") }'
-            ' GROUP BY ?label ?site ORDER BY DESC(?employees) LIMIT 1500')
+    if staffed:
+        read = '?c wdt:P1128 ?staff. hint:Prior hint:rangeSafe true. FILTER(?staff >= 30) ?c wdt:P17 ?country. ?c wdt:P856 ?site; wdt:P31 ?kind. INCLUDE %kinds'
+    elif of == 'Q4830453':
+        read = '?c wdt:P17 ?country. ?c wdt:P856 ?site; wdt:P31 ?kind. INCLUDE %kinds'
+    else:
+        read = 'INCLUDE %kinds ?c wdt:P31 ?kind. ?c wdt:P17 ?country. ?c wdt:P856 ?site.'
+    kept, cut, size = (' ?staff', '', '') if staffed else ('', f' LIMIT {WIKIDATA_ROWS}', ' OPTIONAL { ?c wdt:P1128 ?staff }')
+    return ('SELECT ?label ?site (MAX(?staff) AS ?employees)\n'
+            f'WITH {{ SELECT DISTINCT ?kind WHERE {{ ?kind wdt:P279* wd:{of} }} }} AS %kinds\n'
+            f'WITH {{ SELECT DISTINCT ?c ?site{kept} WHERE {{ hint:SubQuery hint:optimizer "None". ?country {country_is}. '
+            f'{read} }}{cut} }} AS %found\n'
+            f'WHERE {{ INCLUDE %found ?c rdfs:label ?label. FILTER(LANG(?label) = "en"){size} }}'
+            f' GROUP BY ?label ?site ORDER BY DESC(?employees) LIMIT {WIKIDATA_ROWS}')
 
 
-WIKIDATA_TIMEOUT_S = 150         # the query takes about 65 s (7 Oct 2026); at the old 30 s it failed in every run
+WIKIDATA_QUERY = wikidata_query()
+
+
+WIKIDATA_TIMEOUT_S = 150         # the service itself stops a query at 60 s (12 Dec 2026); the wait leaves room for its queue
 WIKIDATA_MAX_AGE = timedelta(days=7)   # the list of Swiss companies barely changes in a week
 
 
