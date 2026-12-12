@@ -18,6 +18,7 @@ import {reportedVersion} from './extension-version.js';
 import {localEnv, latestExtension, developmentCopy, extensionChangedNote, newestExtensionFile, noteExtensionId} from './server-env.js';
 import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
+import {extensionConnected} from './everyday-flows.js';
 import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.js';
 import {t} from '../i18n/server-notices.js';
 import {formIssue, jobName, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
@@ -97,6 +98,7 @@ function recordTabs(req, report) {
     devCopy: owned ? null : noteDevelopmentCopy(report, version, at, previous?.devCopy)});
   if (!owned) {
     personBrowser = run;
+    extensionConnected();   // Flow health: the "Add to Chrome" before it worked
     noteExtensionId(extensionSeen().id);   // only the person's store/folder copy controls the older-copy wording
   }
   const reread = tabsHandler({ids: report.ids, boot: report.boot, browser: report.browser, worker: report.worker, reading: report.reading, sessions: report.sessions}) || [];   // reading: Find jobs using your browser' tabs by ticket (lib/visits.js noteTabs)

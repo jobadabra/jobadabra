@@ -12,6 +12,7 @@ import {reloadFormTab} from './form-tab.js';
 import {launchOnce} from './chrome-launch-once.js';
 import {extensionTarget, linkedinPageOpener, openExtensionPage} from './extension-target.js';
 import {newer} from './updater.js';
+import {extensionPressed} from './everyday-flows.js';
 import {registerLinkedinHandlers} from './linkedin-handlers.js';
 import {createExtensionUpdate} from './extension-update.js';
 import {registerFillSettings} from './fill-settings.js';
@@ -82,7 +83,11 @@ export function registerBrowserHandlers(ctx) {
   // The step-1 chip: try to open Chrome on its extensions page, and put the URL on the clipboard too — Chrome
   // ignores chrome:// URLs handed to it from outside often enough that the paste has to be the reliable half.
   // "Add to Chrome": the extension's Chrome Web Store page, in the browser the extension is (or will be) in.
-  ipcMain.handle('extensionStore', async () => ({opened: await extensionInstall.openStorePage({browser: apply.extensionBrowser()})}));
+  ipcMain.handle('extensionStore', async () => {
+    const opened = await extensionInstall.openStorePage({browser: apply.extensionBrowser()});
+    extensionPressed({opened, seen: !!server.extensionSeen()});   // Flow health: it ends when the extension reaches the app
+    return {opened};
+  });
   ipcMain.handle('extensionPage', async () => {
     const browser = apply.extensionBrowser();
     clipboard.writeText(extensionInstall.extensionsUrl(browser));

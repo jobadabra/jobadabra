@@ -13,6 +13,7 @@ import {run} from './pipeline-run.js';
 import {searchSteps} from './search-steps.js';
 import {searchDone} from './search-report.js';
 import {searchFlow} from './search-flow.js';
+import {mailFlow} from './everyday-flows.js';
 import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
 import {besideSteps} from './search-beside.js';
@@ -98,7 +99,9 @@ export function mailProblem(stdout, result, family = 'claude') {
 }
 export function checkMail(storage, onLine, trigger = 'you') {
   let off = false, problem = null;
-  return tracked(storage, 'mail', trigger, onLine, async tee => {
+  const health = mailFlow(trigger);   // how the check ends, for Flow health
+  const done = tracked(storage, 'mail', trigger, onLine, async tee => {
+    health.begin();
     const {code, stdout, result} = await run(storage, mailArgs(storage), tee, triggerEnv(trigger));
     off = /Gmail \+ Calendar is off/.test(stdout);
     problem = code === 0 ? mailProblem(stdout, result, familyOfEngine(engineOf(storage))) : null;
@@ -109,6 +112,8 @@ export function checkMail(storage, onLine, trigger = 'you') {
     storage.saveSettings({lastMailAt: at, ...(ok && !off ? {lastMailOkAt: at} : {})});
     return {ok, result};
   }, {}, (record, log) => ({...mailResult(log), off, problem}));
+  void done.then(answer => health.end(answer?.run), () => {});
+  return done;
 }
 // What a Gmail check recorded and its "Mail: …" summary line (also read from GitHub runs' logs, cloud-runs.js).
 export function mailResult(log) {
