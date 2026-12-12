@@ -105,7 +105,7 @@ export function registerBackgroundHandlers(ctx) {
       })();
     };
     github.onDispatch(({workflow, inputs}) => {
-      const mode = workflow === 'mail.yml' ? 'mail' : workflow === 'scout.yml' ? 'scout' : inputs.mode || 'scheduled';
+      const mode = workflow === 'mail.yml' ? 'mail' : inputs.mode || 'scheduled';
       const kind = {scheduled: 'search', run: 'search'}[mode] || mode;
       const job = {id: Date.now(), mode, kind, live: true, where: 'github', trigger: 'you', startedAt: new Date().toISOString(), step: 'Starting on GitHub…'};
       runState.pendingCloud.push(job);
@@ -168,7 +168,6 @@ export function registerBackgroundHandlers(ctx) {
       // Their notifications come from announceRuns, like every run's (wherever it ran).
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
-      scout: () => pipeline.scout(storage, log, 'schedule'),
       insight: () => pipeline.insight(storage, log, 'schedule'),
     }, powerMonitor, {covered: () => serversRunSearch(storage), soon: () => notify(activityText('scheduleTitle'), activityText('scheduleBody'), {activity: true}, 'info')});
     setInterval(announceRuns, 5000);

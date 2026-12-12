@@ -211,11 +211,12 @@ test('a Notion failure on an outcome is shown to the owner', async () => {
   assert.match(calls.at(-1).body.text, /⚠️ Notion page read failed: 404/);
 });
 
-test('/scout dispatches the scout workflow', async () => {
-  const calls = mockFetch({ '/dispatches': { status: 204 } });
-  await send('/scout');
-  assert.match(calls[0].url, /actions\/workflows\/scout\.yml\/dispatches$/);
-  assert.deepEqual(calls[0].body, { ref: 'main', inputs: { batch: '15' } });
+test('/scout and /employers start nothing: the employer finder runs only inside Find jobs (owner, 12 Dec 2026)', async () => {
+  for (const command of ['/scout', '/employers']) {
+    const calls = mockFetch({ '/dispatches': { status: 204 } });
+    await send(command);
+    assert.ok(!calls.some((c) => /dispatches/.test(c.url)), command);
+  }
 });
 
 test('empty applications list points to Notion', () => {

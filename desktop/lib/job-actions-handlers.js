@@ -75,7 +75,7 @@ export function registerJobActionsHandlers(ctx) {
   };
   let topRunning = false;   // Apply readiness on the top matches is running (from the press's list read to its last job)
   // Every Telegram command, from the app (the answer also goes to Telegram when connected).
-  const COMMANDS = ['check', 'employers', 'run', 'today', 'applied', 'saved', 'insight', 'weekly', 'mail', 'scout', 'status', 'add', 'help'];
+  const COMMANDS = ['check', 'run', 'today', 'applied', 'saved', 'insight', 'weekly', 'mail', 'status', 'add', 'help'];
   ipcMain.handle('command', async (_, name, arg = '') => {
     if (name === 'kits') return prepareTopMatches();
     if (!COMMANDS.includes(name)) return {text: 'Unknown command'};

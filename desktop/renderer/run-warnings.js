@@ -9,7 +9,13 @@ const ZERO = /\b0 (?:failed|skipped)\b/gi;
 const CAP = 180;
 // Long API errors are capped, but at a word: "…API usage limits. You will" reads like a broken sentence.
 const shorten = text => (text.length <= CAP ? text : `${text.slice(0, CAP).replace(/\s+\S*$/, '')}…`);
-export const runWarnings = lines => [...new Set(lines.filter(line => WARNING.test(String(line).replace(ZERO, '')))
+// A line of the employer finder inside Find jobs that would read as a warning keeps its words behind this mark: a detail of the log, never a warning of the search (lib/search-steps.js).
+const ASIDE = 'More employers · ';
+const warns = line => !String(line).startsWith(ASIDE) && WARNING.test(String(line).replace(ZERO, ''));
+/** A line as a log detail: marked when it would count as a warning, as it is otherwise. */
+export const asAside = line => (warns(line) ? `${ASIDE}${line}` : line);
+/** A run's warning lines, each once, from its log lines; [] when none. A line marked as an aside is never one. */
+export const runWarnings = lines => [...new Set(lines.filter(warns)
   .map(line => shorten(String(line).replace(/^Warning:\s*/i, ''))))];
 
 // Everywhere a run's warnings are recorded: its log (a run on this Mac) and its page's report (lib/run-history.js

@@ -144,6 +144,29 @@ class CallerTests(Quiet):
         self.assertEqual((row['kind'], row['status'] != 'Running'), ('scout', True))
         self.assertIn(f"Cronjob run logged: {base.ref('cron_runs', row['id'])}", out.getvalue())
 
+    def test_inside_find_jobs_the_scout_says_one_line_and_leaves_no_row_and_no_message(self):
+        """12 Dec 2026 (owner): More employers is a quiet step of Find jobs; its own message had taken the place of the search's result."""
+        import os
+        import sys
+        from src import scout, store
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        env = {'JOBADABRA_STORE': 'sqlite', 'JOBADABRA_DATA_DIR': str(folder)}
+        with store.connect(folder / 'jobs.sqlite') as db:
+            db.executescript(scout.TABLES)
+        for found, line in ((2, 'New employers to watch: 2'), (0, None)):
+            out, results = io.StringIO(), [({}, {'status': 'found'})] * found + [({}, {'status': 'none'})]
+            with mock.patch.dict(os.environ, env), mock.patch.object(sys, 'argv', ['scout', '--in-search', '--db', str(folder / 'jobs.sqlite')]), \
+                    mock.patch.object(scout.notion.Tracker, 'from_env', return_value=None), mock.patch.object(scout, 'run', return_value=({}, results)), \
+                    mock.patch.object(scout, 'telegram_summary', return_value='New employer sources'), mock.patch.object(scout.contribute, 'maybe_send'), \
+                    mock.patch.object(scout, 'active_sources', return_value=[]), mock.patch.object(scout.telegram, 'deliver') as sent, redirect_stdout(out):
+                os.environ.pop('NOTION_TOKEN', None)
+                scout.main()
+            self.assertEqual([text for text in out.getvalue().split('\n') if 'employers to watch' in text], [line] if line else [])
+            self.assertNotIn('<<<message', out.getvalue())
+            sent.assert_not_called()
+        self.assertEqual(sqlite.open_store(env).cron_runs.list(), [])
+
 
 class OneLogTests(Quiet):
     def test_a_process_logs_through_run_log_or_cron_runs_never_both(self):

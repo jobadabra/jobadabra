@@ -2,20 +2,30 @@
 // press as one search (waiting jobs scored first, the job boards read inside it beside the employers' pages), and the employer finder (the scout) at the end when it is due, so one action grows the sources and crawls them.
 // Guarded by: test/unit/main/search-steps.test.js, search-steps-beside.test.js, test/unit/main/app-scenarios.test.js. Spec: docs/superpowers/specs/2026-10-16-first-jobs-fast.md.
 import * as claudeCode from './claude-code.js';
-import {dailyArgs, SEARCH_BUDGET_S, deliveryReady, triggerEnv} from './pipeline-args.js';
+import {dailyArgs, SEARCH_BUDGET_S, triggerEnv} from './pipeline-args.js';
 import {run} from './pipeline-run.js';
 import {APP_STEPS} from './press-stages.js';
 import {watchGuest} from './linkedin-guest-on.js';
+import {cadence} from './cadence.js';
+import {asAside} from '../renderer/run-warnings.js';
 
 const SCOUT_COOLDOWN_MS = 24 * 3600 * 1000;   // a press of Find jobs grows the sources at most once a day
 
-// The employer finder is part of Find jobs: on the first run, and on a press when none ran in the last day. A schedule that has its own scout
-// (Settings → How often) keeps it separate.
+const SCHEDULED_EVERY_MS = {daily: SCOUT_COOLDOWN_MS, weekly: 7 * SCOUT_COOLDOWN_MS};
+
+/**
+ * Whether this search ends with the employer finder: the first run, a press when none ran in the last day, and a scheduled search of an install that had it on a schedule
+ * (settings.schedule.scout, from before the shared employer list), at that pace. Never on GitHub.
+ * Why (12 Dec 2026, owner: "should we have More employers as a separate action/task? Shouldn't it happen inside Find jobs or in the background without informing the user?"):
+ * it has no run of its own any more: no schedule, no Telegram command, no history row, no message; Find jobs is the only thing that starts it.
+ */
 export function scoutDue(settings, trigger, now = Date.now(), force = false) {
   if (force) return true;   // "Search wider" from the few-jobs help or the next-step advice (its old name was about employers, until 5 Nov 2026)
-  if (trigger === 'schedule' || settings.cloud?.repo) return false;
+  if (settings.cloud?.repo) return false;
+  const every = trigger === 'schedule' ? SCHEDULED_EVERY_MS[cadence(settings).scout] : SCOUT_COOLDOWN_MS;
+  if (!every) return false;
   if (trigger === 'first' || !settings.lastScoutAt) return true;
-  return now - Date.parse(settings.lastScoutAt) >= SCOUT_COOLDOWN_MS;
+  return now - Date.parse(settings.lastScoutAt) >= every;
 }
 
 // A Find jobs press on a Mac that never searched is the first run (jobs in seconds), whoever pressed: the card, the header button, ⌘K.
@@ -33,6 +43,7 @@ const STEP_MIN_S = 20;             // fewer seconds left: the step waits for the
 // so the step is gone by the press's end.
 const STOP_MARGIN_S = 5;
 const RAN_OUT = /^⏱ (?:Time is up\b|No time left\b|\d+ (?:site read\(s\) still open|task\(s\) still running) at the run's time)/;   // the engine's own ran-out-of-time lines, not its batch plans or backlogs
+const FOUND_EMPLOYERS = /^New employers to watch: (\d+)$/;   // src/scout.py --in-search
 const clockText = s => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 
 export async function searchSteps(storage, onLine, mode, trigger = 'you', exec = run, {employers = false, now = Date.now} = {}) {
@@ -61,6 +72,7 @@ export async function searchSteps(storage, onLine, mode, trigger = 'you', exec =
   const timeUp = (what, partial = true) => { if (partial) endedByTime = true; onLine(`⏱ Time is up (${clockText(spent())}) for ${what}: it waits for the next search`); };   // partial=false: the employer finder is an add-on, the search itself was whole
   let code;
   let result;
+  let newEmployers;   // what the finder added, 0 for none; not set when it did not run (renderer/onboarding.js employersAdvice reads the difference)
   if (trigger === 'first' && ai) {
     // The first run: jobs in seconds, in one engine process. The engine reads a slice of fast feeds and scores 3 jobs first (src/first_jobs.py), then does
     // the full search; the job boards are read from second 0 in the search's own lane (src/sources/boards_first.py Beside, lanes 4a) and their jobs scored by it.
@@ -84,7 +96,11 @@ export async function searchSteps(storage, onLine, mode, trigger = 'you', exec =
   else if (scout) {
     onLine('Searching wider…');
     storage.saveSettings({lastScoutAt: new Date().toISOString()});
-    await step(['src', 'scout', ...(deliveryReady(storage) ? ['--send'] : []), '--log-run', '--budget', String(left())], SCOUT.what, SCOUT.counts);
+    newEmployers = 0;
+    const loud = onLine;
+    // Its warnings stay in the log, for us, marked as an aside: the person can do nothing about them, so they never make the search "with warnings".
+    onLine = line => { newEmployers = Number(FOUND_EMPLOYERS.exec(line)?.[1]) || newEmployers; loud(asAside(line)); };
+    await step(['src', 'scout', '--in-search', '--budget', String(left())], SCOUT.what, SCOUT.counts);
   }
-  return {code, result, endedByTime};
+  return {code, result, endedByTime, newEmployers};
 }

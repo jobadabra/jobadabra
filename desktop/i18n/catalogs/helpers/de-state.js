@@ -319,6 +319,7 @@ export const messages = {
     "one": "{count} Frage für dich",
     "other": "{count} Fragen für dich"
   },
+  "employersFound": {"one":"{amount} neuer Arbeitgeber zum Beobachten gefunden","other":"{amount} neue Arbeitgeber zum Beobachten gefunden"},
   "employersAdded": {
     "one": "{amount} Arbeitgeber hinzugefügt",
     "other": "{amount} Arbeitgeber hinzugefügt"

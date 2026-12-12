@@ -2,7 +2,7 @@
 // Times are picked in the user's own time zone; GitHub schedules are UTC, so they're converted here
 // (a daylight-saving change shifts them by an hour until the next update).
 // scout is off for new installs: one central scout finds employers for everyone and the app downloads its index
-// (src/employer_index.py). Installs set up before that keep their daily scout (migrate.js → pinScoutSchedule).
+// (src/employer_index.py). Installs set up before that keep their daily pace (migrate.js → pinScoutSchedule): their scheduled search ends with it (lib/search-steps.js scoutDue).
 export const DEFAULTS = {search: 4, insights: 'daily', scout: 'off', mail: 3};
 export const CHOICES = {
   search: [1, 2, 3, 4, 6, 8, 12, 24, 0],   // hours between searches; 0 = off
@@ -22,9 +22,9 @@ function utc(hour, minute, offsetMinutes) {
   return {minute: total % 60, hour: Math.floor(total / 60)};
 }
 
-// {daily.yml: cron or null (off), scout.yml: …, mail.yml: …}
+// {daily.yml: cron or null (off), scout.yml: null, mail.yml: …}
 export function crons(settings, offsetMinutes = -new Date().getTimezoneOffset()) {
-  const {search, scout, mail} = cadence(settings);
+  const {search, mail} = cadence(settings);
   const at = (hours, minute) => {
     const times = hours.map(hour => utc(hour, minute, offsetMinutes));
     const minutes = [...new Set(times.map(t => t.minute))];
@@ -34,10 +34,9 @@ export function crons(settings, offsetMinutes = -new Date().getTimezoneOffset())
   let daily = null;
   if (search === 24) daily = at([7], 30);
   else if (search > 0) daily = at(Array.from({length: 24 / search}, (_, i) => (7 + i * search) % 24), 30);
-  const firstScout = utc(8, 15, offsetMinutes);
   return {
     'daily.yml': daily,
-    'scout.yml': scout === 'off' ? null : `${firstScout.minute} ${firstScout.hour} * * ${scout === 'weekly' ? '1' : '*'}`,
+    'scout.yml': null,   // the employer finder has no timer of its own (owner, 12 Dec 2026): null takes it off a repo that still has one
     'mail.yml': mail > 0 ? at(MAIL_HOURS[mail], 0) : null,
   };
 }

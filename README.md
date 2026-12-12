@@ -231,7 +231,7 @@ The same list, with more detail, is on the website: [Intelligence](https://www.j
   your Notion: every jobs check, Gmail check, Log box entry, kit, prep kit, review, report). The app's Recent
   activity shows the cost next to each run, runs you started are tagged "By you", and a monthly budget
   (`src/ai/budget.py`) pauses the optional AI steps at 90% and tells you.
-- ⌨️ **Commands**: `/check` (a jobs check now; `/run` works too), `/today`, `/applied`, `/saved`, `/add`, `/mail`, `/insight`, `/weekly`, `/interview`, `/employers` (find new employers; `/scout` works too), `/status`, `/help`.
+- ⌨️ **Commands**: `/check` (a jobs check now; `/run` works too), `/today`, `/applied`, `/saved`, `/add`, `/mail`, `/insight`, `/weekly`, `/interview`, `/status`, `/help`.
 
 ### 🤖 Filling applications (macOS)
 - 🚀 **Three launchers, one CLI**: ChatGPT desktop, Codex CLI + Playwright, or Claude Code + Claude
@@ -634,7 +634,6 @@ You can also reach for specific Telegram commands on demand, not as a daily ritu
 | The current ranked list without re-crawling | `/today` |
 | What you've applied to and their stage | `/applied` |
 | Jobs you starred | `/saved` |
-| To find new employer feeds outside the daily scout | `/scout` |
 | Whether the last few runs succeeded | `/status` |
 
 **Putting it together, a realistic week looks like:** Telegram pings you a few times a day; you
