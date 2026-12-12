@@ -59,6 +59,11 @@ def _host(url):
         return ''
 
 
+def closed(host):
+    """True for a board that closed (CLOSED), or a page of it on a subdomain."""
+    return any(host == site or str(host).endswith(f'.{site}') for site in CLOSED)
+
+
 def valid(board, listing=False):
     """The board in the shape the code reads, or None: https on its own host, {role} in it, nothing but the two placeholders. listing: a board the
     pool serves may be a page that lists the jobs (a section of the board, measured by the scout), so {role} is not required. A board the AI
@@ -72,7 +77,7 @@ def valid(board, listing=False):
     category = board.get('source_kind') == 'sector' and '{place}' not in url
     if not (name and url.startswith('https://') and len(url) <= 300 and ('{role}' in url or listing or category) and host and '.' in host):
         return None
-    if set(re.findall(r'\{(\w*)\}', url)) - {'role', 'place'} or any(p in host for p in PORTALS) or any(host.endswith(o) for o in OWN_READERS + CLOSED):
+    if set(re.findall(r'\{(\w*)\}', url)) - {'role', 'place'} or any(p in host for p in PORTALS) or any(host.endswith(o) for o in OWN_READERS) or closed(host):
         return None
     countries = [re.sub(r'\s+', ' ', str(c)).strip()[:40] for c in board.get('countries') or [] if str(c).strip()][:10]
     kinds = [k for k in board.get('kinds') or [] if k in KINDS] or ['any']
@@ -89,10 +94,17 @@ def _store():
 
 
 def load():
+    """What found_boards.json holds, without the boards that closed since they were saved (CLOSED): a saved proposal is never asked again, so it
+    would keep a closed board read in every run."""
     try:
-        return json.loads(_store().read_text())
+        data = json.loads(_store().read_text())
     except (OSError, ValueError):
         return {}
+    if data.get('ideas'):
+        data['ideas'] = {key: [b for b in found or [] if not closed(b.get('host'))] for key, found in data['ideas'].items()}
+    if data.get('boards'):
+        data['boards'] = {host: board for host, board in data['boards'].items() if not closed(host)}
+    return data
 
 
 def save(data):

@@ -61,6 +61,11 @@ class BoardIdeasTests(unittest.TestCase):
             self.assertIsNone(board_ideas.valid({**idea, 'search_url': f'https://{host}/jobs?q={{role}}'}), host)
         self.assertIsNotNone(board_ideas.valid({**idea, 'search_url': 'https://devjobs.example/jobs?q={role}'}), 'an open board of the same kind is kept')
 
+    def test_a_closed_board_saved_by_an_earlier_run_is_dropped_when_read_back(self):
+        closed, kept = {'name': 'G', 'host': 'germantechjobs.de'}, {'name': 'K', 'host': 'itjobs.pt'}
+        board_ideas.save({'ideas': {'x': [closed, kept]}, 'boards': {'www.devitjobs.uk': {'state': 'ok'}, 'itjobs.pt': {'state': 'ok'}}, 'other': 1})
+        self.assertEqual(board_ideas.load(), {'ideas': {'x': [kept]}, 'boards': {'itjobs.pt': {'state': 'ok'}}, 'other': 1})
+
     def test_a_board_named_without_a_search_link_is_kept_aside_for_board_discovery_and_never_read_by_a_search(self):
         client = FakeClient()
         self.assertEqual(board_ideas.homes(LISBON), [], 'before any answer')

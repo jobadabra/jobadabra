@@ -272,13 +272,13 @@ class OnePressOneDeadline(Scripted):
         self.assertRegex(log.getvalue(), r'⏱ Time is up \(\d+ min \d\d s\) for job boards: 6 boards wait for the next search')
 
     def test_past_its_share_the_fixed_boards_read_nothing_and_follow_no_employer(self):
-        """The fixed boards' branch (jobs.ch, TechTree, then each employer's career links): past the step's share it asks
+        """The fixed boards' branch (jobs.ch, SwissDevJobs, TechTree, then each employer's career links): past the step's share it asks
         no page; the searches not asked go on next time from where this one stopped (rotation)."""
         asked = []
         argv = ['python -m src discover', '--budget', str(BUDGET)]
         env = {k: v for k, v in os.environ.items() if k != 'JOBADABRA_FIXTURE_DIR'}
         with mock.patch.object(sys, 'argv', argv), mock.patch.dict(os.environ, {**env, time_budget.SEARCH_AT: str(self.clock.wall - BUDGET)}, clear=True), \
-                mock.patch.object(boards, 'boards', return_value=['jobs.ch', 'TechTree']), \
+                mock.patch.object(boards, 'boards', return_value=['jobs.ch', 'SwissDevJobs', 'TechTree']), \
                 mock.patch.object(boards, 'jobsch_terms', return_value=['pilot']), mock.patch.object(boards, 'jobsch_places', return_value=['Zurich']), \
                 mock.patch.object(boards, 'rotation', side_effect=lambda pairs: (pairs, lambda taken: None)), \
                 mock.patch.object(boards.Client, 'get', side_effect=lambda url: asked.append(url)), \
