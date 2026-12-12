@@ -62,10 +62,11 @@ export function sourceRunReports(env = process.env) {
   return value !== '' && !['0', 'off', 'false', 'no'].includes(value);
 }
 
+const MAX_FIELDS = 40;   // above the largest report, a finished search's (lib/search-report.js FIELDS): at 20 its engine, trigger and result were cut off (12 Dec 2026). Guard: test/journeys-search-report.js
 // One event: its kind, its own safe fields (every string scrubbed, shallow), and who/what/when without identity.
 export function event(kind, fields, {install, version, platform = process.platform, osVersion = os.release(), now = Date.now()}) {
   const safe = {};
-  for (const [key, value] of Object.entries(fields || {}).slice(0, 20)) {
+  for (const [key, value] of Object.entries(fields || {}).slice(0, MAX_FIELDS)) {
     if (value == null) continue;
     safe[scrub(key, 40)] = typeof value === 'number' || typeof value === 'boolean' ? value
       : Array.isArray(value) ? value.slice(0, 20).map(item => scrub(item, 120)) : scrub(value, key === 'stack' ? 2000 : 500);
