@@ -58,6 +58,7 @@ export function humanError(text, limit = false) {
   const raw = String(text || '').trim();
   if (!PROVIDER.test(raw) && (HTTP.test(raw) || HTML.test(raw))) {
     const code = HTTP.exec(raw)?.[1];
+    // Why (12 Dec 2026, #4612): an error in brackets, "<words> (HTTPError: …)", leaves "<words> (" once it is cut; the open bracket goes with it.
     return raw.replace(HTTP, '').replace(HTML, '').replace(/[:\s(]+$/, '').concat(code ? `: ${httpSentence(code)}` : t('helperState.httpErrorPage')).replace(/^: /, '');
   }
   if (!PROVIDER.test(raw)) return raw.replace(/^\w*Error:\s*/, '') || raw;
