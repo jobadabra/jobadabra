@@ -3,7 +3,7 @@ owner, 8 Oct 2026: "We should be able to discover new job boards"). A board is d
 {role} (and {place} when the board takes one). One call per set of countries, roles and kinds, kept in data/found_boards.json ('ideas');
 Claude sees the countries, place words and role words only, never the CV. Every answer is checked here before anything reads it: an https
 address on the board's own host, the {role} placeholder, not a portal the visit list already offers (LinkedIn, Indeed, Glassdoor,
-levels.fyi) and not one of the boards with their own reader (jobs.ch, SwissDevJobs, TechTree). Tests: tests/unit/ai/test_board_ideas.py."""
+levels.fyi) and not one of the boards with their own reader (jobs.ch, TechTree). Tests: tests/unit/ai/test_board_ideas.py."""
 import hashlib
 import json
 import re
@@ -18,7 +18,10 @@ from .providers.contract import detail, reason
 
 MODEL = MAIN_MODEL   # owner, 18 Oct 2026: the main model; the small one proposed 2 useless boards for a Dutch controller
 MAX_BOARDS = 16
-OWN_READERS = ('jobs.ch', 'swissdevjobs.ch', 'techtree.io')   # src/sources/boards.py BOARDS: read by their own code, never twice
+OWN_READERS = ('jobs.ch', 'techtree.io')   # src/sources/boards.py BOARDS: read by their own code, never twice
+# Boards that closed: their addresses lead to another company's sign-up page, so an idea naming one is dropped.
+# Why (12 Dec 2026, owner: remove SwissDevJobs): its whole family moved at once; left out of OWN_READERS alone, the AI could propose it again.
+CLOSED = ('swissdevjobs.ch', 'germantechjobs.de', 'devitjobs.com', 'devitjobs.uk')
 PORTALS = ('linkedin.', 'indeed.', 'glassdoor.', 'levels.fyi')  # src/sources/visits_portals.py: offered as visits already
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['boards'], 'properties': {'boards': {'type': 'array', 'items': {
     'type': 'object', 'additionalProperties': False, 'required': ['name', 'search_url', 'countries', 'kinds', 'source_kind'],
@@ -69,7 +72,7 @@ def valid(board, listing=False):
     category = board.get('source_kind') == 'sector' and '{place}' not in url
     if not (name and url.startswith('https://') and len(url) <= 300 and ('{role}' in url or listing or category) and host and '.' in host):
         return None
-    if set(re.findall(r'\{(\w*)\}', url)) - {'role', 'place'} or any(p in host for p in PORTALS) or any(host.endswith(o) for o in OWN_READERS):
+    if set(re.findall(r'\{(\w*)\}', url)) - {'role', 'place'} or any(p in host for p in PORTALS) or any(host.endswith(o) for o in OWN_READERS + CLOSED):
         return None
     countries = [re.sub(r'\s+', ' ', str(c)).strip()[:40] for c in board.get('countries') or [] if str(c).strip()][:10]
     kinds = [k for k in board.get('kinds') or [] if k in KINDS] or ['any']

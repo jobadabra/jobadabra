@@ -1,4 +1,4 @@
-"""The job boards' employer discovery (jobs.ch, SwissDevJobs, TechTree: src/sources/boards.py discover) run inside the search, in its own thread beside
+"""The job boards' employer discovery (jobs.ch, TechTree: src/sources/boards.py discover) run inside the search, in its own thread beside
 the employer sites, on the search's clock (owner, 8 Nov 2026: "One process, discovery inside (Recommended)"; then "If there are jobs waiting to be scored,
 that should be the first new thing a repeated press does"). A press after the first ran it as its own engine step in front of the search, which the
 run lock (src/paths.py run_lock) made wait: the step took ~50-60 s, the employer read's cut is 67.5 s from the press, so employer sites got ~4 s

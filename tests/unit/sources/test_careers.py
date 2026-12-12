@@ -164,11 +164,6 @@ class SystemsTests(unittest.TestCase):
 
 
 class CatalogTests(unittest.TestCase):
-    def test_swissdevjobs_employers_come_with_their_website_first_in_the_queue(self):
-        listing = [{'company': 'Acme AG', 'companyWebsiteLink': 'acme.ch'}, {'company': 'Acme AG', 'companyWebsiteLink': 'acme.ch'}, {'company': '', 'companyWebsiteLink': 'x.ch'}]
-        found = list(scout.swissdevjobs_candidates(get=lambda url: listing))
-        self.assertEqual([(c['name'], c['website'], c['priority']) for c in found], [('Acme AG', 'https://acme.ch', 88)])
-
     def test_wikidata_companies_are_ranked_by_size(self):
         rows = {'results': {'bindings': [{'label': {'value': 'Big AG'}, 'site': {'value': 'https://big.ch'}, 'employees': {'value': '900.0'}},
                                          {'label': {'value': 'Mid AG'}, 'site': {'value': 'https://mid.ch'}, 'employees': {'value': '45'}}]}}

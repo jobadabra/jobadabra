@@ -160,7 +160,7 @@ def looks_technical(keywords):
 
 
 def technical_search(search):
-    """True when a search's roles are IT or engineering work: the developer-only sources (SwissDevJobs, TechTree, the tech seed lists) are for it.
+    """True when a search's roles are IT or engineering work: the developer-only sources (TechTree, the tech seed lists) are for it.
     Roles not known yet (no strategy drafted, or words we cannot place) are not IT work: no one is steered to tech before their own roles say so. One definition for the scout and the job boards (6 Oct 2026: a photographer's checks crawled both boards)."""
     from .role_kinds import of_search   # the kinds of role a search looks for: one classifier for scout, boards and employers
     kinds = of_search(search)

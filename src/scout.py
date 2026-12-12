@@ -41,7 +41,7 @@ from .scout_core import (  # noqa: F401 -- re-exported: other modules and tests 
 from .scout_candidates import (  # noqa: F401 -- re-exported: other modules and tests use `scout.<name>`
     LOCATION_WORDS, ROLE_WORDS, WIKIDATA_MAX_AGE, WIKIDATA_QUERY, WIKIDATA_TIMEOUT_S, _seed_candidates,
     hacker_news_candidates, harvest, local_company_candidates, search_countries, seed_candidates, skipped_origins, starter_list,
-    swissdevjobs_candidates, whiteboards_candidates, wikidata_candidates, wikidata_query, wikidata_rows)
+    whiteboards_candidates, wikidata_candidates, wikidata_query, wikidata_rows)
 from .scout_probe import (  # noqa: F401 -- re-exported: other modules and tests use `scout.<name>`
     JOB_SUBDOMAINS, JUDGES, READERS, READER_FILES, STACK, STOP_WORDS, SWISS_OR_ZURICH, belongs_to, board_url, find_feed, job_hosts,
     job_places, next_batch, quality, readers_version, relevant_roles, skipping, workday_url)

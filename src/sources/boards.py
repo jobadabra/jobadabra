@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discover employers from the job boards (TechTree: Europe, any place; jobs.ch and SwissDevJobs: only when the user's places
+"""Discover employers from the job boards (TechTree: Europe, any place; jobs.ch: only when the user's places
 include Switzerland, they list nothing elsewhere), then follow career links."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +17,6 @@ from urllib.request import Request
 
 from ..paths import DATA, REPORTS, keyword_regex, load_search_config
 from . import page_bytes, posting_text, read_budget
-from .feeds import wanted_title
 from ..ai.models import SMALL_MODEL
 from ..ai import meanings_pack, page_words, slots
 from ..ai.providers.contract import detail, reason
@@ -152,30 +151,6 @@ def parse_jobs(source, source_url, label, roles=True):
     return result
 
 
-def parse_swissdevjobs(listing, wanted=None):
-    """SwissDevJobs' public JSON list (/api/jobsLight), one dict per open job: the same job shape as parse_jobs.
-    The list has no description, so one is written from its structured fields (level, technologies, language, visa, salary):
-    facts the board states, nothing invented. `wanted(title)` picks the roles to keep (default: the board-discovery keywords; the
-    crawl passes the search's own role keywords, so a "backend" job is not read and scored for an SRE search)."""
-    wanted=wanted or (lambda title:bool(ROLE.search(title)))
-    result=[]
-    for j in listing if isinstance(listing,list) else []:
-        if not isinstance(j,dict) or j.get('isPaused') or not j.get('jobUrl') or not wanted(j.get('name') or ''): continue
-        place=text(j.get('actualCity') or j.get('cityCategory') or '') or 'Switzerland'
-        facts=[('Level',j.get('expLevel')),('Type',j.get('jobType')),('Workplace',j.get('workplace')),('Technologies',', '.join(j.get('technologies') or [])),
-               ('Working language',j.get('language')),('Visa sponsorship',j.get('hasVisaSponsorship')),('Company type',j.get('companyType')),('Company size',j.get('companySize'))]
-        low,high=j.get('annualSalaryFrom'),j.get('annualSalaryTo')
-        if low or high: facts.append(('Annual salary (CHF)',f'{low or "?"} to {high or "?"}'))
-        description='\n'.join(f'{label}: {value}' for label,value in facts if value)
-        website=j.get('companyWebsiteLink') or ''
-        result.append({'company':j.get('company') or 'Unknown employer','profile':'','website':f'https://{website}' if website and '//' not in website else website,
-            'title':j['name'],'location':f'{place}, Switzerland','city':city(place),'work_mode':mode(f"{j.get('workplace') or ''} {j['name']}"),
-            'url':f"https://swissdevjobs.ch/jobs/{j['jobUrl']}",'source':'SwissDevJobs','date_posted':str(j.get('activeFrom') or '')[:10],
-            'description':description,'salary':{'currency':'CHF','min':low,'max':high} if low or high else None,
-            'evidence':'Listed on SwissDevJobs; employer vacancy not independently confirmed'})
-    return result
-
-
 def parse_tree(source):
     jobs=[]
     for url, block in re.findall(r'<a[^>]+href="(/job/[^"]+)"[^>]*>(.*?)</a>',source,re.S):
@@ -253,7 +228,8 @@ def enrich(pair,client):
 
 
 # Each job board, with the kind of role it lists (src/role_kinds.py; 'any' = every trade) and whether it lists Swiss employers only.
-BOARDS = {'jobs.ch': {'kind': 'any', 'swiss': True}, 'SwissDevJobs': {'kind': 'software', 'swiss': True}, 'TechTree': {'kind': 'software', 'swiss': False}}
+# Why (12 Dec 2026, owner: remove SwissDevJobs): the site closed, every address of it, its job list included, leads to another company's sign-up page.
+BOARDS = {'jobs.ch': {'kind': 'any', 'swiss': True}, 'TechTree': {'kind': 'software', 'swiss': False}}
 
 
 def boards(search):
@@ -434,14 +410,12 @@ def _fit_jobs(pages_found,jobs,sources):
 
 
 def _dev_boards(client,used,jobs,sources):
-    """SwissDevJobs and TechTree, when used and before the read's cut: their matching listings added to jobs."""
-    for label,url in [('SwissDevJobs','https://swissdevjobs.ch/api/jobsLight'),('TechTree','https://jobs.techtree.dev/')]:
-        if label not in used or read_budget.past_cut():continue
-        with stage.guard('job boards: dev boards') as caught:
-            page=client.get(url)['html']
-            found=parse_tree(page) if label=='TechTree' else parse_swissdevjobs(json.loads(page),wanted_title);jobs.extend(found)
-            sources.append({'source':label,'status':f'{len(found)} matching listings on fetched page' if found else 'No compatible listings parsed; requires another adapter'})
-        if caught:sources.append({'source':label,'status':f'Unavailable: {caught.error}'})
+    """TechTree, when used and before the read's cut: its matching listings added to jobs."""
+    if 'TechTree' not in used or read_budget.past_cut():return
+    with stage.guard('job boards: dev boards') as caught:
+        found=parse_tree(client.get('https://jobs.techtree.dev/')['html']);jobs.extend(found)
+        sources.append({'source':'TechTree','status':f'{len(found)} matching listings on fetched page' if found else 'No compatible listings parsed; requires another adapter'})
+    if caught:sources.append({'source':'TechTree','status':f'Unavailable: {caught.error}'})
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--pages',type=int,default=1);p.add_argument('--max-companies',type=int,default=30);p.add_argument('--refresh',action='store_true');p.add_argument('--budget',type=int,default=0,help='seconds of the Find jobs press (src/time_budget.py): this step ends at its share of them; 0 = none');args=p.parse_args()

@@ -22,7 +22,7 @@ from .models import MAIN_MODEL, SMALL_MODEL
 
 IDEAS_MODEL = MAIN_MODEL
 READ_MODEL = SMALL_MODEL
-IDEA_PRIORITY = 92        # probed before the fixed lists (SwissDevJobs 88, Hacker News 85): each run tries new ground first (6 Oct 2026)
+IDEA_PRIORITY = 92        # probed before the fixed lists (Hacker News 85): each run tries new ground first (6 Oct 2026)
 LIST_PRIORITY = 90
 MAX_COMPANIES = 30
 MAX_DIRECTORIES = 5
