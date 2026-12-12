@@ -5,21 +5,21 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
-import {offerWords} from '../gmail-offer-words.js';
+import {gmailCommands, offerWords} from '../gmail-offer-words.js';
 import {slot} from '../popup-slot.js';
 
-export const view = {loaded: false, connected: false};
+export const view = {loaded: false, connected: false, truto: false};
 
 /** Set the connection's state (Settings' Gmail card read it, or this module asked); tells the pages (Suggestions) when it changed. */
-export function setGmailConnected(connected) {
+export function setGmailConnected(connected, truto = view.truto) {
   const before = view.connected, was = view.loaded;
-  Object.assign(view, {loaded: true, connected: !!connected});
+  Object.assign(view, {loaded: true, connected: !!connected, truto: !!truto});
   if (!was || before !== view.connected) window.dispatchEvent(new Event('gmail-changed'));
 }
 /** Read the connection from the app. */
 export async function refreshGmail() {
   const gmail = await window.pilot.gmailStatus().catch(() => null);
-  if (gmail) setGmailConnected(!!gmail.connected);
+  if (gmail) setGmailConnected(!!gmail.connected, gmail.via === 'truto');
   return view;
 }
 
@@ -61,7 +61,10 @@ export function initGmailOffer() {
   refreshGmail().catch(() => {});
 }
 
-/** The ⌘K command (pages/nav.js), only while Gmail is not connected. `add` is the palette's (group, label, hint, keywords, run). Why (2 Nov 2026): the branch lives here so nav.js's over-limit function does not grow. */
-export const addGmailCommand = add => {
-  if (view.loaded && !view.connected) add(t('pagesCommon.settings'), t('pagesCommon.connectGmail'), t('pagesFieldsStatus.repliesCodes'), 'gmail google connect mail email calendar sign in', connectGmail);
+/** The ⌘K commands (pages/nav.js): Connect Gmail while not connected; Test Gmail once connected through Truto (owner, 12 Dec 2026), which opens the card and
+ * presses its Test. `add` is the palette's (group, label, hint, keywords, run); `open` is settings.js openSetting (no import back). Why (2 Nov 2026): the branch
+ * lives here so nav.js's over-limit function does not grow. */
+export const addGmailCommand = (add, open) => {
+  const runs = {connect: connectGmail, test: () => { open('gmail'); setTimeout(() => $('gmail-test').click(), 300); }};
+  for (const command of gmailCommands(view)) add(t('pagesCommon.settings'), command.label, command.hint, command.words, runs[command.action]);
 };

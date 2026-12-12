@@ -16,10 +16,11 @@ export function disconnectWords(answer, words, truto) {
 // A failed Test through Truto: the code the engine answers (src/sources/gmail_truto.py test) → its words in pagesGmailTruto.
 const TEST_WORDS = {account: 'testGone', 'not-connected': 'testGone', site: 'testUnreached', offline: 'testUnreached'};
 
-/** The words of Settings → Gmail → Test through Truto: how much of the last 7 days' mail was read, or why not. `recent` stops at 50 (one page). */
+/** The words of Settings → Gmail → Test through Truto: how much of the last 7 days' mail was read, or why not. `recent` stops at one page; `more`
+ * (the engine saw mail past it) adds the "+". */
 export function trutoTestWords(answer) {
   if (answer?.ok && !answer.recent) return t('pagesGmailTruto.testNone', {email: answer.email});
-  if (answer?.ok) return t('pagesGmailTruto.testWorks', {email: answer.email, count: answer.recent >= 50 ? '50+' : String(answer.recent)});
+  if (answer?.ok) return t('pagesGmailTruto.testWorks', {email: answer.email, count: `${answer.recent}${answer.more ? '+' : ''}`});
   if (answer?.error) return answer.error;
   return t(`pagesGmailTruto.${TEST_WORDS[answer?.code] || 'testFailed'}`);
 }

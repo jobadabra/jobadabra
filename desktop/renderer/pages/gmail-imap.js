@@ -2,7 +2,7 @@
 // its dialog (an app password, paste and test; 2-Step Verification only when Google refuses App passwords), how the app password is protected, each failure in plain words, and Disconnect. The window keeps no app password: it is handed
 // once to the app's Test (lib/gmail-imap-handlers.js), which keeps it in this computer's secret store only after a sign-in worked. Guard: test/unit/renderer/gmail-imap.test.js.
 // Since 11 Dec 2026 the app answers `via: 'truto'` (lib/gmail-truto.js GMAIL_THROUGH_TRUTO; the card approved by the owner, "Ship as shown (Recommended)"): Connect Gmail opens
-// Google's sign-in through Truto in the person's browser, the button becomes Cancel while it waits, and only Disconnect shows once connected. The app-password dialog stays, unused.
+// Google's sign-in through Truto in the person's browser, the button becomes Cancel while it waits, and Test and Disconnect show once connected (Test: owner, 12 Dec 2026). The app-password dialog stays, unused.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
 import {disconnectWords, failureWords, trutoTestWords} from '../gmail-imap-words.js';
@@ -24,11 +24,11 @@ export async function showGmail() {
   $('gmail-more').replaceChildren(...(gmail.connected && page.wayOut ? [page.wayOut(t('pagesFinalLabels.disconnectGmail'), disconnect)] : []));
   if (gmail.connected && !$('gmail-address').value) $('gmail-address').value = gmail.email;
   page.noteCheck({gmail: {connected: !!gmail.connected, email: gmail.email || ''}});
-  setGmailConnected(gmail.connected);   // the Suggestions card and ⌘K follow (pages/gmail-offer.js)
+  setGmailConnected(gmail.connected, page.truto);   // the Suggestions card and ⌘K follow (pages/gmail-offer.js)
   return gmail;
 }
 
-/** The Truto card's words and button: Connect Gmail (primary) when not connected, Cancel while the browser is open, nothing but Disconnect once connected. */
+/** The Truto card's words and button: Connect Gmail (primary) when not connected, Cancel while the browser is open, Test and Disconnect once connected. */
 function drawTruto(connected) {
   $('gmail-note').textContent = t('pagesGmailTruto.note');
   $('gmail-security').dataset.tip = t('pagesGmailTruto.securityText');

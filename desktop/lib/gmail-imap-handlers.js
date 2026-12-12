@@ -90,11 +90,11 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
   ipcMain.handle('gmailConnectCancel', () => { cancelTruto(); return {ok: true}; });
   // Test (owner, 12 Dec 2026): the engine reads the address, then one page of the last 7 days' mail; the window gets a count and a code, never a message.
   ipcMain.handle('gmailTest', async () => {
-    if (DEMO) return {ok: true, email: 'alex.morgan@example.com', recent: 12};
+    if (DEMO) return {ok: true, email: 'alex.morgan@example.com', recent: 12, more: false};
     const {code, stdout} = await run(['src.sources.gmail_truto', 'test']);
     const answer = answerOf(stdout);
     appLog('connections', 'Gmail tested', {via: 'truto', ok: !!answer?.ok, code: answer?.code || ''});   // never the address or a message
-    return code === 0 && answer?.ok ? {ok: true, email: answer.email, recent: Number(answer.recent) || 0} : {ok: false, code: answer?.code || 'failed'};
+    return code === 0 && answer?.ok ? {ok: true, email: answer.email, recent: Number(answer.recent) || 0, more: answer.more === true} : {ok: false, code: answer?.code || 'failed'};
   });
   ipcMain.handle('gmailDisconnect', async () => {
     const {code, stdout} = await run(['src.sources.gmail_truto', 'forget']);

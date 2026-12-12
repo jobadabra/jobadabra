@@ -106,7 +106,7 @@ test('the doors: the dialog, the card and ⌘K all end in the Settings button, a
   const read = file => readScreenSource(path.join(root, file), 'utf8');
   assert.match(read('pages/gmail-offer.js'), /\$\('gmail-connect'\)\.click\(\)/, 'one flow: the Gmail card\'s app-password dialog (owner, 8 Dec 2026: "IMAP only (Recommended)")');
   assert.match(read('pages/focus-suggestions.js'), /connect_gmail: \(\) => connectGmail\(\)/);
-  assert.match(read('pages/nav.js'), /addGmailCommand\(add\)/, '⌘K');
+  assert.match(read('pages/nav.js'), /addGmailCommand\(add, openSetting\)/, '⌘K');
   assert.match(readScreenSource(path.join(root, '..', 'lib', 'ext-server-handlers.js'), 'utf8'), /mode === 'full' && codeOffer\(/, 'the code offer only where a connected Gmail types the code');
   assert.match(read('index.html'), /id="gmail-offer-dialog"/);
   for (const day of ['pages/wizard.js', 'onboarding.js']) assert.doesNotMatch(read(day), /gmail|google/i, `${day}: nothing is asked on day one`);

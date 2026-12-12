@@ -86,10 +86,14 @@ class TrutoReader(unittest.TestCase):
     def test_test_reads_the_address_then_the_last_7_days(self):
         # Owner, 12 Dec 2026: "can we have a test button?" Test proves the mail itself is readable: the address, then one page of the last 7 days.
         fake = FakeRelay(pages=[[MAIL, MAIL, MAIL]])
-        self.assertEqual(gmail_truto.test(reader(fake)), {'ok': True, 'email': 'ada@x.ch', 'recent': 3})
+        self.assertEqual(gmail_truto.test(reader(fake)), {'ok': True, 'email': 'ada@x.ch', 'recent': 3, 'more': False})
         self.assertEqual([call[3]['path'] for call in fake.calls], ['profile', 'messages'])
         self.assertEqual(fake.calls[1][3]['params']['q'], 'newer_than:7d')
         self.assertEqual(gmail_truto.test(reader(FakeRelay(pages=[[]])))['recent'], 0)
+        full = gmail_truto.test(reader(FakeRelay(pages=[[MAIL] * gmail_truto.PAGE, [MAIL]])))
+        self.assertEqual((full['recent'], full['more']), (gmail_truto.PAGE, True), 'mail past one page: the count stops there and says more')
+        exact = gmail_truto.test(reader(FakeRelay(pages=[[MAIL] * gmail_truto.PAGE])))
+        self.assertEqual((exact['recent'], exact['more']), (gmail_truto.PAGE, False), 'exactly one page: no more')
         gone = lambda *a, **k: (404, {'error': 'integrated account gone'})  # noqa: E731
         self.assertEqual(gmail_truto.test(reader(gone))['code'], 'account')
 
