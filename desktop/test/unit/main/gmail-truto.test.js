@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
-import {GMAIL_THROUGH_TRUTO, connectGmail, trutoSecrets, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
+import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, connectGmail, trutoSecrets, trutoState, TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
 import {receive} from '../../../lib/oauth-handoff.js';
 import {alwaysOnMailSecrets, registerGmailHandlers} from '../../../lib/gmail-imap-handlers.js';
 
@@ -175,4 +175,18 @@ test('⌘K offers Test Gmail once connected through Truto, Connect Gmail before'
   assert.deepEqual(actions({loaded: true, connected: true, truto: true}), [['Test Gmail', 'test']]);
   assert.deepEqual(actions({loaded: true, connected: true, truto: false}), [], 'the app-password card has no Test');
   assert.deepEqual(actions({loaded: false}), []);
+});
+
+// Owner, 12 Dec 2026: "There is no point to have 2 different integrations" → "Gmail only (Recommended)". The calendar switch has three copies (engine, app,
+// window); a flip of one alone fails here. Off, Always on sends Truto's connection and no Google sign-in.
+test('Calendar off: the engine, the app and the window agree, and Always on sends no Google sign-in', () => {
+  const engine = fs.readFileSync(new URL('../../../../src/sources/gmail_route.py', import.meta.url), 'utf8').match(/^READ_CALENDAR = (True|False)$/m);
+  const window = fs.readFileSync(new URL('../../../renderer/pages/services-list.js', import.meta.url), 'utf8').match(/^export const READ_CALENDAR = (true|false);$/m);
+  assert.ok(engine && window, 'each copy is one line');
+  assert.equal(engine[1] === 'True', READ_CALENDAR);
+  assert.equal(window[1] === 'true', READ_CALENDAR);
+  assert.equal(READ_CALENDAR, false);
+  const store = {[TRUTO_KEYCHAIN.account]: 'acc-1', 'jobadabra.gmail.truto-tenant': 't'.repeat(43)};
+  const sent = alwaysOnMailSecrets(service => store[service] || '', true, false);
+  assert.deepEqual(Object.keys(sent).filter(name => name.startsWith('GOOGLE_')), [], 'no Google sign-in goes to the repo');
 });

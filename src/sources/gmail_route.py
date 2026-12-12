@@ -12,14 +12,20 @@ GMAIL_THROUGH_IMAP = False
 # On: the reader reads Gmail API's own message shapes, which Truto's proxy passes through unchanged; a hand probe on the owner's mailbox (11 Dec 2026,
 # shapes looked at only, no capture kept) matched them. Gitar on #4585 asked for that check before switching on.
 GMAIL_THROUGH_TRUTO = True
+# Off (owner, 12 Dec 2026: "There is no point to have 2 different integrations", then "Gmail only (Recommended)"): interviews come from the invite emails
+# Gmail already reads (google.gmail_email invite_at), so the mail check no longer reads Google Calendar through the separate Google sign-in. The Calendar
+# pass (src/ai/mail_calendar.py) and the sign-in stay in the code with their tests; True brings them back. The app's copies: desktop/lib/gmail-truto.js
+# READ_CALENDAR and desktop/renderer/pages/services-list.js READ_CALENDAR (a test ties all three).
+READ_CALENDAR = False
 
 
 def mail_reader(google=None):
-    """A Gmail reader of a route that is connected and switched on (with `google`, the Google sign-in, for Calendar), else None."""
-    truto = GmailTruto.from_env(calendar=google) if GMAIL_THROUGH_TRUTO else None
+    """A Gmail reader of a route that is connected and switched on (with `google`, the Google sign-in, for Calendar while READ_CALENDAR), else None."""
+    calendar = google if READ_CALENDAR else None
+    truto = GmailTruto.from_env(calendar=calendar) if GMAIL_THROUGH_TRUTO else None
     if truto:
         return truto
-    return GmailImap.from_env(calendar=google) if GMAIL_THROUGH_IMAP else None
+    return GmailImap.from_env(calendar=calendar) if GMAIL_THROUGH_IMAP else None
 
 
 def gmail_reader(google=None):

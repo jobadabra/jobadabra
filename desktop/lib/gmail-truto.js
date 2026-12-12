@@ -11,6 +11,9 @@ const FLOW = 'gmail-connect';
 // The route the app offers (the engine's src/sources/gmail_route.py GMAIL_THROUGH_TRUTO: the same switch). Off brings back the app-password card, kept in the
 // code (owner, 10 Dec 2026: "leave the Google App Password implementation commented/disabled. Don't delete the code").
 export const GMAIL_THROUGH_TRUTO = true;
+// Off (owner, 12 Dec 2026: "Gmail only (Recommended)"): the engine's src/sources/gmail_route.py READ_CALENDAR, the same switch. Always on then sends no
+// Google sign-in to the repo, since nothing there reads the calendar.
+export const READ_CALENDAR = false;
 export const TRUTO_KEYCHAIN = {account: 'jobadabra.gmail.truto-account', email: 'jobadabra.gmail.truto-email'};
 // Always on's names for the connection (the person's own GitHub repo's secrets; src/sources/gmail_truto.py credentials reads them there first).
 export const TRUTO_REPO_SECRETS = {GMAIL_TRUTO_TENANT: 'jobadabra.gmail.truto-tenant', GMAIL_TRUTO_ACCOUNT: 'jobadabra.gmail.truto-account'};

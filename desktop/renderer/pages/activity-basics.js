@@ -269,11 +269,11 @@ export const signedInSince = head => (head && GOOGLE_SIGNIN.test(head.problem ||
 let gmailNow = null;
 export const gmailConnected = () => {
   if (gmailNow !== null) return gmailNow;
-  return lastChecks()?.google?.connected ?? null;
+  return lastChecks()?.gmail?.connected ?? null;   // Gmail's own connection, not the Google Calendar sign-in (12 Dec 2026)
 };
 export async function refreshGmailConnection() {
   const was = gmailConnected();
-  gmailNow = await window.pilot.googleStatus().then(google => !!google?.connected).catch(() => null);
+  gmailNow = await window.pilot.gmailStatus().then(gmail => !!gmail?.connected).catch(() => null);
   if (gmailNow !== was && lastActivity) renderActivity(lastActivity);
 }
 // A task whose Actions card left for Focus and ⌘K (Analyze my job search, 28 Oct 2026) still runs again from Recent activity: its command, pressed in code.

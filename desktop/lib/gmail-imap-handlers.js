@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
 import {googleSecrets} from './google-keys.js';
 import {trackFlow} from './flow-health.js';
-import {GMAIL_THROUGH_TRUTO, TRUTO_REPO_SECRETS, cancel as cancelTruto, connectGmail, postJson, trutoSecrets, trutoState} from './gmail-truto.js';
+import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, TRUTO_REPO_SECRETS, cancel as cancelTruto, connectGmail, postJson, trutoSecrets, trutoState} from './gmail-truto.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
 const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
@@ -26,7 +26,7 @@ export function gmailSecrets(readItem = keychain) {
 
 /** Every mail secret Always on gets from this computer (main.js setExtraSecrets): the Google sign-in (Calendar) and Gmail's connection of the route that
  * is on: Truto's (plan 6/6) or, switched off but kept, the app password. `truto` is the route switch (tests pass their own). */
-export const alwaysOnMailSecrets = (readItem = keychain, truto = GMAIL_THROUGH_TRUTO) => ({...googleSecrets(), ...(truto ? trutoSecrets(readItem) : gmailSecrets(readItem))});
+export const alwaysOnMailSecrets = (readItem = keychain, truto = GMAIL_THROUGH_TRUTO, calendar = READ_CALENDAR) => ({...(calendar ? googleSecrets() : {}), ...(truto ? trutoSecrets(readItem) : gmailSecrets(readItem))});
 
 /** The engine's one JSON answer line, or null when it printed none (a crash). */
 export function answerOf(stdout) {

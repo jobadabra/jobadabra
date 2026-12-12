@@ -7,6 +7,11 @@ import {offered} from '../key-sources.js';
 import {telegramRequired} from '../notify-words.js';
 import {LINE} from '../linkedin-words.js';
 import {rowOf, view as easyApplyView} from '../easy-apply-words.js';
+import {lastChecks} from '../service-status.js';
+
+// Off (owner, 12 Dec 2026: "Gmail only (Recommended)"): the engine's src/sources/gmail_route.py READ_CALENDAR. The Google Calendar row then shows only
+// while a Google sign-in is still connected, so it can be disconnected; it is not required.
+export const READ_CALENDAR = false;
 
 // Connections status, shared by Overview (cards + alert), Connections (Connected / Available + alert) and the
 // dot on Connections. required: counted for the alert and the dot (Google Jobs and Always on are optional extras;
@@ -16,8 +21,8 @@ const ALL_SERVICES = [
     why: t('pagesDetails.aiWhy')},
   {id: 'notion', name: 'Notion', icon: 'layers', what: t('pagesDetails.workspace'), required: false,   // about Notion
     why: t('pagesDetails.notionWhy')},
-  {id: 'google', name: t('pagesLinkedinServices.googleCalendar'), icon: 'calendar', what: t('pagesDetails.readOnly'), required: true,
-    why: t('pagesDetails.calendarWhy')},   // Calendar only (owner, 8 Dec 2026: "IMAP only (Recommended)"); Gmail is the next row
+  {id: 'google', name: t('pagesLinkedinServices.googleCalendar'), icon: 'calendar', what: t('pagesDetails.readOnly'), required: () => READ_CALENDAR,
+    why: t('pagesDetails.calendarWhy'), shown: () => READ_CALENDAR || !!lastChecks()?.google?.connected},   // Calendar only (owner, 8 Dec 2026: "IMAP only (Recommended)"); Gmail is the next row
   {id: 'gmail', name: 'Gmail', icon: 'mail', what: t('pagesGmailTruto.what'), required: false,   // Google's sign-in through Truto (pages/gmail-imap.js, plan 2026-12-10-gmail-truto 5/6)
     why: t('pagesGmailImap.why')},
   {id: 'extension', name: t('pagesDetails.extensionName'), icon: 'puzzle', what: t('pagesDetails.formFilling'), required: true,
