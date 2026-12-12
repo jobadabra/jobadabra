@@ -1,4 +1,4 @@
-// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import, Apply) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
 // Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
 // it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
@@ -20,6 +20,12 @@ export const FLOWS = {
     reasons: ['timeout', 'offline', 'blocked', 'not-found', 'unsupported', 'opened-page', 'refused', 'unreachable', 'free-failed',
       'nothing', 'elsewhere', 'app-only', 'broken', 'checking', 'needs-git', 'check-failed', 'sign-in']},   // this line: the lib/plan-readiness.js states that are not ready
   cv: {steps: ['convert', 'save', 'read'], limitMs: 15 * MIN, reasons: ['no-ai', 'refused', 'limit']},   // lib/setup-handlers.js chooseCv; the reading goes on after the upload returned
+  apply: {steps: ['open', 'take', 'fill'], limitMs: 10 * MIN,   // lib/apply-flow-watch.js; a form tab nobody took says nothing, so only this limit tells it
+    reasons: ['no-browser', 'account', 'by-email', 'told', 'no-form', 'nothing-filled', 'unclear', 'site-broken', 'extension-stopped']},
+  background: {steps: ['queue', 'fill', 'ready', 'send'], limitMs: 150 * MIN,   // the person's own wait before a send is up to 120 min (renderer/apply-settings-model.js LIMITS.waitMin)
+    reasons: ['cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
+      'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
+      'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused']},
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
@@ -83,6 +89,8 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
 let tracker = null;
 /** Starts this app's tracker with createFlowHealth's deps; null stops it. */
 export const startFlowHealth = deps => { tracker = deps ? quietly(() => createFlowHealth(deps)) || null : null; };
+/** One attempt that ends by what the app sees later, not by a promise (lib/apply-flow-watch.js). -> {step(name), end(outcome, reason)}; a no-op without a tracker. */
+export const startAttempt = (flow, route) => tracker?.start(flow, route) || NO_ATTEMPT;
 
 /**
  * Runs one attempt at `flow`: `work(attempt)` does it, calls attempt.step(name) on its way, and resolves the app's usual {ok, code}. Its answer (or its error) is passed on as it is.

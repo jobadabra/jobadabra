@@ -26,6 +26,7 @@ import {demoPath} from './demo.js';
 import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
 import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
+import {applyFlowWatch} from './apply-flow-watch.js';
 import {WINDOW_MS} from './tab-expect.js';
 
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
@@ -33,6 +34,7 @@ export function watchSessions(toWindow) {
   journal.onChange(() => toWindow('session', 'journal', {}));
   return (event, payload) => {
     if (event === 'update') journal.observe(payload);
+    applyFlowWatch.session(event, payload);   // how each application ends, for Flow health
     toWindow('session', event, payload);
   };
 }

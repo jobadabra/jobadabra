@@ -1,0 +1,97 @@
+// Flow health of Apply (lib/apply-flow-watch.js), driven through the app's real session list and the real tracker (lib/flow-health.js): the one start and end each application reports.
+// Guard: privacy — no address, job title, company or page text leaves the computer, only a step and a code.
+import assert from 'node:assert/strict';
+import {afterEach, beforeEach, test} from 'node:test';
+import {createApplyFlowWatch} from '../../../lib/apply-flow-watch.js';
+import {startFlowHealth} from '../../../lib/flow-health.js';
+import * as terminals from '../../../lib/terminals.js';
+
+let sent, timers, watch;
+beforeEach(() => {
+  sent = []; timers = [];
+  const setTimer = (fn, ms) => { const timer = {fn, ms, on: true}; timers.push(timer); return timer; }, clearTimer = timer => { if (timer) timer.on = false; };
+  startFlowHealth({storage: {readText: () => '', writeText: () => {}}, version: '0.9.60', record: (_kind, fields) => sent.push(fields), track: () => {}, setTimer, clearTimer});
+  watch = createApplyFlowWatch({setTimer, clearTimer});
+  terminals.onChange(watch.session);
+});
+afterEach(() => { startFlowHealth(null); terminals.onChange(() => {}); terminals._reset(); });
+
+const settled = () => new Promise(resolve => setImmediate(resolve));
+const pass = ms => { for (const timer of timers.filter(item => item.on && item.ms <= ms)) { timer.on = false; timer.fn(); } };
+const open = async (id = 'a1') => { terminals.startForm({id, url: `https://sam.example/${id}`, title: 'Nurse', company: 'Sam Clinic'}); await settled(); };
+const told = () => sent.map(item => [item.flow, item.route, item.act, ...(item.act === 'end' ? [item.outcome, item.step, item.reason || ''] : [])]);
+const ended = () => told().filter(row => row[2] === 'end').map(row => row.slice(3));
+// The background runner's own two calls: the session joins the list, then its state is written on it and the list is told (lib/background-apply-controller.js cache).
+const state = (id, value, reason = '', mode = 'fill') => { terminals.record(id).background = {mode, state: value, reason}; terminals.report(id, {event: 'note', message: 'step'}); };
+const queued = async (id, mode) => { terminals.startForm({id, url: `https://sam.example/${id}`}); state(id, 'queued', '', mode); await settled(); };
+
+test('Chrome: the tab is taken, the form is reached and something is filled: worked, once', async () => {
+  await open();
+  watch.form({id: 'a1', total: 0, left: 0});
+  watch.form({id: 'a1', total: 9, left: 9});
+  assert.deepEqual(ended(), [], 'reached, nothing filled yet');
+  watch.form({id: 'a1', total: 9, left: 3});
+  watch.form({id: 'a1', total: 9, left: 0});
+  terminals.setOutcome('a1', 'submitted'); terminals.remove('a1');
+  assert.deepEqual(told(), [['apply', 'chrome', 'start'], ['apply', 'chrome', 'end', 'ok', 'fill', '']]);
+  assert.ok(!/sam|nurse/i.test(JSON.stringify(sent)));
+});
+
+test('Chrome: a tab the extension never took is abandoned at "open"', async () => {
+  await open();
+  pass(10 * 60_000);
+  assert.deepEqual(ended(), [['abandoned', 'open', 'no-answer']]);
+});
+
+test('Chrome: no form to reach counts only when nothing better comes; a posting that then opens its form worked', async () => {
+  await open('a1'); await open('b2');
+  for (const id of ['a1', 'b2']) { watch.form({id, total: 0, left: 0}); terminals.noteStuck(id, 'no-form', 'sam.example'); }
+  assert.deepEqual(ended(), []);
+  terminals.clearStuck('b2'); watch.form({id: 'b2', total: 4, left: 1});
+  pass(3 * 60_000);
+  assert.deepEqual(ended(), [['ok', 'fill', ''], ['failed', 'take', 'no-form']]);
+});
+
+test('Chrome: an account page is the person\'s turn, their Stop is cancelled, Chrome stopping the extension is a failure', async () => {
+  await open('a1'); await open('b2'); await open('c3'); await open('d4');
+  watch.form({id: 'a1', total: 2, left: 0, account: true});
+  terminals.noteStuck('a1', 'account', 'sam.example', 'the code');
+  terminals.noteStopped('b2', 'user'); terminals.noteStopped('c3', 'browser'); terminals.remove('d4');
+  assert.deepEqual(ended(), [['handoff', 'take', 'account'], ['cancelled', 'open', ''], ['failed', 'open', 'extension-stopped'], ['cancelled', 'open', '']]);
+});
+
+test('Chrome: no browser on this computer (the session leaves as it came) is a failure', async () => {
+  terminals.startForm({id: 'a1', url: 'https://sam.example/a1'}); terminals.remove('a1'); await settled();
+  assert.deepEqual(told(), [['apply', 'chrome', 'start'], ['apply', 'chrome', 'end', 'failed', 'open', 'no-browser']]);
+});
+
+test('Background: starts when the browser takes the job; ready for review worked, and it is never counted as Chrome', async () => {
+  await queued('a1');
+  assert.deepEqual(sent, [], 'waiting its turn is no attempt');
+  state('a1', 'preflight'); watch.form({id: 'a1', total: 5, left: 5}); state('a1', 'ready_for_review');
+  assert.deepEqual(told(), [['background', 'fill', 'start'], ['background', 'fill', 'end', 'ok', 'ready', '']]);
+});
+
+test('Full automation: worked only with the site\'s receipt; no confirmation after the press is a failure at "send"', async () => {
+  for (const [id, last, reason] of [['a1', 'receipt_confirmed', ''], ['b2', 'needs_user_handoff', 'submission_outcome_unknown']]) {
+    await queued(id, 'auto');
+    for (const step of ['preflight', 'waiting_to_submit', 'submitting']) state(id, step, '', 'auto');
+    state(id, last, reason, 'auto');
+  }
+  assert.deepEqual(ended(), [['ok', 'send', ''], ['failed', 'send', 'submission-outcome-unknown']]);
+});
+
+test('Background: a bot check is the person\'s turn, Stop is cancelled, no form is a failure, a job cancelled in the queue is no attempt, an unlisted code is "other"', async () => {
+  const cases = [['a1', 'manual_submit_required', 'captcha_preflight'], ['b2', 'needs_user_handoff', 'stopped'], ['c3', 'needs_user_handoff', 'no_form'], ['d4', 'needs_user_handoff', 'sam_secret']];
+  for (const [id, last, reason] of cases) { await queued(id); state(id, 'preflight'); state(id, last, reason); }
+  await queued('e5'); state('e5', 'needs_user_handoff', 'cancelled');
+  assert.deepEqual(ended(), [['handoff', 'queue', 'captcha-preflight'], ['cancelled', 'queue', ''], ['failed', 'queue', 'no-form'], ['handoff', 'queue', 'other']]);
+});
+
+test('a session that came back from an earlier run is no attempt of this one; a broken view never reaches the caller', async () => {
+  const old = {id: 'z9', kind: 'form', startedAt: '2026-12-01T10:00:00Z'};
+  watch.session('update', old); watch.session('update', null); watch.form(null); watch.session('update', {id: 'y8', kind: 'form', startedAt: new Date().toISOString(), background: 7});
+  await settled();
+  watch.form({id: 'z9', total: 3, left: 0});
+  assert.deepEqual(sent.filter(item => item.flow === 'apply'), []);
+});
