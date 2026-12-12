@@ -72,6 +72,8 @@ export const messages = {
   "writing": "Writing…",
   "writingLetter": "Writing a new letter for this job",
   "letterKept": "The letter below stays until the new one is ready.",
+  "tailorAgain": "Tailor again",
+  "cvKept": "The CV you have now stays until the new one is ready.",
   "openPdf": "Open PDF",
   "textOnly": "Text only",
   "atGlance": "At a glance",

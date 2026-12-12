@@ -32,7 +32,7 @@ registerHooks({load(url, context, next) {
 const {registerTextOutlineHandlers} = await import('../../../lib/text-outline-handlers.js');
 const {registerDraftEditHandlers} = await import('../../../lib/draft-edit-handlers.js');
 const {registerJobLetterHandlers} = await import('../../../lib/job-letter-handlers.js');
-let handles, page;
+let handles, page, letters;
 const invoke = (name, ...args) => handles.get(name)(null, ...args);
 beforeEach(() => {
   Object.assign(state, {trips: [], calls: [], record: null, saved: null, raw: '', tailored: null, allowRewrite: false, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'jp-edit-notices-'))});
@@ -44,7 +44,7 @@ beforeEach(() => {
   registerTextOutlineHandlers({ipcMain, storage, DEMO: false, log: (...args) => state.calls.push({kind: 'log', args}),
     open: () => ({page: () => page, label: 'Original store', textLink: () => 'https://example.test/original'})});
   registerDraftEditHandlers({ipcMain});
-  registerJobLetterHandlers({ipcMain, storage, DEMO: false, shell: {openPath: () => trip('open file')},
+  letters = registerJobLetterHandlers({ipcMain, storage, DEMO: false, shell: {openPath: () => trip('open file')},
     printPdf: async file => {state.calls.push({kind: 'print', file}); return {pdf: Buffer.from('fictional PDF')};}});
 });
 afterEach(() => {
@@ -162,4 +162,10 @@ test('real rewrite callback keeps default and supplied AI feedback canonical in 
     assert.equal(supplied.record.text, 'Original generated text');
     state.calls.length = 0;
   }
+});
+
+test('tailoring the CV again leaves a letter the person edited, with no AI call and no write', async () => {
+  state.record = {job: {code: 'job1'}, text: 'My own words', source: 'you'};
+  assert.deepEqual(await letters.makeFor({code: 'job1', url: 'https://example.test/job'}, {name: 'Tailored'}), {ok: true, usd: 0, source: 'you'});
+  assert.deepEqual([state.calls, state.saved], [[], null]);
 });

@@ -72,6 +72,8 @@ export const messages = {
   "writing": "Se scrie…",
   "writingLetter": "Se scrie o nouă scrisoare pentru acest job",
   "letterKept": "Scrisoarea de mai jos rămâne până când cea nouă este gata.",
+  "tailorAgain": "Adaptează din nou",
+  "cvKept": "CV-ul de acum rămâne până când cel nou este gata.",
   "openPdf": "Deschide PDF-ul",
   "textOnly": "Doar text",
   "atGlance": "Pe scurt",

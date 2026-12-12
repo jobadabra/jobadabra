@@ -72,6 +72,8 @@ export const messages = {
   "writing": "Scrittura…",
   "writingLetter": "Scrittura di una nuova lettera per questa offerta",
   "letterKept": "La lettera qui sotto resta finché la nuova non è pronta.",
+  "tailorAgain": "Adatta di nuovo",
+  "cvKept": "Il CV attuale resta finché il nuovo non è pronto.",
   "openPdf": "Apri PDF",
   "textOnly": "Solo testo",
   "atGlance": "A colpo d'occhio",

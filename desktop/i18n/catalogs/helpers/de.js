@@ -72,6 +72,8 @@ export const messages = {
   "writing": "Wird geschrieben…",
   "writingLetter": "Neues Anschreiben für diese Stelle wird geschrieben",
   "letterKept": "Das folgende Anschreiben bleibt, bis das neue fertig ist.",
+  "tailorAgain": "Erneut anpassen",
+  "cvKept": "Der jetzige Lebenslauf bleibt, bis der neue fertig ist.",
   "openPdf": "PDF öffnen",
   "textOnly": "Nur Text",
   "atGlance": "Auf einen Blick",

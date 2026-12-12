@@ -31,6 +31,8 @@ export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, stora
   }
   // After the tailored CV: the kit's letter when the job has one, else drafted from the tailored CV. -> {ok, usd, source} (never throws: the CV stands alone).
   async function makeFor(job, tailoredCv, {feedback = '', previous = ''} = {}) {
+    // Why (12 Dec 2026, a tester tailoring again): a letter the person edited is theirs; tailoring the CV again leaves it. Only "Write again" (feedback) replaces it.
+    if (!feedback && jobLetter.load(storage, job.code)?.source === 'you') return {ok: true, usd: 0, source: 'you'};
     try {
       let kitLetter = '';
       if (!feedback) kitLetter = (await jobPages.jobPage(storage, job.url).catch(() => null))?.kit?.cover_letter || '';

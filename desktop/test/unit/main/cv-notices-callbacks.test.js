@@ -18,7 +18,7 @@ const sources = {
   'cv.js': 'export const MODEL="fake-model"; export const usd=()=>0; export const baseCv=()=>globalThis.__cvNoticesTest.base; export const dir=()=>globalThis.__cvNoticesTrip("CV directory");',
   'demo.js': 'export const TEXT="Demo mode: nothing is saved.";',
   'files.js': 'export const coverLetterToProfile=()=>globalThis.__cvNoticesTrip("Notion write");',
-  'letter-availability.js': 'export const availableLetter=()=>globalThis.__cvNoticesTrip("letter availability");',
+  'letter-availability.js': 'export const availableLetter=()=>({status: ""});',
   'cover-letter.js': 'export const load=()=>globalThis.__cvNoticesTest.record; export const edit=()=>globalThis.__cvNoticesTrip("letter edit"); export const generate=()=>globalThis.__cvNoticesTrip("letter AI");',
   'match-check.js': 'export const check=()=>globalThis.__cvNoticesTrip("match AI");',
   'experience.js': 'export const knownText=()=>globalThis.__cvNoticesTrip("experience read");',
@@ -26,7 +26,7 @@ const sources = {
   'server.js': 'export const pageKey=x=>x;',
   'strategy.js': 'export const profileTexts=()=>globalThis.__cvNoticesTrip("profile read");',
   'log.js': 'export const log=()=>{};',
-  'tailored-restart.js': 'export const restartFormsOf=()=>globalThis.__cvNoticesTrip("restart form");',
+  'tailored-restart.js': 'export const restartFormsOf=()=>[];',
   'private-file.js': 'export const writePrivate=()=>globalThis.__cvNoticesTrip("write private");',
   'letter-style.js': 'export const read=()=>globalThis.__cvNoticesTrip("letter style read"); export const saveEdit=()=>globalThis.__cvNoticesTrip("letter style write");',
   'ai/anthropic-api.js': 'export const anthropicApi=()=>globalThis.__cvNoticesTrip("live AI client");',
@@ -45,7 +45,7 @@ function register() {
   const ctx = {storage, ipcMain: {handle: (name, fn) => handles.set(name, fn)},
     handleImportant: (name, label, fn) => handles.set(name, fn), DEMO: false, BrowserWindow: {}, tailoring: new Set(),
     printPdf: () => trip('print PDF'), shell: {openPath: () => trip('open file'), showItemInFolder: () => trip('show file')},
-    dialog: {showSaveDialog: () => trip('native dialog')}, getWindow: () => null, syncCv: () => trip('sync CV')};
+    dialog: {showSaveDialog: () => trip('native dialog')}, cvOf: () => ({tailored: true, working: false}), tailorCv: async () => state.tailored, getWindow: () => null, syncCv: () => trip('sync CV')};
   registerCvAndLettersHandlers(ctx); registerCvBuildHandlers(ctx);
 }
 beforeEach(() => {
@@ -123,4 +123,15 @@ test('unwrapped provider failures retain their original error and callback retur
   const raw = 'Provider отказ {error} Mac ⌘K';
   state.client = {messages: {create: async () => {throw new Error(raw);}}}; setLocale('fr');
   assert.deepEqual(await invoke('buildCvDraft', {name: 'Fictional', jobs: [{company: 'Example', title: 'Role'}]}), {ok: false, error: raw});
+});
+
+test('why a tailoring failed is kept for a tab opened again, until the next one starts (Gitar on #4615)', async () => {
+  const url = 'https://jobs.example/1';
+  state.tailored = {ok: false, error: 'The AI is busy'};
+  await invoke('tailorCv', 'J1', 'SRE', url);
+  assert.equal(invoke('cvOf', url).tailorError, 'The AI is busy');
+  assert.equal(invoke('cvOf', 'https://jobs.example/2').tailorError, '', 'another job says nothing');
+  state.tailored = {ok: true};
+  await invoke('tailorCv', 'J1', 'SRE', url);
+  assert.equal(invoke('cvOf', url).tailorError, '');
 });
