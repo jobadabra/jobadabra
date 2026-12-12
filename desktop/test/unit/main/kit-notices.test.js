@@ -38,8 +38,9 @@ const modules={
     run:forbidden('real engine'),posting:async()=>root().job,jobs:async()=>({jobs:[root().job]}),
     work:(_storage,kind,_log,run)=>{root().work=Promise.resolve().then(()=>run(text=>root().tee.push(text),{aborted:false}));return root().work;}},
 };
+const REAL=['kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
 registerHooks({load(url,context,next){
-  if(!url.startsWith(lib)||url===lib+'kit-handlers.js')return next(url,context);
+  if(!url.startsWith(lib)||REAL.includes(url.slice(lib.length)))return next(url,context);
   const name=url.slice(lib.length),exports=modules[name];
   if(!exports)throw Error('Unstubbed kit dependency: '+name);
   const functions=Object.entries(exports).map(([key,value])=>typeof value==='function'?`export const ${key}=(...args)=>globalThis.__kitNoticeModules[${JSON.stringify(name)}][${JSON.stringify(key)}](...args);`:`export const ${key}=${JSON.stringify(value)};`).join('\n');
@@ -207,4 +208,19 @@ test('a first tailoring sends no request of the person', async t => {
   const p = rig(t);
   await p.tailorCv('J1', 'SRE · Acme', {show: false});
   assert.equal(p.state.calls.find(call => call[0] === 'fake-tailor')[1].feedback, '');
+});
+test('Tailor CV reports how it ended to Flow health: done, its step and reason when it failed, the person\'s turn without a CV', async t => {
+  const {startFlowHealth} = await import('../../../lib/flow-health.js'), ends = [];
+  startFlowHealth({storage: {writeText() {}, readText: () => ''}, version: '1.0.0', track() {}, now: () => 0, setTimer: () => 1, clearTimer() {},
+    record: (kind, said) => { if (said.act === 'end') ends.push([said.route, said.outcome, said.step, said.reason || '']); }});
+  t.after(() => startFlowHealth(null));
+  const p = rig(t);
+  await p.tailorCv('J1', 'SRE · Acme', {show: false});
+  p.state.providerError = 'Provider text with a name';
+  assert.deepEqual(await p.tailorCv('J1', 'SRE · Acme', {quiet: true}), {ok: false, error: 'Provider text with a name'});
+  p.state.missingCV = true;
+  await p.tailorCv('J1', 'SRE · Acme');
+  Object.assign(p.state, {missingCV: false, job: {ok: false, error: 'The posting is gone'}});
+  await p.tailorCv('J1', 'SRE · Acme');
+  assert.deepEqual(ends, [['you', 'ok', 'print', ''], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'cv', 'no-cv'], ['you', 'failed', 'posting', 'no-posting']]);
 });
