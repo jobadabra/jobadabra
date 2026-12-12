@@ -6,6 +6,7 @@ import {$} from './core.js';
 import {shared} from './shared.js';
 import {lastActivity} from './activity.js';
 import {openView} from './nav.js';
+import {keptChecks} from './settings.js';
 import * as reveal from '../menu-reveal.js';
 import {ACT_MS, STEP_MS, captureRun, cardSpot, markSeen, nextPresent, seen, setUp, stopsFor} from '../menu-tour.js';
 import {moreGroup} from '../more-group.js';
@@ -48,7 +49,6 @@ export function refreshMenu(opened = null) {
 }
 
 // The tour: a small card by each stop (menu-tour.js STOPS), moving on by itself every few seconds; Skip (or Esc) ends it, and it is never shown again.
-const lastChecks = () => { try { return JSON.parse(window.localStorage.getItem('serviceChecks') || 'null'); } catch { return null; } };
 /** Shows the first-launch tour once: nothing when it was already seen, in a picture run, or before the app itself is on screen. */
 export function tour() {
   if (seen(window.localStorage) || captureRun(window.location.search) || $('app').hidden) return;
@@ -57,7 +57,7 @@ export function tour() {
 /** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). */
 export function showTour() {
   const present = selector => { const node = document.querySelector(selector); return !!node && !node.closest('[hidden]') && node.offsetParent !== null; };
-  const stops = stopsFor(present, setUp({state: shared.state, hosted: shared.hosted, checks: lastChecks()}));
+  const stops = stopsFor(present, setUp({state: shared.state, hosted: shared.hosted, checks: keptChecks()}));
   if (!stops.length) return;
   const card = document.createElement('div');
   card.className = 'menu-tour'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', t('pagesStrategy.menuTour'));

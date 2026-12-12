@@ -92,6 +92,8 @@ async function openProfile() {
 // their last answer is remembered here and shown meanwhile ("Checking…" the very first time).
 const SERVICE_CACHE = 'serviceChecks';
 const lastChecks = () => { try { return JSON.parse(localStorage.getItem(SERVICE_CACHE) || 'null'); } catch { return null; } };
+/** The last live check of each service as kept on this computer (null before the first): the one reader of that cache for other pages (the tour, pages/menu.js). */
+export const keptChecks = () => lastChecks();
 function statusFrom({extension, google, gmail}) {
   // The chosen AI that cannot run (no key, a refused key) says why, in the guard's words: "Not working · The API key is missing" (owner, 8 Dec 2026), never "Connected".
   const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');

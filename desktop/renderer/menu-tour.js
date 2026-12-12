@@ -17,7 +17,6 @@ export const STOPS = [
   // Why (fb 6/7, 5 Nov 2026, spec report-instead-of-leaving): the translated tour still explains the one-click feedback path first when a problem happens, preserving the 1/7 receipt and reply-within-a-day promise.
   {id: 'feedback', target: '#nav-feedback', title: t('helperGuide.sendFeedback'), text: t('helperGuide.tourFeedback')},
   // Why (owner, 5 Nov 2026: "we should include also the theme icon (dark/light) in the virtual tour" and "the panel sidebar collapse/expand"; 12 Dec 2026: one stop for both, to keep the tour at 14): the stop after Send feedback lights both buttons.
-  // Why (12 Dec 2026): one stop for both buttons, so the tour stays at 14 with the four stops above.
   {id: 'look', target: '#theme-toggle', also: '#rail-toggle', title: t('helperGuide.tourLookTitle'), text: t('helperGuide.tourLook')},
   {id: 'palette', target: '#palette-hint', title: t('helperGuide.searchCommands'), text: t('helperGuide.tourPalette')},   // owner, 5 Nov 2026: "and the search and commands"
   // Why (owner, 5 Nov 2026: "we should present these 2 bars ... so that the user knows about them"): the localized tour keeps both footer bars; `above` still places their cards over the bars along the window’s foot.
