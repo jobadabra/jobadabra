@@ -107,7 +107,7 @@ test('the report keeps the standing for the settings page, with the version it i
 // PR #4614's review: an old reload for the app's version that loaded the same files read as "up to date" on the settings page, while the app said "update available".
 test('a reload that changed nothing is never "up to date": only a checkout copy counts the version it reloaded for', async t => {
   const standing = async manifest => {
-    const copy = await worker(t, {manifest, latest: '0.9.800', local: {reloadedFor: '0.9.800', storeAsked: {latest: '0.9.800', at: Date.now(), status: 'update_available'}}});
+    const copy = await worker(t, {manifest, latest: '0.9.800', local: {reloadedFor: '0.9.800', storeReady: '0.9.800', storeLoaded: '0.9.800'}});
     await copy.report();
     return copy.kept.versionStanding.standing;
   };
