@@ -55,6 +55,18 @@ for (const flow of FLOWS) {
     assert.equal((await send(server, flow, {state, access_token: SECRET})).status, 400, 'used once');
     cancel(flow);
   });
+
+  // A tester's Connect Gmail got stuck (11 Dec 2026): a connection that failed in the browser is handed over too, so the app stops waiting; the page never says Connected for it.
+  test(`${flow}: a failure handed over ends the wait and the page says not connected, without the site's words`, async t => {
+    const server = await serve(flow);
+    t.after(() => { cancel(flow); server.close(); });
+    const {state, result} = begin(flow);
+    const page = await send(server, flow, {state, error: 'access_denied <b>x</b>'});
+    assert.equal(page.status, 200);
+    assert.match(page.body, /Not connected/);
+    assert.doesNotMatch(page.body, /Connected ✓|access_denied/);
+    assert.deepEqual(await result, {ok: true, fields: {error: 'access_denied <b>x</b>'}});
+  });
 }
 
 test('a new wait cancels the old one, a too large hand-off is dropped, and only known flows are routed', async () => {

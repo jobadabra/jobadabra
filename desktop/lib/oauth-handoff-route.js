@@ -17,8 +17,13 @@ main{max-width:420px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0
 /** The route handler: POST only (a GET, with or without a query, is dropped unread); the answer says nothing but whether Jobadabra took it. */
 export async function handleOauthHandoff(req, res, body) {
   const flow = flowOf(req.url);
-  const taken = req.method === 'POST' && receive(flow, new URLSearchParams(body?.toString() || ''));
+  const given = new URLSearchParams(body?.toString() || '');
+  const taken = req.method === 'POST' && receive(flow, given);
   res.writeHead(taken ? 200 : 400, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'});
+  if (taken && given.get('error')) {   // the connection failed in the browser: the app stops waiting (a tester's Connect Gmail waited on, 11 Dec 2026), and the page never says Connected
+    res.end(card('Not connected', 'Nothing was connected. Go back to Jobadabra to try again. You can close this tab.', false));
+    return;
+  }
   res.end(taken ? card('Connected ✓', 'Go back to Jobadabra: it takes it from here. You can close this tab.', true)
     : card('Not connected', 'Jobadabra was not waiting for this. Start again from the Jobadabra app.', false));
 }
