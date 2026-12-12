@@ -27,6 +27,7 @@ import {bindExtension, paintExtensionCardFirst, showExtensionStatus} from './ext
 import {bindDesktopAiCard, showDesktopAiCard} from './desktop-ai-card.js';
 import {draw as drawChoice, pick as pickWay} from './always-on-choice.js';
 import {bindTest, setReady} from './always-on-test.js';
+import {lastChecks} from '../service-status.js';
 
 export {showExtensionStatus};
 
@@ -48,7 +49,7 @@ export function showScheduleState(next = shared.nextRuns || {}) {
   const place = kind => whereRuns(kind, {hostedOn, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
   const searchAt = searchNextAt({hostedOn, hostedAt: shared.hosted?.schedule?.next_run_at, appAt: next.search});
   let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
-  try { gmail = JSON.parse(localStorage.getItem('serviceChecks') || 'null')?.gmail?.connected ?? null; } catch {}
+  gmail = lastChecks()?.gmail?.connected ?? null;
   const when = at => nextWord(at);
   const state = {
     search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place('search'), when(searchAt)].filter(Boolean).join(' · ')],

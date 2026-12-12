@@ -32,6 +32,7 @@ import {storeName} from '../store-words.js';
 import {WORDS} from '../run-result-card.js';
 import {runCommand} from './actions.js';
 import {MACHINE_LINE} from '../run-lines.js';
+import {lastChecks} from '../service-status.js';
 
 // ---------- runs ----------
 export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', hour: '2-digit', minute: '2-digit'});
@@ -268,7 +269,7 @@ export const signedInSince = head => (head && GOOGLE_SIGNIN.test(head.problem ||
 let gmailNow = null;
 export const gmailConnected = () => {
   if (gmailNow !== null) return gmailNow;
-  try { return JSON.parse(localStorage.getItem('serviceChecks') || 'null')?.google?.connected ?? null; } catch { return null; }
+  return lastChecks()?.google?.connected ?? null;
 };
 export async function refreshGmailConnection() {
   const was = gmailConnected();
