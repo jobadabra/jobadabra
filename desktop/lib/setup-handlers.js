@@ -19,6 +19,7 @@ import {checkAnthropicKey} from './ai/anthropic-api.js';
 import {keyWorked} from './ai/refusals.js';
 import {registerPlanHandlers} from './plan-handlers.js';
 import {checkOpenAiKey} from './ai/openai-api.js';
+import {trackFlow} from './flow-health.js';
 import {log as appLog} from './log.js';
 import {registerNotifyHandlers} from './notify-handlers.js';   // Settings → Notifications
 import {CV_FILES} from '../renderer/cv-files.js';
@@ -116,10 +117,16 @@ export function registerSetupHandlers(ctx) {
   // The status, Verify, file picker, install page and support details of Claude Code and Codex: lib/plan-handlers.js (the readiness states).
   registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell, clipboard: ctx.clipboard, track: ctx.track, DEMO, appVersion: ctx.app?.getVersion?.() || '', ...(ctx.plan || {})});
   // One free test call per key: is it valid? -> {ok, error?} in the person's words.
-  const testOpenAi = async key => {
-    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  const keyCode = error => (error.status === 401 ? 'refused' : error.status ? 'failed' : 'unreachable');
+  // A key typed by the person is one attempt; a refused key is theirs to correct, not a failure of the app. The code goes to the report only: the window's answer stays {ok, error?}.
+  const trackKey = (route, test, key) => {
+    let code = '';
+    return trackFlow('ai', route, attempt => { attempt.step('verify'); return test(key, error => { code = keyCode(error); }); }, done => ({ok: done.ok, code, handoff: code === 'refused'}));
   };
-  const testAnthropic = async key => {
+  const testOpenAi = async (key, failed = () => {}) => {
+    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { failed(error); return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  };
+  const testAnthropic = async (key, failed = () => {}) => {
     try {
       // Why (29 Oct 2026, run 40836904987; #2427 exposed it; names renamed 1 Nov 2026): backbone setup checks use a dummy key, never Anthropic; outside e2e the real validator is unchanged.
       const testKey = process.env.JOBADABRA_E2E && storage.settings().anthropicKeyTest;
@@ -130,33 +137,44 @@ export function registerSetupHandlers(ctx) {
       }
       return {ok: true};
     } catch (error) {
+      failed(error);
       return {ok: false, error: error.status === 401 ? setupText('anthropicRejected') : error.message};
     }
   };
   ipcMain.handle('checkOpenAI', async (_, pasted) => {
     const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : testOpenAi(key);
+    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('openai-key', testOpenAi, key);
   });
   ipcMain.handle('setAiFallback', (_, on) => { storage.saveSettings({aiFallback: !!on}); return forWindow(storage.settings()); });
   ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
   // Free AI for everyone (lib/ai-free.js).
   ipcMain.handle('startFreeAi', async () => {
     keepPrevious(storage, 'free');
-    const result = await aiFree.start(storage);
+    const result = await trackFlow('ai', 'built-in', attempt => { attempt.step('verify'); return aiFree.start(storage); }, done => ({ok: done.ok, code: 'free-failed'}));
     return result.ok ? result : {...result, error: displayText(result, result.error)};
   });
   ipcMain.handle('checkAnthropic', async (_, pasted) => {
     const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : testAnthropic(key);
+    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('anthropic-key', testAnthropic, key);
   });
   ipcMain.handle('chooseCv', async () => {
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.chooseCv'), filters: [{name: t('native.cvFilter'), extensions: CV_FILES.extensions}], properties: ['openFile']});
     if (picked.canceled || !picked.filePaths[0]) return null;
     // The file is set at once; the CV is read into cv.json in the background (lib/cv-import-at-upload.js), once per file.
     // A Word CV is kept as cv.docx and drawn to cv.pdf first, LibreOffice fetched on first use (lib/cv-docx.js).
-    const file = picked.filePaths[0], setCv = (from, as) => atUpload.setCv(storage, from, as,
-      {client: claudeCode.client(storage), key: storage.secret('ANTHROPIC_API_KEY'), look: keepLook, toast: body => toWindow('toast', body)});
-    const {name} = isDocx(file) ? await setDocxCv(storage, file, path.basename(file), {office, renderDocx, setCv}) : setCv(file, path.basename(file));
+    const file = picked.filePaths[0], word = isDocx(file);
+    // One attempt per picked file. The window gets its answer when the file is set; the attempt ends when it has been read (set.done).
+    const {name} = await new Promise((resolve, reject) => {
+      trackFlow('cv', word ? 'docx' : 'pdf', async attempt => {
+        if (word) attempt.step('convert');
+        const setCv = (from, as) => { attempt.step('save'); return atUpload.setCv(storage, from, as,
+          {client: claudeCode.client(storage), key: storage.secret('ANTHROPIC_API_KEY'), look: keepLook, toast: body => toWindow('toast', body)}); };
+        const set = word ? await setDocxCv(storage, file, path.basename(file), {office, renderDocx, setCv}) : setCv(file, path.basename(file));
+        attempt.step('read');
+        resolve(set);
+        return set.done;
+      }).catch(reject);
+    });
     syncCv();  // this version to the Profile in Notion too
     return name;
   });

@@ -7,6 +7,7 @@ import path from 'node:path';
 import * as claudeCode from './claude-code.js';
 import {SETTING, rememberLogin, setChosenFile} from './cli-files.js';
 import {refreshPath} from './fresh-path.js';
+import {trackFlow} from './flow-health.js';
 import {log} from './log.js';
 import {facts, readiness, supportDetails} from './plan-readiness.js';
 import {verifyCodex} from './ai/codex-cli.js';
@@ -92,17 +93,28 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
   }
   ipcMain.handle('planInstall', async (_, which) => {
     if (!['claude', 'openai', 'git'].includes(which)) return {ok: false, reason: 'unsupported'};
-    const result = await run(`install:${which}`);
-    if (result.reason === 'not-found' && which === 'git') { shell.openExternal(GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
-    if (['failed', 'timeout'].includes(result.reason) && (reachNet || startFn === installer.start)) result.reason = await whyFailed(which, {net: reachNet});   // offline, or its site blocked (4/4, 3 Dec 2026); never a real request beside a fake installer (tests)
+    const install = async () => {
+      const result = await run(`install:${which}`);
+      if (result.reason === 'not-found' && which === 'git') { shell.openExternal(GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
+      if (['failed', 'timeout'].includes(result.reason) && (reachNet || startFn === installer.start)) result.reason = await whyFailed(which, {net: reachNet});   // offline, or its site blocked (4/4, 3 Dec 2026); never a real request beside a fake installer (tests)
+      return result;
+    };
+    // A press refused before anything ran (another one is running, a test) is no attempt.
+    const result = blocked() || await trackFlow('ai', which, attempt => { attempt.step('install'); return install(); }, done => ({ok: done.ok, code: done.reason, handoff: done.reason === 'opened-page'}));
     return {...result, status: await status(which === 'git' ? 'claude' : which)};
   });
   ipcMain.handle('planSignIn', async (_, family) => {
     if (!Object.hasOwn(FAMILY, family)) return {ok: false, reason: 'unsupported'};
     const found = facts(family, {...pc, platform, settings: storage.settings()});
-    const result = found.path ? await run(`sign-in:${family}`, {binary: found.path}) : {ok: false, reason: 'unsupported'};
-    if (result.ok) await verify[family]();   // the CLI's own answer decides, free when signed out (lib/plan-login.js)
-    return {...result, status: await status(family)};
+    const signIn = async attempt => {
+      attempt.step('sign-in');
+      const result = found.path ? await run(`sign-in:${family}`, {binary: found.path}) : {ok: false, reason: 'unsupported'};
+      if (result.ok) { attempt.step('verify'); await verify[family](); }   // the CLI's own answer decides, free when signed out (lib/plan-login.js)
+      return {...result, status: await status(family)};
+    };
+    if (found.path && blocked()) return {...blocked(), status: await status(family)};
+    // The report's "ok" is what the CLI says after the sign-in page; a plan at its limit is signed in too.
+    return trackFlow('ai', family, signIn, done => (done.ok ? {ok: ['ready', 'limit'].includes(done.status.state), code: done.status.state} : {ok: false, code: done.reason}));
   });
   ipcMain.handle('planCancel', () => { running?.cancel(); return !!running; });
   ipcMain.handle('planOpenGuide', (_, which) => {
