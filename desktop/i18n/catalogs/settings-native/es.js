@@ -12,7 +12,7 @@ export default {
   "updateNoApp": "La descarga no contiene ninguna aplicación",
   "updateLimited": "GitHub limita las comprobaciones desde esta red; se reintentará a las {time}",
   "toastPermissionWindows": "Las notificaciones de Windows están desactivadas: Configuración → Sistema → Notificaciones → Jobadabra → Activado.",
-  "toastPermissionMac": "Las notificaciones de macOS están desactivadas: Ajustes del Sistema → Notificaciones → Electron (o Jobadabra) → Permitir notificaciones.",
+  "toastPermissionMac": "Las notificaciones de macOS están desactivadas: Ajustes del Sistema → Notificaciones → Jobadabra → Permitir notificaciones.",
   "toastClickAction": "Haz clic: {action}",
   "toastClickOpen": "Haz clic para abrir",
   "retry": "Reintentar",

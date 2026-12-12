@@ -76,19 +76,21 @@ before(() => {
     });
     await section('popup', async () => {
       const activity = await import('./pages/activity.js');
-      const {announceRuns} = await import('./pages/activity-panel.js');
+      const {announceEnded, announceRuns} = await import('./pages/activity-panel.js');
       await kit.selectWhere('Kept on this Mac');
       const before = kit.text('#activity-selected').replace(/\s+/g, ' ').trim();
-      // The run ends while the panel shows an older one: the app announces it (its poll does this), and the pop-up's click is the only thing that switches the panel.
+      // The run ends while the panel shows an older one: the app announces it (lib/app-notify.js hands it over), and the pop-up's click is the only thing that switches the panel.
       const mail = {id: Date.now() + 5, kind: 'mail', trigger: 'you', where: 'mac', ok: true, startedAt: new Date().toISOString(), endedAt: new Date().toISOString(), summary: 'Mail: 2 new email(s) classified', log: ['Gmail: done']};
       announceRuns({running: null, runs: activity.lastActivity.runs});   // the baseline the poll keeps
       const runs = [mail, ...activity.lastActivity.runs];
       activity.renderActivity({...activity.lastActivity, runs});
-      announceRuns({running: null, runs});
+      announceRuns({running: null, runs});   // the poll alone says nothing: the app hands the finished run over (lib/app-notify.js)
+      const byPoll = [...document.querySelectorAll('.toast.toast-link')].filter(one => /Gmail check/i.test(one.textContent)).length;
+      announceEnded(mail);
       const toast = await kit.until(() => [...document.querySelectorAll('.toast.toast-link')].find(one => /Gmail check/i.test(one.textContent)), 'the Gmail pop-up');
       toast.click();
       const after = await kit.until(() => /Gmail check/i.test(kit.text('#activity-selected')) && kit.text('#activity-selected').replace(/\s+/g, ' ').trim(), 'the panel to show the announced run');
-      return {before, after};
+      return {before, after, byPoll};
     });
     out.severe = {runs: (await kit.openRuns(), kit.severe('reports'))};
     return out;
@@ -125,7 +127,8 @@ test('opening a finished run shows its result card and its Technical log', live,
 });
 
 test('clicking the pop-up of a finished task opens that task\'s result in Recent activity', live, () => {
-  const {before, after} = facts('popup');
+  const {before, after, byPoll} = facts('popup');
+  assert.equal(byPoll, 0, 'the poll announced the run too: two pop-ups for one run');
   assert.doesNotMatch(before, /Gmail check/i, 'the test could not open an older run first');
   assert.match(after, /Gmail check/i);
 });

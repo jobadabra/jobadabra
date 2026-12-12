@@ -12,7 +12,7 @@ export default {
   "updateNoApp": "The download has no app in it",
   "updateLimited": "GitHub is limiting update checks from this network; trying again at {time}",
   "toastPermissionWindows": "Windows notifications are off for this app: Settings → System → Notifications → Jobadabra → On.",
-  "toastPermissionMac": "macOS notifications are off for this app: System Settings → Notifications → Electron (or Jobadabra) → Allow notifications.",
+  "toastPermissionMac": "macOS notifications are off for this app: System Settings → Notifications → Jobadabra → Allow notifications.",
   "toastClickAction": "Click: {action}",
   "toastClickOpen": "Click to open",
   "retry": "Retry",

@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onSettingsProgress: callback => ipcRenderer.on('settingsProgress', (_, progress) => callback(progress)),   // a Search settings save, as it goes (renderer/save-progress.js)
   onApplyProgress: callback => ipcRenderer.on('applyProgress', (_, text) => callback(text)),
   retrySave: call('retrySave'),
+  onRunEnded: callback => ipcRenderer.on('runEnded', (_, run) => callback(run)),   // a finished run for the window to announce (lib/app-notify.js announceRuns)
   onToast: callback => ipcRenderer.on('toast', (_, toast) => callback(toast)),
   onOpenTarget: callback => { ipcRenderer.on('openTarget', (_, target) => callback(target)); ipcRenderer.send('appLinksReady'); },   // a clicked notification (lib/targets.js)
   onReview: callback => ipcRenderer.on('review', (_, state) => callback(state)),

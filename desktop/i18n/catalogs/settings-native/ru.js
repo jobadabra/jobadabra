@@ -12,7 +12,7 @@ export default {
   "updateNoApp": "В загруженном файле нет приложения",
   "updateLimited": "GitHub ограничивает проверки обновлений из этой сети; следующая попытка в {time}",
   "toastPermissionWindows": "Уведомления Windows для приложения отключены: Параметры → Система → Уведомления → Jobadabra → Вкл.",
-  "toastPermissionMac": "Уведомления macOS для приложения отключены: Системные настройки → Уведомления → Electron (или Jobadabra) → Допуск уведомлений.",
+  "toastPermissionMac": "Уведомления macOS для приложения отключены: Системные настройки → Уведомления → Jobadabra → Допуск уведомлений.",
   "toastClickAction": "Нажмите: {action}",
   "toastClickOpen": "Нажмите, чтобы открыть",
   "retry": "Повторить",

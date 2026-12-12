@@ -21,8 +21,8 @@ export default {
   "failed": "{name} had problems{where}",
   "done": "{name} done{where}",
   "warned": "{name} finished with warnings{where}",
-  "failedBody": "Open Jobadabra and click the activity bar to see what happened.",
-  "look": " Open Jobadabra to see what it said.",
+  "failedBody": "Click to see what happened.",
+  "look": " Click to see what it said.",
   "noAdded": "No jobs added this time.",
   "fallback": "Done.",
   "limitTitle": "{name} ended at the time limit{where}",
@@ -42,11 +42,17 @@ export default {
     "other": "Gmail: {shown} application updates{where}"
   },
   "gmailNotChecked": "Gmail check not checked",
-  "gmailDisconnected": "Gmail is not connected: open Jobadabra to connect it.",
-  "gmailWhy": "Open Jobadabra to see why and what to do.",
+  "gmailDisconnected": "Gmail is not connected. Click to see how to connect it.",
+  "gmailWhy": "Click to see why and what to do.",
   "readinessLine": "{checked}: {parts}",
   "readinessChecked": {"one": "{shown} job checked", "other": "{shown} jobs checked"},
   "readinessSimple": {"one": "{shown} simple", "other": "{shown} simple"},
   "readinessNeeds": {"one": "{shown} needs you", "other": "{shown} need you"},
-  "readinessUnread": {"one": "{shown} couldn’t be read", "other": "{shown} couldn’t be read"}
+  "readinessUnread": {"one": "{shown} couldn’t be read", "other": "{shown} couldn’t be read"},
+  "whyAi": "The AI stopped before it finished.",
+  "whyDelivery": "The Telegram message was not delivered.",
+  "whyLists": {"one":"{shown} employer list could not be read.","other":"{shown} employer lists could not be read."},
+  "whySearches": {"one":"{shown} employer search did not finish.","other":"{shown} employer searches did not finish."},
+  "whyEmployers": {"one":"{shown} employer could not be checked.","other":"{shown} employers could not be checked."},
+  "whySteps": {"one":"{shown} step did not finish.","other":"{shown} steps did not finish."}
 };

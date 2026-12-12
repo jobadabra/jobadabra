@@ -21,8 +21,8 @@ export default {
   "failed": "{name}: hubo problemas{where}",
   "done": "{name}: tarea completada{where}",
   "warned": "{name}: tarea completada con advertencias{where}",
-  "failedBody": "Abre Jobadabra y pulsa la barra de actividad para ver qué ocurrió.",
-  "look": " Abre Jobadabra para leer el resultado.",
+  "failedBody": "Haz clic para ver qué ocurrió.",
+  "look": " Haz clic para leer el resultado.",
   "noAdded": "Esta vez no se añadieron ofertas.",
   "fallback": "Completado.",
   "limitTitle": "{name}: límite de tiempo alcanzado{where}",
@@ -45,11 +45,17 @@ export default {
     "many": "Gmail: {shown} actualizaciones de candidaturas{where}"
   },
   "gmailNotChecked": "Gmail sin revisar",
-  "gmailDisconnected": "Gmail no está conectado: abre Jobadabra para conectarlo.",
-  "gmailWhy": "Abre Jobadabra para ver el motivo y qué hacer.",
+  "gmailDisconnected": "Gmail no está conectado. Haz clic para ver cómo conectarlo.",
+  "gmailWhy": "Haz clic para ver el motivo y qué hacer.",
   "readinessLine": "{checked}: {parts}",
   "readinessChecked": {"one": "{shown} oferta revisada", "other": "{shown} ofertas revisadas", "many": "{shown} ofertas revisadas"},
   "readinessSimple": {"one": "{shown} sencilla", "other": "{shown} sencillas", "many": "{shown} sencillas"},
   "readinessNeeds": {"one": "{shown} te necesita", "other": "{shown} te necesitan", "many": "{shown} te necesitan"},
-  "readinessUnread": {"one": "{shown} no se pudo leer", "other": "{shown} no se pudieron leer", "many": "{shown} no se pudieron leer"}
+  "readinessUnread": {"one": "{shown} no se pudo leer", "other": "{shown} no se pudieron leer", "many": "{shown} no se pudieron leer"},
+  "whyAi": "La IA se detuvo antes de terminar.",
+  "whyDelivery": "El mensaje de Telegram no se entregó.",
+  "whyLists": {"one":"No se pudo leer {shown} lista de empresas.","other":"No se pudieron leer {shown} listas de empresas.","many":"No se pudieron leer {shown} listas de empresas."},
+  "whySearches": {"one":"{shown} búsqueda de empresas no terminó.","other":"{shown} búsquedas de empresas no terminaron.","many":"{shown} búsquedas de empresas no terminaron."},
+  "whyEmployers": {"one":"No se pudo comprobar {shown} empresa.","other":"No se pudieron comprobar {shown} empresas.","many":"No se pudieron comprobar {shown} empresas."},
+  "whySteps": {"one":"{shown} paso no terminó.","other":"{shown} pasos no terminaron.","many":"{shown} pasos no terminaron."}
 };

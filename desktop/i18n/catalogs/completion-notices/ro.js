@@ -21,8 +21,8 @@ export default {
   "failed": "{name}: au apărut probleme{where}",
   "done": "{name}: operațiune încheiată{where}",
   "warned": "{name}: operațiune încheiată cu avertismente{where}",
-  "failedBody": "Deschide Jobadabra și apasă bara de activitate pentru a vedea ce s-a întâmplat.",
-  "look": " Deschide Jobadabra pentru a citi rezultatul.",
+  "failedBody": "Apasă pentru a vedea ce s-a întâmplat.",
+  "look": " Apasă pentru a citi rezultatul.",
   "noAdded": "De data aceasta nu s-au adăugat locuri de muncă.",
   "fallback": "Gata.",
   "limitTitle": "{name}: limita de timp a fost atinsă{where}",
@@ -45,11 +45,17 @@ export default {
     "few": "Gmail: {shown} actualizări ale candidaturilor{where}"
   },
   "gmailNotChecked": "Gmail nu a fost verificat",
-  "gmailDisconnected": "Gmail nu este conectat: deschide Jobadabra pentru a-l conecta.",
-  "gmailWhy": "Deschide Jobadabra pentru a vedea motivul și ce ai de făcut.",
+  "gmailDisconnected": "Gmail nu este conectat. Apasă pentru a vedea cum îl conectezi.",
+  "gmailWhy": "Apasă pentru a vedea motivul și ce ai de făcut.",
   "readinessLine": "{checked}: {parts}",
   "readinessChecked": {"one": "{shown} job verificat", "few": "{shown} joburi verificate", "other": "{shown} de joburi verificate"},
   "readinessSimple": {"one": "{shown} simplu", "few": "{shown} simple", "other": "{shown} simple"},
   "readinessNeeds": {"one": "{shown} are nevoie de tine", "few": "{shown} au nevoie de tine", "other": "{shown} au nevoie de tine"},
-  "readinessUnread": {"one": "{shown} nu s-a putut citi", "few": "{shown} nu s-au putut citi", "other": "{shown} nu s-au putut citi"}
+  "readinessUnread": {"one": "{shown} nu s-a putut citi", "few": "{shown} nu s-au putut citi", "other": "{shown} nu s-au putut citi"},
+  "whyAi": "IA s-a oprit înainte de final.",
+  "whyDelivery": "Mesajul Telegram nu a fost livrat.",
+  "whyLists": {"one":"{shown} listă de angajatori nu a putut fi citită.","other":"{shown} de liste de angajatori nu au putut fi citite.","few":"{shown} liste de angajatori nu au putut fi citite."},
+  "whySearches": {"one":"{shown} căutare de angajatori nu s-a încheiat.","other":"{shown} de căutări de angajatori nu s-au încheiat.","few":"{shown} căutări de angajatori nu s-au încheiat."},
+  "whyEmployers": {"one":"{shown} angajator nu a putut fi verificat.","other":"{shown} de angajatori nu au putut fi verificați.","few":"{shown} angajatori nu au putut fi verificați."},
+  "whySteps": {"one":"{shown} pas nu s-a încheiat.","other":"{shown} de pași nu s-au încheiat.","few":"{shown} pași nu s-au încheiat."}
 };

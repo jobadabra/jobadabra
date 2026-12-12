@@ -12,7 +12,7 @@ export default {
   "updateNoApp": "Fișierul descărcat nu conține aplicația",
   "updateLimited": "GitHub limitează verificările din această rețea; următoarea încercare la {time}",
   "toastPermissionWindows": "Notificările Windows sunt oprite pentru această aplicație: Setări → Sistem → Notificări → Jobadabra → Activat.",
-  "toastPermissionMac": "Notificările macOS sunt oprite pentru această aplicație: Configurări sistem → Notificări → Electron (sau Jobadabra) → Permite notificările.",
+  "toastPermissionMac": "Notificările macOS sunt oprite pentru această aplicație: Configurări sistem → Notificări → Jobadabra → Permite notificările.",
   "toastClickAction": "Apasă: {action}",
   "toastClickOpen": "Apasă pentru a deschide",
   "retry": "Reîncearcă",

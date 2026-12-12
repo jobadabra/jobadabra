@@ -77,7 +77,7 @@ test('every finished job is a notification wherever it ran; a quiet Gmail check 
   assert.deepEqual(history.notice({kind: 'search', ok: true, new: 0, rescore: true, scored: 12}), {title: 'Re-score done', body: '12 scores updated.'}, 'a Re-score is not "Find jobs done, no jobs added"');
   assert.deepEqual(history.notice({ok: true, new: 0}), {title: 'Find jobs done', body: 'No jobs added this time.'});  // an older record without kind
   // A run that worked but warned is not "done" (UI loop #51, #52: a green "Jobs check done" over a refused AI call).
-  assert.deepEqual(history.notice({ok: true, new: 1, warned: true}), {title: 'Find jobs finished with warnings', body: '1 job added to your list. Open Jobadabra to see what it said.'});
+  assert.deepEqual(history.notice({ok: true, new: 1, warned: true}), {title: 'Find jobs finished with warnings', body: '1 job added to your list. Click to see what it said.'});
   assert.equal(history.notice({kind: 'insight', ok: true, result: 'Written', warned: true}).title, 'Insight finished with warnings');
   assert.equal(history.notice({ok: false, warned: true}).title, 'Find jobs had problems', 'a failure stays a failure');
   assert.equal(history.notice({kind: 'weekly', where: 'github', ok: false}).title, 'Search analysis had problems (on GitHub)');
