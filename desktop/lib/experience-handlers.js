@@ -4,7 +4,11 @@ import {t} from '../i18n/native.js';
 import * as claudeCode from './claude-code.js';
 import * as added from './experience-added.js';
 import * as experience from './experience.js';
+import * as jobsAskFor from './jobs-ask-for.js';
 import * as linkedinOAuth from './linkedin-oauth.js';
+import * as strategy from './strategy.js';
+import * as tailorRequest from './tailor-request.js';
+import {baseCv} from './cv.js';
 import {registerLinkedinImportHandlers} from './linkedin-import-handlers.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +23,10 @@ const DEMO_VIEW = {main: {name: 'Ada Example', roles: 2, skills: 'AWS, Terraform
     {text: 'Cut monitoring costs by **50%** with Datadog.', from: 'Main CV'}, {text: 'Built Spark pipelines for 2 TB of logs a day.', from: 'Data and ML CV'}]},
     {company: 'Beta', title: 'Developer', period: '2020 – 2023', place: 'Remote', bullets: [{text: 'Built APIs in Node.js.', from: 'Main CV'}]}],
   extraSkills: 'CI/CD, Spark', added: [{id: 'demo1', kind: 'skill', text: 'Kafka'}, {id: 'demo2', kind: 'correction', text: 'Python: 3 years'}]};
+
+const DEMO_ASKED = {total: 60, items: [{name: 'Go', jobs: 14}, {name: 'PostgreSQL', jobs: 11}, {name: 'Azure', jobs: 9}, {name: 'Ansible', jobs: 6}, {name: 'Redis', jobs: 5}]};
+const DEMO_TOLD = [{kind: 'bullet', text: 'Ran on-call for 40 services', job: 0, role: 0, where: 'Site Reliability Engineer · Acme'}, {kind: 'skill', text: 'Go', job: -1, role: -1, where: ''},
+  {kind: 'other', text: 'Trained two juniors', job: -1, role: -1, where: ''}];
 
 export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, shell, storage}) {
   registerLinkedinImportHandlers({DEMO, ipcMain, shell, storage, getWindow});   // Import from LinkedIn (Profile → Experience's sibling): lib/linkedin-import-handlers.js
@@ -79,6 +87,44 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
     return withChanges(before);
   });
   ipcMain.handle('experienceRemoveAdded', (_, id) => (DEMO ? {ok: true, ...experience.view(storage), added: DEMO_VIEW.added.filter(item => item.id !== String(id))} : withChanges(experience.view(storage), added.removeAdded(storage, id))));
+  // "Tell the AI what you have done" (owner, 12 Dec 2026): reads only, the window shows each line; experienceSaveFacts saves the ones the person left in.
+  ipcMain.handle('experienceTell', async (_, said) => {
+    const text = String(said || '').trim().slice(0, 4000);
+    if (!text) return {ok: true, facts: []};
+    if (DEMO) return {ok: true, facts: DEMO_TOLD};
+    if (noAi()) return aiNeed(storage) || {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
+    const main = baseCv(storage);
+    if (!main) return {ok: false, error: 'Read your main CV first (CV → Read my CV PDF): what you write is compared with it.'};
+    try {
+      const {profile} = await strategy.profileTexts(storage);
+      const found = await tailorRequest.newFacts(text, {cv: experience.withExtras(storage, main), profile, ...ai(), about: 'told'});
+      appLog('experience', 'what the person wrote was read', {facts: found.facts.length, usd: found.usd});
+      return {ok: true, facts: found.facts};
+    } catch (error) { return {ok: false, error: error.message}; }
+  });
+  ipcMain.handle('experienceSaveFacts', (_, facts) => {
+    if (DEMO) return {ok: true, ...DEMO_VIEW};
+    const before = experience.view(storage), main = baseCv(storage);
+    if (!main || !Array.isArray(facts) || !facts.length) return {ok: false, error: 'Nothing to add.'};
+    try { tailorRequest.saveFacts(storage, main, facts); } catch (error) { return {ok: false, error: error.message}; }
+    appLog('experience', 'lines added by you', {count: facts.length});
+    return withChanges(before);
+  });
+  // "Jobs you match often ask for these": jobs = what each of the window's best jobs asks for (renderer/pages/experience-grow.js bestAsks).
+  ipcMain.handle('experienceAsked', async (_, jobs) => {
+    if (DEMO) return DEMO_ASKED;
+    const main = baseCv(storage);
+    if (!main || !Array.isArray(jobs)) return {total: 0, items: []};
+    const person = async () => `${JSON.stringify(experience.withExtras(storage, main))}\n${(await strategy.profileTexts(storage)).profile}`;
+    return jobsAskFor.asked(storage, jobs, person, {...ai(), log: appLog});
+  });
+  ipcMain.handle('experienceAnswer', (_, name, mine) => {
+    if (DEMO) return {ok: true, ...DEMO_VIEW, added: [...DEMO_VIEW.added, ...(mine ? [{id: name, kind: 'skill', text: name}] : [])]};
+    const before = experience.view(storage);
+    try { if (mine) added.addSkill(storage, name); else jobsAskFor.never(storage, name); } catch (error) { return {ok: false, error: error.message}; }
+    appLog('experience', 'what jobs ask for: answered', {mine: !!mine});
+    return withChanges(before);
+  });
   ipcMain.handle('experienceRematch', async () => {
     if (noAi()) return aiNeed(storage) || {ok: false, error: 'Choose your AI in Settings → Connections → AI first.'};
     try {

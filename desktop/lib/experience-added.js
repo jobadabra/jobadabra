@@ -9,7 +9,7 @@ import {dir} from './cv.js';
 import {writePrivate} from './private-file.js';
 
 export const NAME = 'Added by you';
-export const MAX_ITEMS = 60;   // a person adds a handful of lines after insights; more is a loop, not a bank
+export const MAX_ITEMS = 300;   // a person may write their whole history on Profile → Experience (12 Dec 2026); more is a loop, not a bank
 const fileOf = storage => path.join(dir(storage), 'added.json');
 
 /** The items [{id, kind: 'skill'|'bullet'|'correction', text, mainJob?, mainRole?, mainKey?, addedAt}], oldest first; [] when none or unreadable. */
