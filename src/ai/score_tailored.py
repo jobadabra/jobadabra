@@ -6,6 +6,7 @@ subtraction (score_evidence.value). So a gain is only ever a requirement the CV 
 import json
 import sys
 
+from ..press import stage
 from . import engine, score_evidence
 
 SEEN = ['cv', 'cv_partly', 'no']
@@ -46,11 +47,12 @@ def with_answers(data, answers):
 
 def kept(client, model, data, cv):
     """apply() beside a score just made: a check that fails leaves that score, the main CV's, as it is (it is made and paid for) and says so in the run's log."""
-    try:
-        return apply(client, model, data, cv)
-    except Exception as error:  # noqa: BLE001 (whatever the check hit, the fit stands without it)
-        print(f'Tailored CV not checked for this score: {type(error).__name__}', file=sys.stderr)
-        return data, None
+    result = data, None
+    with stage.guard('tailored CV check') as caught:   # counted on the run's details, so it is never a silent miss
+        result = apply(client, model, data, cv)
+    if caught:
+        print(f'Tailored CV not checked for this score: {caught.reason}', file=sys.stderr)
+    return result
 
 
 def apply(client, model, data, cv):
