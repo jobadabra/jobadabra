@@ -7,6 +7,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, message, osPick, show} from './core.js';
 import {extensionFrom, extensionState, justStarted} from '../service-status.js';
+import {versionWords} from '../extension-update-view.js';
 import {foldFollows} from '../fold-follows.js';
 import {lookedText} from '../extension-looked.js';
 import {inBrowser, retarget} from '../browser-words.js';
@@ -36,7 +37,7 @@ let browserApp = 'Google Chrome';  // the browser the extension is (or will be) 
 
 // One state drawn: the pill, its sentence, Connect, and the install steps (opened or closed only when the state changes: foldFollows).
 function drawCard(state) {
-  const pill = stateLine(state.on, state.on && state.version ? `v${state.version}` : '', state.checking, state.words);
+  const pill = stateLine(state.on, state.on ? versionWords(state.version, state.standing) : '', state.checking, state.words);
   pill.id = 'ext-status';
   $('ext-status').replaceWith(pill);
   retarget($('setting-extension'), browserApp, '#ext-stray, #ext-looked, #ext-path');  // Chrome's words become Edge's when that is where it is
@@ -58,8 +59,9 @@ export function paintExtensionCardFirst() {
 
 let retrying = false;
 export async function showExtensionStatus() {
-  const [seen, found] = await Promise.all([window.pilot.extensionSeen().catch(() => null), window.pilot.extensionInstall().catch(() => null)]);
-  const state = extensionState({known: !!found || !!seen, installed: found?.installed || [], seen, browserRunning: found?.browserUp ?? null, justStarted: justStarted()});
+  const [seen, found, update] = await Promise.all([window.pilot.extensionSeen().catch(() => null), window.pilot.extensionInstall().catch(() => null), window.pilot.extensionUpdate().catch(() => null)]);
+  const standing = update?.standing || '';
+  const state = {...extensionState({known: !!found || !!seen, installed: found?.installed || [], seen, browserRunning: found?.browserUp ?? null, justStarted: justStarted()}), standing};
   if (state.checking) {   // the profile read, or the first report since the start, is a moment away: what is drawn stays until then
     if (!retrying) { retrying = true; setTimeout(() => { retrying = false; showExtensionStatus(); }, 1500); }
     return;
@@ -72,7 +74,7 @@ export async function showExtensionStatus() {
   const looked = lookedText(found?.looked);  // where we looked: the answer when the profile is somewhere we can't know
   $('ext-looked').textContent = looked;
   $('ext-looked').hidden = !looked;
-  noteCheck({extension: {installed: found?.installed || [], seen, browserUp: found?.browserUp ?? null, browser: found?.browser || '', at: Date.now()}});  // the cards above follow, and the next start paints it first
+  noteCheck({extension: {standing, installed: found?.installed || [], seen, browserUp: found?.browserUp ?? null, browser: found?.browser || '', at: Date.now()}});  // the cards above follow, and the next start paints it first
 }
 
 // The card's buttons, bound once at start (connections.js init).

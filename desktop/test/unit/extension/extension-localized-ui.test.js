@@ -36,7 +36,7 @@ function environment(file, initial = {}) {
     querySelectorAll:selector => nodes.filter(item => Object.hasOwn(item.dataset, selector === '[data-i18n]' ? 'i18n' : selector === '[data-i18n-title]' ? 'i18nTitle' : 'i18nPlaceholder'))};
   globalThis.window = {addEventListener() {}};
   globalThis.chrome = {storage:{local:{get,set},session:{get:async()=>({})},onChanged:{addListener:fn=>listeners.push(fn)}},
-    permissions:{contains:async()=>false},runtime:{openOptionsPage(){}},tabs:{query:async()=>[]}};
+    permissions:{contains:async()=>false},runtime:{openOptionsPage(){},getManifest:()=>({version:'0.9.786'})},tabs:{query:async()=>[]}};
   return {byId,stored,set};
 }
 
@@ -51,6 +51,7 @@ test('options follows the app\'s language and keeps only the connection, the Chr
   assert.equal(globalThis.document.documentElement.lang, 'ru');
   assert.equal(env.byId.get('open-settings').textContent, catalogs.ru.openSettings);
   assert.equal(env.byId.get('workerUrl').value, url);
+  assert.equal(env.byId.get('version').textContent, catalogs.ru['version.only'].replace('{version}', '0.9.786'), 'your own Worker: the version, no claim about the app');
   assert.equal(env.stored.acceptConsents, false, 'an old Chrome value is left for the app to take on the next fill (fill-settings.js), not dropped here');
 });
 

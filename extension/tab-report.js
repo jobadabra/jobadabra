@@ -19,7 +19,7 @@ import {settings} from './flow.js';
 import {stopFromApp} from './stop.js';
 import {pollBackgroundApply} from './background-apply.js';
 import {mayReloadSelf} from './self-reload.js';
-import {askStore, storeCopy, storeTarget, watchStore} from './store-update.js';
+import {askStore, standingOf, storeCopy, storeTarget, watchStore} from './store-update.js';
 
 // This browser (one Chrome profile), the same across its restarts, unlike `boot`: the app keeps each browser's tabs apart, so a second
 // profile or a test Chrome with this extension never makes this one's forms look closed (8 Oct 2026). A random id, nothing about you.
@@ -93,6 +93,8 @@ export function createTabReport(ctx) {
       // Why (12 Dec 2026, owner: the extension must follow the app): a store copy asks Chrome for the update and reloads only for one Chrome has downloaded (store-update.js); the app's version alone would reload the same old files.
       const store = storeCopy(chrome.runtime.getManifest());
       if (store) askStore({latest: answer?.latest, running: manifest, newer}).then(status => status && decide('worker', `asked the store for ${answer.latest}: ${status}`)).catch(error => decide('worker', `the store could not be asked: ${error.message}`));
+      const {storeAsked, storeReady} = await chrome.storage.local.get(['storeAsked', 'storeReady']);
+      await chrome.storage.local.set({versionStanding: {version: manifest, standing: standingOf({latest: answer?.latest, running, store, asked: storeAsked, ready: storeReady, newer})}});   // what the settings page shows (options.js)
       const target = store ? await storeTarget(manifest) : {latest: answer?.latest, running, reloadedFor};
       if (mayReloadSelf({...target, busy: readingNow() || fillsNow.size > 0, owned: globalThis.__jobadabraBackgroundOwned === true, newer})) {
         await chrome.storage.local.set(store ? {storeLoaded: target.latest} : {reloadedFor: target.latest});

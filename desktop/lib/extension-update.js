@@ -31,14 +31,16 @@ export function storeReader(fetcher = guarded(globalThis.fetch, 'ask the Chrome 
 
 /**
  * seen: the person's check-in {id, version} or null; latest: the version this app ships; store: the published one ('' = not known).
- * -> {state, version, target}: '' nothing to say · 'update' the store has a newer one (target) · 'on-way' the store has none yet · 'reload' a copy loaded from a folder, whose files are newer (target).
+ * -> {state, version, target, standing}: '' nothing to say · 'update' the store has a newer one (target) · 'on-way' the store has none yet · 'reload' a copy loaded from a folder, whose files are newer (target).
+ * standing: what the settings row says beside the version: the state, 'current' for a copy that is not older, '' when nothing is known.
  */
 export function updateOf({seen, latest, store}) {
-  const version = seen?.version || '', none = {state: '', version, target: ''};
-  if (!version || !latest || !olderThan(version, latest)) return none;
-  if (seen.id !== STORE_EXTENSION_ID) return {state: 'reload', version, target: latest};
-  if (!store) return none;
-  return olderThan(version, store) ? {state: 'update', version, target: store} : {state: 'on-way', version, target: ''};
+  const version = seen?.version || '', is = (state, target = '') => ({state, version, target, standing: state});
+  if (!version || !latest) return is('');
+  if (!olderThan(version, latest)) return {...is(''), standing: 'current'};
+  if (seen.id !== STORE_EXTENSION_ID) return is('reload', latest);
+  if (!store) return is('');
+  return olderThan(version, store) ? is('update', store) : is('on-way');
 }
 
 /** The window's question, answered from the last check-in; the store is asked only for a store copy older than the app. */

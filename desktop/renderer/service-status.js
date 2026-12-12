@@ -33,8 +33,8 @@ export const START_REPORT_MS = 40 * 1000;
 export const justStarted = () => (globalThis.performance?.now?.() ?? Infinity) < START_REPORT_MS;
 // The state from a record (installed copies, last report, browser up), live or kept (settings.js serviceChecks). A kept record is judged
 // at the time it was taken (record.at): Connected six hours ago is still the last known state, the first paint shows it.
-export const extensionFrom = (record, {justStarted: started = false} = {}) => extensionState({known: !!record, installed: record?.installed || [],
-  seen: record?.seen || null, browserRunning: record?.browserUp ?? null, now: record?.at ?? Date.now(), justStarted: started});
+export const extensionFrom = (record, {justStarted: started = false} = {}) => ({...extensionState({known: !!record, installed: record?.installed || [],
+  seen: record?.seen || null, browserRunning: record?.browserUp ?? null, now: record?.at ?? Date.now(), justStarted: started}), standing: record?.standing || ''});   // standing: up to date or not (lib/extension-update.js)
 // The AI card of Settings → Connections: on only while the key works. keyBad = the provider refused the saved key (state().aiKeyBad, lib/ai-key-health.js).
 export const aiService = (ready, keyBad) => ({on: !!ready && !keyBad, words: ready && keyBad ? t('helpers.keyRefused') : ''});
 /**
