@@ -19,6 +19,7 @@ import {settings} from './flow.js';
 import {stopFromApp} from './stop.js';
 import {pollBackgroundApply} from './background-apply.js';
 import {mayReloadSelf} from './self-reload.js';
+import {askStore, storeCopy, storeTarget, watchStore} from './store-update.js';
 
 // This browser (one Chrome profile), the same across its restarts, unlike `boot`: the app keeps each browser's tabs apart, so a second
 // profile or a test Chrome with this extension never makes this one's forms look closed (8 Oct 2026). A random id, nothing about you.
@@ -89,10 +90,14 @@ export function createTabReport(ctx) {
       // report after the last one ends does it.
       // Why (2026-10-28, e2e proof of Background automation): the hidden browser's copy never reloads (extension/self-reload.js): Chrome disables a reloaded unpacked extension there.
       const {reloadedFor} = await chrome.storage.local.get('reloadedFor');
-      if (mayReloadSelf({latest: answer?.latest, running, reloadedFor, busy: readingNow() || fillsNow.size > 0, owned: globalThis.__jobadabraBackgroundOwned === true, newer})) {
-        await chrome.storage.local.set({reloadedFor: answer.latest});
+      // Why (12 Dec 2026, owner: the extension must follow the app): a store copy asks Chrome for the update and reloads only for one Chrome has downloaded (store-update.js); the app's version alone would reload the same old files.
+      const store = storeCopy(chrome.runtime.getManifest());
+      if (store) askStore({latest: answer?.latest, running: manifest, newer}).then(status => status && decide('worker', `asked the store for ${answer.latest}: ${status}`)).catch(error => decide('worker', `the store could not be asked: ${error.message}`));
+      const target = store ? await storeTarget(manifest) : {latest: answer?.latest, running, reloadedFor};
+      if (mayReloadSelf({...target, busy: readingNow() || fillsNow.size > 0, owned: globalThis.__jobadabraBackgroundOwned === true, newer})) {
+        await chrome.storage.local.set(store ? {storeLoaded: target.latest} : {reloadedFor: target.latest});
         await keepMemory().catch(() => {});   // the newest copy of the tabs' memory: the tabs outlive the reload (extension/tab-memory.js)
-        await decide('worker', `reloading for version ${answer.latest}`);
+        await decide('worker', `reloading for version ${target.latest}`);
         chrome.runtime.reload();
       }
     } catch (error) {
@@ -133,6 +138,7 @@ export function createTabReport(ctx) {
   });
   chrome.tabs.onUpdated.addListener((tabId, info) => { if (info.url || info.status === 'complete') reportTabs(); });
   chrome.runtime.onStartup.addListener(reportTabs);
+  watchStore(reportTabs);   // Chrome downloaded a store update: loaded by this report, or by the first one after the fill ends
   // Also every 30 s, so an app started after the tabs were opened still learns about them. Only if it isn't there
   // already: creating an alarm that exists resets it, and this worker wakes far more often than every 30 s.
   ensureAlarm({get: name => chrome.alarms.get(name), create: (name, info) => chrome.alarms.create(name, info)});

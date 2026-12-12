@@ -18,7 +18,7 @@ test('the report sends the manifest version apart from the version it reloaded f
   const code = fs.readFileSync(new URL('../../../../extension/tab-report.js', import.meta.url), 'utf8');
   assert.match(code, /version: manifest, reloadedFor: reloaded/);
   assert.doesNotMatch(code, /version: running/);
-  assert.match(code, /mayReloadSelf\(\{latest: answer\?\.latest, running,/);
+  assert.match(code, /: \{latest: answer\?\.latest, running, reloadedFor\};/);
   assert.match(fs.readFileSync(new URL('../../../../extension/self-reload.js', import.meta.url), 'utf8'), /newer\(latest, running\)/);
   assert.doesNotMatch(code, /newer\(answer\.latest, chrome\.runtime\.getManifest/);
 });
