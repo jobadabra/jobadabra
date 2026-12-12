@@ -23,6 +23,7 @@ import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
 import {scoreAfterTailoring} from './score-after-tailoring.js';
 import {trackTailoring} from './tailor-flow.js';
+import {trackKit} from './everyday-flows.js';
 import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
@@ -78,8 +79,11 @@ export function registerKitHandlers(ctx) {
     if (storage.settings().cloud?.repo) await syncJobs(storage).catch(error => log(`Cloud job list: ${error.message}`));
     // Quietly: the result comes as a notification (and the row's Apply), not as log output.
     const lines = [];
-    const {code: exit} = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line),
-      pipeline.triggerEnv('you'));
+    const {code: exit} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
+      const ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you'));
+      said(ran.code, lines);
+      return ran;
+    });
     const stopped = stoppedWith(exit, lines);
     if (stopped) {
       if (quiet && !silent) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line

@@ -38,7 +38,7 @@ const modules={
     run:forbidden('real engine'),posting:async()=>root().job,jobs:async()=>({jobs:[root().job]}),
     work:(_storage,kind,_log,run)=>{root().work=Promise.resolve().then(()=>run(text=>root().tee.push(text),{aborted:false}));return root().work;}},
 };
-const REAL=['kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
+const REAL=['kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js','everyday-flows.js','run-failure.js','run-result.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
 registerHooks({load(url,context,next){
   if(!url.startsWith(lib)||REAL.includes(url.slice(lib.length)))return next(url,context);
   const name=url.slice(lib.length),exports=modules[name];

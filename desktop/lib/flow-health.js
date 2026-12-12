@@ -1,4 +1,4 @@
-// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import, Apply, Find jobs, Tailor CV and its letter) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import, Apply, Find jobs, Tailor CV and its letter, the kit, Check Gmail, the extension) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
 // Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
 // it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
@@ -31,6 +31,9 @@ export const FLOWS = {
   tailor: {steps: ['cv', 'posting', 'write', 'check', 'print'], limitMs: 45 * MIN,   // lib/tailor-flow.js; up to three AI calls of 10 min each (lib/ai/cli-base.js TIMEOUT_MS): the CV read, the tailoring, its second try
     reasons: ['no-ai', 'no-cv', 'no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
   letter: {steps: ['posting', 'write', 'print'], limitMs: 25 * MIN, reasons: ['no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
+  kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
+  mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline']},
+  extension: {steps: ['store', 'connect'], limitMs: 30 * MIN, reasons: ['no-browser']},   // adding it takes a minute; the site alerts only when the rate falls (many decide not to)
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
