@@ -3,7 +3,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {PROGRESSIVE, load, looks, nextState, save, stillLocked} from '../../../renderer/menu-reveal.js';
-import {STOPS, captureRun, cardSpot, markSeen, nextPresent, seen, stopsFor} from '../../../renderer/menu-tour.js';
+import {STOPS, captureRun, cardSpot, markSeen, nextPresent, seen, setUp, stopsFor} from '../../../renderer/menu-tour.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 const empty = {revealed: [], opened: []};
@@ -87,15 +87,30 @@ test('the palette does not list the More rows as pages (they are not .nav button
   assert.doesNotMatch(read('pages/menu.js'), /className: 'nav[ '"]/);
 });
 
-test('the tour: eleven stops in order, only those on screen, shown once', () => {
-  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'applying', 'actions', 'more', 'feedback', 'theme', 'collapse', 'palette', 'sessions', 'activity']);
-  assert.deepEqual(stopsFor(selector => !selector.includes('more')).map(stop => stop.id), ['focus', 'jobs', 'applying', 'actions', 'feedback', 'theme', 'collapse', 'palette', 'sessions', 'activity']);
+test('the tour: fourteen stops in order, only those on screen, shown once', () => {
+  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'more', 'feedback', 'look', 'palette', 'sessions', 'activity']);
+  assert.deepEqual(stopsFor(selector => !selector.includes('more')).map(stop => stop.id), ['focus', 'jobs', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'feedback', 'look', 'palette', 'sessions', 'activity']);
   const store = new Map(), storage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
   assert.equal(seen(storage), false);
   markSeen(storage);
   assert.equal(seen(storage), true);
   assert.equal(seen({getItem: () => { throw new Error('blocked'); }}), true);   // blocked storage: never nag
-  for (const stop of STOPS) assert.ok(read('index.html').includes(stop.target.startsWith('#') ? `id="${stop.target.slice(1)}"` : `data-view="${stop.target.match(/data-view="([a-z]+)"/)[1]}"`), stop.id);
+  for (const stop of STOPS.filter(each => !each.view)) assert.ok(read('index.html').includes(stop.target.startsWith('#') ? `id="${stop.target.slice(1)}"` : `data-view="${stop.target.match(/data-view="([a-z]+)"/)[1]}"`), stop.id);
+});
+
+// Why (owner, 12 Dec 2026): the tour shows Gmail, notifications and Always on in their own place; what is set up already is left out. The job stop is a sample, so it always shows.
+test('the tour leaves out what is set up already', () => {
+  const asked = ['job', 'gmail', 'notify', 'always'];
+  const shown = now => stopsFor(() => true, setUp(now)).map(stop => stop.id).filter(id => asked.includes(id));
+  assert.deepEqual(shown({}), asked, 'a first launch: nothing connected, no job');
+  assert.deepEqual(shown({checks: {gmail: {connected: true}}}), ['job', 'notify', 'always']);
+  assert.deepEqual(shown({checks: {google: {connected: true}}}), ['job', 'notify', 'always'], 'Gmail through the Google sign-in');
+  assert.deepEqual(shown({state: {notifyBy: ['telegram']}}), ['job', 'gmail', 'always']);
+  assert.deepEqual(shown({state: {notifyBy: ['app']}}), asked, 'only notifications on this computer: email and Telegram are still worth showing');
+  assert.deepEqual(shown({hosted: {on: true}}), ['job', 'gmail', 'notify']);
+  assert.deepEqual(shown({state: {settings: {cloud: {repo: 'me/jobs'}}}}), ['job', 'gmail', 'notify']);
+  const html = read('index.html');
+  for (const stop of STOPS.filter(each => each.section)) assert.ok(html.includes(`data-settings-page="${stop.section}"`), `${stop.id}: its section exists`);
 });
 
 test('the tour never shows in a screenshot run (owner, 17 Oct 2026: it covered the sidebar in PR shots)', () => {
@@ -112,6 +127,9 @@ test('the tour card stays inside the window: beside a menu button, or above a wi
   assert.equal(cardSpot({...card, rect: {top: 2, height: 20}}).top, 8, 'a stop at the very top');
   assert.equal(cardSpot({...card, rect: {top: 850, height: 36}}).top, 772, 'a menu button at the foot: lifted so the whole card shows (900 - 120 - 8)');
   assert.deepEqual(cardSpot({...card, rect: {top: 850, height: 50}, above: true}), {top: 718, left: 226}, 'a bar at the foot: the card sits above it');
+  assert.deepEqual(cardSpot({...card, rect: {top: 0, bottom: 800, right: 1400, height: 800}, inside: true}), {top: 656, left: 1126}, 'a panel: the card sits in its lower right corner');
+  assert.equal(cardSpot({...card, rect: {top: 300, bottom: 360, right: 1400, height: 60}, beside: true}).top, 372, 'a Settings card: under it, so its button stays free');
+  assert.equal(cardSpot({...card, rect: {top: 600, bottom: 860, right: 1400, height: 260}, beside: true}).top, 468, 'no room under it: above it');
   assert.equal(cardSpot({...card, rect: {top: 100, height: 36}, cardHeight: 2000}).top, 8, 'a window shorter than the card: top edge wins');
   assert.equal(cardSpot({...card, rect: {top: 300, height: 40}, viewport: {width: 300, height: 900}}).left, 42, 'a narrow window: the card is pulled in from the right edge (300 - 250 - 8)');
 });
