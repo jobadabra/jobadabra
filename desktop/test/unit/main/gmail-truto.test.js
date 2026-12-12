@@ -80,7 +80,7 @@ test('status comes from the secret store alone; Disconnect is the engine\'s forg
   const handlers = {}, ran = [];
   const pipeline = {run: async (_storage, args) => { ran.push(args); return {code: 0, stdout: '{"ok": false, "code": "site", "said": "Truto could not be reached"}'}; }};
   registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}});
-  assert.deepEqual(Object.keys(handlers).sort(), ['gmailConnect', 'gmailConnectCancel', 'gmailDisconnect', 'gmailStatus']);
+  assert.deepEqual(Object.keys(handlers).sort(), ['gmailConnect', 'gmailConnectCancel', 'gmailDisconnect', 'gmailStatus', 'gmailTest']);
   assert.deepEqual(await handlers.gmailDisconnect(), {ok: false, code: 'site'}, 'Truto unreachable: Disconnect does not say done');
   assert.deepEqual(ran[0], ['src.sources.gmail_truto', 'forget']);
   assert.deepEqual(await handlers.gmailConnectCancel(), {ok: true});
@@ -145,4 +145,23 @@ test('Disconnect refused by Truto reaches the card as refused, with its own word
     assert.ok(lines.disconnectRefused?.includes('myaccount.google.com/permissions'), locale);
     assert.doesNotMatch(lines.disconnectRefused, /minute/i, `${locale}: waiting does not help a refusal`);
   }
+});
+
+// Owner, 12 Dec 2026: "can we have a test button?" Test runs the engine's test (the address, then the last 7 days' mail); the card says how many, or why not.
+test('Test: the engine\'s read reaches the card as a count, and each failure as its own words', async () => {
+  const handlers = {}, ran = [];
+  let stdout = '{"ok": true, "email": "sam@example.com", "recent": 12}';
+  const pipeline = {run: async (_storage, args) => { ran.push(args); return {code: 0, stdout}; }};
+  registerGmailHandlers({truto: true, DEMO: false, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, pipeline, storage: {}, appLog: () => {}});
+  assert.deepEqual(await handlers.gmailTest(), {ok: true, email: 'sam@example.com', recent: 12});
+  assert.deepEqual(ran[0], ['src.sources.gmail_truto', 'test']);
+  stdout = '{"ok": false, "code": "account", "said": "gone"}';
+  assert.deepEqual(await handlers.gmailTest(), {ok: false, code: 'account'});
+  const {trutoTestWords} = await import('../../../renderer/gmail-imap-words.js');
+  assert.equal(trutoTestWords({ok: true, email: 'sam@example.com', recent: 12}), 'Gmail works: read 12 emails from the last 7 days, as sam@example.com.');
+  assert.match(trutoTestWords({ok: true, email: 'sam@example.com', recent: 50}), /read 50\+ emails/);
+  assert.match(trutoTestWords({ok: true, email: 'sam@example.com', recent: 0}), /no email in the last 7 days/);
+  assert.match(trutoTestWords({ok: false, code: 'account'}), /connection is gone/);
+  assert.match(trutoTestWords({ok: false, code: 'site'}), /could not be reached/);
+  assert.match(trutoTestWords({ok: false, code: 'http'}), /^Gmail could not be read\. Try again/);
 });

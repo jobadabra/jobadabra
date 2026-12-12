@@ -17,6 +17,7 @@ Usage (the app's Settings → Gmail):
   python -m src.sources.gmail_truto save      # {"account"} as JSON on stdin: keeps the account id the connect page handed back, reads
                                               # its address once and keeps it: {"ok": true, "email"} or {"ok": false, "code", "said"}
   python -m src.sources.gmail_truto check     # one read of the account's address: {"ok": true, "email"} or {"ok": false, "code", "said"}
+  python -m src.sources.gmail_truto test      # Settings → Gmail → Test: check, then one page of the last 7 days' mail: {"ok", "email", "recent"}
   python -m src.sources.gmail_truto forget    # removes the connection at Truto, then the items here (Settings → Gmail → Disconnect)"""
 import argparse
 import html
@@ -234,9 +235,24 @@ def check(reader=None):
         return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
 
 
+def test(reader=None):
+    """Settings → Gmail → Test (owner, 12 Dec 2026: "can we have a test button?"): the address, then one page of the last 7 days' mail, so the
+    mail itself is proven readable, not only the sign-in. -> {"ok": True, "email", "recent"} (recent stops at PAGE) or check's failure."""
+    reader = reader or GmailTruto.from_env()
+    found = check(reader) if reader is not None else {'ok': False, 'code': 'not-connected', 'said': ''}
+    if not found['ok']:
+        return found
+    try:
+        return {**found, 'recent': len(reader.search('newer_than:7d', limit=PAGE))}
+    except TrutoRefused as refused:
+        return {'ok': False, 'code': refused.code, 'said': refused.said}
+    except (OSError, ValueError) as error:
+        return {'ok': False, 'code': 'offline', 'said': str(error)[:200]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('action', choices=('tenant', 'save', 'check', 'forget'))
+    parser.add_argument('action', choices=('tenant', 'save', 'check', 'test', 'forget'))
     action = parser.parse_args(argv).action
     if action == 'tenant':
         print(json.dumps({'tenant': tenant()}))
@@ -252,6 +268,8 @@ def main(argv=None):
         print(json.dumps(found))
     elif action == 'check':
         print(json.dumps(check()))
+    elif action == 'test':
+        print(json.dumps(test()))
     else:
         done = forget()
         said = {'site': 'Truto could not be reached to remove the access', 'refused': 'Truto refused to remove the access'}

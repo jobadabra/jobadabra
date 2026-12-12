@@ -5,7 +5,7 @@
 // Google's sign-in through Truto in the person's browser, the button becomes Cancel while it waits, and only Disconnect shows once connected. The app-password dialog stays, unused.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
-import {disconnectWords, failureWords} from '../gmail-imap-words.js';
+import {disconnectWords, failureWords, trutoTestWords} from '../gmail-imap-words.js';
 import {setGmailConnected} from './gmail-offer.js';
 
 // What the card needs from its page, given by bindGmail (pages/connections.js): the red way out and the service cards' noteCheck (no import back, no cycle).
@@ -36,6 +36,7 @@ function drawTruto(connected) {
   $('gmail-connect').hidden = connected && !page.waiting;
   $('gmail-connect').className = page.waiting ? 'secondary' : 'primary';
   $('gmail-again').hidden = !page.waiting;
+  $('gmail-test').hidden = !connected || page.waiting;   // Test beside Disconnect once connected (owner, 12 Dec 2026)
   $('gmail-connect').textContent = t(page.waiting ? 'pagesGmailTruto.cancel' : 'pagesGmailImap.connect');
 }
 
@@ -58,6 +59,17 @@ async function openTruto() {
   if (answer?.ok) message('gmail-message', t('pagesGmailTruto.connected', {email: answer.email}), 'ok');
   else message('gmail-message', TRUTO_FAILURES.has(answer?.code) ? t(`pagesGmailTruto.${answer.code}`) : answer?.error || t('pagesGmailTruto.failed'), answer?.code === 'cancelled' ? '' : 'error');
   showGmail().catch(() => {});
+}
+
+/** Test through Truto: the engine reads the address and one page of the last 7 days' mail; the card says how many, or why not. */
+async function testTruto() {
+  const button = $('gmail-test');
+  if (button.disabled) return;
+  button.disabled = true;
+  message('gmail-message', t('pagesGmailTruto.testing'), 'waiting');
+  const answer = await window.pilot.gmailTest().catch(error => ({ok: false, error: error.message}));
+  button.disabled = false;
+  message('gmail-message', trutoTestWords(answer), answer?.ok ? 'ok' : 'error');
 }
 
 /** Show the 2-Step Verification step (hidden at first: App passwords is one Google sign-in; owner, 9 Dec 2026: "Start at App passwords (Recommended)"). */
@@ -105,6 +117,7 @@ export function bindGmail({wayOut, noteCheck}) {
   Object.assign(page, {wayOut, noteCheck});
   $('gmail-connect').addEventListener('click', () => (page.truto ? connectTruto() : openDialog()));
   $('gmail-again').addEventListener('click', openTruto);
+  $('gmail-test').addEventListener('click', testTruto);
   $('gmail-imap-go').addEventListener('click', test);
   $('gmail-no-two-step').addEventListener('click', showTwoStep);
   // How the app password is kept (owner, 9 Dec 2026: "Put an icon with a tooltip."): the shield's words, on hover or keyboard focus (style.css .tip).
