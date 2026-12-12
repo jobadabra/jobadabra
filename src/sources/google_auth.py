@@ -4,11 +4,11 @@ The token answer's `scope` says what the user really allowed (the consent screen
 the refresh token so callers keep only what works and say what is missing (src/sources/google_scopes.py). Tests: tests/unit/sources/test_google_scopes.py."""
 import base64
 import hashlib
+import http.client
 import http.server
 import json
 import secrets
 import threading
-import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -61,6 +61,8 @@ def wait_for_redirect(server, respond, timeout=300):
     server.respond = respond
     threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()
     server.answered.wait(timeout)
+    with server.turn:   # an answer being exchanged at the time limit finishes first, so the page and the app say the same; a later one gets a 404
+        server.answered.set()
     server.shutdown()
 
 
@@ -95,7 +97,7 @@ def authorize(client_id, client_secret, open_browser=webbrowser.open, only=None,
             return google_page.render(None, theme, failed=outcome['error'])
         try:
             tokens = exchange(client_id, client_secret, params['code'], redirect, verifier)
-        except (urllib.error.URLError, ValueError) as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:   # a URLError and a bare read timeout are both OSError
             outcome['error'] = f'Google did not answer ({type(error).__name__})'
             return google_page.render(None, theme, failed=outcome['error'])
         outcome['tokens'], outcome['parts'] = tokens, scopes.parts_in(tokens.get('scope'))
