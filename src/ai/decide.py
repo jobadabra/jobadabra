@@ -20,7 +20,7 @@ import sys
 import threading
 from datetime import datetime, timezone
 
-from .. import budget_tape
+from .. import budget_tape, finder_reads
 from . import cost, decide_gate, engine
 from .models import SMALL_MODEL
 from .providers.contract import detail, error_facts
@@ -343,8 +343,11 @@ def _ask(topic, pairs, answers, instructions, client, allowance):
         except Exception as error:  # noqa: BLE001 — the caller's rule decides this time
             if _is_limit(error):
                 _stop(error)
+            elif not cost.refused_key(error) and not cost.stopped(error):   # the person's own key or plan is no news about our AI checks
+                finder_reads.note(finder_reads.AI, False)   # kept only for the employer finder's share (src/contribute.py)
             detail(f'decide {topic}', error)
             return got
+        finder_reads.note(finder_reads.AI, True)
         got[start:start + len(chunk)] = [None] * len(chunk)
         for number, answer in (results.items() if isinstance(results, dict) else ()):   # another layout: nothing kept, every item unknown
             if number in numbers[:len(chunk)] and isinstance(answer, str) and answer in answers:
