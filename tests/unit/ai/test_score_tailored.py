@@ -7,11 +7,12 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from src import desktop_tailored, store
+from src import desktop_tailored, digest, store
 from src.ai import score, score_evidence, score_tailored
 from src.stores import memory
 
 URL = 'https://jobs.example/1'
+PROFILE = '# Experience\nSRE, Kubernetes.'
 
 
 def need(what, shown_in, weight='core'):
@@ -81,6 +82,25 @@ class ScoreTailoredTest(unittest.TestCase):
                 self.assertEqual(desktop_tailored.score_tailored_job(db, stores, 'https://jobs.example/other', client({})), {'scored': False})
         row = stores.matches.get(URL)
         self.assertEqual((row['fit'], row['fit_detail']['gaps'], row['fit_detail']['evidence']['before']), (80, 'g', data['score']))
+
+
+    def test_something_new_in_the_experience_scores_the_job_anew(self):
+        """Why (owner, 12 Dec 2026, the AI box): a saved fact is about the person, so the fit itself is judged again; the small check alone could never raise it."""
+        stores = memory.open_store()
+        stores.matches.upsert({'url': URL, 'title': 'SRE', 'company': 'Acme', 'fit': 60, 'status': 'Open', 'fit_detail': {'strengths': '', 'gaps': 'g', 'parts': {}}})
+        made = {**scored(), 'tier': 'A', 'components': {}, 'reason': 'r', 'strengths': [], 'gaps': [], 'confidence': 'high', 'before': 70, 'score': 88, 'reachable': 88}
+        usage = SimpleNamespace(input_tokens=1, output_tokens=1)
+        with tempfile.TemporaryDirectory() as folder, store.connect(os.path.join(folder, 'jobs.db')) as db:
+            store.import_watch_report(db, {'jobs': [{'company': 'Acme', 'id': '1', 'title': 'SRE', 'location': 'Zurich', 'url': URL}]})
+            db.execute("UPDATE jobs SET description='Run the platform.'")
+            score.save(db, digest.eligible_jobs(db)[0][0], 'm', {'score': 60}, 'profile')
+            with mock.patch.object(score, 'score_one', return_value=(made, usage)) as one:
+                done = desktop_tailored.score_anew(db, stores, URL + '/', PROFILE, client=mock.Mock())
+                self.assertEqual(one.call_count, 1)
+                self.assertIsNone(desktop_tailored.score_anew(db, stores, 'https://jobs.example/other', PROFILE, client=mock.Mock()), 'a job not held here: the small check runs instead')
+        self.assertEqual((done['fit'], done['evidence']['before']), (88, 70))
+        row = stores.matches.get(URL)
+        self.assertEqual((row['fit'], row['status'], row['title']), (88, 'Open', 'SRE'))
 
 
 if __name__ == '__main__':

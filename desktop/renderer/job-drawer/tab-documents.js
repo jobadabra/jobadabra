@@ -10,11 +10,10 @@ import {tailoredNow} from '../score-gain.js';
 import {stateCard} from './parts.js';
 import {jobLetterView} from './job-letter.js';
 import {docButton, docCard, docCopy, letterPanel, rows} from './documents-rows.js';
+import {addTailorAgain} from './tailor-again.js';
 
-const POLL = 2000;   // how often a reopened tab asks whether the run ended
-
-const tailor = (job, redraw) => async () => {
-  const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url).catch(error => ({ok: false, error: error.message}));
+const tailor = (job, redraw) => async (request = {}) => {
+  const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url, request).catch(error => ({ok: false, error: error.message}));
   if (result.ok) {
     tailoredNow(job, result);
     redraw();
@@ -35,27 +34,6 @@ function tailorButton(job, redraw, status, label = t('helpers.tailor')) {
 }
 
 const readyStatus = () => [pill(t('helpers.ready'), 'good'), t('helpers.changesHighlighted')];
-
-// Why (12 Dec 2026, a tester): after replacing their CV there was no way to make a tailored one again.
-// The Status cell says what runs; a run still going when the tab is opened again is shown the same way (cvOf.working), so a second one cannot be started.
-function againButton(job, redraw, status) {
-  const busy = () => { run.disabled = true; run.setAttribute('aria-busy', 'true'); run.textContent = t('helpers.tailoring'); status.replaceChildren(pill(t('helpers.writing'), 'info'), t('helpers.cvKept')); };
-  const run = docButton(t('helpers.tailorAgain'), async () => {
-    busy();
-    const error = await tailor(job, redraw)();
-    if (error) failed(error);
-  });
-  const failed = error => {
-    run.disabled = false; run.removeAttribute('aria-busy'); run.textContent = t('helpers.tailorAgain');
-    status.replaceChildren(...readyStatus(), pill(t('helpers.failed'), 'bad'), error);   // the CV they have is still the good one
-  };
-  const follow = async (seen = false) => {
-    const {working = false, tailorError = ''} = await window.pilot.cvOf(job.url).catch(() => null) || {};
-    if (working) { if (!seen) busy(); setTimeout(() => { if (status.isConnected !== false) follow(true); }, POLL); } else if (seen) { if (tailorError) failed(tailorError); else redraw(); }
-  };
-  follow();
-  return run;
-}
 
 /** "Tailor CV" ("Tailor again" for a tailored job) for another tab (Match): the same run as the Documents button; a failure is said in its tooltip and on the button. */
 export function tailorAction(job, redraw) {
@@ -83,7 +61,7 @@ function cvCard(job, files, redraw) {
   } else if (file) actions.push(el('span', 'muted small', t('helpers.largeSave')));
   pairs.push([t('helpers.actions'), actions]);
   const list = rows(pairs);
-  if (job.code) [...list.querySelectorAll('dd')].at(-1).append(againButton(job, redraw, list.querySelector('dd')));
+  if (job.code) addTailorAgain({list, actions: [...list.querySelectorAll('dd')].at(-1), job, run: tailor(job, redraw), redraw});
   return docCard(t('helpers.tailoredCv'), 'file', 'violet', list);
 }
 

@@ -8,6 +8,7 @@ import * as claudeCode from './claude-code.js';
 import * as cvlib from './cv.js';
 import * as inPlace from './cv-inplace-run.js';
 import * as experience from './experience.js';
+import {wishOf} from './tailor-feedback.js';
 import * as files from './files.js';
 import * as github from './github.js';
 import * as storeFiles from './store/files.js';
@@ -95,7 +96,8 @@ export function registerKitHandlers(ctx) {
   };
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
-  const tailorCv = async (code, name = 'this job', {show = true, quiet = false} = {}) => {
+  // clean-code-ok: Why (12 Dec 2026): the function is as complex as before (52); only its head changed, to take the person's request (lib/tailor-feedback.js); splitting it is its own refactor.
+  const tailorCv = async (code, name = 'this job', {show = true, quiet = false, request = {}} = {}) => {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
     if (!key && !ai) return noAi(quiet);
     try {
@@ -109,7 +111,9 @@ export function registerKitHandlers(ctx) {
       // The person's own PDF edited in place when it can be (same design, fonts and pages); otherwise today's template.
       const own = readCvPdf ? await inPlace.prepare(storage, base, readCvPdf) : {why: 'no PDF reader'};
       if (own.why) appLog('cv', 'tailored CV from the template', {code, why: own.why});
-      let feedback = '', result, applied, printed, edited = null;
+      // request: what the person asked of this CV (Documents → "Tell the AI what to change"). Their words reach the AI inside the same limits: the checks below (applyTailoring) hold either way.
+      const wish = wishOf(request);
+      let feedback = wish.asked, result, applied, printed, edited = null;
       const about = await cvlib.aboutFor(storage);   // read once, for both attempts
       for (let attempt = 0; attempt < 2; attempt++) {
         const answer = await cvlib.tailor(storage, job, key, {client: ai, feedback, base, room: own.room, about});   // Why (owner, 28 Oct 2026, About you D1c): the prompt takes the About you bundle, not the whole Profile (salary stays out)
@@ -128,16 +132,16 @@ export function registerKitHandlers(ctx) {
         }
         printed = await printPdf(cvlib.writeHtml(storage, applied.cv, `${code}.html`));
         if (!printed.overflow.length) break;
-        feedback = `Your last version didn't fit on page ${printed.overflow.join(', ')}: make the bullets on that page shorter or drop one, so it fits.`;
+        feedback = `${wish.again}Your last version didn't fit on page ${printed.overflow.join(', ')}: make the bullets on that page shorter or drop one, so it fits.`;
         if (attempt === 1) applied.warnings.push(`Page ${printed.overflow.join(', ')} is too full and its end is cut off: tailor again, or shorten it by hand.`);
       }
       const record = {job: {code, title: job.title, company: job.company, url: job.url}, createdAt: new Date().toISOString(),
-        model: cvlib.MODEL, usd: Math.round(cost * 100) / 100, changes: result.changes, warnings: applied.warnings, cv: applied.cv, review: applied.review, result,
+        model: cvlib.MODEL, usd: Math.round(cost * 100) / 100, changes: result.changes, warnings: applied.warnings, cv: applied.cv, review: applied.review, result, ...wish.kept,
         ...(edited ? {inPlace: edited.inPlace} : {})};
       cvlib.save(storage, code, record, printed.pdf);
       if (edited) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), edited.inPlace.pages.length)); }
       catch (error) { appLog('cv', 'review pages not drawn', {code, error: error.message}); }
-      const scoring = scoreAfterTailoring(storage, job.url);   // beside the letter, so the person waits for neither twice
+      const scoring = scoreAfterTailoring(storage, job.url, {anew: wish.anew});   // beside the letter, so the person waits for neither twice
       // The job's cover letter with it (kit's or drafted from this CV); a failure leaves the CV standing and is said in the notification.
       const letter = await makeJobLetter({...job, code}, applied.cv);
       cost += letter.usd || 0;

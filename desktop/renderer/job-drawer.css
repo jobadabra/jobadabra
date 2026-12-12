@@ -112,8 +112,11 @@
 .doc-rows > dt { font-weight: 400; font-size: var(--fs-sm); color: var(--muted); }
 .doc-rows > dd { font-weight: 600; font-size: var(--fs-lg); }
 .doc-rows > dd button, .doc-rows > dd .letter-shown { font-size: var(--fs-md); }
-.doc-rows > dd .letter-shown { font-weight: 400; }
+.doc-rows > dd .letter-shown, .doc-rows > dd .muted.small { font-weight: 400; }
 .doc-rows > dd { padding-left: var(--sp-4); }
+/* What a request says that is new about the person (tailor-again.js): each fact with its role under it, then one note. */
+.doc-rows .doc-value.tailor-facts { flex-direction: column; align-items: flex-start; }
+.tailor-fact { display: grid; gap: var(--sp-1); font-size: var(--fs-md); }
 .summary-rows.doc-rows > :nth-child(n+3) { border-top: 1px solid var(--line); }
 .doc-rows > dt.is-top { align-items: flex-start; padding-top: var(--sp-4); }
 .doc-rows .doc-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); overflow: visible; }
