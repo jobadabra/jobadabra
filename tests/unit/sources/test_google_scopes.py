@@ -89,7 +89,7 @@ class MissingScopeTest(unittest.TestCase):
         self.assertEqual(FakeGoogle(None).profile()['emailAddress'], 'a@b.c')
 
 
-def answer(server, respond):
+def answer(server, respond, _timeout):
     """Google's redirect arriving: the page is drawn inside the request."""
     answer.page = respond({'code': 'c', 'state': 'S'})
 
