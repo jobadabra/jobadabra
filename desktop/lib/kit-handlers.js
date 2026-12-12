@@ -101,12 +101,13 @@ export function registerKitHandlers(ctx) {
   // clean-code-ok: Why (12 Dec 2026): the function is as complex as before (52); only its head changed, to take the person's request (lib/tailor-feedback.js); splitting it is its own refactor.
   const tailorOne = async (flow, code, name, {show = true, quiet = false, request = {}}) => {
     const key = storage.secret('ANTHROPIC_API_KEY'), ai = claudeCode.client(storage);
-    flow.step('posting');
+    flow.step('cv');
     if (!key && !ai) { flow.why('no-ai'); return noAi(quiet); }
     try {
       const current = await atUpload.currentCv(storage, {client: ai, key, look: keepLook}), main = current.cv;
       if (!main) { flow.why('no-cv'); return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')}; }
       let cost = current.usd;
+      flow.step('posting');
       const job = await pipeline.posting(storage, code);
       if (!job.ok) { flow.why('no-posting'); return {ok: false, error: job.error}; }
       const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)

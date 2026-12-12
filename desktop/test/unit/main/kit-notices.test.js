@@ -220,5 +220,7 @@ test('Tailor CV reports how it ended to Flow health: done, its step and reason w
   assert.deepEqual(await p.tailorCv('J1', 'SRE · Acme', {quiet: true}), {ok: false, error: 'Provider text with a name'});
   p.state.missingCV = true;
   await p.tailorCv('J1', 'SRE · Acme');
-  assert.deepEqual(ends, [['you', 'ok', 'print', ''], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'posting', 'no-cv']]);
+  Object.assign(p.state, {missingCV: false, job: {ok: false, error: 'The posting is gone'}});
+  await p.tailorCv('J1', 'SRE · Acme');
+  assert.deepEqual(ends, [['you', 'ok', 'print', ''], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'cv', 'no-cv'], ['you', 'failed', 'posting', 'no-posting']]);
 });
