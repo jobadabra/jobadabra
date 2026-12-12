@@ -87,7 +87,9 @@ async function disconnect() {
   message('gmail-message', t('pagesConnections.disconnecting'), 'waiting');
   const answer = await window.pilot.gmailDisconnect().catch(error => ({ok: false, error: error.message}));
   const words = page.truto ? 'pagesGmailTruto' : 'pagesGmailImap';
-  message('gmail-message', answer?.ok ? t(`${words}.disconnected`) : answer?.error || t(`${words}.disconnectFailed`), answer?.ok ? 'ok' : 'error');
+  // Truto said no (src/sources/gmail_truto.py revoke 'refused') is told apart from Truto not reached: the first is ours to fix, waiting does not help.
+  const failed = page.truto && answer?.code === 'refused' ? 'disconnectRefused' : 'disconnectFailed';
+  message('gmail-message', answer?.ok ? t(`${words}.disconnected`) : answer?.error || t(`${words}.${failed}`), answer?.ok ? 'ok' : 'error');
   showGmail().catch(() => {});
 }
 
