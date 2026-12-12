@@ -36,9 +36,9 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   const health = searchFlow(trigger, {ai: () => aiReadyOf(storage)});   // how the search ends, for Flow health
   return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage), {note})
     .then(done => {
-      health.end(done?.run);
       const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped, ai: aiReadyOf(storage)}) : 0;
-      if (max) scoreQueue(storage, onLine, trigger, {max, send}).catch(() => {});
+      const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
+      void health.end(done?.run, queue);
       return done;
     });
 }

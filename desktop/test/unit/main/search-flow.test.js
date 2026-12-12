@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {afterEach, test} from 'node:test';
 import {FLOWS, startFlowHealth} from '../../../lib/flow-health.js';
 import {stoppedReason} from '../../../lib/pipeline-run.js';
-import {searchEnding, searchFlow} from '../../../lib/search-flow.js';
+import {queueEnding, searchEnding, searchFlow} from '../../../lib/search-flow.js';
 
 const good = {ok: true, found: 180, new: 40, scored: 12, log: ['Digest ready: 10 jobs, 40 new.']};
 const sent = [];
@@ -13,7 +13,7 @@ afterEach(() => startFlowHealth(null));
 
 test('each ending: worked, its time up, stopped, no connection, gone quiet, not delivered, nothing found, nothing scored', () => {
   const cases = [
-    [good, 'ok', ''], [{...good, endedByTime: true}, 'ok', ''], [{...good, ok: false, stopped: 'you'}, 'cancelled', ''], [null, 'cancelled', ''],
+    [good, 'ok', ''], [{...good, endedByTime: true}, 'ok', ''], [{...good, endedByTime: true, scored: 0}, 'ok', ''], [{...good, ok: false, stopped: 'you'}, 'cancelled', ''], [null, 'cancelled', ''],
     [{ok: false, log: ['urllib.error.URLError: <urlopen error [Errno 8] nodename nor servname provided>']}, 'handoff', 'offline'],
     [{ok: false, log: [`⚠️ ${stoppedReason('no output for 15 min')} The last thing it did: reading Sam Clinic`, 'x']}, 'failed', 'went-quiet'],
     [{...good, ok: false, problem: 'Telegram refused the message'}, 'failed', 'not-delivered'],
@@ -29,6 +29,27 @@ test('each ending: worked, its time up, stopped, no connection, gone quiet, not 
     assert.ok(['', 'failed', ...FLOWS.search.reasons].includes(ending.reason));
   }
   assert.equal(searchEnding({...good, scored: 0}, {ai: false}).outcome, 'ok', 'no AI set up: nothing is scored, by design');
+});
+
+// Gitar on #4624: a search whose time was up before its first score leaves the scores to the queue; that is no failure, unless the queue scores nothing either.
+test('a search that left its scores to the queue is told when the queue ends, by what the queue scored', async () => {
+  const unscored = {...good, endedByTime: true, scored: 0}, queue = (last, more = {}) => ({run: {ok: true, log: ['Scoring now: ab12', last], ...more}});
+  for (const [record, done, want] of [
+    [unscored, queue('Scored 9 of 12 job(s)'), ['ok', undefined]], [unscored, queue('Scored 0 of 12 job(s)'), ['failed', 'nothing-scored']], [unscored, queue('Scored 0 of 2 job(s)'), ['ok', undefined]],
+    [{...good, scored: 0}, queue('Scored 4 of 12 job(s)'), ['ok', undefined]], [unscored, queue('x', {ok: false, stopped: 'you'}), ['cancelled', undefined]], [unscored, null, ['cancelled', undefined]],
+    [good, queue('Scored 0 of 12 job(s)'), ['ok', undefined]],
+  ]) {
+    track();
+    const run = searchFlow('you');
+    let finish;
+    run.begin();
+    const told = run.end(record, new Promise(resolve => { finish = resolve; }));
+    assert.equal(sent.length, record === good ? 2 : 1, 'a search with scores is told at once; the others wait for the queue');
+    finish(done);
+    await told;
+    assert.deepEqual(sent.slice(1).map(item => [item.outcome, item.reason]), [want]);
+  }
+  assert.equal(queueEnding({ok: false, log: ['TypeError: Sam Clinic']}).reason, 'failed');
 });
 
 test('one start when it really runs, one end; a press that joined a running search sends nothing', () => {
