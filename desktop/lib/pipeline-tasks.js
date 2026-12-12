@@ -12,6 +12,7 @@ import {running, stopTask, tracked} from './pipeline-queue.js';
 import {run} from './pipeline-run.js';
 import {searchSteps} from './search-steps.js';
 import {searchDone} from './search-report.js';
+import {searchFlow} from './search-flow.js';
 import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
 import {besideSteps} from './search-beside.js';
@@ -32,10 +33,12 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   if (running()?.note === SCORE_QUEUE_NOTE) stopTask();
   let left = 0, waits = false;   // found jobs this search said it did not score; whether it kept jobs or postings waiting for the check after it
   const seen = line => { left = waitingOf(line) ?? left; waits = waits || waitsOf(line); };
-  return tracked(storage, 'search', trigger, onLine, (tee, signal) => searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}), {mode}, searchSummary(storage), {note})
+  const health = searchFlow(trigger, {ai: () => aiReadyOf(storage)});   // how the search ends, for Flow health
+  return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage), {note})
     .then(done => {
       const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped, ai: aiReadyOf(storage)}) : 0;
-      if (max) scoreQueue(storage, onLine, trigger, {max, send}).catch(() => {});
+      const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
+      void health.end(done?.run, queue);
       return done;
     });
 }

@@ -1,4 +1,4 @@
-// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import, Apply) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Flow health: each attempt at a key flow (Connect Gmail, Connect Google, AI setup, the CV import, Apply, Find jobs) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
 // Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
 // it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
@@ -26,6 +26,7 @@ export const FLOWS = {
     reasons: ['cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
       'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused']},
+  search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
