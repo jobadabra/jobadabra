@@ -119,12 +119,14 @@ export function mailResult(log) {
   const updates = (end < 0 ? after : after.slice(0, end)).filter(line => /^\S/.test(line) && !/^Cronjob run logged/.test(line));
   return {updates, summary: log.filter(line => /^Mail: /.test(line)).pop() || null};
 }
-// Find new employers (the scout), from the button, Telegram or the schedule; its time paces the next one.
-// paste: a file holding a page the person pasted (Employers → Add from a page): its companies are checked first (src/scout_paste.py).
-export function scout(storage, onLine, trigger = 'you', batch = null, {paste = ''} = {}) {   // null: the engine's own size for the queue (src/scout.py batch_for)
+/**
+ * Checks the companies of a page the person pasted (Employers → Add from a page; src/scout_paste.py). The only employer check with a run of its own: every other one is the last
+ * step of Find jobs (lib/search-steps.js). `paste`: the file holding the page.
+ */
+export function scout(storage, onLine, trigger = 'you', {paste = ''} = {}) {
   const send = deliveryReady(storage) ? ['--send'] : [];  // no Telegram: the app shows it
   storage.saveSettings({lastScoutAt: new Date().toISOString()});
-  return task(storage, 'scout', ['src', 'scout', ...send, '--log-run', ...(batch ? ['--batch', String(batch)] : []), ...(paste ? ['--paste-file', paste] : []),
+  return task(storage, 'scout', ['src', 'scout', ...send, '--log-run', ...(paste ? ['--paste-file', paste] : []),
     '--budget', String(SCOUT_BUDGET_S)], onLine, trigger, paste ? {note: 'Companies from a page you pasted'} : {});
 }
 // The day's insight when it is due, asked by the schedule while our servers run the search (lib/one-place.js); its time marks the ask so it is made once per UTC day (lib/schedule.js insightDue).
@@ -157,12 +159,12 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     const startedAt = new Date().toISOString();   // "Your search changed" compares with when a refresh began, not ended (renderer/search-changed.js)
     // LinkedIn jobs (switch on, lib/linkedin-headless.js) is read beside the engine's steps on the press's own clock, for a person's own press only (ownPress); otherwise this is just searchSteps.
     const steps = () => searchSteps(storage, onLine, mode, trigger, undefined, {employers});
-    const {code, result, endedByTime} = await besideSteps(storage, onLine, signal, {mode, trigger, employers, note}, steps);
+    const {code, result, endedByTime, newEmployers} = await besideSteps(storage, onLine, signal, {mode, trigger, employers, note}, steps);
     storage.saveSettings({lastSearchAt: new Date().toISOString(), lastSearchStartedAt: startedAt, lastSearchOk: code === 0});
     searchDone({startedAt, ok: code === 0, stopped: code === null, trigger, endedByTime: !!endedByTime});
     if (code !== null) offerBrowserReads(storage, run).catch(() => {});   // the run offers "Find jobs using your browser" for the sites that refused it; it never reads them (lib/refused-offer.js)   // the search report (lib/search-report.js), when Technical reports are on
     if (code !== null) saveNextStep(storage, run).catch(() => {});   // the finished run's card says what comes next, from the engine's saved plan (lib/next-step.js, plan P3)
-    return {ok: code === 0, result, endedByTime: !!endedByTime};
+    return {ok: code === 0, result, endedByTime: !!endedByTime, newEmployers};
   })();
 }
 

@@ -329,6 +329,7 @@ export const messages = {
     "few": "{count} întrebări pentru tine",
     "other": "{count} de întrebări pentru tine"
   },
+  "employersFound": {"one":"{amount} angajator nou de urmărit găsit","few":"{amount} angajatori noi de urmărit găsiți","other":"{amount} de angajatori noi de urmărit găsiți"},
   "employersAdded": {
     "one": "{amount} angajator adăugat",
     "few": "{amount} angajatori adăugați",

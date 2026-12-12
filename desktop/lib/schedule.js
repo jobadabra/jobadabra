@@ -1,4 +1,4 @@
-// Searches, Gmail checks, the day's insight and new-employer finds on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
+// Searches, Gmail checks and the day's insight on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
 import {cadence, MAIL_HOURS} from './cadence.js';
 
 export const EVERY_HOURS = 4;  // default; the user picks it in Settings → How often
@@ -51,21 +51,10 @@ export function insightDue(settings, now = Date.now()) {
   return !settings.lastInsightAt || new Date(settings.lastInsightAt).toISOString().slice(0, 10) !== new Date(now).toISOString().slice(0, 10);
 }
 
-// The next "Find new employers" (the scout: new job feeds for the crawl, no AI): daily or weekly after the last one
-// (Settings → How often), on this Mac unless Always on runs it on GitHub. The first one after the first search.
-const SCOUT_EVERY = {daily: 24, weekly: 7 * 24};
-export function nextScoutAt(settings) {
-  if (!settings.setupDone || settings.cloud?.repo || !settings.lastSearchAt) return null;
-  const hours = SCOUT_EVERY[cadence(settings).scout];
-  if (!hours) return null;
-  return settings.lastScoutAt ? Date.parse(settings.lastScoutAt) + hours * 3600 * 1000 : Date.parse(settings.lastSearchAt);
-}
-export const scoutDue = (settings, now = Date.now()) => { const next = nextScoutAt(settings); return next != null && now >= next; };
-
 // Every 10 minutes (and after waking): a due search, announced by soon() a minute before it starts;
 // otherwise a due Gmail check (quick, so no announcement; the app notifies when it finds something).
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search and does not announce one, and asks for the day's insight instead.
-export function startSchedule(storage, {search, mail = async () => {}, scout = async () => {}, insight = async () => {}}, powerMonitor,
+export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
   {soon = () => {}, headsUp = HEADS_UP_MS, firstCheck = 30 * 1000, covered = async () => false, clock = Date.now} = {}) {
   let busy = false;
   const check = async () => {
@@ -80,7 +69,6 @@ export function startSchedule(storage, {search, mail = async () => {}, scout = a
       }
       if (mailDue(storage.settings())) await mail();
       if (servers && insightDue(storage.settings(), clock())) await insight();
-      if (scoutDue(storage.settings())) await scout();
     } finally { busy = false; }
   };
   const timer = setInterval(check, 10 * 60 * 1000);
@@ -90,18 +78,18 @@ export function startSchedule(storage, {search, mail = async () => {}, scout = a
 }
 
 // Always on: when GitHub runs each job next, from the schedule the app wrote to the user's repo (lib/cadence.js
-// crons: jobs checks at :30 from 07:30, Gmail on the hour, new employers 08:15), in this Mac's time zone.
-// GitHub may start a scheduled run some minutes late. {search, mail, scout}: ms or null (off).
+// crons: jobs checks at :30 from 07:30, Gmail on the hour), in this Mac's time zone.
+// GitHub may start a scheduled run some minutes late. {search, mail}: ms or null (off).
 export function cloudNextAt(settings, now = Date.now()) {
-  if (!settings.cloud?.repo) return {search: null, mail: null, scout: null};
-  const {search, mail, scout} = cadence(settings);
-  const next = (times, weekday = null) => {
+  if (!settings.cloud?.repo) return {search: null, mail: null};
+  const {search, mail} = cadence(settings);
+  const next = times => {
     for (let day = 0; day <= 8; day++) {
       for (const [hour, minute] of [...times].sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1])) {
         const at = new Date(now);
         at.setDate(at.getDate() + day);
         at.setHours(hour, minute, 0, 0);
-        if (at.getTime() > now && (weekday == null || at.getDay() === weekday)) return at.getTime();
+        if (at.getTime() > now) return at.getTime();
       }
     }
     return null;
@@ -110,6 +98,5 @@ export function cloudNextAt(settings, now = Date.now()) {
   return {
     search: searchHours.length ? next(searchHours.map(hour => [hour, 30])) : null,
     mail: MAIL_HOURS[mail] ? next(MAIL_HOURS[mail].map(hour => [hour, 0])) : null,
-    scout: scout === 'off' ? null : next([[8, 15]], scout === 'weekly' ? 1 : null),
   };
 }

@@ -47,7 +47,7 @@ export const focusMode = ({notionConnected = false, gettingStarted = false} = {}
 export const ENOUGH_FEEDS = 10;
 export function employersAdvice(run, {runs = [], settings = {}} = {}) {
   if (!run || run.kind !== 'search' || run.live || run.ok === false) return null;
-  const scouted = !!settings.lastScoutAt || finished(runs, 'scout').length > 0;
+  const scouted = !!settings.lastScoutAt || [run, ...runs].some(one => one.newEmployers != null) || finished(runs, 'scout').length > 0;   // newEmployers: the finder ran inside that search; a 'scout' row: from before 12 Dec 2026
   if (!scouted) return {text: t('helperFlow.searchWider')};
   if (run.feeds != null && run.feeds < ENOUGH_FEEDS) {
     return {text: t('helperFlow.searchFewSites', {count: run.feeds})};

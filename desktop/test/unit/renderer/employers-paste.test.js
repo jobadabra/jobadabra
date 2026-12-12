@@ -8,7 +8,7 @@ const read = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 test('Add from a page is wired from the window to the scout', () => {
   assert.match(read('../../../preload.cjs'), /employersFromPage: call\('employersFromPage'\)/);
   assert.match(read('../../../lib/employers-handlers.js'), /ipcMain\.handle\('employersFromPage'/);
-  assert.match(read('../../../main.js'), /scoutFromPage: file => pipeline\.scout\(storage, log, 'you', null, \{paste: file\}\)/);
+  assert.match(read('../../../main.js'), /scoutFromPage: file => pipeline\.scout\(storage, log, 'you', \{paste: file\}\)/);
   assert.match(read('../../../renderer/pages/employers-paste.js'), /window\.pilot\.employersFromPage\(/);
   assert.match(read('../../../renderer/pages/employers.js'), /addPasteButton\(\)/);
 });

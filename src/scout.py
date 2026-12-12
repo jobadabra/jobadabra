@@ -267,6 +267,22 @@ def discover(db, run=None, out=print, today=None):
     return kept
 
 
+def tell(args, message, worth, results):
+    """What a finished run says: inside Find jobs (--in-search) one line with how many new employers it found, none when it found none, which
+    desktop/lib/search-steps.js reads; else its summary, sent to Telegram (--send, when `worth` it) or shown by the app.
+    Why (12 Dec 2026, owner: "Shouldn't it happen inside Find jobs or in the background without informing the user?"): the app shows a run's
+    last message as its result, so this step's own message took the place of the search's."""
+    if args.in_search:
+        found = sum(1 for _, outcome in results if outcome['status'] == 'found')
+        if found:
+            print(f'New employers to watch: {found}')
+    elif args.send and worth and not disabled('telegram'):
+        print(message)
+        telegram.deliver(message, *telegram.credentials(), **cards.delivery(message))
+    else:
+        telegram.to_app(message)  # no Telegram: the desktop app shows the summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--db', type=Path, default=JOBS_DB)
@@ -275,6 +291,8 @@ def main():
     parser.add_argument('--send', action='store_true', help='send the summary to Telegram')
     parser.add_argument('--log-run', action='store_true', help="log this run in the active store's run history (⏱️ Search runs on "
                                                                  'Notion; the desktop app does)')
+    parser.add_argument('--in-search', action='store_true',
+                        help="a step of one Find jobs run: no message and no row of its own, one line with how many new employers it found, only when it found some")
     parser.add_argument('--publish-index', action='store_true',
                         help='the central scout: after the run, verify every feed and upload the employer index '
                              '(needs INDEX_PUBLISH_KEY; URL: JOBADABRA_INDEX_URL or the default)')
@@ -382,11 +400,7 @@ def main():
     message = telegram_summary(summary, results)
     log['headline'] = run_headline(message)
     log['subject'] = cron_runs.counted(sum(1 for _, outcome in results if outcome['status'] == 'found'), 'new feed')
-    if args.send and not disabled('telegram') and worth_sending(summary, results):
-        print(message)
-        telegram.deliver(message, *telegram.credentials(), **cards.delivery(message))
-    else:
-        telegram.to_app(message)  # no Telegram: the desktop app shows the summary
+    tell(args, message, worth_sending(summary, results), results)
     if logged:
         run_log.log_run(stores, log)
     if scout_core.CENTRAL:

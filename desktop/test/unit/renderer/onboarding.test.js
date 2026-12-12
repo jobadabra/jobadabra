@@ -52,6 +52,8 @@ test('a search suggests Find jobs again when none ever ran or too few employer s
   assert.match(employersAdvice(search({feeds: 1}), {runs: [run('scout', 1)]}).text, /^Only 1 employer site searched/);
   assert.equal(employersAdvice(search({feeds: ENOUGH_FEEDS}), {settings: {lastScoutAt: '2026-10-06T20:00:00Z'}}), null);
   assert.equal(employersAdvice(search(), {runs: [run('scout', 1)]}), null);                                        // count unknown: no claim
+  assert.equal(employersAdvice(search({newEmployers: 0})), null, 'the finder ran inside this search: its record says so, before the window reads the settings again');
+  assert.equal(employersAdvice(search(), {runs: [{kind: 'search', id: 3, ok: true, newEmployers: 4}]}), null, 'or inside an earlier one');
   assert.equal(employersAdvice(search({live: true})), null);
   assert.equal(employersAdvice(search({ok: false})), null);                                                         // a failed search says why it failed instead
   assert.equal(employersAdvice({kind: 'mail', id: 1, ok: true}), null);

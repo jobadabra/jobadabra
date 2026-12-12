@@ -11,13 +11,12 @@ import {assertNothingRunning, commonProblems, whatARunShows} from './engine-supp
 import {startEngineKit} from './engine-kit.mjs';
 
 let kit;
-// Why (1 Nov 2026, tj, #2908): the first Find jobs of a fresh install also runs the employer finder (search-steps.js: no lastScoutAt = due), whose own digest send (src/scout.py) ended in a Python
-// traceback with home-folder paths in the Technical log. Every send now goes through telegram.deliver, so this journey plays that first press as it is: no setting hides the finder.
+// The first Find jobs of a fresh install also runs the employer finder (search-steps.js: no lastScoutAt = due). Why (12 Dec 2026, owner: "Shouldn't it happen inside Find jobs or in the
+// background without informing the user?"): it sends no message of its own any more, so the search digest is the one send Telegram refuses here. Until then its send was refused too (#2908).
 before(async () => { kit = await startEngineKit({telegram: true}); });
 after(async () => { await kit?.close(); });
 
 // One more employer for the finder to check, named after the case: the cases share one kit, so the fixture's own new employer is checked by the first case only.
-// Why (2 Dec 2026, #4460): the finder no longer sends a "0 checked" summary (owner: "no 'New employer sources' when nothing was checked"); the 2nd and 3rd cases then had no finder send to refuse.
 function newEmployer(fault) {
   const file = kit.storage.path('config/scout_seeds.json');
   const seeds = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -36,14 +35,15 @@ for (const {fault, what} of REFUSALS) {
     assert.ok(TELEGRAM_FAILURES[fault], `the fake knows no failure called ${fault}`);
     kit.feed([`Senior Site Reliability Engineer, telegram ${fault}`]);
     const failedBefore = kit.telegram.stats.failed;
-    kit.storage.saveSettings({lastScoutAt: ''});   // the employer finder is due again, as on a fresh install's first press: its digest send meets the refusal too (#2908)
-    newEmployer(fault);   // an employer the finder has not checked yet: a run that checks nothing sends nothing (src/scout.py worth_sending), so each case brings its own
+    kit.storage.saveSettings({lastScoutAt: ''});   // the employer finder is due again, as on a fresh install's first press
+    newEmployer(fault);   // an employer the finder has not checked yet: something it would have sent a summary about
     kit.telegram.fail(fault);
     let done;
     try { done = await kit.runTask('refresh', 'run', 'you'); } finally { kit.telegram.pass(); }
     const seen = await whatARunShows(kit, done);
     const problems = commonProblems(kit, seen);
-    if (kit.telegram.stats.failed - failedBefore < 2) problems.push(`Telegram refused ${kit.telegram.stats.failed - failedBefore} send(s), the search digest and the employer finder's summary make 2: the finder did not run, so its send was not tested`);
+    if (!kit.storage.settings().lastScoutAt) problems.push('the employer finder did not run, so its silence was not tested');
+    if (kit.telegram.stats.failed - failedBefore !== 1) problems.push(`Telegram refused ${kit.telegram.stats.failed - failedBefore} send(s), not 1: only the search digest is sent, never a summary of the employer finder`);
     if (/^Completed$/.test(seen.pill)) problems.push('the run says plain "Completed" though its digest never reached the person');
     if (!/telegram/i.test(`${seen.words} ${seen.result}`)) problems.push(`nothing the person reads names Telegram: "${String(seen.result || seen.words).slice(0, 160)}"`);
     assert.deepEqual(problems, []);

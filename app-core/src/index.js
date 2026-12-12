@@ -220,10 +220,6 @@ export async function handleCommand(env, command) {
     case 'mail':
       await dispatch(env, { delay: '0' }, 'mail.yml');
       return botText(env, 'mail');
-    case 'employers':
-    case 'scout':
-      await dispatch(env, { batch: '15' }, 'scout.yml');
-      return botText(env, 'scout');
     case 'status': {
       // Notion ⏱️ Search runs is the one history, the same from the app, this bot and Notion.
       if (env.store) return formatRunItems(await env.store.runs(6), env);

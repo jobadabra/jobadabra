@@ -289,6 +289,7 @@ export const messages = {
   "seeNewJobs": {"one":"Vedi la nuova offerta ({count})","other":"Vedi le {count} nuove offerte","many":"Vedi le {count} nuove offerte"},
   "answerQuestions": {"one":"Rispondi a {count} domanda","other":"Rispondi a {count} domande","many":"Rispondi a {count} domande"},
   "questionsForYou": {"one":"{count} domanda per te","other":"{count} domande per te","many":"{count} domande per te"},
+  "employersFound": {"one":"Trovato {amount} nuovo datore da seguire","other":"Trovati {amount} nuovi datori da seguire","many":"Trovati {amount} nuovi datori da seguire"},
   "employersAdded": {"one":"{amount} datore aggiunto","other":"{amount} datori aggiunti","many":"{amount} datori aggiunti"},
   "todayNewJobs": {"one":"{amount} nuova offerta nella lista di oggi","other":"{amount} nuove offerte nella lista di oggi","many":"{amount} nuove offerte nella lista di oggi"},
   "unscoredJobs": {"one":"{count} offerta non valutata: {why}","other":"{count} offerte non valutate: {why}","many":"{count} offerte non valutate: {why}"},

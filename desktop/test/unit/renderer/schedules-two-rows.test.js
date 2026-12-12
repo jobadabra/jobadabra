@@ -28,10 +28,10 @@ test('saving one row writes only that row: a new install is not switched to a da
   assert.equal(crons({schedule: saved})['scout.yml'], null);
 });
 
-test('an older install pinned to daily keeps its employer run after the row is gone (UI only; when Find jobs looks for employers is its own design)', () => {
+test('an older install pinned to daily keeps that pace inside its scheduled search, and no timer of its own (lib/search-steps.js scoutDue)', () => {
   const pinned = {schedule: {scout: 'daily'}};
   assert.equal(cadence(pinned).scout, 'daily');
-  assert.match(crons(pinned)['scout.yml'], /^\d+ \d+ \* \* \*$/);
+  assert.equal(crons(pinned)['scout.yml'], null);
 });
 
 test('what people act on does not name the employer search: the few-jobs button, the Find jobs words, the progress step and its chip (owner, 5 Nov 2026)', async () => {
