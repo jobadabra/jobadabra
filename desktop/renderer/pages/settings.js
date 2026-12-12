@@ -226,6 +226,8 @@ for (const name of ['linkedin-changed', 'easy-apply-changed']) window.addEventLi
 export function refreshServices() {
   if (shared.state?.secrets) renderServices(quickStatus());
 }
+// An AI switch (pages/ai-engine.js switched()): the AI row follows at once, "Not working · …" for an AI that cannot run (owner's manual test, 11 Dec 2026).
+window.addEventListener('claude-help', () => { if (shared.state?.secrets) renderServices(quickStatus()); });
 // Settings opened: the service cards from what's known now, before the page's other reads.
 export function showServicesNow() {
   if (!shared.state?.secrets) return;

@@ -42,3 +42,10 @@ test('the real producer: Free AI\'s JPF1/JP1 token through lib/secrets.js ownSec
   assert.equal(aiSource(state('JP1.credit.token', {aiTrial: true})), 'free', 'the older credit key');
   assert.equal(aiSource(state('sk-ant-api03-own', {aiEngine: 'api'})), 'api');
 });
+
+// Owner's manual test, 11 Dec 2026 (practice app): after a card click to the API key with no key saved, the AI row still read "Connected · Claude Code · your plan"
+// until something else redrew Settings. A switch says so with the 'claude-help' event (pages/ai-engine.js switched()); the services rows redraw on it.
+test('a switch redraws the services rows, so the AI row says "Not working · …" at once', () => {
+  const page = fs.readFileSync(new URL('../../../renderer/pages/settings.js', import.meta.url), 'utf8');
+  assert.match(page, /addEventListener\('claude-help', [^\n]*renderServices\(quickStatus\(\)\)/);
+});
