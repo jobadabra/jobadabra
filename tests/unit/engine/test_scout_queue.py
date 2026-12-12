@@ -85,8 +85,9 @@ class NoPauseTest(unittest.TestCase):
 class CountryListsTest(unittest.TestCase):
     def test_a_countrys_own_lists_are_read_only_for_a_search_in_that_country(self):
         names = lambda countries: {getattr(s, 'list_name', '') for s in scout_candidates.default_sources(memory_db(), {}, countries)}
-        self.assertTrue({'swissdevjobs', 'jobs.ch employers'} <= names(['Switzerland', 'Germany']))
-        self.assertFalse({'swissdevjobs', 'jobs.ch employers'} & names(['Portugal']))
+        self.assertIn('jobs.ch employers', names(['Switzerland', 'Germany']))
+        self.assertNotIn('swissdevjobs', names(['Switzerland']), 'closed (12 Dec 2026): its list failed in every run and marked it "with warnings"')
+        self.assertNotIn('jobs.ch employers', names(['Portugal']))
         self.assertIn('wikidata', names(['Portugal']))
 
 

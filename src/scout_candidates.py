@@ -1,5 +1,5 @@
 """Source scout, harvest: where candidate employers come from (seed lists, Hacker News "Who is hiring?", hiring-without-whiteboards,
-SwissDevJobs, jobs.ch employers seen, Wikidata) and `harvest`, which queues them in scout_candidates.
+jobs.ch employers seen, Wikidata) and `harvest`, which queues them in scout_candidates.
 Tests: tests/unit/sources/test_scout.py, tests/guards/rules/test_seeds_private.py, tests/unit/ai/test_scout_ideas.py, tests/unit/sources/test_scout_e2e.py.
 """
 
@@ -89,24 +89,13 @@ def whiteboards_candidates(get=_get_text):
 
 
 def local_company_candidates(db):
-    """Employers already seen on jobs.ch / TechTree / SwissDevJobs, with their careers link and website when known. They are Swiss
+    """Employers already seen on jobs.ch / TechTree, with their careers link and website when known. They are Swiss
     employers by origin, so they go first: 85 with a known feed address, 75 otherwise."""
     for row in db.execute('SELECT name, careers_url, website FROM companies'):
         found = ats.detect(row['careers_url'] or '')
         yield dict(name=row['name'], origin='jobs.ch employer', priority=85 if found else 75,
                    ats=found[0] if found else None, slug=found[1] if found else None, careers=row['careers_url'],
                    website=row['website'] or None)
-
-
-def swissdevjobs_candidates(get=_get_json):
-    """Employers listed on SwissDevJobs (its public job list names each company and its website): Swiss tech employers by definition."""
-    seen = set()
-    for job in get('https://swissdevjobs.ch/api/jobsLight'):
-        name, site = (job.get('company') or '').strip(), (job.get('companyWebsiteLink') or '').strip()
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        yield dict(name=name, origin='SwissDevJobs employer', priority=88, website=f'https://{site}' if site and '//' not in site else site or None)
 
 
 WIKIDATA_QUERY = """SELECT ?label ?site (MAX(?staff) AS ?employees) WHERE {
@@ -308,15 +297,15 @@ def named(name, source, country=''):
 
 
 def default_sources(db, seeds, countries, skip=()):
-    """The lists a run reads. A list of one country's employers (jobs.ch, SwissDevJobs) only when one of the search's places is in that country
+    """The lists a run reads. A list of one country's employers (jobs.ch) only when one of the search's places is in that country
     (owner, 18 Oct 2026: a Lisbon or Berlin search started with Swiss names); a search outside IT reads no tech-only list."""
     every = [named('seeds', lambda: seed_candidates(seeds)), named('hacker news', hacker_news_candidates), named('whiteboards', whiteboards_candidates),
-             named('jobs.ch employers', lambda: local_company_candidates(db), 'Switzerland'), named('swissdevjobs', swissdevjobs_candidates, 'Switzerland'),
+             named('jobs.ch employers', lambda: local_company_candidates(db), 'Switzerland'),
              named('wikidata', lambda: wikidata_candidates(countries=central_countries(db, countries))), named('board employers', board_employer_candidates),
              named('wikidata industries', lambda: wikidata_industry_candidates(db, search_kinds(), industry_countries(countries),
                                                                                per_run=CENTRAL_INDUSTRY_QUERIES if scout_core.CENTRAL else INDUSTRY_QUERIES_PER_RUN))]
     if skip:
-        every = [s for s in every if s.list_name not in ('hacker news', 'whiteboards', 'swissdevjobs')]
+        every = [s for s in every if s.list_name not in ('hacker news', 'whiteboards')]
     return [s for s in every if not s.country or s.country in countries]
 
 

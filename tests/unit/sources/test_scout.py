@@ -66,8 +66,7 @@ class ScoutTests(unittest.TestCase):
         readme = '- [Acme](https://acme.test/jobs) | Geneva | x'
         with mock.patch.object(scout_candidates, 'LOCATION_WORDS', re.compile('.')), mock.patch.object(scout_candidates, 'ROLE_WORDS', re.compile('.')):
             tech = {'seeds': list(scout.seed_candidates(SEEDS)), 'hacker news': list(scout.hacker_news_candidates(get=get_hn)),
-                    'whiteboards': list(scout.whiteboards_candidates(get=lambda url: readme)),
-                    'swissdevjobs': list(scout.swissdevjobs_candidates(get=lambda url: [{'company': 'Acme', 'companyWebsiteLink': 'acme.test'}]))}
+                    'whiteboards': list(scout.whiteboards_candidates(get=lambda url: readme))}
         wikidata = {'results': {'bindings': [{'label': {'value': 'Hotelco'}, 'site': {'value': 'https://hotel.test'}}]}}
         with tempfile.TemporaryDirectory() as tmp, job_store.connect(Path(tmp) / 'jobs.sqlite') as db:
             db.execute("INSERT INTO companies (name, careers_url, website, updated_at) VALUES ('Shopco', '', 'https://shop.test', '2026-10-06')")

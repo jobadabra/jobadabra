@@ -31,7 +31,6 @@ Needs Python 3.10+ and nothing else: the core uses only the standard library.
 ```bash
 git clone https://github.com/<you>/jobadabra && cd jobadabra
 python3 -m src discover     # job boards (jobs.ch, TechTree): their jobs, and new employers to watch
-                            # (SwissDevJobs is tried too, but it blocks automated access)
 python3 -m src daily        # crawl every employer feed, add the board jobs, rank, print the digest
 python3 -m src feeds        # the employer-feed crawl as a filterable page: reports/latest.html
 python3 -m src doctor       # what's on, what's optional, and the one next step

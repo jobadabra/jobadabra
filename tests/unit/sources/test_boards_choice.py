@@ -1,5 +1,5 @@
 """Which job boards a search reads (src/sources/boards.py boards): developer boards only for IT roles (6 Oct 2026: a photographer's jobs check
-crawled SwissDevJobs and TechTree)."""
+crawled two boards of developer jobs)."""
 import unittest
 from pathlib import Path
 import sys
@@ -18,11 +18,11 @@ class BoardChoiceTests(unittest.TestCase):
 
     def test_an_it_search_keeps_every_board(self):
         sre = {'role_keywords': ['site reliability', r'\bsre\b'], 'locations': GENEVA}
-        self.assertEqual(boards.boards(sre), ['jobs.ch', 'SwissDevJobs', 'TechTree'])
+        self.assertEqual(boards.boards(sre), ['jobs.ch', 'TechTree'], 'SwissDevJobs closed (12 Dec 2026): never read')
         self.assertEqual(boards.boards({**sre, 'locations': BERLIN}), ['TechTree'])
 
     def test_roles_not_known_yet_count_as_it(self):
-        self.assertEqual(boards.boards({'role_keywords': [], 'locations': GENEVA}), ['jobs.ch', 'SwissDevJobs', 'TechTree'])
+        self.assertEqual(boards.boards({'role_keywords': [], 'locations': GENEVA}), ['jobs.ch', 'TechTree'])
 
 
 if __name__ == '__main__':

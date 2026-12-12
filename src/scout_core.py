@@ -41,10 +41,11 @@ RECHECK_DAYS = {'low': 21, 'none': 90, 'watch': 7}   # watch: a careers page wit
 # Tier 1 feeds are crawled with this many matching roles anywhere: their Zurich/London roles come and go.
 TIER1_MIN_RELEVANT = 3
 SMALL_GUESS = 5   # a guessed feed with fewer jobs is checked against the company's own careers page (find_feed)
-# Lists of software employers only: Hacker News "Who is hiring?", hiring-without-whiteboards, SwissDevJobs, and the seed lists unless the seed file
+# Lists of software employers only: Hacker News "Who is hiring?", hiring-without-whiteboards, and the seed lists unless the seed file
 # says "tech_only": false (absent means true: every app copied the shipped tech list at first run). A search outside IT neither harvests nor probes
 # them (6 Oct 2026: a photographer's runs checked Netflix, Stripe and Databricks while the AI's Geneva retail and watchmaking ideas waited in the
 # queue). Wikidata, jobs.ch employers and the AI's ideas cover every trade.
+# 'SwissDevJobs' (closed, 12 Dec 2026) stays for the names older runs queued from it: still left out of a search outside IT.
 TECH_LIST_ORIGINS = ('Hacker News', 'hiring-without-whiteboards', 'SwissDevJobs')
 SEED_ORIGINS = ('Tier 1 seed', 'Seed list:')
 
