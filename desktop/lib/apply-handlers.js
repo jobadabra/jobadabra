@@ -29,7 +29,7 @@ import {createCheckFirst} from './apply-check-first.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
 import {registerGmailHandlers} from './gmail-imap-handlers.js';
-import {registerGoogleConnect} from './google-connect.js';
+import {registerGoogleConnect} from './google-connect-handlers.js';
 import os from 'node:os';
 import {log as appLog} from './log.js';
 import {createTakeOver} from './ladder/rung5-takeover.js';

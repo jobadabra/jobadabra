@@ -15,7 +15,7 @@ export const FLOWS = {
   gmail: {steps: ['prepare', 'link', 'browser', 'consent', 'save'], limitMs: 12 * MIN,   // lib/gmail-truto.js WAIT_MS is 10 min
     reasons: ['site', 'browser', 'timeout', 'account', 'missing', 'password', 'refused', 'all-mail', 'offline', 'unreachable']},
   google: {steps: ['browser', 'consent', 'save'], limitMs: 7 * MIN,   // the engine waits 5 min for Google's answer (src/sources/google_auth.py)
-    reasons: ['no-app', 'timeout', 'unreachable', 'refused', 'missing', 'token', 'check']},   // lib/google-connect.js ENDINGS
+    reasons: ['no-app', 'timeout', 'unreachable', 'refused', 'missing', 'token', 'check']},   // lib/google-connect-handlers.js ENDINGS
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];

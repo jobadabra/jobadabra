@@ -1,10 +1,10 @@
-// Connect Google (lib/google-connect.js) as the window presses it, with a stand-in engine: what the window gets, and the one start and end each attempt reports (lib/flow-health.js).
+// Connect Google (lib/google-connect-handlers.js) as the window presses it, with a stand-in engine: what the window gets, and the one start and end each attempt reports (lib/flow-health.js).
 // Guard: privacy — the engine's sentences and Google's answer never leave the computer, only a code.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {afterEach, test} from 'node:test';
 import {startFlowHealth} from '../../../lib/flow-health.js';
-import {ENDINGS, registerGoogleConnect} from '../../../lib/google-connect.js';
+import {ENDINGS, registerGoogleConnect} from '../../../lib/google-connect-handlers.js';
 
 const OPENING = 'Opening Google sign-in. If no browser opens, visit:', STORED = "Stored in this computer's secret store: jobadabra.google";
 // `play(say, cancel)` is the engine and the person: it says lines, may press Cancel, and gives the exit code.
