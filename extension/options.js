@@ -14,7 +14,15 @@ let connectionState = 'checking', connectionDetail = ['looking'];
 function renderLanguage() {
   localize(document, i18n);
   pairWords(connectionState, ...connectionDetail);
+  versionLine();
 }
+// This copy's version and, while the app answers, whether it is the newest: kept by the report every 30 s (tab-report.js, store-update.js standingOf).
+async function versionLine() {
+  const {version} = chrome.runtime.getManifest(), {versionStanding} = await chrome.storage.local.get('versionStanding').catch(() => ({}));   // storage that fails: the version alone
+  const key = connectionState === 'connected' && versionStanding?.version === version && {current: 'version.current', update: 'version.update', 'on-way': 'version.onWay'}[versionStanding.standing];
+  $('version').textContent = t(key || 'version.only', {version});
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.versionStanding) versionLine(); });
 i18n.subscribe(renderLanguage);
 const APP_URL = 'http://127.0.0.1';
 const usesApp = url => !url || url.startsWith(APP_URL);   // the same rule as flow.js: not our own Worker
@@ -53,9 +61,11 @@ async function connectToApp() {
     $('workerUrl').value = workerUrl;
     $('token').value = token;
     pairWords('connected', 'connected');
+    versionLine();
     await api({workerUrl, token}, '/extension/review', {method: 'POST', body: '{}'}).catch(() => {});
   } catch (error) {
     pairWords('disconnected', 'connectError', {error});
+    versionLine();
   }
 }
 $('pair').addEventListener('click', connectToApp);

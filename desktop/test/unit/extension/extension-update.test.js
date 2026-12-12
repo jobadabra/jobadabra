@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {GRACE_MS, STORE_CHECK, createExtensionUpdate, storeReader, storeVersionIn, updateOf} from '../../../lib/extension-update.js';
 import {STORE_EXTENSION_ID} from '../../../lib/server-env.js';
 import {inBrowser} from '../../../renderer/browser-words.js';
-import {updateView} from '../../../renderer/extension-update-view.js';
+import {updateView, versionWords} from '../../../renderer/extension-update-view.js';
 
 const store = version => ({id: STORE_EXTENSION_ID, version});
 // The store's real answer of 12 Dec 2026, shortened.
@@ -17,7 +17,7 @@ test('the published version is read from the store\'s answer, never from the XML
 
 test('each case has its one state', () => {
   const at = (seen, latest, published) => updateOf({seen, latest, store: published});
-  assert.deepEqual(at(store('0.9.700'), '0.9.786', '0.9.786'), {state: 'update', version: '0.9.700', target: '0.9.786'});
+  assert.deepEqual(at(store('0.9.700'), '0.9.786', '0.9.786'), {state: 'update', version: '0.9.700', target: '0.9.786', standing: 'update'});
   assert.equal(at(store('0.9.700'), '0.9.793', '0.9.786').target, '0.9.786', 'a beta app: what the store can give, not what the app ships');
   assert.equal(at(store('0.9.786'), '0.9.793', '0.9.786').state, 'on-way');
   assert.equal(at(store('0.9.793'), '0.9.793', '0.9.786').state, '', 'current');
@@ -73,4 +73,14 @@ test('the card: a button only where there is something to do; the Jobs bar only 
 test('in Edge the words name Edge and its page, and the store keeps its name', () => {
   assert.equal(inBrowser('A newer extension is on its way from the Chrome Web Store', 'Microsoft Edge'), 'A newer extension is on its way from the Chrome Web Store');
   assert.equal(inBrowser('Your Chrome extension: chrome://extensions', 'Microsoft Edge'), 'Your Edge extension: edge://extensions');
+});
+
+test('the settings row: the version, and whether it is the newest when that is known', () => {
+  assert.equal(updateOf({seen: store('0.9.786'), latest: '0.9.786', store: ''}).standing, 'current');
+  assert.equal(updateOf({seen: store('0.9.700'), latest: '0.9.786', store: ''}).standing, '');
+  assert.equal(versionWords('0.9.786', 'current'), 'v0.9.786 · up to date');
+  assert.equal(versionWords('0.9.700', 'reload'), 'v0.9.700 · update available');
+  assert.equal(versionWords('0.9.786', 'on-way'), 'v0.9.786 · newer one on its way');
+  assert.equal(versionWords('0.9.700', ''), 'v0.9.700');
+  assert.equal(versionWords('', 'current'), '');
 });

@@ -3,6 +3,10 @@
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 
+const STANDING = {current: 'upToDate', update: 'available', reload: 'available', 'on-way': 'onWay'};
+/** The version as the settings rows show it: "v0.9.786 · up to date"; the version alone when its standing is not known, '' without one. standing: lib/extension-update.js. */
+export const versionWords = (version, standing) => (version ? `v${version}${STANDING[standing] ? ` · ${t(`pagesExtensionUpdate.${STANDING[standing]}`)}` : ''}` : '');
+
 /** update: {state, version, target}. -> {title, step, still, button, short} or null when there is nothing to say; no button and no short (the Jobs bar's words) while the store has no newer version. */
 export function updateView(update) {
   if (!update?.state) return null;

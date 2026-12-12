@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setImmediate} from 'node:timers/promises';
-import {ASK_EVERY_MS, askNow, storeCopy} from '../../../../extension/store-update.js';
+import {ASK_EVERY_MS, askNow, standingOf, storeCopy} from '../../../../extension/store-update.js';
 import {newer} from '../../../scripts/extension-stamp.mjs';
 
 const STORE = {version: '0.9.700', update_url: 'https://clients2.google.com/service/update2/crx'};
@@ -85,4 +85,33 @@ test('an unpacked copy keeps its own flow: it reloads for the app\'s version and
   await copy.report();
   assert.equal(copy.seen.checks, 0);
   assert.equal(copy.seen.reloads, 1);
+});
+
+test('what the settings page says: up to date, an update, one on its way, or nothing when Chrome did not say', () => {
+  const at = given => standingOf({latest: '0.9.800', running: '0.9.700', store: true, newer, ...given});
+  assert.equal(at({running: '0.9.800'}), 'current');
+  assert.equal(at({asked: {status: 'update_available'}}), 'update');
+  assert.equal(at({asked: {status: 'no_update'}, ready: '0.9.800'}), 'update', 'downloaded, waiting for a fill to end');
+  assert.equal(at({asked: {status: 'no_update'}}), 'on-way');
+  assert.equal(at({asked: {status: 'throttled'}}), '');
+  assert.equal(at({store: false}), 'update', 'an unpacked copy: the app has the newer files');
+  assert.equal(at({latest: ''}), '');
+});
+
+test('the report keeps the standing for the settings page, with the version it is about', async t => {
+  const copy = await worker(t, {manifest: STORE, latest: '0.9.700'});
+  await copy.report();
+  assert.deepEqual(copy.kept.versionStanding, {version: '0.9.700', standing: 'current'});
+});
+
+// PR #4614's review: an old reload for the app's version that loaded the same files read as "up to date" on the settings page, while the app said "update available".
+test('a reload that changed nothing is never "up to date": only a checkout copy counts the version it reloaded for', async t => {
+  const standing = async manifest => {
+    const copy = await worker(t, {manifest, latest: '0.9.800', local: {reloadedFor: '0.9.800', storeReady: '0.9.800', storeLoaded: '0.9.800'}});
+    await copy.report();
+    return copy.kept.versionStanding.standing;
+  };
+  assert.equal(await standing(STORE), 'update');
+  assert.equal(await standing(UNPACKED), 'update');
+  assert.equal(await standing({version: '0.9'}), 'current', 'a checkout keeps its base version and runs the files it last loaded');
 });
