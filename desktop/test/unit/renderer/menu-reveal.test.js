@@ -3,7 +3,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {PROGRESSIVE, load, looks, nextState, save, stillLocked} from '../../../renderer/menu-reveal.js';
-import {STOPS, captureRun, cardSpot, markSeen, nextPresent, seen, setUp, stopsFor} from '../../../renderer/menu-tour.js';
+import {STOPS, captureRun, cardSpot, leaves, markSeen, nextPresent, seen, setUp, stopsFor} from '../../../renderer/menu-tour.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 const empty = {revealed: [], opened: []};
@@ -140,4 +140,11 @@ test('the tour moves on past a stop whose target is no longer on screen', () => 
   assert.equal(nextPresent(stops, 0, () => true), 0);
   assert.equal(nextPresent(stops, 1, target => target !== '#b'), 2, 'the hidden stop is skipped');
   assert.equal(nextPresent(stops, 1, target => target === '#a'), 3, 'nothing left: the tour ends');
+});
+
+test('the tour steps aside when the person starts working, so it never opens a page or the sample job over what they do', () => {
+  assert.equal(leaves({type: 'pointerdown'}), 'stay', 'a press anywhere else');
+  assert.equal(leaves({type: 'keydown', key: 'k'}), 'stay');
+  assert.equal(leaves({type: 'keydown', key: 'Escape', inCard: true}), 'home');
+  for (const event of [{type: 'pointerdown', inCard: true}, {type: 'keydown', key: 'Enter', inCard: true}, {type: 'keydown', key: 'Tab'}]) assert.equal(leaves(event), '', JSON.stringify(event));
 });

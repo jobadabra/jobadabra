@@ -50,4 +50,12 @@ const KEY = 'jp.menu.tour';
 export const seen = storage => { try { return storage.getItem(KEY) === 'done'; } catch { return true; } };   // storage blocked: do not nag
 // A screenshot run (lib/e2e-hidden.js captureQuery: `?capture=1`) never shows the tour: it covered the sidebar in PR shots (owner, 17 Oct 2026).
 export const captureRun = search => new URLSearchParams(search || '').has('capture');
+/**
+ * What an input on the page does to a running tour: '' = nothing (it is on the tour's card, or only moves the focus), 'home' = Esc ends it, 'stay' = the person started working: it ends
+ * and leaves them where they are. Why (12 Dec 2026, PR #4608's red "Stop on the card" steps): the tour opens pages and a sample job, and went on over an application the person was running.
+ */
+export function leaves({type, key = '', inCard = false}) {
+  if (type === 'keydown' && key === 'Escape') return 'home';
+  return inCard || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(key) ? '' : 'stay';
+}
 export const markSeen = storage => { try { storage.setItem(KEY, 'done'); } catch { /* ignore */ } };
