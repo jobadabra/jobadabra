@@ -40,7 +40,8 @@ const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
 const OPEN_FILE = 'flow-open.json';   // the attempts running now, so the next start can tell the ones a quit cut off
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
-const NO_ATTEMPT = {step() {}, end() {}};
+/** What a start answers while nothing is reported (no tracker, reports off). */
+export const NO_ATTEMPT = {step() {}, end() {}};
 const newId = () => Array.from(crypto.randomBytes(8), byte => (byte % 36).toString(36)).join('');
 
 /**

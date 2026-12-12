@@ -49,3 +49,17 @@ test('the extension: the press ends when the extension reaches the app; pressed 
   extensionPressed({opened: false, seen: false});
   assert.deepEqual(ends(), ['extension store ok connect', 'extension store failed store no-browser']);
 });
+
+test('the extension: a press after the limit is a try of its own, and so is the first one after reports were switched on', t => {
+  extensionPressed({opened: true, seen: false}, 0);   // no tracker yet: nothing is reported
+  const starts = [];
+  let hang = null;
+  startFlowHealth({storage: {writeText() {}, readText: () => ''}, version: '1.0.0', track() {}, now: () => 0, setTimer: fn => { hang = fn; return 1; }, clearTimer() {},
+    record: (kind, item) => starts.push(item.act === 'start' ? 'start' : item.outcome)});
+  t.after(() => startFlowHealth(null));
+  extensionPressed({opened: true, seen: false}, 1000);
+  hang();
+  extensionPressed({opened: true, seen: false}, 1000 + FLOWS.extension.limitMs);
+  extensionConnected();
+  assert.deepEqual(starts, ['start', 'abandoned', 'start', 'ok']);
+});
