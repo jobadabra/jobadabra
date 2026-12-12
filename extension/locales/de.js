@@ -23,6 +23,8 @@ export default {
   "version.only": "Erweiterung {version}",
   "version.current": "Erweiterung {version} · aktuell",
   "version.update": "Erweiterung {version} · Update verfügbar",
+  "resting": "Pausiert: eine andere Kopie arbeitet",
+  "otherCopy": "Eine andere Jobadabra-Erweiterung arbeitet in diesem Chrome, deshalb pausiert diese. Entfernen Sie die nicht benötigte in den Chrome-Erweiterungen.",
   "version.onWay": "Erweiterung {version} · eine neuere ist aus dem Chrome Web Store unterwegs",
   "connectError": "Jobadabra nicht erreichbar ({error}). Öffne die App und versuche es erneut.",
   "worker": "Eigene Worker-URL aktiv. Verbinden wechselt zur App auf diesem Mac.",

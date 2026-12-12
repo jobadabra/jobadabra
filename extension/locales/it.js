@@ -23,6 +23,8 @@ export default {
   "version.only": "Estensione {version}",
   "version.current": "Estensione {version} · aggiornata",
   "version.update": "Estensione {version} · aggiornamento disponibile",
+  "resting": "In pausa: un’altra copia è al lavoro",
+  "otherCopy": "Un’altra estensione Jobadabra lavora in questo Chrome, quindi questa è in pausa. Rimuovi quella che non ti serve dalle estensioni di Chrome.",
   "version.onWay": "Estensione {version} · una più recente è in arrivo dal Chrome Web Store",
   "connectError": "Jobadabra non raggiungibile ({error}). Apri l’app e riprova.",
   "worker": "In uso il tuo URL Worker. Connetti passa all’app su questo Mac.",

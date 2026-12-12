@@ -24,6 +24,7 @@
   .status .dot { width: 9px; height: 9px; border-radius: 50%; background: #b7c2cf; flex: none; }
   .status.on .dot { background: #1f9d55; } .status.off .dot { background: #d9822b; }
   #pair-status { flex: 1 1 220px; } .status.on #pair-status { color: #1f9d55; font-weight: 600; }
+  .status.resting #pair-status { color: #5b6b80; }
   label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-top: 14px; } label.check input { width: auto; margin: 0; }
   .in-app { margin-top: 28px; } .in-app p { margin: 0 0 8px; }
   #open-state { margin-left: 10px; color: #9a6200; font-size: 13px; }
@@ -37,6 +38,7 @@
 
 <div class="status" id="status"><span class="dot" aria-hidden="true"></span><span id="pair-status"></span><button id="pair" type="button" data-i18n="connect">Connect to the Jobadabra app</button></div>
 <p class="hint" id="version" style="margin-left:0"></p>
+<p class="hint" id="other-copy" style="margin-left:0" data-i18n="otherCopy" hidden></p>
 
 <h2 data-i18n="chromePermissions">Chrome permissions</h2>
 <label class="check"><input type="checkbox" id="anySite"> <span data-i18n="anySite">Work on every job site, not only the big ones</span></label>

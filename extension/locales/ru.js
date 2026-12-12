@@ -23,6 +23,8 @@ export default {
   "version.only": "Расширение {version}",
   "version.current": "Расширение {version} · актуальная версия",
   "version.update": "Расширение {version} · есть обновление",
+  "resting": "Приостановлено: работает другая копия",
+  "otherCopy": "В этом Chrome работает другое расширение Jobadabra, поэтому это приостановлено. Удалите ненужное в расширениях Chrome.",
   "version.onWay": "Расширение {version} · новая версия скоро появится в Chrome Web Store",
   "connectError": "Не удалось связаться с Jobadabra ({error}). Откройте приложение и повторите.",
   "worker": "Используется ваш URL Worker. Подключение переключит на приложение на этом Mac.",

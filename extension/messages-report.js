@@ -5,6 +5,7 @@
 import {createTrace} from './trace.js';
 import {api, settings} from './flow.js';
 import {isStopped, onStopped} from './stop.js';
+import {anotherWorks} from './one-copy.js';
 import {sessionGet} from './tab-memory.js';
 
 const ROUTE = '/extension/report-form';
@@ -29,7 +30,7 @@ export function createReportMessages() {
   onStopped(() => { trace.haltAll(); });   // a Stop ends the recording and releases the debugger but KEEPS what was recorded: Report after a Stop sends it (owner, 19 Oct 2026)
 
   // An application tab starts its trace as it begins to load (the posting's own answer is the first thing kept), and again at its commit in case the tab was not armed yet.
-  const armedOrMarked = async (tabId, url) => String(url || '').includes(`#${FILL_MARK}`) || !!(await sessionGet(`armed:${tabId}`))[`armed:${tabId}`];
+  const armedOrMarked = async (tabId, url) => (String(url || '').includes(`#${FILL_MARK}`) || !!(await sessionGet(`armed:${tabId}`))[`armed:${tabId}`]) && !(await anotherWorks());
   chrome.webNavigation.onBeforeNavigate.addListener(async details => {
     if (details.frameId !== 0 || isStopped()) return;
     if (await armedOrMarked(details.tabId, details.url)) { await trace.navigating(details.tabId); trace.start(details.tabId).catch(() => {}); }

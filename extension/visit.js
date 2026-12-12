@@ -9,6 +9,7 @@ import {displayText} from './display-cache.js';
 import {api, settings} from './flow.js';
 import {ALL_SITES, openAllowPage} from './site-allow.js';
 import {closeConsentEverywhere} from './consent.js';
+import {anotherWorks} from './one-copy.js';
 import {mayAct} from './stop-state.js';
 import {moveTab} from './tabs.js';
 
@@ -322,6 +323,7 @@ export async function autoRead(tabId, url, {board = false} = {}) {
   const found = posting || MARK.exec(String(url));
   if (!found || found[1] === 'jp-board' || started.has(tabId) || !mayAct()) return;   // stopped by the person: no read starts (stop.js); the next load of the tab asks again
   started.add(tabId);   // at once: the page-ready and page-complete events can both arrive while the next line waits
+  if (await anotherWorks()) { started.delete(tabId); return; }   // the other Jobadabra extension reads it (one-copy.js)
   const mark = found[0], filter = !posting && !!found[2], ticket = (posting ? found[1] : found[3]) || '';
   if (!(await chrome.permissions.contains(ALL_SITES))) {
     started.delete(tabId);   // waiting for Allow: the next load of this tab tries again
@@ -401,6 +403,7 @@ export async function startBoard(tabId, filter) {
 
 // A board tab loaded (#jp-board-<ticket>): said on the page and the toolbar icon that it waits for the person's Read (once a load: the banner stays).
 export async function holdBoard(tabId) {
+  if (await anotherWorks()) return;
   badge(tabId, displayText('visit.readBadge'), displayText('visit.signIn'));
   await run(tabId, pageBanner, [displayText('visit.signIn')]).catch(() => {});
 }

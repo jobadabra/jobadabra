@@ -43,7 +43,7 @@ export const FAKE_CONTACT = {first_name: 'Test', last_name: 'Candidate', email: 
 
 // options: {extensionDir (default: this checkout's extension/), cv: true|false (the CV the app has), resume: {data (base64), name, type} (the CV file the app hands over: a tailored one under its own name; default cv.pdf), menuChoices: [{host, label, value, choice}] (the choices the app remembers per site, lib/menu-choices.js), letter: true|false (an approved cover letter file),
 // contact (fake details)}. -> {context, page, port, requests, assertIsolated, panel, fillWithPanel, told, controlReports, close}
-export async function startRealExtension({extensionDir = EXTENSION_DIR, cv = true, resume = null, menuChoices = [], letter = false, contact = FAKE_CONTACT, answer = {}, allowAllSites = false, offline = false, appPort = 0, cdp = false, timezoneId = '', contactFor = null, signal, onCleanup = () => {}} = {}) {   // answer: {route: () => body} the stub app gives instead of {} (e.g. the page-kind AI's word)
+export async function startRealExtension({extensionDir = EXTENSION_DIR, cv = true, resume = null, menuChoices = [], letter = false, contact = FAKE_CONTACT, answer = {}, allowAllSites = false, secondCopy = false, offline = false, appPort = 0, cdp = false, timezoneId = '', contactFor = null, signal, onCleanup = () => {}} = {}) {   // answer: {route: () => body} the stub app gives instead of {} (e.g. the page-kind AI's word)
   let port = appPort;   // appPort: the caller's own stand-in app answers on it (row replay): this file starts no stub, and `answer`/`requests` stay unused. Else the stub below takes its port from the OS
   const requests = [];
   const answers = {'/extension/pair': () => ({url: `http://127.0.0.1:${port}`, token: 'e2e'}),
@@ -77,18 +77,22 @@ export async function startRealExtension({extensionDir = EXTENSION_DIR, cv = tru
   const copy = copyExtension(port, extensionDir);
   // allowAllSites: a fresh test Chrome has not pressed the extension's Allow (the optional "any site" permission a person has granted once), so a site outside the
   // hiring systems in manifest.json (a local copy of Deloitte's page) would wait for Allow. The copy holds it, as if the person had pressed it; the default leaves it out.
-  if (allowAllSites) {
-    const manifestFile = path.join(copy, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-    manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), 'https://*/*'])];
+  // secondCopy: another Jobadabra extension in the same browser, as a store or beta copy beside the folder one. Without the manifest's "key" Chrome gives it its own ID; its own name keeps extensionWorker on the first copy.
+  const second = secondCopy ? copyExtension(port, extensionDir) : '';
+  for (const folder of [copy, second].filter(Boolean)) {
+    const manifestFile = path.join(folder, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    if (allowAllSites) manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), 'https://*/*'])];
+    if (folder === second) { delete manifest.key; manifest.name = `${manifest.name} BETA`; }
     fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
   }
+  const loaded = [copy, second].filter(Boolean).join(',');
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-real-ext-'));
   try {
     launchGuard.check();   // a browser that did not start earlier in this process: stop now, never wait again per case (lib/launch-guard.mjs)
     context = await chromium.launchPersistentContext(profile, {
       env: appLaunchEnv(process.env),
       ...browserChannel(), headless: false, locale: 'en-US', ...(timezoneId ? {timezoneId} : {}), ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking'], timeout: LAUNCH_TIMEOUT_MS,
-      args: [...(process.env.E2E_HEADED ? [] : ['--headless=new']), `--disable-extensions-except=${copy}`, `--load-extension=${copy}`, '--no-first-run', '--no-default-browser-check', ...(cdp ? ['--remote-debugging-port=0'] : []),   // cdp: lib/replay-coverage.mjs reads <profile>/DevToolsActivePort
+      args: [...(process.env.E2E_HEADED ? [] : ['--headless=new']), `--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`, '--no-first-run', '--no-default-browser-check', ...(cdp ? ['--remote-debugging-port=0'] : []),   // cdp: lib/replay-coverage.mjs reads <profile>/DevToolsActivePort
         // offline: a replay's pages come from routes; any host they do not serve resolves to nothing (11 Oct 2026: a route set while another tab loaded let one request out)
         ...(offline ? ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost'] : [])],
     });

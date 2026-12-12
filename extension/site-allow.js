@@ -4,6 +4,7 @@
 // a friend's Windows Chrome on jobs.ch). Now both open allow.html beside the site once, badge the tab "waiting for you", tell the app's
 // log, and start when Allow is pressed. Guard: desktop/test/unit/extension/extension-site-allow.test.js.
 export const ALL_SITES = {origins: ['https://*/*']};   // as declared in manifest.json (optional_host_permissions)
+import {anotherWorks} from './one-copy.js';
 import {displayText} from './display-cache.js';
 const WAIT = 'fillwait:';
 
@@ -36,6 +37,7 @@ export function watchUnallowedFillTabs({chrome = globalThis.chrome, decide} = {}
     let origin = '';
     try { origin = `${new URL(details.url).origin}/*`; } catch { return; }
     if (!/^https:/.test(origin) || await chrome.permissions.contains({origins: [origin]})) return;
+    if (await anotherWorks()) return;   // its own Allow, not this copy's
     await fillWaitsForAllow(details.tabId, details.url, {chrome, decide});
   };
   chrome.webNavigation.onCompleted.addListener(check);
