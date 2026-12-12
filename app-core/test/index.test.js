@@ -204,6 +204,48 @@ test('an outcome updates Stage and logs an Application Events row', async () => 
   assert.match(calls.at(-1).body.text, /Staff SRE: Screening/);
 });
 
+const focusMarkup = () => ({ inline_keyboard: [
+  [{ text: 'Done · Maple · Health', callback_data: `fdone:${PAGE}` }, { text: 'Dismiss', callback_data: `fask:${PAGE}` }],
+  [{ text: 'Done · Birch Bank', callback_data: `fdone:${OTHER}` }, { text: 'Dismiss', callback_data: `fdrop:${OTHER}` }]] });
+const OTHER = '4e562be8fd8681af9a4dd8732964fd94';
+const edited = (calls) => calls.find((c) => /editMessageReplyMarkup$/.test(c.url))?.body.reply_markup.inline_keyboard;
+
+test('Focus message: Done logs a Replied event, keeps the stage, and marks only that person\'s row', async () => {
+  const calls = mockFetch({ [`pages/${OTHER}`]: { json: { properties: { Company: { rich_text: [{ plain_text: 'Birch Bank' }] } } } }, 'v1/pages': { json: { id: 'e1' } } });
+  await tap(`fdone:${OTHER}`, { markup: focusMarkup() });
+  assert.ok(!calls.some((c) => c.body?.properties?.Stage), 'an answer changes no stage');
+  const event = calls.find((c) => c.body?.parent?.database_id === 'ev1').body.properties;
+  assert.deepEqual([event.Kind.select.name, event.Source.select.name, event.Application.relation], ['Replied', 'Telegram', [{ id: OTHER }]]);
+  assert.deepEqual(edited(calls), [focusMarkup().inline_keyboard[0], [{ text: '✅ Done · Birch Bank', callback_data: 'noop' }]]);
+});
+
+test('Focus message: Dismiss ends the application as Withdrawn in one tap', async () => {
+  const calls = mockFetch({ [`pages/${OTHER}`]: { json: { properties: {} } }, 'v1/pages': { json: { id: 'e1' } } });
+  await tap(`fdrop:${OTHER}`, { markup: focusMarkup() });
+  assert.deepEqual(calls.find((c) => c.body?.properties?.Stage).body.properties.Stage, { select: { name: 'Withdrawn' } });
+  assert.deepEqual(edited(calls)[1], [{ text: '❌ Dismissed · Birch Bank', callback_data: 'noop' }]);
+});
+
+test('Focus message: Dismiss on an offer asks first and writes nothing until the second tap', async () => {
+  const first = mockFetch();
+  await tap(`fask:${PAGE}`, { markup: focusMarkup() });
+  assert.ok(!first.some((c) => /notion/.test(c.url)), 'the first tap only asks');
+  const asked = edited(first);
+  assert.deepEqual(asked[0], [focusMarkup().inline_keyboard[0][0], { text: 'Tap again to dismiss', callback_data: `fdrop:${PAGE}` }]);
+  assert.deepEqual(asked[1], focusMarkup().inline_keyboard[1]);
+  assert.equal(first.at(-1).body.text, 'Dismiss the offer? Tap again');
+  const second = mockFetch({ [`pages/${PAGE}`]: { json: { properties: {} } }, 'v1/pages': { json: { id: 'e1' } } });
+  await tap(`fdrop:${PAGE}`, { markup: { inline_keyboard: asked } });
+  assert.deepEqual(edited(second)[0], [{ text: '❌ Dismissed · Maple · Health', callback_data: 'noop' }]);
+});
+
+test('Focus message: a press that was not saved keeps its buttons and says so', async () => {
+  const calls = mockFetch({ [`pages/${OTHER}`]: { status: 404, json: {} } });
+  await tap(`fdone:${OTHER}`, { markup: focusMarkup() });
+  assert.equal(edited(calls), undefined);
+  assert.match(calls.at(-1).body.text, /⚠️ Notion page read failed: 404/);
+});
+
 test('a Notion failure on an outcome is shown to the owner', async () => {
   const calls = mockFetch({ [`pages/${PAGE}`]: { status: 404, json: {} } });
   await tap(`out:r:${PAGE}:1`, { markup: appliedKeyboard([{ id: PAGE }]) });

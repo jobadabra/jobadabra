@@ -275,11 +275,16 @@ def _who(item):
     return item.get('company') or item.get('via') or item.get('job') or ''
 
 
+def _waiting(items):
+    """The items that wait for the person's answer: what the reminder counts, names and gives buttons to."""
+    return [item for item in items if item['kind'] in focus_waiting.KINDS]
+
+
 def reminder(focus, now=None):
     """One reminder text, or '' when there's nothing worth interrupting for."""
     now = now or datetime.now(timezone.utc)
     today, items = focus['today'], focus['items']
-    waiting = [i for i in items if i['kind'] in ('offer', 'book', 'reply')]
+    waiting = _waiting(items)
     soon = [i for i in items if i['kind'] == 'prepare' and i['priority'] == 1]
     # Behind the target: fewer than the share of the day that has passed (from 8:00 to 20:00).
     hour = now.astimezone(TZ).hour + now.astimezone(TZ).minute / 60
@@ -304,7 +309,7 @@ def reminder_card(focus, now=None):
     """The reminder as a Telegram card: "Your focus", one block per thing that needs you, then "Today"."""
     now = now or datetime.now(timezone.utc)
     today, items = focus['today'], focus['items']
-    waiting = [i for i in items if i['kind'] in ('offer', 'book', 'reply')]
+    waiting = _waiting(items)
     soon = [i for i in items if i['kind'] == 'prepare' and i['priority'] == 1]
     learning = [i for i in items if i['kind'] in ('feedback', 'feedback_review')]
     hour = now.astimezone(TZ).hour + now.astimezone(TZ).minute / 60
@@ -345,7 +350,8 @@ def history(stores, days=90):
     apps = {app['id']: app for app in stores.applications.list()}
     items = []
     for event in stores.events.list():
-        if not is_app_source(event['source']) or (event['at'] or '')[:10] < since:
+        # An answer marked Done under the Telegram message is the same Done as the app's.
+        if not (is_app_source(event['source']) or (event['source'], event['kind']) == ('Telegram', REPLIED)) or (event['at'] or '')[:10] < since:
             continue
         kind, app = event['kind'] or '', apps.get(event['app_id']) or {}
         company = app.get('company') or app.get('title') or text('focusCards.build.m047', 'an employer')
@@ -439,9 +445,9 @@ def main(argv=None):
             from .features import disabled
             if not disabled('telegram'):
                 token, chat_id = telegram.credentials()   # (None, None) = e-mail only
-                message = reminder_card(focus)
+                message, keyboard = focus_cards.buttons(reminder_card(focus), [(item, _who(item)) for item in _waiting(focus['items'])[:3]])
                 if not already_sent_today(message):
-                    if telegram.deliver(message, token, chat_id, **cards.delivery(message)) is not None:
+                    if telegram.deliver(message, token, chat_id, keyboard, **cards.delivery(message, keyboard)) is not None:
                         remember_sent(message)
         print(json.dumps({'text': text}))
         return 0
