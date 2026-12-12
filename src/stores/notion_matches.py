@@ -6,6 +6,7 @@ Guarded by tests/unit/stores/test_store_notion.py (the store contract on the Not
 """
 from datetime import datetime, timezone
 
+from ..ai import score_evidence
 from . import base
 from . import notion_rows as rows
 
@@ -19,14 +20,15 @@ COLUMNS = (('url', 'Job URL', 'url'), ('title', 'Job', 'title'), ('company', 'Co
            ('visa', 'Visa', 'select'), ('remote_scope', 'Remote scope', 'rich_text'), ('contract', 'Contract', 'select'),
            ('deadline', 'Deadline', 'date'), ('posted', 'Posted', 'date'), ('apply_route', 'Apply route', 'select'),
            ('responsibilities', 'Responsibilities', 'rich_text'), ('places', 'Scored with places', 'rich_text'))
-# fit_detail: {'strengths', 'gaps', 'parts': {part: number}}, each in its own column (as notion_jobs reads them).
+# fit_detail: {'strengths', 'gaps', 'parts': {part: number}, 'evidence'}, each in its own column (as notion_jobs reads them).
 PARTS = (('role_fit', 'Role fit'), ('location', 'Location fit'), ('compensation', 'Compensation fit'),
          ('growth', 'Growth'), ('risk', 'Risk'))
 
 
 def _detail_of(props):
     return {'strengths': rows.read(props.get('Strengths'), 'rich_text'), 'gaps': rows.read(props.get('Gaps'), 'rich_text'),
-            'parts': {part: rows.read(props.get(column), 'number') for part, column in PARTS}}
+            'parts': {part: rows.read(props.get(column), 'number') for part, column in PARTS},
+            'evidence': score_evidence.unpack(rows.read(props.get('CV evidence'), 'rich_text'))}
 
 
 def _detail_props(detail):
@@ -36,6 +38,8 @@ def _detail_props(detail):
     for part, column in PARTS:
         if part in (detail.get('parts') or {}):
             props[column] = rows.write(detail['parts'][part], 'number')
+    if detail.get('evidence'):   # none to write: the column stays as it is (the search's own sync, src/notion/matches.py, writes an empty one)
+        props['CV evidence'] = rows.write(score_evidence.pack(detail['evidence']), 'rich_text')
     return props
 
 

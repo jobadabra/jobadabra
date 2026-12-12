@@ -5,8 +5,10 @@ import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {stageText} from '../jobs-board-rules.js';
 import {el, pill} from '../components.js';
+import {gainPill} from '../gain-pill.js';
 import {icon} from '../icons.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
+import {ringGain} from '../score-gain.js';
 import {staleTip} from '../rescore-words.js';
 import {band} from '../jobs-view.js';
 import {appliedLine, nextInterview, notSeen} from '../job-page-view.js';
@@ -32,13 +34,15 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null}) {
   const old = isOldScore(job);
   const cell = el('div', `fit-cell ${band(job.fit)}${old ? ' is-stale' : ''}`);
   if (old) cell.title = staleTip;   // the list row's own tooltip: the badge says old, this says re-score
-  cell.append(fitRing(job.fit, 'lg', old));
+  const gain = ringGain(job);
+  cell.append(fitRing(job.fit, 'lg', old, gain));
   const words = el('div', 'jd-title');
   words.append(el('h2', '', job.title), el('p', 'muted', [job.company, job.location || page?.app?.location].filter(Boolean).join(' · ')));
   const chips = el('div', 'jd-chips');
   const stage = page?.app?.stage || job.stage;
   if (stage) chips.append(pill(stageText(stage), 'info'));
   if (job.work_mode) chips.append(pill(job.work_mode, 'neutral'));
+  if (gain) chips.append(gainPill(gain));
   if (notSeen(page)) chips.append(pill(t('helpers.notSeen'), 'warn', {title: t('helpers.notSeenHint')}));
   const account = accountChip(read || page?.check, job.apply_route);   // this window's latest check, else the stored one (lib/job-page-handlers.js jobCore)
   if (account) chips.append(account);

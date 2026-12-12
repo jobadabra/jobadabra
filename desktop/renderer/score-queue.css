@@ -19,3 +19,14 @@
 .fit-ring.lg.is-old .fit-old-badge { width: 22px; height: 22px; }
 .fit-lead-score { font-size: var(--fs-lg); }
 .fit-lead-score.high { color: var(--good); } .fit-lead-score.mid { color: var(--warn); } .fit-lead-score.low { color: var(--bad); }
+/* What tailoring does to a score (score-gain.js): won points are violet on the ring, points it can win are pale violet. The Match tab's sum and list (job-drawer/score-made.js). */
+.fit-ring.has-gained { background: conic-gradient(var(--tone) calc(var(--g) * 1%), var(--violet) 0 calc(var(--p) * 1%), var(--track) 0); }
+.fit-ring.can-gain { background: conic-gradient(var(--tone) calc(var(--p) * 1%), color-mix(in srgb, var(--violet) 40%, var(--surface)) 0 calc(var(--g) * 1%), var(--track) 0); }
+.score-sum { display: flex; align-items: flex-start; gap: var(--sp-4); }
+.score-part { display: flex; flex: 1; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.score-part b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.score-part b.is-gain { color: var(--violet); }
+.score-sign { color: var(--muted); font-size: var(--fs-xl); padding-top: var(--sp-4); }
+.score-need { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.score-need > div { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.score-tailor { display: flex; align-items: center; gap: var(--sp-3); }

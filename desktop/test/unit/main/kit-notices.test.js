@@ -31,7 +31,7 @@ const modules={
   'apply-readiness-registry.js':{readinessOf:()=>null},
   'strategy.js':{profileTexts:async()=>({profile:'Canonical profile'})},
   'log.js':{log:record('diagnostic')},
-  'cv-docx.js':{currentDocx:forbidden('read DOCX')},'cv-docx-tailor.js':{makeDocx:forbidden('edit DOCX')},'office.js':{findOffice:forbidden('Office')},
+  'cv-docx.js':{currentDocx:forbidden('read DOCX')},'cv-docx-tailor.js':{makeDocx:forbidden('edit DOCX')},'score-after-tailoring.js':{scoreAfterTailoring:async()=>null},'office.js':{findOffice:forbidden('Office')},
   'pipeline.js':{JOB_STOPPED:77,dailyArgs:record('dailyArgs',(_storage,options)=>['prepare',options.job]),triggerEnv:record('triggerEnv',()=>({TRIGGER:'you'})),
     run:forbidden('real engine'),posting:async()=>root().job,jobs:async()=>({jobs:[root().job]}),
     work:(_storage,kind,_log,run)=>{root().work=Promise.resolve().then(()=>run(text=>root().tee.push(text),{aborted:false}));return root().work;}},

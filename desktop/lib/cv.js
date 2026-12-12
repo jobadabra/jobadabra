@@ -321,6 +321,13 @@ export function save(storage, code, record, pdf) {
   writePrivate(file(storage, code, 'pdf'), pdf);
 }
 
+/** Every tailored CV kept here ({job: {code, url…}, cv…}), for the fit score of a tailored job (lib/about-you.js scoreEvidence). An unreadable one is left out. */
+export function tailoredCvs(storage) {
+  let names = [];
+  try { names = fs.readdirSync(tailoredDir(storage)).filter(name => name.endsWith('.json')); } catch { return []; }
+  return names.map(name => load(storage, name.slice(0, -5))).filter(record => record?.job && exists(storage, record.job.code));
+}
+
 // The tailored CV for a job page, if there is one (the extension uploads it instead of the base CV).
 const pageKey = url => String(url || '').split('#')[0].replace(/\/+$/, '');
 // A job with no posting link of its own (a recruiter's message, a LinkedIn chat: its "URL" is the conversation) can't be matched by page. The

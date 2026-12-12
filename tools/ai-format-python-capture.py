@@ -212,12 +212,11 @@ def capture_engine(prompts=False):
              'src/ai/role_ideas.py', 'response = client.messages.create(model=MODEL', 'src/ai/role_ideas.py', "kept = {'day': today")
 
     notes = load('src/ai/schema_notes.py', ['text'])
-    bands = load('src/ai/score_bands.py', ['UNMET', 'TEXT'])
-    score_search = load('src/ai/score_search.py', ['PART', 'RULE', 'extend', 'block', 'apply', 'searched'],
-                        _roles=lambda search=None: ['Site Reliability Engineer'])
+    score_search = load('src/ai/score_search.py', ['PART', 'RULE', 'extend', 'block', 'apply', 'searched'], _roles=lambda search=None: ['Site Reliability Engineer'])
+    evidence = load('src/ai/score_evidence.py', ['WEIGHT', 'SHOWN', 'REQUIREMENTS', 'NOTE', 'note', 'extend'], copy=copy)
+    evidence.read = lambda: None   # no CV: the plain request; the cv- variants below set one
     scorer = load('src/ai/score.py', ['_component', '_open_component', 'SCHEMA', 'SYSTEM', 'EFFORT', '_whole', '_ask'], engine=engine,
-                  copy=copy, score_bands=bands, score_search=score_search, schema_notes=notes, locations=NS(block_now=lambda: ''),
-                  hints=NS(load=lambda: {}, text=lambda value: ''))
+                  copy=copy, score_bands=load('src/ai/score_bands.py', ['UNMET', 'TEXT']), score_search=score_search, schema_notes=notes, locations=NS(block_now=lambda: ''), score_evidence=evidence, hints=NS(load=lambda: {}, text=lambda value: ''))
     job = json.loads(read('desktop/e2e/fixtures/golden/truth.json'))[0]
     job['company'] = json.loads(read('desktop/e2e/fixtures/golden/sources.json'))[0]['company']
     client = Client(json.loads(table['answers']['app.score']['3001']['reply']['content'][0]['text']))
@@ -226,10 +225,11 @@ def capture_engine(prompts=False):
          'src/ai/score.py', 'response = client.messages.create(**params)', 'src/ai/score.py', 'if response.stop_reason !=')
     if prompts:
         entries[-1]['baseSystem'] = scorer.SYSTEM
-        for parts in [['compensation'], ['growth'], ['compensation', 'growth']]:
+        for cv, parts in [(cv, parts) for cv in (None, {'cv': 'a CV', 'more': 'Nothing more.'}) for parts in ([], ['compensation'], ['growth'], ['compensation', 'growth']) if cv or parts]:
+            evidence.read = lambda given=cv: given
             client = Client(json.loads(table['answers']['app.score']['3001']['reply']['content'][0]['text']))
-            scorer._ask(client, models.MAIN_MODEL, job, candidate, None, '', scorer._whole(parts))
-            entries.append(dict(kind='app.score', action='score', variant='whole-' + ','.join(parts), request=client.request, baseSystem=scorer.SYSTEM))
+            scorer._ask(client, models.MAIN_MODEL, job, candidate, None, '', scorer._whole(parts) if parts else scorer.SCHEMA)
+            entries.append(dict(kind='app.score', action='score', variant=('cv-' if cv else '') + ('whole-' + ','.join(parts) if parts else 'default'), request=client.request, baseSystem=scorer.SYSTEM))
 
     pack = NS(ai_first=lambda topic: False, first=lambda *a, **k: None, queue=lambda *a: None)
     IMPORTS['meanings_pack'] = pack
@@ -409,7 +409,7 @@ def mixed_prompt_template(entry, source, template, joins):
     entry['userTemplate'], entry['itemTemplates'] = template(content), joins(content)
     helpers = {'app.score': [('src/ai/score.py', '_score_once'), ('src/ai/score_not_a_job.py', 'RECHECK'),
                             ('src/ai/score_search.py', 'block'), ('src/ai/locations.py', 'block'),
-                            ('src/ai/hints.py', 'TEMPLATES'), ('src/ai/hints.py', 'text')],
+                            ('src/ai/hints.py', 'TEMPLATES'), ('src/ai/hints.py', 'text'), ('src/ai/score_evidence.py', 'NOTE')],
                'app.enrich': [('src/ai/enrich.py', 'AGAIN')],
                'app.interview': [('src/ai/interviews_ai.py', 'analyse')], 'mail': [('src/ai/mail_read.py', 'listing')]}
     entry['itemTemplates'] += [dict(instructions=strings(node)) for source, name in helpers[entry['kind']]

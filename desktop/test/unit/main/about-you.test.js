@@ -95,8 +95,8 @@ test('Strategy carries the deal-breakers and other preferences; a Compensation r
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-about-')), {encrypt: v => v, decrypt: v => v});
   storage.saveSettings({store: 'sqlite'});
   await store.openStore(storage).page('profile').write('## Hard constraints\n- **Home base:** Zurich\n## Compensation\n- **Bonus:** PAYWORD at least 10%\n## Preferences (soft, used for ranking)\n- **On-call:** RANKWORD rarely\n## Deal-breakers\n- MUSTWORD roles that require fluent German\n');
-  const score = said(await aboutYou(storage, 'score')), letter = said(await aboutYou(storage, 'letter'));
-  for (const word of ['MUSTWORD', 'RANKWORD', 'PAYWORD', 'Zurich']) assert.match(score, new RegExp(word), `score ${word}`);
+  const insights = said(await aboutYou(storage, 'insights')), letter = said(await aboutYou(storage, 'letter'));
+  for (const word of ['MUSTWORD', 'RANKWORD', 'PAYWORD', 'Zurich']) assert.match(insights, new RegExp(word), `insights ${word}`);
   assert.match(letter, /MUSTWORD/);
   assert.match(letter, /RANKWORD/);
   assert.doesNotMatch(letter, /PAYWORD/, 'a rule under Compensation is pay');

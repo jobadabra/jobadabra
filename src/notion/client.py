@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 
 from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
+from ..ai import score_evidence
 from . import origin, retry, titles
 
 
@@ -222,8 +223,7 @@ class Tracker:
                                   'location': text(props.get('Location')), 'work_mode': select(props.get('Work mode')) or '',
                                   'fit': (props.get('Score') or {}).get('number'), 'reason': text(props.get('Reason')),
                                   'technologies': text(props.get('Technologies')),
-                                  # Why the score: its parts, strengths and gaps (the app's score card).
-                                  'fit_detail': {'strengths': text(props.get('Strengths')), 'gaps': text(props.get('Gaps')),
+                                  'fit_detail': {'strengths': text(props.get('Strengths')), 'gaps': text(props.get('Gaps')), 'evidence': score_evidence.unpack(text(props.get('CV evidence'))),   # why the score (the app's score card)
                                                  'parts': {key: (props.get(column) or {}).get('number') for key, column in (
                                                      ('role_fit', 'Role fit'), ('location', 'Location fit'),
                                                      ('compensation', 'Compensation fit'), ('growth', 'Growth'), ('risk', 'Risk'))}},

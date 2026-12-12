@@ -6,6 +6,7 @@ import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {wand} from '../magic.js';
+import {tailoredNow} from '../score-gain.js';
 import {stateCard} from './parts.js';
 import {jobLetterView} from './job-letter.js';
 import {docButton, docCard, docCopy, letterPanel, rows} from './documents-rows.js';
@@ -14,7 +15,12 @@ const POLL = 2000;   // how often a reopened tab asks whether the run ended
 
 const tailor = (job, redraw) => async () => {
   const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url).catch(error => ({ok: false, error: error.message}));
-  if (result.ok) { job.tailored = true; redraw(); return null; }
+  if (result.ok) {
+    tailoredNow(job, result);
+    redraw();
+    if (result.score) document.dispatchEvent(new CustomEvent('jobs-rerender'));   // the list's ring too (pages/jobs.js listens)
+    return null;
+  }
   return result.error || t('helpers.tryAgainPeriod');
 };
 
@@ -49,6 +55,13 @@ function againButton(job, redraw, status) {
   };
   follow();
   return run;
+}
+
+/** "Tailor CV" ("Tailor again" for a tailored job) for another tab (Match): the same run as the Documents button; a failure is said in its tooltip and on the button. */
+export function tailorAction(job, redraw) {
+  const said = el('span', 'muted small'), box = el('span', 'score-tailor');
+  box.append(tailorButton(job, redraw, said, job.tailored ? t('helpers.tailorAgain') : undefined), said);
+  return box;
 }
 
 function cvCard(job, files, redraw) {

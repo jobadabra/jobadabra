@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from . import digest, store
-from .ai import enrich, kit, provenance, score
+from .ai import enrich, kit, provenance, score, score_evidence
 from .desktop_job_copies import merge_copies
 from .notion.client import job_code
 from .stores.base import url_key
@@ -275,4 +275,5 @@ def _fit_detail(fit):
         return None
     joined = lambda items: '; '.join(items) if isinstance(items, list) else (items or '')
     return {'strengths': joined(fit.get('strengths')), 'gaps': joined(fit.get('gaps')),
-            'parts': {key: (fit.get('components') or {}).get(key) for key in ('role_fit', 'location', 'compensation', 'growth', 'risk')}}
+            'parts': {key: (fit.get('components') or {}).get(key) for key in ('role_fit', 'location', 'compensation', 'growth', 'risk')},
+            'evidence': score_evidence.shown(fit)}

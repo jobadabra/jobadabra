@@ -5,10 +5,13 @@ import {t} from '../../i18n/index.js';
 import {matchGroups, matchView} from '../job-page-view.js';
 import {lastActivity} from '../pages/activity-render.js';
 import {fitDetail} from '../pages/jobs-fit.js';
+import {scoreMade} from './score-made.js';
+import {tailorAction} from './tab-documents.js';
 import {button, group, skeleton, stateCard} from './parts.js';
 import {plainError} from '../run-warnings.js';
 
-export function matchTab({job, page}) {
+/** The Match tab's nodes for a job ({job: its list row, page: the store's answer}): how the score is made, then the analysis; a state card when it has no score. redraw: after Tailor CV. */
+export function matchTab({job, page}, redraw = () => {}) {
   const match = matchView(job, page);
   if (!match) {
     // A check is running: this job is waiting its turn (the Recent activity bar knows). Else it waits for the next one; "Check now" starts it, as on the Jobs page.
@@ -23,6 +26,7 @@ export function matchTab({job, page}) {
   if (match.scoring_method === 'Previous') {
     nodes.push(stateCard({title: t('helpers.oldProfile'), text: t('helpers.oldProfileText')}));
   }
+  nodes.push(...scoreMade(match, job.code ? tailorAction(job, redraw) : null));
   if (match.fit_detail) nodes.push(fitDetail(match));
   nodes.push(...matchGroups(match).filter(part => part.title === t('helpers.fit')).map(part => group(part.title, part.lines)));
   return nodes;

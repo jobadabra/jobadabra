@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 
+from ..ai import score_evidence
 from . import client as notion
 from .dedupe import normalize_url, plan
 
@@ -56,6 +57,7 @@ def properties(job, status):
         'Reason': _text(fit.get('reason')),
         'Strengths': _text('; '.join(fit.get('strengths', []))),
         'Gaps': _text('; '.join(fit.get('gaps', []))),
+        'CV evidence': _text(score_evidence.pack(score_evidence.shown(fit))),   # what the CV leaves out, what tailoring won
         'Role fit': {'number': fit['components']['role_fit']},
         'Location fit': {'number': fit['components']['location']},
         'Compensation fit': {'number': fit['components']['compensation']},

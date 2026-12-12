@@ -14,6 +14,8 @@ import {columnOf} from '../jobs-board-rules.js';
 import {isInbound} from '../origin.js';
 import {looksLikeLink, matches} from '../filter.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
+import {gainPill} from '../gain-pill.js';
+import {ringGain, tailoredNow} from '../score-gain.js';
 import {followFilter, searchingNow} from './jobs-find.js';
 import {icon} from '../icons.js';
 import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSplit, newOfTotal, notScoredYet, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
@@ -129,7 +131,8 @@ export function renderJobs() {
     // breakdown behind it says so with a caret, and the ring opens it.
     const old = isOldScore(job);
     const fit = el('div', `fit-cell ${band(job.fit)}${old ? ' is-stale' : ''}`);   // Why (2 Nov 2026, owner; 13 Nov 2026 look): the old score stays, muted and marked by its ring, until the re-score replaces it; no word under it
-    const ring = fitRing(job.fit, '', old);
+    const gain = ringGain(job);
+    const ring = fitRing(job.fit, '', old, gain);
     const canOpen = job.fit != null && !!job.fit_detail;
     const caret = icon('chevron', `icon fit-caret${canOpen ? '' : ' is-hidden'}`);  // on every row: the rings line up
     const ringRow = el('div', 'fit-ring-row');
@@ -176,6 +179,7 @@ export function renderJobs() {
 
     const status = el('div', 'status-cell');
     status.append(pill(statusLabel, statusTone));
+    if (gain) status.append(gainPill(gain));
     // The kit's eligibility verdict: a badge, with the reason on hover.
     if (job.ineligible) {
       const verdict = Object.assign(pill(t('pagesJobs.notEligible'), 'bad'), {tabIndex: 0});
@@ -286,7 +290,7 @@ export function renderJobs() {
       // A CV tailored to this posting (reworded, reordered bullets from your own CV; the extension uploads it here).
       const tailorNow = () => background(t('pagesAuditPunct.a34'), async () => {
         const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url);
-        if (result.ok) job.tailored = true; else toastMessage(t('pagesJobs.tailorFailed'), result.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad');
+        if (result.ok) tailoredNow(job, result); else toastMessage(t('pagesJobs.tailorFailed'), result.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad');
       });
       menu.push({icon: 'scissors', wand: true, label: job.tailored ? t('pagesJobs.retailor') : t('pagesActivity.tailor'),
         title: t('pagesJobsHelp.tailorHelp'),

@@ -51,6 +51,12 @@ export function draftsKits(args) {
   const valueOf = flag => (args.includes(flag) ? String(args[args.indexOf(flag) + 1] ?? '') : '');
   return ['prepare', 'kits'].includes(valueOf('--mode')) || Number(valueOf('--auto-kit-max')) > 0;
 }
+/** Whether an engine run may score a job (a search, the scoring queue, Re-score, a job added or imported by its link): it then gets the CV and the Experience (src/ai/score_evidence.py). */
+export function scoresJobs(args) {
+  const valueOf = flag => (args.includes(flag) ? String(args[args.indexOf(flag) + 1] ?? '') : '');
+  if (args[1] === 'score-tailored') return true;   // after Tailor CV: what the new CV shows
+  return ['add', 'import'].includes(valueOf('--mode')) || Number(valueOf('--score-max')) > 0;
+}
 export const SEARCH_BUDGET_S = 180;   // Why (13 Nov 2026, owner, asked via AskUserQuestion by mac-9a: "Yes, as listed (Recommended)", retiring the replay): a press is 3 minutes; the recording ceiling (JOBADABRA_PRESS_SECONDS) served only press-tapes.yml
 // Find new employers starts no new check after 3 minutes (owner, 7 Oct 2026: "runs for too long"); each check is saved as it ends (src/scout.py).
 export const SCOUT_BUDGET_S = 180;

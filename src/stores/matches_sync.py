@@ -12,6 +12,7 @@ and tests/unit/stores/test_match_facts.py (each fact equals the column src/notio
 from datetime import datetime, timezone
 
 from . import base
+from ..ai import score_evidence
 from ..notion.client import job_code
 
 MODES = {'onsite': 'On-site', 'hybrid': 'Hybrid', 'remote': 'Remote'}   # as src/notion/matches.py writes Work mode
@@ -102,7 +103,8 @@ def record(job, status):
              'location': job.get('location') or '', 'work_mode': MODES.get(mode, ''), 'fit': fit['score'],
              'reason': fit.get('reason') or '', 'status': status,
              'fit_detail': {'strengths': '; '.join(fit.get('strengths', [])), 'gaps': '; '.join(fit.get('gaps', [])),
-                            'parts': {part: (fit.get('components') or {}).get(part) for part in PARTS}}}
+                            'parts': {part: (fit.get('components') or {}).get(part) for part in PARTS},
+                            'evidence': score_evidence.shown(fit)}}   # what the CV leaves out and what tailoring won (src/ai/score_evidence.py)
     if job.get('first_seen_at'):
         found['first_seen'] = job['first_seen_at'][:10]
     return {**found, **facts(job)}

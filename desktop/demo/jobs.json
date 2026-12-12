@@ -100,7 +100,66 @@
         "CI/CD",
         "Terraform",
         "French (a plus)"
-      ]
+      ],
+      "fit_detail": {
+        "strengths": "Kubernetes and Terraform, your daily stack; On-call experience",
+        "gaps": "French is a plus; No salary stated",
+        "parts": {
+          "role_fit": 82,
+          "location": 90,
+          "compensation": null,
+          "growth": 75,
+          "risk": 30
+        },
+        "evidence": {
+          "reachable": 86,
+          "before": null,
+          "requirements": [
+            {
+              "what": "Kubernetes in production",
+              "weight": "core",
+              "shown_in": "cv",
+              "evidence": "Ran 400 services on EKS"
+            },
+            {
+              "what": "Incident response",
+              "weight": "core",
+              "shown_in": "experience",
+              "evidence": "Platform Engineer: on-call lead for 40 services"
+            },
+            {
+              "what": "Terraform",
+              "weight": "required",
+              "shown_in": "cv",
+              "evidence": "Moved 40 services to Terraform"
+            },
+            {
+              "what": "CI/CD for product teams",
+              "weight": "required",
+              "shown_in": "cv",
+              "evidence": "Cut build time from 18 to 6 minutes"
+            },
+            {
+              "what": "Argo CD or Flux",
+              "weight": "required",
+              "shown_in": "experience",
+              "evidence": "GitOps with Argo CD for 60 services"
+            },
+            {
+              "what": "Go",
+              "weight": "nice",
+              "shown_in": "nowhere",
+              "evidence": ""
+            },
+            {
+              "what": "French",
+              "weight": "nice",
+              "shown_in": "cv_partly",
+              "evidence": "French (basic)"
+            }
+          ]
+        }
+      }
     },
     {
       "id": 5,
@@ -121,7 +180,42 @@
         "Python (or another scripting language)",
         "Basic knowledge of cloud platforms (AWS, GCP, or Azure) is a plus",
         "Terraform"
-      ]
+      ],
+      "fit_detail": {
+        "strengths": "Infrastructure as code for 120 engineers; PostgreSQL in production",
+        "gaps": "Go is a plus",
+        "parts": {
+          "role_fit": 76,
+          "location": 88,
+          "compensation": 70,
+          "growth": 68,
+          "risk": 35
+        },
+        "evidence": {
+          "reachable": 74,
+          "before": 67,
+          "requirements": [
+            {
+              "what": "Infrastructure as code",
+              "weight": "core",
+              "shown_in": "cv",
+              "evidence": "Terraform platform for 120 engineers"
+            },
+            {
+              "what": "PostgreSQL operations",
+              "weight": "required",
+              "shown_in": "cv",
+              "evidence": "Ran PostgreSQL for 12 teams"
+            },
+            {
+              "what": "Go",
+              "weight": "nice",
+              "shown_in": "nowhere",
+              "evidence": ""
+            }
+          ]
+        }
+      }
     },
     {
       "id": 6,
