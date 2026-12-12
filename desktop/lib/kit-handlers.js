@@ -160,8 +160,7 @@ export function registerKitHandlers(ctx) {
         letter:letter.ok ? t('kitNotice.letterMade') : t('kitNotice.letterFailed',{reason:String(letter.error || '').slice(0,80)}),
         location:!notionStore ? '' : inNotion ? t('kitNotice.savedNotion') : localCvNote()}), {view: 'jobs', job: code}, 'good');   // about Notion
       if (show) openTailoredCv(code);   // from the form's panel the window stays behind: the person is on the form, the notification says it is ready
-      const score = await scoring;
-      return {ok: true, usd: Math.round(cost * 100) / 100, letter: letter.ok, ...(score ? {score} : {})};
+      return {ok: true, usd: Math.round(cost * 100) / 100, letter: letter.ok, ...await scoring};
     } catch (error) {
       if (!quiet) notify(t('kitNotice.cvFailedTitle'), t('kitNotice.nameReason',{name,reason:error.message}), {view: 'jobs', job: code}, 'bad');
       return {ok: false, error: error.message};
