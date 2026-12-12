@@ -28,6 +28,15 @@ test('a Notion 502 with its HTML error page is one plain sentence, with the word
   assert.equal(humanError('plain text without any error code'), 'plain text without any error code');
 });
 
+// 12 Dec 2026: "Wikidata companies in Switzerland skipped (HTTPError: Wikidata companies in Switzerland skipped (: the service was unavailable…": the words were said twice, cut at the error in the brackets.
+test('an error in brackets keeps the words before it once, with no bracket or error name left', () => {
+  const unavailable = 'the service was unavailable (HTTP 500). It is usually back within minutes: try again';
+  assert.deepEqual(groupWarnings(['Warning: Wikidata companies in Switzerland skipped (HTTPError: HTTP Error 500: Internal Server Error)']), [`Wikidata companies in Switzerland skipped: ${unavailable}`]);
+  assert.equal(humanError('Wikidata not reached (HTTPError: HTTP Error 500: Internal Server Error)'), `Wikidata not reached: ${unavailable}`);
+  assert.equal(humanError('list not read (HTTP Error 500: x)'), `list not read: ${unavailable}`);
+  assert.equal(humanError('page (two) not read: HTTPError: HTTP Error 500: x'), `page (two) not read: ${unavailable}`, 'a closed bracket of its own stays');
+});
+
 test('a detail that only says again what the summary says is not shown as a detail (#285)', () => {
   const line = "The run's row could not be opened in Notion: the service was unavailable (HTTP 502). It is usually back within minutes: try again";
   assert.deepEqual(newDetails([line], line), []);

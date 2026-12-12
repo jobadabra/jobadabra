@@ -58,7 +58,8 @@ export function humanError(text, limit = false) {
   const raw = String(text || '').trim();
   if (!PROVIDER.test(raw) && (HTTP.test(raw) || HTML.test(raw))) {
     const code = HTTP.exec(raw)?.[1];
-    return raw.replace(HTTP, '').replace(HTML, '').replace(/[:\s]+$/, '').concat(code ? `: ${httpSentence(code)}` : t('helperState.httpErrorPage')).replace(/^: /, '');
+    // Why (12 Dec 2026, #4612): an error in brackets, "<words> (HTTPError: …)", leaves "<words> (" once it is cut; the open bracket goes with it.
+    return raw.replace(HTTP, '').replace(HTML, '').replace(/[:\s(]+$/, '').concat(code ? `: ${httpSentence(code)}` : t('helperState.httpErrorPage')).replace(/^: /, '');
   }
   if (!PROVIDER.test(raw)) return raw.replace(/^\w*Error:\s*/, '') || raw;
   const message = (MESSAGE.exec(raw)?.[1] || '').replace(/\s+/g, ' ').trim();
@@ -134,7 +135,8 @@ export function groupWarnings(warnings) {
     const plain = plainWarning(raw);
     if (plain) { add(plain, null); continue; }
     // "check failed: BadRequestError: …" keeps its own words in front of the sentence; a bare dump does not.
-    const head = raw.split(/:\s*/)[0];
+    // Why (12 Dec 2026): an error in brackets, "<words> (HTTPError: …)", cut the head inside the bracket, so it never matched the sentence and its words were said twice.
+    const head = raw.split(/:\s*|\s*\((?=[\w.]*(?:Error|Exception)\b)/)[0];
     const clean = humanError(raw, limit);
     if (clean === raw.replace(/^\w*Error:\s*/, '') && rawException(raw)) { add(rawException(raw), null); continue; }
     add(head && head.length < 60 && !PROVIDER.test(head) && clean !== raw && !clean.startsWith(head) ? `${head}: ${clean}` : clean, null);
