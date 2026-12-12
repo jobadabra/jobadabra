@@ -20,7 +20,8 @@ export async function handleOauthHandoff(req, res, body) {
   const given = new URLSearchParams(body?.toString() || '');
   const taken = req.method === 'POST' && receive(flow, given);
   res.writeHead(taken ? 200 : 400, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'});
-  if (taken && given.get('error')) {   // the connection failed in the browser: the app stops waiting (a tester's Connect Gmail waited on, 11 Dec 2026), and the page never says Connected
+  // Why (#4601, 11 Dec 2026): a connection that failed in the browser ends the app's wait (a tester's Connect Gmail waited on), and the page never says Connected for it.
+  if (taken && given.get('error')) {
     res.end(card('Not connected', 'Nothing was connected. Go back to Jobadabra to try again. You can close this tab.', false));
     return;
   }
