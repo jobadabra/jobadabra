@@ -6,9 +6,11 @@ import {$} from './core.js';
 import {shared} from './shared.js';
 import {lastActivity} from './activity.js';
 import {openView} from './nav.js';
+import {lastChecks} from '../service-status.js';
 import * as reveal from '../menu-reveal.js';
-import {STEP_MS, captureRun, cardSpot, markSeen, nextPresent, seen, stopsFor} from '../menu-tour.js';
+import {ACT_MS, STEP_MS, captureRun, cardSpot, leaves, markSeen, nextPresent, seen, setUp, stopsFor} from '../menu-tour.js';
 import {moreGroup} from '../more-group.js';
+import {showSample} from './tour-sample.js';
 
 let menu = reveal.load(window.localStorage);
 let more = null;   // the sidebar's More (renderer/more-group.js; its state is kept under jp.menu.more)
@@ -47,10 +49,16 @@ export function refreshMenu(opened = null) {
 }
 
 // The tour: a small card by each stop (menu-tour.js STOPS), moving on by itself every few seconds; Skip (or Esc) ends it, and it is never shown again.
-function tour() {
+/** Shows the first-launch tour once: nothing when it was already seen, in a picture run, or before the app itself is on screen. */
+export function tour() {
   if (seen(window.localStorage) || captureRun(window.location.search) || $('app').hidden) return;
+  if (document.querySelector('.view:not([hidden])')?.dataset.view !== 'focus' || !$('job-drawer-layer').hidden) return;   // already working somewhere: the tour waits for the next launch
+  showTour();
+}
+/** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). */
+export function showTour() {
   const present = selector => { const node = document.querySelector(selector); return !!node && !node.closest('[hidden]') && node.offsetParent !== null; };
-  const stops = stopsFor(present);
+  const stops = stopsFor(present, setUp({state: shared.state, hosted: shared.hosted, checks: lastChecks()}));
   if (!stops.length) return;
   const card = document.createElement('div');
   card.className = 'menu-tour'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', t('pagesStrategy.menuTour'));
@@ -60,27 +68,53 @@ function tour() {
   const row = document.createElement('div'); row.className = 'menu-tour-row'; row.append(count, skip, next);
   card.append(title, text, row);
   document.body.append(card);
-  let at = -1, timer = null;
-  const end = () => { clearTimeout(timer); card.remove(); document.querySelectorAll('.menu-tour-lit').forEach(node => node.classList.remove('menu-tour-lit')); document.removeEventListener('keydown', onKey); markSeen(window.localStorage); };
-  const onKey = event => { if (event.key === 'Escape') end(); };
-  const go = () => {
+  const page = () => ({view: document.querySelector('.view:not([hidden])')?.dataset.view || 'focus', section: document.querySelector('[data-settings-page]:not([hidden])')?.dataset.settingsPage || ''});
+  const home = page();   // where the person was: every stop without a page of its own shows there, and the tour ends there
+  const goTo = ({view, section = ''}) => { const here = page(); if (here.view !== view || (view === 'settings' && here.section !== section)) openView(view, {section: view === 'settings' ? section : ''}); };
+  let at = -1, timer = null, relight = null, dropSample = null, lit = [];
+  const unlight = () => { clearInterval(relight); for (const node of lit) { node.classList.remove('menu-tour-lit'); } lit = []; };
+  const light = stop => {
+    const now = [stop.target, stop.also].map(selector => selector && document.querySelector(selector)).filter(Boolean);
+    if (now.length === lit.length && now.every((node, n) => node === lit[n])) return;
+    unlight();
+    lit = now;
+    for (const node of lit) node.classList.add('menu-tour-lit');
+    if (stop.section) relight = setInterval(() => light(stop), 250);   // Settings draws its cards again when a live check answers: the new card is lit too
+  };
+  const clear = () => { unlight(); dropSample?.(); dropSample = null; };
+  const end = ({stay = false} = {}) => { clearTimeout(timer); at = stops.length; clear(); card.remove(); for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, onInput, true); markSeen(window.localStorage); if (!stay) goTo(home); };
+  const onInput = event => { const how = leaves({type: event.type, key: event.key, inCard: card.contains(event.target)}); if (how) end({stay: how === 'stay'}); };
+  let left = home.view;   // the page this tour last showed: another one means the app or the person moved on, so the tour ends there
+  const go = async () => {
     clearTimeout(timer);
+    if (page().view !== left) return end({stay: true});
+    clear();
     at = nextPresent(stops, at + 1, present);
     if (at >= stops.length) return end();
-    const stop = stops[at], target = document.querySelector(stop.target), rect = target.getBoundingClientRect();
+    const stop = stops[at];
+    goTo(stop.view ? stop : home);
+    left = page().view;
+    if (stop.sample) dropSample = showSample($('job-drawer-layer'), $('job-panel'));
+    if (stop.view) {
+      await new Promise(resolve => setTimeout(resolve, 80));   // the page draws its cards first
+      if (stops[at] !== stop) return undefined;   // skipped, or moved on, meanwhile
+      if (!present(stop.target)) return go();
+      if (!stop.sample) document.querySelector(stop.target).scrollIntoView({block: 'nearest'});
+    }
+    const target = document.querySelector(stop.target), rect = target.getBoundingClientRect();
     title.textContent = stop.title; text.textContent = stop.text; count.textContent = t('pagesCounts.menuStep', {current: at + 1, total: stops.length});
     next.textContent = at === stops.length - 1 ? t('pagesCommon.done') : t('pagesCommon.next');
     const sidebar = target.closest('.sidebar') || document.querySelector('.sidebar');
-    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, above: !!stop.above});
+    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, above: !!stop.above, inside: !!stop.inside, beside: !!stop.beside});
     card.style.top = `${spot.top}px`;
     card.style.left = `${spot.left}px`;   // beside the menu, not beside a narrow button inside it (Send feedback)
-    document.querySelectorAll('.menu-tour-lit').forEach(node => node.classList.remove('menu-tour-lit'));
-    target.classList.add('menu-tour-lit');
-    timer = setTimeout(go, STEP_MS);
+    light(stop);
+    timer = setTimeout(go, stop.view ? ACT_MS : STEP_MS);
+    return undefined;
   };
   next.addEventListener('click', go);
-  skip.addEventListener('click', end);
-  document.addEventListener('keydown', onKey);
+  skip.addEventListener('click', () => end());
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, onInput, true);
   go();
 }
 

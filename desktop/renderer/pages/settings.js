@@ -10,7 +10,7 @@ import {icon} from '../icons.js';
 import {betaText, testText, updateText} from '../update-text.js';
 import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
-import {aiService, aiSource, extensionFrom, justStarted} from '../service-status.js';
+import {SERVICE_CACHE, aiService, aiSource, extensionFrom, justStarted, lastChecks} from '../service-status.js';
 import {aiProblem} from '../ai-switch-guard.js';
 import {chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
 import {openView, remembered} from './nav.js';
@@ -90,8 +90,6 @@ async function openProfile() {
 
 // Each service's state. Keys are known at once (this Mac); Google (a Python check) and the extension answer later, so
 // their last answer is remembered here and shown meanwhile ("Checking…" the very first time).
-const SERVICE_CACHE = 'serviceChecks';
-const lastChecks = () => { try { return JSON.parse(localStorage.getItem(SERVICE_CACHE) || 'null'); } catch { return null; } };
 function statusFrom({extension, google, gmail}) {
   // The chosen AI that cannot run (no key, a refused key) says why, in the guard's words: "Not working · The API key is missing" (owner, 8 Dec 2026), never "Connected".
   const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');
@@ -160,7 +158,7 @@ function autoConnect(status) {
   const page = document.querySelector('[data-settings-page="connections"]');
   const here = page && !page.hidden && !document.querySelector('.view[data-view="settings"]')?.hidden;
   if (status.on?.extension) autoCount = 0;
-  if (!here || !status.extensionIdle || status.checking?.extension || autoCount >= AUTO_MAX || Date.now() - autoAt < AUTO_WAIT_MS) return;
+  if (!here || document.querySelector('.menu-tour') || !status.extensionIdle || status.checking?.extension || autoCount >= AUTO_MAX || Date.now() - autoAt < AUTO_WAIT_MS) return;
   autoAt = Date.now();
   autoCount++;
   connectExtension({auto: true});

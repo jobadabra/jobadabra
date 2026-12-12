@@ -5,6 +5,10 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {ownKeys} from './ai-engine-view.js';
+// Each service's last live check, kept on this computer by Settings (pages/settings.js): the name and the one reader of that record.
+export const SERVICE_CACHE = 'serviceChecks';
+/** The kept record ({google, gmail, extension, …}), or null before the first check or when it cannot be read. */
+export const lastChecks = () => { try { return JSON.parse(globalThis.localStorage.getItem(SERVICE_CACHE) || 'null'); } catch { return null; } };
 export const FRESH_MS = 90 * 1000;
 
 // known: false only until the app has read the browser's profile — a moment, not the old 60 s grace.
