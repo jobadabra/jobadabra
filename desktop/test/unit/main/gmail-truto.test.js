@@ -42,6 +42,29 @@ test('a hand-off for another state is dropped; the wait ends only by the right o
   assert.deepEqual(slow, {ok: false, code: 'timeout'});
 });
 
+test('a connection that failed in the browser ends the wait at once with its own words (code account), nothing kept', async () => {
+  const {calls, run} = engine();
+  let state = '';
+  const post = async (_url, body) => { state = body.state; return {ok: true, url: 'https://app.truto.one/c'}; };
+  assert.deepEqual(await connectGmail({run, openExternal: async () => setImmediate(() => consent(state, {error: 'access_denied'})), post, timeout: 2000}), {ok: false, code: 'account'});
+  assert.ok(!calls.some(call => call.args[1] === 'save'));
+});
+
+// "Open the page again" (renderer/pages/gmail-imap.js) starts over: the first wait ends without a connection, the second takes the answer.
+test('connecting again while one waits: a new page opens, and only its answer is kept', async () => {
+  const {calls, run} = engine();
+  const states = [];
+  const post = async (_url, body) => { states.push(body.state); return {ok: true, url: 'https://app.truto.one/c'}; };
+  let opened;
+  const first = new Promise(resolve => { opened = resolve; });
+  const lost = connectGmail({run, openExternal: async () => opened(), post});   // the tab was closed or never showed: nothing comes back
+  await first;
+  const again = connectGmail({run, openExternal: async () => setImmediate(() => consent(states[1], {integrated_account_id: 'acc-9'})), post});
+  assert.equal((await lost).ok, false);
+  assert.deepEqual(await again, {ok: true, email: 'sam@example.com'});
+  assert.deepEqual(calls.filter(call => call.args[1] === 'save').map(call => JSON.parse(call.input).account), ['acc-9']);
+});
+
 test('no link from the website, or a browser that will not open: a plain failure, nothing kept', async () => {
   const {calls, run} = engine();
   assert.deepEqual(await connectGmail({run, openExternal: async () => {}, post: async () => ({ok: false, error: 'not set up yet'})}), {ok: false, code: 'site', said: 'not set up yet'});

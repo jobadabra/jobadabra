@@ -9,7 +9,7 @@ import {disconnectWords, failureWords} from '../gmail-imap-words.js';
 import {setGmailConnected} from './gmail-offer.js';
 
 // What the card needs from its page, given by bindGmail (pages/connections.js): the red way out and the service cards' noteCheck (no import back, no cycle).
-const page = {wayOut: null, noteCheck: () => {}, truto: false, waiting: false};
+const page = {wayOut: null, noteCheck: () => {}, truto: false, waiting: false, turn: 0};
 const TRUTO_FAILURES = new Set(['site', 'browser', 'timeout', 'cancelled', 'account']);
 
 /** Draw the card from the app's state; tells the service cards above (settings.js noteCheck). Resolves {connected, email}. */
@@ -35,16 +35,25 @@ function drawTruto(connected) {
   $('gmail-security').setAttribute('aria-label', `${t('pagesGmailImap.security')}: ${t('pagesGmailTruto.securityText')}`);
   $('gmail-connect').hidden = connected && !page.waiting;
   $('gmail-connect').className = page.waiting ? 'secondary' : 'primary';
+  $('gmail-again').hidden = !page.waiting;
   $('gmail-connect').textContent = t(page.waiting ? 'pagesGmailTruto.cancel' : 'pagesGmailImap.connect');
 }
 
 /** Connect Gmail through Truto: the browser opens on Google's sign-in; the app takes the connection by itself (lib/gmail-truto.js). A second press while waiting cancels. */
 async function connectTruto() {
   if (page.waiting) { window.pilot.gmailConnectCancel().catch(() => {}); return; }
+  await openTruto();
+}
+
+/** Opens the browser page and waits for its answer. Pressed again while waiting ("Open the page again": the tab was closed, or the browser showed nothing), it starts
+ * over with a new page: the app ends the earlier wait, and only the newest one draws. */
+async function openTruto() {
+  const turn = ++page.turn;
   page.waiting = true;
   drawTruto(false);
   message('gmail-message', t('pagesGmailTruto.waiting'), 'waiting');
   const answer = await window.pilot.gmailConnect({}).catch(error => ({ok: false, error: error.message}));
+  if (turn !== page.turn) return;
   page.waiting = false;
   if (answer?.ok) message('gmail-message', t('pagesGmailTruto.connected', {email: answer.email}), 'ok');
   else message('gmail-message', TRUTO_FAILURES.has(answer?.code) ? t(`pagesGmailTruto.${answer.code}`) : answer?.error || t('pagesGmailTruto.failed'), answer?.code === 'cancelled' ? '' : 'error');
@@ -95,6 +104,7 @@ async function disconnect() {
 export function bindGmail({wayOut, noteCheck}) {
   Object.assign(page, {wayOut, noteCheck});
   $('gmail-connect').addEventListener('click', () => (page.truto ? connectTruto() : openDialog()));
+  $('gmail-again').addEventListener('click', openTruto);
   $('gmail-imap-go').addEventListener('click', test);
   $('gmail-no-two-step').addEventListener('click', showTwoStep);
   // How the app password is kept (owner, 9 Dec 2026: "Put an icon with a tooltip."): the shield's words, on hover or keyboard focus (style.css .tip).
