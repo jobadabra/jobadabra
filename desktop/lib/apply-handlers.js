@@ -9,7 +9,6 @@ import * as profileAccounts from './profile-accounts.js';
 import * as extensionInstall from './extension-install.js';
 import * as github from './github.js';
 import * as pipeline from './pipeline.js';
-import {killTree} from './kill-tree.js';
 import * as questions from './questions.js';
 import * as questionLists from './question-lists.js';
 import * as questionVerdicts from './question-verdicts.js';
@@ -30,6 +29,7 @@ import {createCheckFirst} from './apply-check-first.js';
 import fs from 'node:fs';
 import {GOOGLE_KEYCHAIN, GOOGLE_SCOPES_KEYCHAIN} from './google-keys.js';
 import {registerGmailHandlers} from './gmail-imap-handlers.js';
+import {registerGoogleConnect} from './google-connect-handlers.js';
 import os from 'node:os';
 import {log as appLog} from './log.js';
 import {createTakeOver} from './ladder/rung5-takeover.js';
@@ -301,27 +301,13 @@ export function registerApplyHandlers(ctx) {
     if (DEMO) return process.env.JOBADABRA_DEMO_GOOGLE === 'off' ? {connected: false} : {connected: true, email: 'alex.morgan@example.com'};
     try { return await googleStatus(); } catch { return {connected: false}; }
   });
-  let googleSignIn = null;   // the sign-in waiting for Google's redirect (up to 5 minutes): its child, so Cancel ends exactly this one
-  ipcMain.handle('googleConnectCancel', () => { if (googleSignIn) { googleSignIn.cancelled = true; killTree(googleSignIn.child); } });
-  ipcMain.handle('googleConnect', async (_event, {only} = {}) => {
-    const gate = needsNotion('gmail');
-    if (gate) return gate;
-    if (googleSignIn) return {ok: false, error: 'A Google sign-in is already waiting.'};
-    const mine = googleSignIn = {child: null, cancelled: false};
-    const lines = [];
-    // The browser's "connected" page follows the app's theme; `only` (gmail|calendar) is a reconnect asking just for the part left unticked.
-    const args = ['src.sources.google', 'auth', '--theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light', ...(['gmail', 'calendar'].includes(only) ? ['--only', only] : [])];
-    let code;
-    try { ({code} = await pipeline.run(storage, args, line => lines.push(line), {}, {onChild: child => { mine.child = child; }})); }
-    finally { googleSignIn = null; }
-    if (mine.cancelled) return {ok: false, cancelled: true, error: 'Sign-in cancelled.'};
+  registerGoogleConnect({ipcMain, gate: () => needsNotion('gmail'), dark: () => nativeTheme.shouldUseDarkColors, run: (args, onLine, opts) => pipeline.run(storage, args, onLine, {}, opts), done: ({code, lines}) => {
     googleStatus.forget();   // the next status asks again, so the new account shows at once
     // Always on: the new sign-in goes to the GitHub repo too, so the Gmail check there can use it.
     if (code === 0 && cloud()) github.updateRepo(storage).catch(error => log(`Google sign-in not sent to GitHub: ${error.message}`));
     // Why (owner, 3 Dec 2026, a Windows tester's Connect Google failed with no trace): the engine's last lines go to the app log (where it looked for the Google app), the home folder as ~.
     if (code !== 0) appLog('google', 'connect failed', {code, lines: googleFailLines(lines)});
-    return code === 0 ? {ok: true} : {ok: false, error: lines.filter(line => !/^Opening|^https?:/.test(line)).slice(-1)[0] || 'Sign-in did not complete'};
-  });
+  }});
   // Settings → Connections → ⋯ → Disconnect Gmail (owner, 7 Oct 2026): revoked at Google, forgotten in the Keychain and, with
   // Always on, in the GitHub repo. Logged: what was asked and what each step did, never the token.
   ipcMain.handle('googleDisconnect', async () => {

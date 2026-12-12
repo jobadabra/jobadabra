@@ -1,4 +1,4 @@
-// Flow health: each attempt at a key flow (Connect Gmail first) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
+// Flow health: each attempt at a key flow (Connect Gmail, Connect Google) reports one start and how it ended, so a flow that fails or hangs is seen without the person telling us.
 // Why (12 Dec 2026, owner, after a tester's Connect Gmail "got stuck": "any ability to detect inconsistent/unexpected behaviour of our app... even without the users reporting
 // it to us?"): the outcome went only to the app's own log, and a hang cut off by a quit went nowhere. Plan: jobadabra-web docs/superpowers/plans/2026-12-12-flow-health.md.
 // Goes out as a technical report of kind "flow" (the site's table and alert) and as PostHog's flow_start / flow_end, both only while Technical reports are on.
@@ -14,6 +14,8 @@ const MIN = 60_000;
 export const FLOWS = {
   gmail: {steps: ['prepare', 'link', 'browser', 'consent', 'save'], limitMs: 12 * MIN,   // lib/gmail-truto.js WAIT_MS is 10 min
     reasons: ['site', 'browser', 'timeout', 'account', 'missing', 'password', 'refused', 'all-mail', 'offline', 'unreachable']},
+  google: {steps: ['browser', 'consent', 'save'], limitMs: 7 * MIN,   // the engine waits 5 min for Google's answer (src/sources/google_auth.py)
+    reasons: ['no-app', 'timeout', 'unreachable', 'refused', 'missing', 'token', 'check']},   // lib/google-connect-handlers.js ENDINGS
 };
 export const OUTCOMES = ['ok', 'failed', 'cancelled', 'handoff', 'abandoned'];   // the site's shared/flow-report.js OUTCOMES: the same words
 const COMMON = ['failed', 'no-answer', 'app-closed', 'other'];
