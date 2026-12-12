@@ -307,6 +307,193 @@
     ],
     "application": "Initech"
    }
+  },
+  {
+   "id": "employment_office_convocation",
+   "strict": true,
+   "email": {
+    "from": "no-reply@employment-office.example",
+    "subject": "Convocation à un entretien de conseil",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Bonjour Alex Doe, vous êtes convoqué à un entretien de conseil et de contrôle à l'office de l'emploi le jeudi 8 octobre 2026 à 10h00, avec votre conseiller Sam Roe. Merci d'apporter vos preuves de recherches d'emploi. Toute absence non excusée peut entraîner une suspension des indemnités."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "employment_office_invitation",
+   "strict": true,
+   "email": {
+    "from": "Sam Roe <s.roe@employment-office.example>",
+    "subject": "Invitation: first interview, registration as a jobseeker @ Thu 8 Oct 2026 10:00",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Dear Alex, your first interview with your adviser at the regional employment office takes place on Thursday 8 October 2026 at 10:00, by video. We will go through your registration, your job applications and your benefit claim."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "benefits_fund_interview",
+   "strict": true,
+   "email": {
+    "from": "service@unemployment-fund.example",
+    "subject": "Appointment confirmed: your benefit claim",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Your appointment with our claims team is confirmed for 9 October 2026 at 14:00. Please bring your last employment contract, your certificate of employment and the letter ending your job."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "tax_office_interview",
+   "strict": true,
+   "email": {
+    "from": "kontakt@steueramt.example",
+    "subject": "Einladung zum Gespräch: Ihre Steuererklärung",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Guten Tag Alex Doe, wir laden Sie am 12. Oktober 2026 um 09:00 Uhr zu einem Gespräch über Ihre Steuererklärung ein."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "bank_meeting",
+   "strict": true,
+   "email": {
+    "from": "adviser@bank.example",
+    "subject": "Your meeting on 13 October: mortgage offer",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Hello Alex, I confirm our interview on 13 October 2026 at 11:00 to go through your application for a mortgage and our offer."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "school_interview",
+   "strict": true,
+   "email": {
+    "from": "office@school.example",
+    "subject": "Admission interview for your daughter",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Dear parent, we invite you and your daughter to an admission interview on 14 October 2026 at 16:00. Her application is complete."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "public_office_as_employer",
+   "strict": true,
+   "email": {
+    "from": "jobs@steueramt.example",
+    "subject": "Einladung zum Vorstellungsgespräch: IT-Systemspezialist/in",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Guten Tag Alex Doe, vielen Dank für Ihre Bewerbung als IT-Systemspezialist/in beim Steueramt. Wir laden Sie am 12. Oktober 2026 um 09:00 Uhr zu einem Vorstellungsgespräch ein."
+   },
+   "expect": {
+    "relevant": true,
+    "kinds": [
+     "Interview scheduled"
+    ],
+    "application": null
+   }
+  },
+  {
+   "id": "employment_office_job_proposal",
+   "strict": false,
+   "email": {
+    "from": "no-reply@employment-office.example",
+    "subject": "Job proposal: System Administrator at Hooli AG",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Dear Alex, your adviser proposes this vacancy to you: System Administrator at Hooli AG. Please apply to Hooli AG by 10 October 2026."
+   },
+   "expect": {
+    "relevant": true,
+    "kinds": [
+     "Recruiter outreach",
+     "Other",
+     "Reply received"
+    ],
+    "application": null
+   }
+  },
+  {
+   "id": "office_first_interview_vague",
+   "strict": true,
+   "email": {
+    "from": "Sam Roe <sam.roe@canton.example>",
+    "subject": "Convocation - premier entretien",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Madame, Monsieur, Vous êtes attendu-e pour un premier entretien le 8 octobre 2026 à 10h00 avec Sam Roe, conseiller en personnel. Merci de préparer votre CV, vos certificats de travail et vos recherches d'emploi."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "office_follow_up_calendar",
+   "strict": true,
+   "email": {
+    "from": "Sam Roe <sam.roe@canton.example>",
+    "subject": "Invitation: Entretien Alex Doe / Sam Roe, conseiller en personnel @ Thu 8 Oct 2026 10:00",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Entretien de suivi. Participer avec Teams."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "office_advice_german",
+   "strict": true,
+   "email": {
+    "from": "RAV <noreply@rav.example>",
+    "subject": "Einladung zum Beratungsgespräch",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Guten Tag, wir laden Sie zum Beratungsgespräch am 8.10.2026 um 10:00 Uhr ein. Ihre Personalberaterin: Sam Roe. Bitte Bewerbungsunterlagen mitbringen."
+   },
+   "expect": {
+    "relevant": false,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "unknown_person_calendar",
+   "strict": true,
+   "email": {
+    "from": "Umbrella DM <x@mail.example>",
+    "subject": "Invitation from an unknown sender: Alex Doe and Umbrella DM @ Mon 5 Oct 2026 10:45",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Google Meet"
+   },
+   "expect": {
+    "relevant": null,
+    "not_hiring": false,
+    "kinds": [],
+    "application": null
+   }
   }
  ]
 }

@@ -31,6 +31,8 @@ def judge(case, result, applications):
     want = case['expect']
     if result is None:
         return 'no answer'
+    if 'not_hiring' in want:   # a call nobody can place: only "someone not hiring" is wrong, as that drops it without a question
+        return '' if bool(result.get('not_hiring')) == want['not_hiring'] else f"not_hiring={result.get('not_hiring')}"
     if bool(result.get('relevant')) != want['relevant']:
         return f"relevant={result.get('relevant')}, wanted {want['relevant']}"
     if not want['relevant']:

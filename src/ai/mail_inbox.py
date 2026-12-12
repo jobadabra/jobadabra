@@ -83,7 +83,7 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
             print(f"{email['date'][:16]} {email['subject'][:60]!r}: {result}")
             continue
         state['seen'].append(email['id'])
-        if not result.get('relevant') and _unread_invitation(email):
+        if not result.get('relevant') and not result.get('not_hiring') and _unread_invitation(email):
             # The AI read a meeting invitation as "not about your applications" (2 Oct 2026: a Calendly booking from
             # "Blockdaemon DM" was dropped that way). A person invited the owner to a call: never a silent skip. Focus
             # asks which job it is (or that it is none); nothing is attached or created until the owner answers.

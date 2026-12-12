@@ -42,7 +42,7 @@ export function readingQuestion(body, persona) {
   return question;
 }
 
-const mailRow = S.object({relevant: S.boolean, application: S.integer, company: S.string, role: S.string,
+const mailRow = S.object({not_hiring: S.boolean, relevant: S.boolean, application: S.integer, company: S.string, role: S.string,
   kind: S.enum(['Confirmation received', 'Reply received', 'Interview scheduled', 'Rejected', 'Offer', 'Recruiter outreach', 'Other', 'Feedback received']),
   interview_at: S.string, interview_zone: S.string, summary: S.string, feedback: S.string});
 /** Mail rows store the classifier's closed result shape without its request-local index. */

@@ -45,9 +45,10 @@ SCHEMA = {
     'type': 'object', 'additionalProperties': False, 'required': ['results'],
     'properties': {'results': {'type': 'array', 'items': {
         'type': 'object', 'additionalProperties': False,
-        'required': ['index', 'relevant', 'application', 'company', 'role', 'kind', 'interview_at', 'interview_zone', 'summary', 'feedback'],
+        'required': ['index', 'not_hiring', 'relevant', 'application', 'company', 'role', 'kind', 'interview_at', 'interview_zone', 'summary', 'feedback'],
         'properties': {
             'index': {'type': 'integer'},
+            'not_hiring': {'type': 'boolean', 'description': 'An appointment, invitation or notice from someone who is not hiring the owner (employment office, benefits, tax, bank, school, doctor)'},
             'relevant': {'type': 'boolean', 'description': "About one of the owner's own job applications"},
             'application': {'type': 'integer', 'description': 'Index in the applications list, or -1'},
             'company': {'type': 'string', 'description': 'Hiring company (or platform) named in the item'},
@@ -68,6 +69,13 @@ SYSTEM = """You sort the job-search emails (and calendar events) of the owner of
   quote the refusal, so no further request is suggested.
 - feedback: quote the employer's specific reasons or assessment verbatim, never infer them. Empty for generic
   "other candidates were a better fit" wording. Exclude candidate requests and old messages quoted below a reply.
+- not_hiring: decide this first, by who writes and why. True when the sender is not considering the owner for a job: \
+a public employment or unemployment office and its advisers (a first, advisory or follow-up interview there, a \
+workshop or course it assigns), an unemployment or benefits fund, a tax or other public office, a bank, an insurer, a \
+school, a doctor, a landlord. Such an appointment is often called an "interview" and may ask for a CV, job \
+applications or proof of job search, in any language: it is still not a hiring process. False when that same \
+organisation is the employer (the owner applied for a job there), when it passes on a specific vacancy, and \
+whenever you cannot tell: a call with an unknown person may be a recruiter's. True means relevant is false.
 - relevant: true only when it is about one of the owner's own applications or hiring processes, or a recruiter or \
 hiring person writes to the owner personally about a specific role. Automated job alerts, newsletters, marketing, \
 "jobs you may like", other people's mail, and one-time sign-in or security codes (even when an applicant system sends \
