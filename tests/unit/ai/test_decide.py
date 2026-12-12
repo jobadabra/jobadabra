@@ -116,11 +116,11 @@ class UsersTests(unittest.TestCase):
             self.assertEqual(meanings.round_kind('Recruiter screen'), 'other')
 
     def test_a_booking_reply_in_any_language(self):
-        from src import focus
+        from src import focus_waiting
         with mock.patch.object(decide, 'one', lambda *a, **k: 'asks_to_book'):
-            self.assertTrue(focus.meanings.asks_to_book('Pediu para escolher um horário na agenda'))
+            self.assertTrue(focus_waiting.meanings.asks_to_book('Pediu para escolher um horário na agenda'))
         with mock.patch.object(decide, 'one', lambda *a, **k: None):   # no AI: not known
-            self.assertFalse(focus.meanings.asks_to_book('Please book a slot'))
+            self.assertFalse(focus_waiting.meanings.asks_to_book('Please book a slot'))
 
 
 if __name__ == '__main__':

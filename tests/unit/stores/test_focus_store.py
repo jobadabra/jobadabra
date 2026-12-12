@@ -52,7 +52,7 @@ class FocusOnTheStoreTests(unittest.TestCase):
 class FocusDisplayCopyTest(unittest.TestCase):
     def setUp(self):
         # These fictional notes never need a model/provider decision.
-        booking = patch('src.focus.meanings.asks_to_book', return_value=False)
+        booking = patch('src.focus_waiting.meanings.asks_to_book', return_value=False)
         booking.start()
         self.addCleanup(booking.stop)
 

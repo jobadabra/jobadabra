@@ -14,7 +14,7 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openJobPanel} from './job-panel.js';
 
-let tab = 'move', moveCount = 0, upNextItems = null, turns = {}, historyOn = () => false;   // null: Focus not read yet (or its read failed)
+let tab = 'move', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false;   // null: Focus not read yet (or its read failed)
 
 /** One conversation's row: its role, stage, who and next step; a click opens the job's page here (owner, 3 Dec 2026: never Notion). */
 function waitingRow(job, mixed, turn) {
@@ -41,14 +41,15 @@ function waitingRow(job, mixed, turn) {
   return li;
 }
 
-/** Draw both tabs' counts and the shown tab. `items`: Up next's items (the Your move list) when Focus was read; leave it out to redraw on a jobs change. */
-export function renderWaiting(items, whoWroteLast) {
-  if (items) { upNextItems = items; moveCount = items.length; turns = whoWroteLast || {}; }
+/** Draw both tabs' counts and the shown tab. `items`: Up next's items (the Your move list) when Focus was read; leave it out to redraw on a jobs change.
+ * `stillAsked`: the old messages Suggestions asks "Still interested?" about; they are in neither tab and no count (owner, 12 Dec 2026). */
+export function renderWaiting(items, whoWroteLast, stillAsked = []) {
+  if (items) { upNextItems = items; asked = stillAsked; moveCount = items.length; turns = whoWroteLast || {}; }
   // Until Up next is read, no tab can be told apart (Gitar on #4527): the strip and Waiting stay hidden, never "Your move (0)" with every chat under Waiting.
   const known = upNextItems !== null;
   show(document.querySelector('.focus-tabs'), known && !historyOn());   // History has no tabs
-  const waiting = known ? waitingOnThem(shared.allJobs, upNextItems, turns) : [];
-  const yours = known ? theirTurn(shared.allJobs, upNextItems, turns) : [];   // they wrote last and no item says so: your move all the same
+  const waiting = known ? waitingOnThem(shared.allJobs, [...upNextItems, ...asked], turns) : [];
+  const yours = known ? theirTurn(shared.allJobs, [...upNextItems, ...asked], turns) : [];   // they wrote last and no item says so: your move all the same
   const listed = [...waiting, ...yours], mixed = listed.some(isInbound) && !listed.every(isInbound);   // a tag per row only tells something when both kinds are listed
   $('focus-waiting').replaceChildren(...waiting.map(job => waitingRow(job, mixed, turnOf(job, turns))));
   $('focus-their-turn').replaceChildren(...yours.map(job => waitingRow(job, mixed, turnOf(job, turns))));

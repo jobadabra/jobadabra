@@ -32,6 +32,7 @@ test('the exact rule (owner, 8 Dec 2026: "Ship, exact rule next"): their message
   assert.deepEqual(theirTurn(jobs, [{kind: 'reply', page_id: 'p1'}], turns), [], 'an Up next item already says so: listed once');
   const all = inConversation(jobs).map(job => job.url).sort();
   assert.deepEqual([...waitingOnThem(jobs, [], turns), ...theirTurn(jobs, [], turns)].map(job => job.url).sort(), all, 'each conversation in exactly one tab');
+  assert.deepEqual(theirTurn(jobs, [{kind: 'still', page_id: 'p1'}], turns), [], 'an old message asked about in Suggestions ("Still interested?") does not come back as your move');
   assert.deepEqual(theirTurn(jobs, []), [], 'an older engine (no turns): Waiting as before');
   assert.deepEqual(theirTurn(jobs, [], {x: {last: 'theirs', url: 'u3'}}).map(job => job.url), ['u3'], 'no page id: matched by its link');
 });
@@ -43,7 +44,7 @@ test('the tabs live inside Up next; Jobs has no In conversation fold and Focus n
   assert.match(upNext, /id="focus-waiting"/);
   assert.match(upNext, /<div class="tabs focus-tabs"[^>]* hidden>/, 'the strip starts hidden: no blank tabs before Up next is read (Gitar on #4528)');
   assert.doesNotMatch(html, /id="jobs-talking"|jobs-talking-list/);
-  assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items, data\.turns\)/, 'Your move counts the Up next items drawn, with who wrote last');
+  assert.match(read('renderer/pages/focus.js'), /renderWaiting\(items, data\.turns, all\.filter\(item => item\.kind === 'still'\)\)/, 'Your move counts the Up next items drawn, with who wrote last; the old messages are in no count');
   assert.match(upNext, /id="focus-list"><\/ol>\s*<ol class="focus-list" id="focus-their-turn" hidden>/, 'their-turn chats sit under Your move\'s items');
   assert.match(read('renderer/pages/focus.js'), /initWaiting\(\(\) => historyShown\)/, 'the tabs know when History shows');
   const page = read('renderer/pages/focus-waiting.js');
