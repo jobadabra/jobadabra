@@ -4,11 +4,11 @@ The token answer's `scope` says what the user really allowed (the consent screen
 the refresh token so callers keep only what works and say what is missing (src/sources/google_scopes.py). Tests: tests/unit/sources/test_google_scopes.py."""
 import base64
 import hashlib
+import http.client
 import http.server
 import json
 import secrets
 import threading
-import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -26,31 +26,44 @@ class SignIn(NamedTuple):
 
 
 def new_server():
-    """A one-request server on a free loopback port; `respond(params) -> html` is set by wait_for_redirect."""
+    """A server on a free loopback port; `respond(params) -> html, or None when the request is not Google's answer` is set by wait_for_redirect.
+
+    Why (a Mac tester with a Firefox-based browser, 11 Dec 2026): it used to serve exactly one connection, so a browser's empty speculative connection (or a
+    favicon) took the only turn and Google's answer was never read: the browser hung and the app waited. Now each connection has its own thread."""
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             params = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
-            page = self.server.respond(params)
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(page.encode())
+            with self.server.turn:   # the code is exchanged once, even when the browser asks twice
+                page = None if self.server.answered.is_set() else self.server.respond(params)
+                if page is None:
+                    self.send_error(404)
+                    return
+                try:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    self.wfile.write(page.encode())
+                finally:
+                    self.server.answered.set()   # after the page is written: the sign-in may end the process
 
         def log_message(self, *args):
             pass
 
-    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-    server.respond = lambda params: ''
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)   # its threads are daemons: an open empty connection never holds the process
+    server.respond = lambda params: None
+    server.turn, server.answered = threading.Lock(), threading.Event()
     return server
 
 
 def wait_for_redirect(server, respond, timeout=300):
-    """Serve the one request Google's redirect makes; `respond` runs inside it so the page can show what was granted."""
+    """Serve until Google's redirect came (`respond` runs inside that request so the page can show what was granted) or `timeout` seconds passed."""
     server.respond = respond
-    thread = threading.Thread(target=server.handle_request)
-    thread.start()
-    thread.join(timeout=timeout)
+    threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()
+    server.answered.wait(timeout)
+    with server.turn:   # an answer being exchanged at the time limit finishes first, so the page and the app say the same; a later one gets a 404
+        server.answered.set()
+    server.shutdown()
 
 
 def exchange(client_id, client_secret, code, redirect, verifier):
@@ -60,7 +73,7 @@ def exchange(client_id, client_secret, code, redirect, verifier):
         return json.load(response)
 
 
-def authorize(client_id, client_secret, open_browser=webbrowser.open, only=None, theme=''):
+def authorize(client_id, client_secret, open_browser=webbrowser.open, only=None, theme='', timeout=300):
     """Browser consent on this Mac. `only` (parts) asks for just those on a reconnect, keeping the earlier grants.
     Returns SignIn(refresh token, allowed parts); exits with a plain sentence when nothing was allowed."""
     verifier = secrets.token_urlsafe(64)
@@ -77,21 +90,23 @@ def authorize(client_id, client_secret, open_browser=webbrowser.open, only=None,
     print(f'Opening Google sign-in. If no browser opens, visit:\n{url}\n')
 
     def respond(params):
-        if params.get('state') != state or 'code' not in params:
-            outcome['error'] = params.get('error', 'no answer within 5 minutes')
+        if params.get('state') != state or not ('code' in params or 'error' in params):
+            return None   # not Google's answer to this sign-in: the wait goes on
+        if 'code' not in params:
+            outcome['error'] = params['error']
             return google_page.render(None, theme, failed=outcome['error'])
         try:
             tokens = exchange(client_id, client_secret, params['code'], redirect, verifier)
-        except (urllib.error.URLError, ValueError) as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:   # a URLError and a bare read timeout are both OSError
             outcome['error'] = f'Google did not answer ({type(error).__name__})'
             return google_page.render(None, theme, failed=outcome['error'])
         outcome['tokens'], outcome['parts'] = tokens, scopes.parts_in(tokens.get('scope'))
         return google_page.render(outcome['parts'], theme)
 
-    thread = threading.Thread(target=wait_for_redirect, args=(server, respond))
+    thread = threading.Thread(target=wait_for_redirect, args=(server, respond, timeout))
     thread.start()
     open_browser(url)
-    thread.join(timeout=310)
+    thread.join()
     server.server_close()
     if 'tokens' not in outcome:
         raise SystemExit(f"Sign-in did not complete: {outcome.get('error', 'no answer within 5 minutes')}")
