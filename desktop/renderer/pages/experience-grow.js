@@ -45,6 +45,14 @@ export function tellCard(body, {saved}) {
       node.disabled = true;
       const answer = await safely(() => window.pilot.experienceSaveFacts(left));
       if (!answer.ok) { node.disabled = false; say(answer.error, 'error'); return; }
+      if (answer.failed?.length) {   // the saved lines go, the ones that were not stay with the reason
+        if (answer.failed.length < left.length) saved(answer);
+        left = answer.failed.map(each => each.fact);
+        node.disabled = false;
+        draw();
+        say(answer.failed[0].error, 'error');
+        return;
+      }
       box.value = '';
       start();
       say(t('pagesGrow.savedLines', {count: left.length}), 'ok');
@@ -100,7 +108,7 @@ export function askedCard(panel, body, asked, {saved}) {
         draw();
         if (mine) saved(result);
       };
-      const yes = button(t('pagesGrow.iKnowThis'), answer(true), 'secondary item-action'), no = button(t('pagesGrow.no'), answer(false), 'secondary item-action');
+      const yes = button(t('pagesGrow.iKnowThis'), answer(true), 'secondary item-action'), no = button(t('pagesStatus.no'), answer(false), 'secondary item-action');
       yes.setAttribute('aria-label', t('pagesGrow.iKnowName', {name: item.name}));
       no.setAttribute('aria-label', t('pagesGrow.noName', {name: item.name}));
       row.append(name, yes, no);

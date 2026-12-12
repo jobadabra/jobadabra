@@ -106,9 +106,10 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
     if (DEMO) return {ok: true, ...DEMO_VIEW};
     const before = experience.view(storage), main = baseCv(storage);
     if (!main || !Array.isArray(facts) || !facts.length) return {ok: false, error: 'Nothing to add.'};
-    try { tailorRequest.saveFacts(storage, main, facts); } catch (error) { return {ok: false, error: error.message}; }
-    appLog('experience', 'lines added by you', {count: facts.length});
-    return withChanges(before);
+    const failed = [];   // each line on its own: one that cannot be saved (its job left the main CV, the limit) never hides the ones that were
+    for (const fact of facts) { try { tailorRequest.saveFacts(storage, main, [fact]); } catch (error) { failed.push({fact, error: error.message}); } }
+    appLog('experience', 'lines added by you', {count: facts.length - failed.length, failed: failed.length});
+    return withChanges(before, true, {failed});
   });
   // "Jobs you match often ask for these": jobs = what each of the window's best jobs asks for (renderer/pages/experience-grow.js bestAsks).
   ipcMain.handle('experienceAsked', async (_, jobs) => {

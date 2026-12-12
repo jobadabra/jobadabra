@@ -45,3 +45,11 @@ test('a person telling their history gets up to 25 lines and their own instructi
   assert.notEqual(asked[0], asked[1]);
   assert.equal(checkFacts({facts}, 'tools', CV).length, 5);
 });
+
+test('one line that cannot be saved is named; the lines around it are saved (Gitar, #4634)', () => {
+  const {storage, handlers} = app(), gone = {kind: 'bullet', text: 'Led a team.', job: 7, role: 0};
+  const answer = handlers.experienceSaveFacts([{kind: 'skill', text: 'Go'}, gone, {kind: 'skill', text: 'Kafka'}]);
+  assert.deepEqual(readAdded(storage).map(item => item.text), ['Go', 'Kafka']);
+  assert.deepEqual(answer.failed.map(each => each.fact), [gone]);
+  assert.match(answer.failed[0].error, /not in your main CV/);
+});

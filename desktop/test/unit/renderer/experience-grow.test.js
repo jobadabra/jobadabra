@@ -107,3 +107,14 @@ test('a technology typed is saved at once, a list as several; the field stays op
   assert.match(body.textContent, /AWS.*Kafka.*Go/);
   assert.ok(body.querySelector('input'), 'still open');
 });
+
+test('when one line cannot be saved, the saved ones leave the card and that one stays with the reason', async () => {
+  const c = tell({save: {ok: true, failed: [{fact: FACTS[0], error: 'That role is not in your main CV.'}]}});
+  c.box.value = 'I ran on-call and used Go';
+  await c.press('Add to my Experience');
+  await c.press('Save 2 lines');
+  assert.equal(c.shown.length, 1, 'the page shows what was saved');
+  assert.match(c.body.textContent, /That role is not in your main CV/);
+  assert.equal(button(c.body, 'Save 1 line').disabled, false);
+  assert.equal(c.box.value, 'I ran on-call and used Go');
+});
