@@ -61,7 +61,7 @@ export function messagesTab({job, page, parts, close, reload}, redraw) {
   const nodes = waitingEmails(focusItems(), job.url).map(email => waitingCard(email, job, reload));   // first: it needs an answer
   if (gmailConnected() === false) {   // known not connected (null = not known yet: say nothing)
     nodes.push(stateCard({icon: 'alert', tone: 'warn', title: t('helpers.connectMessages'), text: t('helpers.linkedStill'),
-      actions: [button(t('helpers.connectGmail'), () => { close(); openSetting('google'); }, 'primary')]}));
+      actions: [button(t('helpers.connectGmail'), () => { close(); openSetting('gmail'); }, 'primary')]}));
   }
   if (!counts.all && !parts.shots.length) {
     nodes.push(stateCard({icon: 'mail', title: t('helpers.noMessages'), text: t('helpers.messagesEmpty'), actions: [add]}));

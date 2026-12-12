@@ -199,6 +199,7 @@ class ChoiceTests(unittest.TestCase):
                 mock.patch.dict('os.environ', {'JOBADABRA_DISABLE': ''}):
             return mail.reader()
 
+    @mock.patch.object(gmail_route, 'READ_CALENDAR', True)   # the Calendar route, kept in the code behind its switch (off since 12 Dec 2026)
     def test_an_app_password_reads_gmail_over_imap_and_calendar_through_google(self):
         google = mock.Mock(scopes=(google_scopes.CALENDAR,))   # after PR 3/4: Google sign-in asks for Calendar only
         chosen = self.choose(('sam@example.com', 'pw'), google)
@@ -206,6 +207,13 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(chosen.scopes, (google_scopes.GMAIL, google_scopes.CALENDAR))
         chosen.events('a', 'b')
         google.events.assert_called_once_with('a', 'b', 'primary')
+
+    def test_with_calendar_off_a_google_sign_in_is_not_read(self):
+        # Owner, 12 Dec 2026: "Gmail only (Recommended)": interviews come from the invite emails; a Google sign-in still on this computer is not read.
+        google = mock.Mock(scopes=(google_scopes.CALENDAR,))
+        chosen = self.choose(('sam@example.com', 'pw'), google)
+        self.assertEqual((chosen.scopes, chosen.reads_calendar), ((google_scopes.GMAIL,), False))
+        google.events.assert_not_called()
 
     def test_an_app_password_alone_reads_gmail_and_no_calendar(self):
         chosen = self.choose(('sam@example.com', 'pw'), None)

@@ -61,7 +61,7 @@ test('Messages: a filter with counts, folding email cards, Add note, and Gmail-n
   assert.match(source, /foldCard\(/);
   assert.match(source, /openLogFor\(job\.url, job\.title\)/, 'Add note opens the Log box on this job');
   assert.match(source, /gmailConnected\(\) === false/, 'only when known not connected');
-  assert.match(source, /openSetting\('google'\)/);
+  assert.match(source, /openSetting\('gmail'\)/, 'Connect Gmail opens the Gmail card, not Google Calendar (12 Dec 2026)');
   assert.match(source, /helpers\.noMessages/);
   assert.match(source, /helpers\.noEmails/);
   assert.match(read('pages/job-panel.js'), /close: closeJobPanel/);
