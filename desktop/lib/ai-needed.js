@@ -43,13 +43,13 @@ export function aiTrouble(storage, {refused = false, cliState = cliStates.of} = 
   return health?.rejected ? {reason: t(health.why === 'credits' ? 'aiSwitch.reasonKeyNoCredits' : 'aiSwitch.reasonKeyRejected', {key}), fix: 'change', engine, retry: true} : null;
 }
 
+/** Why the chosen plan (Claude Code, Codex) cannot run, in the person's words, or '' (an API key's trouble is the window's own: state().aiKeyBad). Settings' AI row reads it. */
+export const planTrouble = storage => { const trouble = aiTrouble(storage); return trouble?.fix === 'cli' ? trouble.reason : ''; };
+
 /**
  * The answer of an AI task that cannot start: null when the AI in use can run, else {ok: false, needsAi: true, reason, fix, engine, retry, previous, error}. options: aiTrouble's.
  * previous: the AI to offer going back to ('' when there is none, or it is the one in use); error: the same words for a screen that only prints errors.
  */
-/** Why the chosen plan (Claude Code, Codex) cannot run, in the person's words, or '' (an API key's trouble is the window's own: state().aiKeyBad). Settings' AI row reads it. */
-export const planTrouble = storage => { const trouble = aiTrouble(storage); return trouble?.fix === 'cli' ? trouble.reason : ''; };
-
 export function aiNeed(storage, options = {}) {
   const trouble = aiTrouble(storage, options);
   if (!trouble) return null;
