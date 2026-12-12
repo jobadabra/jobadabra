@@ -23,6 +23,8 @@ export default {
   "version.only": "Extensia {version}",
   "version.current": "Extensia {version} · la zi",
   "version.update": "Extensia {version} · actualizare disponibilă",
+  "resting": "În pauză: lucrează o altă copie",
+  "otherCopy": "O altă extensie Jobadabra lucrează în acest Chrome, așa că aceasta este în pauză. Elimină-o pe cea de care nu ai nevoie din extensiile Chrome.",
   "version.onWay": "Extensia {version} · una mai nouă este pe drum din Chrome Web Store",
   "connectError": "Jobadabra nu poate fi accesat ({error}). Deschide aplicația și încearcă din nou.",
   "worker": "Se folosește propriul URL Worker. Conectarea trece la aplicația de pe acest Mac.",

@@ -4,6 +4,7 @@ import {readStateReason,readFilters,renderRead} from './read-display.js';
 import {startDisplayPage} from './display-page.js';
 import {localize} from './i18n.js';
 import {api, settings} from './flow.js';
+import {anotherWorks} from './one-copy.js';
 import {popupMode} from './tab-pages.js';
 import {POPUP_CONTROLS, judgedUrl, popupControls} from './popup-controls.js';
 
@@ -30,14 +31,17 @@ $('stop').addEventListener('click', () => {
 });
 
 async function connection(config, app) {
-  try {
-    await api(config, '/extension/review', {method: 'POST', body: '{}'});  // a harmless call: matches no page, changes nothing
+  const answered = async () => {   // a copy that rests keeps the grey dot (one-copy.js; owner, 12 Dec 2026)
+    if (await anotherWorks()) { text('status', 'resting'); return; }
     $('status').classList.add('on');
     text('status', app ? 'connected' : 'connectedWorker');
+  };
+  try {
+    await api(config, '/extension/review', {method: 'POST', body: '{}'});  // a harmless call: matches no page, changes nothing
+    await answered();
   } catch (error) {
     if (error.status && error.status !== 401) {  // it answered (your Worker has no review route): reachable
-      $('status').classList.add('on');
-      text('status', app ? 'connected' : 'connectedWorker');
+      await answered();
     } else {
       text('status', app ? 'appOffline' : 'workerOffline');
     }
@@ -55,6 +59,7 @@ const allowButton = (done) => $('visit-allow').addEventListener('click', async (
   const checked = connection(config, app);
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   if (!app || !tab?.id) return checked;
+  if (await anotherWorks()) { text('intro', 'otherCopy'); return checked; }   // resting: it does nothing here, so it offers nothing
   const kept = await chrome.storage.session.get([`armed:${tab.id}`, `readmark:${tab.id}`]).catch(() => ({}));
   const mode = popupMode({url: judgedUrl(tab.url, kept[`readmark:${tab.id}`]), armed: kept[`armed:${tab.id}`]});
   // A tab the app opened to apply: the panel on the page fills the form.

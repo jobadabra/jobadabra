@@ -113,9 +113,10 @@ test('every local route preserves its access, malformed-body, method and preflig
     server[`set${name}Handler`](payload => calls.push([name,payload]));
   }
 
+  const COPIES = ['gpffoneapcfceflfmfgedkcfbommgcfk','nmbnjhmpofifgcdalfefddbiihccogoi'];   // our extensions, the one that works first (extension/one-copy.js)
   const cases = [
     ['/extension/ticket', {ok:false,error:'Unknown or expired ticket'}, {ok:false,error:'Wrong token'}, 403],
-    ['/extension/tabs', {ok:true,latest:'fixture',build:{version:'fixture'},reread:['read-again']}, {ok:false}],
+    ['/extension/tabs', {ok:true,copies:COPIES,latest:'fixture',build:{version:'fixture'},reread:['read-again']}, {ok:false}],
     ['/extension/open', {ok:true}, {ok:false}], ['/extension/join', {ok:true,arm:['armed']}, {ok:false}],
     ['/extension/focus', {focused:true}, {ok:false}], ['/extension/learned', {ok:true}, {ok:false}],
     ['/extension/remember', {remember:{field:false}}, {error:'Wrong token'}],
@@ -144,7 +145,7 @@ test('every local route preserves its access, malformed-body, method and preflig
       assert.equal(calls.length,before,'unauthorized requests do not call handlers');
     }
     reply(await request(url),url === '/extension/ticket' ? 403 : 200,good,headers);
-    const malformed = url === '/extension/tabs' ? {ok:true,latest:'fixture',build:{version:'fixture'}} : good;
+    const malformed = url === '/extension/tabs' ? {ok:true,copies:COPIES,latest:'fixture',build:{version:'fixture'}} : good;
     reply(await request(url,{body:'{' }),url === '/extension/ticket' ? 403 : 200,malformed,headers);
     reply(await request(url,{method:'DELETE'}),url === '/extension/ticket' ? 403 : 200,good,headers);
     reply(await request(url,{from:foreign}),url === '/extension/ticket' ? 403 : 200,good,headers);

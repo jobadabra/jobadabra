@@ -22,7 +22,7 @@ import {closePopupOrLayer} from './consent.js';
 import {closeFillDialogs, holdFill, layerOnTop} from './dialog-after-fill.js';
 import {autoRead, holdBoard, siteUnreachable, startWaiting} from './visit.js';
 import {MEMORY_KEY, memoryReadyIs, sessionGet, snapshot, startRun} from './tab-memory.js';
-import {startsOwnJob, sameSite, navigationKind, neverForm, sharedFixes, withMark, stripMark} from './tab-pages.js';
+import {anotherWorks} from './one-copy.js'; import {startsOwnJob, sameSite, navigationKind, neverForm, sharedFixes, withMark, stripMark} from './tab-pages.js';
 import {noteStart} from './panel-start.js';
 import {KEY, fromOf, jobOf, bindMark, markFor, startJob} from './tab-identity.js';
 import {tellPanel} from './page-notes.js';
@@ -67,7 +67,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (info.status !== 'loading' && info.status !== 'complete' && !info.url?.includes(`#${FILL_MARK}`)) return;
   claimAppTab(tabId, tab.url);   // before any await: a followOpener still reading its opener's keys must not write over this job (tabs.js)
   let origin = '';
-  try { origin = new URL(tab.url).origin + '/*'; } catch { return; }
+  try { origin = new URL(tab.url).origin + '/*'; } catch { return; } if (await anotherWorks()) { decide('panel', 'left to the other Jobadabra extension', {tab: tabId, at: info.status || ''}); return; }   // one-copy.js
   if (!(await chrome.permissions.contains({origins: [origin]}))) {
     // Not one of the supported job sites, and "Work on every job site" is off: wait for Allow, visibly (site-allow.js).
     if (info.status === 'complete') await fillWaitsForAllow(tabId, tab.url, {decide});
@@ -187,13 +187,13 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     return;
   }
   if (!(await sessionGet(key))[key]) return;
-  await markPage(tabId, tab.url);
+  await markPage(tabId, tab.url); if (await anotherWorks()) return;   // the mark hands an application this copy had begun to the other one (one-copy.js)
   await arm(tabId, 'next page');
   await consider(tab, await jobOf(tab));
 });
 chrome.webNavigation.onCreatedNavigationTarget.addListener(noteSource);   // which tab's page really created a new tab (tabs.js openerOf)
 chrome.tabs.onCreated.addListener(async tab => {
-  if (!(await followOpener(tab))) return;
+  if (await anotherWorks() || !(await followOpener(tab))) return;
   let host = '';
   try { host = new URL(tab.pendingUrl || tab.url || '').hostname; } catch { /* the address is not ready yet */ }
   decide('panel', 'following a tab this session opened', {host, why: 'child'});

@@ -23,6 +23,8 @@ export default {
   "version.only": "Extension {version}",
   "version.current": "Extension {version} · up to date",
   "version.update": "Extension {version} · update available",
+  "resting": "Resting: another copy is working",
+  "otherCopy": "Another Jobadabra extension is working in this Chrome, so this one is resting. Remove the one you don’t need in Chrome’s extensions.",
   "version.onWay": "Extension {version} · a newer one is on its way from the Chrome Web Store",
   "connectError": "Couldn’t reach the Jobadabra app ({error}). Open the app, then try again.",
   "worker": "Using your own Worker URL. Connect fills in the app on this Mac instead.",

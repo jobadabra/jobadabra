@@ -19,6 +19,7 @@ import {settings} from './flow.js';
 import {stopFromApp} from './stop.js';
 import {pollBackgroundApply} from './background-apply.js';
 import {mayReloadSelf} from './self-reload.js';
+import {anotherWorks, answerCopies, keepCopies} from './one-copy.js';
 import {askStore, standingOf, storeCopy, storeTarget, watchStore} from './store-update.js';
 
 // This browser (one Chrome profile), the same across its restarts, unlike `boot`: the app keeps each browser's tabs apart, so a second
@@ -71,8 +72,9 @@ export function createTabReport(ctx) {
       const {manifest, reloadedFor: reloaded, running} = await runningVersion();
       // Why (#2536; names renamed 1 Nov 2026): the launcher sets this marker on its owned copy; the app's Chrome version notes must never use that copy's check-in.
       const owned = globalThis.__jobadabraBackgroundOwned === true;
-      const answer = await api(config, '/extension/tabs', {method: 'POST', body: JSON.stringify({urls, ids, boot, browser, worker: WORKER, reading, sessions, version: manifest, reloadedFor: reloaded, owned})});
+      const answer = await api(config, '/extension/tabs', {method: 'POST', body: JSON.stringify({urls, ids, boot, browser, worker: WORKER, reading, sessions, version: manifest, reloadedFor: reloaded, owned, resting: await anotherWorks()})});
       connected(true);
+      await keepCopies(answer?.copies);
       await pollBackgroundApply(config);
       await chrome.storage.local.set({appBuild: answer?.build ? {...answer.build, version: manifest} : null}).catch(() => {});   // what the panel shows: the commit this copy runs, and the fixes it lacks (desktop/lib/build-state.js)
       await stopFromApp(answer);   // the app's Stop button reaches a tab with no panel too (stop.js)
@@ -141,6 +143,7 @@ export function createTabReport(ctx) {
   });
   chrome.tabs.onUpdated.addListener((tabId, info) => { if (info.url || info.status === 'complete') reportTabs(); });
   chrome.runtime.onStartup.addListener(reportTabs);
+  answerCopies();
   watchStore(reportTabs);   // Chrome downloaded a store update: loaded by this report, or by the first one after the fill ends
   // Also every 30 s, so an app started after the tabs were opened still learns about them. Only if it isn't there
   // already: creating an alarm that exists resets it, and this worker wakes far more often than every 30 s.
@@ -148,6 +151,7 @@ export function createTabReport(ctx) {
   // Every 30 s: an armed page that finished loading and that nothing looked at (its load event came while the worker was starting, or before the tab was armed)
   // is looked at now. A page that has a fill state, or that `consider` already took, is left alone.
   async function considerMissed() {
+    if (await anotherWorks()) return;
     const stored = await sessionGet(null).catch(() => ({}));
     for (const key of Object.keys(stored).filter(name => name.startsWith('armed:') && stored[name])) {
       const tab = await chrome.tabs.get(Number(key.slice(6))).catch(() => null);

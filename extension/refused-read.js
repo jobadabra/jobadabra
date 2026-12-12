@@ -4,6 +4,7 @@
 // or the stop. Never LinkedIn, Indeed, Glassdoor, levels.fyi, Reddit (checked here too, whatever the app says); a refusal, bot check or login page is the app's stop, never retried and
 // never solved; a site that still refuses goes on to a real tab in an incognito window (refused-tab.js, no cookies). Not a flow file: nothing here touches an application. Guard: desktop/test/unit/extension/extension-refused-read.test.js.
 import {api, settings} from './flow.js';
+import {anotherWorks} from './one-copy.js';
 import {ALL_SITES} from './site-allow.js';
 import {tabReader} from './refused-tab.js';
 import {show as showHeldCheck, look as lookAtHeldCheck} from './refused-held.js';
@@ -69,6 +70,7 @@ export async function pass({chrome = globalThis.chrome, call = api, config = nul
 // The person pressed "Find jobs using your browser": the app says a press waits; the pass then reads the due sites at once.
 export async function readNowIfAsked({chrome = globalThis.chrome, call = api, config = null} = {}) {
   if (running) return {read: 0, skipped: 'running'};
+  if (await anotherWorks()) return {read: 0, skipped: 'another copy'};   // each site is asked once, not once per extension
   const cfg = config || await settings();
   const asked = await call(cfg, '/extension/refused-pending', {method: 'POST', body: '{}'}).catch(() => null);
   if (asked?.openDetails) await chrome.tabs.create({url: `chrome://extensions/?id=${chrome.runtime.id}`}).catch(() => {});   // the person pressed "Open Chrome's switch" in the app (the extension may open its own details page)

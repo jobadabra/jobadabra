@@ -83,6 +83,8 @@ function noteDevelopmentCopy(report, version, at, devCopy) {
 
 // Record a browser report and return tabs that need reading again.
 function recordTabs(req, report) {
+  // Another copy works in that Chrome (extension/one-copy.js): this one's tabs, version and ID never stand for the person's extension.
+  if (report.resting === true) return {reread: [], version: reportedVersion({version: report.version, reloadedFor: report.reloadedFor}, developmentCopy())};
   const run = String(report.browser || report.boot || report.worker || '');   // one entry per browser; an older extension: per run
   if (!tabRuns.has(run) && tabRuns.size) appLog('extension', 'another browser run reports its tabs', {runs: tabRuns.size + 1, tabs: (report.urls || []).length});
   tabRuns.set(run, {urls: new Set((report.urls || []).map(pageKey)), at: Date.now()});
@@ -151,7 +153,7 @@ async function handleTabs(req, res, body, {storage}) {
     } catch {}
   }
   jsonHeaders(res, ok ? 200 : 401, POST_CORS);
-  jsonBody(res, ok ? {ok, latest: latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked() ? {stop: stopAsked()} : {})} : {ok});
+  jsonBody(res, ok ? {ok, copies: EXTENSION_IDS, latest: latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked() ? {stop: stopAsked()} : {})} : {ok});
 }
 
 // Acknowledge an extension event before processing its callbacks.

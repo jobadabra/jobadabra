@@ -4,13 +4,14 @@
 // page follows the app's language. Guard: desktop/test/unit/extension/extension-localized-ui.test.js.
 import {displayError} from './display-errors.js';
 import {pair, api} from './flow.js';
+import {anotherWorks} from './one-copy.js';
 import {startDisplayPage} from './display-page.js';
 import {localize} from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const i18n = startDisplayPage(document);
 const t = (key, values) => i18n.t(key, values);
-let connectionState = 'checking', connectionDetail = ['looking'];
+let connectionState = 'checking', connectionDetail = ['looking'], resting = false;
 function renderLanguage() {
   localize(document, i18n);
   pairWords(connectionState, ...connectionDetail);
@@ -23,6 +24,7 @@ async function versionLine() {
   $('version').textContent = t(key || 'version.only', {version});
 }
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.versionStanding) versionLine(); });
+anotherWorks().then(found => { resting = found; $('other-copy').hidden = !found; pairWords(connectionState, ...connectionDetail); });   // two Jobadabra extensions here, and this one rests (one-copy.js)
 i18n.subscribe(renderLanguage);
 const APP_URL = 'http://127.0.0.1';
 const usesApp = url => !url || url.startsWith(APP_URL);   // the same rule as flow.js: not our own Worker
@@ -51,6 +53,10 @@ function pairWords(state, key = '', values = {}) {
   button.className = state === 'disconnected' ? '' : 'secondary small';
   button.disabled = state === 'checking';
   button.textContent = t(state === 'connected' ? 'reconnect' : state === 'checking' ? 'connecting' : 'connect');
+  if (resting && state === 'connected') {   // Why (12 Dec 2026, owner): a copy that rests is not shown as the one at work
+    $('pair-status').textContent = t('resting'); $('status').className = 'status resting';
+    return;
+  }
   $('pair-status').textContent = key ? t(key, key === 'connectError' ? {...values, error: displayError(values.error, t)} : values) + (state === 'connected' ? ' ✓' : '') : '';
   $('status').className = `status ${state === 'connected' || state === 'worker' ? 'on' : state === 'disconnected' ? 'off' : ''}`;
 }

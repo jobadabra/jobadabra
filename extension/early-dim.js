@@ -3,6 +3,7 @@
 // first step takes the same layer over (panel-overlay.js keeps one copy per page). Started from background.js.
 // Rewritten 27 Oct 2026 (owner: "one state, changed only on a verdict"): a document that commits on a tab the worker holds as working is dimmed at its commit; the state itself is apply-state.js's.
 // Guard: desktop/integration/extension/fill-overlay.test.mjs ("dimmed at load"), fill-overlay-early-reload.test.mjs.
+import {anotherWorks} from './one-copy.js';
 import {isStopped} from './stop-state.js';
 import {applyState, isWorking, restored, setApply, WORKING} from './apply-state.js';
 
@@ -31,9 +32,10 @@ export function startEarlyDim() {
     const was = applyState(details.tabId);
     if (!was || (again && !isWorking(details.tabId) && !(details.transitionQualifiers || []).some(q => /redirect/.test(q)))) setApply(details.tabId, WORKING);
   };
-  chrome.webNavigation?.onBeforeNavigate?.addListener(async details => { await restored; begin(details); });
+  chrome.webNavigation?.onBeforeNavigate?.addListener(async details => { await restored; if (!(await anotherWorks())) begin(details); });
   chrome.webNavigation?.onCommitted.addListener(async details => {
     await restored;
+    if (await anotherWorks()) return;   // two copies would each dim the page, and one would never lift it
     begin(details, true);
     // Why (2026-10-27, code review): a person who types an address or picks a bookmark in the app's tab (an address with no mark) walks away: the Apply is theirs again, else the next site would be dimmed with no panel to Stop it.
     if (details.frameId === 0 && isWorking(details.tabId) && !details.url.includes(FILL_MARK) && WALKED_AWAY.includes(details.transitionType)) { setApply(details.tabId, 'your-turn'); return; }

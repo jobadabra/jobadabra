@@ -51,6 +51,12 @@ test('the store-installed extension pairs, and the app opens pages at the ID tha
     assert.match(server.staleExtension(server.extensionSeen().version, '0.9.625'), /Chrome Web Store/, 'hidden reports never change the stale-note install type');
     await call('/extension/tabs', `chrome-extension://${FOLDER}`, {urls: [], version: '0.9.621'}, token);
     assert.equal(server.extensionIdNow(), FOLDER);
+    // Two copies in one Chrome (extension/one-copy.js): the app names them in order, and the one that rests never becomes the person's extension.
+    const rested = await call('/extension/tabs', `chrome-extension://${STORE}`, {browser: 'resting-copy', urls: ['https://jobs.test/resting'], version: '0.9.1', resting: true}, token);
+    assert.deepEqual((await rested.json()).copies, server.EXTENSION_IDS);
+    assert.equal(server.extensionIdNow(), FOLDER, 'the copy that works stays the one the app opens pages in');
+    assert.equal(server.extensionSeen().version, '0.9.621', 'nor does the resting copy\'s version count as the extension\'s');
+    assert.equal(server.openTabs().length, 0, 'and its tabs are not counted a second time');
     await call('/extension/tabs', 'https://evil.example', {urls: []}, token);
     assert.equal(server.extensionIdNow(), FOLDER, 'an Origin we do not trust never becomes the ID');
   } finally { running?.close?.(); }
