@@ -26,7 +26,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait  # noqa: F401 -- scout_run and tests reach scout.ThreadPoolExecutor / scout.wait
 from html import escape
 from pathlib import Path
-from . import budget_tape, read_methods, run_exit, contribute, employer_index, scout_carry, scout_need, scout_overrun, scout_queue, scout_role_search, run_log, scout_core, store, telegram, notification_cards as cards  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
+from . import budget_tape, read_methods, run_exit, contribute, employer_index, finder_reads, scout_carry, scout_need, scout_overrun, scout_queue, scout_role_search, run_log, scout_core, store, telegram, notification_cards as cards  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
 from .notion import client as notion, cron_runs  # noqa: F401 -- notion: tests patch scout.notion (its Tracker)
 from .paths import CONFIG, JOBS_DB, load_search_config
 from .sources import ats, careers, feeds  # noqa: F401 -- `feeds` is also reached as scout.feeds by tests
@@ -335,6 +335,7 @@ def main():
             scout_core.SHARED_DEAD = employer_index.fresh_nofeed(fetched[1])
         if scout_core.CENTRAL:
             scout_overrun.arm(args.budget or scout_core.CENTRAL_BUDGET_S)   # an empty log at the job's cancel hid what held two runs (20 Oct 2026)
+        finder_reads.begin(args.budget)   # what worked and what failed goes with the share below (the central scout shares nothing)
         with scout_overrun.phase('checking employers'):
             summary, results = run(db, args.batch, stores, budget=args.budget or (scout_core.CENTRAL_BUDGET_S if scout_core.CENTRAL else 0))
         if synced_key(stores):   # employers checked earlier (before this store), or whose write failed, catch up now
