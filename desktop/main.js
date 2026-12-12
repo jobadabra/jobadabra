@@ -102,7 +102,7 @@ import {registerJobsHandlers} from './lib/jobs-handlers.js';
 import {registerJobsExportHandlers} from './lib/jobs-export-handlers.js';
 import {registerStrategyDraftHandlers} from './lib/strategy-draft-handlers.js';
 import {registerDraftEditHandlers} from './lib/draft-edit-handlers.js';
-import {aiNeed, registerSetupHandlers} from './lib/setup-handlers.js';   // aiNeed: Apply's "Your AI isn't working yet" (lib/ai-needed.js)
+import {aiNeed, planTrouble, registerSetupHandlers} from './lib/setup-handlers.js';   // aiNeed: Apply's "Your AI isn't working yet"; planTrouble: Settings' AI row (lib/ai-needed.js)
 import {registerExtServerHandlers} from './lib/ext-server-handlers.js';
 import {registerBackgroundHandlers} from './lib/background-handlers.js';
 import {createAppNotify} from './lib/app-notify.js';
@@ -198,7 +198,7 @@ function handlers() {
   ipcMain.handle('state', () => ({
     about,
     settings: forWindow(storage.settings()),   // the window shows the effective choice, whatever was never saved
-    secrets: storage.secretsPresent(), aiKeyBad: keyHealth(storage).secret, aiKeyWhy: keyHealth(storage).why, ownSecrets: ownSecretsPresent(storage), notifyBy: channelsOf(storage),   // how the person is told (Connections: Telegram optional once e-mail is chosen)
+    secrets: storage.secretsPresent(), aiKeyBad: keyHealth(storage).secret, aiKeyWhy: keyHealth(storage).why, aiPlanTrouble: planTrouble(storage), ownSecrets: ownSecretsPresent(storage), notifyBy: channelsOf(storage),   // how the person is told (Connections: Telegram optional once e-mail is chosen)
     hasCv: fs.existsSync(storage.path('cv.pdf')), hasProfile: !!(storage.settings().setupDone && (storage.settings().notionIds?.NOTION_PROFILE_PAGE_ID || storage.readText('profile.md'))),
     folder: storage.dir,
     store: storeState(storage),   // where the data lives (lib/store): {label, caps, trying}

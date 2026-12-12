@@ -31,7 +31,7 @@ import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
 import {keepPrevious} from './ai-needed.js';
-export {aiNeed} from './ai-needed.js';   // main.js hands it to Apply (one import line there: main.js is at its size limit)
+export {aiNeed, planTrouble} from './ai-needed.js';   // main.js hands aiNeed to Apply and planTrouble to state() (one import line there: main.js is at its size limit)
 
 // Stop on one session: its own mark (a visible session) and, for a hidden-browser job, the hand-over to the person at once, before its next fill report can clear the mark (review of [ap] 6/7).
 const stopSession = async (storage, id) => {
