@@ -99,6 +99,10 @@ function removeLink(run) {
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
+/** Since when a run this app does not run has been silent, in words (renderer/live-log.js quietNews), or ''. */
+const quietWords = run => { const at = quietNews(run); return at ? t('pagesActivity.quietNews', {when: hhmm(Date.parse(at))}) : ''; };
+/** The line under the card's title: while it runs only how long it has been silent, once it ended its result's own line, else the employers it added and its next step. */
+const cardLine = (run, summary) => (run?.live ? quietWords(run) : summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '));
 
 // A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens Applying → Ready to send, or the schedules when the run waits for Jobadabra's browser (app.js listens).
 function openRow(run) {
@@ -379,7 +383,7 @@ export function renderActivity(fresh) {
   // Warnings (Notion busy, a step skipped…) and a failed run's reason: the top of the run's result (pages/activity-result-top.js).
   const warnings = partial || onStep ? split.rest : detailWarnings;
   const added = kindOf(run) === 'visits' ? Number(run?.new) || 0 : found;
-  const top = drawResultTop({run, warnings, partial, folded: foldedWarnings === String(run?.id), added, asks, quiet: quietNews(run) && t('pagesActivity.quietNews', {when: hhmm(Date.parse(quietNews(run)))}), summary: summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '), links: jobLinks, hasLog: lines.length > 0,
+  const top = drawResultTop({run, warnings, partial, folded: foldedWarnings === String(run?.id), added, asks, summary: cardLine(run, summary), links: jobLinks, hasLog: lines.length > 0,
     step: kindOf(run) === 'search' ? searchPhase(run?.step) : run?.step, count: tabs ? {done: shownTabs.done, total: shownTabs.total, percent: shownTabs.percent} : null,
     title: title || resultWords(outcome(run || {}), kind?.name)});
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
