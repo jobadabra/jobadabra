@@ -38,6 +38,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // Why (7 Nov 2026, owner's HYPE session): only the hidden-browser path asked; Apply in Chrome reopened a tab into the ended run's session, so one card showed two truths. One rule, asked by both.
   // A Stop after the reservation keeps no attempt on the state (it saves the state from before it), so the reservation events are read too.
   async function endedRun(app, old) {
+    if (old?.notSentAt) return old.reason === 'not_sent' || finishedHandoff(old);   // its one press is settled by the person (notSent): that reservation no longer holds the job
     return !!old && finishedHandoff(old) && !(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id);
   }
   /** -> whether the run held for this job's address ended without an answer, so a new application starts afresh (never a CAPTCHA or an unknown-submit hand-off, which stay with the person). */
@@ -51,6 +52,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (2026-10-27, owner; 5 Nov 2026, owner's screenshot): reapplying or changing modes never resets a job's CAPTCHA or unknown-submit handoff (7 Nov 2026, #3363: except a live Full automation item that could still press, refused for another mode below); any other finished
       // hand-off (Stop, Cancel, a quit or update before the press) starts a new run, or the job came back as "Needs you · Try again" in its old mode and never launched.
       // The test itself is `endedRun` above, shared with Apply in Chrome (7 Nov 2026), so both modes treat an ended run the same way.
+      // Why (13 Dec 2026, owner's run): Submit was pressed here once and the person found that nothing arrived. The form may be filled again; no automatic press follows, from this computer or our servers.
+      if (old?.notSentAt && mode === 'auto') throw Object.assign(new Error('Submit was already pressed for this job once. Choose Background automation for it, then press Submit yourself.'), {code: 'NOT_ELIGIBLE'});
       if (old && !(await endedRun(app, old))) {
         // Why (7 Nov 2026, #3363, code review): a live Full automation item that can still press is not answered for a batch naming another mode: it would submit while the new batch says Fill. Refused, the person stops it first. One already handed over (CAPTCHA, Stop) or ended presses nothing, so it is returned as before.
         if (old.mode === 'auto' && mode !== 'auto' && !old.manualOverride && !TERMINAL.has(old.state)) throw Object.assign(new Error('This job is already queued for Full automation. Stop or cancel it in Sessions first.'), {code: 'LIVE_AUTO'});
@@ -58,7 +61,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       }
       if (!(mode === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) throw Object.assign(new Error('This job is not eligible to start another application.'), {code: 'NOT_ELIGIBLE'});   // the picker's rule too (lib/apply-eligibility.js); Full automation is as strict as its submit gate: a job with no stage never queues
       if (!config?.chosenAt || config.mode !== mode) throw new Error('Confirm this Apply mode in Settings first.');
-      return save(app, {version: 1, session, mode, chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(mode === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item.
+      return save(app, {version: 1, session, mode, ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(mode === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself.
     });
   }
   async function claim(url, session, owner) {
@@ -161,6 +164,21 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return manual(app, state, 'submission_outcome_unknown');
     });
   }
+  /**
+   * The person's own "It was not sent" on a press without a confirmation: the job may be filled again (queue 'fill', Apply in Chrome) and only they press Submit. -> the saved state, or null when the job holds no such press.
+   * The attempt stays used: a press made on our servers has no reservation here, so one is written and `reserve` refuses this job too. `notSentAt` goes with every later run of the job.
+   * Invariant: called only from a press in the app's window (lib/session-handlers.js, lib/apply-handlers.js), never for the extension, a page, the AI or a server. Guard: test/guards/safety/pressed-unsure.test.js.
+   */
+  async function notSent(url) {
+    return serial(async () => {
+      const app = await appOf(url), state = await load(app);
+      if (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown') return null;
+      if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
+        await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
+      }
+      return save(app, {...state, reason: 'not_sent', notSentAt: realNow()});
+    });
+  }
   async function humanReceipt(url, session, owner, pressedAt) {
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
@@ -175,7 +193,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function sendToCloud(url, session) {
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
-      if (!state || state.session !== session || state.mode !== 'auto' || state.manualOverride || !BEFORE_PRESS.has(state.state)) return null;
+      if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state)) return null;
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }
@@ -205,5 +223,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, humanReceipt, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

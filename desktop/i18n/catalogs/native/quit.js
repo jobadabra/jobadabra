@@ -3,6 +3,9 @@ export default {
   "en": {
     "thisCompany": "this company",
     "application": "An application",
+    "sentQuestion": "Was the application to {company} sent?",
+    "sentYes": "Yes, it was sent",
+    "sentNo": "No, it was not sent",
     "submittedQuestion": "Did you submit the application to {company}?",
     "submittedDetail": "Yes: it is marked Applied.\nNo: nothing is submitted.\n\nYou can change it later in Jobs.",
     "submittedYes": "Yes, I submitted it",
@@ -48,6 +51,9 @@ export default {
   "de": {
     "thisCompany": "dieses Unternehmen",
     "application": "Eine Bewerbung",
+    "sentQuestion": "Wurde die Bewerbung bei {company} gesendet?",
+    "sentYes": "Ja, sie wurde gesendet",
+    "sentNo": "Nein, sie wurde nicht gesendet",
     "submittedQuestion": "Hast du die Bewerbung bei {company} abgeschickt?",
     "submittedDetail": "Ja: Sie wird als beworben markiert.\nNein: Nichts wird abgeschickt.\n\nDu kannst dies später unter Jobs ändern.",
     "submittedYes": "Ja, ich habe sie abgeschickt",
@@ -93,6 +99,9 @@ export default {
   "fr": {
     "thisCompany": "cette entreprise",
     "application": "Une candidature",
+    "sentQuestion": "La candidature à {company} a-t-elle été envoyée ?",
+    "sentYes": "Oui, elle a été envoyée",
+    "sentNo": "Non, elle n’a pas été envoyée",
     "submittedQuestion": "Avez-vous envoyé la candidature à {company} ?",
     "submittedDetail": "Oui : elle sera marquée comme envoyée.\nNon : rien n’est envoyé.\n\nVous pourrez modifier cela dans Offres.",
     "submittedYes": "Oui, je l’ai envoyée",
@@ -138,6 +147,9 @@ export default {
   "it": {
     "thisCompany": "questa azienda",
     "application": "Una candidatura",
+    "sentQuestion": "La candidatura a {company} è stata inviata?",
+    "sentYes": "Sì, è stata inviata",
+    "sentNo": "No, non è stata inviata",
     "submittedQuestion": "Hai inviato la candidatura a {company}?",
     "submittedDetail": "Sì: viene contrassegnata come inviata.\nNo: non viene inviato nulla.\n\nPuoi modificarlo in seguito in Offerte.",
     "submittedYes": "Sì, l’ho inviata",
@@ -183,6 +195,9 @@ export default {
   "es": {
     "thisCompany": "esta empresa",
     "application": "Una solicitud",
+    "sentQuestion": "¿Se envió la solicitud a {company}?",
+    "sentYes": "Sí, se envió",
+    "sentNo": "No, no se envió",
     "submittedQuestion": "¿Enviaste la solicitud a {company}?",
     "submittedDetail": "Sí: se marca como enviada.\nNo: no se envía nada.\n\nPuedes cambiarlo después en Empleos.",
     "submittedYes": "Sí, la envié",
@@ -228,6 +243,9 @@ export default {
   "ro": {
     "thisCompany": "această companie",
     "application": "O candidatură",
+    "sentQuestion": "Candidatura la {company} a fost trimisă?",
+    "sentYes": "Da, a fost trimisă",
+    "sentNo": "Nu, nu a fost trimisă",
     "submittedQuestion": "Ai trimis candidatura la {company}?",
     "submittedDetail": "Da: este marcată ca trimisă.\nNu: nu se trimite nimic.\n\nPoți schimba acest lucru ulterior în Joburi.",
     "submittedYes": "Da, am trimis-o",
@@ -277,6 +295,9 @@ export default {
   "ru": {
     "thisCompany": "эту компанию",
     "application": "Заявка",
+    "sentQuestion": "Отклик в {company} был отправлен?",
+    "sentYes": "Да, отправлен",
+    "sentNo": "Нет, не отправлен",
     "submittedQuestion": "Вы отправили заявку в {company}?",
     "submittedDetail": "Да: заявка будет отмечена как отправленная.\nНет: ничего не отправляется.\n\nЭто можно изменить позже в разделе Вакансии.",
     "submittedYes": "Да, я отправил заявку",

@@ -31,7 +31,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
     const read = OPEN.has(job.status) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
     const {mode} = modeOfRead(read);
-    if (mode === 'auto') groups.auto.push({job, read});
+    if (mode === 'auto') { if (!job.notSent) groups.auto.push({job, read}); }   // after "It was not sent" only the person sends it: it waits on Jobs, not under "Can be applied automatically"
     else if (mode !== 'none') groups.needs.push({job, read});
   }
   for (const name of ['auto', 'needs']) groups[name].sort((a, b) => (b.job.fit ?? -1) - (a.job.fit ?? -1));

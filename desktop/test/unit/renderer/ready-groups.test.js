@@ -47,3 +47,8 @@ test('a form whose Submit was pressed with no confirmation is in its own group, 
   assert.deepEqual(groups, {unsure: ['s1'], submit: [], auto: [url(3)], needs: ['s2']});
   assert.equal(readyCount(readyGroups([], [pressed(1)])), 1, 'it counts on the tab');
 });
+
+test('a job the person said "It was not sent" about is never offered as automatic; with an answer missing it still needs them', () => {
+  const jobs = [job(1, {notSent: true}), job(2, {notSent: true}), job(3)];
+  assert.deepEqual(groupsOf(jobs, [], {[url(1)]: READY, [url(2)]: MISSING, [url(3)]: READY}), {unsure: [], submit: [], auto: [url(3)], needs: [url(2)]});
+});

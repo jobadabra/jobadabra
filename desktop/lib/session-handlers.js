@@ -27,6 +27,8 @@ import {demoPath} from './demo.js';
 import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
 import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
+import {pressedUnsure} from '../renderer/ready-groups.js';
+import {leaveOut} from './scheduled-apply.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {WINDOW_MS} from './tab-expect.js';
 
@@ -70,9 +72,12 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   }
   const ask = async ({message, detail, buttons}) => (await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
     {type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 1, cancelId: 1, message, detail})).response === 0;
+  // Why (13 Dec 2026, owner's run): Submit was pressed and no confirmation came. A fill, Start again or Open in my browser here is the way to send the same application twice, so only the person's answer moves it.
+  const UNSURE = {ok: false, error: 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.'};
   checkedSessions.handle('sessionCancel', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (pressedUnsure(old.background)) return finish(old);
     if (beingSent(old)) return {ok: false, error: `${old.company || 'This application'} is being sent right now. Its reply from the site settles it; wait a moment.`};
     if (!await ask(quitDialog.cancel(old.company))) return {ok: false, cancelled: true};
     return cancelOne(old.id);
@@ -146,6 +151,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (pressedUnsure(old.background)) return UNSURE;
     // Always in Chrome, no question (owner, 9 Oct 2026: "start with Chrome always; Claude should be only a safety net"): the extension fills the
     // form; where it can't finish, the card and the panel offer Claude as they already do.
     return old.background ? openInChrome(old) : restartAs(old, 'chrome');
@@ -185,6 +191,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionReopen', async (_, id, stale) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (pressedUnsure(old.background)) return UNSURE;
     if (old.background) return openInChrome(old);
     if (reopening.has(old.id)) return reopening.get(old.id);
     // No question (owner, 8 Oct 2026): the card already says Reopen fills the form again from your kit, so what the page held
@@ -271,18 +278,23 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Removing a session whose job is still Applying: was it submitted? Notion first; the session goes only if that worked.
   checkedSessions.handle('sessionFinish', async (_, id) => {
     const found = terminals.get(String(id));
-    if (!found) return {ok: true};
-    if (found.background) return {ok: false, error: 'Open the same form to review it. Jobadabra marks it Applied only when the site confirms submission.'};
-    const {message, detail, buttons} = quitDialog.submitted(found.company);
+    return found ? finish(found) : {ok: true};
+  });
+  // The one question "Did you submit the application?" and what its answer does. A hidden application is asked only after a press without a confirmation.
+  async function finish(found) {
+    const id = found.id, unsure = pressedUnsure(found.background);
+    if (found.background && !unsure) return {ok: false, error: 'Open the same form to review it. Jobadabra marks it Applied only when the site confirms submission.'};
+    const {message, detail, buttons} = (unsure ? quitDialog.wasSent : quitDialog.submitted)(found.company);
     const {response} = await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
       {type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
     if (response === 2) return {ok: false, cancelled: true};
     const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied') : await pipeline.unapply(storage, found.url);
     if (result.ok) terminals.setOutcome(String(id), response === 0 ? 'submitted' : 'not submitted');  // its statistics, before it goes
     if (!result.ok) return {ok: false, error: result.error || 'It could not be saved.'};
+    if (unsure && response === 1 && !DEMO) { await background().notSent(found.url); leaveOut(storage, found.url); }   // after the stage: if that write fails the job stays held, never half open
     terminals.remove(String(id));
     return {ok: true, submitted: response === 0};
-  });
+  }
   // At start: sessions left open (the app closed, or was killed) whose jobs are still Applying. They are all kept, with no
   // question: a session's state is preserved, so it waits in Application sessions (Resume Claude) and the job's own
   // "I submitted it" / Cancel handle the rest. `kept` counts the ones whose form is still open in Chrome (for the toast).

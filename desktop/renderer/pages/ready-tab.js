@@ -20,7 +20,7 @@ function rowsOf(name, entries, lead) {
   const action = (label, run, job) => ({label, run, primary: lead, aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
     if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' ? {text: word('formWaits'), tone: 'neutral'} : null,
-      actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent']]
+      actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
         .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session), primary: false})))]};
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
@@ -57,7 +57,7 @@ export function showApplyingTab(name) {
   show($('ss-ready'), name === 'ready');
   paintReady();
 }
-/** `sessions()` -> the Applying list; `open` = {session, sent, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
+/** `sessions()` -> the Applying list; `open` = {session, sent, notSent, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
 export function init(given) {
   deps = given;
   document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));

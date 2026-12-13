@@ -6,6 +6,7 @@ import {number} from '../i18n/format.js';
 import {t} from '../i18n/index.js';
 import {READY_LINE, readSessionMessage} from './session-message.js';
 import {backgroundStatus} from './background-status.js';
+import {pressedUnsure} from './ready-groups.js';
 import {PAGE_LINES, displayPageLine as pageLine} from './page-lines.js';
 
 export const SESSION_STATE = {running: [t('helpers.stageApplying'), 'info'], input: [t('helperState.questionForYou'), 'warn'], done: [t('helperState.readyReview'), 'warn'],
@@ -274,10 +275,11 @@ export const beingSent = item => item?.background?.state === 'submitting';
 /**
  * -> the sessions "Cancel all applications" ends: every one not finished yet (filling, queued, waiting on the person, ready to submit); a submitted or already ended one keeps its outcome.
  * The window's button and the app's handler (lib/session-handlers.js sessionsCancelAll) read this same rule.
+ * One whose Submit was pressed without a confirmation is left out too (13 Dec 2026): "Cancel all" is not the person's word that it did not arrive.
  * Why (5 Nov 2026, review of [ap] 3/7): one being sent is left out: cancelling it closed the tab that reads the site's reply and set the job back to Kit ready while the
  * employer may have the application; its reply, or the person, settles it.
  */
-export const cancellable = items => (items || []).filter(item => !!item && item.kind !== 'read' && !item.outcome && !beingSent(item));   // a Read with Claude is not an application (pages/sessions.js stillOpen)
+export const cancellable = items => (items || []).filter(item => !!item && item.kind !== 'read' && !item.outcome && !beingSent(item) && !pressedUnsure(item.background));   // a Read with Claude is not an application (pages/sessions.js stillOpen)
 
 /**
  * -> whether the header Stop is drawn: only while its ⌘K entry pinned it visible, until `pinnedUntil` (ms). The one rule for the page's render and the entry's timer (#2512).

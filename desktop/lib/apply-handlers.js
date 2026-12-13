@@ -25,6 +25,7 @@ import {listenState, unheardForms} from './server-listen.js';
 import {staleExtensionNote} from './extension-target.js';
 import {extensionReady} from './extension-ready.js';
 import * as sitePassword from './site-password.js';
+import {leaveOut} from './scheduled-apply.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
@@ -224,7 +225,12 @@ export function registerApplyHandlers(ctx) {
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });
-  ipcMain.handle('unapplyJob', (_, url) => pipeline.unapply(storage, String(url)));
+  // The job row's "Not submitted": a job whose pressed Submit was never confirmed is let go the same way as on its card (lib/session-handlers.js finish).
+  ipcMain.handle('unapplyJob', async (_, url) => {
+    const result = await pipeline.unapply(storage, String(url));
+    if (result.ok && !DEMO && await background.notSent(String(url)).catch(() => false)) { leaveOut(storage, String(url)); const item = terminals.byUrl(String(url)); if (item) terminals.remove(item.id); }
+    return result;
+  });
   // "This wasn't submitted": only ever asked for by the user, and only from a bare Applied.
   ipcMain.handle('notSubmitted', (_, url) => {
     const job = String(url);

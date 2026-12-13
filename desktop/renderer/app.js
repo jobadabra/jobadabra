@@ -6,7 +6,7 @@ import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot f
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
 import {fillingNow, sessionList} from './pages/sessions.js';
-import {markSubmitted} from './pages/session-actions.js';
+import {markSubmitted, removeSession} from './pages/session-actions.js';
 import {openSession} from './pages/session-log.js';
 import {createRowApply} from './pages/jobs-apply-row.js';
 import {renderJobs} from './pages/jobs-render.js';
@@ -144,7 +144,7 @@ await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
 readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  session: item => openSession(item.id), sent: markSubmitted, answer: (job, missing) => openReadinessQueue(job, missing),
+  session: item => openSession(item.id), sent: markSubmitted, notSent: removeSession, answer: (job, missing) => openReadinessQueue(job, missing),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 document.addEventListener('readiness-checked', showReady);

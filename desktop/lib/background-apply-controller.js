@@ -444,6 +444,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       return {ok: true, closed: await browserOf().closeSession(id)};
     });
   }
+  /** The person's "It was not sent" on a pressed job (store.notSent), and its tab closes. -> whether the job held such a press. Called only by the window's own handlers. */
+  const notSent = url => serial(async () => { const item = terminals.byUrl(url); return !!await store.notSent(url) && (item?.background && await browserOf().closeSession(item.id).catch(() => false), true); });
   // The held tab's CDP address for the live view, only for a hidden-browser session, never another tab.
   /**
    * The person's Stop on one hidden-browser application (the card, ⌘K): handed to them in the store at once. -> the saved state, or null (unknown, already theirs, being sent or sent).
@@ -492,5 +494,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

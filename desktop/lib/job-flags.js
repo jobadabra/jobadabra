@@ -10,3 +10,10 @@ export function markFinished(storage, result) {
   }
   return result;
 }
+
+/** Marks the jobs the person said "It was not sent" about (lib/scheduled-apply.js leaveOut): automation never sends them again, so no screen or report calls them automatic. */
+export function markNotSent(storage, result) {
+  const urls = new Set(storage.settings?.().scheduledApply?.notSent || []);
+  for (const job of urls.size ? result?.jobs || [] : []) if (urls.has(job.url)) job.notSent = true;
+  return result;
+}
