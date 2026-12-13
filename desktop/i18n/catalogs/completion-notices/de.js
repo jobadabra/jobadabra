@@ -66,5 +66,6 @@ export default {
   "runAuto": {"one": "Bei {shown} Stelle ist eine automatische Bewerbung möglich", "other": "Bei {shown} Stellen ist eine automatische Bewerbung möglich"},
   "runAutoMore": {"one": "Bei {shown} weiteren Stelle ist eine automatische Bewerbung möglich", "other": "Bei {shown} weiteren Stellen ist eine automatische Bewerbung möglich"},
   "runNeeds": {"one": "{shown} Stelle braucht noch etwas von dir", "other": "{shown} Stellen brauchen noch etwas von dir"},
+  "runWaiting": {"one": "{shown} Stelle wartet noch auf ihren angepassten Lebenslauf", "other": "{shown} Stellen warten noch auf ihren angepassten Lebenslauf"},
   "runNeedsMore": {"one": "{shown} braucht noch etwas von dir", "other": "{shown} brauchen noch etwas von dir"}
 };

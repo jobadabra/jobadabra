@@ -37,7 +37,7 @@ function fakeSite(clock) {
 
 function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}} = {}) {
   let id = 0;
-  const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], storeDown: false};
+  const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], storeDown: false};
   const apps = new Map(), sections = new Map(), events = [];
   for (const each of Object.values(jobs).flat()) { apps.set(each.url, {id: `job-${each.code}`, url: each.url, stage: 'Kit ready', company: 'Birch'}); sections.set(`job-${each.code}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```'); }
   const call = async (_s, entity, method, args) => {
@@ -58,8 +58,8 @@ function rig({allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]},
   const storage = {settings: () => copy(r.settings), saveSettings: patch => { r.settings = {...r.settings, ...copy(patch)}; }};
   // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
   r.open = () => { r.runs = createCloudRuns({storage, allowed: () => r.allowed, side, site: r.site.api, now: () => r.now, uuid: () => `s${++id}`, config: mode => ({...AUTO, mode}), stamp: async each => ({item: {session: each.session, mode: 'auto'}}),
-    schedule: {next: kind => r.next[kind] ?? null, pick: async (kind, {except}) => (r.jobs[kind] || []).filter(each => !except.has(each.url) && !terminals.byUrl(each.url)), used: (kind, _slot, urls) => r.used.push([kind, ...urls]), again: urls => r.again.push(...urls)},
-    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: () => {}}, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
+    schedule: {next: kind => r.next[kind] ?? null, pick: async (kind, {except, onWait}) => { for (const each of r.waits?.[kind] || []) onWait(each); return (r.jobs[kind] || []).filter(each => !except.has(each.url) && !terminals.byUrl(each.url)); }, used: (kind, _slot, urls) => r.used.push([kind, ...urls]), again: urls => r.again.push(...urls)},
+    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
   r.open();
   r.state = async n => (await r.store.read(url(n)))?.state || '';
   return r;
@@ -295,4 +295,17 @@ test('a run refused when the app closes is kept for the next start, with the rea
   lost.site.net = 'lost';
   await lost.runs.leave('the app quits');
   assert.equal(lost.settings.cloudRunRefused, undefined);
+});
+
+test('jobs left here for want of a tailored CV are counted in the run and told to its report; when all of them wait, the server gets no run and this computer keeps it', async () => {
+  const r = rig({jobs: {apply: [job(1)], ready: [job(3)]}});
+  r.waits = {apply: [job(4), job(5)]};
+  await r.runs.leave('lock');
+  assert.deepEqual(r.settings.cloudRuns.entries.map(entry => [entry.kind, entry.waits]), [['apply', 2], ['ready', undefined]]);
+  assert.ok(!JSON.stringify(r.site.posts).includes('waits') && !JSON.stringify(r.site.posts).includes('J4'), 'nothing about them leaves');
+  r.site.start('auto'); r.now = SLOT + START_AFTER_MS + 60000; await r.runs.back();
+  assert.deepEqual(r.began[0], [1, {server: true, waits: 2}]);
+  const none = rig({jobs: {apply: [], ready: []}}); none.waits = {apply: [job(4)]};
+  await none.runs.leave('lock');
+  assert.deepEqual([none.site.posts, none.runs.elsewhere('apply', SLOT)], [[], false]);
 });
