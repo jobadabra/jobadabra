@@ -14,6 +14,7 @@ import external from './catalogs/screens/external.js';
 import platform from './catalogs/screens/platform.js';
 import './screens-pages.js';
 import './screens-helpers.js';
+import './notice-history.js';   // the menu bell's static words
 
 // Catalog columns are explicitly ordered; locale identifiers never come from translated content.
 const locales = ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru'];
