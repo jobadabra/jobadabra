@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
+import {pack, unpack} from '../../../lib/apply-readiness.js';
 import {createStorage} from '../../../lib/storage.js';
+import * as engine from '../../../lib/store/engine.js';
 import * as questions from '../../../lib/questions.js';
 import {compareReads, matchReads} from '../../../lib/triage-match.js';
 import {queueMissing} from '../../../lib/queue-job-missing.js';
@@ -27,13 +30,14 @@ const CITY = {label: 'City', value: 'Geneva'}, PHONE = {label: 'Phone', value: '
 
 test('a saved phone number over 50 stored jobs asks the AI only about the phone questions, in one call', async () => {
   const s = fresh(), {calls, client} = ai(), parts = {ai: {client}, answered: [], contactKeys: KEYS};
-  const reads = Array.from({length: 50}, (_, at) => ({url: `https://jobs.example/${at}`, questions: [PHONES[at % 4], ...Array.from({length: 6}, (__, n) => `Why question ${at}-${n}?`)]}));
+  const reads = Array.from({length: 50}, (_, at) => ({url: `https://jobs.example/${at}`, questions: [PHONES[at % 4], `Can you work nights at site ${at}?`, ...Array.from({length: 5}, (__, n) => `Why question ${at}-${n}?`)]}));
   const before = await matchReads(s, reads, {...parts, facts: [CITY]});
-  assert.deepEqual(before[reads[0].url].missing, [{kind: 'detail', label: 'Phone', asked: 'Phone'}]);
+  const OPEN = at => ({kind: 'answer', label: `Can you work nights at site ${at}?`, asked: `Can you work nights at site ${at}?`});
+  assert.deepEqual(before[reads[0].url].missing, [{kind: 'detail', label: 'Phone', asked: 'Phone'}, OPEN(0)]);
   calls.length = 0;
   const after = await compareReads(s, reads, {...parts, facts: [CITY, PHONE]});
   assert.deepEqual(calls.map(labels => [...labels].sort()), [[...PHONES].sort()]);
-  assert.equal(reads.filter(({url}) => after[url].missing.length === 0 && after[url].unjudged === 0).length, 50);
+  for (const [at, {url}] of reads.entries()) assert.deepEqual(after[url], {missing: [OPEN(at)], unjudged: 0, unnamed: 0}, 'the phone is settled, the other open question stays as it was');
   calls.length = 0;
   await compareReads(s, reads, {...parts, facts: [CITY, PHONE]});
   assert.equal(calls.length, 0, 'the next save asks nothing again');
@@ -59,4 +63,19 @@ test('a question still open on the answers page, or one only the person may answ
   await queueMissing(s, {url: 'u', company: 'Acme'}, {check: async () => ({questions: [OPEN], match: {missing: [{kind: 'answer', label: OPEN, asked: OPEN}]}}), questions, verdicts});
   const found = await compareReads(s, [{url: 'u', questions: [OPEN, OWN]}], parts);
   assert.deepEqual(found.u.missing.map(item => item.label), [OPEN, OWN]);
+});
+
+// The whole way, nothing between played: the app's handlers, the store on disk, and a saved answer. The wait after a save is the only clock, moved by hand.
+test('an answer saved in the app moves a stored check nobody has open, and the window hears it', async t => {
+  const s = fresh(), JOB = 'https://jobs.example/open', ASKED = 'Do you have a driving licence?', read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: [ASKED]};
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false}}});
+  const app = await engine.call(s, 'applications', 'create', {job: {url: JOB, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
+  await engine.call(s, 'applications', 'update', {app_id: app.id, fields: {apply_readiness: pack({...read, match: {missing: [{kind: 'answer', label: ASKED, asked: ASKED}], unjudged: 0, unnamed: 0}}, {posted: ''})}});
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  const heard = new Promise(resolve => registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '', background: {handle: () => ({})}, applyRunner: {},
+    ipcMain: {handle() {}}, log() {}, here: path.resolve(import.meta.dirname, '../../..'), toWindow: (name, value) => { if (name === 'readinessStored') resolve(value); }, track() {}, prepareKitFor: async () => ({ok: false}), startClaude: () => ({}), getRecipeReporter: () => null, cloud: {}, storage: s}));
+  await questions.remember(s, ASKED, 'Yes, category B');
+  t.mock.timers.tick(1200);
+  assert.deepEqual(await heard, {url: JOB, read: {...read, match: {missing: [], unjudged: 0, unnamed: 0}}});
+  assert.deepEqual(unpack((await engine.call(s, 'applications', 'get', {url: JOB})).apply_readiness).read.match.missing, []);
 });
