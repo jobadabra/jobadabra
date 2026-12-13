@@ -129,6 +129,6 @@ export const showMailSwitches = () => mail.read();
 /** Wires the Notifications card's "Turn on" and re-reads the choices when the notify state changes elsewhere. `openSetting`: the caller's opener (settings.js), passed in so this page never imports Settings (an import cycle through connections.js). Returns nothing. */
 export function bindMailSwitches(openSetting) {
   openCard = openSetting;
-  $('mail-turn-on')?.addEventListener('click', () => openSetting('cloud'));
+  $('mail-turn-on')?.addEventListener('click', () => openSetting('hosted'));   // our servers, the easy way; the choice above it has the other
   window.addEventListener('notify-changed', () => showMailSwitches());   // notify-refresh reaches showNotify, which reads the rows again
 }

@@ -4,6 +4,8 @@
 // and a form fill adds the required questions nothing could answer ("Visa sponsorship needed: ❓ (asked by
 // Acme)"). Answering replaces the ❓ with your answer on that same line, so every later kit and fill has it;
 // deleting the line works too. The page is the active store's (lib/store: Notion's page, or answers.md on this Mac).
+import {answerSaved} from './saved-answers.js';
+import {answeredLines, dropLine, noteLine} from './answered-lines.js';
 import {openStore} from './store/index.js';
 import {aliasKey, fileKind} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
@@ -140,6 +142,7 @@ async function collectNew(storage, run, company, fetcher, reusable, found) {
     const line = questionLine(question, company, formatOf.get(question)), value = typedFor(question);
     return value ? answeredLine(line, value) : line;
   }));
+  for (const question of found.remembered) noteLine(storage, question);
   return kept.length;
 }
 
@@ -148,6 +151,7 @@ export async function forget(storage, question, fetcher) {
   const page = answersPage(storage, fetcher);
   const doomed = (await page.blocks()).filter(block => key(label(block.text)) === key(question));
   for (const block of doomed.reverse()) await page.remove(block);   // last first: this Mac's ids are line numbers
+  dropLine(storage, question);
   return doomed.length;
 }
 
@@ -173,8 +177,9 @@ export async function answer(storage, questionKey, value, fetcher, mark = null, 
     return {ok: true};
   }
   const answered = answeredLine(block.text, value);
-  if (value) await page.setText(block, mark?.kind && !splitMark(answered).marked ? withMark(answered, mark) : answered);
-  else await page.remove(block);
+  if (!value) { await page.remove(block); return {ok: true}; }
+  await page.setText(block, mark?.kind && !splitMark(answered).marked ? withMark(answered, mark) : answered);
+  noteLine(storage, question);
   return {ok: true};
 }
 
@@ -212,14 +217,26 @@ export async function answerAll(storage, keys, value, fetcher, mark = null, opti
   const [first, ...others] = keys;
   const result = await answer(storage, first, value, fetcher, mark, options);
   if (result.ok) for (const each of others) await answer(storage, each, value, fetcher, mark, options).catch(() => {});
+  if (result.ok) answerSaved(storage);
   return result;
 }
 
+// A line of the page that is no table: its item when it is an open question or an answer the app wrote (lib/answered-lines.js), null when it is guidance, undefined when it is neither.
+function lineItem(block, savedLine) {
+  if (isQuestionLine(block.text)) {
+    const {question, company} = parseLine(block);
+    return unanswerable(question) ? undefined : {question, answer: company ? `Asked by ${company}` : '', open: true};
+  }
+  if (!/list_item|paragraph|quote|callout/.test(block.type)) return undefined;
+  const saved = savedLine(block.text);
+  return saved && {...saved, open: false};
+}
+
 // The standard answers page as the app's Standard answers tab shows it: one group per heading, each with its
-// questions (table rows [Question | Answer]), its guidance lines (a list under a heading, e.g. "Cover letter
+// questions (table rows [Question | Answer], and the lines the app wrote as answers), its guidance lines (a list under a heading, e.g. "Cover letter
 // style", shown as one item) and its ❓ lines (open: an answer is still needed). Read-only; edits happen in Notion.
 export async function standardAnswers(storage, fetcher) {
-  const page = answersPage(storage, fetcher);
+  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage);
   const groups = [];
   let group = null;
   const current = () => group || (group = {category: 'General', items: [], notes: []}, groups.push(group), group);
@@ -235,11 +252,10 @@ export async function standardAnswers(storage, fetcher) {
         const open = answer.trim().startsWith('❓');
         if (question.trim() && !(open && unanswerable(question))) current().items.push({question: question.trim(), answer: answer.trim(), open});
       }
-    } else if (text && isQuestionLine(text)) {
-      const {question, company} = parseLine({id: block.id, text});
-      if (!unanswerable(question)) current().items.push({question, answer: company ? `Asked by ${company}` : '', open: true});
-    } else if (text && group && /list_item|paragraph|quote|callout/.test(block.type)) {
-      group.notes.push(splitMark(text).text.trim());
+    } else if (text) {
+      const item = lineItem({...block, text}, savedLine);
+      if (item) current().items.push(item);
+      else if (item === null && group) group.notes.push(splitMark(text).text.trim());
     }
   }
   // A section's guidance lines (no table there) become one item, first; a table section's lines are just its intro.
@@ -249,11 +265,32 @@ export async function standardAnswers(storage, fetcher) {
   return groups.filter(each => each.items.length).map(({category, items}) => ({category, items}));
 }
 
+/**
+ * The questions the answers page holds an answer to, as their normalized words (keyOf): a table row with its answer, or a line "Question: answer". An open ❓ is none. -> Set.
+ * Why (13 Dec 2026): an answer typed in the queue becomes such a line, which standardAnswers lists only as a section's guidance, so a form that asked exactly that question still "needed your answer".
+ */
+export async function answeredKeys(storage, fetcher) {
+  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set();
+  for (const block of await page.outline()) {
+    if (block.type === 'table') for (const row of block.rows.slice(block.header ? 1 : 0)) { if (held((row.cells[1] || '').trim())) found.add(key(splitMark(row.cells[0]).text)); }
+    const text = /list_item|paragraph/.test(block.type) ? splitMark(String(block.text || '').trim()).text : '', question = label(text);
+    if (text && savedLine(text)) found.add(key(savedLine(text).question));   // a question with a ": " of its own, whole
+    else if (question.length < text.length && held(text.slice(question.length).replace(/^(:\s+| — )/, '').trim())) found.add(key(question));
+  }
+  found.delete('');
+  return found;
+}
+
 // A fact Claude asked about in a session ("❓ Bachelor's degree result … Suggested: 8.5/10"), confirmed with one tick:
 // it answers that open ❓ line or table row when the page has one, rewrites the line that already gives this
 // question an answer, or adds "Question: answer" at the end, so the next kit and fill know it.
 // A fact of Your details goes to its section instead (lib/answer-home.js), and this page's old line for it goes once that line reads back.
-export async function remember(storage, question, value, fetcher, {ai = {}} = {}) {
+export async function remember(storage, ...given) {
+  const result = await rememberOne(storage, ...given);
+  if (result?.ok !== false) answerSaved(storage);
+  return result;
+}
+async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
   const text = unmarked(question), answerText = String(value || '').trim();
   if (!text || !answerText) return {ok: false, error: 'Write an answer first'};
   const page = answersPage(storage, fetcher), wanted = key(text);
@@ -268,5 +305,6 @@ export async function remember(storage, question, value, fetcher, {ai = {}} = {}
   const written = `${text.replace(/[\s:]+$/, '')}: ${answerText}`;   // a question that ends in its own colon gets one, not two
   if (line) await page.setText(line, written);
   else await page.append([written]);
+  noteLine(storage, text);
   return {ok: true};
 }

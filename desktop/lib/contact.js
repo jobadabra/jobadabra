@@ -1,6 +1,7 @@
 // Your contact details (name, email, phone, city, links), used to fill forms: the "📇 Contact details" section of your
 // Profile in the active store (lib/store: Notion's Profile page, or profile.md on this Mac), the source of truth
 // ("- Email: you@x.com"); edit them there or in Settings → Your details.
+import {answerSaved} from './saved-answers.js';
 import {openStore} from './store/index.js';
 
 export const HEADING = '📇 Contact details';
@@ -54,6 +55,7 @@ export async function save(storage, contact, fetcher) {
   const fresh = Object.entries(LABELS).filter(([key]) => clean[key]).map(([key, label]) => `${label}: ${clean[key]}`);
   if (fresh.length) await page.insertAfter(headingId, fresh);
   await moveOldLines(page, clean);
+  answerSaved(storage);
   return clean;
 }
 

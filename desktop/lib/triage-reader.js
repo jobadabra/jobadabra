@@ -17,6 +17,7 @@ const SILENT_WHY = {pressing: 'afterApply', landed: 'afterApply'};   // the page
 // Why (13 Dec 2026, live check of 10 real jobs): on a busy computer 3 reads had no page 30 s after their hand-out, though their sites answer in about a second; "Couldn't read" blamed the page. A read
 // quiet on one of these steps has no page yet: it goes out once more, behind the reads already queued, and only then ends, with `opened: false`.
 const NO_PAGE = new Set(['opening', 'opened']);
+const GONE = new Set([404, 410]);   // the site's own answers for a posting that is gone; without one, the AI read the page as closed (extension/triage-look.js)
 const NEVER_OPENED = {unreadable: true, why: 'unreadable', opened: false};
 
 // Why (30 Oct 2026, owner): the measured plan adds 15 s to a 49 s judge; allow 150 s for both steps.
@@ -116,7 +117,7 @@ export function createTriageReader({uuid = randomUUID, set = setTimeout, clear =
     report(id, payload = {}) {
       if (!active || id !== active) return false;
       if (payload.unreadable === true && payload.opened === false) return again(id) || finish(id, {...NEVER_OPENED}, true);
-      if (payload.unreadable === true) return finish(id, {unreadable: true, why: typeof payload.why === 'string' && payload.why ? payload.why : 'unreadable'}, true);
+      if (payload.unreadable === true) return finish(id, {unreadable: true, why: typeof payload.why === 'string' && payload.why ? payload.why : 'unreadable', ...(payload.why === 'posting_gone' && GONE.has(payload.answered) ? {answered: payload.answered} : {})}, true);
       return finish(id, 'simple' in payload ? readFromLook(payload) : readFromJudge(payload, {eligible: true, allFactsSaved: payload.allFactsSaved}), true);   // the light read says `simple`; the judge-based read (kept for the demo and older extensions) says its flags
     },
     /** Resolves every queued and active read with null (Cancel, the app quitting). Returns how many it ended. */

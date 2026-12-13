@@ -278,3 +278,21 @@ test('Cancel while the server has it: the Stop is told again until it arrives, a
   assert.deepEqual(r.site.stopped, ['J1']);
   assert.equal(r.records.get(session)?.background.reason, 'submission_outcome_unknown', '"check whether it went through" has its place again');
 });
+
+// Seen in the app (13 Dec 2026): the site answered 402 'pro' when the app quit, only the log said so, and the person found nothing done.
+test('a run refused when the app closes is kept for the next start, with the reason; a session that goes on forgets it, and a lost connection is no refusal', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.refuse = {ok: false, status: 402, code: 'pro', error: 'Pro only'};
+  await r.runs.leave('the app quits');
+  assert.deepEqual(r.settings.cloudRunRefused, {kind: 'apply', code: 'pro', slot: SLOT});
+  await r.runs.back({all: true});
+  assert.equal(r.settings.cloudRunRefused, null, 'the screen was only locked: this computer does the run itself');
+  const next = rig({jobs: {apply: [job(1)]}});
+  next.settings.cloudRunRefused = {kind: 'apply', code: 'pro', slot: SLOT};
+  await next.runs.back({all: true});
+  assert.equal(next.settings.cloudRunRefused.code, 'pro', 'another session: the window says it first');
+  const lost = rig({jobs: {apply: [job(1)]}});
+  lost.site.net = 'lost';
+  await lost.runs.leave('the app quits');
+  assert.equal(lost.settings.cloudRunRefused, undefined);
+});

@@ -47,7 +47,7 @@ test('a no is kept, is never asked again, and takes an earlier yes back even whe
   const fresh = rig({hostedSearch: {on: true}});
   assert.deepEqual(await answer(fresh.storage, false, fresh.options), {ok: true});
   assert.deepEqual(fresh.calls, [], 'the site never had a yes');
-  assert.deepEqual(await consentState(fresh.storage, fresh.options), {open: true, agreed: false, answered: true, owed: false});
+  assert.deepEqual(await consentState(fresh.storage, fresh.options), {open: true, agreed: false, answered: true, owed: false, refused: ''});
   const back = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {DELETE: 'offline'});
   assert.equal((await answer(back.storage, false, back.options)).ok, false, 'the person hears that the site was not reached');
   assert.equal(cloudYes(back.storage), false, 'and still nothing more is sent');
@@ -81,4 +81,12 @@ test('a late confirmation of an older no never ends the repeating of a newer one
   const newer = {version: CONSENT_VERSION, no: '2026-12-13T10:00:05.000Z', owed: true};   // yes and no again while the first answer was on its way
   await repeatNo(storage, {fetcher: async () => { storage.saveSettings({cloudConsent: newer}); return Response.json({ok: true}); }});
   assert.deepEqual(now().cloudConsent, newer, 'still owed: told again at the next look');
+});
+
+// Seen in the app (13 Dec 2026): Schedules promised "your Mac can be off" to a person on the Free plan.
+test('the state says why a run would not be taken; no answer is never a promise, an older site says nothing', async () => {
+  const refused = async get => { const {storage, options} = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {GET: get}); return (await consentState(storage, options)).refused; };
+  const site = {ok: true, open: true, version: CONSENT_VERSION};
+  assert.deepEqual([await refused({...site, refused: 'pro'}), await refused({...site, refused: ''}), await refused(site), await refused({...site, open: false}), await refused('offline'), await refused({status: 500})],
+    ['pro', '', '', 'off', 'unknown', 'unknown']);
 });

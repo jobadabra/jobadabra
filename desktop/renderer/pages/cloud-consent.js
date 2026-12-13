@@ -9,6 +9,11 @@ import {askCloudConsent} from './always-on-protect.js';
 import {$, show} from './core.js';
 import {settingDone} from '../setting-save.js';
 import {shared} from './shared.js';
+import {refusedWords} from '../schedule-line.js';
+
+let toastMessage = () => null;
+/** Takes startup.js toastMessage, once at start: startup.js reaches this page, so importing it here would be a cycle. */
+export const bindConsentToast = toast => { toastMessage = toast; };
 
 const word = key => t(`pagesCloudConsent.${key}`);
 
@@ -18,13 +23,15 @@ export const uncheckedLine = done => (done?.unchecked ? t('pagesCloudConsent.unc
 /** Draws the line and its button under the card's status, once per refresh of the card. */
 export async function drawConsent(on) {
   const view = consentLine(on, on ? await window.pilot.cloudConsent().catch(() => null) : null), row = $('hosted-consent');
-  shared.formsCloud = !!view?.agreed;
+  // Why (13 Dec 2026): a yes alone is no promise: our servers take these runs only with Pro, credit and a form left today, and Schedules said "your Mac can be off" to everyone who agreed.
+  shared.formsRefused = view?.agreed ? view.refused : '';
+  shared.formsCloud = !!view?.agreed && !view.refused;
   document.dispatchEvent(new Event('forms-cloud'));   // Schedules names where the two Apply schedules run
   if (!row) return;
   show(row, !!view);
   if (!view) return;
   $('hosted-consent-line').textContent = view.line;
-  $('hosted-consent-pill').replaceChildren(pill(word(view.agreed ? 'pillOn' : 'pillOff'), view.agreed ? 'good' : 'neutral', {dot: view.agreed}));
+  $('hosted-consent-pill').replaceChildren(pill(word(view.agreed ? 'pillOn' : 'pillOff'), view.refused ? 'warn' : view.agreed ? 'good' : 'neutral', {dot: view.agreed}));
   const button = $('hosted-consent-go');
   button.textContent = view.button;
   button.onclick = async () => {
@@ -44,6 +51,15 @@ export function consentRow() {
   row.id = 'hosted-consent'; line.id = 'hosted-consent-line'; go.id = 'hosted-consent-go'; row.hidden = true;
   row.append(tile('send'), text, actions);
   return row;
+}
+
+/** At the app's start: a run our servers refused when the app closed (settings.cloudRunRefused, lib/cloud-runs.js), said once, with the reason, when its time passed meanwhile. */
+export function tellRefusedRun(settings = shared.state?.settings, now = Date.now()) {
+  const missed = settings?.cloudRunRefused;
+  if (!missed) return;
+  window.pilot.saveSettings({cloudRunRefused: null});
+  if (!(missed.slot <= now)) return;   // still to come: this computer runs it
+  toastMessage({title: t('pagesCloudConsent.missedTitle', {task: t(`screenStaticAutomation.${missed.kind === 'apply' ? 'text337' : 'text334'}`)}), body: refusedWords(missed.code || 'other'), target: {card: missed.code === 'pro' ? 'plan' : 'hosted'}, tone: 'warn', stay: true});
 }
 
 /** Asks once at start, in the one pop-up slot. Until the person answers, nothing is sent. */

@@ -8,7 +8,8 @@ import {verdictOf} from './triage-verdict.js';
 
 // Why (13 Dec 2026, live check): a posting answered with a 404 was reported as a page that could not be read, so the person was told "Couldn't read" and every later check opened it again.
 const GONE_POSTING = {unreadable: true, why: 'posting_gone'};
-const notAForm = counts => (brokenOf(counts) === 'gone' ? {...GONE_POSTING} : {unreadable: true, why: 'unreadable'});
+// `answered`: the site's own 404 or 410. Why (13 Dec 2026): only that closes a job in the app; a page the AI calls closed may be read wrong.
+const notAForm = counts => (brokenOf(counts) === 'gone' ? {...GONE_POSTING, answered: Number(counts.status)} : {unreadable: true, why: 'unreadable'});
 const SETTLE_MS = 3000;   // the most a page that draws its form after the load is given (Why 2026-11-07, #3519: the old read waited up to 4 s here plus 20 s for a no-form page)
 
 /** The counts of a page, looked at again while an empty page is still growing, for at most SETTLE_MS in all. Returns pageShape's counts or null when the page could not be read. */
@@ -39,7 +40,7 @@ async function judged(tab, {broken, askKind, gone, ...page}) {
 }
 
 /**
- * What the read tab shows, for the app: {look, simple, why}, {unreadable: true, why} (`posting_gone`: the site answered 404 or 410, or the AI calls the page closed), or null when this look must not report (the tab moved on: the page it moved to is read by its own look).
+ * What the read tab shows, for the app: {look, simple, why}, {unreadable: true, why} (`posting_gone`: the site answered 404 or 410, named in `answered`, or the AI calls the page closed), or null when this look must not report (the tab moved on: the page it moved to is read by its own look).
  * `step` is the flow's step ({tab, gen, flow}); the page-kind ask is the flow's own askKind. A posting whose application is a form behind its Apply button gets that button pressed once (owner, 7 Nov 2026: "Press Apply
  * once, then read", because most of his jobs open a posting first); nothing else is pressed, filled or typed. `parts` = {prepare, press, told} (the flow's preparePage and pressPosting, passed in by fill-flow.js: importing them here would make a cycle through account-step.js; `told(step)` tells the app the read's step, false when the app gave the read up) and, in a test, {shape, still, now, wait}.
  */

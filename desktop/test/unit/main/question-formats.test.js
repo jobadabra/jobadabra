@@ -48,9 +48,9 @@ for (const [name, make] of Object.entries(ADAPTERS)) {
     // Answering keeps the mark on the line: the next screen draws the same control.
     assert.deepEqual(await questions.answer(storage, by.Title.key, 'Mr', fetcher), {ok: true});
     const groups = await questions.standardAnswers(storage, fetcher);
-    const notes = groups.flatMap(group => group.items).map(item => item.answer).join('\n');
-    assert.match(notes, /Title: Mr/);
-    assert.doesNotMatch(notes, /\[pick one/, 'the answers the AI judges coverage against carry no mark');
+    const items = groups.flatMap(group => group.items);
+    assert.deepEqual(items.filter(item => item.question === 'Title'), [{question: 'Title', answer: 'Mr', open: false}]);
+    assert.doesNotMatch(JSON.stringify(items), /\[pick one/, 'the answers the AI judges coverage against carry no mark');
     assert.ok(!(await questions.list(storage, fetcher)).some(q => q.question === 'Title'), 'answered: no longer open');
   });
 }

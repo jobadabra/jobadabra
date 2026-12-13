@@ -3,20 +3,21 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {MAX_CHARS, createReadiness, isFresh, pack, rowCheck, storable, unpack} from '../../../lib/apply-readiness.js';
+import {createPendingMatch, pendingCheck} from '../../../lib/pending-match.js';
 
 const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: '2026-11-01'};
 const SIMPLE = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: ['Notice period', 'Phone']};
 const NOW = new Date('2026-11-07T10:00:00Z');
 
-function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, cannotRead = () => '', onStored, clock = () => NOW, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}]))} = {}) {
+function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, cannotRead = () => '', underWay, onStored, clock = () => NOW, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}]))} = {}) {
   const calls = {kit: [], read: 0, store: []};
   let settings = {};
   const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }};
   const readiness = createReadiness({storage, clock,
     prepareKit: async (code, name) => { calls.kit.push([code, name]); return {ok: true}; },
-    readForm: async () => { calls.read += 1; return read; }, match, cannotRead, onStored,
+    readForm: async () => { calls.read += 1; return read; }, match, compare: match, cannotRead, underWay, onStored,
     call: async (_, entity, method, kwargs) => { calls.store.push([entity, method, kwargs]); if (method === 'get') return record; record = {...record, ...kwargs.fields}; return record; }});
-  return {readiness, calls, record: () => record};
+  return {readiness, calls, storage, record: () => record};
 }
 
 test('pack and unpack round trip; a text that is not ours is null; another posting is not fresh', () => {
@@ -204,6 +205,49 @@ test('a posting that is gone is kept on the job, so the next check opens no brow
   assert.equal(rowCheck({apply_readiness: text, posted_at: '2026-12-10'}), null);
 });
 
+// Seen live (13 Dec 2026): 3 of the 10 best matches were gone, and stayed among the best matches after the check had found out.
+// Coordinator: only the site's own 404 or 410 closes a job; a page the AI reads as closed may be a wrong reading, which must not hide an open job.
+const GONE = {unreadable: true, why: 'posting_gone'}, NOT_THERE = {...GONE, answered: 404};
+async function goneWith(record, read, extra = {}) {
+  const rig = make({record, read, ...extra});
+  await rig.readiness.applyReadiness({...JOB, kit: true});
+  return {...rig, written: rig.calls.store.filter(([, method]) => method !== 'get')};
+}
+test('a site that answers 404 or 410 moves the job to the store\'s own Closed; a job with no application closes its match', async () => {
+  for (const stage of ['Saved', 'Kit ready', '']) for (const answered of [404, 410]) {
+    const {written: [[entity, method, {app_id, fields}], ...more]} = await goneWith({id: 'r1', stage, apply_readiness: ''}, {...GONE, answered});
+    assert.deepEqual([entity, method, app_id, fields.stage, more.length], ['applications', 'update', 'r1', 'Closed', 0], stage);
+    assert.deepEqual(unpack(fields.apply_readiness).read, GONE);
+  }
+  assert.deepEqual((await goneWith(null, NOT_THERE)).written, [['matches', 'set_status', {url: JOB.url, status: 'Closed'}]]);
+});
+
+test('a page only the AI calls closed keeps the job\'s stage; its check is kept, with or without an application, and nothing opens it again', async () => {
+  const kept = await goneWith({id: 'r1', stage: 'Saved', apply_readiness: ''}, GONE);
+  assert.deepEqual(Object.keys(kept.written[0][2].fields), ['apply_readiness']);
+  const bare = await goneWith(null, GONE);
+  assert.deepEqual(bare.written, []);
+  assert.deepEqual(await bare.readiness.keptCheck(JOB), GONE);
+  assert.deepEqual(pendingCheck(bare.storage, JOB, NOW.getTime()), {...GONE, stored: true}, 'the list\'s row says it after a restart');
+  await bare.readiness.applyReadiness({...JOB, kit: true});
+  assert.equal(bare.calls.read, 1);
+  assert.deepEqual(createPendingMatch(bare.storage, () => new Date(NOW.getTime() + 24 * 3600000)).due(), [], 'nothing to ask the AI about it');
+});
+
+test('an application under way or sent is never closed, even on a 404: not by its stage, nor while its form is open or filled', async () => {
+  for (const stage of ['Applying', 'Applied', 'Interviewing']) assert.deepEqual(Object.keys((await goneWith({id: 'r1', stage, apply_readiness: ''}, NOT_THERE)).written[0][2].fields), ['apply_readiness'], stage);
+  for (const underWay of [async () => true, async () => { throw new Error('not known'); }]) {
+    assert.deepEqual(Object.keys((await goneWith({id: 'r1', stage: 'Kit ready', apply_readiness: ''}, NOT_THERE, {underWay})).written[0][2].fields), ['apply_readiness']);
+    assert.deepEqual((await goneWith(null, NOT_THERE, {underWay})).written, []);
+  }
+});
+
+test('a page that only could not be read closes nothing', async () => {
+  const {readiness, calls} = make({record: {id: 'r1', stage: 'Saved', apply_readiness: ''}, read: {unreadable: true, why: 'timeout'}});
+  await readiness.applyReadiness({...JOB, kit: true});
+  assert.equal(calls.store.some(([, method]) => method !== 'get'), false);
+});
+
 // Why (13 Dec 2026, the owner's own app and the twin): without Jobadabra's browser each job of a check drafted its kit for 40 s, read nothing and said "Not checked" with no reason.
 test('a check asked for its form drafts no kit while no form can be read, and says why', async () => {
   for (const why of ['noBrowser', 'busy']) {
@@ -286,4 +330,25 @@ test('the match has a time limit: an AI that says nothing ends as a failed match
   assert.deepEqual(await withinLimit(() => new Promise(() => {}), {ms: 5, log: (...line) => lines.push(line)})([]), {});
   assert.equal(lines.length, 1);
   assert.deepEqual(await withinLimit(async () => ({a: 1}), {ms: 1000})([]), {a: 1});
+});
+
+// Seen in the staging app (13 Dec 2026): six jobs lacked the same two answers; after both were saved only the opened job moved up.
+test('after a saved answer every stored check that lacked something is compared again in ONE match; only those that changed are stored and told', async () => {
+  const lacks = label => pack({...SIMPLE, match: {missing: [{kind: 'answer', label, asked: label}], unjudged: 0, unnamed: 0}}, {posted: '2026-11-01', now: NOW});
+  const rows = {a: lacks('Phone'), b: lacks('Phone'), c: lacks('Notice period'), done: pack({...SIMPLE, match: {missing: [], unjudged: 0}}, {now: NOW}), none: ''}, asked = [], told = [], lists = [];
+  const readiness = createReadiness({storage: {}, clock: () => NOW, onStored: url => told.push(url),
+    compare: async reads => { asked.push(reads.map(read => read.url)); return Object.fromEntries(reads.map(read => [read.url, {missing: read.url === 'c' ? [{kind: 'answer', label: 'Notice period', asked: 'Notice period'}] : [], unjudged: 0, unnamed: 0}])); },
+    call: async (_, entity, method, args) => {
+      if (method === 'list') { lists.push(args); return Object.entries(rows).map(([url, apply_readiness]) => ({id: url, url, apply_readiness})); }
+      if (method === 'get') return {id: args.url, apply_readiness: rows[args.url]};
+      rows[args.app_id] = args.fields.apply_readiness;
+      return {};
+    }});
+  assert.equal(await readiness.compareAgain(), 2);
+  assert.deepEqual(asked, [['a', 'b', 'c']]);
+  assert.deepEqual(told, ['a', 'b']);
+  assert.deepEqual(unpack(rows.a).read.match.missing, []);
+  assert.equal(unpack(rows.a).posted, '2026-11-01', 'still the check of the same posting');
+  assert.deepEqual(lists, [{stages: ['Saved', 'Kit ready']}]);
+  assert.equal(await readiness.compareAgain(), 0, 'c still lacks its answer');
 });

@@ -26,7 +26,7 @@ const CASES = [
 ].map((item, index) => ({...item, url: `https://jobs.triage-chip.example/roles/${index + 1}`, read: readFromJudge(item.judged, {allFactsSaved: item.allFactsSaved})}));
 const JOBS = CASES.map((item, index) => ({id: index + 1, code: `c${index + 1}`, title: `Chip Engineer ${index + 1}`, company: 'Triage chip fixtures', stage: null, location: 'Zurich', work_mode: 'Hybrid',
   url: item.url, posted_at: '2099-01-01', first_seen_at: '2099-01-01', status: 'unreviewed', fit: 90 - index, reason: 'A fictional match.', rank: 100 - index, skills: []}));
-let screen, unread;
+let screen, unread, closed;
 
 before(() => {
   if (needsElectron.skip) return;
@@ -75,6 +75,30 @@ before(() => {
     const first = [...document.querySelectorAll('article.job-row')].find(one => one.dataset.url === 'https://jobs.triage-chip.example/roles/1')?.querySelector('.role > .chip-tag .chip-value');
     return {toast: toast.textContent.replace(/\s+/g, ' ').trim(), warn: toast.classList.contains('tone-warn'), label: value?.textContent.trim(), reason: value?.closest('.chip-tag')?.getAttribute('title'), firstLabel: first?.textContent.trim(), firstReason: first?.closest('.chip-tag')?.getAttribute('title')};
   }});
+});
+
+// Coordinator, 13 Dec 2026: "0 of 3 checked" under two jobs that have their answer. The three best jobs: two postings that are gone and one read that could not be made.
+before(() => {
+  if (needsElectron.skip) return;
+  const GONE = {unreadable: true, why: 'posting_gone'}, reads = {[CASES[0].url]: GONE, [CASES[1].url]: GONE, [CASES[2].url]: {unreadable: true, why: 'timeout'}};
+  closed = probeWindow({settings: {demoTriageReads: reads}, files: {'jobs.json': {jobs: JOBS.slice(0, 3), total: 3, filtered: 3}}, timeout: 180000, script: async kit => {
+    await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
+    await kit.go('jobs');
+    await kit.until(() => document.querySelectorAll('article.job-row').length >= 3, 'the three job rows');
+    const start = document.getElementById('triage-start');
+    document.getElementById('triage-open').click();
+    await kit.until(() => start.textContent.trim() === 'Check 3 jobs', 'the popup to offer the three');
+    start.click();
+    const toast = await kit.until(() => document.querySelector('#toasts .toast'), 'the pop-up that says how the check ended');
+    return {toast: toast.textContent, open: document.getElementById('triage-dialog').open, line: document.getElementById('triage-count').textContent, next: start.textContent.trim(),
+      rows: [...document.querySelectorAll('#triage-results li')].map(row => row.querySelector('small')?.textContent)};
+  }});
+});
+
+test('a posting that is gone counts as checked, the dialog stays with what it found, and the button offers only what can still be checked', live, () => {
+  const {toast, ...rest} = closed.result;
+  assert.deepEqual(rest, {open: true, line: 'Finished · 2 of 3 checked', next: 'Check 1 job', rows: ['the job posting is no longer online', 'the job posting is no longer online', 'took too long']});
+  assert.match(toast, /Checked 2 of 3, 1 couldn't be read/);
 });
 
 test('a check where one read could not be made says so in a warn pop-up, and that row says Couldn\'t read with its reason', live, () => {

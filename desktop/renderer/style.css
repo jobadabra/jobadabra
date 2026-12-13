@@ -210,7 +210,7 @@ main { overflow-y: auto; padding: 28px 32px; }
 .kv button.link { padding: 0 var(--sp-1); }
 .status-line.on { color: var(--good); }
 
-dialog { border: 0; border-radius: var(--r-lg); padding: 24px; width: 520px; box-shadow: 0 20px 60px rgb(var(--shadow-rgb) / .3); }
+dialog { border: 0; border-radius: var(--r-lg); background: var(--surface); padding: 24px; width: 520px; box-shadow: 0 20px 60px rgb(var(--shadow-rgb) / .3); }
 dialog::backdrop { background: rgb(var(--shadow-rgb) / .45); }
 fieldset { border: 0; padding: 0; margin: 14px 0 0; }
 legend { font-weight: 600; font-size: var(--fs-md); margin-bottom: 6px; }

@@ -10,7 +10,7 @@ import {signInWait} from '../sign-in-wait.js';
 import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {pill} from '../components.js';
-import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
+import {DEFAULT_SCHEDULE, hostedRuns, nextWord, refusedWords, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
 import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
 import {browserNow} from './browser-progress.js';
 import {browserRow, drawBrowserRow} from './schedule-browser.js';
@@ -32,6 +32,8 @@ import {storeName} from '../store-words.js';
 import {bindExtension, paintExtensionCardFirst, showExtensionStatus} from './extension-setup.js';
 import {bindDesktopAiCard, showDesktopAiCard} from './desktop-ai-card.js';
 import {draw as drawChoice, pick as pickWay} from './always-on-choice.js';
+import {READ} from './always-on-state.js';
+import {runModePress, runningNow} from '../always-on-choice-words.js';
 import {bindTest, setReady} from './always-on-test.js';
 import {lastChecks} from '../service-status.js';
 
@@ -56,7 +58,7 @@ export function showScheduleState(next = shared.nextRuns || {}) {
   let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
   gmail = lastChecks()?.gmail?.connected ?? null;
   const when = at => nextWord(at);
-  const timed = kind => (value(kind) === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place(kind), when(next[kind])].filter(Boolean).join(' · ')]);
+  const timed = kind => (value(kind) === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place(kind), when(next[kind]), refusedWords(shared.formsRefused)].filter(Boolean).join(' · ')]);
   const state = {
     ready: timed('ready'),
     apply: value('apply') !== '0' && !autoConfirmed(shared.state?.settings) ? [t('pagesScheduleApply.needsAuto'), '', '', 'warn'] : timed('apply'),
@@ -142,7 +144,6 @@ async function saveTarget() {
 // ---------- Always on: runs in the user's private GitHub repo, even with the Mac off ----------
 export function showCloud() {
   const cloud = shared.state.settings.cloud;
-  showRunMode();
   $('cloud-status').textContent = cloud?.repo
     ? t('pagesDynamicSetup.m86', {"repo": cloud.repo}) : t('pagesConnections.githubDaily');
   $('cloud-connect').textContent = cloud?.repo ? t('pagesCommon.update') : t('pagesCommon.turnOn');
@@ -152,8 +153,13 @@ export function showCloud() {
   showCloudNeeds();
   $('auto-search').disabled = !!cloud?.repo;
   showTelegramCloud();
+  drawAlwaysOn();   // Why (5 Nov 2026, review): Run mode, the choice and the place and time under Find jobs all follow GitHub being turned on or off (13 Dec 2026: one draw for them)
+}
+// Every part outside the two cards that says whether Always on runs, and where: Run mode, the choice and Schedules. Drawn after a change on GitHub (above) and after each read of our servers' state.
+function drawAlwaysOn() {
+  showRunMode();
   drawChoice();
-  showScheduleState();   // Why (5 Nov 2026, review): the place and time under Find jobs follow GitHub being turned on or off
+  showScheduleState();
 }
 // What Always on needs before GitHub can run anything: Notion, the person's own API key and GitHub, three sibling rows that each say what is missing and carry their own button
 // (owner, 4 Nov 2026: "Notion should not be inside Github. They should be siblings. Both of them are needed"). A friend once pressed "Turn on", read a path in plain text and did not know what to do.
@@ -264,18 +270,18 @@ export async function init() {
   // "While app is open" (when Always on is on) turns it off, after saying what that changes — before this, either
   // click only scrolled to the Always on card, so the mode could not be switched from here at all (1 Oct 2026).
   document.querySelectorAll('[data-run-mode]').forEach(button => button.addEventListener('click', async () => {
-    const on = !!shared.state.settings.cloud?.repo;
-    const wantCloud = button.dataset.runMode === 'cloud';
-    if (wantCloud === on) return;                      // already that mode: nothing to do
-    if (wantCloud) { openSetting('cloud'); return; }   // setting it up is the Always on card's job
+    const does = runModePress(button.dataset.runMode, runningNow(shared));
+    if (does === 'ours') openSetting('hosted');   // the card sets it up, or turns it off
+    if (does !== 'off') return;
     const result = await window.pilot.cloudTurnOffConfirmed().catch(() => null);
     if (!result?.ok) return;
     shared.state = await window.pilot.state();
-    showRunMode();
     showCloud();
     settingSaved({title: t('pagesConnections.localRuns'), body: t('pagesAuditFirst.a47'), target: AUTOMATION});
   }));
-  $('run-mode-more').addEventListener('click', () => openSetting('cloud'));
+  // With nothing running it only shows the two ways: a link to read about it picks none of them, and asks for no key.
+  $('run-mode-more').addEventListener('click', () => openSetting({ours: 'hosted', own: 'cloud', both: 'cloud'}[runningNow(shared)] || 'always-on'));
+  window.addEventListener(READ, drawAlwaysOn);
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
   initScheduleApply({changed: showSchedule});
   initAlwaysOnConfirm({changed: showSchedule, failed: error => toastMessage(t('pagesPlans.saveFailed'), error, {view: 'settings', section: 'notify'}, 'bad')});

@@ -1,6 +1,7 @@
 // The words and states of Always on "on our servers" (owner, 17 Oct 2026: one name everywhere; ON by default for a trial install until it presses Skip). Pure: renderer/pages/hosted.js draws it.
-// States: on with an e-mail, on without one (asks for it first), off (Skip or turned off), paused (14 days idle, budget, limit), trial over. Guard: test/unit/renderer/hosted-words.test.js.
+// States: on with an e-mail, on without one (asks for it first), on with no scheduled search ("Only when I ask"), off (Skip or turned off), paused (14 days idle, budget, limit), trial over. Guard: test/unit/renderer/hosted-words.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t, getLocale} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {promise} from './pro-promise.js';
@@ -59,6 +60,7 @@ function view(mine, schedule, now, shared, mail) {
   }
   const next = schedule?.next_run_at ? t('helperMore.hostedNext', {when: when(schedule.next_run_at, now)}) : '';
   const mailOff = schedule && schedule.email_channel === 0 ? t('helperMore.hostedMailOff') : '';
+  if (schedule?.freq_hours === 0) return {state: 'on-asked', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedOnlyAsked', {choice: t('screenStaticAutomation.text329'), mailOff}), asksEmail: false, button: null, off: true, download: true};   // owner, 13 Dec 2026: "Only when I ask" holds on our servers too
   const unconfirmed = mail?.reached && !mail.confirmed;   // `mail`: notifyState's answer; the site holds an unconfirmed address's mail, so the matches would not arrive
   if (unconfirmed) return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedConfirm', {email, next}), asksEmail: false, button: null, off: true, download: true};
   return {state: 'on', pill: [t('helperMore.hostedOnPill'), 'good'], line: t('helperMore.hostedDaily', {email, next, mailOff}), asksEmail: false, button: null, off: true, download: true};

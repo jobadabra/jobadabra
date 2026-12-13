@@ -7,6 +7,23 @@ import {claudeAi} from './question-ai.js';
 import {factsOf} from './base-facts.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
 import {log as appLog} from './log.js';
+import * as sharedMeanings from './aliases.js';
+import {keysFor} from './contact-keys.js';
+import {LABELS} from './contact.js';
+import {asksQuestion} from './label-shape.js';
+
+// Which contact detail each label asks for, from the answers already kept on this computer and the shared label meanings: no AI call of its own.
+async function contactKeys(storage, labels) {
+  const aliases = await sharedMeanings.lookup(storage).catch(() => []), found = {};
+  for (let at = 0; at < labels.length; at += KEYS_AT_ONCE) Object.assign(found, await keysFor(storage, labels.slice(at, at + KEYS_AT_ONCE), {aliases}));
+  return found;
+}
+const KEYS_AT_ONCE = 40;   // what keysFor reads in one go (lib/contact-keys.js)
+// label -> the contact detail it asks for, by its Your details name, or ''.
+async function contactsOf(storage, labels, read = contactKeys) {
+  const keys = await read(storage, labels).catch(() => ({}));
+  return label => (asksQuestion(label) ? '' : LABELS[keys[label] === 'full_name' ? 'first_name' : keys[label]] || '');
+}
 
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
@@ -17,9 +34,12 @@ import {log as appLog} from './log.js';
  * @param {string[]} labels the form's required questions
  * @param {Record<string, object>} judged verdicts by keyOf(label) (lib/question-verdicts.js)
  * @param {{label: string, value: string}[]} facts Your details (lib/base-facts.js)
+ * @param {(label: string) => string} contactOf the contact detail a label asks for, by its Your details name, or ''. Why (13 Dec 2026): an empty one is no fact the AI can name, so "Phone *" came back as a question in
+ *   the person's own words; the answers page never takes a contact field, so "Answer it" opened nothing. Empty, it blocks as that detail.
+ * @param {Set<string>} saved the questions the answers page answers in these very words (lib/questions.js answeredKeys): a reusable one is covered, with no judgment needed
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts) {
+export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set()) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
   const missing = [];
   let unjudged = 0, unnamed = 0;
@@ -29,9 +49,10 @@ export function missingOf(labels, judged, facts) {
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
     if (verdict.sensitive === true || verdict.person_only === true) { add({kind: 'answer', label, asked: label}); continue; }
-    if (verdict.reuse === 'consent' || verdict.reuse === 'one_job' || verdict.covered_by) continue;
+    if (verdict.reuse === 'consent' || verdict.reuse === 'one_job' || verdict.covered_by || (verdict.reuse === 'reusable' && saved.has(keyOf(label)))) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
-    add({kind: 'answer', label, asked: label});
+    const detail = contactOf(label);
+    add(detail && !has.has(detail) ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
   }
   return {missing, unjudged, unnamed};
 }
@@ -45,11 +66,46 @@ export async function matchReads(storage, reads, parts = {}) {
   const asked = reads.filter(read => Array.isArray(read.questions) && read.questions.length);
   if (!asked.length) return {};
   const ai = parts.ai || claudeAi(storage);
-  const facts = parts.facts || await factsOf(storage).catch(() => null);   // null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure)
-  const answered = parts.answered || await questions.standardAnswers(storage).then(groups => verdicts.answeredOf(storage, groups)).catch(() => null);
+  const {facts, answered, saved} = await heldBy(storage, parts);
   const labels = [...new Set(asked.flatMap(read => read.questions))];
   const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => ({verdicts: {}, failed: error}));
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
-  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [])]));
+  const contactOf = await contactsOf(storage, labels, parts.contactKeys);
+  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [], contactOf, saved)]));
 }
+
+// What is saved now: Your details, the standard answers, and the words of every question the answers page answers. null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure).
+async function heldBy(storage, parts) {
+  const [facts, answered, saved] = await Promise.all([parts.facts || factsOf(storage).catch(() => null),
+    parts.answered || questions.standardAnswers(storage).then(groups => verdicts.answeredOf(storage, groups)).catch(() => null), questions.answeredKeys(storage).catch(() => new Set())]);
+  return {facts, answered, saved};
+}
+
+const MOST_ASKED = 16;   // questions one saved answer may send to the AI again, those most jobs wait for first; the rest stay as they were
+
+/**
+ * The stored checks compared again after a saved answer or detail: matchReads's answer, but only the questions the change can have settled go to the AI. Everything else is read from the kept verdicts.
+ * Why (13 Dec 2026, measured): a filled phone number is a new fact, and a new fact makes every kept verdict old (lib/question-verdicts.js ensure), so 50 stored jobs asked about all their questions again. Never throws.
+ */
+export async function compareReads(storage, reads, parts = {}) {
+  const {facts: factsNow, answered, saved} = await heldBy(storage, parts), facts = factsNow || [], known = verdicts.cached(storage), labels = [...new Set(reads.flatMap(read => read.questions))];
+  const contactOf = await contactsOf(storage, labels, parts.contactKeys), waits = label => reads.filter(read => read.questions.includes(label)).length;
+  const asks = labels.filter(label => settledBy(known[keyOf(label)], {facts, detail: contactOf(label), saved: saved.has(keyOf(label))})).sort((a, b) => waits(b) - waits(a)).slice(0, MOST_ASKED);
+  // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
+  const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
+  const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
+  return Object.fromEntries(reads.map(read => [read.url, missingOf(read.questions, judged, facts, contactOf, saved)]));
+}
+
+// Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.
+function settledBy(entry, {facts, detail, saved}) {
+  if (!entry?.reuse) return true;   // never judged
+  if (!isOpen(entry, saved)) return false;
+  const then = new Set(String(entry.sig || '').split('|')), filled = facts.filter(fact => String(fact.value ?? '').trim());
+  const row = entry.asks && filled.find(fact => fact.label === (entry.row || entry.fact));
+  return filled.some(fact => !then.has(fact.label) && (fact.label === detail || !CONTACTS.has(fact.label))) || !!row && String(row.value) !== String(entry.from || '');
+}
+// A judged question that still waits for an answer the AI could recognise. Pure.
+const isOpen = (entry, saved) => entry?.reuse === 'reusable' && !entry.covered_by && !entry.sensitive && !entry.person_only && !saved;
+const CONTACTS = new Set(Object.values(LABELS));

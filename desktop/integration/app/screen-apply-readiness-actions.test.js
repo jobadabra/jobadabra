@@ -11,6 +11,7 @@ import {probeWindow} from './window-probe.js';
 
 const live = {skip: needsElectron.skip};
 const URL = 'https://jobs.readiness-actions.example/roles/1';
+const NO_PHONE = 'https://jobs.readiness-actions.example/roles/2';   // a form that lacks the phone only
 const JOB = {id: 1, code: 'ra1', title: 'Readiness Actions Engineer', company: 'Acme', stage: null, location: 'Zurich', work_mode: 'Hybrid', url: URL, posted_at: '2099-01-01', first_seen_at: '2099-01-01',
   status: 'unreviewed', fit: 90, reason: 'A fictional match.', rank: 100, skills: []};
 const READ = {...readFromJudge({botCheck: false, loginWall: false, accountCreation: false}), simple: true, why: '', questions: ['What is your citizenship?', 'Tell us about your hobbies', 'Describe a project you led']};
@@ -22,7 +23,7 @@ let screen;
 
 before(() => {
   if (needsElectron.skip) return;
-  screen = probeWindow({settings: {demoTriageReads: {[URL]: READ}, demoTriageMatch: MATCH, demoDetailsReview: DETAILS, openQuestions: LEARNED}, files: {'jobs.json': {jobs: [JOB], total: 1, filtered: 1}}, timeout: 180000, script: async kit => {
+  screen = probeWindow({settings: {demoTriageReads: {[URL]: READ, [NO_PHONE]: {...READ, questions: ['Phone *']}}, demoTriageMatch: {...MATCH, [NO_PHONE]: {missing: [{kind: 'detail', label: 'Phone', asked: 'Phone *'}], unjudged: 0}}, demoDetailsReview: DETAILS, openQuestions: LEARNED}, files: {'jobs.json': {jobs: [JOB], total: 1, filtered: 1}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('jobs');
     await kit.until(() => document.querySelectorAll('article.job-row').length >= 1, 'the job row');
@@ -51,13 +52,19 @@ before(() => {
     await closeReview();
     press('Answer it', 1);   // Gitar on #4401: a label the queue does not hold opens nothing (never the whole queue)
     await new Promise(resolve => setTimeout(resolve, 1500));
-    const unresolvedOpened = reviewOpen();
+    const unresolvedOpened = reviewOpen(), said = [...document.querySelectorAll('#toasts .toast')].map(node => node.textContent.trim());
     await kit.until(() => !document.getElementById('job-drawer-layer').hidden && text('#job-drawer-layer').includes("What's missing"), "the job's drawer still on Apply readiness");
     press('Fix all 3 in the queue');
     await kit.until(() => reviewOpen() && reviewText().includes('What is your nationality?'), 'Fix all: the queue at the first item');
     const fixAll = {text: reviewText(), queue: text('#review-drawer-layer h2')};
     await closeReview();
-    return {buttons, addIt, answerIt, fixAll, unresolvedOpened};
+    // A detail the queue does not hold (13 Dec 2026, staging app: "Answer it" for the phone did nothing): Your details opens, where it can be typed, and a pop-up names it.
+    const {openReadinessQueue} = await import('./pages/jobs-readiness-queue.js');
+    const {shared} = await import('./pages/shared.js');
+    await openReadinessQueue({...shared.allJobs.find(each => each.url.includes('readiness-actions')), url: 'https://jobs.readiness-actions.example/roles/2'}, {queue: 'details', labels: ['Phone']});
+    await kit.until(() => [...document.querySelectorAll('#toasts .toast')].some(node => node.textContent.includes('“Phone”')), 'the pop-up that names the phone');
+    const phone = {opened: document.querySelector('.view:not([hidden])')?.dataset.view, reviewOpen: reviewOpen(), contact: !!document.querySelector('#view-settings input, .view[data-view=settings] input')};
+    return {buttons, addIt, answerIt, fixAll, unresolvedOpened, said, phone};
   }});
 });
 
@@ -82,4 +89,9 @@ test('"Fix all" is the same press for this job\'s first item: the queue focused 
   // Design (14-15 Nov 2026, owner: "The queue should have only the questions on this particular job"): the queue opens on this job's first item and holds only the job's items, Your details first, then its questions (#4421 Gitar).
   assert.match(screen.result.fixAll.text, /What is your nationality\?/);
   assert.doesNotMatch(screen.result.fixAll.text, /notice period/);
+});
+
+test('what the queue does not hold is never a silent return: a question is named in a pop-up, a detail opens Your details', live, () => {
+  assert.equal(screen.result.said.filter(text => /is not in your questions/.test(text)).length, 1);
+  assert.deepEqual(screen.result.phone, {opened: 'settings', reviewOpen: false, contact: true});
 });

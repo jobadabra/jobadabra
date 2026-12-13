@@ -3,6 +3,7 @@
 // Invariants: work in progress only: a judged check lives on the job's record (lib/apply-readiness.js) and leaves this list; a kept form is never a finished check, so no batch, schedule or server takes it (keptCheck, not storedCheck).
 // Guard: test/unit/main/apply-readiness.test.js.
 import {log as appLog} from './log.js';
+import {postingGone} from '../renderer/open-to-apply.js';
 
 /** How long one match may take. One judgment of a form took 49 s on the Claude plan (30 Oct 2026); past this the check ends, and the answer, when it still comes, is kept per question for the next try. */
 export const MATCH_LIMIT_MS = 90 * 1000;
@@ -36,6 +37,6 @@ export function createPendingMatch(storage, clock = () => new Date()) {
     drop: url => { if (listOf(storage).some(entry => entry.url === url)) write(others(url)); },
     missed: urls => write(listOf(storage).map(entry => (urls.includes(entry.url) ? {...entry, tries: entry.tries + 1, next: now() + Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 3 ** entry.tries)} : entry))),
     of: url => listOf(storage).find(entry => entry.url === url) || null,
-    due: () => listOf(storage).filter(entry => entry.next <= now() && now() - entry.at < KEEP_MS),
+    due: () => listOf(storage).filter(entry => !postingGone(entry.read) && entry.next <= now() && now() - entry.at < KEEP_MS),   // a posting that is gone has nothing to match: it is kept here only while the job has no record
   };
 }

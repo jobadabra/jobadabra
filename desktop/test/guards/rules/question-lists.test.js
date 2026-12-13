@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
+import * as questions from '../../../lib/questions.js';
 import * as lists from '../../../lib/question-lists.js';
 import {keyOf, visibleQuestions} from '../../../renderer/question-filter.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -51,6 +52,17 @@ test('verdicts are kept per question: a second read asks the AI nothing', async 
   assert.equal(calls, first, 'a second read asks the AI nothing');
   const shown = (await lists.openShown(s, {rows, groups, ai: counting})).learned.find(row => row.question === 'Earliest start date?');
   assert.equal(shown.proposal, '3 months');
+});
+
+test('an answer the app saved as a line shows in neither drawer, and once in what Claude needs', async () => {
+  const s = storage(), SAVED = 'Do you have a driving licence?';
+  s.saveSettings({store: 'sqlite', telemetry: false});
+  await questions.remember(s, SAVED, 'Yes');
+  const judge = {client: {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [{label: SAVED, verdict: 'reusable', covered_by: ''}]})}]})}}};
+  const {learned, details, notLearned} = await lists.openShown(s, {ai: judge, details: []});
+  assert.ok(![...learned, ...details].some(row => row.question === SAVED));
+  assert.deepEqual(notLearned, [], 'still listed as a saved answer in the Profile');
+  assert.deepEqual(lists.filterGroups(s, await questions.standardAnswers(s)).flatMap(group => group.items).filter(item => JSON.stringify(item).includes('driving')), [{question: SAVED, answer: 'Yes', open: false}]);
 });
 
 test('every file that reads the open questions is a known consumer of the shared filter', () => {

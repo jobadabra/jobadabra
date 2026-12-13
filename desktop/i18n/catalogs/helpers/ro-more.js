@@ -401,6 +401,7 @@ export const messages = {
   "hostedMailOff": " E-mailul este dezactivat pentru această adresă; ofertele apar în continuare aici.",
   "hostedConfirm": "Căutări zilnice. Ofertele așteaptă să apeși linkul trimis la {email}.{next}",
   "hostedDaily": "Caută zilnic și trimite la {email}.{next}{mailOff}",
+  "hostedOnlyAsked": "Nicio căutare programată: ai ales „{choice}”.{mailOff}",
   "hostedMissed": "Verificarea de la {clock} nu a rulat",
   "hostedMissedBody": "Mac-ul era în repaus sau oprit. Mereu activ rulează verificarea pe serverele noastre și trimite ofertele prin e-mail, chiar și cu Mac-ul oprit.",
   "hostedTurnedOn": "Oferte noi în fiecare dimineață la {email}.",

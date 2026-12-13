@@ -2,13 +2,17 @@
 // lib/queue-job-missing.js), then the queue's own drawer (pages/question-review.js) opens at the one asked for; when it closes the job's stored check is read again and the job's drawer comes back on Apply readiness.
 // Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues so that all jobs/forms can be fully automated" · "Either using the answers queue"). The drawer imports no page (arch-check
 // no-circular), so renderer/app.js (which nothing imports) hands this to job-drawer/drawer-actions.js. Guard: integration/app/screen-apply-readiness-actions.test.js.
+import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
 import {keyOf} from '../question-filter.js';
+import {jobPlace} from '../targets.js';
 import {nextPart} from '../job-drawer/drawer-actions.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {openDetailsTab, openQuestionReview} from './question-review.js';
 import {openJobPanel} from './job-panel.js';
 import {setRead} from './jobs-triage.js';
 import {shared} from './shared.js';
+import {toastMessage} from './startup.js';
 
 /** The queue row (of drawer `queue`) that holds `label`: a Your details item by its fact, a question by its words or one of its other wordings. -> its key or ''. */
 export function keyFor(now, queue, label) {
@@ -26,12 +30,26 @@ async function back(job, {away}) {
   if (away || latest !== job.url) return;
   nextPart.set(job.url, 'readiness');
   openJobPanel(job, 'application');
+  return read;
+}
+
+/**
+ * None of the items is in the queue. The check was read again: what it no longer lacks needs nothing; a detail that is still missing is typed in Profile → Your details, and a question that has no place there is said.
+ * Why (13 Dec 2026, seen in the staging app): "Answer it" went back to the same drawer without a word.
+ */
+async function elsewhere(job, queue, labels) {
+  const read = await back(job, {away: false});
+  if (read === undefined) return;   // another job took over
+  const left = labels.find(label => !read || (read.match?.missing || []).some(item => item.label === label));
+  if (!left) return;
+  if (queue === 'details') await openDetailsTab();
+  toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t(queue === 'details' ? 'pagesReadinessTab.typeInDetails' : 'pagesReadinessTab.answerOnForm'), queue === 'details' ? {view: 'settings', section: 'profile'} : jobPlace(job), 'warn');
 }
 
 /**
  * Opens the queue for a job's missing items: `queue` 'details' | 'learned', `labels` the to-dos' labels in that drawer (a row button: its one label; Fix all: the job's items of the first drawer), `others` Fix all's labels of the other drawer (they follow in the same scope).
  * The queue opens scoped to this job's questions (question-review.js `scope`), on the first of them (a row button: that exact one). When the job's last one is answered the finish card offers "Back to Apply readiness" (re-reads the stored check) or "Continue with the other questions" (the global queue). A label the queue does
- * not hold (set aside, "Don't keep") is left out; none held = nothing opens and the job's check is read again.
+ * not hold (set aside, "Don't keep") is left out; none held = elsewhere().
  * Design (14 Nov 2026, owner: "Simple: open the queue at this job's first item (Recommended)" · "Close and return to the job (Recommended)"): one scope, no chain; the other drawer is one more press. Refined (owner, 14 Nov 2026): "The queue should have only the questions on this particular job" · "return back to the job apply readiness. or continue with other (general) questions".
  */
 export async function openReadinessQueue(job, {queue, labels, others = []}) {
@@ -43,8 +61,8 @@ export async function openReadinessQueue(job, {queue, labels, others = []}) {
   const other = queue === 'details' ? 'learned' : 'details';
   const mine = labels.map(label => keyFor(questionsNow(), queue, label)).filter(Boolean);
   const keys = [...mine, ...others.map(label => keyFor(questionsNow(), other, label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
-  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): open nothing and read the check again, so the drawer shows what is still missing; never the whole queue.
-  if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await back(job, {away: false}); return; }
+  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): never the whole queue; the check is read again and what is still missing is named (elsewhere(), 13 Dec 2026: a silent return looked broken).
+  if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await elsewhere(job, queue, labels); return; }
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }
 

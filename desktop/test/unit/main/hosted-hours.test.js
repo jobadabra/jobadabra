@@ -13,17 +13,17 @@ function store(settings = {}) {
   fs.mkdirSync(path.join(dir, 'config'));
   return {settings: () => mine, saveSettings: patch => Object.assign(mine, patch), secret: name => (name === 'ANTHROPIC_API_KEY' ? FREE : ''), setSecret: strictSetSecret(), path: name => path.join(dir, name)};
 }
-const site = () => {
+const site = ({knowsOff = true} = {}) => {
   const calls = [];
-  return {calls, fetcher: async (url, init = {}) => { calls.push({key: `${init.method || 'GET'} ${new URL(url).pathname}`, body: init.body && JSON.parse(init.body)}); return Response.json({ok: true, state: 'on'}); }};
+  return {calls, fetcher: async (url, init = {}) => { calls.push({key: `${init.method || 'GET'} ${new URL(url).pathname}`, body: init.body && JSON.parse(init.body)}); return Response.json({ok: true, state: 'on', ...(knowsOff && init.body ? {freqHours: JSON.parse(init.body).freqHours} : {freqHours: 24})}); }};
 };
 const hours = calls => calls.filter(call => call.key === 'PUT /api/hosted/schedule').map(call => call.body.freqHours);
 
-test('turn-on carries the chosen hours; the default is 4 and "off" sends none', async () => {
+test('turn-on carries the chosen hours; the default is 4 and "Only when I ask" is 0', async () => {
   const mine = site();
   assert.deepEqual(hoursOf(store({schedule: {search: 6}})), {freqHours: 6});
   assert.deepEqual(hoursOf(store()), {freqHours: 4});
-  assert.deepEqual(hoursOf(store({schedule: {search: 0}})), {});
+  assert.deepEqual(hoursOf(store({schedule: {search: 0}})), {freqHours: 0});
   const settings = store({schedule: {search: 12}});
   assert.equal((await turnOn(settings, {email: 'me@example.com'}, {fetcher: mine.fetcher})).ok, true);
   assert.deepEqual(hours(mine.calls), [12]);
@@ -46,15 +46,31 @@ test('a change while on is sent once; the same hours again, and any change while
   assert.deepEqual(hours(mine.calls), []);
 });
 
-test('How often = Off after hours were sent does not reach the cloud, and says so', async () => {
-  const mine = site(), settings = store({schedule: {search: 6}});
+// Owner, 13 Dec 2026, asked whether our servers should stop too: "Yes, stop them there too (Recommended)". Replaces the rule of 11 Nov (Off stayed on this Mac).
+test('"Only when I ask" reaches our servers once, also for a person who chose it before this version', async () => {
+  for (const hoursSent of [6, 0]) {
+    const mine = site(), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursSent}});
+    assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).ok, true);
+    assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).skipped, true);
+    assert.deepEqual(hours(mine.calls), [0]);
+    settings.saveSettings({schedule: {search: 8}});
+    await pushSchedule(settings, {fetcher: mine.fetcher});
+    assert.deepEqual(hours(mine.calls), [0, 8]);
+  }
+});
+
+test('turned on with "Only when I ask": the 0 goes with it', async () => {
+  const mine = site(), settings = store({schedule: {search: 0}});
   await turnOn(settings, {email: 'me@example.com'}, {fetcher: mine.fetcher});
-  mine.calls.length = 0;
-  settings.saveSettings({schedule: {search: 0}});
-  const done = await pushSchedule(settings, {fetcher: mine.fetcher});
-  assert.deepEqual([done.skipped, done.off], [true, true]);
-  assert.deepEqual(hours(mine.calls), []);
-  assert.equal(state(settings).hoursSent, 6);   // the site still holds 6 h: the truth, not a guess
+  assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).skipped, true);
+  assert.deepEqual(hours(mine.calls), [0]);
+});
+
+test('a site that does not know 0 hours yet is asked again at the next start', async () => {
+  const mine = site({knowsOff: false}), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursSent: 6}});
+  await pushSchedule(settings, {fetcher: mine.fetcher});
+  await pushSchedule(settings, {fetcher: mine.fetcher});
+  assert.deepEqual(hours(mine.calls), [0, 0]);
 });
 
 test('a refused push is not remembered, so the next start sends it again', async () => {

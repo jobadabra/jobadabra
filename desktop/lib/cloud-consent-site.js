@@ -9,10 +9,12 @@ const ROUTE = '/api/ready/consent';
 const keep = (storage, given) => storage.saveSettings({cloudConsent: {version: CONSENT_VERSION, ...given}});
 const answered = storage => storage.settings().cloudConsent?.version === CONSENT_VERSION;
 
-/** -> {open, agreed, answered, owed}: whether the question can be asked now, what the person said to the current words, and whether the site still has to confirm a no. No answer from the site is "not open": nothing is asked on a guess. */
+/** `refused`: why our servers would not take a scheduled run now ('' = they would): 'pro' | 'credit' | 'day' | 'all' | 'off' | 'consent', 'unknown' when they did not answer.
+ * Why (13 Dec 2026): Schedules promised "your Mac can be off" to a person on the Free plan, and only the hand-over at quit found out.
+ * -> {open, agreed, answered, owed, refused}: whether the question can be asked now, what the person said to the current words, and whether the site still has to confirm a no. No answer from the site is "not open": nothing is asked on a guess. */
 export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
-  return {open: got.ok && got.open === true && got.version === CONSENT_VERSION, agreed: cloudYes(storage), answered: answered(storage), owed: owesNo(storage)};
+  return {open: got.ok && got.open === true && got.version === CONSENT_VERSION, agreed: cloudYes(storage), refused: !got.ok ? 'unknown' : got.open === true ? String(got.refused || '') : 'off', answered: answered(storage), owed: owesNo(storage)};
 }
 
 /** The version to ask for before Always on turns on, or 0 when there is nothing to ask: already on (asked once at start instead), already agreed, or the cloud is closed. */
