@@ -1,6 +1,7 @@
 // The strategy draft's IPC (moved out of main.js, 8 Oct 2026): drafting a Strategy from the CV, the cached draft and the edits kept on it, how a rebuild
 // would change the search, and saving it to Notion with its progress. main.js passes in the services they share. Guards: the strategy, draft
 // and save-progress tests in desktop/test.
+import {featureUsed} from './feature-steps.js';
 import {settingsText as words} from '../i18n/settings-native.js';
 import {rememberDisplay, displayNote, forWindow} from './settings-native-display.js';
 import {detailsProgress} from './wizard-progress-copy.js';
@@ -94,6 +95,7 @@ export function registerStrategyDraftHandlers(ctx) {
     return result;
   };
   writeHandle('saveStrategy', (_, draft, parts = null) => {
+    if (storage.settings().setupDone) featureUsed('strategy');   // a rebuild; the first strategy is setup's own
     const take = part => !parts || parts.includes(part);
     saving ||= (async () => {
       const token = storage.secret('NOTION_TOKEN'), ids = storage.settings().notionIds || {};

@@ -4,6 +4,7 @@
 // What counts: no internet, an AI plan at its limit, an AI or Google sign-in to renew are the person's turn (the app already tells them), not a failure; Stop is cancelled; "not eligible" is a finished kit.
 // Invariants: only a code leaves, never a line of the log; the flows' own answers are passed on as they were.
 // Guard: test/unit/main/everyday-flows.test.js.
+import {featureUsed} from './feature-steps.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_SKIPPED, MAIL_SKIPPED_OPENAI} from './run-result.js';
@@ -53,4 +54,4 @@ export function extensionPressed({opened, seen}, now = Date.now()) {
   if (!opened) { adding.end('failed', 'no-browser'); adding = null; }
 }
 /** The person's extension reached the app (lib/server.js recordTabs, on every check-in): the press before it worked. */
-export function extensionConnected() { adding?.end('ok'); adding = null; }
+export function extensionConnected() { adding?.end('ok'); adding = null; featureUsed('extension'); }

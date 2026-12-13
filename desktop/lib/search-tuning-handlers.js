@@ -1,6 +1,7 @@
 // The search settings' IPC (moved out of main.js, 8 Oct 2026): how well the search covers the roles and places, ideas, loosening and adding
 // roles or places, tuning proposals and their application, editing targets and goals, stopping a task, and the strategy data. main.js passes
 // in the services they share. Guards: the coverage, tuning and strategy tests in desktop/test.
+import {featureUsed} from './feature-steps.js';
 import {aiText} from './ai/names.js';
 import * as controlEvents from './control-events.js';
 import * as github from './github.js';
@@ -121,6 +122,7 @@ export function registerSearchTuningHandlers(ctx) {
     if (DEMO) return {ok: true, changed: Object.keys(edits || {})};
     try {
       const result = markSearchChanged(await strategy.editLists(storage, edits, settingsDeps()));
+      featureUsed('strategy');
       const asked = strategy.cleanEdits(edits);
       appLog('strategy', 'targets edited', {lists: result.changed.join(','), added: Object.values(asked).reduce((n, e) => n + (e.add?.length || 0), 0),
         removed: Object.values(asked).reduce((n, e) => n + (e.remove?.length || 0), 0), remote: asked.remote?.set || '', notion: !!storage.secret('NOTION_TOKEN')});
@@ -156,6 +158,7 @@ export function registerSearchTuningHandlers(ctx) {
     if (DEMO) return {ok: true, where: 'demo'};
     try {
       const result = await goals.setGoal(storage, key, value);
+      featureUsed('strategy');
       appLog('strategy', 'goal corrected', {goal: key, where: result.where, length: String(value || '').trim().length});
       // Target level is the search's level too (owner, 18 Oct 2026: "Goals only").
       if (key === 'seniority') {

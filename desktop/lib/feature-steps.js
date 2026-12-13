@@ -4,39 +4,30 @@
 // Invariants:
 //   - only a feature and a step from the lists here leave (PostHog's feature_step, lib/analytics.js), never which job or interview, and only while Technical reports are on;
 //   - a step is sent once, when it is reached, and never goes back: an interview deleted later does not make the person "not ready" again;
-//   - what was used before this existed counts: `before` reads it from what is already on this computer;
+//   - what was used before this existed counts, where it left a trace (lib/feature-rules.js `before`);
+//   - this file imports nothing: the handlers that tell "used" import it, and the rules import those handlers' own modules;
 //   - it never changes, delays or breaks the feature: every read, write and send is caught.
 // Guard: test/unit/main/feature-steps.test.js.
-import * as interviews from './interviews.js';
-import {APPLIED} from './server-env.js';
-import * as viewCache from './view-cache.js';
 
 export const STEPS = ['not-ready', 'unseen', 'unused', 'used'];
 const FILE = 'feature-steps.json';
-const HAD_INTERVIEW = new Set(['Screening', 'Interview scheduled', 'Interviewing', 'Offer']);
-
-const jobsOf = storage => viewCache.recall(storage, 'jobs')?.result?.jobs || [];
-const savedOf = storage => viewCache.recall(storage, 'interviews')?.result?.interviews || [];
-const hasInterview = storage => savedOf(storage).length > 0 || interviews.drafts(storage).length > 0
-  || jobsOf(storage).some(job => job.next_interview || (APPLIED.has(job.stage) && HAD_INTERVIEW.has(job.stage)));
-
-/** feature -> when a person could use it, and whether they did before this was told (from the lists and files already here). `press`: pressing its button, or opening its screen, is using it. */
-export const FEATURES = {
-  record: {ready: hasInterview, before: storage => interviews.drafts(storage).some(draft => draft.file === 'recording.webm') || savedOf(storage).some(row => row.input === 'Recording')},
-  review: {ready: storage => savedOf(storage).length > 0 || interviews.drafts(storage).some(draft => draft.status === 'ready'), before: storage => savedOf(storage).some(row => row.overall)},
-  prep: {ready: hasInterview, before: () => false, press: true},   // a kit is also built with no press (lib/auto-prep.js), so one that exists says nothing about the person
-  calendar: {ready: hasInterview, before: () => false, press: true},
-};
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
 
-/** The tracker of one app. `track(name, props)` is PostHog's (lib/analytics.js) and answers false when nothing was sent. -> {seen(feature), used(feature), pressed(feature), tell()}; none ever throws. */
-export function createFeatureSteps({storage, track, enabled = () => true, features = FEATURES}) {
+/** The tracker of one app. `features` is lib/feature-rules.js FEATURES. `track(name, props)` is PostHog's (lib/analytics.js) and answers false when nothing was sent. -> {seen(feature), used(feature), pressed(feature), tell()}; none ever throws. */
+export function createFeatureSteps({storage, track, features, enabled = () => true}) {
   const kept = quietly(() => JSON.parse(storage.readText(FILE))) || {}, marks = {seen: {...kept.seen}, used: {...kept.used}, told: {...kept.told}};
   const save = () => quietly(() => storage.writeText(FILE, JSON.stringify(marks)));
+  const asked = new Map();   // what a `once` feature answered at this start
+  function usedBefore(name) {
+    if (!features[name].once) return features[name].before(storage);
+    if (!asked.has(name)) asked.set(name, features[name].before(storage));
+    return asked.get(name);
+  }
   function stepOf(name) {
-    if (marks.used[name] || features[name].before(storage)) return 'used';
-    if (!features[name].ready(storage)) return 'not-ready';
+    if (marks.told[name] === 'used') return 'used';
+    if (marks.used[name] || usedBefore(name)) return 'used';
+    if (!features[name].ready(storage, !!marks.seen[name])) return 'not-ready';
     return marks.seen[name] ? 'unused' : 'unseen';
   }
   function tell() {

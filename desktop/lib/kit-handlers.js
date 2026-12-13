@@ -9,6 +9,7 @@ import * as cvlib from './cv.js';
 import * as inPlace from './cv-inplace-run.js';
 import * as experience from './experience.js';
 import {wishOf} from './tailor-feedback.js';
+import {featureUsed} from './feature-steps.js';
 import * as files from './files.js';
 import * as github from './github.js';
 import * as storeFiles from './store/files.js';
@@ -223,6 +224,7 @@ export function registerKitHandlers(ctx) {
           appLog('cv', 'tailor top matches: one failed', {job: job.code, reason: String(result.error || '').slice(0, 80)});
         }
       }
+      if (done) featureUsed('tailor');   // the person's own press; a CV tailored on the way to an application does not come here
       appLog('cv', 'tailor top matches done', {done, failed, usd: Math.round(usd * 100) / 100});
       const text = `Tailored ${done} of ${picked.length} CV${picked.length === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}. Open each job's 📄 Tailored CV and cover letter to check them before you apply.`;
       tee(text);

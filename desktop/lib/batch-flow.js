@@ -4,6 +4,7 @@
 // What counts: worked = at least one application started. A batch held for its form check is the person's turn; their answer is a batch of its own (route "checked"). Nothing left to start (not eligible, already open, moved on, no job picked) is no fault.
 // Invariants: the answer is passed on as it is; only a code and a count leave, never a job, a company or an error's text.
 // Guard: test/unit/main/batch-flow.test.js.
+import {featureUsed} from './feature-steps.js';
 import {trackFlow} from './flow-health.js';
 import {NO_CHROME} from './apply.js';
 
@@ -24,6 +25,7 @@ export function batchEnding(answer) {
 /** Runs one batch (`work()` gives its answer, passed on) and reports how it ended. `track` is PostHog's (lib/analytics.js). `route`: chrome, fill, auto, agents (Claude sessions), or checked (the answer to a form check). A batch that started also counts as one apply_started in PostHog, as a single Apply does. */
 export async function trackBatch(route, track, work) {
   const answer = await trackFlow('batch', route, attempt => { attempt.step(route === 'checked' ? 'start' : 'prepare'); return work(); }, batchEnding);
+  if (answer?.ok && !answer.check) featureUsed('batch');
   if (answer?.ok && !answer.check) track('apply_started', {how: HOW[route] || 'background', batch: true, jobs: (answer.outcomes || []).filter(item => item.status === 'started').length || answer.jobs?.length || answer.sessions || 0});
   return answer;
 }

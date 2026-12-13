@@ -36,7 +36,7 @@ import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
 import {usage} from '../usage-signals.js';
 import '../stuck-signals.js';
-import '../feature-signals.js';
+import {featureOpened} from '../feature-signals.js';
 import {REPORT_TABS, loadReports} from './reports.js';
 import {applyViewGate} from './notion-connect.js';
 import {fillFromCv} from './profile-menu.js';
@@ -98,6 +98,7 @@ function openPage(name, {fromHistory = false, section = ''} = {}) {
   currentView = name;
   if (!fromHistory) history = viewHistory.visit(history, movedPageOf(section) || name);   // back to Employers reopens its section, not Overview (#4502 review)
   remembered('view', name);
+  if (name === 'reports') featureOpened('reports');
   usage.viewChanged(name);   // seconds on the screen just left (active vs idle) go out; renderer/usage-signals.js
   window.pilot.pageView?.(name).catch?.(() => {});   // the page's name only (a fixed list on the other side), for the usage funnel
   setTimeout(() => { if (typeof renderDock === 'function' && sessionList) renderDock(); }, 0);  // the tray hides on the sessions page
