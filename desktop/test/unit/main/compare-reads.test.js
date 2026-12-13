@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
+import {BACKGROUND_SECTION} from '../../../lib/background-apply-store.js';
 import {pack, unpack} from '../../../lib/apply-readiness.js';
 import {localEnv} from '../../../lib/server-env.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -95,6 +96,26 @@ test('what counts as saved is what the fill reads: the same line, word for word,
   for (const key of held) assert.ok(standard.split('\n').some(line => keyOf(line).includes(key)), key);
 });
 
+// The app's own handlers over `storage`, with a browser that only reads what `background` says. -> the handlers by name.
+function handlersOf(storage, {toWindow = () => {}, background = {}} = {}) {
+  const handles = new Map();
+  registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '', background: {handle: () => ({}), cannotRead: () => '', canRead: () => true, ...background}, applyRunner: {},
+    ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log() {}, here: path.resolve(import.meta.dirname, '../../..'), toWindow, track() {}, prepareKitFor: async () => ({ok: true}), startClaude: () => ({}), getRecipeReporter: () => null, cloud: {}, storage});
+  return handles;
+}
+
+test('in the app, a 404 closes a saved job, and leaves one whose filled form waits in the hidden browser', async () => {
+  for (const [name, held, stage] of [['plain', '', 'Closed'], ['filled', '{"version":1,"state":"ready_for_review"}', 'Kit ready']]) {
+    const s = fresh(), url = `https://jobs.example/${name}`, app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+    if (held) await engine.call(s, 'applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: held});
+    const handles = handlersOf(s, {background: {triageRead: async () => ({unreadable: true, why: 'posting_gone', answered: 404})}});
+    await handles.get('applyReadiness')({}, {url, code: 'ab12', title: 'SRE', kit: true});
+    const after = await engine.call(s, 'applications', 'get', {url});
+    assert.equal(after.stage, stage, name);
+    assert.equal(unpack(after.apply_readiness).read.why, 'posting_gone', name);
+  }
+});
+
 // The whole way, nothing between played: the app's handlers, the store on disk, and a saved answer. The wait after a save is the only clock, moved by hand.
 test('an answer saved in the app moves a stored check nobody has open, and the window hears it', async t => {
   const s = fresh(), JOB = 'https://jobs.example/open', ASKED = 'Do you have a driving licence?', read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: [ASKED]};
@@ -102,8 +123,7 @@ test('an answer saved in the app moves a stored check nobody has open, and the w
   const app = await engine.call(s, 'applications', 'create', {job: {url: JOB, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
   await engine.call(s, 'applications', 'update', {app_id: app.id, fields: {apply_readiness: pack({...read, match: {missing: [{kind: 'answer', label: ASKED, asked: ASKED}], unjudged: 0, unnamed: 0}}, {posted: ''})}});
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
-  const heard = new Promise(resolve => registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '', background: {handle: () => ({})}, applyRunner: {},
-    ipcMain: {handle() {}}, log() {}, here: path.resolve(import.meta.dirname, '../../..'), toWindow: (name, value) => { if (name === 'readinessStored') resolve(value); }, track() {}, prepareKitFor: async () => ({ok: false}), startClaude: () => ({}), getRecipeReporter: () => null, cloud: {}, storage: s}));
+  const heard = new Promise(resolve => handlersOf(s, {toWindow: (name, value) => { if (name === 'readinessStored') resolve(value); }}));
   await questions.remember(s, ASKED, 'Yes, category B');
   t.mock.timers.tick(1200);
   assert.deepEqual(await heard, {url: JOB, read: {...read, match: {missing: [], unjudged: 0, unnamed: 0}}});

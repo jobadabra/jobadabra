@@ -141,6 +141,13 @@ async function matchChecked(jobs, match, rows) {
 }
 
 const endedLine = (done, total) => t(`pagesCheckBrowser.${cancelled ? 'stoppedLine' : 'finishedLine'}`, {done, total});
+// Counts one finished read in {read, failed, gone}; only a form really read now is a timing. Why (13 Dec 2026): a posting that is gone has its answer, so it is checked, with nothing left to act on; it stood under "0 of 3 checked".
+function countRead(sum, result, started) {
+  if (result.unreadable === true && !postingGone(result)) { sum.failed += 1; return; }
+  sum.read += 1;
+  if (postingGone(result)) sum.gone += 1;
+  else if (!result.stored) rememberTiming((Date.now() - started) / 1000);
+}
 // Adds one finished job's line to the dialog's list and keeps it in view. -> the line.
 function listResult(row) {
   $('triage-results')?.append(row);
@@ -159,7 +166,7 @@ export async function runTriage(jobs, read, match = null) {
   beginCheck();
   $('triage-results')?.replaceChildren();
   ticker = setInterval(paint, 1000);   // Why (#3519): one read takes about a minute; the seconds are the proof it is alive between its steps
-  let done = 0, failed = 0, gone = 0;   // gone: checked, with nothing left to act on
+  const sum = {read: 0, failed: 0, gone: 0};
   const rows = new Map();   // the dialog's line of each job, so the match can redraw it
   try {
     for (const job of jobs) {
@@ -169,7 +176,7 @@ export async function runTriage(jobs, read, match = null) {
       const started = Date.now();
       const result = await read(job).catch(() => null);
       endSteps(state.log, Date.now(), {keep: !!result && !result.stored});   // Why (14 Nov 2026, Gitar on #4342, #4349): a read Stop cut short, or a check taken from the store (its own log is stored with it), leaves the job's last log as it was
-      if (result) { setRead(job.url, result); if (postingGone(result)) { done += 1; gone += 1; } else if (result.unreadable === true) failed += 1; else { if (!result.stored) rememberTiming((Date.now() - started) / 1000); done += 1; } }   // only a real read counts as read, and as a timing; one that could not be made is listed, with its reason
+      if (result) { setRead(job.url, result); countRead(sum, result, started); }   // only a real read counts as read, and as a timing; one that could not be made is listed, with its reason
       if (cancelled && !result) break;   // a read Stop cut short is not a result
       state.seen += 1;
       rows.set(job.url, listResult(resultRow(job, result)));
@@ -178,11 +185,11 @@ export async function runTriage(jobs, read, match = null) {
     if (match && !cancelled) await matchChecked(jobs, match, rows);   // Stop ends the check where it is: no match runs, so the simple forms read so far say "answers not checked" (apply-triage-mode.js), never "can apply automatically"
   } finally {
     clearInterval(ticker);
-    Object.assign(state, {running: false, stopping: false, matching: false, job: null, log: null, ended: endedLine(done, jobs.length)});
+    Object.assign(state, {running: false, stopping: false, matching: false, job: null, log: null, ended: endedLine(sum.read, jobs.length)});
     paint();
     $('triage-results')?.scrollTo?.({top: 0});   // how it ended is read from the first job
   }
-  return {read: done, failed, gone};
+  return sum;
 }
 
 // The default read reads nothing (a window with no hidden browser behind it): the person is told so.
@@ -248,8 +255,7 @@ export function wireTriage({read = notYetRead, match = null, cancel = () => {}, 
     }
     rerender();
     say(toast, done, failed, jobs);
-    // Why (13 Dec 2026, owner's yes to the Ready to send flow): a finished check ends where its jobs can be acted on, Applying → Ready to send. A Stop, or a dialog closed meanwhile, moves nobody.
-    // Only postings that are gone: nothing to act on there, so the dialog stays with what it found.
+    // Why (13 Dec 2026, owner's yes to the Ready to send flow): a finished check ends where its jobs can be acted on, Applying → Ready to send. A Stop, a dialog closed meanwhile, or a check that found only postings that are gone (nothing to act on there) moves nobody.
     if (done > gone && !cancelled && dialog.open) { dialog.close(); tellPages('readiness-checked'); }
   });
   paint();
