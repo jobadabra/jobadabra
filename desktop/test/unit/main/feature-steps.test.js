@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {afterEach, test} from 'node:test';
 import {EVENTS, USE_SIGNALS, cleanProps} from '../../../lib/analytics.js';
-import {FEATURES, STEPS, createFeatureSteps, featureSignal, featureUsed, pageOpened, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
+import {FEATURES, STEPS, createFeatureSteps, featureSignal, featureUsed, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
 
 // One person's app: its settings, its saved lists (what the Jobs and Interviews screens keep), its files, and what was sent.
 function person(t, {jobs = [], saved = [], setupDone = true} = {}) {
@@ -62,8 +62,7 @@ test('reports off, setup not finished, or PostHog not taking it: nothing is told
 
 test('opening the Calendar uses it; a press counts only where pressing is using; unknown names and shapes are dropped', t => {
   const p = person(t, {jobs: [INTERVIEW]}); startFeatureSteps(p.deps); tellFeatureSteps(); p.told();
-  pageOpened('jobs'); assert.deepEqual(p.told(), []);
-  pageOpened('calendar'); assert.deepEqual(p.told(), ['calendar used']);
+  featureSignal({kind: 'feature', feature: 'calendar', act: 'pressed'}); assert.deepEqual(p.told(), ['calendar used']);
   featureSignal({kind: 'feature', feature: 'record', act: 'pressed'}); assert.deepEqual(p.told(), []);
   featureSignal({kind: 'feature', feature: 'prep', act: 'pressed'}); assert.deepEqual(p.told(), ['prep used']);
   for (const bad of [undefined, {}, {kind: 'feature', feature: '__proto__', act: 'seen'}, {kind: 'feature', feature: 'Müller AG', act: 'seen'}, {kind: 'feature', feature: ['record'], act: 'seen'}, {kind: 'feature', feature: 'record', act: 'x'}]) featureSignal(bad);
@@ -85,6 +84,6 @@ test('only the feature and the step leave, as words PostHog\'s list lets through
 test('a broken list or a full disk never reaches the feature', t => {
   const p = person(t), broken = {...p.storage, readText: () => { throw new Error('disk'); }, writeText: () => { throw new Error('disk'); }};
   const steps = createFeatureSteps({...p.deps, storage: broken});
-  steps.used('record'); steps.seen('prep'); steps.tell(); steps.opened('calendar');
+  steps.used('record'); steps.seen('prep'); steps.tell(); steps.pressed('calendar');
   assert.ok(p.told().includes('record used'));
 });

@@ -2,6 +2,7 @@
 // Recordings (on this Mac, not saved yet), Calendar (the month grid and agenda, pages/calendar.js) and Insights (patterns and Practice next).
 // The open tab is kept for a reload (sessionStorage), like the open page (view-memory.js). openView('calendar') opens this page on Calendar.
 import {$, show} from './core.js';
+import {featureOpened} from '../feature-signals.js';
 
 export const IV_TABS = ['overview', 'recordings', 'calendar', 'insights'];
 const KEY = 'jp.interviews.tab';
@@ -12,6 +13,7 @@ try { const saved = sessionStorage.getItem(KEY); if (IV_TABS.includes(saved)) cu
 export function showIvTab(name) {
   if (!IV_TABS.includes(name)) return;
   current = name;
+  if (name === 'calendar') featureOpened('calendar');
   try { sessionStorage.setItem(KEY, name); } catch { /* not kept: fine */ }
   for (const tab of document.querySelectorAll('.iv-tabs [data-iv-tab]')) {
     const on = tab.dataset.ivTab === name;

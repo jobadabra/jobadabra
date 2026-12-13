@@ -1,5 +1,6 @@
 // The window's side of feature steps (renderer/feature-signals.js): a button counts as seen only when the person could read it, once, and only its feature's name is sent.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
 import {FEATURES} from '../../../lib/feature-steps.js';
 import {BUTTONS, createLooker, inSight} from '../../../renderer/feature-signals.js';
@@ -29,3 +30,24 @@ test('a press tells the feature of the marked button it landed in, and nothing e
 });
 
 test('every feature the app tells has its button here, and the other way round', () => assert.deepEqual(Object.keys(BUTTONS).sort(), Object.keys(FEATURES).sort()));
+
+// Why (13 Dec 2026): the Calendar was looked for as a menu entry, which it had stopped being on 3 Dec, so everyone would have read as "never saw it".
+test('every listed button is in the page or is built in code, so none reads as never seen because its name is gone', () => {
+  const here = new URL('../../../renderer/', import.meta.url), html = fs.readFileSync(new URL('index.html', here), 'utf8');
+  const code = ['', 'pages/', 'job-drawer/'].flatMap(dir => fs.readdirSync(new URL(dir || '.', here)).filter(name => name.endsWith('.js')).map(name => fs.readFileSync(new URL(dir + name, here), 'utf8'))).join('\n');
+  for (const selector of Object.values(BUTTONS).flatMap(list => list.split(', '))) {
+    const [, id, attribute, value] = /^#([\w-]+)$|^\[([\w-]+)="([\w-]+)"\]$/.exec(selector.replace(/^(#[\w-]+)$/, '$1')) || assert.fail(`a shape this test cannot look up: ${selector}`);
+    const found = id ? html.includes(`id="${id}"`) : attribute === 'data-feature' ? code.includes(`dataset.feature = '${value}'`) : html.includes(`${attribute}="${value}"`);
+    assert.ok(found, selector);
+  }
+});
+
+test('opening the Calendar tab, from its button, a notification or \u2318K, tells it was used', async () => {
+  const sent = []; globalThis.window = {pilot: {state: async () => ({settings: {}, secrets: {}}), usage: async item => { sent.push(item); }}}; globalThis.document = {querySelectorAll: () => [], getElementById: () => null};
+  try {
+    const {pageOf, showIvTab} = await import('../../../renderer/pages/interview-tabs.js');
+    showIvTab('recordings'); assert.deepEqual(sent, []);
+    assert.equal(pageOf('calendar'), 'interviews');
+    assert.deepEqual(sent, [{kind: 'feature', feature: 'calendar', act: 'pressed'}]);
+  } finally { delete globalThis.window; delete globalThis.document; }
+});

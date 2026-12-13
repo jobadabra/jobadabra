@@ -17,7 +17,7 @@ import {demoPath} from './demo.js';
 import {hideJobsUntilSearched} from './demo-search.js';
 import {searchTrigger} from './search-steps.js';
 import {rowCheck} from './apply-readiness.js';
-import {featureSignal, pageOpened} from './feature-steps.js';
+import {featureSignal} from './feature-steps.js';
 
 /** Each row's stored apply check as `check` (lib/apply-readiness.js rowCheck), read here so the window never parses the record's format (renderer/pages/jobs-triage.js keepStored); the raw text is not sent. Returns `result`. */
 function withChecks(result) {
@@ -43,7 +43,7 @@ export function registerJobsHandlers(ctx) {
   const {DEMO, JOBS_PAGE, activity, aiGate = async () => null, allowanceBlock, app, cloud, dispatchCloud, here, ipcMain, log, needsNotion, shell, storage, toWindow, track} = ctx;
   let jobsLimit = JOBS_PAGE;   // how many rows the list sends; \"Show more\" raises it for the rest of this launch
   // The page the person opened (a name from a fixed list, nothing else): where people go, in order.
-  ipcMain.handle('pageView', (_, name) => { if (analyticsLib.PAGES.includes(String(name))) { track('page_view', {page: String(name)}); pageOpened(String(name)); } return true; });
+  ipcMain.handle('pageView', (_, name) => { if (analyticsLib.PAGES.includes(String(name))) track('page_view', {page: String(name)}); return true; });
   // Seconds on a screen (active vs idle) and clicks on named controls with their place in the window: fixed shapes, validated in lib/analytics.js usageEvent.
   ipcMain.handle('usage', (_, payload) => { const event = analyticsLib.usageEvent(payload); if (event) track(event.name, event.props); else featureSignal(payload || {}); return true; });
   ipcMain.handle('runs', () => activity());

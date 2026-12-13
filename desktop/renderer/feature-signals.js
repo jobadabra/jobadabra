@@ -2,8 +2,11 @@
 // fixed name leaves the window. Guard: test/unit/renderer/feature-signals.test.js.
 
 /** feature -> its buttons. One built in code carries data-feature="<name>" instead of an id. */
-export const BUTTONS = {record: '#iv-record', review: '#iv-save-review, [data-feature="review"]', prep: '#iv-glance-prep, [data-feature="prep"]', calendar: '[data-view="calendar"]'};
+export const BUTTONS = {record: '#iv-record', review: '#iv-save-review, [data-feature="review"]', prep: '#iv-glance-prep, [data-feature="prep"]', calendar: '[data-iv-tab="calendar"], [data-iv-go="calendar"]'};
 const LOOK_MS = 2000;
+const send = payload => { try { globalThis.window?.pilot?.usage?.(payload)?.catch?.(() => {}); } catch { /* the bridge is not there (gallery, tests): skip */ } };
+/** Tells that a feature which is a screen of its own was opened, by any way in (a tab, a notification, ⌘K). */
+export const featureOpened = feature => send({kind: 'feature', feature, act: 'pressed'});
 
 /** True when the button can be read where it is: drawn, inside the window, and nothing (a dialog) lies over its middle. A disabled button can let the point through to its own row. */
 export function inSight(button, page = globalThis.document, view = globalThis.window) {
@@ -23,7 +26,6 @@ export function createLooker({send, find, visible, buttons = BUTTONS}) {
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined' && typeof document.elementFromPoint === 'function') {
-  const send = payload => { try { window.pilot?.usage?.(payload)?.catch?.(() => {}); } catch { /* the bridge is not there (gallery, tests): skip */ } };
   const looker = createLooker({send, find: selector => document.querySelectorAll(selector), visible: button => inSight(button)});
   const timer = setInterval(() => { if (!document.hidden && document.hasFocus() && !looker.look()) clearInterval(timer); }, LOOK_MS);
   timer?.unref?.();
