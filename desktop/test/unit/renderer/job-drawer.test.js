@@ -161,7 +161,7 @@ test('one score ring for the list and the drawer', () => {
   assert.match(header, /const old = isOldScore\(job\);/, 'both rings use the one old-score rule');
   assert.match(header, /fitRing\(job\.fit, 'lg', old, gain, press\)/);
   for (const ring of [read('pages/jobs-render.js'), header]) assert.match(ring, /const gain = ringGain\(job\);/, 'both rings show a gain by the one rule');
-  assert.match(header, /if \(old\) cell\.title = press \? staleTip : /, 'the drawer says re-score too, as the list row does');
+  assert.match(header, /return press \? staleTip : /, 'the drawer says re-score too, as the list row does');
 });
 
 test('the overlay slot: opening one surface closes the other and says which it displaced; Back reopens it', () => {
