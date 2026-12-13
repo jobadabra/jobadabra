@@ -1,0 +1,21 @@
+// How the scripted posting of forms.mjs opens its form (its address's ?open=): the window features the page passes, after a request first, or behind a dialog's second button.
+// Its part in the harness (one of the fixed names tools/e2e-reliability-check.mjs accepts): pages served from here, never a live site.
+// Job: serve stored answers
+// Why (13 Dec 2026, live): a job board that sends on to the employer's site stopped as "no form"; no fixture opened a tab with noopener or put a dialog or a check before it.
+export const OPENS = {plain: {}, noopener: {features: 'noopener'}, both: {features: 'noopener,noreferrer'}, fetched: {step: 'fetch'}, fetchedNoopener: {features: 'noopener', step: 'fetch'},
+  dialog: {step: 'dialog'}, dialogNoopener: {features: 'noopener', step: 'dialog'}, dialogCheck: {step: 'dialog', check: true}};
+const opening = ({features = ''}, formUrl) => `window.open('${formUrl}', '_blank'${features ? `, '${features}'` : ''})`;
+const CHECK = "document.getElementById('gate').innerHTML = '<h2>Just making sure you are human.</h2><button type=button disabled>Continue</button>'";   // never passed: its Continue stays off
+
+/** The Apply button's onclick for one of OPENS (an unknown or missing name: the plain way). */
+export function openScript(how, formUrl) {
+  const way = OPENS[how] || OPENS.plain;
+  if (way.step === 'dialog') return "document.getElementById('gate').showModal()";
+  return way.step === 'fetch' ? `fetch('/favicon.ico').finally(() => ${opening(way, formUrl)})` : opening(way, formUrl);
+}
+
+/** The dialog that stands before the form, '' when this way has none. */
+export function gateOf(how, formUrl) {
+  const way = OPENS[how] || OPENS.plain;
+  return way.step === 'dialog' ? `<dialog id="gate"><h2>How do you want to apply?</h2><button type="button" onclick="${way.check ? CHECK : opening(way, formUrl)}">Continue without an account</button></dialog>` : '';
+}

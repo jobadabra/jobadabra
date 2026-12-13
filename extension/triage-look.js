@@ -28,6 +28,7 @@ async function countsOf(tabId, {shape, still, now, wait}) {
   return counts;
 }
 
+const lookOf = (kind, counts) => ({role: kind?.role || '', fields: (counts.fields || 0) + (counts.textareas || 0), files: counts.files || 0, frames: counts.frames || 0});
 // One page judged: {counts, kind, verdict}, or {end}: the look is over with that report (null: the tab moved on meanwhile).
 async function judged(tab, {broken, askKind, gone, ...page}) {
   const counts = await countsOf(tab.id, page);
@@ -55,6 +56,7 @@ export async function lookAtForm(step, parts = {}) {
     if (await told('pressing') === false) return null;   // the app gave this read up: nothing is pressed for it (Why, 13 Dec 2026: an Apply button was pressed 4.5 s after the read had ended)
     if (!await press(step)) return null;   // false: the press moved the tab to another page, which gets its own look
     if (gone('triage apply press')) return null;
+    if (step.kind.botCheck === true) return {look: lookOf(step.kind, seen.counts), ...verdictOf(step.kind, seen.counts)};   // the press ended at a check in front of the page (fill-flow-steps.js checkInFront): said as it is, not asked again
     if (step.pressed) {
       told('looking');   // the form Apply brought in this tab is read now (the app names it the landed page)
       seen = await judge(counts => brokenOf(counts) === 'gone', 'triage page kind after the press');   // the page the press brought: its kept answer is keyed by its own shape, so a form seen before costs nothing
@@ -64,7 +66,7 @@ export async function lookAtForm(step, parts = {}) {
   }
   const {kind, counts, verdict} = seen;
   const {simple, why} = verdict;
-  const look = {role: kind?.role || '', fields: (counts.fields || 0) + (counts.textareas || 0), files: counts.files || 0, frames: counts.frames || 0};
+  const look = lookOf(kind, counts);
   return reportOf({look, simple, why}, step, parts);
 }
 

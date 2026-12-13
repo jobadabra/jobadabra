@@ -9,6 +9,7 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import {CONTACT} from './apply-fixtures.mjs';
+import {gateOf, openScript} from './scripted-opens.mjs';
 
 export const HOSTS = ['boards.greenhouse.io', 'jobs.lever.co', 'e2e.recruitee.com', 'e2e.wd3.myworkdayjobs.com'];
 const LEVER_ID = '5e2e5e2e-0000-4000-8000-00000000a001';
@@ -276,7 +277,7 @@ export const SIGNUP_PAGES = {
   form: () => page(SIGNUP, `<form id="application_form">${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'E-mail', {type: 'email', required: true})}${field('question_3001', 'Years of experience with Kubernetes', {required: true})}<div class="field"><button type="submit" id="submit_app">Submit Application</button></div></form>`),
 };
 const SCRIPTED_PAGES = {
-  posting: () => page(SCRIPTED, `<p>Join the platform team.</p><button id="apply_now" type="button" onclick="window.open('${SCRIPTED.formUrl}', '_blank')" style="padding:12px 28px;background:#222;color:#fff;font-size:18px;border:0">Apply now</button>`, '', {realSubmit: true}),
+  posting: how => page(SCRIPTED, `<p>Join the platform team.</p><button id="apply_now" type="button" onclick="${openScript(how, SCRIPTED.formUrl)}" style="padding:12px 28px;background:#222;color:#fff;font-size:18px;border:0">Apply now</button>${gateOf(how, SCRIPTED.formUrl)}`, '', {realSubmit: true}),
   form: () => page(SCRIPTED, `<form id="application_form">${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'E-mail', {type: 'email', required: true})}${field('question_3001', 'Years of experience with Kubernetes', {required: true})}<div class="field"><button type="submit" id="submit_app">Submit Application</button></div></form>`),
 };
 const LATE_PAGES = {
@@ -469,7 +470,7 @@ export async function startForms({vary = null} = {}) {
       : host === CHAIN.stepHost && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.formPath ? 'form' : '';
     const scripted = host === SCRIPTED.host && url.pathname.replace(/(.)\/$/, '$1') === SCRIPTED.path ? 'posting'
       : host === SCRIPTED.formHost && url.pathname.replace(/(.)\/$/, '$1') === SCRIPTED.formPath ? 'form' : '';
-    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(SCRIPTED_PAGES[scripted]()); return; }
+    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(SCRIPTED_PAGES[scripted](url.searchParams.get('open'))); return; }
     const late = host === LATE.host && url.pathname.replace(/(.)\/$/, '$1') === LATE.path ? 'posting' : host === LATE.formHost && url.pathname.replace(/(.)\/$/, '$1') === LATE.formPath ? 'form' : '';
     if (late) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(LATE_PAGES[late]()); return; }
     if (chain === 'form') {   // only the step's POST opens the form

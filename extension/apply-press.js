@@ -102,9 +102,12 @@ export async function pressApply(tabId, phrases = [], named = '', want = '', noE
     const noted = () => { seen.calls += 1; if (seen.firstMs < 0) seen.firstMs = Date.now() - clickedAt; };
     window.open = function (url, name, features) {
       noted();
-      if (features) return open.apply(this, arguments);
+      const address = String(url ?? ''), words = String(features || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+      // Why (13 Dec 2026, a job board's "Continue on the employer website"): noopener and noreferrer say nothing about a window's size, and the pop-up blocker refuses that new tab like one without features.
+      const bare = words.length > 0 && words.every(word => /^(noopener|noreferrer)(=(yes|1|true))?$/.test(word));
+      if (words.length && !(bare && address && address !== 'about:blank')) return open.apply(this, arguments);
       same = 'script';
-      const address = String(url ?? '');
+      if (bare) { setTimeout(() => here(address), 0); return null; }   // null: what the browser answers for noopener
       if (address && address !== 'about:blank') { setTimeout(() => here(address), 0); return window; }
       // Opened empty, its address set afterwards (w = window.open(); w.location = url): that address comes here too.
       const later = {closed: false, focus() {}, close() {}, opener: window, document};

@@ -91,6 +91,7 @@ on:
       - 'desktop/e2e/lib/row-replay.mjs'
       - 'desktop/e2e/lib/row-signature.mjs'
       - 'desktop/e2e/lib/run-logs.mjs'
+      - 'desktop/e2e/lib/scripted-opens.mjs'
       - 'desktop/e2e/lib/scrollbar.mjs'
       - 'desktop/e2e/lib/site-ledger.mjs'
       - 'desktop/e2e/lib/spool-tabs.mjs'
