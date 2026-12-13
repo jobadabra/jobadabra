@@ -13,6 +13,8 @@ const HOME = 'C:\\Users\\sam', CLI = `${HOME}\\.local\\bin\\claude.exe`, KEY = '
 const CV = {name: 'Sam Example', summary: 'Nurse.', links: [], jobs: [{company: 'Acme', roles: [{title: 'Nurse', period: '2024 – Present', place: 'Bern', bullets: ['Cared.']}]}], education: []};
 const ended = result => () => ({cancel() {}, done: Promise.resolve(result)});
 
+/** What was reported, as text, without the random attempt id: its 8 letters once held "sam" by chance (13 Dec 2026, Windows). */
+const words = sent => JSON.stringify(sent.map(item => ({...item, attempt: ''})));
 /** `install` is the installer's stand-in, `login` what the CLI says after a sign-in, `reply()` the provider's answer to any request, `pick` the file chosen in the dialog. */
 function world(t, {install = ended({ok: true, reason: ''}), login = {authenticated: true, login: 'signed-in'}, reply = () => { throw new Error('no network in this test'); }, pick, has = [CLI], reachNet, renderDocx} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-cv-flow-'));
@@ -83,7 +85,7 @@ test('a typed key: works, or refused by the provider (the person\'s to correct);
   const bad = world(t, {reply: () => json(401, {error: {type: 'authentication_error', message: 'invalid key sam'}})});
   assert.match((await bad.invoke('checkAnthropic', KEY)).error, /This key was rejected/);
   assert.deepEqual(bad.told().at(-1), ['ai', 'anthropic-key', 'end', 'handoff', 'verify', 'refused']);
-  assert.ok(!JSON.stringify(bad.sent).includes('sam'));
+  assert.ok(!words(bad.sent).includes('sam'));
 });
 
 test('a PDF: the window has its name at once, the attempt ends when the CV was read', async t => {
@@ -92,7 +94,7 @@ test('a PDF: the window has its name at once, the attempt ends when the CV was r
   assert.equal(await w.invoke('chooseCv'), 'Sam Example.pdf');
   await w.over;
   assert.deepEqual(w.told(), [['cv', 'pdf', 'start'], ['cv', 'pdf', 'end', 'ok', 'read', '']]);
-  assert.ok(!/sam/i.test(JSON.stringify(w.sent)), 'no file name, no CV');
+  assert.ok(!/sam/i.test(words(w.sent)), 'no file name, no CV');
 });
 
 test('a CV the AI could not read is a failure with its code; with no AI chosen yet the person goes on', async t => {
