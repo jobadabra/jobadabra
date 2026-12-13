@@ -46,11 +46,14 @@ test('a card target opens that card, and a NO_PLACE reason opens nothing', () =>
 
 // Owner, 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action, or higlight a
 // section or direct to a a screen/tab". The one exception: the "Why dismiss?" pop-up (dismiss-reason.js), whose chips are the answers it asks for.
-test('a pop-up has no button: its click runs its action or opens its place', () => {
+// Owner, 13 Dec 2026 (pictures approved): a toast that stays until handled has ×, which only closes it.
+test('a toast has no button but the × of one that stays: its click runs its action or opens its place', () => {
   const read = file => fs.readFileSync(path.join(DESKTOP, file), 'utf8');
   const maker = read('renderer/pages/startup.js').split('export function toastMessage')[1].split('\nexport ')[0];
   assert.doesNotMatch(maker, /createElement\('button'\)|<button/, 'toastMessage draws no button');
   assert.match(maker, /addEventListener\('click', \(\) => \{ toast\.remove\(\); if \(action\) action\.run\(\); else if \(place\) openTarget\(place\); \}\)/);
+  assert.match(maker, /if \(stay\) toast\.append\(closeToast\(toast\)\)/, 'only a toast that stays has ×');
+  assert.match(read('renderer/own-popup.js').split('export function closeToast')[1].split('\n}')[0], /stopPropagation\(\); toast\.remove\(\);/, '× opens nothing');
   const css = read('renderer/style.css');
   assert.doesNotMatch(css, /\.toast \.toast-action|\.toast button/, 'no button style inside a pop-up');
   const withButtons = jsFiles('renderer').filter(file => /className: 'toast[ '`]/.test(read(file)) && /createElement\('button'\)|el\('button'/.test(read(file)));

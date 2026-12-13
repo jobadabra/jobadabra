@@ -3,7 +3,6 @@ import {cadence, MAIL_HOURS} from './cadence.js';
 
 export const EVERY_HOURS = 4;  // default; the user picks it in Settings → How often
 
-export const HEADS_UP_MS = 60 * 1000;  // "starts in a minute" notice before a scheduled search
 
 // When the next scheduled search is due (ms), or null when none is scheduled on this Mac.
 export function nextAt(settings) {
@@ -51,22 +50,17 @@ export function insightDue(settings, now = Date.now()) {
   return !settings.lastInsightAt || new Date(settings.lastInsightAt).toISOString().slice(0, 10) !== new Date(now).toISOString().slice(0, 10);
 }
 
-// Every 10 minutes (and after waking): a due search, announced by soon() a minute before it starts;
-// otherwise a due Gmail check (quick, so no announcement; the app notifies when it finds something).
-// covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search and does not announce one, and asks for the day's insight instead.
+// Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
+// covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
-  {soon = () => {}, headsUp = HEADS_UP_MS, firstCheck = 30 * 1000, covered = async () => false, clock = Date.now} = {}) {
+  {firstCheck = 30 * 1000, covered = async () => false, clock = Date.now} = {}) {
   let busy = false;
   const check = async () => {
     if (busy) return;
     busy = true;
     try {
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
-      if (due(storage.settings()) && !servers) {
-        soon();
-        await new Promise(resolve => setTimeout(resolve, headsUp));
-        if (due(storage.settings())) await search();  // skipped if the user searched meanwhile or switched it off
-      }
+      if (due(storage.settings()) && !servers) await search();
       if (mailDue(storage.settings())) await mail();
       if (servers && insightDue(storage.settings(), clock())) await insight();
     } finally { busy = false; }

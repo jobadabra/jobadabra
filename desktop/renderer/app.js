@@ -73,6 +73,8 @@ import {init as notionConnect} from './pages/notion-connect.js';
 import {init as extensionNeeded} from './pages/extension-needed.js';
 import {init as hostedMoment} from './pages/hosted-moment.js';
 import {init as quitPopup} from './pages/quit-popup.js';
+import {init as ownPopup} from './own-popup.js';
+import {openLinkedinConsent} from './pages/linkedin-consent.js';
 import {drawHint, drawNews, init as featureHints} from './pages/feature-hints.js';
 import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
@@ -84,6 +86,7 @@ import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
 import {stopRunning} from './stop-task.js';
 drawerActions.openQueue = openReadinessQueue;   // the drawer's Apply readiness buttons that open the answers queue; set here, in the one module nothing imports, so the drawer and the pages form no import cycle (arch-check no-circular; #4394)
 
+ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // before anything can ask (the question about interrupted jobs comes at the start)
 await core();
 quitPopup();   // a quit while something works (pages/quit-popup.js)
 notionConnect();

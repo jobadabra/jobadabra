@@ -3,6 +3,7 @@
 // Approved usable base letters automatically fill the gap when a job has no usable tailored letter. Who pays is said before and after a draft.
 // A job's own letter lives in its preparation kit (job-drawer/job-letter.js). Guarded by test/unit/renderer/base-letter.test.js and test/unit/renderer/contact-reading.test.js.
 import '../../i18n/screens-pages.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {pill} from '../components.js';
 import {emptyState} from '../page-parts.js';
@@ -124,7 +125,7 @@ async function act(button, working, run, {drafts = false} = {}) {
 async function draft(button) {
   if (draftPending) return draftPending;
   const text = $('letter-text').value.trim();
-  if (text && text !== (saved.text || '').trim() && !confirm(t('pagesLettersData.replaceDraft'))) return;
+  if (text && text !== (saved.text || '').trim() && !await confirmPopup(t('pagesLettersData.replaceDraft'), t('ownPopup.replace'))) return;
   draftPending = (async () => {
     const result = await act(button, '', () => window.pilot.coverLetterDraft($('letter-feedback').value.trim()), {drafts: true});
     if (result.ok) $('letter-feedback').value = '';

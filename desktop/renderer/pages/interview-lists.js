@@ -4,6 +4,7 @@ import {finalText} from '../final-pages-copy.js';
 // Guarded by test/unit/main/interviews.test.js, test/unit/renderer/interview-library.test.js and test/unit/renderer/review-again.test.js.
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {el, moreButton, pill, tile} from '../components.js';
 import {shared} from './shared.js';
@@ -62,7 +63,7 @@ export function renderDrafts(drafts, env) {
     menu.push({label: t('pagesFieldsStatus.showFinder'), run: () => iv.recordings(), title: t('pagesInterviews.recordingsLocal')});
     if (!busy) {
       menu.push('-', {label: draft.pageId ? byStore(t('pagesInterviews.deleteBoth'), t('pagesCommon.delete')) : t('pagesJobs.deleteRecording'), danger: true, run: async () => {
-        if (!confirm(draft.pageId ? t('pagesShortJobs.m150', {"title": draft.title, "byStore": byStore(t('pagesAuditSecond.a92'), '')}) : t('pagesDynamicFocusInterviews.m195', {"title": draft.title}))) return;
+        if (!await confirmPopup(draft.pageId ? t('pagesShortJobs.m150', {"title": draft.title, "byStore": byStore(t('pagesAuditSecond.a92'), '')}) : t('pagesDynamicFocusInterviews.m195', {"title": draft.title}), t('ownPopup.delete'), {danger: true})) return;
         await iv.discard(draft.id);
         if (env.openId() === draft.id) env.closeEditor();
         renderDrafts(await iv.drafts(), env);

@@ -6,8 +6,6 @@ export default {
   "transcriptSaved": "{title}: already saved; name the speakers, pick the job, then Save.",
   "transcriptNotion": "{title}: already in your Notion; name the speakers, pick the job, then Save.",
   "quitTitle": "Jobadabra will quit when done",
-  "scheduleTitle": "Searching for new jobs in 1 minute",
-  "scheduleBody": "Your scheduled search for new jobs is about to run.",
   "overnightTitle": "Ready to send ✓",
   "needsYou": "Application needs you",
   "readyTitle": "Application ready for review",

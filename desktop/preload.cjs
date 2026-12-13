@@ -127,6 +127,7 @@ contextBridge.exposeInMainWorld('pilot', {
   easyApplyState: call('easyApplyState'), easyApplyOn: call('easyApplyOn'), easyApplyOff: call('easyApplyOff'),
   hostedState: call('hostedState'), hostedMoment: call('hostedMoment'), hostedMomentShown: call('hostedMomentShown'), hostedKey: call('hostedKey'), hostedOn: call('hostedOn'), cloudConsent: call('cloudConsent'), hostedOff: call('hostedOff'), hostedDelete: call('hostedDelete'), hostedPush: call('hostedPush'), hostedExport: call('hostedExport'), hostedTestStart: call('hostedTestStart'), hostedTestRead: call('hostedTestRead'),
   onHostedArrived: callback => ipcRenderer.on('hostedArrived', (_, arrived) => callback(arrived)),
+  ownPopup: call('ownPopup'), onOwnPopup: callback => ipcRenderer.on('ownPopup', (_, view) => callback(view)),   // the app's questions as our own pop-up (lib/own-popup-handlers.js)
   quitPopup: call('quitPopup'), onQuitPopup: callback => ipcRenderer.on('quitPopup', (_, view) => callback(view)),   // the app's own quit pop-up (lib/quit-popup-handlers.js)
   onHostedMoment: callback => ipcRenderer.on('hostedMoment', () => callback()),
   cloudConnect: call('cloudConnect'), cloudOff: call('cloudOff'), cloudTurnOffConfirmed: call('cloudTurnOffConfirmed'), cloudTestCheck: call('cloudTestCheck'), telegramCloudOn: call('telegramCloudOn'), telegramCloudOff: call('telegramCloudOff'),

@@ -6,8 +6,6 @@ export default {
   "transcriptSaved": "{title}: ya guardada; nombra a los participantes, elige la oferta y pulsa Guardar.",
   "transcriptNotion": "{title}: ya en tu Notion; nombra a los participantes, elige la oferta y pulsa Guardar.",
   "quitTitle": "Jobadabra se cerrará al terminar",
-  "scheduleTitle": "Búsqueda de nuevas ofertas en 1 minuto",
-  "scheduleBody": "Tu búsqueda programada de nuevas ofertas está a punto de empezar.",
   "overnightTitle": "Listo para enviar ✓",
   "needsYou": "La solicitud necesita tu intervención",
   "readyTitle": "Solicitud lista para revisar",

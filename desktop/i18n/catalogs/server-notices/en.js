@@ -1,7 +1,5 @@
 // Bundled en copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Filling the application…",
-  "fillStartedBody": "{job}. Check every field before you submit.",
   "fillDoneTitle": "Form filled ✓",
   "fillLeftTitle": "Form filled: a few things left for you",
   "appliedTitle": "Marked Applied ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "New question to answer once",
   "application": "Application",
   "waitingTitle": "Jobadabra is waiting for you in Chrome",
-  "waitingBody": "Press \"Allow on the sites the app opens\" once: then it reads the sites by itself.",
+  "waitingBody": "Chrome asks for your permission. Press \"Allow on the sites the app opens\" once, then Jobadabra reads the sites by itself.",
   "fillDoneBody": {
     "one": "{job}: {count} field filled{remaining}. Review, then submit.",
     "other": "{job}: {count} fields filled{remaining}. Review, then submit."

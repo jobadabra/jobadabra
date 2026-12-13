@@ -1,6 +1,7 @@
 // Jobs page, the list: renderJobs (rows, filters, row actions), the stuck banner, loading state, kit label. Guarded by: test/unit/renderer/count-flash.test.js.
 import {counted as countedLabel} from './page-counts.js';
 import '../../i18n/screens-pages.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {createRowApply} from './jobs-apply-row.js';
 import '../../i18n/focus-cards.js';
@@ -336,8 +337,8 @@ export function renderJobs() {
     if (job.stage === 'Applied') menu.push({icon: 'undo', label: t('pagesJobsHelp.wasNotSubmitted'), title: t('pagesJobsHelp.removeApplied'),
       run: async () => {
         // Only a bare Applied: a stage past it (a confirmation, an interview) is the employer's own evidence.
-        if (!confirm(t('pagesDynamicJobs.m235', {"storeName": storeName()})
-          + t('pagesJobsHelp.falseApplied'))) return;
+        if (!await confirmPopup(t('pagesDynamicJobs.m235', {"storeName": storeName()})
+          + t('pagesJobsHelp.falseApplied'), t('ownPopup.notSubmitted'))) return;
         const result = await onEveryCopy(job, url => window.pilot.notSubmitted(url));
         if (!result.ok) { toastMessage(t('pagesJobs.notChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
         jobsChanged(job, {stage: 'Applying', status: 'applied'});
@@ -349,7 +350,7 @@ export function renderJobs() {
     // A dismissed job can go for good (owner, 7 Oct 2026): its Notion pages to the trash (30 days there), and no search brings it back.
     else menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
       run: async () => {
-        if (!confirm(t('pagesShortJobs.m194', {"title": job.title, "company": job.company, "byStore": byStore(t('pagesJobsFinal.notionTrashHelp'), t('pagesJobsFinal.localDeleteHelp'))}))) return;
+        if (!await confirmPopup(t('pagesShortJobs.m194', {"title": job.title, "company": job.company, "byStore": byStore(t('pagesJobsFinal.notionTrashHelp'), t('pagesJobsFinal.localDeleteHelp'))}), t('ownPopup.delete'), {danger: true})) return;
         const result = await onEveryCopy(job, url => window.pilot.deleteJob(url));
         if (!result?.ok) { toastMessage(t('pagesJobsFinal.notDeleted'), result?.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
         const left = shared.allJobs.filter(other => other !== job);

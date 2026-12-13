@@ -40,6 +40,7 @@ class Element {
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   dispatch(type, event = {}) { for (const fn of this.listeners[type] || []) fn({preventDefault() {}, stopPropagation() {}, target: this, ...event}); }
   click() { this.dispatch('click'); }
+  showModal() { this.open = true; } close() { this.open = false; }
   focus() {} select() {} scrollIntoView() {} setSelectionRange() {}
   getBoundingClientRect() { return {top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0}; }
   get offsetHeight() { return 0; }
@@ -88,4 +89,14 @@ export function install({realNodeLists: strict = false} = {}) {
   globalThis.window = {pilot: {}, addEventListener() {}, matchMedia: () => ({matches: false, addEventListener() {}})};
   globalThis.localStorage = {getItem: () => null, setItem() {}};
   return body;
+}
+
+/** Answers the app's own question on the page (renderer/own-popup.js), as the person would: yes = its action, else Cancel. -> the question's words, or null when none is open. */
+export async function answerPopup(yes) {
+  const popup = [...globalThis.document.querySelectorAll('.own-popup')].at(-1);
+  if (!popup) return null;
+  const buttons = [...popup.querySelectorAll('button')].filter(node => node.dataset.answer !== undefined), words = popup.textContent;
+  (yes ? buttons.at(-1) : buttons[0]).click();
+  await new Promise(resolve => setImmediate(resolve));
+  return words;
 }

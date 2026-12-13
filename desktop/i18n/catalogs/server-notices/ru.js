@@ -1,7 +1,5 @@
 // Bundled ru copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Заполняем заявку…",
-  "fillStartedBody": "{job}. Проверьте каждое поле перед отправкой заявки.",
   "fillDoneTitle": "Форма заполнена ✓",
   "fillLeftTitle": "Форма заполнена: осталось кое-что для вас",
   "appliedTitle": "Отмечено как отклик ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Новый вопрос: ответьте один раз",
   "application": "Заявка",
   "waitingTitle": "Jobadabra ждёт вас в Chrome",
-  "waitingBody": "Один раз нажмите «Разрешить на сайтах, открываемых приложением»: затем сайты будут читаться автоматически.",
+  "waitingBody": "Chrome запрашивает ваше разрешение. Один раз нажмите «Разрешить на сайтах, открываемых приложением»: затем сайты будут читаться автоматически.",
   "fillDoneBody": {
     "one": "{job}: заполнено {count} поле{remaining}. Проверьте и отправьте.",
     "few": "{job}: заполнено {count} поля{remaining}. Проверьте и отправьте.",

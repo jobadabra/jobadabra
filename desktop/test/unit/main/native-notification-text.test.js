@@ -14,7 +14,7 @@ function fixture(supported = true) {
   }
   const {notify} = createAppNotify({DEMO: true, Notification, app: {isPackaged: false},
     getStorage: () => {throw new Error('native display must not access user storage');}, targets: {clean: target => target},
-    toWindow: (...args) => window.push(args), getWindow: () => {throw new Error('tests never open the owner window');}});
+    toWindow: (...args) => window.push(args), getWindow: () => ({isFocused: () => false, show() {throw new Error('tests never open the owner window');}})});
   return {notify, native, window};
 }
 
@@ -47,5 +47,5 @@ test('the window fallback retains the same title, body, target and tone without 
   const title = 'Fictional this Mac ⌘K', body = 'Personal Keychain {body}', target = {view: 'sessions', session: 'fictional'};
   notify(title, body, target, 'warn');
   assert.deepEqual(native, []);
-  assert.deepEqual(window, [['toast', {title, body, hint: false, target, tone: 'warn'}]]);
+  assert.deepEqual(window, [['toast', {title, body, hint: false, notice: true, stay: true, target, tone: 'warn'}]]);
 }));

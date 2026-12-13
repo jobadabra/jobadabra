@@ -1,0 +1,63 @@
+// The app's own pop-up for a question (owner, 13 Dec 2026, pictures approved): the one look for what was a system box or the browser's confirm(). Pages call confirmPopup(); the app's questions come over
+// the 'ownPopup' channel (lib/own-popup-handlers.js). Escape and × answer the cancel button; Enter presses the default one, which is Cancel for anything that deletes.
+// Guard: test/unit/renderer/own-popup.test.js (no page calls confirm()), integration/app/screen-own-popup.test.js (in the real window).
+import {t} from '../i18n/own-popup.js';
+import {el} from './components.js';
+import {icon} from './icons.js';
+import {wordsOf} from './own-popup-words.js';
+
+const GLYPHS = {warning: 'alert', question: 'info', info: 'info', none: 'info'};
+let count = 0;
+
+/** The × of a toast that stays: closes it without opening what it is about. */
+export function closeToast(toast) {
+  const node = Object.assign(document.createElement('button'), {type: 'button', className: 'icon-button toast-close', title: t('ownPopup.close')});
+  node.setAttribute('aria-label', t('ownPopup.close'));
+  node.append(icon('close'));
+  node.addEventListener('click', event => { event.stopPropagation(); toast.remove(); });
+  return node;
+}
+
+/** One pop-up: {title, text, buttons, defaultId, cancelId, type, danger, glyph}. -> {answer: a promise of the pressed button's number, close()}. */
+export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, type = '', danger = false, glyph = ''}) {
+  const dialog = el('dialog', 'save-dialog panel-dialog own-popup'), name = el('h2', '', title), shut = el('button', 'icon-button');
+  name.id = `own-popup-${++count}`; dialog.setAttribute('aria-labelledby', name.id);
+  let settle;
+  const answer = new Promise(resolve => { settle = resolve; });
+  const end = said => { if (dialog.open) dialog.close(); dialog.remove(); settle(said); };
+  Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.addEventListener('click', () => end(cancelId));
+  const head = el('div', 'dialog-head'), mark = el('span', 'dialog-icon'), foot = el('div', 'dialog-foot');
+  mark.append(icon(glyph || GLYPHS[type] || 'info')); head.append(mark, name, shut);
+  const main = defaultId === cancelId && buttons.length > 1 ? buttons.findIndex((_, i) => i !== cancelId) : defaultId;   // the action, also when Enter is Cancel
+  const order = [cancelId, ...buttons.keys()].filter((i, at, all) => i !== main && all.indexOf(i) === at).concat(main);
+  const nodes = new Map(order.map(i => {
+    const node = el('button', i !== main ? 'secondary' : danger ? 'danger-outline' : 'primary', buttons[i]);
+    node.type = 'button'; node.dataset.answer = i; node.addEventListener('click', () => end(i));
+    return [i, node];
+  }));
+  foot.append(...nodes.values());
+  dialog.append(head, ...text.split(/\n+/).filter(Boolean).map(line => el('p', 'dialog-lead', line)), foot);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); end(cancelId); });
+  document.body.append(dialog);
+  dialog.showModal();
+  nodes.get(defaultId)?.focus();
+  return {answer, close: () => end(cancelId)};
+}
+
+/** A page's yes/no question, what confirm() was. `yes` names the action; danger (it deletes): red, and Enter is Cancel. -> true when the person pressed it. */
+export async function confirmPopup(question, yes, {danger = false} = {}) {
+  const {answer} = openPopup({...wordsOf(question), buttons: [yes, t('ownPopup.cancel')], cancelId: 1, defaultId: danger ? 1 : 0, danger, glyph: danger ? 'alert' : ''});
+  return await answer === 0;
+}
+
+/** Listens for the app's questions (lib/own-popup-handlers.js): says when one is drawn, and what was pressed. `actions`: what the first button does in this window, by the name the app gives as `then`. */
+export function init(actions = {}, pilot = window.pilot) {
+  const open = new Map();
+  pilot.onOwnPopup?.(({id, close, then, ...view}) => {
+    if (close) { open.get(id)?.close(); return; }
+    const shown = openPopup(view);
+    open.set(id, shown);
+    pilot.ownPopup({id, said: 'drawn'});
+    shown.answer.then(said => { open.delete(id); pilot.ownPopup({id, said}); if (said === 0) actions[then]?.(); });
+  });
+}

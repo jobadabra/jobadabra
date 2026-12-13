@@ -1,7 +1,5 @@
 // Bundled fr copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Remplissage de la candidature…",
-  "fillStartedBody": "{job}. Vérifiez chaque champ avant d’envoyer votre candidature.",
   "fillDoneTitle": "Formulaire rempli ✓",
   "fillLeftTitle": "Formulaire rempli : quelques éléments restent à compléter",
   "appliedTitle": "Marqué comme candidature envoyée ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Nouvelle question à renseigner une fois",
   "application": "Candidature",
   "waitingTitle": "Jobadabra vous attend dans Chrome",
-  "waitingBody": "Appuyez une fois sur « Autoriser sur les sites ouverts par l’application » : les sites seront ensuite lus automatiquement.",
+  "waitingBody": "Chrome demande votre autorisation. Appuyez une fois sur « Autoriser sur les sites ouverts par l’application » : les sites seront ensuite lus automatiquement.",
   "fillDoneBody": {"one":"{job} : {count} champ rempli{remaining}. Vérifiez, puis envoyez.","other":"{job} : {count} champs remplis{remaining}. Vérifiez, puis envoyez.","many":"{job} : {count} champs remplis{remaining}. Vérifiez, puis envoyez."},
   "fillRemaining": {"one":", {count} à compléter (indiqués sur la page)","other":", {count} à compléter (indiqués sur la page)","many":", {count} à compléter (indiqués sur la page)"},
   "rememberedBody": {"one":"{count} réponse déjà donnée, redemandée par {company} : mémorisée comme réponse standard. Annulez dans le panneau de l’offre.","other":"{count} réponses déjà données, redemandées par {company} : mémorisées comme réponses standard. Annulez dans le panneau de l’offre.","many":"{count} réponses déjà données, redemandées par {company} : mémorisées comme réponses standard. Annulez dans le panneau de l’offre."},

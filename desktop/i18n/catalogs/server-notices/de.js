@@ -1,7 +1,5 @@
 // Bundled de copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Bewerbung wird ausgefüllt…",
-  "fillStartedBody": "{job}. Prüfe jedes Feld, bevor du die Bewerbung absendest.",
   "fillDoneTitle": "Formular ausgefüllt ✓",
   "fillLeftTitle": "Formular ausgefüllt: Einiges bleibt für dich",
   "appliedTitle": "Als beworben markiert ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Neue Frage einmal beantworten",
   "application": "Bewerbung",
   "waitingTitle": "Jobadabra wartet in Chrome auf dich",
-  "waitingBody": "Drücke einmal „Auf den von der App geöffneten Websites erlauben“: Danach liest Jobadabra die Websites selbstständig.",
+  "waitingBody": "Chrome fragt nach deiner Erlaubnis. Drücke einmal „Auf den von der App geöffneten Websites erlauben“: Danach liest Jobadabra die Websites selbstständig.",
   "fillDoneBody": {
     "one": "{job}: {count} Feld ausgefüllt{remaining}. Prüfe alles und sende dann ab.",
     "other": "{job}: {count} Felder ausgefüllt{remaining}. Prüfe alles und sende dann ab."

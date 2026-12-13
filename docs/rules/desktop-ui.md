@@ -184,11 +184,24 @@ A new Reports tab or detail screen starts from the app's own widgets: `summaryTi
   `npm run gallery` shows every token and component. The website (private repo `jobadabra-web`) has its own styles.
 - **UI from an owner mockup:** confirm layout + behaviour in one message before code. A card has many states; a mockup shows one: keep every state.
 
-## Pop-ups (toasts): no button; the click is the one thing (owner, 27 Oct 2026) [approved]
+## Notices and questions: where each one shows (owner, 13 Dec 2026) [approved]
+- The owner's words: "the norifications that inform the user... they should be toast... while popups should be ones that needs very importantly user attention and eventually a confirmation or action from his side"; "when the app is in focus mode,we should show toast notifications, when the app is unfocused, the system notifications". One notice shows in one place, decided only in `lib/app-notify.js` `notify`:
+
+| | App in front | App not in front |
+|---|---|---|
+| Informs | Toast | System notification |
+| Needs the person, important | Pop-up with the action | System notification, the pop-up waits for their return |
+
+- **Pop-up notices are two:** LinkedIn needs a new sign-in; Jobadabra waits for the person in Chrome. Anything else that needs them (an application to send, a question, a failure) is a toast that stays until clicked or closed (tone `warn` or `bad`, or `{stay: true}`). An interview reminder is always a system notification (`{system: true}`). Nothing is said when a search is about to start or a fill starts.
+- **A toast the app raises by itself** names where its click leads ("See the result ›") and has × when it stays. A reply to the person's own click ("Copied", "Not saved") goes by itself after 8 s.
+- **Questions are our own pop-up** ("let's convert all the system popups to our own app/custom popups"): a page calls `await confirmPopup(question, yes, {danger})` (`renderer/own-popup.js`), never `confirm()`; the app calls `await dialog.showMessageBox(window, options)` with the `dialog` main.js hands out (`lib/own-popup-handlers.js` draws it). What deletes is `danger`: red outline, and Enter is Cancel. System boxes stay for file pickers, for questions before a window exists or at quit, and as the backup when the window does not draw ours.
+- Guards: `desktop/test/guards/safety/own-popup.test.js`, `desktop/test/unit/main/notice-places.test.js`, `desktop/integration/extension/own-popup-keys.test.mjs`.
+
+## Toasts: no button; the click is the one thing (owner, 27 Oct 2026) [approved]
 - "On clicking on any notification, it should forward/redirect us and highlight a specific section/screen/card" and "The toast notifications shouldn't really have a button, but just clicking them, should produce an action".
 - `toastMessage` (`renderer/pages/startup.js`) takes `target` (a job's row, a session's card, `{card: '<id>'}`, a page, Recent activity: `renderer/targets.js`) or `action` (`{label, run}`: the click runs it; the label shows as a small "<label> ›" line). Neither: `NO_PLACE.<reason>`.
 - **Each pop-up has a kind, shown by its colour and icon** (owner, 27 Oct 2026: "let's add some icons (a red cross or exlcalamtion mark if something was not good). Or maybe we can ahve different backgrond"; "warning=yellow, success=green, error=red, info=light blue"; chose the coloured background): `tone` is `bad` (error, red, bang-circle), `warn` (warning, yellow, alert), `good` (success, green, check-circle) or `info` (light blue, info). The whole pop-up takes the tone's soft background, border and icon (the `.alert` look, `renderer/toast-tone.js`). Every call names its tone; the class test fails without one.
-- No button inside a pop-up; the one exception is the "Why dismiss?" chips (`dismiss-reason.js`), the answers it asks for. Look: `--toast-bg` / `--toast-line` (dark lifted above the cards, 1 px edge).
+- No button inside a toast; the exceptions are the "Why dismiss?" chips (`dismiss-reason.js`), the answers it asks for, and × on a toast that stays (13 Dec 2026). Look: `--toast-bg` / `--toast-line` (dark lifted above the cards, 1 px edge).
 - Guards: `desktop/test/unit/renderer/toast-targets.test.js` (every call names a target, an action or a reason; no button in a pop-up). macOS notifications carry the same target (`lib/app-notify.js`).
 
 ## Every new screen and action goes in the ⌘K palette

@@ -6,8 +6,6 @@ export default {
   "transcriptSaved": "{title}: bereits gespeichert; benenne die Sprecher, wähle die Stelle und klicke auf Speichern.",
   "transcriptNotion": "{title}: bereits in deinem Notion; benenne die Sprecher, wähle die Stelle und klicke auf Speichern.",
   "quitTitle": "Jobadabra wird nach Abschluss beendet",
-  "scheduleTitle": "Suche nach neuen Stellen in 1 Minute",
-  "scheduleBody": "Deine geplante Suche nach neuen Stellen beginnt gleich.",
   "overnightTitle": "Bereit zum Absenden ✓",
   "needsYou": "Bewerbung benötigt dich",
   "readyTitle": "Bewerbung bereit zur Prüfung",

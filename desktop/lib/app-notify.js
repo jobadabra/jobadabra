@@ -1,4 +1,4 @@
-// The app's notifications and Recent activity (moved out of main.js, 8 Oct 2026): a notification (macOS, or a toast in the window when macOS won't show it), the run list
+// The app's notifications and Recent activity (moved out of main.js, 8 Oct 2026): a notification (a toast with the app in front, the system's behind another app), the run list
 // merged from Notion and this Mac, announcing finished runs, and the nudge after two weak job checks. The window and storage are passed as getters.
 // Guards: the notify-watch, run-history, few-jobs and activity tests in desktop/test.
 import {notificationLanguage} from './notification-language.js';
@@ -21,9 +21,9 @@ import {runState} from './run-state.js';
 import {runTone, toneOf} from '../renderer/toast-tone.js';
 
 export function createAppNotify(ctx) {
-  const {DEMO, Notification, app, getStorage, targets, toWindow, getWindow} = ctx;
+  const {DEMO, Notification, app, getStorage, targets, toWindow, getWindow, showPopup} = ctx;
   useBotApi(telegram.api);   // the waiting-application message reaches the person's own bot through the same sender (lib/waiting-message.js)
-  // A macOS notification; clicking it brings the app to the front and, with a target (renderer/targets.js: a page, a section, a run's result, a job's row),
+  // A system notification; clicking it brings the app to the front and, with a target (renderer/targets.js: a page, a section, a run's result, a job's row),
   // opens it. The target may also be a function (the older callers). The same message as a window toast carries the target too.
   // If macOS blocks notifications (common for an app run with npm start: "Electron" is off in System
   // Settings), the same message shows as a toast inside the window, with a one-time hint how to allow them.
@@ -32,11 +32,21 @@ export function createAppNotify(ctx) {
     const clean = targets.clean(target);
     if (clean) toWindow('openTarget', clean);
   }
-  function notify(title, body, target = null, tone = 'info') {   // tone: the window toast's kind (renderer/toast-tone.js); macOS notifications have none
-    if (process.env.JOBADABRA_SMOKE) return;
-    const onClick = typeof target === 'function' ? target : () => openTarget(target);
-    const toast = hint => toWindow('toast', {title, body, hint, target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)});
-    if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return; }
+  /**
+   * One notice, said in one place (owner, 13 Dec 2026): the app in front, a toast; behind another app, a system notification; never both.
+   * tone: the toast's kind (renderer/toast-tone.js); warn and bad toasts stay until clicked or closed, `stay: true` keeps a good one too. system: always a system notification (an interview in 10 minutes).
+   * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
+   * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
+   */
+  function notify(title, body, target = null, tone = 'info', {stay = ['warn', 'bad'].includes(toneOf(tone)), system = false, popup = null} = {}) {
+    if (process.env.JOBADABRA_SMOKE) return {close() {}};
+    const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then});
+    asked?.answer.then(said => { if (said === 0) popup.run?.(); });
+    const close = () => asked?.close();
+    const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);
+    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, stay, target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
+    if (!system && getWindow()?.isFocused()) { appLog('notify', asked ? 'pop-up in the window' : 'toast in the window', {title}); toast(false); return {close}; }
+    if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return {close}; }
     // Why (7 Nov 2026, desktop localization): callers format trusted platform templates before inserting personal values; sinks preserve the finished message.
     const note = new Notification({title, body, silent: false});
     note.on('click', () => { getWindow()?.show(); getWindow()?.focus(); onClick(); });
@@ -50,6 +60,7 @@ export function createAppNotify(ctx) {
         if (!getWindow()?.isFocused()) app.dock?.bounce('informational');
       }});
     note.show();
+    return {close};
   }
 
   // Recent activity: Notion's run history merged with this Mac's own runs and the jobs just sent to GitHub.
@@ -104,8 +115,7 @@ export function createAppNotify(ctx) {
     getStorage().saveSettings({fewJobsNudgedFor: found.runId, ...(what.telegram ? {fewJobsTelegramAt: Date.now()} : {})});
     const said = fewJobs.words(found, notificationLanguage(getStorage()));
     appLog('advice', 'few new jobs nudge', {run: found.runId, counts: found.counts.join(','), telegram: what.telegram, decidedBy: 'two weak checks in a row'});
-    if (getWindow()?.isFocused()) toWindow('toast', {title: said.title, body: said.body, target: {run: found.runId}, tone: 'warn'});
-    else notify(said.title, said.body, {run: found.runId}, 'warn');
+    notify(said.title, said.body, {run: found.runId}, 'warn');
     toWindow('few-jobs', {runId: found.runId});
     const token = getStorage().secret('TELEGRAM_BOT_TOKEN'), chat = getStorage().settings().telegramChatId;
     if (what.telegram && !DEMO) notifyChannel.sendEmail(getStorage(), {subject: said.title, text: said.telegram}).catch(() => {});   // the e-mail form, when e-mail is chosen

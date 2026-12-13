@@ -4,6 +4,7 @@
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {stageName} from './page-labels.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {aiName} from '../ai-name.js';
 import {$, aiReady, message, show} from './core.js';
@@ -73,7 +74,7 @@ async function save() {
 // in Notion and the Next interview cleared; the job's stage stays. onConfirmed runs as soon as the user says yes, onDone once Notion has it, onFail if it refused.
 export async function dismissInterview({page_id, company, via}, {onConfirmed = () => {}, onDone = () => {}, onFail = () => {}} = {}) {
   const name = company || via || t('pagesAuditSecond.a89');
-  if (!confirm(t('pagesDynamicFocusInterviews.m191', {"name": name, "storeName": storeName()}))) return false;
+  if (!await confirmPopup(t('pagesDynamicFocusInterviews.m191', {"name": name, "storeName": storeName()}), t('ownPopup.dismiss'))) return false;
   onConfirmed();   // the row leaves the list at once; Notion takes seconds
   const result = await window.pilot.interviewHappened(page_id, 'cancelled', {}).catch(error => ({ok: false, error: error.message}));
   if (!result.ok) { onFail(); toastMessage(t('pagesCommon.notSaved'), result.error || t('pagesDynamicFocusInterviews.m192', {"storeName": storeName()}), {view: 'interviews'}, 'bad'); return false; }

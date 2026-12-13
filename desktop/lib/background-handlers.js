@@ -1,7 +1,6 @@
 // The app's background jobs at start-up (moved out of main.js, 8 Oct 2026): the one-time move of user data left on this Mac to Notion, the update check, the
 // timers (the focus reminder, the run announcements), resuming the queue and the Always-on checks. main.js passes in the services they share.
 // Guards: the update, queue and focus-reminder tests in desktop/test.
-import {activityText} from '../i18n/activity-notices.js';
 import * as backup from './backup.js';
 import * as critical from './critical.js';
 import * as aiFree from './ai-free.js';
@@ -127,7 +126,7 @@ export function registerBackgroundHandlers(ctx) {
       const next = {...sent};
       for (const item of items) {
         const words = reminders.text(item);
-        notify(words.title, words.body, () => toWindow('openInterviews'), 'info');
+        notify(words.title, words.body, () => toWindow('openInterviews'), 'info', {system: true});   // in front too: a missed interview costs the most (owner, 13 Dec 2026)
         for (const key of item.keys) next[key] = true;
       }
       storage.saveSettings({reminded: Object.fromEntries(Object.entries(next).slice(-200))});
@@ -164,13 +163,13 @@ export function registerBackgroundHandlers(ctx) {
     startHeartbeat();
     watchSleep(powerMonitor, appLog);   // the run watchdogs leave out the time this Mac sleeps (lib/awake.js)
     // On the chosen schedule while the app is open (the digest goes to Telegram when there's something new).
-    // Searches: a notification a minute before one starts; every finished run: announceRuns (every 5 s).
+    // No notice before a search starts (owner, 13 Dec 2026); every finished run: announceRuns (every 5 s).
     if (!isTwin()) startSchedule(storage, {   // a twin runs nothing on a schedule (lib/twin.js)
       // Their notifications come from announceRuns, like every run's (wherever it ran).
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
-    }, powerMonitor, {covered: () => serversRunSearch(storage), soon: () => notify(activityText('scheduleTitle'), activityText('scheduleBody'), {activity: true}, 'info')});
+    }, powerMonitor, {covered: () => serversRunSearch(storage)});
     setInterval(announceRuns, 5000);
     startScheduledApply(storage, {applyBatch, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then

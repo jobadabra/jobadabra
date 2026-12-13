@@ -50,7 +50,7 @@ const tick = async (settings, flags) => {
     mail: async () => { settings.lastMailAt = nowIso(); },
     insight: async () => { events.push('insight'); settings.lastInsightAt = new Date(day(6, 9)).toISOString(); },
     scout: async () => { events.push('end'); settings.lastScoutAt = nowIso(); },
-  }, null, {soon: () => events.push('soon'), headsUp: 0, firstCheck: 0, clock: () => day(6, 9), ...flags});   // pinned clock: the insight is due from 04:00 UTC, whatever hour the test runs at
+  }, null, {firstCheck: 0, clock: () => day(6, 9), ...flags});   // pinned clock: the insight is due from 04:00 UTC, whatever hour the test runs at
   for (const until = Date.now() + 5000; !events.includes('end') && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 5));
   schedule.stop();
   return events.filter(event => event !== 'end');
@@ -62,8 +62,8 @@ test('servers run the search: the Mac does not search, does not warn "in 1 minut
 });
 
 test('servers do not run it: the Mac searches as before and the insight rides on that search, not a second ask', async () => {
-  assert.deepEqual(await tick(dueSearch(), {covered: async () => false}), ['soon', 'search']);
-  assert.deepEqual(await tick(dueSearch(), {}), ['soon', 'search']);   // no `covered` given: unchanged scheduler
+  assert.deepEqual(await tick(dueSearch(), {covered: async () => false}), ['search']);
+  assert.deepEqual(await tick(dueSearch(), {}), ['search']);   // no `covered` given: unchanged scheduler
 });
 
 test('the scheduler with the real server check: hostedSearch on and active stands the Mac down, paused keeps it searching', async () => {
@@ -75,7 +75,7 @@ test('the scheduler with the real server check: hostedSearch on and active stand
   const active = withServers({state: 'active', next_run_at: '2026-11-07T07:00:00Z'});
   assert.deepEqual(await tick(active.settings, {covered: active.covered}), ['insight']);
   const paused = withServers({state: 'paused', pause_reason: 'budget'});
-  assert.deepEqual(await tick(paused.settings, {covered: paused.covered}), ['soon', 'search']);   // paused: the Mac searches and its search carries the insight
+  assert.deepEqual(await tick(paused.settings, {covered: paused.covered}), ['search']);   // paused: the Mac searches and its search carries the insight
 });
 
 test('Activity and Runs show the servers\' next search while they run it, not the Mac\'s overdue time', async () => {

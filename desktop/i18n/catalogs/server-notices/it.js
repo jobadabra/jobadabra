@@ -1,7 +1,5 @@
 // Bundled it copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Compilazione della candidatura…",
-  "fillStartedBody": "{job}. Controlla ogni campo prima di inviare la candidatura.",
   "fillDoneTitle": "Modulo compilato ✓",
   "fillLeftTitle": "Modulo compilato: resta qualcosa da completare",
   "appliedTitle": "Contrassegnato come candidatura inviata ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Nuova domanda a cui rispondere una volta",
   "application": "Candidatura",
   "waitingTitle": "Jobadabra ti aspetta in Chrome",
-  "waitingBody": "Premi una volta « Consenti sui siti aperti dall’app »: poi i siti verranno letti automaticamente.",
+  "waitingBody": "Chrome chiede la tua autorizzazione. Premi una volta « Consenti sui siti aperti dall’app »: poi i siti verranno letti automaticamente.",
   "fillDoneBody": {"one":"{job}: {count} campo compilato{remaining}. Controlla, poi invia.","other":"{job}: {count} campi compilati{remaining}. Controlla, poi invia.","many":"{job}: {count} campi compilati{remaining}. Controlla, poi invia."},
   "fillRemaining": {"one":", {count} da completare (elencati sulla pagina)","other":", {count} da completare (elencati sulla pagina)","many":", {count} da completare (elencati sulla pagina)"},
   "rememberedBody": {"one":"{count} risposta già data, richiesta di nuovo da {company}: salvata come risposta standard. Annulla nel pannello dell’offerta.","other":"{count} risposte già date, richieste di nuovo da {company}: salvate come risposte standard. Annulla nel pannello dell’offerta.","many":"{count} risposte già date, richieste di nuovo da {company}: salvate come risposte standard. Annulla nel pannello dell’offerta."},

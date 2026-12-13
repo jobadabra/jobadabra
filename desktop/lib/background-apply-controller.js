@@ -406,7 +406,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       }
       const state = await store.ready(item.url, item.id, owner, proof); cache(item, state);
       if (state.mode === 'fill' && state.state === 'ready_for_review') {
-        notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'good');
+        notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn');
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};

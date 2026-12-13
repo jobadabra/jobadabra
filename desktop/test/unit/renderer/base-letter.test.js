@@ -4,7 +4,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {install} from '../../tiny-dom.js';
+import {answerPopup, install} from '../../tiny-dom.js';
 import {setCostEngine, setCostsShown} from '../../../renderer/ai-cost.js';
 
 setCostsShown(true);
@@ -81,9 +81,6 @@ test('an explicit redraft marks the whole card busy once and restores the approv
   let calls = 0, finish;
   globalThis.window.pilot = {state: async () => ({settings: {letterFallback: false}}), coverLetter: async () => status,
     coverLetterDraft: () => { calls += 1; return new Promise(resolve => { finish = resolve; }); }};
-  let confirms = 0;
-  globalThis.confirm = () => { confirms += 1; return true; };
-  globalThis.window.confirm = () => true;
   const {initLetter, loadLetter} = await import('../../../renderer/pages/base-letter.js');
   initLetter();
   await loadLetter();
@@ -93,14 +90,16 @@ test('an explicit redraft marks the whole card busy once and restores the approv
   draft.focus();   // a real click moves focus from the editor to the explicit action
   assert.equal((draft.listeners.click || []).length, 1, 'the redraft action is explicitly wired');
   draft.click();
-  draft.click();
+  const asked = await answerPopup(true);
+  draft.click();   // again while it writes
   await new Promise(resolve => setImmediate(resolve));
-  const during = {calls, confirms, busy: text.getAttribute('aria-busy'), strip: globalThis.document.querySelector('.ai-writing-strip')?.textContent || '',
+  const during = {calls, asked, again: await answerPopup(true), busy: text.getAttribute('aria-busy'), strip: globalThis.document.querySelector('.ai-writing-strip')?.textContent || '',
     focus: globalThis.document.activeElement, text: text.value, readOnly: text.readOnly, pdfHidden: globalThis.document.getElementById('letter-pdf').hidden,
     draftDisabled: draft.disabled, pdfDisabled: globalThis.document.getElementById('letter-pdf').disabled};
   finish({ok: false, error: 'Fictional generation failure'});
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(during.confirms, 1, 'the existing replacement confirmation remains in front of drafting');
+  assert.match(during.asked, /Replace/, 'the replacement question remains in front of drafting');
+  assert.equal(during.again, null, 'and is asked once');
   assert.equal(during.calls, 1, 'double activation shares the in-flight request');
   assert.equal(during.busy, 'true', 'the letter box is marked busy, not the whole card');
   assert.match(during.strip, /^Writing a new draft · 0:00/, 'the strip says what runs, with its timer');
@@ -129,8 +128,6 @@ test('only the explicit draft action generates and returns an unapproved draft w
   let calls = 0;
   globalThis.window.pilot = {state: async () => ({settings: {}}), coverLetter: async () => ({state: 'approved', text: 'Old approved letter', pdf: true, approvedAt: '2026-10-27T10:00:00Z'}),
     coverLetterDraft: async () => { calls += 1; return {ok: true, state: 'draft', text: 'Fictional new draft', pdf: false}; }};
-  globalThis.confirm = () => true;
-  globalThis.window.confirm = () => true;
   const {initLetter, loadLetter} = await import('../../../renderer/pages/base-letter.js');
   initLetter();
   await loadLetter();
