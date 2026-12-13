@@ -39,6 +39,7 @@ env:
   # The AI engine the user chose for Always on (api: Anthropic key, openai: OpenAI key; never a CLI here) and the OpenAI tiers' models,
   # as the app sets them in this repo (desktop/lib/github.js; src/ai/providers, src/ai/models.py).
   JOBADABRA_AI_ENGINE: ${{ vars.JOBADABRA_AI_ENGINE }}
+  JOBADABRA_OPENROUTER_MODEL: ${{ vars.JOBADABRA_OPENROUTER_MODEL }}
   JOBADABRA_OPENAI_SMALL_MODEL: ${{ vars.JOBADABRA_OPENAI_SMALL_MODEL }}
   JOBADABRA_OPENAI_MAIN_MODEL: ${{ vars.JOBADABRA_OPENAI_MAIN_MODEL }}
   JOBADABRA_OPENAI_BIG_MODEL: ${{ vars.JOBADABRA_OPENAI_BIG_MODEL }}
@@ -135,6 +136,8 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           JOBADABRA_MAIL_MODEL: ${{ vars.JOBADABRA_MAIL_MODEL || 'claude-haiku-5-5' }}

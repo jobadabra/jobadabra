@@ -1,5 +1,6 @@
 // How a run ended, in one word and a tone: the Actions page and Recent activity both use this, so they cannot disagree.
 import '../i18n/screens-helpers.js';
+import '../i18n/ai-engines.js';
 import {t} from '../i18n/index.js';
 import {AI_BUSY, isSpendingLimit, runWarningLines, stopCause} from './run-warnings.js';
 
@@ -39,6 +40,10 @@ const AI_STOPPED_WHAT = {mail: t('helperState.emailProcessing'), search: t('help
 // below never sends an OpenAI user to Anthropic's console.
 const OPENAI_LIMITS = 'https://platform.openai.com/settings/organization/limits', CODEX_USAGE = 'https://chatgpt.com/codex/settings/usage';
 const LIMIT_KINDS = [
+  // Google and OpenRouter by their engines' own first word (src/ai/providers LIMIT_TEXT), before the generic rules below send them to Anthropic's pages.
+  {test: (line, run) => run.billing === 'Google AI plan' || /^Antigravity:/.test(line), why: t('aiEngines.antigravityLimit'), hint: t('helperState.planReset'), fix: null},
+  {test: line => /^Gemini:/.test(line), why: t('aiEngines.geminiLimit'), hint: t('helperState.addCreditLimit'), fix: {label: t('aiEngines.openUsage'), url: 'https://aistudio.google.com/usage'}},
+  {test: line => /^OpenRouter:/.test(line), why: t('aiEngines.openrouterLimit'), hint: t('helperState.addCredits'), fix: {label: t('helperState.manageBilling'), url: 'https://openrouter.ai/settings/credits'}},
   {test: (line, run) => run.billing === 'ChatGPT plan' || /^Codex:|ChatGPT plan/i.test(line), why: t('helperState.codexLimit'),
     hint: t('helperState.planReset'), fix: {label: t('helperState.codexUsage'), url: CODEX_USAGE}},
   {test: (line, run) => run.billing === 'OpenAI API credits' || /^OpenAI:|platform\.openai\.com/i.test(line), why: t('helperState.openAiLimit'),

@@ -15,7 +15,7 @@ const failed = line => ({state: 'failed', line});
 const SLOW_MS = 8000;
 /** A fetcher that gives up after `ms`: no link of the Test may wait for ever (the Test has no run to time out). */
 export const timed = (fetcher, ms = SLOW_MS) => (url, options = {}) => fetcher(url, {...options, signal: AbortSignal.timeout(ms)});
-const WHY = {401: 'refused the key (401)', 403: 'answered 403: the key may be restricted, or not allowed to list models', 429: 'is busy (429): try again in a minute'};
+const WHY = {400: 'refused the key (400)', 401: 'refused the key (401)', 403: 'answered 403: the key may be restricted, or not allowed to list models', 429: 'is busy (429): try again in a minute'};
 
 /** Notion answers with the person's token: one read of the token's own user. */
 export async function notionCheck(storage, {fetcher = globalThis.fetch} = {}) {
@@ -29,17 +29,22 @@ export async function notionCheck(storage, {fetcher = globalThis.fetch} = {}) {
   }
 }
 
+// One free read per company that only a good key can make. OpenRouter's model list is public, so its key's own record is read instead.
+const KEY_READ = {
+  api: key => ['Anthropic', 'https://api.anthropic.com/v1/models?limit=1', {'x-api-key': key, 'anthropic-version': '2023-06-01'}],
+  openai: key => ['OpenAI', 'https://api.openai.com/v1/models?limit=1', {Authorization: `Bearer ${key}`}],
+  gemini: key => ['Gemini', 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {'x-goog-api-key': key}],
+  openrouter: key => ['OpenRouter', 'https://openrouter.ai/api/v1/key', {Authorization: `Bearer ${key}`}],
+};
 /** The AI key GitHub runs use (the chosen family's own key) answers: a list of the provider's models, which costs nothing. Free AI never counts here: it does not run on GitHub. */
 export async function aiCheck(storage, {fetcher = globalThis.fetch} = {}) {
   const engine = ai.alwaysOnEngine(storage.settings(), ai.keysOf(storage)), key = storage.secret(ai.ENGINES[engine].key);
   if (!key) return failed('There is no AI key. Paste your own key in Settings → Connections → AI, then test again.');
   if (isFreeKey(key)) return failed('Free AI does not run on your own GitHub. Paste your own AI key in Settings → Connections → AI, or use our servers.');
-  const [name, url, headers] = engine === 'openai'
-    ? ['OpenAI', 'https://api.openai.com/v1/models?limit=1', {Authorization: `Bearer ${key}`}]
-    : ['Anthropic', 'https://api.anthropic.com/v1/models?limit=1', {'x-api-key': key, 'anthropic-version': '2023-06-01'}];
+  const [name, url, headers] = KEY_READ[engine](key);
   try {
     const response = await timed(fetcher)(url, {headers: {...headers, 'User-Agent': 'jobadabra-desktop'}});
-    return response.ok ? ok() : failed(`${name} ${WHY[response.status] || `answered with an error (${response.status})`}. ${[401, 403].includes(response.status) ? 'Check the key in Settings → Connections → AI.' : 'Test again in a minute.'}`);
+    return response.ok ? ok() : failed(`${name} ${WHY[response.status] || `answered with an error (${response.status})`}. ${[400, 401, 403].includes(response.status) ? 'Check the key in Settings → Connections → AI.' : 'Test again in a minute.'}`);
   } catch { return failed(`${name} did not answer. Check your connection, then test again.`); }
 }
 

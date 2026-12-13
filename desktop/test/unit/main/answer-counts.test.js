@@ -11,7 +11,7 @@ test('calls are summed per engine, with time buckets; the unknown ids are only c
   const map = new Map();
   addAnswer(map, trace());
   addAnswer(map, trace({ms: 95000, stop: 'max_tokens', kept: 2}));
-  assert.equal(addAnswer(map, trace({engine: 'gemini'})), false);
+  assert.equal(addAnswer(map, trace({engine: 'no-such-ai'})), false);
   assert.deepEqual(map.get('codex'), {engine: 'codex', calls: 2, fields: 12, returned: 10, kept: 6, empty: 2, unknown: 2, proposed: 2, cut: 1, ms: [0, 1, 0, 0, 0, 1]});
   assert.ok(!JSON.stringify([...map.values()]).includes('salary_x'));   // never a field id, a model or a size of the profile
   assert.ok(!JSON.stringify([...map.values()]).includes('gpt-5'));

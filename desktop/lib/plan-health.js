@@ -4,13 +4,13 @@
 // A usage limit is never kept here: it resets by itself, and a kept one would block every press after it did until Verify ran.
 import {onPlanVerdict} from './ai/refusals.js';
 
-const RECORD = {claude: 'claudeCode', openai: 'codex'};
+const RECORD = {claude: 'claudeCode', openai: 'codex', google: 'antigravity'};
 const HEARD = 'A task said the plan is not signed in.';
 let stopLast = () => {};
 
 /**
  * Starts keeping plan verdicts: getStorage() -> the storage (or null before it exists), onSignedOut(family) fires once per new sign-out, now() -> ISO time.
- * One watcher per process (a second start replaces the first). Writes only settings.claudeCode / settings.codex. Returns the stop function.
+ * One watcher per process (a second start replaces the first). Writes only the plan's own record (RECORD). Returns the stop function.
  */
 export function watchPlanHealth(getStorage, {onSignedOut = () => {}, now = () => new Date().toISOString()} = {}) {
   stopLast();

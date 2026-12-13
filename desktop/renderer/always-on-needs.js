@@ -2,6 +2,7 @@
 // Why (3 Nov 2026, owner: "they should use their own API Key ... I think we should request it before we copy the template"): Free AI's token sits in the same key slot as a person's own key
 // and is never copied to GitHub (lib/github.js), so it counts as missing here (ownKeys), and the row says where else to go without a key: our servers.
 import '../i18n/screens-helpers.js';
+import '../i18n/ai-engines.js';
 import {t} from '../i18n/index.js';
 import {ownKeys} from './ai-engine-view.js';
 import {aiName} from './ai-name.js';
@@ -11,8 +12,8 @@ export function alwaysOnNeeds(state, key) {
   const secrets = state.secrets || {}, own = ownKeys(state), freeAi = !own[key.name] && !!secrets[key.name];
   return [
     !secrets.NOTION_TOKEN && {id: 'notion', title: t('helperMore.connectNotion'), why: t('helperMore.jobsSavedThere'), button: t('helperMore.connectNotionArrow')}, // about Notion
-    // Always on runs the chosen family's API engine (lib/ai/index.js alwaysOnEngine): Anthropic's key for Claude, OpenAI's for OpenAI.
-    !own[key.name] && {id: 'ai', title: t('helperMore.addProviderKey', {provider: key.provider}),
+    // Always on runs the chosen family's API engine (lib/ai/index.js alwaysOnEngine): the family's own key (ai-engines.js).
+    !own[key.name] && {id: 'ai', title: key.name === 'GEMINI_API_KEY' ? t('aiEngines.addGemini') : t('helperMore.addProviderKey', {provider: key.provider}),
       why: t('helperMore.githubOwnKeyWhy', {engine: freeAi ? aiName('free') : key.cli}),
       button: t('helperMore.addApiKeyArrow'), alt: {setting: 'hosted', button: t('helperMore.useOurServersArrow')}},
   ].filter(Boolean);

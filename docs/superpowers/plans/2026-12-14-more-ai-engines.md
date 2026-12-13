@@ -11,7 +11,7 @@ Gemini CLI is left out: Google moved free and AI Pro/Ultra accounts off it on 18
 
 ## Progress
 - [x] 1/2 Engines: app and Python adapters, models and prices, errors, the family rule, contract tests on fakes. Nobody can pick them yet. (proof: desktop/test/unit/main/ai-engines-more.test.js)
-- [ ] 2/2 Choice: key saving and check, Settings cards, wizard, Model menu, ⌘K, 7 languages, Always on secrets in the workflows; the site's engine lists first (jobadabra-web `shared/engines.js`, `shared/search-report.js`, answer counts).
+- [x] 2/2 Choice: key saving and check, Settings cards, wizard, Model menu, ⌘K, 7 languages, Always on secrets in the workflows; the site's engine lists first (jobadabra-web `shared/engines.js`, `shared/search-report.js`, answer counts). (proof: desktop/test/unit/renderer/ai-engines-choice.test.js)
 - [ ] One real call per engine before release, asked first (nothing has run against a real service).
 
 ## Known gaps

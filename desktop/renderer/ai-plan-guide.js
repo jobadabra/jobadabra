@@ -2,25 +2,31 @@
 // decides the state, this file says it in plain words with one next step, pages/ai-engine.js draws it. Never a path, an exit code or a raw message: that stays in "Copy details for support".
 // Why (2 Nov 2026, owner, a Windows tester who had only the Claude app): "We should never show a raw error. We should handle it properly. If the user has ChatGPT desktop or Claude Desktop,
 // we should say explicitly: we detected the app, but the CLI is still missing. Please install using this guide."
-// The install lines are the official ones: Claude Code from code.claude.com/docs/en/setup, Codex from the openai/codex README (checked 2 Nov 2026).
+// The install lines are the official ones: Claude Code from code.claude.com/docs/en/setup, Codex from the openai/codex README (checked 2 Nov 2026),
+// Antigravity from antigravity.google/docs (Get started, checked 14 Dec 2026).
 import '../i18n/screens-helpers.js';
+import '../i18n/ai-engines.js';
 import {t} from '../i18n/index.js';
 export const FAMILY = {
   claude: {app: t('helpers.claudeApp'), cli: 'Claude Code', plan: t('helpers.claudePlan'), account: t('helpers.claudeAccount'), file: 'claude', run: 'claude', page: 'https://code.claude.com/docs/en/setup',
     command: {win32: 'irm https://claude.ai/install.ps1 | iex', darwin: 'curl -fsSL https://claude.ai/install.sh | bash'}},
   openai: {app: t('helpers.chatgptApp'), cli: 'Codex', plan: t('helpers.chatgptPlan'), account: t('helpers.chatgptAccount'), file: 'codex', run: 'codex', page: 'https://developers.openai.com/codex/cli',
     command: {win32: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', darwin: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'}},
+  // terminalSignIn: Antigravity has no sign-in command, it asks inside its own window the first time `agy` runs, so its card shows the steps and no "Sign in" button.
+  google: {app: t('aiEngines.app'), cli: 'Antigravity', plan: t('aiEngines.plan'), account: t('aiEngines.account'), file: 'agy', run: 'agy', terminalSignIn: true, page: 'https://antigravity.google/docs/cli/overview/',
+    command: {win32: 'irm https://antigravity.google/cli/install.ps1 | iex', darwin: 'curl -fsSL https://antigravity.google/cli/install.sh | bash'}},
 };
 export const GIT_PAGE = 'https://git-scm.com/downloads/win';
 /** The exact line the app runs for an Install press, per kind and system: lib/plan-install.js builds its command from these, and the permission card shows them as they are (one source, so the card never says one thing and runs another). */
 export const INSTALL_LINES = {
   claude: {win32: 'irm https://claude.ai/install.ps1 | iex', darwin: 'curl -fsSL https://claude.ai/install.sh | bash'},
   openai: {win32: 'irm https://chatgpt.com/codex/install.ps1 | iex', darwin: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'},
+  google: {win32: 'irm https://antigravity.google/cli/install.ps1 | iex', darwin: 'curl -fsSL https://antigravity.google/cli/install.sh | bash'},
   git: {win32: 'winget install --id Git.Git -e --source winget --scope user --silent --accept-package-agreements --accept-source-agreements'},
 };
 /** The host each official line downloads from (Git: GitHub through winget). One list: lib/plan-reach.js checks it after a failed install and the card names it (Gitar, #4493). */
-export const INSTALL_SITE = {claude: 'claude.ai', openai: 'chatgpt.com', git: 'github.com'};
-const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}};
+export const INSTALL_SITE = {claude: 'claude.ai', openai: 'chatgpt.com', google: 'antigravity.google', git: 'github.com'};
+const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}, google: {vendor: 'Google', host: 'antigravity.google'}};
 export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'info', nothing: 'info', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
 
 const where = platform => (platform === 'win32' ? t('helpers.powershell') : t('helpers.terminal'));
@@ -62,8 +68,8 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
     case 'nothing': return installCard(t('helpers.cliMissing', {cli: f.cli}), t('helpers.cliPlan', {cli: f.cli, plan: f.plan}));
     case 'broken': return installCard(t('helpers.cliBroken', {cli: f.cli}), t('helpers.reinstallFix'));
     case 'sign-in': return out(t('helpers.cliSignIn', {cli: f.cli, account: f.account}),
-      t('helpers.providerSignIn', {provider: family === 'claude' ? 'Anthropic' : 'OpenAI'}),
-      inApp ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp ? more([check, details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([check, details])});   // check: a CLI that cannot say if it is signed in is checked only on a press (a test call costs; Gitar on #4490)
+      f.terminalSignIn ? t('aiEngines.signInText') : t('helpers.providerSignIn', {provider: VENDOR[family].vendor}),
+      inApp && !f.terminalSignIn ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp && !f.terminalSignIn ? more([check, details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([check, details])});   // check: a CLI that cannot say if it is signed in is checked only on a press (a test call costs; Gitar on #4490)
     case 'needs-git': return out(t('helpers.cliGit', {cli: f.cli}), t('helpers.installGitOnce'),
       [act('install-git', inApp ? t('helpers.installGit') : t('helpers.gitPage'), true)], {...(inApp ? {} : {page: GIT_PAGE}), ...more([details])});
     case 'elsewhere': return out(t('helpers.cliGone', {cli: f.cli}), t('helpers.chooseAgain', {cli: f.cli}),
@@ -74,7 +80,7 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
 
 /**
  * The permission card before an Install runs (owner, 3 Dec 2026: "ask for his permission to run a command on his PC"): the exact line, what it changes, what comes next, and three buttons.
- * which: 'claude' | 'openai' | 'git'. Same shape as guide(); `points` are the changes, `after` the sentence under them. Action ids: allow, cancel-install, install-myself.
+ * which: 'claude' | 'openai' | 'google' | 'git'. Same shape as guide(); `points` are the changes, `after` the sentence under them. Action ids: allow, cancel-install, install-myself.
  */
 export function consent(which, {platform = 'darwin'} = {}) {
   const win = platform === 'win32', git = which === 'git';
@@ -84,7 +90,7 @@ export function consent(which, {platform = 'darwin'} = {}) {
     : [t('helpers.consentDownload', {cli: f.cli, vendor: v.vendor, host: v.host}), t('helpers.consentPath', {cli: f.cli}), t('helpers.consentNoAdmin')];
   return {state: 'confirm', tone: 'info', title: git ? t('helpers.consentGitTitle') : t('helpers.consentTitle', {cli: f.cli}),
     text: git ? t('helpers.consentRunsGit') : t('helpers.consentRuns', {shell: win ? 'PowerShell' : 'Terminal'}), steps: [], command, points,
-    after: git ? '' : t('helpers.consentSignIn', {account: f.account, vendor: v.vendor}),
+    after: git ? '' : f.terminalSignIn ? t('aiEngines.afterInstall') : t('helpers.consentSignIn', {account: f.account, vendor: v.vendor}),
     actions: [{id: 'allow', label: t('helpers.allowInstall'), primary: true}, {id: 'cancel-install', label: t('helpers.cancel'), primary: false}],
     more: {steps: [], command: '', actions: [{id: 'install-myself', label: t('helpers.installMyself'), primary: false}]}};
 }

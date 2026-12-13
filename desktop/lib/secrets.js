@@ -27,7 +27,7 @@ export function ownSecretsPresent(storage) {
   return {...present, ANTHROPIC_API_KEY: !!ownAnthropic(storage)};
 }
 // Saved keys as dots plus their last 4 characters (never the key), for the ones that are the person's own.
-export function ownSecretHints(storage, names = ['ANTHROPIC_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'OPENAI_API_KEY', 'BRAVE_SEARCH_API_KEY']) {
+export function ownSecretHints(storage, names = ['ANTHROPIC_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'BRAVE_SEARCH_API_KEY']) {
   const own = ownSecretsPresent(storage);
   return Object.fromEntries(names.filter(name => own[name]).map(name => [name, `${'•'.repeat(12)}${(name === 'ANTHROPIC_API_KEY' ? ownAnthropic(storage) : storage.secret(name)).slice(-4)}`]));
 }

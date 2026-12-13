@@ -5,6 +5,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {ownKeys} from './ai-engine-view.js';
+import {ENGINE_IDS} from './ai-engines.js';
 // Each service's last live check, kept on this computer by Settings (pages/settings.js): the name and the one reader of that record.
 export const SERVICE_CACHE = 'serviceChecks';
 /** The kept record ({google, gmail, extension, …}), or null before the first check or when it cannot be read. */
@@ -38,13 +39,13 @@ export const extensionFrom = (record, {justStarted: started = false} = {}) => ({
 // The AI card of Settings → Connections: on only while the key works. keyBad = the provider refused the saved key (state().aiKeyBad, lib/ai-key-health.js).
 export const aiService = (ready, keyBad) => ({on: !!ready && !keyBad, words: ready && keyBad ? t('helpers.keyRefused') : ''});
 /**
- * Which AI the person is using, for the words after "Connected ·" on the AI row: 'cli' | 'codex' | 'openai' | 'api' (a key they saved) | 'free' (Free AI's token in the Anthropic key slot).
+ * Which AI the person is using, for the words after "Connected ·" on the AI row: a plan or another company's key (ai-engines.js ids), 'api' (a Claude key they saved) | 'free' (Free AI's token in the Anthropic key slot).
  * state: the window's state ({settings, secrets, ownSecrets}). Why (7 Nov 2026, #3459): the row named every engine that is not a plan "Anthropic API key", while the key slot (ownKeys, lib/secrets.js)
  * said "Not set" for Free AI's token; both now read the person's own keys.
  */
 export const aiSource = state => {
   const engine = state?.settings?.aiEngine;
-  if (engine === 'cli' || engine === 'codex' || engine === 'openai') return engine;
+  if (engine !== 'api' && ENGINE_IDS.includes(engine)) return engine;
   return ownKeys(state).ANTHROPIC_API_KEY ? 'api' : 'free';
 };
 // One key row of Connections → AI ([data-secret]): "✓ Connected", "Not set", or, for the one key the provider turned down (aiKeyBad = that key's name), "Key refused",

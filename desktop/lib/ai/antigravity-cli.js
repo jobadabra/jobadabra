@@ -14,6 +14,7 @@ import {chosenFile} from '../cli-files.js';
 import {AiError, attachments, usage as usageOf} from './contract.js';
 import {CliAdapter, cliError, conversation, jsonLine, runProcess, slots} from './cli-base.js';
 import {withPdfsAsPages} from './codex-cli.js';
+import {failureOf} from '../plan-failure.js';
 import {withoutAiKeys} from './keys.js';
 import {tierOf} from './models.js';
 import {dropNulls, withoutLimits} from './schema.js';
@@ -53,12 +54,16 @@ const listed = new Map();
 /** The model names this Antigravity offers (`agy models`), once per binary; empty when it does not answer. */
 export function models(binary, run = execFile) {
   if (!listed.has(binary)) {
-    listed.set(binary, new Promise(resolve => {
+    // An empty answer (not signed in yet) is not kept: the list is there once the person has signed in.
+    const asked = new Promise(resolve => {
       try {
         run(binary, ['models'], {timeout: 30000, env: agyEnv()}, (error, stdout) =>
           resolve(new Set(error ? [] : String(stdout || '').split('\n').map(line => line.trim().split(/\s+/)[0]).filter(Boolean))));
       } catch { resolve(new Set()); }
-    }));
+    });
+    listed.set(binary, asked);
+    asked.then(names => { if (!names.size) listed.delete(binary); });
+    return asked;
   }
   return listed.get(binary);
 }
@@ -137,4 +142,22 @@ export class Antigravity extends CliAdapter {
     const used = data.usage || {}, cached = used.cache_read_tokens || 0;
     return {...usageOf({input: Math.max(0, (used.input_tokens || 0) - cached), output: (used.output_tokens || 0) + (used.thinking_tokens || 0), cacheRead: cached, provider: 'google'}), model: data.model};
   }
+}
+
+const VERIFY_TIMEOUT_MS = 90 * 1000;
+/** Installed? Signed in? One tiny call on the person's own plan, kept in settings.antigravity for the status block and for jobs. Antigravity has no "am I signed in"
+ *  command, so the call says it: signed out, it stops before any model is asked (free). -> {installed, path, authenticated, failure, error, login}. */
+export async function verifyAntigravity(storage, {binary = antigravityBinary, spawnFn, run = execFile, now = () => new Date()} = {}) {
+  const file = binary();
+  let result = {installed: !!file, path: file, authenticated: false, failure: '', error: file ? '' : 'agy was not found', login: ''};
+  if (file) {
+    const failed = await new Antigravity({binary: file, run, timeout: VERIFY_TIMEOUT_MS, ...(spawnFn ? {spawnFn} : {})})
+      .messages.create({model: 'claude-haiku', max_tokens: 20, messages: [{role: 'user', content: 'Reply with the single word OK.'}]}).then(() => null, error => error);
+    const failure = failed && {kind: failed.kind || 'failed', text: failed.message}, signedOut = failure?.kind === 'signed-out';
+    // Over the plan's limit still means installed and signed in: say so, it works again later.
+    result = {...result, installed: failure?.kind !== 'missing', authenticated: !failure || failure.kind === 'limit', login: signedOut ? 'signed-out' : !failure || failure.kind === 'limit' ? 'signed-in' : 'unknown',
+      failure: failureOf(failure), error: failure?.text || ''};
+  }
+  storage.saveSettings({antigravity: {...result, checkedAt: now().toISOString()}});
+  return result;
 }

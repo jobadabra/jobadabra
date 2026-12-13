@@ -47,7 +47,7 @@ import {bestSession, renderDock, sessionList} from './sessions.js';
 import {openSetting, serviceListed, settingsPage, showServicesNow} from './settings.js';
 import {drawerActions} from '../job-drawer/drawer-actions.js';
 import {exportState, openExportMenu} from './jobs-export.js';
-import {ENGINE_CHOICES} from '../ai-engine-view.js';
+import {ENGINE_CHOICES, chosen as chosenEngine} from '../ai-engine-view.js';
 import {openWaitlist} from './plan-waitlist.js';
 import {openTune} from './tune.js';
 import {runCommand} from './actions.js';
@@ -176,6 +176,16 @@ function addOldScoresCommand(add) {
     () => document.dispatchEvent(new Event('rescore-ask')));
 }
 
+/** The AI engine's rows in ⌘K: each choice, and OpenRouter's Model menu while OpenRouter is the engine. */
+function aiCommands(add) {
+  // The AI engine's choices (pages/ai-engine.js): open Settings → Connections → AI and press the card, as by hand.
+  const press = (choice, wait) => setTimeout(() => document.querySelector(`#ai-engine-settings [data-choice="${choice}"]`)?.click(), wait);
+  for (const [choice, label, hint, words, family] of ENGINE_CHOICES) add('Settings', label, hint, `ai engine ${words}`, () => {
+    openSetting('ai'); if (family) press(family, 300); press(choice, family ? 700 : 300);
+  });
+  if (chosenEngine(shared.state?.settings) === 'openrouter') add('Settings', t('aiEngines.chooseModel'), t('aiEngines.modelHint'), 'ai engine openrouter model llm', () => { openSetting('ai'); setTimeout(() => document.getElementById('openrouter-model')?.click(), 400); });
+}
+
 export function paletteCommands() {
   const commands = [];
   // A row is a place (a page, card, section, Actions task) or a part of one (kind 'part': a button, a sub-heading); a part folds under its card in ⌘K
@@ -247,11 +257,7 @@ export function paletteCommands() {
     'show menu filter saved views applications active applying in progress rejected this week', () => { openView('jobs'); setFilters([option.id]); document.dispatchEvent(new CustomEvent('jobs-rerender')); }));
   // Each Reports tab (pages/reports.js), by what it holds.
   for (const [tab, label, words] of REPORT_TABS) add('Reports', finalText('openReports', {label}), '', words, () => { openView('reports'); loadReports(tab); });
-  // The AI engine's choices (pages/ai-engine.js): open Settings → Connections → AI and press the card, as by hand.
-  const press = (choice, wait) => setTimeout(() => document.querySelector(`#ai-engine-settings [data-choice="${choice}"]`)?.click(), wait);
-  for (const [choice, label, hint, words, family] of ENGINE_CHOICES) add('Settings', label, hint, `ai engine ${words}`, () => {
-    openSetting('ai'); if (family) press(family, 300); press(choice, family ? 700 : 300);
-  });
+  aiCommands(add);
   // The Pro plan (pages/plan.js), only when the site's plan is on: the Plan card in Settings → Plan.
   if (['test', 'live'].includes(shared.plan?.mode)) {
     const goPlan = () => { openSetting('plan'); };

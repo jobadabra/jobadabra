@@ -10,6 +10,8 @@ import {signInWait} from '../sign-in-wait.js';
 import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {pill} from '../components.js';
+import {API_OF, CLI_OF, ENGINE} from '../ai-engines.js';
+import {bindModelMenu} from './model-menu.js';
 import {DEFAULT_SCHEDULE, hostedRuns, nextWord, refusedWords, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
 import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
 import {browserNow} from './browser-progress.js';
@@ -164,7 +166,7 @@ function drawAlwaysOn() {
 // What Always on needs before GitHub can run anything: Notion, the person's own API key and GitHub, three sibling rows that each say what is missing and carry their own button
 // (owner, 4 Nov 2026: "Notion should not be inside Github. They should be siblings. Both of them are needed"). A friend once pressed "Turn on", read a path in plain text and did not know what to do.
 // The API key Always on needs for the chosen family.
-const aiKey = () => (aiFamily() === 'openai' ? {name: 'OPENAI_API_KEY', provider: 'OpenAI', cli: 'Codex'} : {name: 'ANTHROPIC_API_KEY', provider: 'Anthropic', cli: 'Claude Code'});
+const aiKey = () => { const {key, provider} = ENGINE[API_OF[aiFamily()]]; return {name: key, provider, cli: ENGINE[CLI_OF[aiFamily()]]?.program || provider}; };
 const cloudMissing = () => alwaysOnNeeds(shared.state, aiKey());   // renderer/always-on-needs.js
 function showCloudNeeds() {
   const on = !!shared.state.settings.cloud?.repo, {rows, done} = requirementRows(shared.state, aiKey(), {githubOn: on});
@@ -416,7 +418,8 @@ export async function init() {
     // Connected with the data still on this Mac: the move, in the same prompt as every connect (pages/notion-connect.js "Move to Notion").
     if (result.stayedOnMac) { shared.state = await window.pilot.state(); openNotionConnect({reason: 'move', where: 'settings', from: 'settings', then: () => loadSettings()}); }
   });
-  for (const [id, name, check] of [['anthropic', 'ANTHROPIC_API_KEY', 'checkAnthropic'], ['openai', 'OPENAI_API_KEY', 'checkOpenAI'], ['serpapi', 'SERPAPI_API_KEY', false], ['brave', 'BRAVE_SEARCH_API_KEY', false]]) {
+  for (const [id, name, check] of [['anthropic', 'ANTHROPIC_API_KEY', 'checkAnthropic'], ['openai', 'OPENAI_API_KEY', 'checkOpenAI'], ['gemini', 'GEMINI_API_KEY', 'checkGemini'],
+    ['openrouter', 'OPENROUTER_API_KEY', 'checkOpenRouter'], ['serpapi', 'SERPAPI_API_KEY', false], ['brave', 'BRAVE_SEARCH_API_KEY', false]]) {
     $(`set-${id}-save`).addEventListener('click', async () => {
       const value = $(`set-${id}`).value.trim();
       if (!value) return;
@@ -440,6 +443,7 @@ export async function init() {
       loadSettings();
     });
   }
+  bindModelMenu();
   bindExtension();
   bindTest();
   bindDesktopAiCard();

@@ -19,6 +19,12 @@ import {checkAnthropicKey} from './ai/anthropic-api.js';
 import {keyWorked} from './ai/refusals.js';
 import {registerPlanHandlers} from './plan-handlers.js';
 import {checkOpenAiKey} from './ai/openai-api.js';
+import {checkGeminiKey} from './ai/gemini-api.js';
+import {checkOpenRouterKey} from './ai/openrouter-api.js';
+import {registerModelHandlers} from './openrouter-model-handlers.js';
+import '../i18n/ai-engines.js';
+import {t as words} from '../i18n/index.js';
+import {ENGINE, isKeyEngine, isPlanEngine} from '../renderer/ai-engines.js';
 import {trackFlow} from './flow-health.js';
 import {log as appLog} from './log.js';
 import {registerNotifyHandlers} from './notify-handlers.js';   // Settings → Notifications
@@ -80,16 +86,18 @@ export function registerSetupHandlers(ctx) {
     return storage.secretsPresent();
   });
   // The AI engine (Settings → Connections → AI, the wizard's AI step; lib/claude-code.js): the user's own choice.
+  const keyOf = engine => (engine === 'api' ? aiFree.ownKey(storage) : storage.secret(ENGINE[engine].key));   // the person's own key, never Free's token
+  const noticed = engine => (isPlanEngine(engine) ? {[ENGINE[engine].notice]: true} : {});   // its card's words were shown
   ipcMain.handle('setAiEngine', (_, choice, options = {}) => {
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
     // An API key AI is never saved without its key (owner, 11 Dec 2026: "It should be not possible to save the AI settings, without AI key being set"): the key is saved first.
-    if (!options.free && ((choice === 'api' && !aiFree.ownKey(storage)) || (choice === 'openai' && !storage.secret('OPENAI_API_KEY')))) throw new Error(setupText('keyMissing'));
+    if (!options.free && isKeyEngine(choice) && !keyOf(choice)) throw new Error(setupText('keyMissing'));
     // Free is stored as 'api': choosing the API key leaves it (#1017), but the Free card's own save must not. Why (owner, 2 Dec 2026): an install
     // that had Claude or OpenAI picked pressed Free, startFreeAi turned it on, and this save turned it off again at once.
     // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant. A key-less API key save is refused above (owner, 11 Dec 2026).
     keepPrevious(storage, choice === 'api' && options.free ? 'free' : choice);   // the AI to offer going back to when this one cannot run (lib/ai-needed.js)
     if (choice === 'api' && !options.free) aiFree.leave(storage);
-    storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {}),
+    storage.saveSettings({aiEngine: choice, ...noticed(choice),
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
     return forWindow(storage.settings());
   });
@@ -102,15 +110,15 @@ export function registerSetupHandlers(ctx) {
       return result.ok ? {ok: true, settings: forWindow(storage.settings())} : {...result, error: displayText(result, result.error)};
     }
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
-    if (choice === 'api' || choice === 'openai') {
-      const key = choice === 'api' ? aiFree.ownKey(storage) : storage.secret('OPENAI_API_KEY');
+    if (isKeyEngine(choice)) {
+      const key = keyOf(choice);
       if (!key) return {ok: false, error: setupText('keyMissing')};
-      const tested = await (choice === 'api' ? testAnthropic : testOpenAi)(key);
+      const tested = await TEST[choice](key);
       if (!tested.ok) return tested;
     }
     keepPrevious(storage, choice);
     if (choice === 'api') aiFree.leave(storage);
-    storage.saveSettings({aiEngine: choice, ...(choice === 'cli' ? {claudeCodeNotice: true} : {}), ...(choice === 'codex' ? {codexNotice: true} : {})});
+    storage.saveSettings({aiEngine: choice, ...noticed(choice)});
     appLog('ai', 'AI switched', {to: choice, decidedBy: 'the person: Use'});
     return {ok: true, settings: forWindow(storage.settings())};
   });
@@ -123,8 +131,8 @@ export function registerSetupHandlers(ctx) {
     let code = '';
     return trackFlow('ai', route, attempt => { attempt.step('verify'); return test(key, error => { code = keyCode(error); }); }, done => ({ok: done.ok, code, handoff: code === 'refused'}));
   };
-  const testOpenAi = async (key, failed = () => {}) => {
-    try { await checkOpenAiKey(key); return {ok: true}; } catch (error) { failed(error); return {ok: false, error: error.status === 401 ? setupText('openaiRejected') : error.message}; }
+  const testWith = (check, refused) => async (key, failed = () => {}) => {
+    try { await check(key); return {ok: true}; } catch (error) { failed(error); return {ok: false, error: error.status === 401 ? refused() : error.message}; }
   };
   const testAnthropic = async (key, failed = () => {}) => {
     try {
@@ -141,10 +149,16 @@ export function registerSetupHandlers(ctx) {
       return {ok: false, error: error.status === 401 ? setupText('anthropicRejected') : error.message};
     }
   };
-  ipcMain.handle('checkOpenAI', async (_, pasted) => {
+  const TEST = {api: testAnthropic, openai: testWith(checkOpenAiKey, () => setupText('openaiRejected')), gemini: testWith(checkGeminiKey, () => words('aiEngines.geminiRejected')),
+    openrouter: testWith(checkOpenRouterKey, () => words('aiEngines.openrouterRejected'))};
+  const checkPasted = (engine, route) => async (_, pasted) => {
     const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('openai-key', testOpenAi, key);
-  });
+    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey(route, TEST[engine], key);
+  };
+  ipcMain.handle('checkOpenAI', checkPasted('openai', 'openai-key'));
+  ipcMain.handle('checkGemini', checkPasted('gemini', 'gemini-key'));
+  ipcMain.handle('checkOpenRouter', checkPasted('openrouter', 'openrouter-key'));
+  registerModelHandlers({ipcMain, storage, view: forWindow, failed: () => words('aiEngines.modelsFailed')});
   ipcMain.handle('setAiFallback', (_, on) => { storage.saveSettings({aiFallback: !!on}); return forWindow(storage.settings()); });
   ipcMain.handle('dismissEngineOffer', () => { storage.saveSettings({aiEngineOffered: true}); return forWindow(storage.settings()); });
   // Free AI for everyone (lib/ai-free.js).
@@ -153,10 +167,7 @@ export function registerSetupHandlers(ctx) {
     const result = await trackFlow('ai', 'built-in', attempt => { attempt.step('verify'); return aiFree.start(storage); }, done => ({ok: done.ok, code: 'free-failed'}));
     return result.ok ? result : {...result, error: displayText(result, result.error)};
   });
-  ipcMain.handle('checkAnthropic', async (_, pasted) => {
-    const cleaned = cleanSecret(pasted), {value: key, error} = cleaned;
-    return error ? {ok: false, error: displayText(cleaned, error)} : trackKey('anthropic-key', testAnthropic, key);
-  });
+  ipcMain.handle('checkAnthropic', checkPasted('api', 'anthropic-key'));
   ipcMain.handle('chooseCv', async () => {
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.chooseCv'), filters: [{name: t('native.cvFilter'), extensions: CV_FILES.extensions}], properties: ['openFile']});
     if (picked.canceled || !picked.filePaths[0]) return null;

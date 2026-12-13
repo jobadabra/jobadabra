@@ -61,7 +61,7 @@ export const INSTALL_URL = `https://github.com/apps/${APP_SLUG}/installations/ne
 const API = 'https://api.github.com';
 
 // Keys the cloud runs need (secrets), and what the app's own runs set (variables): same values as pipelineEnv.
-export const SECRET_NAMES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY'];
+export const SECRET_NAMES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY'];
 // Secrets kept outside the app's own store, e.g. the Google sign-in (the Python side keeps it in the Keychain):
 // main.js sets the reader; they go to the repo with the rest, so a Gmail check on GitHub can sign in.
 let extraSecrets = () => ({});
@@ -201,6 +201,12 @@ function euresVariable(variables, removed) {
   if (euresIsOn()) variables.JOBADABRA_EURES = '1'; else removed.push('JOBADABRA_EURES');
 }
 
+/** The repo variables naming the engine and, on OpenRouter, the one model the person picked for every step (none: Claude per step); what is not set is listed to be removed. */
+function engineVariables(engine, settings, variables, removed) {
+  if (engine !== 'api') variables.JOBADABRA_AI_ENGINE = engine; else removed.push('JOBADABRA_AI_ENGINE');
+  if (engine === 'openrouter' && settings.openrouterModel?.id) variables.JOBADABRA_OPENROUTER_MODEL = settings.openrouterModel.id; else removed.push('JOBADABRA_OPENROUTER_MODEL');
+}
+
 // What goes to the repo: the scheduled workflows, the user's search settings, keys and Notion IDs.
 export function payload(storage, templatesDir = path.join(REPO, 'templates', 'github-actions')) {
   const files = {};
@@ -238,7 +244,7 @@ export function payload(storage, templatesDir = path.join(REPO, 'templates', 'gi
   // The engine GitHub runs use (never a CLI there): the chosen family's API engine, on its own key (lib/ai/index.js alwaysOnEngine).
   // 'api' is the workflows' default, so it is only set for another family (and removed otherwise, so a switch back to Claude takes effect).
   const engine = ai.alwaysOnEngine(settings, ai.keysOf(storage));
-  if (engine !== 'api') variables.JOBADABRA_AI_ENGINE = engine; else removed.push('JOBADABRA_AI_ENGINE');
+  engineVariables(engine, settings, variables, removed);
   // Why (5 Nov 2026, owner): "Preparing the kit separately… brings no value": a kit is made only by Apply, so a repo that had automatic drafts on loses them here.
   removed.push('JOBADABRA_AUTO_KIT_MAX');
   if (secrets[ai.ENGINES[engine].key]) {

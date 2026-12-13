@@ -4,6 +4,7 @@
 // (the main process); test/unit/renderer/ai-name.test.js keeps them equal and fails on a new hard-coded "Claude" in a generic text.
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
+import {ENGINE} from './ai-engines.js';
 
 // Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
 const builtIn = () => t('helperMore.builtInAi');
@@ -18,8 +19,7 @@ export const MODELS = {
   none: {small: 'AI', main: 'AI', big: 'AI'},   // nothing chosen yet: generic, never "Claude"
 };
 // Each engine's family (lib/ai/index.js ENGINES). 'free' is the Claude family's API engine; nothing chosen reads as Claude, as before.
-const FAMILY = {api: 'claude', cli: 'claude', openai: 'openai', codex: 'openai', gemini: 'google', antigravity: 'google', openrouter: 'openrouter'};
-export const familyOf = engine => FAMILY[engine] || 'claude';   // 'free' is the Claude family's API engine: Claude-only features stay as they were
+export const familyOf = engine => ENGINE[engine]?.family || 'claude';   // 'free' is the Claude family's API engine: Claude-only features stay as they were
 const modelsOf = engine => (['free', 'none', 'antigravity'].includes(engine) ? engine : familyOf(engine));
 // Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named Built-in AI in the app's language (helperMore.builtInAi), never "Claude".
 // Nothing chosen and no Anthropic key: 'none', named "AI".

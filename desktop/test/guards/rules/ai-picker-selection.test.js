@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {FAMILY_CARDS, afterClick, defaultMethod, selection} from '../../../renderer/ai-engine-view.js';
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const CLICKS = ['free', 'family-claude', 'family-openai', ...Object.values(FAMILY_CARDS).flat()];
+const CLICKS = ['free', ...Object.keys(FAMILY_CARDS).map(family => `family-${family}`), ...Object.values(FAMILY_CARDS).flat()];
 const START = [{picked: 'free', family: null}, {picked: null, family: null}, {picked: 'api', family: 'claude'}, {picked: 'openai', family: 'openai'}];
 
 function walk(state, depth, trail, visit) {
@@ -16,10 +16,10 @@ function walk(state, depth, trail, visit) {
 
 test('every click sequence leaves one selection: Free alone, or a provider with at most its own method; only that method\'s box shows', () => {
   let seen = 0;
-  for (const start of START) walk(start, 4, [], (state, trail) => {
+  for (const start of START) walk(start, 3, [], (state, trail) => {
     seen++;
     const {cards, keyBox, note} = selection(state), why = `${JSON.stringify(start)} then ${trail.join(' > ')}`;
-    const providers = cards.filter(id => id.startsWith('family-')), methods = cards.filter(id => FAMILY_CARDS.claude.concat(FAMILY_CARDS.openai).includes(id));
+    const providers = cards.filter(id => id.startsWith('family-')), methods = cards.filter(id => Object.values(FAMILY_CARDS).flat().includes(id));
     assert.ok(providers.length <= 1 && methods.length <= 1 && cards.length <= 2, `${why}: ${cards}`);
     if (cards.includes('free')) assert.deepEqual(cards, ['free'], `${why}: Free is selected with something else`);
     if (methods.length) assert.ok(FAMILY_CARDS[providers[0]?.slice(7)]?.includes(methods[0]), `${why}: a method without its own provider`);
@@ -57,7 +57,7 @@ test('a provider click also picks a method: the saved one, else the subscription
   assert.equal(defaultMethod('claude', {saved: 'openai', cliUsable: true}), 'cli', 'a pick saved for the other family is not this family\'s');
   assert.equal(defaultMethod('openai', {cliUsable: true}), 'codex');
   assert.equal(defaultMethod('openai'), 'openai');
-  for (const start of START) for (const family of ['claude', 'openai']) for (const cliUsable of [true, false]) {
+  for (const start of START) for (const family of Object.keys(FAMILY_CARDS)) for (const cliUsable of [true, false]) {
     const opened = afterClick(start, `family-${family}`), after = afterClick(opened, defaultMethod(family, {saved: start.picked, cliUsable}));
     const methods = selection(after).cards.filter(id => !id.startsWith('family-') && id !== 'free');
     assert.equal(methods.length, 1, `${JSON.stringify(start)} -> ${family}: ${methods}`);

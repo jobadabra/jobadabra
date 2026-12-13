@@ -16,9 +16,10 @@ const L = INSTALL_LINES;
 export const INSTALLERS = {
   claude: {win32: ['powershell.exe', [...PS, L.claude.win32]], darwin: ['/bin/bash', ['-c', `set -o pipefail; ${L.claude.darwin}`]]},   // pipefail: a failed download ends the run (bash on empty input exits 0)
   openai: {win32: ['powershell.exe', [...PS, L.openai.win32]], darwin: ['/bin/bash', ['-c', `set -o pipefail; ${L.openai.darwin}`]]},
+  google: {win32: ['powershell.exe', [...PS, L.google.win32]], darwin: ['/bin/bash', ['-c', `set -o pipefail; ${L.google.darwin}`]]},
   git: {win32: ['winget', L.git.win32.split(' ').slice(1)]},
 };
-/** The CLI's own sign-in, started with the file the app found: it opens the provider's page in the browser and ends when the person has signed in. */
+/** The CLI's own sign-in (Antigravity has none: it asks the first time the person runs it), started with the file the app found: it opens the provider's page in the browser and ends when the person has signed in. */
 export const SIGN_IN_ARGS = {claude: ['auth', 'login'], openai: ['login']};
 export const HANG_GUARD_MS = {install: 10 * 60 * 1000, 'sign-in': 5 * 60 * 1000};   // only so a stuck process cannot block the next press
 
