@@ -14,6 +14,7 @@ import {messages as findRow} from './catalogs/pages/find-row.js';
 import {messages as readyTab} from './catalogs/pages/ready-tab.js';
 import {messages as scheduleApply} from './catalogs/pages/schedule-apply.js';
 import {messages as featureHints} from './catalogs/pages/feature-hints.js';
+import {messages as discoveryTours} from './catalogs/pages/discovery-tours.js';
 import {messages as alwaysOnConfirm} from './catalogs/pages/always-on-confirm.js';
 import {messages as setup} from './catalogs/pages/setup.js';
 import {messages as activity} from './catalogs/pages/activity.js';
@@ -82,6 +83,7 @@ for (const [locale, messages] of Object.entries(findRow)) registerMessages(local
 for (const [locale, messages] of Object.entries(readyTab)) registerMessages(locale, 'pagesReadyTab', messages);
 for (const [locale, messages] of Object.entries(scheduleApply)) registerMessages(locale, 'pagesScheduleApply', messages);
 for (const [locale, messages] of Object.entries(featureHints)) registerMessages(locale, 'pagesFeatureHints', messages);
+for (const [locale, messages] of Object.entries(discoveryTours)) registerMessages(locale, 'pagesDiscoveryTours', messages);
 for (const [locale, messages] of Object.entries(alwaysOnConfirm)) registerMessages(locale, 'pagesAlwaysOnConfirm', messages);
 for (const [locale, messages] of Object.entries(setup)) registerMessages(locale, 'pagesSetup', messages);
 for (const [locale, messages] of Object.entries(activity)) registerMessages(locale, 'pagesActivity', messages);

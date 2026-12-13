@@ -1,0 +1,33 @@
+// "New in this version" (renderer/whats-new-list.js) and the mini-tours (pages/mini-tours.js): every line and stop points at something that exists, in all seven languages.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {test} from 'node:test';
+import {messages} from '../../../i18n/catalogs/pages/discovery-tours.js';
+import {NEWS} from '../../../renderer/whats-new-list.js';
+import {MINI, stopsNow} from '../../../renderer/pages/mini-tours.js';
+
+const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
+const said = key => Object.entries(messages).filter(([, words]) => !words[key]).map(([locale]) => locale);
+
+test('each new thing has its place on the page and its words', () => {
+  assert.equal(new Set(NEWS.map(item => item.id)).size, NEWS.length, 'an id is used once');
+  for (const {id, target, view, section} of NEWS) {
+    assert.ok(html.includes(target.slice(1, -1)), `${id}: ${target}`);
+    assert.ok(html.includes(`data-view="${view}"`) && (!section || html.includes(`data-settings-page="${section}"`)), id);
+    for (const part of ['Title', 'Text']) assert.deepEqual(said(`news${id[0].toUpperCase()}${id.slice(1)}${part}`), [], id);
+  }
+});
+
+test('each mini-tour has two or three stops, with words in every language', () => {
+  for (const [place, stops] of Object.entries(MINI)) {
+    assert.ok(stops.length >= 2 && stops.length <= 3, place);
+    for (const stop of stops) for (const part of ['Title', 'Text']) assert.deepEqual(said(stop.id + part), [], stop.id);
+  }
+});
+
+test('an empty page has nothing to walk through: fewer than two stops on screen is no tour', () => {
+  assert.equal(stopsNow('interviews', () => true).length, 3);
+  assert.equal(stopsNow('interviews', target => target !== '#iv-glance-prep').length, 2);
+  assert.deepEqual(stopsNow('sessions', target => target === '#ss-decision'), []);
+  assert.deepEqual(stopsNow('reports', () => true), []);
+});

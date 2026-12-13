@@ -14,15 +14,15 @@ const job = (n, extra = {}) => ({url: `https://jobs.example/${n}`, code: `j${n}`
 const STRONG = [job(1), job(2), job(3)], GAIN = {url: 'https://jobs.example/1', from: 80, to: 88};
 
 // One person's app on its second day of use: its saved lists, what was used, what was sent, and a clock to move.
-function person(t, {jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1} = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-hints-')), sent = [], me = {jobs, focus, used: new Set(used), now: START, setupDone: true, sent};
+function person(t, {jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1, newsIds = [], setupDone = true} = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-hints-')), sent = [], me = {jobs, focus, used: new Set(used), now: START, setupDone, sent};
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   for (const draft of drafts) { fs.mkdirSync(path.join(dir, 'interviews', draft.id), {recursive: true}); fs.writeFileSync(path.join(dir, 'interviews', draft.id, 'meta.json'), JSON.stringify(draft)); }
   const lists = {jobs: () => ({jobs: me.jobs}), focus: () => ({focus: {items: me.focus}})};
   const storage = {path: name => path.join(dir, name), settings: () => ({setupDone: me.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
     readText: name => { const list = lists[path.basename(name, '.json')]; if (name.startsWith('view-cache/')) return list ? JSON.stringify({at: '', workspace: '', result: list()}) : '';
       return fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : ''; }};
-  const start = () => createFeatureHints({storage, now: () => me.now, track: (name, props) => { sent.push({name, props}); return true; }, steps: {isUsed: name => me.used.has(name), uses: name => uses[name] || 0}});
+  const start = () => createFeatureHints({storage, newsIds: me.newsIds || newsIds, now: () => me.now, track: (name, props) => { sent.push({name, props}); return true; }, steps: {isUsed: name => me.used.has(name), uses: name => uses[name] || 0}});
   Object.assign(me, {storage, start, hints: start()});
   for (let i = 0; i < day; i++) { me.hints.at('focus'); me.now += DAY; }
   me.ask = (place, ctx) => me.hints.at(place, ctx)?.feature || null;
@@ -94,11 +94,73 @@ test('only the feature and the answer leave, once each; no job, no company', t =
   const p = person(t, {jobs: STRONG}); p.ask('job', GAIN); p.ask('job', GAIN); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'Müller AG'); p.hints.answer('__proto__', 'opened');
   assert.deepEqual(p.sent, ['shown', 'opened'].map(answer => ({name: 'feature_hint', props: {feature: 'tailor', where: 'app', answer}})));
   for (const {name, props} of p.sent) { assert.ok(EVENTS.includes(name) && USE_SIGNALS.includes(name)); assert.deepEqual(cleanProps(props), props); }
-  assert.ok(Object.keys(HINTS).every(name => Object.hasOwn(FEATURES, name)));
+  assert.ok(Object.entries(HINTS).every(([name, hint]) => hint.many || Object.hasOwn(FEATURES, name)));
 });
 
 test('a broken disk gives no hint and never throws', () => {
   const broken = {path: () => '/nowhere', settings: () => ({setupDone: true}), readText: () => { throw new Error('disk'); }, writeText: () => { throw new Error('disk'); }};
   const hints = createFeatureHints({storage: broken, steps: {isUsed: () => false, uses: () => 0}});
   assert.equal(hints.at('jobs'), null); hints.answer('tailor', 'opened'); hints.take(); assert.equal(hints.free(), false);
+});
+
+const lacking = n => job(n, {fit: 40, check: {match: {missing: [{kind: 'detail', label: 'Notice period'}, {kind: 'detail', label: 'Nationality'}]}}});
+
+test('a Profile fact two forms asked for: named once, with its own limits; not when the Profile holds it or could not be read', t => {
+  const me = person(t, {jobs: [lacking(1), lacking(2)]});
+  assert.equal(me.hints.asksFact(), true);
+  assert.equal(me.hints.at('jobs', {held: null}), null, 'Your details could not be read');
+  const all = ['Notice period', 'Nationality'].map(label => ({label, value: 'x'}));
+  assert.equal(me.hints.at('jobs', {held: all}), null);
+  const first = me.hints.at('jobs', {held: []});
+  assert.deepEqual([first.feature, first.count], ['fact', 2]);
+  assert.equal(me.hints.at('jobs', {held: []}).fact, first.fact, 'the same one while it waits');
+  me.hints.answer('fact', 'not-now');
+  assert.equal(me.hints.asksFact(), false, 'the day is over: Your details are not read again');
+  me.now += DAY;
+  const held = [{label: first.label, value: 'x'}], next = me.hints.at('jobs', {held});
+  assert.notEqual(next.fact, first.fact, 'another fact has its own limits');
+  assert.deepEqual(me.sent.map(each => each.props.feature), ['fact', 'fact'], 'which fact never leaves');
+  assert.doesNotMatch(JSON.stringify(me.sent), /otice|ationality/);
+});
+
+test('a mini-tour: once, not on the first day, and it takes the day', t => {
+  const me = person(t, {day: 0, jobs: [lacking(1), lacking(2)]});
+  assert.equal(me.hints.tour('interviews'), false, 'the first day has the first tour');
+  me.now += DAY;
+  assert.equal(me.hints.tour('interviews'), true);
+  assert.deepEqual([me.hints.tour('profile'), me.hints.free(), me.hints.at('jobs', {held: []})], [false, false, null]);
+  me.hints.toured('interviews', 'not-now');
+  me.now += DAY;
+  assert.equal(me.start().tour('interviews'), false, 'never again, also after a restart');
+  assert.equal(me.hints.tour('profile'), true);
+  assert.equal(me.hints.tour('nowhere'), false);
+  assert.deepEqual(me.sent.map(each => [each.props.feature, each.props.where, each.props.answer]), [['tour-interviews', 'tour', 'shown'], ['tour-interviews', 'tour', 'not-now'], ['tour-profile', 'tour', 'shown']]);
+  for (const {props} of me.sent) assert.deepEqual(cleanProps(props), props);
+});
+
+test('no mini-tour of a place whose features the person found alone, nor after a pop-up that day', t => {
+  assert.equal(person(t, {used: ['tailor']}).hints.tour('job'), false);
+  const me = person(t);
+  me.hints.take();
+  assert.equal(me.hints.tour('job'), false);
+});
+
+test('New in this version: after an update only, three at most, for the day, until closed', t => {
+  const me = person(t, {newsIds: ['e', 'd', 'c', 'b']});
+  assert.deepEqual(me.hints.news(), ['e', 'd', 'c']);
+  assert.deepEqual(me.hints.news(), ['e', 'd', 'c'], 'Focus opened again');
+  assert.equal(me.hints.free(), false);
+  me.hints.newsDone();
+  assert.deepEqual(me.hints.news(), []);
+  me.now += DAY;
+  assert.deepEqual(me.hints.news(), [], 'what did not fit is not new tomorrow');
+  me.newsIds = ['f', 'e', 'd', 'c', 'b'];
+  assert.deepEqual(me.start().news(), ['f'], 'the next update tells only its own');
+});
+
+test('a fresh install: nothing is new to it, also once setup is done', t => {
+  const me = person(t, {newsIds: ['a'], setupDone: false, day: 0});
+  assert.deepEqual(me.hints.news(), []);
+  me.setupDone = true; me.now += DAY;
+  assert.deepEqual([me.hints.news(), me.start().news()], [[], []]);
 });

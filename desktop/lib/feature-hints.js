@@ -2,17 +2,21 @@
 // Why (owner, 13 Dec 2026: "How we can better help users discover our features... step by step, when they reached the needed step... but without overwhelming them"; the plan approved the same day, "Yes, as drawn"):
 // docs/superpowers/plans/2026-12-13-feature-discovery.md. The window draws it (renderer/pages/feature-hints.js); who used what is lib/feature-steps.js.
 // Invariants:
-//   - one unasked thing a day over everything: a hint and the connection pop-ups (renderer/popup-slot.js) take the same day; a hint already shown today stays the day's one until it is answered or used;
+//   - one unasked thing a day over everything: a hint, a mini-tour, "New in this version" and the connection pop-ups (renderer/popup-slot.js) take the same day; a hint already shown today stays the day's one until it is answered or used;
 //   - a hint is shown on at most MAX_SHOWN days, AGAIN_DAYS apart at least ("Not now" and not answering count the same), never once the feature was used, never on the first day of use;
 //   - a condition that cannot be read is false: a wrong hint is worse than none; nothing here throws or starts anything;
 //   - only the feature's fixed name and the answer leave (PostHog's feature_hint), once each per person, with Technical reports on; what a hint says about a job or an interview stays here.
 // Guard: test/unit/main/feature-hints.test.js.
+import {NEWS} from '../renderer/whats-new-list.js';
+import {askedFacts, stillMissing} from './asked-facts.js';
 import * as interviews from './interviews.js';
 import * as viewCache from './view-cache.js';
 
 const FILE = 'feature-hints.json', DAY_MS = 86400000;
-export const MAX_SHOWN = 2, AGAIN_DAYS = 7, STRONG = 70, IMPORT_DAYS = 5, PANELS = 5;
+export const MAX_SHOWN = 2, AGAIN_DAYS = 7, STRONG = 70, IMPORT_DAYS = 5, PANELS = 5, NEWS_MAX = 3;
 const ANSWERS = ['opened', 'not-now'];
+// The mini-tours (renderer/pages/mini-tours.js has their stops), each once, the first time its place opens after the first day; none when the person found the place's features alone.
+const TOURS = {job: ['tailor', 'match'], sessions: [], interviews: ['record', 'prep', 'calendar'], profile: []};
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
 /** The day on this computer's own calendar, YYYY-MM-DD. */
@@ -26,8 +30,11 @@ const strongLeft = storage => jobsOf(storage).filter(job => job.fit >= STRONG &&
 const within = (at, now, days) => { const ms = Date.parse(at) - now; return ms > 0 && ms <= days * DAY_MS; };
 const coming = (storage, now, days) => jobsOf(storage).filter(job => job.next_interview && within(job.next_interview, now, days)).sort((a, b) => Date.parse(a.next_interview) - Date.parse(b.next_interview));
 
+const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: storage.settings().questionVerdicts, never: storage.settings().missingFacts?.never});
+
 /**
  * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses})` -> what the words and the button need, or a falsy value.
+ * `many`: one hint for several things (a Profile fact each), so no one use ends it; `when` then gives the `key` the limits count by.
  * Not here on purpose: what already has its own notice at the right moment (Re-score, Ready to send, Gmail, LinkedIn, Telegram, Always on, the extension).
  */
 export const HINTS = {
@@ -41,6 +48,7 @@ export const HINTS = {
     const job = strongLeft(storage).find(one => one.url === ctx.url), {from, to} = ctx;
     return job?.code && !job.tailored && Number.isInteger(from) && Number.isInteger(to) && to > from && strongLeft(storage).length >= 3 && {from, to};
   }},
+  fact: {at: 'jobs', many: true, when: ({storage, ctx}) => { const fact = stillMissing(factsAsked(storage), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url}; }},
   batch: {at: 'jobs', when: ({storage, uses}) => { const count = Math.min(uses('apply'), jobsOf(storage).filter(applied).length); return count >= 3 && strongLeft(storage).length >= 3 && {count}; }},
   match: {at: 'job', when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
@@ -48,22 +56,24 @@ export const HINTS = {
 };
 
 /** One app's hints. `steps` = {isUsed(name), uses(name)} (lib/feature-steps.js); `track` is PostHog's. -> {at, answer, free, take, hinted}; none throws. */
-export function createFeatureHints({storage, steps, track = () => {}, now = () => Date.now(), hints = HINTS}) {
+export function createFeatureHints({storage, steps, track = () => {}, now = () => Date.now(), hints = HINTS, newsIds = NEWS.map(each => each.id)}) {
   const kept = quietly(() => JSON.parse(storage.readText(FILE))) || {};
-  const state = {days: kept.days || [], day: kept.day || null, shown: {...kept.shown}, panels: kept.panels || [], told: {...kept.told}};   // day: {date, by: 'popup' | 'hint', feature?, done?}; shown: feature -> {times, day}
+  const state = {days: kept.days || [], day: kept.day || null, shown: {...kept.shown}, panels: kept.panels || [], told: {...kept.told}, toured: kept.toured || [], news: kept.news || null};
+  // day: {date, by: 'popup' | 'hint' | 'tour' | 'news', feature?, key?, ids?, done?}; shown: a hint's key -> {times, day}; toured: places; news: the ids already seen, null before the first look
   const save = () => quietly(() => storage.writeText(FILE, JSON.stringify(state)));
   const today = () => dayOf(now());
   const taken = () => (state.day?.date === today() ? state.day : null);
-  function tell(feature, answer) {
+  function tell(feature, answer, where = 'app') {
     const key = `${feature} ${answer}`;
-    if (state.told[key] || quietly(() => track('feature_hint', {feature, where: 'app', answer})) === false) return;
+    if (state.told[key] || quietly(() => track('feature_hint', {feature, where, answer})) === false) return;
     state.told[key] = true;
   }
+  if (!state.news && quietly(() => !storage.settings().setupDone)) { state.news = [...newsIds]; save(); }   // a fresh install: nothing is new to it
   /** Notes that the app is used today (the first days only: the conditions count to IMPORT_DAYS). */
   function noteDay() { if (state.days.length < IMPORT_DAYS && !state.days.includes(today())) { state.days.push(today()); save(); } }
-  const wanted = (name, place, ctx) => hints[name].at === place && !steps.isUsed(name) && quietly(() => hints[name].when({storage, now: now(), ctx, seen: state, uses: steps.uses})) || null;
-  function mayShow(name) {
-    const {times = 0, day = ''} = state.shown[name] || {};
+  const wanted = (name, place, ctx) => hints[name].at === place && (hints[name].many || !steps.isUsed(name)) && quietly(() => hints[name].when({storage, now: now(), ctx, seen: state, uses: steps.uses})) || null;
+  function mayShow(key) {
+    const {times = 0, day = ''} = state.shown[key] || {};
     return times < MAX_SHOWN && (!day || today() >= dayOf(new Date(`${day}T12:00:00`).getTime() + AGAIN_DAYS * DAY_MS));
   }
   function at(place, ctx = {}) {
@@ -77,23 +87,59 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     const used = taken();
     if (used) {   // the day's one thing: the same hint again while it waits for an answer (the page was drawn again, another job was opened), else nothing
       const words = used.by === 'hint' && !used.done && Object.hasOwn(hints, used.feature) && wanted(used.feature, place, ctx);
-      return words ? {feature: used.feature, ...words} : null;
+      return words && (words.key || used.feature) === (used.key || used.feature) ? {feature: used.feature, ...words} : null;
     }
     for (const name of Object.keys(hints)) {
-      const words = mayShow(name) && wanted(name, place, ctx);
-      if (!words) continue;
-      state.shown[name] = {times: (state.shown[name]?.times || 0) + 1, day: today()};
-      state.day = {date: today(), by: 'hint', feature: name};
+      const words = wanted(name, place, ctx), key = words?.key || name;
+      if (!words || !mayShow(key)) continue;
+      state.shown[key] = {times: (state.shown[key]?.times || 0) + 1, day: today()};
+      state.day = {date: today(), by: 'hint', feature: name, key};
       tell(name, 'shown'); save();
       return {feature: name, ...words};
     }
     return null;
   }
+  function asksFact() {
+    if (!storage.settings().setupDone) return false;
+    noteDay();
+    const used = taken();
+    if (state.days.length < 2 || (used && (used.done || used.feature !== 'fact'))) return false;
+    return factsAsked(storage).some(({id}) => (used ? used.key === `fact ${id}` : mayShow(`fact ${id}`)));
+  }
+  /** A place opened: true when its mini-tour goes now. It takes the day, and is never offered again. */
+  function tour(place) {
+    if (!Object.hasOwn(TOURS, place) || state.toured.includes(place) || !storage.settings().setupDone) return false;
+    noteDay();
+    if (state.days.length < 2 || taken() || TOURS[place].some(name => steps.isUsed(name))) return false;
+    state.toured.push(place); state.day = {date: today(), by: 'tour'};
+    tell(`tour-${place}`, 'shown', 'tour'); save();
+    return true;
+  }
+  /** "New in this version" on Focus: the ids to show, [] when there is nothing new or the day is taken. */
+  function news() {
+    const ids = newsIds;
+    if (!storage.settings().setupDone) return [];
+    state.news ||= [];
+    const used = taken();
+    if (used) return used.by === 'news' && !used.done ? used.ids.filter(id => ids.includes(id)) : [];
+    const fresh = ids.filter(id => !state.news.includes(id)).slice(0, NEWS_MAX);
+    if (!fresh.length) return [];
+    state.news = [...ids]; state.day = {date: today(), by: 'news', ids: fresh};   // seen once shown: it stays on Focus for today, and what did not fit is not new tomorrow
+    save();
+    return fresh;
+  }
   return {
+    tour: place => quietly(() => tour(place)) || false,
+    /** How a mini-tour ended: 'opened' (to its last stop) or 'not-now' (skipped). */
+    toured(place, answer) { if (state.toured.includes(place) && ANSWERS.includes(answer)) { tell(`tour-${place}`, answer, 'tour'); save(); } },
+    news: () => quietly(news) || [],
+    newsDone() { if (taken()?.by === 'news') { state.day.done = true; save(); } },
+    /** Whether the fact hint could show now: only then is it worth reading Your details. */
+    asksFact: () => !!quietly(asksFact),
     at: (place, ctx) => quietly(() => at(place, ctx)) || null,
     /** The person pressed its button ('opened') or Not now: it goes for today either way. */
     answer(feature, answer) {
-      if (!Object.hasOwn(hints, feature) || !state.shown[feature] || !ANSWERS.includes(answer)) return;
+      if (!Object.hasOwn(hints, feature) || !Object.keys(state.shown).some(key => key === feature || key.startsWith(`${feature} `)) || !ANSWERS.includes(answer)) return;
       if (taken()?.feature === feature) state.day.done = true;
       tell(feature, answer); save();
     },

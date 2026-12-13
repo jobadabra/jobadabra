@@ -6,9 +6,9 @@ Owner, 13 Dec 2026: "Yes, as drawn" (the blue line, the 8 features, the limits, 
 
 ## Progress
 - [x] 1/4 Site: "Used after a hint" on App usage, the privacy line, /open for Interviews (web #719) (proof: none: merged in the private site repo as 6d53560)
-- [ ] 2/4 App: the list, the daily limit, the 8 hints, the events; the tip line removed
-- [ ] 3/4 App: 3 mini-tours, New in this version, the 8-stop first tour
-- [ ] 4/4 App: the Monday line
+- [x] 2/4 App: the list, the daily limit, the 8 hints, the events; the tip line removed (#4672) (proof: desktop/test/unit/main/feature-hints.test.js)
+- [x] 3/4 App: 4 mini-tours, New in this version, the 8-stop first tour, the missing Profile fact (proof: desktop/integration/app/screen-mini-tours.test.js)
+- [ ] 4/4 App: the Monday line, or the top missing fact
 
 ## In short
 The app keeps one list of features. Each has a condition read from what the person has done. When one is true and the feature was never used,
@@ -61,12 +61,17 @@ In this order; the first one true on the screen the person is on wins.
 ## 4. Mini-tours (2–3 stops, once, the first time the screen opens)
 | Screen | Stops |
 |---|---|
-| A job's panel | Match · Documents · ⋯ |
-| Applying, first session | status · what needs you · the bar at the foot |
+| A job's panel | Match · Application · Documents (the panel has no ⋯; the first tour shows the row's More menu) |
+| Applying, first session | where each application stands · what needs you · how far the form is (only while its card shows) |
 | Interviews | Record · Preparation · Calendar |
+| Profile (owner, 13 Dec 2026) | CV · Your details · What we learned |
 Not on the day of the first-launch tour, and it takes that day's slot. Working on ends it, as today.
 
-**New in this version:** after an update, one card, only if that release lists something (at most 3, newest first, each with "Show me"). A fresh install sees none. The list is a file in the app, written in the PR that adds the feature.
+**New in this version:** after an update, one card, only if that release lists something (at most 3, newest first, each with "Show me"). A fresh install sees none. The list is a file in the app (`desktop/renderer/whats-new-list.js`), written in the PR that adds the feature.
+It is a card at the top of Focus, for the day or until closed.
+
+**The Profile, from real moments (owner, 13 Dec 2026: "Yes, add to fd"):** a line on Jobs names the one fact most forms asked for and the Profile lacks: "Add your notice period once. 4 forms asked for it." [Add it]
+opens Fill your details on that fact. Counted from stored form checks and from what fills met, at least 2 forms, 8 facts (`desktop/lib/asked-facts.js`). Each fact has its own "at most twice". Scorer gaps are left out for now.
 
 ## 5. The Monday message
 One line at the end of the weekly report: "One thing you haven't tried: {feature}. {what it does}. [Open]".
@@ -75,6 +80,7 @@ One line at the end of the weekly report: "One thing you haven't tried: {feature
 - [Open] uses the site's /open page. Today it opens Jobs or Applying only, so it needs Interviews and one feature name. It only shows the place, never starts work.
 - A report made on GitHub (the older Always on) has no marks, so it has no line.
 - It uses the same list and the same "at most twice".
+- No feature to name: the top missing fact instead ("Add X: N jobs asked for it this week"). Never both.
 
 ## 6. Measuring
 - New event `feature_hint` {feature, where: app | tour | weekly, answer: shown | opened | not-now}, once each per person. Same switch as the other reports.
