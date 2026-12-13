@@ -35,7 +35,8 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   const stale = entry => entry && (entry.v !== VERSION || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
-  const mayBeAnswered = entry => answersNow && entry?.answers && entry.answers !== answersAt && entry.reuse === 'reusable' && !entry.covered_by && !entry.onlyJob;
+  // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.
+  const mayBeAnswered = entry => answersNow && entry.answers !== answersAt && entry.reuse === 'reusable' && !entry.covered_by && !entry.onlyJob;
   const real = [...new Set(labels.filter(label => label && !looksLikeFieldId(label)))], isNew = label => !known[keyOf(label)] || stale(known[keyOf(label)]);
   const fresh = [...real.filter(isNew), ...real.filter(label => !isNew(label) && mayBeAnswered(known[keyOf(label)])).slice(0, AGAIN_FOR_ANSWERS)];
   if (!fresh.length || !(ai.client || ai.apiKey)) return {verdicts: known, usage: null};

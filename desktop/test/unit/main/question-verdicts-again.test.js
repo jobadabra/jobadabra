@@ -14,7 +14,7 @@ function rig() {
     return {content: [{type: 'text', text: JSON.stringify({verdicts: labels.map(label => ({label, verdict: 'reusable', sensitive: false, fact: label === 'Your mobile' && text.includes('Phone') ? 'Phone' : '',
       covered_by: label === 'When can you start?' && text.includes('3 months') ? 'Notice period' : '', value: '', topic: ''}))})}]};
   }}};
-  return {asked: () => asked.splice(0), run: (labels, options) => ensure(storage, labels, {...options, ai: {client}})};
+  return {asked: () => asked.splice(0), older: () => { for (const each of Object.values(settings.questionVerdicts)) delete each.answers; }, run: (labels, options) => ensure(storage, labels, {...options, ai: {client}})};
 }
 
 test('a caller that read neither the details nor the answers asks nothing again and changes no kept verdict', async () => {
@@ -50,4 +50,17 @@ test('a new saved answer asks the open questions again, once, at most 20 at a ti
   assert.equal(asked().length, 11, 'the rest at the next check');
   await run(labels, saved);
   assert.deepEqual(asked(), [], 'then nothing');
+});
+
+test('an open question kept by an older version, with no note of the answers it was judged against, is asked once more', async () => {
+  const {asked, run, older} = rig(), labels = ['When can you start?'];
+  await run(labels, {facts: FACTS, answered: []});
+  older();
+  asked();
+  const saved = {facts: FACTS, answered: [{question: 'Notice period', answer: '3 months'}]};
+  const {verdicts} = await run(labels, saved);
+  assert.deepEqual(asked(), labels);
+  assert.equal(Object.values(verdicts)[0].covered_by, 'Notice period');
+  await run(labels, saved);
+  assert.deepEqual(asked(), []);
 });
