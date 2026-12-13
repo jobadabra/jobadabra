@@ -10,8 +10,8 @@ import {rowOf, view as easyApplyView} from '../easy-apply-words.js';
 import {inNotion} from '../store-words.js';
 
 const always = () => true;
-// "On your own accounts" is the way picked on the Always on card now (pages/always-on-choice.js), or the one that runs.
-const ownAccounts = () => shared.alwaysOnWay === 'own' || !!shared.state.settings.cloud?.repo;
+// "On your own accounts" is the way picked on the Always on card now (pages/always-on-choice.js); nothing picked yet: a repository set up before says it.
+const ownAccounts = () => (shared.alwaysOnWay ? shared.alwaysOnWay === 'own' : !!shared.state.settings.cloud?.repo);
 
 // Off (owner, 12 Dec 2026: "Gmail only (Recommended)"): the engine's src/sources/gmail_route.py READ_CALENDAR. The Google Calendar row then shows only
 // while a Google sign-in is still connected, so it can be disconnected; it is not required.
@@ -42,7 +42,7 @@ const ALL_SERVICES = [
   {id: 'brave', name: t('pagesLinkedinServices.webSearch'), icon: 'search', what: t('pagesLinkedinServices.findOwnSites'), needed: always, connect: t('pagesDetails.addKey')},
   {id: 'cloud', name: t('pagesLinkedinServices.githubAlways'), icon: 'cloud', what: t('pagesLinkedinServices.runsMacOff'), needed: ownAccounts, connect: t('pagesCommon.setup')},
   {id: 'tg-cloud', name: t('pagesLinkedinServices.cloudflareButtons'), icon: 'zap', what: t('pagesLinkedinServices.botMacOff'), connect: t('pagesCommon.setup'),
-    needed: () => !!shared.state.settings.cloud?.repo && !!shared.state.settings.telegramChatId},  // it starts runs in the GitHub repository from the Telegram bot's buttons
+    needed: () => ownAccounts() && !!shared.state.settings.cloud?.repo && !!shared.state.settings.telegramChatId},  // it starts runs in the GitHub repository from the Telegram bot's buttons
 ];
 export const SERVICES = ALL_SERVICES.filter(service => offered(service.id));
 export const isRequired = service => (typeof service.required === 'function' ? service.required() : !!service.required);

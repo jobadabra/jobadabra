@@ -31,6 +31,11 @@ test('GitHub and Notion come with "On your own accounts"; picking our servers ta
   assert.deepEqual(listed(), ['ai', 'notion', 'gmail', 'extension', 'linkedin-jobs', 'cloud']);
   shared.alwaysOnWay = 'ours';
   assert.ok(!listed().includes('cloud') && !listed().includes('notion'));
+  state({settings: {cloud: {repo: 'example/jobs'}, telegramChatId: '1'}});   // a repository set up before: our servers still take it away, until it is what runs
+  assert.ok(!listed().some(id => ['cloud', 'tg-cloud', 'notion'].includes(id)));
+  assert.ok(listed({cloud: true}).includes('cloud'));
+  shared.alwaysOnWay = '';
+  assert.ok(listed().includes('cloud'), 'nothing picked yet: the repository says the way');
 });
 
 test('Notion is listed while the data is kept there; Telegram when it is picked for updates or nothing else tells the person', () => {
