@@ -31,7 +31,8 @@ MISSING_TEXT = 'This needs your Gemini API key (Settings → Connections → AI)
 
 def send(url, headers, body, timeout):
     """One POST -> (status, the JSON it answered); a refusal is returned with its status, never raised."""
-    request = urllib.request.Request(url, data=body, headers=headers, method='POST')
+    from ...sources.ats import USER_AGENT   # here, not at the top: the source readers import the AI engines
+    request = urllib.request.Request(url, data=body, headers={'User-Agent': USER_AGENT, **headers}, method='POST')
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
