@@ -45,10 +45,15 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function ended(url) {
     return serial(async () => { const app = await appOf(url); return endedRun(app, await load(app)); });
   }
-  async function queue(url, session, mode, config) {
+  /** `held(session)`: whether this app still has that session's card; without it (the cloud's path) a stored run is always taken as live. */
+  async function queue(url, session, mode, config, held = null) {
     return serial(async () => {
       if (!['fill', 'auto'].includes(mode)) throw new Error('Unknown background Apply mode');
-      const app = await appOf(url), old = await load(app);
+      const app = await appOf(url);
+      let old = await load(app);
+      // Why (13 Dec 2026, live test): a form filled in an earlier run of the app, whose session is gone (a new install, another computer, a cleared list), still read "ready for review" here. The start-up sweep hands over only
+      // the sessions it has, so Apply said "Started", filled nothing and showed a closed page. Nothing was pressed: that run ended with its browser, as after a quit, and the job starts afresh below.
+      if (held && old && !old.manualOverride && BEFORE_PRESS.has(old.state) && !held(old.session)) old = await manual(app, old, 'app_closed');   // words-ok: our own hand-off reason id, not page knowledge
       // Why (2026-10-27, owner; 5 Nov 2026, owner's screenshot): reapplying or changing modes never resets a job's CAPTCHA or unknown-submit handoff (7 Nov 2026, #3363: except a live Full automation item that could still press, refused for another mode below); any other finished
       // hand-off (Stop, Cancel, a quit or update before the press) starts a new run, or the job came back as "Needs you · Try again" in its old mode and never launched.
       // The test itself is `endedRun` above, shared with Apply in Chrome (7 Nov 2026), so both modes treat an ended run the same way.

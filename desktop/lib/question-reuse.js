@@ -42,7 +42,7 @@ export async function classify({labels, answered = [], facts = [], company = '',
   const ai = client || (apiKey ? anthropicApi(apiKey) : null);
   if (!ai) return out;
   out.usage = {};
-  // Why (28 Oct 2026, PR A review): one call for every label hit max_tokens past ~44 verdicts and the cut JSON threw on every read; chunks of CHUNK fit.
+  // Why (28 Oct and 13 Dec 2026): a reply longer than max_tokens is cut and lost, so each call asks at most CHUNK questions (measured above); AT_ONCE calls together keep a big check short.
   const groups = Array.from({length: Math.ceil(labels.length / CHUNK)}, (_, i) => labels.slice(i * CHUNK, (i + 1) * CHUNK)), parts = [];
   let next = 0;
   const worker = async () => { for (let i = next++; i < groups.length; i = next++) parts[i] = await classifyChunk(ai, {labels: groups[i], answered, facts, company, host}).catch(error => ({error})); };
