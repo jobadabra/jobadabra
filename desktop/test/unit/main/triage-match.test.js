@@ -37,7 +37,9 @@ test('the same missing detail asked twice by one form is listed once', () => {
 });
 
 function storage() {
-  return createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-')), 'x'), {encrypt: v => v, decrypt: v => v});
+  const made = createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-')), 'x'), {encrypt: v => v, decrypt: v => v});
+  made.saveSettings({telemetry: false});   // the shared label meanings are never asked of the live site (test/no-live-site.mjs)
+  return made;
 }
 
 test('a whole check is ONE AI call for every new question across its forms, and each form gets its own missing list', async () => {

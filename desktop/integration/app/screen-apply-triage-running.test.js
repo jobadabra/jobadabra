@@ -155,7 +155,7 @@ test('Stop says it is stopping, reads nothing more, and the idle dialog comes ba
   const {stopping, done, after, gated} = screen.result;
   assert.match(stopping.words, /^Stopping/);
   assert.equal(stopping.stopDisabled, true);
-  assert.deepEqual(done, {read: 1, failed: 0}, 'only the one finished read counts');
+  assert.deepEqual(done, {read: 1, failed: 0, gone: 0}, 'only the one finished read counts');
   assert.equal(gated, 2, 'the third job was never read');
   assert.deepEqual(after.footer, ['Close', 'Check 2 jobs'], 'the one job read is no longer offered');
   assert.deepEqual([after.scope, after.results.length], ['Stopped · 1 of 3 checked', 1], 'what it found stays until the dialog closes');
@@ -165,7 +165,7 @@ test('Stop says it is stopping, reads nothing more, and the idle dialog comes ba
 
 test('a read that could not be made is listed as Couldn\'t read with its reason, counted apart from the reads, and the one that needs nothing says Can auto-apply', live, () => {
   const {mixed, rows, again} = screen.result;
-  assert.deepEqual(mixed, {read: 1, failed: 1});
+  assert.deepEqual(mixed, {read: 1, failed: 1, gone: 0});
   assert.equal(rows.length, 2);
   assert.match(rows[0], /Birch Labs.*Can auto-apply/);
   assert.match(rows[1], /Cedar Group.*Couldn't read/);

@@ -8,7 +8,7 @@ import {localEnv} from '../../../lib/server-env.js';
 import {createStorage} from '../../../lib/storage.js';
 import * as questions from '../../../lib/questions.js';
 import {compareReads, matchReads, missingOf} from '../../../lib/triage-match.js';
-import {answerContext} from '../../../../app-core/src/extension.js';
+import {answerContext} from '../../../shared/app-core/extension.js';
 import {queueMissing} from '../../../lib/queue-job-missing.js';
 import * as verdicts from '../../../lib/question-verdicts.js';
 import {keyOf} from '../../../renderer/question-filter.js';
