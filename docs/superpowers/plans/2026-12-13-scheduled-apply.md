@@ -27,7 +27,7 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 - [x] 4/10 Jobs list: own words for "fully ready"; its filter left out (proof: desktop/test/unit/renderer/apply-triage-pick.test.js)
 - [x] 5/10 Applying → Ready to send, the tab with the three groups (proof: desktop/integration/app/screen-ready-tab.test.js)
 - [x] 6/10 One report per run, with its Recent activity row (proof: desktop/test/unit/main/scheduled-report.test.js)
-- [ ] 7/10 Both rows live with their start states and notice, the CLAUDE.md safety line, practice app proof
+- [x] 7/10 Both rows live with their start states and notice, the CLAUDE.md safety line, practice app proof (proof: desktop/integration/app/screen-schedule-apply.test.js)
 - [ ] 8/10 The popup after Always on is enabled
 - [ ] 9/10 Site: the cloud fill opens beyond the owner's install, with limits
 - [ ] 10/10 The computer hands its next run to the cloud when it leaves

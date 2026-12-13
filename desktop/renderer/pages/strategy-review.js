@@ -12,6 +12,7 @@ import {loadJobs} from './jobs.js';
 import {openView} from './nav.js';
 import {hideCards, showCards} from './setup-strategy.js';
 import {toastMessage} from './startup.js';
+import {setupPatch} from './schedule-apply.js';
 import {goStep, saveState, showSetupFinish} from './wizard.js';
 import {byStore} from '../store-words.js';
 import {titleCase} from '../fragment-words.js';
@@ -171,7 +172,7 @@ const outside = (dialog, event) => {
 async function finishSetup() {
   setupFinishReady = false;
   hideCards();
-  shared.state.settings = await window.pilot.saveSettings({setupDone: true});
+  shared.state.settings = await window.pilot.saveSettings({setupDone: true, ...setupPatch()});
   show($('wizard'), false); show($('app'));
   openView('jobs');
   loadJobs();

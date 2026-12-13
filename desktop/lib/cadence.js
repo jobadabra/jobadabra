@@ -5,7 +5,8 @@
 // (src/employer_index.py). Installs set up before that keep their daily pace (migrate.js → pinScoutSchedule): their scheduled search ends with it (lib/search-steps.js scoutDue).
 // mail: twice a day by default (owner, 12 Dec 2026: "So let's make the gmail check twice a day", "by default"): each check is paid Truto calls past
 // the free allowance; a saved choice stays as it was.
-export const DEFAULTS = {search: 4, insights: 'daily', scout: 'off', mail: 2, ready: 0, apply: 0};
+// ready: twice a day by default, for installs that already exist too (owner, 13 Dec 2026); it never submits, and no run starts before the person was told (settings.readyToldAt, lib/scheduled-apply.js). apply: off.
+export const DEFAULTS = {search: 4, insights: 'daily', scout: 'off', mail: 2, ready: 2, apply: 0};
 export const CHOICES = {
   search: [1, 2, 3, 4, 6, 8, 12, 24, 0],   // hours between searches; 0 = off
   insights: ['daily', 'off'],              // morning insight (and the Monday weekly report)

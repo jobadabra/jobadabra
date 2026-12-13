@@ -14,6 +14,7 @@ import {notCheckedNotice} from './not-checked-notice.js';
 import * as telegram from './telegram.js';
 import {useBotApi} from './waiting-message.js';
 import {cloudNextAt, nextAt, nextMailAt} from './schedule.js';
+import {nextApplyAt} from './scheduled-apply.js';
 import {serversNextAt} from './one-place.js';
 import {log as appLog} from './log.js';
 import {runState} from './run-state.js';
@@ -67,6 +68,7 @@ export function createAppNotify(ctx) {
     return {runs: shownRuns(runs), running: pipeline.running() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
       nextStep: settings.nextStep || null,   // what the newest Find jobs run's card says comes next (plan P3; read fresh at each redraw, renderer/pages/next-step-line.js)
       nextSearchAt: serversNextAt() ?? nextAt(settings) ?? cloud.search, nextMailAt: nextMailAt(settings) ?? cloud.mail,
+      nextReadyAt: nextApplyAt(settings, 'ready'), nextApplyAt: nextApplyAt(settings, 'apply'),
       cloud: !!settings.cloud?.repo, historyLoaded: !!runState.notionRuns,  // false until the run history was read from Notion
       busy: critical.labels()};  // the app's own work under way (the start-up move into Notion…): its engine steps take the run lock too
   }

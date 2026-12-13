@@ -11,6 +11,8 @@ import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {pill} from '../components.js';
 import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
+import {allowSchedule, init as initScheduleApply, toldPatch} from './schedule-apply.js';
+import {autoConfirmed} from '../apply-settings-model.js';
 import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
@@ -50,7 +52,10 @@ export function showScheduleState(next = shared.nextRuns || {}) {
   let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
   gmail = lastChecks()?.gmail?.connected ?? null;
   const when = at => nextWord(at);
+  const timed = kind => (value(kind) === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place(kind), when(next[kind])].filter(Boolean).join(' · ')]);
   const state = {
+    ready: timed('ready'),
+    apply: value('apply') !== '0' && !autoConfirmed(shared.state?.settings) ? [t('pagesScheduleApply.needsAuto'), '', '', 'warn'] : timed('apply'),
     search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place('search'), when(searchAt)].filter(Boolean).join(' · ')],
     mail: value('mail') === '0' ? [t('pagesCommon.off')] : gmail === false ? [t('pagesCommon.connectGmail'), '', '', 'warn'] : [t('pagesCommon.on'), [place('mail'), when(next.mail)].filter(Boolean).join(' · ')],
   };
@@ -87,13 +92,18 @@ function updateRepo() {
   }, REPO_DELAY);
 }
 async function saveSchedule(select) {
+  const kind = select.dataset.schedule;
+  if (!await allowSchedule(kind, select.value)) { showSchedule(); return; }   // "Not now": the row goes back to what is saved
   const schedule = scheduleWith(shared.state.settings.schedule, select.dataset.schedule, /^\d+$/.test(select.value) ? Number(select.value) : select.value);
-  await window.pilot.saveSettings({schedule});
+  await window.pilot.saveSettings({schedule, ...(kind === 'ready' ? toldPatch() : {})});   // choosing a time here is knowing what it does
   shared.state = await window.pilot.state();
   const task = select.closest('.task-row')?.querySelector('b')?.textContent || t('pagesFinalLabels.schedule');
   savedToast(t('pagesCommon.saved'), `${task}: ${select.selectedOptions[0]?.textContent}`);
-  updateRepo();
+  if (kind === 'search' || kind === 'mail') updateRepo();   // the other two never run on GitHub
+  showScheduleState(shared.nextRuns = nextRunsOf(await window.pilot.runs().catch(() => ({}))));
 }
+/** The next time of every schedule, from the app's activity answer. */
+export const nextRunsOf = data => ({search: data.nextSearchAt, mail: data.nextMailAt, ready: data.nextReadyAt, apply: data.nextApplyAt});
 async function saveReminders() {
   await window.pilot.saveSettings({focusReminders: $('set-remind').checked});
   $('focus-remind').checked = $('set-remind').checked;
@@ -257,7 +267,9 @@ export async function init() {
     savedToast(t('pagesConnections.localRuns'), t('pagesAuditFirst.a47'));
   }));
   $('run-mode-more').addEventListener('click', () => openSetting('cloud'));
-  document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => { saveSchedule(select); showScheduleState(); }));
+  document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
+  initScheduleApply({changed: showSchedule});
+  document.addEventListener('apply-saved', async () => { shared.state = await window.pilot.state(); showScheduleState(); });   // Full automation turned off: Apply for me says what it misses
   $('set-remind').addEventListener('change', saveReminders);
   $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
   $('set-autoprep').addEventListener('change', saveAutoPrep);

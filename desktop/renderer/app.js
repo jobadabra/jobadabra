@@ -15,7 +15,7 @@ import {init as linkedinImport} from './pages/linkedin-import.js';
 import {init as demo} from './pages/demo.js';
 import {init as activity} from './pages/activity.js';
 import {init as strategyReview} from './pages/strategy-review.js';
-import {init as settings} from './pages/settings.js';
+import {init as settings, openSetting} from './pages/settings.js';
 import {init as theme} from './pages/theme.js';
 import {init as textSize} from './pages/text-size.js';
 import {init as nav, paletteCommands, openView} from './pages/nav.js';
@@ -138,7 +138,7 @@ const rowApply = job => createRowApply(job, {rerender: renderJobs}), showReady =
 readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
   session: item => openSession(item.id), answer: (job, missing) => openReadinessQueue(job, missing),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
-  check: () => document.getElementById('triage-open').click()}});
+  check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 document.addEventListener('readiness-checked', showReady);
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
 sessionStop();

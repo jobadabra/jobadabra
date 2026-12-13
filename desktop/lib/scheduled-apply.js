@@ -27,6 +27,8 @@ const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 50
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
 
 const saved = settings => settings.scheduledApply || {};
+/** Whether `kind` is on: a time is chosen, and for Ready to send (on by default) the person was told what it does (`readyToldAt`: the setup's last step, the one notice after the update, or the row itself). Pure. */
+export const isOn = (settings, kind) => !!cadence(settings)[kind] && (kind !== 'ready' || !!settings.readyToldAt);
 const slotsOf = (settings, kind, day) => (APPLY_HOURS[cadence(settings)[kind]] || []).map(hour => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).getTime());
 
 /** The time of today that is due and not yet used for `kind` ('ready' | 'apply'), in ms, or null. Two missed times give one run. A schedule just turned on has no mark yet (`since`), so it waits for its next time. Pure. */
@@ -39,7 +41,7 @@ export function dueSlot(settings, kind, now = Date.now()) {
 
 /** When `kind` runs next (ms): now when a time is due, else its next time; null when off or not set up. Pure. */
 export function nextApplyAt(settings, kind, now = Date.now()) {
-  if (!settings.setupDone || !cadence(settings)[kind]) return null;
+  if (!settings.setupDone || !isOn(settings, kind)) return null;
   const today = new Date(now), tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
 }
@@ -69,6 +71,8 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     if (!fresh) return {read: await step.storedCheck(job)};
     const done = await step.checkOne(job, {notices: 'none'});
     if (done.kit?.refused === true || done.cancelled) return {stop: true, read: null};   // no AI, no credit, Stop: no other job would do better
+    // Why (13 Dec 2026, seen in the practice app): with no application written (its posting could not be read) the batch cannot start the job, however simple its form is: three of them on top of the list started nothing at every run.
+    if (done.kit?.ok === false) return {read: null, made: true};
     return {read: done.check, made: !done.stored};
   }
 
@@ -115,6 +119,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
       started = (result?.outcomes || []).filter(item => item.status === 'started').map(item => item.url);
     } finally { report.began(mark, started); }
     remember('taken', started);
+    remember('later', [...ready].filter(url => !started.includes(url)));   // it did not start: the others go first next time
     return log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
   }
 
@@ -124,7 +129,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     try {
       report.together(Object.keys(MODES).every(kind => cadence(storage.settings())[kind] && dueSlot(storage.settings(), kind, clock()) !== null));
       for (const kind of Object.keys(MODES)) {
-        const settings = storage.settings(), on = !!cadence(settings)[kind], since = saved(settings)[kind]?.since;
+        const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
         if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
         if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
         if (dueSlot(settings, kind, clock()) === null) continue;

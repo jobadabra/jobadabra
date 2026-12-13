@@ -1,0 +1,73 @@
+/* global document, window */
+// Settings → Schedules in the app's demo window, layer 2: the Ready to send and Apply for me rows (owner, 13 Dec 2026), the question before Apply for me turns on, and the one-time notice.
+// Safety: a "Not now" at either question leaves Apply for me off; the demo logs every blocked action and none may be an application.
+// Job: serve stored answers
+import assert from 'node:assert/strict';
+import {before, test} from 'node:test';
+import {needsElectron} from '../../test/needs-electron.js';
+import {probeWindow} from './window-probe.js';
+
+const live = {skip: needsElectron.skip};
+let screen;
+
+before(() => {
+  if (needsElectron.skip) return;
+  screen = probeWindow({settings: {schedule: {search: 4, mail: 3}, apply: {mode: 'check', chosenAt: '2026-01-01T00:00:00.000Z'}}, timeout: 180000, script: async kit => {
+    await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
+    const [{openSetting}, questions] = await Promise.all([import('./pages/settings.js'), import('./pages/schedule-apply.js')]);
+    openSetting('schedule');
+    const row = kind => document.querySelector(`[data-schedule="${kind}"]`), state = kind => kit.text(`[data-schedule-state="${kind}"]`);
+    const saved = async () => (await window.pilot.state()).settings;
+    const choose = (kind, value) => { row(kind).value = value; row(kind).dispatchEvent(new window.Event('change')); };
+    const dialog = document.getElementById('schedule-apply-dialog'), full = document.getElementById('auto-confirm-dialog');
+    await kit.until(() => row('ready').value === '2' && /On/.test(state('ready')), 'the saved schedule to be drawn');
+    const start = {ready: row('ready').value, apply: row('apply').value, applyState: state('apply'), severe: kit.severe('settings')};
+
+    choose('apply', '2');
+    await kit.until(() => dialog.open, 'the question before Apply for me');
+    const asked = dialog.innerText, whileAsked = (await saved()).schedule.apply ?? null;
+    document.getElementById('schedule-apply-no').click();
+    await kit.until(() => row('apply').value === '0', 'the row to go back after Not now');
+    const declined = (await saved()).schedule.apply ?? null;
+
+    choose('apply', '2');
+    await kit.until(() => dialog.open, 'the question again');
+    document.getElementById('schedule-apply-yes').click();
+    await kit.until(() => full.open, 'Full automation to ask its own confirmation');
+    document.getElementById('auto-confirm-cancel').click();
+    await kit.until(() => row('apply').value === '0', 'the row to go back after Full automation was declined');
+    const half = await saved();
+
+    const noticed = questions.openReadyNotice();
+    await kit.until(() => dialog.open, 'the notice');
+    const notice = dialog.innerText;
+    document.getElementById('schedule-apply-no').click();
+    await noticed;
+    const off = await saved();
+    choose('ready', '1');
+    await kit.until(async () => (await saved()).schedule.ready === 1, 'the new time to be saved');
+    await kit.until(() => /\d\d:\d\d/.test(state('ready')), 'the next run beside the row');
+    return {start, asked, whileAsked, declined, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next: state('ready')};
+  }});
+});
+
+test('Ready to send starts on, twice a day, and Apply for me starts off', live, () => {
+  assert.deepEqual([screen.result.start.ready, screen.result.start.apply, screen.result.start.applyState], ['2', '0', 'Off']);
+  assert.deepEqual(screen.result.start.severe, []);
+});
+
+test('Apply for me turns on only after its question and Full automation\'s own confirmation: a Not now at either saves nothing', live, () => {
+  assert.match(screen.result.asked, /without asking you each time[\s\S]*at most 3 a run and 2 runs a day, never LinkedIn/);
+  assert.deepEqual([screen.result.whileAsked, screen.result.declined], [null, null]);
+  assert.deepEqual(screen.result.half, {apply: null, mode: 'check'});
+});
+
+test('the notice says it never presses Submit, and "Turn off" switches Ready to send off and nothing else', live, () => {
+  assert.match(screen.result.notice, /upload your CV[\s\S]*never presses Submit/);
+  assert.deepEqual(screen.result.off, {ready: 0, told: true, search: 4});
+  assert.match(screen.result.next, /while open · \w+ 09:00/);
+});
+
+test('no application was asked for', live, () => {
+  assert.deepEqual(screen.log.filter(line => line.includes('a blocked action was called')), []);
+});
