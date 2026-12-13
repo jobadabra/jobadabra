@@ -26,7 +26,17 @@ test('pack and unpack round trip; a text that is not ours is null; another posti
   assert.deepEqual(entry.read.match.missing, [{kind: 'detail', label: 'Phone'}]);
   assert.equal(isFresh(entry, JOB), true);
   assert.equal(isFresh(entry, {...JOB, posted_at: '2026-11-05'}), false, 'a reposted posting is read again');
-  for (const bad of ['', 'x', '{"v":2,"read":{}}', null]) assert.equal(unpack(bad), null);
+  for (const bad of ['', 'x', '{"v":3,"read":{}}', null]) assert.equal(unpack(bad), null);
+});
+
+test('a form checked before its menus were read is checked again; an older check with another answer still holds; which questions are choices is kept', async () => {
+  const old = read => JSON.stringify({v: 1, at: '2026-11-07T10:00:00Z', posted: '2026-11-01', read});
+  assert.equal(unpack(old({...SIMPLE, match: {missing: [], unjudged: 0}})), null);
+  assert.equal(unpack(old({simple: false, why: 'account'})).read.why, 'account');
+  const asked = [], {readiness} = make({read: {...SIMPLE, picks: [0]}, match: async given => { asked.push(...given); return Object.fromEntries(given.map(item => [item.url, {missing: [{kind: 'detail', label: 'Phone'}], unjudged: 0}])); }});
+  await readiness.checkOne(JOB);
+  await readiness.storedCheck(JOB);
+  assert.deepEqual(asked.map(item => item.picks), [[0], [0]], 'the first match and the one from the stored check');
 });
 
 test('a stored check stays under the Notion text limit: questions go first, then the match is cut', () => {

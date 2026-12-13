@@ -42,18 +42,20 @@
     return el.type !== 'radio' || !el.name || ![...document.querySelectorAll('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.checked);
   };
   // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
-  const open = () => {
+  const open = () => [...new Set(openRows().map(row => row.label))];
+  // The same, each with `pick`: answered by choosing (a pair, a menu, a group of options), not by typing or by one tick.
+  const openRows = () => {
     const pairs = choices(), inPair = el => pairs.some(pair => pair.box.contains(el));
-    const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => pair.label);
-    for (const el of document.querySelectorAll(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push(R.clean(el.labels[0]));
+    const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => ({label: pair.label, pick: true}));
+    for (const el of document.querySelectorAll(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(el.labels[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
     // A question whose star is on its title (a legend over radios or boxes): open when every control of its own area is a choice and none is on.
     for (const item of cover.audit(document, [], shown)) {
       if (item.shared || !starred(item.title)) continue;
       const own = [...item.area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].filter(el => shown(el) && !inPair(el));
       const choice = el => el.matches('input[type=radio], input[type=checkbox], [role=radio], [role=checkbox]');
-      if (own.length && own.every(choice) && !own.some(el => el.checked || on(el) || el.dataset.jobadabraChosen === '1')) missing.push(item.question);
+      if (own.length && own.every(choice) && !own.some(el => el.checked || on(el) || el.dataset.jobadabraChosen === '1')) missing.push({label: item.question, pick: own.length > 1});
     }
-    return [...new Set(missing)];
+    return missing;
   };
   // Menus drawn with no input of their own: [{el, label, required, proven, state}]. Why (13 Dec 2026, seen live): four such menus, empty, were in nobody's list, so a form missing them read as complete.
   // Invariants: proven only for our own pick, still shown (page/read-back.js ownPick), the one thing the send check takes; state "filled" also for a choice the page showed among its options, and '' (not
@@ -74,6 +76,12 @@
   };
   // The required menus not proven answered, by their words. Apart from open(): that one names only what is known to be empty, and this may stop a menu the person or the site answered.
   const unproven = () => menus().filter(menu => menu.required && !menu.proven).map(menu => menu.label);
+  // Every required question an untouched form shows that a list of its inputs does not say, for the readiness check: [{label, pick}]. Why (13 Dec 2026, seen live): the check listed typed boxes only, so a form
+  // with six required menus was promised as "can be applied automatically" and the fill stopped at the first one.
+  const questions = () => {
+    const picked = [...document.querySelectorAll('select, [role=combobox]')].filter(el => shown(el) && !el.disabled && R.marked(el)).map(el => ({label: R.clean(el.labels?.[0] || el.getAttribute('aria-label') || ''), pick: true}));
+    return [...openRows(), ...menus().filter(menu => menu.required && menu.state !== 'filled').map(menu => ({label: menu.label, pick: true})), ...picked].filter(row => row.label);
+  };
   // filesShown(ms): resolves {waited, shown} once every file we attached shows in its field, or after `ms`. Why (13 Dec 2026, the practice app): a field that shows the CV's name 6 s after the attach was judged
   // in between as "the CV is missing", so a finished form went back to the person. The page's own change ends the wait; `ms` counts once per field, so one that never shows its file is not waited for again.
   const since = new WeakMap();
@@ -90,5 +98,5 @@
     const limit = setTimeout(end, ms);
     seen.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true});
   });
-  window.__jobadabraAsked = {choices, uploads, open, menus, unproven, filesShown};
+  window.__jobadabraAsked = {choices, uploads, open, menus, unproven, questions, filesShown};
 })();

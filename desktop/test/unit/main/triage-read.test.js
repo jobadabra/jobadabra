@@ -43,6 +43,12 @@ test('a simple look carries its required questions (trimmed, strings only, at mo
   assert.deepEqual(readFromLook({simple: false, why: 'check', questions: ['Phone']}).questions, ['Phone'], 'a form that may need a check keeps its questions for the match (#4325)');
 });
 
+test('the questions answered by choosing are kept as places in the list; a form without one has none', () => {
+  const read = readFromLook({simple: true, why: '', questions: [' First name ', 'Worked here before?', 'Country'], picks: ['Country', 'Worked here before?', 'Not asked']});
+  assert.deepEqual([read.questions, read.picks], [['First name', 'Worked here before?', 'Country'], [1, 2]]);
+  assert.equal('picks' in readFromLook({simple: true, why: '', questions: ['First name']}), false);
+});
+
 test('a page that refused the label read sends questions null, kept as null (answers not checked), never an empty list', () => {
   assert.equal(readFromLook({simple: true, why: '', questions: null}).questions, null);
 });

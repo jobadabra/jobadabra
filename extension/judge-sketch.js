@@ -16,5 +16,8 @@ async function withReaders(tabId, frameId, world, more) {
 // tabId, frameId, world ('MAIN' or none) -> the sketch, or undefined.
 export const sketchOf = (tabId, frameId = 0, world) => withReaders(tabId, frameId, world, {func: accountSketch});
 
+/** The required questions a form shows that a list of its inputs does not say (page/asked-fields.js questions): [{label, pick}], or undefined when the page cannot be read. */
+export const questionsShown = tabId => withReaders(tabId, 0, undefined, {func: () => window.__jobadabraAsked?.questions()});
+
 /** Waits until every file we attached shows on the page, `ms` at most (page/asked-fields.js filesShown); at once when we attached none. -> {waited, shown}, or undefined when the page cannot be read: the caller goes on. */
 export const attachedFilesShown = (tabId, frameId = 0, world, ms) => withReaders(tabId, frameId, world, {func: limit => window.__jobadabraAsked?.filesShown(limit), args: [ms]});

@@ -37,19 +37,22 @@ async function contactsOf(storage, labels, read = contactKeys) {
  * @param {(label: string) => string} contactOf the contact detail a label asks for, by its Your details name, or ''. Why (13 Dec 2026): an empty one is no fact the AI can name, so "Phone *" came back as a question in
  *   the person's own words; the answers page never takes a contact field, so "Answer it" opened nothing. Empty, it blocks as that detail.
  * @param {Set<string>} saved the questions the answers page answers in these very words (lib/questions.js answeredKeys): a reusable one is covered, with no judgment needed
+ * @param {number[]} picks places in `labels` of the questions answered by choosing (a menu, a Yes/No pair, options): the apply step can write a text for this one job or tick an agreement, but not choose for the person,
+ *   so a one_job or consent question among them blocks unless a saved answer covers it (13 Dec 2026, seen live: "Have you ever been employed by us?" in a menu)
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set()) {
+export function missingOf(labels, judged, facts, contactOf = () => '', saved = new Set(), picks = []) {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
   const missing = [];
   let unjudged = 0, unnamed = 0;
   const add = item => { if (!missing.some(each => each.kind === item.kind && each.label === item.label)) missing.push(item); };
-  for (const label of labels) {
+  for (const [at, label] of labels.entries()) {
     if (looksLikeFieldId(label)) { unnamed += 1; continue; }   // a required box the page gave no question text (only its field id): it is never judged, so it has its own lasting state, not "busy AI"
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
     if (verdict.sensitive === true || verdict.person_only === true) { add({kind: 'answer', label, asked: label}); continue; }
-    if (verdict.reuse === 'consent' || verdict.reuse === 'one_job' || verdict.covered_by || (verdict.reuse === 'reusable' && saved.has(keyOf(label)))) continue;
+    const picked = picks.includes(at);
+    if (verdict.covered_by || (!picked && ['consent', 'one_job'].includes(verdict.reuse)) || ((picked || verdict.reuse === 'reusable') && verdict.reuse !== 'details' && saved.has(keyOf(label)))) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
     const detail = contactOf(label);
     add(detail && !has.has(detail) ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
@@ -72,7 +75,7 @@ export async function matchReads(storage, reads, parts = {}) {
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   const contactOf = await contactsOf(storage, labels, parts.contactKeys);
-  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [], contactOf, saved)]));
+  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [], contactOf, saved, read.picks)]));
 }
 
 // What is saved now: Your details, the standard answers, and the words of every question the answers page answers. null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure).
@@ -95,7 +98,7 @@ export async function compareReads(storage, reads, parts = {}) {
   // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
   const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
   const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
-  return Object.fromEntries(reads.map(read => [read.url, missingOf(read.questions, judged, facts, contactOf, saved)]));
+  return Object.fromEntries(reads.map(read => [read.url, missingOf(read.questions, judged, facts, contactOf, saved, read.picks)]));
 }
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.

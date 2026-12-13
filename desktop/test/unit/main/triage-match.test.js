@@ -26,6 +26,13 @@ test('what blocks a form: a Your details fact with no value, a reusable question
     missing: [{kind: 'detail', label: 'Notice period', asked: 'When can you start?'}, {kind: 'answer', label: 'Do you speak French?', asked: 'Do you speak French?'}, {kind: 'answer', label: 'Your gender', asked: 'Your gender'}], unjudged: 0, unnamed: 0});
 });
 
+test('a choice about this one job, or a consent in a menu, is the person\'s unless a saved answer covers it; the same words in a text box or a tick never block', () => {
+  const verdicts = judged({'Did you work here before?': {reuse: 'one_job', sensitive: false}, 'I have read the privacy policy': {reuse: 'consent', sensitive: false}, 'How did you hear about us?': {reuse: 'one_job', covered_by: 'How did you find us?', sensitive: false}, 'Mobile number': {reuse: 'details', fact: 'Phone', sensitive: false}});
+  const labels = ['Mobile number', 'Did you work here before?', 'I have read the privacy policy', 'How did you hear about us?'];
+  assert.deepEqual(missingOf(labels, verdicts, FACTS, undefined, undefined, [0, 1, 2, 3]).missing.map(item => item.label), ['Did you work here before?', 'I have read the privacy policy']);
+  assert.deepEqual(missingOf(labels, verdicts, FACTS).missing, []);
+});
+
 test('a question with no verdict is counted as unjudged, never guessed as saved or missing', () => {
   assert.deepEqual(missingOf(['Anything new'], {}, FACTS), {missing: [], unjudged: 1, unnamed: 0});
   assert.deepEqual(missingOf([], {}, FACTS), {missing: [], unjudged: 0, unnamed: 0});

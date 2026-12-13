@@ -2,6 +2,7 @@
 // Why (7 Nov 2026, owner: "we don't need to go through normal flow of applying… Load the page and read form controls… a more simpler/faster flow specifically for form triaging", "for that it would be 5 seconds"):
 // no Apply press, no 20 s watch for a missing form, no form judge (~49 s) and no answer plan (~15 s); one settle of at most 3 s. The judgment stays the AI's (askKind); the counts only AND with it (triage-verdict.js).
 import {labelReaderIn, pageShape, pageSketchOf} from './page-reads.js';
+import {questionsShown} from './judge-sketch.js';
 import {pageStill} from './page-still.js';
 import {brokenOf, closedOf} from './ladder/site-broken.js';
 import {verdictOf} from './triage-verdict.js';
@@ -77,23 +78,35 @@ async function reportOf({look, simple, why}, step, parts) {
   if (!simple && why !== 'check') return {look, simple, why};   // Why (14 Nov 2026, #4325): a form that may need a check still has its questions read, so the app can say which answers are missing
   const gone = what => step.flow.late(step.tab, step.gen, what);
   if (gone('triage questions')) return null;
-  const questions = await requiredQuestions(step.tab.id, parts);
+  const asked = await requiredQuestions(step.tab.id, parts);
   if (gone('triage questions read')) return null;   // the tab moved on while its labels were read: the page it moved to has its own look
-  return {look, simple, why, questions};
+  return {look, simple, why, questions: asked && asked.questions, ...(asked?.picks.length ? {picks: asked.picks} : {})};
 }
 
-// Question types a saved fact or answer can settle: a box to type or choose in. A radio or checkbox names its OPTION ("Yes", "I agree"), not the question, so it is left out (known limit, stated in the PR).
+// Question types a saved fact or answer can settle: a box to type or choose in. A radio or checkbox names its OPTION ("Yes", "I agree"), not the question: those, the button menus and the Yes/No pairs come from the page's own reader (page/asked-fields.js questions).
 const TYPED = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'textarea', 'select']);
 const MAX_QUESTIONS = 30;
 
+const keyed = label => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// The same question read twice: the same words, or one a longer reading of the other (the sketch cuts a label at 80 characters; a tail such as "(required)").
+const sameQuestion = (one, other) => { const [a, b] = [keyed(one), keyed(other)].sort((x, y) => x.length - y.length); return a === b || (a.length >= 8 && b.startsWith(a)); };
+
 /**
- * The words of the form's required text questions, for the app's one match against saved details (L2b, owner 7 Nov 2026: "can apply automatically" or "needs your details: ..."). Read only, never the value of a box.
- * Takes the tab id and, in a test, {sketch, labels}. Returns an array of labels (empty when the form has none) or null when the page cannot be read (the app then says its answers were not checked).
+ * The form's required questions, for the app's one match against saved details (L2b, owner 7 Nov 2026: "can apply automatically" or "needs your details: ..."). Read only, never the value of a box.
+ * Takes the tab id and, in a test, {sketch, labels, shown}. Returns {questions: words, picks: those of them answered by choosing (a menu, a Yes/No pair, options)}, or null when the page cannot be read (the app then says its answers were not checked).
  */
-export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = labelReaderIn} = {}) {
-  let page = null;
-  try { await labels(tabId); page = await sketch(tabId); } catch { return null; }   // null: the page refused this read; the form is still simple but its answers were not read, and the app says so (never a guess)
-  if (!page) return null;
-  const words = (page?.controls || []).filter(control => control.required === true && TYPED.has(control.type)).map(control => String(control.label || '').trim()).filter(Boolean);
-  return [...new Set(words)].slice(0, MAX_QUESTIONS);
+export async function requiredQuestions(tabId, {sketch = pageSketchOf, labels = labelReaderIn, shown = questionsShown} = {}) {
+  let page = null, more = null;
+  try { await labels(tabId); page = await sketch(tabId); more = page && await shown(tabId); } catch { return null; }   // null: the page refused this read; the form is still simple but its answers were not read, and the app says so (never a guess)
+  if (!page || !Array.isArray(more)) return null;
+  const typed = (page.controls || []).filter(control => control.required === true && TYPED.has(control.type)).map(control => ({label: String(control.label || '').trim(), pick: control.type === 'select'}));
+  const rows = [];
+  for (const {label, pick} of [...typed, ...more]) {
+    if (!label) continue;
+    const known = rows.find(row => sameQuestion(row.label, label));
+    if (!known) rows.push({label, pick: pick === true});
+    else { known.pick ||= pick === true; if (label.length > known.label.length) known.label = label; }
+  }
+  const kept = rows.slice(0, MAX_QUESTIONS);
+  return {questions: kept.map(row => row.label), picks: kept.filter(row => row.pick).map(row => row.label)};
 }
