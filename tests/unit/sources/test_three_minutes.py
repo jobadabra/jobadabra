@@ -4,8 +4,7 @@ fresh minutes after the crawl). One run of slow fake stages ends inside its budg
 (src/time_budget.py STAGES): past the run's time, each only queues its work.
 Design (E2b, 8 Nov 2026; the three tests that measured `took` on the wall clock failed on a loaded runner with the code unchanged): the run's time and its
 slow stages are scripted (tests/unit/sources/scripted_read.py): a stage that takes a second spends a second on the clock, a board that never answers is a
-future that never ends. What is asserted is what the code decides at its deadline, on those seconds; no sleep, thread or load enters a result.
-A scheduled search may read sites in the background ~2 more minutes after it, no AI (owner, 14 Dec 2026): its own step, tests/unit/sources/test_read_ahead.py."""
+future that never ends. What is asserted is what the code decides at its deadline, on those seconds; no sleep, thread or load enters a result."""
 import io
 import json
 import os
@@ -104,7 +103,7 @@ class ARunEndsInItsBudget(Scripted):
             took = self.clock.now - began
         said = log.getvalue()
         self.assertLess(took, BUDGET + SLACK, f'the run took {took:.1f} s of its {BUDGET} s budget')
-        left = [read_budget.key_of(site) for site in json.loads((self.data / read_budget.FILE).read_text())['sites']]
+        left = json.loads((self.data / read_budget.FILE).read_text())['keys']
         self.assertTrue(left, 'the employer sites not reached are kept for the next run')
         for stage in ('job boards', 'free job APIs'):
             self.assertRegex(said, rf'⏱ Time is up \(\d+ min \d\d s\) for {stage}: \d+ .+ waits? for the next search', said[-2000:])

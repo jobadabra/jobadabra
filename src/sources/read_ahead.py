@@ -11,6 +11,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from .. import run_exit, time_budget
 from ..paths import DATA
 from ..press import budget
+from ..ai import slots
 from . import ats, careers, feed_facts, feeds, late_reads, read_budget, site_turns
 
 KEEP_HOURS = budget.value('read_ahead.KEEP_HOURS')   # a daily schedule's next search still finds them
@@ -48,7 +49,7 @@ def run(db, seconds, fetcher=None):
     try:
         while True:
             while len(pending) < feeds.FETCH_WORKERS and time_budget.now() < end and (source := next(todo, None)) is not None:
-                pending[pool.submit(read_one, source, facts.get(key(source)), fetcher)] = key(source)
+                pending[pool.submit(slots.carry(read_one), source, facts.get(key(source)), fetcher)] = key(source)
             if not pending:
                 break
             done, _ = wait(pending, timeout=max(0.0, end - time_budget.now()), return_when=FIRST_COMPLETED)

@@ -87,7 +87,7 @@ class Turns(scripted.Base):
     def test_an_answer_fetched_after_the_last_run_is_taken_right_after_the_best_and_not_asked_again(self):
         sources = scripted.sites(300)
         self.run_once(sources)
-        late_reads.keep('employer', 'lever:s250', {'jobs': [scripted.job(250)], 'tag': None}, now=datetime.now(timezone.utc))
+        late_reads.keep('employer', 'lever:s250', {'jobs': [scripted.job(250)], 'tag': None})
         order = site_turns.order(sources, read_budget.key_of, site_turns.load(self.db))
         self.assertEqual(order[site_turns.BEST]['slug'], 's250')
         self.assertNotIn('s250', self.run_once(sources), 'no request')

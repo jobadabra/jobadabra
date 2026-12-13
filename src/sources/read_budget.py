@@ -216,7 +216,8 @@ def keep_left(unread, read, total, now=None):
     try:
         if unread:
             _file().parent.mkdir(parents=True, exist_ok=True)
-            _file().write_text(json.dumps({'at': (now or time_budget.wall()).isoformat(timespec='seconds'), 'sites': [{name: s[name] for name in ('company', 'ats', 'slug', 'board') if s.get(name)} for s in unread]}) + '\n')
+            _file().write_text(json.dumps({'at': (now or time_budget.wall()).isoformat(timespec='seconds'), 'keys': [key_of(s) for s in unread],
+                                  'sites': [{name: s[name] for name in ('company', 'ats', 'slug', 'board') if s.get(name)} for s in unread]}) + '\n')
         elif _file().exists():
             _file().unlink()
     except OSError:
