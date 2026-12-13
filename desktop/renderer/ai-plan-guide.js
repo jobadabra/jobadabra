@@ -6,6 +6,7 @@
 // Antigravity from antigravity.google/docs (Get started, checked 14 Dec 2026).
 import '../i18n/screens-helpers.js';
 import '../i18n/ai-engines.js';
+import '../i18n/ai-switch.js';
 import {t} from '../i18n/index.js';
 export const FAMILY = {
   claude: {app: t('helpers.claudeApp'), cli: 'Claude Code', plan: t('helpers.claudePlan'), account: t('helpers.claudeAccount'), file: 'claude', run: 'claude', page: 'https://code.claude.com/docs/en/setup',
@@ -27,7 +28,8 @@ export const INSTALL_LINES = {
 /** The host each official line downloads from (Git: GitHub through winget). One list: lib/plan-reach.js checks it after a failed install and the card names it (Gitar, #4493). */
 export const INSTALL_SITE = {claude: 'claude.ai', openai: 'chatgpt.com', google: 'antigravity.google', git: 'github.com'};
 const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}, google: {vendor: 'Google', host: 'antigravity.google'}};
-export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'info', nothing: 'info', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
+// Amber is for the one thing that needs the person (owner, 14 Dec 2026: "too many yellow backgrounds"): every state that cannot run yet, nothing else on the screen.
+export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'warn', nothing: 'warn', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
 
 const where = platform => (platform === 'win32' ? t('helpers.powershell') : t('helpers.terminal'));
 const commandOf = (family, platform) => FAMILY[family].command[platform === 'win32' ? 'win32' : 'darwin'];
@@ -57,7 +59,8 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
   // `more`, a closed "Other options" fold: the hand steps while the app can install, choosing a file, the support details. No "Check again": the card rechecks by
   // itself (focus, every few seconds), except under the sign-in card's fold; no "Use Built-in AI": the person chose this plan, and Built-in AI is its own card above (owner, same day).
   const more = (actions, extra = {}) => ({more: {steps: [], command: '', ...extra, actions}});
-  const installCard = (title, text) => (inApp
+  // Antigravity's hand line is in plain sight, with Copy: its sign-in needs the Terminal anyway (owner, 14 Dec 2026).
+  const installCard = (title, text) => (inApp && f.terminalSignIn ? out(title, text, [install], {label: t('aiEngines.installHere', {shell: platform === 'win32' ? 'PowerShell' : 'Terminal'}), command: commandOf(family, platform), ...more([check, choose, details])}) : inApp
     ? out(title, text, [install], more([choose, details], installSteps(family, platform)))
     : out(title, text, [install], {...installSteps(family, platform), ...more([choose, details])}));
   switch (state) {
@@ -76,6 +79,16 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
       [act('choose-file', t('helpers.chooseFile', {file}), true)], more([{...install, primary: false}, details]));
     default: return out(t('helpers.cannotCheckCli', {cli: f.cli}), t('helpers.checkSupport'), [{...check, primary: true}], more([details]));   // 'check-failed' and any state this file does not know yet: checking again is the one way on
   }
+}
+
+/**
+ * The card of a plan the person picked that is not their AI yet: one message and one button (owner, 14 Dec 2026, a card and a second line under it said two different things).
+ * It says which AI stays, and a state without a button of its own (signing in inside Antigravity, a spent plan) gets "Check again"; a good check switches.
+ */
+export function whileTrying(card, name) {
+  if (card.state === 'checking') return card;
+  const own = card.actions.length > 0, more = card.more && {...card.more, actions: card.more.actions.filter(action => own || action.id !== 'check')};
+  return {...card, after: t('aiSwitch.stays', {name}), actions: own ? card.actions : [{id: 'check', label: t('helpers.checkAgain'), primary: true}], ...(more ? {more} : {})};
 }
 
 /**

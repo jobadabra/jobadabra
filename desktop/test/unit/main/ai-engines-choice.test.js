@@ -2,9 +2,12 @@
 // at its own company only, Always on gets that company's key and the picked model, and Antigravity's check never claims a sign-in it did not see.
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {PassThrough} from 'node:stream';
 import {test} from 'node:test';
-import {verifyAntigravity} from '../../../lib/ai/antigravity-cli.js';
+import {antigravityBinary, verifyAntigravity} from '../../../lib/ai/antigravity-cli.js';
 import {aiCheck} from '../../../lib/always-on-test-checks.js';
 import {aiTrouble} from '../../../lib/ai-needed.js';
 import {payload} from '../../../lib/github.js';
@@ -77,4 +80,33 @@ test('Antigravity\'s check: a good answer is ready, "authentication required" is
   assert.equal(await state({err: 'RESOURCE_EXHAUSTED: quota', code: 1}), 'limit');
   assert.equal(await state({err: 'something else', code: 3}), 'check-failed');
   assert.equal(await state({}, () => ''), 'nothing');
+});
+
+// Why (14 Dec 2026, owner's screen): started from a cmux shell, the app took cmux's own `agy` script for Google's program and said "We could not check Antigravity just now".
+const onMac = {skip: process.platform === 'win32' && 'shell scripts named agy are a Mac and Linux thing'};
+const folderWith = (root, name, content) => {
+  const dir = path.join(root, name);
+  fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(path.join(dir, 'agy'), content, {mode: 0o755});
+  return dir;
+};
+const NATIVE = Buffer.concat([Buffer.from('cffaedfe', 'hex'), Buffer.alloc(64)]);
+const CMUX = '#!/usr/bin/env bash\n# cmux agy wrapper - installs cmux hooks and captures launch metadata.\nexport CMUX_AGENT_LAUNCH_KIND="antigravity"\nexec "$REAL_AGY" "$@"\n';
+const BREW = '#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE="true" exec "/opt/homebrew/Caskroom/antigravity-cli/1.5.30,6546581994995712/antigravity" "$@"\n';
+test('another program\'s `agy` script is not Antigravity: not installed, and never run; Google\'s program after it on PATH is found', onMac, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-'));
+  try {
+    const cmux = folderWith(root, 'cmux', CMUX), real = folderWith(root, 'real', NATIVE), brew = folderWith(root, 'brew', BREW);
+    const inRoot = file => file.startsWith(root) && fs.existsSync(file);   // never this computer's own agy
+    const find = (dirs, chosen = '') => antigravityBinary({HOME: root, PATH: dirs.join(':')}, inRoot, 'darwin', chosen);
+    assert.equal(find([cmux]), '');
+    assert.equal(find([cmux, real]), path.join(real, 'agy'));
+    assert.equal(find([cmux, brew]), path.join(brew, 'agy'), 'Homebrew\'s own wrapper starts Google\'s program');
+    assert.equal(find([real], path.join(cmux, 'agy')), path.join(real, 'agy'), 'a chosen wrapper is passed over too');
+    const kept = store();
+    const never = () => { throw new Error('a foreign agy was started'); };
+    await verifyAntigravity(kept, {binary: () => find([cmux]), run: never, spawnFn: never});
+    const found = facts('google', {env: {HOME: root, PATH: cmux}, platform: 'darwin', home: root, exists: inRoot, settings: {...kept.settings(), antigravity: {path: path.join(cmux, 'agy'), checkedAt: 'x', login: 'unknown', failure: 'failed'}}});
+    assert.equal(readiness(found), 'nothing', 'also over an old check that failed on the wrapper');
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });

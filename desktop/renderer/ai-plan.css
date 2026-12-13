@@ -4,8 +4,8 @@
 .engine-steps, .engine-points { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); color: var(--ink-2); }
 .engine-steps li, .engine-points li { margin: var(--sp-1) 0; }
 .engine-command { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3);
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
-.engine-command code { flex: 1; font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--ink); word-break: normal; overflow-wrap: anywhere; }
+  background: var(--surface); border-radius: var(--r-sm); }   /* no border: not a second box inside the card */
+.engine-command code { flex: 1; padding: 0; background: none; font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--ink); word-break: normal; overflow-wrap: anywhere; }
 .engine-command button { flex: none; }
 .engine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: var(--sp-3); }
 /* The run card (Install / Sign in in progress): an indeterminate bar, the seconds, Cancel. The bar moves only when the person allows motion. */

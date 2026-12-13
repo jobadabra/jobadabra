@@ -70,6 +70,7 @@ function stepsAndCommand(g, copy) {
     parts.push(list);
   }
   if (g.command) {
+    if (g.label) parts.push(el('p', '', g.label));
     const line = el('div', 'engine-command');
     const copyButton = Object.assign(el('button', 'secondary', t('helpers.copy')), {type: 'button'});
     copyButton.addEventListener('click', () => { copy(g.command); copyButton.textContent = t('helpers.copiedPlain'); });

@@ -17,9 +17,8 @@ export default {
   "notWorking": "Nu funcționează · {reason}",
   "notReady": "AI-ul tău nu funcționează încă: {reason}.",
   "reasonCliMissing": "{name} nu este instalat pe acest computer",
-  "tryAgain": "Încearcă din nou",
   "addKeyFirst": "Adaugă cheia ca s-o folosești. Până atunci, AI-ul tău rămâne {name}.",
-  "notSwitched": "{reason}. AI-ul tău rămâne {name}.",
+  "stays": "AI-ul tău rămâne {name}.",
   "fixInSettings": "Rezolvă în Setări",
   "stayAndFix": "Rămân și rezolv",
   "useBuiltIn": "Folosește {name}"

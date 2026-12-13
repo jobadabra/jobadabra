@@ -17,9 +17,8 @@ export default {
   "notWorking": "Funktioniert nicht · {reason}",
   "notReady": "Ihre KI funktioniert noch nicht: {reason}.",
   "reasonCliMissing": "{name} ist auf diesem Computer nicht installiert",
-  "tryAgain": "Erneut versuchen",
   "addKeyFirst": "Füge deinen Schlüssel hinzu, um ihn zu nutzen. Bis dahin bleibt deine KI {name}.",
-  "notSwitched": "{reason}. Deine KI bleibt {name}.",
+  "stays": "Deine KI bleibt {name}.",
   "fixInSettings": "In den Einstellungen beheben",
   "stayAndFix": "Bleiben und beheben",
   "useBuiltIn": "{name} verwenden"

@@ -17,9 +17,8 @@ export default {
   "notWorking": "Not working · {reason}",
   "notReady": "Your AI isn't working yet: {reason}.",
   "reasonCliMissing": "{name} isn't installed on this computer",
-  "tryAgain": "Try again",
   "addKeyFirst": "Add your key to use it. Your AI stays {name} until then.",
-  "notSwitched": "{reason}. Your AI stays {name}.",
+  "stays": "Your AI stays {name}.",
   "fixInSettings": "Fix in Settings",
   "stayAndFix": "Stay and fix",
   "useBuiltIn": "Use {name}"

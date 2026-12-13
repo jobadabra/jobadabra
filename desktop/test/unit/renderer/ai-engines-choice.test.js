@@ -24,7 +24,7 @@ const {bindEngineToast, engineName, mountEngine} = await import('../../../render
 const {modelRows} = await import('../../../renderer/pages/model-menu.js');
 const {CLI_OF, ENGINE, ENGINE_IDS, FAMILIES} = await import('../../../renderer/ai-engines.js');
 const {ENGINE_CHOICES, FAMILY_CARDS, TEXT, canContinue, showFallback, withOwnKey} = await import('../../../renderer/ai-engine-view.js');
-const {guide, consent} = await import('../../../renderer/ai-plan-guide.js');
+const {guide, consent, whileTrying} = await import('../../../renderer/ai-plan-guide.js');
 const {aiProblem} = await import('../../../renderer/ai-switch-guard.js');
 const {alwaysOnNeeds} = await import('../../../renderer/always-on-needs.js');
 const {aiLimitHead} = await import('../../../renderer/run-status.js');
@@ -94,7 +94,7 @@ test('Google: two cards; the API key one shows only Google\'s key box, and a sav
   shared.state = withOwnKey(shared.state, 'GEMINI_API_KEY', {GEMINI_API_KEY: true});
   fire('ai-key-saved', {name: 'GEMINI_API_KEY', switching: false}); await settle();
   assert.deepEqual(calls, [['setAiEngine', 'gemini']]);
-  assert.equal(toasts.at(-1).title, 'Switched to Gemini API key');
+  assert.equal(toasts.at(-1).title, 'Switched to Gemini (API key)');
 });
 
 test('OpenRouter has one way in, so its card opens its key box at once; another company\'s saved key does not switch to it', async t => {
@@ -113,12 +113,40 @@ test('Antigravity\'s card says Google may review what it is sent, and where to t
   card(box, 'family-google').click(); await settle();
   card(box, 'antigravity').click(); await settle();
   assert.match(box.textContent, /Google may review what Antigravity is sent, your CV included, unless you turn off Enable Telemetry in it \(type \/config\)/);
-  assert.equal(box.querySelectorAll('.engine-notice').length, 1, 'one box, not two (owner, 14 Dec 2026)');
-  assert.match(box.textContent, /Antigravity isn't installed on this computer\. Your AI stays Built-in AI\./);
+  const notice = box.querySelectorAll('.engine-notice');
+  assert.equal(notice.length, 1);
+  assert.equal(notice[0].classList.contains('alert'), false, 'quiet words, no amber box: it asks for nothing (owner, 14 Dec 2026: "too many yellow backgrounds")');
+  // Owner's screen, 14 Dec 2026: a card said "could not check" and a line under it "sign in, or your plan has run out", each with its button.
+  const alerts = box.querySelectorAll('.alert');
+  assert.equal(alerts.length, 1, 'one state, one card');
+  assert.match(alerts[0].textContent, /Antigravity is not on this computer yet\./);
+  assert.match(alerts[0].textContent, /Install it here, or run this line in Terminal:/);
+  assert.match(alerts[0].textContent, /curl -fsSL https:\/\/antigravity\.google\/cli\/install\.sh \| bash/);
+  assert.match(alerts[0].textContent, /Your AI stays Built-in AI\./);
+  assert.equal(box.querySelectorAll('button.primary').length, 1, 'one main button');
+  assert.doesNotMatch(box.textContent, /Try again|could not check|has run out/);
   assert.deepEqual(calls, []);
   card(box, 'family-openai').click(); await settle();
   card(box, 'codex').click(); await settle();
   assert.doesNotMatch(box.textContent, /Google may review/);
+});
+
+test('a plan being tried: the AI that stays is in the card, and a state with no button of its own gets "Check again", once; a good check switches', async t => {
+  for (const state of ['nothing', 'app-only', 'broken', 'elsewhere', 'sign-in', 'limit', 'check-failed']) for (const family of Object.keys(CLI_OF)) {
+    const shown = whileTrying(guide(state, {family, inApp: true}), 'Gemini (API key)');
+    assert.equal(shown.after, 'Your AI stays Gemini (API key).');
+    assert.equal(shown.actions.length, 1, `${family} ${state}: one button`);
+    assert.ok([...shown.actions, ...(shown.more?.actions || [])].filter(action => action.id === 'check').length <= 1, `${family} ${state}`);
+  }
+  const {box} = await chooser(t), pilot = globalThis.window.pilot, verify = pilot.verifyAntigravity;
+  t.after(() => { pilot.verifyAntigravity = verify; });
+  pilot.verifyAntigravity = async () => ({...missing, state: 'sign-in', installed: true, login: 'signed-out'});
+  card(box, 'family-google').click(); await settle();
+  card(box, 'antigravity').click(); await settle();
+  assert.deepEqual(calls, []);
+  pilot.verifyAntigravity = async () => ({...missing, state: 'ready', installed: true, authenticated: true, login: 'signed-in'});
+  box.querySelector('button.primary[data-action="check"]').click(); await settle();
+  assert.deepEqual(calls, [['setAiEngine', 'antigravity']]);
 });
 
 test('Antigravity signs in inside its own window: the steps are shown, never a "Sign in" button; its install is Google\'s official line', () => {

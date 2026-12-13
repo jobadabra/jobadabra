@@ -17,9 +17,8 @@ export default {
   "notWorking": "Non funziona · {reason}",
   "notReady": "La tua IA non funziona ancora: {reason}.",
   "reasonCliMissing": "{name} non è installato su questo computer",
-  "tryAgain": "Riprova",
   "addKeyFirst": "Aggiungi la tua chiave per usarla. Fino ad allora la tua IA resta {name}.",
-  "notSwitched": "{reason}. La tua IA resta {name}.",
+  "stays": "La tua IA resta {name}.",
   "fixInSettings": "Correggi nelle impostazioni",
   "stayAndFix": "Resta e correggi",
   "useBuiltIn": "Usa {name}"
