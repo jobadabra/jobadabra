@@ -54,7 +54,7 @@ export async function backgroundPage(tabId, role, botCheck) {
 /** Persist a job's manual override before yielding; runtime challenges reveal its existing live form, while preflight goes to manual review. */
 export async function backgroundChallenge(tabId, reason = 'captcha_runtime') {   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   const context = await backgroundContext(tabId);
-  if (!context) return false;
+  if (!context || context.mode === 'read') return false;   // a triage read reports what it sees, whoever asks for the hand-over: the panel's password-box message came first on a sign-in page and silenced the read (13 Dec 2026)
   await owned().requireManual(context.session, reason);
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   await request(context, {action: 'manual', reason}).catch(() => null);

@@ -106,3 +106,16 @@ test('a triage read opens its own unfocused session in mode read and closes the 
   assert.equal(fake.tabs.size, 0, 'the read tab is gone');
   assert.equal((await run.start({session: 'x', url: 'https://jobs.example.test/x#jobpilotto-fill=x', mode: 'bogus'})).ok, false, 'an unknown mode is still refused');
 });
+
+test('a tab whose redirect took the mark is still its session\'s: shown and closed; one let go or bound to another session is not', async () => {
+  for (const [kept, mine] of [[{session: 'moved', armed: true}, true], [{session: 'moved'}, false], [{session: 'other', armed: true}, false], [{}, false]]) {
+    const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+    const {tab} = await run.start({session: 'moved', url: 'https://jobs.example.test/job#jobpilotto-fill=moved', mode: 'read'});
+    fake.chrome.tabs.remove = async id => { fake.tabs.delete(id); };
+    fake.chrome.storage.session = {get: async () => Object.fromEntries(Object.entries(kept).map(([key, value]) => [`${key}:${tab}`, value]))};
+    fake.tabs.get(tab).url = 'https://hub.example.test/job#from=jobs';
+    assert.equal(await run.reveal('moved'), mine, JSON.stringify(kept));
+    assert.equal(await run.closeSession('moved'), mine, JSON.stringify(kept));
+    assert.equal(fake.tabs.size, mine ? 0 : 1);
+  }
+});

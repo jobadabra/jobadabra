@@ -57,6 +57,14 @@ test('the page hand-off stands down for a read: a bot check or an account page n
   assert.deepEqual(posted, [], 'no manual request, no reveal');
 });
 
+// Why (13 Dec 2026): on a page with a password box the panel's own message handed the read over before the read had looked: its window was shown, the read stopped, and the app waited 30 s for nothing.
+test('a hand-over asked by the panel or a watcher stands down for a read: it goes on, and no window is shown', async t => {
+  const {posted, local} = install(t);
+  const {backgroundChallenge, backgroundMayFill} = await import('../../../../extension/background-apply.js');
+  assert.equal(await backgroundChallenge(7, 'sign_in_required'), false);
+  assert.deepEqual([posted, local.backgroundApplySessions[SESSION].manualRequired === true, await backgroundMayFill(7)], [[], false, true]);
+});
+
 test('a tab that is not a read is left alone by the read hook', async t => {
   const {posted} = install(t, {mode: 'fill'});
   const {backgroundRead} = await import('../../../../extension/background-apply.js');
