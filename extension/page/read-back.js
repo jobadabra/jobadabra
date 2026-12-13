@@ -97,7 +97,7 @@
   // The fill picked one option (data-jobadabra-picked: its letters and digits, page/browser-form-fastpath.js, page/fill-menus.js) and the menu shows another: the page set it
   // back to its own (cc's review of #507: a country menu on the page's default read as answered).
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const pickedOther = (el, shown) => { const picked = el.getAttribute('data-jobadabra-picked'), now = alnum(shown); return !!picked && now !== picked && !(/^\d{1,4}$/.test(now) && picked.endsWith(now)); };   // a picker that shows the picked option's calling code only ("Switzerland +41" -> "+41") is that option
+  const pickedOther = (el, shown) => { const picked = el.getAttribute('data-jobadabra-picked'), now = alnum(shown); return !!picked && now !== picked && !(/^\d{1,4}$/.test(now) && /\d+$/.exec(picked)?.[0] === now); };   // a picker that shows the picked option's calling code only ("Switzerland +41" -> "+41") is that option; the whole code, so "+1" is never "+41"
   // What a custom dropdown shows of its choice: a chip's words; for a labelled hidden input, which holds a key ("688", SuccessFactors), the words in the box itself. A pick
   // counts as kept only when the box shows it: an empty box beside a key proves nothing (cc, 14 Oct 2026). Since ad30229 the key itself was compared with the picked option,
   // so every correct pick read as another one (Breitling: Country and language left). Guard: app-core/test/picklist-hidden-key.test.js.
@@ -112,6 +112,15 @@
     if (state !== 'empty' || el.type === 'password' || el.tagName === 'TEXTAREA') return state;
     const chip = chipOf(el);
     return !chip ? state : pickedOther(el, chip.textContent || chip.getAttribute('aria-label')) ? 'mismatch' : 'committed';
+  };
+
+  // Our own fill's choice in a custom menu, still shown there: the one answer the check before an automatic send (background-submit.js requiredComplete) takes from a menu whose search box is empty.
+  // Why (13 Dec 2026, owner: "Only our own answer (Recommended)", "Keep handing it back (Recommended)"): a finished form with such a menu always went back to the person. Invariants: the option we
+  // marked when the pick took, read again from the page, one shown choice, the menu closed; a placeholder, another choice, two choices, or one made by the site or by hand is never ours.
+  const ownPick = el => {
+    if (el.getAttribute('role') !== 'combobox' || !el.getAttribute('data-jobadabra-picked') || el.getAttribute('aria-expanded') === 'true') return false;
+    const value = comboValue(el), beside = value?.parentElement?.querySelectorAll(CHIP) || [];
+    return !!value && visible(value) && [...beside].filter(chip => !value.contains(chip)).length === 0 && stateOf(el) === 'committed';
   };
 
   // Something drawn over the control's centre that is a dialog or a fixed layer over most of the window, and does not hold the control (structure only, as extension/on-top.js).
@@ -162,5 +171,5 @@
     const list = (el.getAttribute('aria-controls') && document.getElementById(el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
     return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
   };
-  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
 })();
