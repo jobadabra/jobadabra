@@ -31,6 +31,7 @@ export default {
   "focusAsk": "Respingi oferta? Atinge din nou",
   "focusTapAgain": "Atinge din nou",
   "thanks": "Mulțumim — observațiile viitoare vor ține cont de asta.",
+  "unknownButton": "Acest buton este mai nou decât aplicația deschisă. Repornește Jobadabra, apoi apasă-l din nou.",
   "already": "Deja înregistrat.",
   "loading": "Se încarcă următoarele anunțuri (aproximativ un minut)…",
   "feedbackU": "👍 Marcat ca util",

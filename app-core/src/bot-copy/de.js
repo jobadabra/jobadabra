@@ -31,6 +31,7 @@ export default {
   "focusAsk": "Angebot verwerfen? Nochmals tippen",
   "focusTapAgain": "Nochmals tippen",
   "thanks": "Danke — künftige Erkenntnisse berücksichtigen das.",
+  "unknownButton": "Diese Schaltfläche ist neuer als die laufende App. Starten Sie Jobadabra neu und tippen Sie noch einmal.",
   "already": "Bereits gespeichert.",
   "loading": "Die nächsten Stellen werden geladen (etwa eine Minute)…",
   "feedbackU": "👍 Als hilfreich markiert",

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {forBuild, stamp} from './extension-stamp.mjs';
+import {COPIES} from './stage-current.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.resolve(here, '..');
@@ -26,16 +27,7 @@ const into = process.argv.indexOf('--into');
 const shared = into > 0 ? path.resolve(process.argv[into + 1]) : path.join(desktop, 'shared');
 const out = filesOnly ? shared : path.join(desktop, `.shared-staging-${process.pid}`);
 if (!filesOnly) fs.rmSync(out, {recursive: true, force: true});
-copy('app-core/src', path.join(out, 'app-core'));
-// The recipe format, one source for the site, the extension and the app (extension/recipe-schema.js).
-fs.copyFileSync(path.join(repo, 'extension', 'recipe-schema.js'), path.join(out, 'recipe-schema.js'));
-// The label meanings format (extension/alias-schema.js): the app validates the aliases it passes on and cleans question wording with it.
-fs.copyFileSync(path.join(repo, 'extension', 'alias-schema.js'), path.join(out, 'alias-schema.js'));
-// The ladder's signals and router (extension/ladder/core.js): the app decides the next rung the same way the extension does.
-fs.copyFileSync(path.join(repo, 'extension', 'ladder', 'core.js'), path.join(out, 'ladder-core.js'));
-// The fixed endings and the reason class of a control the fill left (extension/ladder/endings.js, control-ending.js): the app turns the panel's cause words into the person card's reason line.
-fs.mkdirSync(path.join(out, 'ladder'), {recursive: true});
-for (const file of ['endings.js', 'control-ending.js']) fs.copyFileSync(path.join(repo, 'extension', 'ladder', file), path.join(out, 'ladder', file));
+for (const [from, to] of COPIES) copy(from, path.join(out, to));
 if (filesOnly) { console.log('Staged shared/ (files only, no bot bundle)'); process.exit(0); }
 // The Telegram bot as ONE file (its Anthropic dependency inside), which the app uploads to the user's own
 // Cloudflare account for "Telegram buttons, always on" (lib/telegram-cloud.js).
