@@ -83,6 +83,7 @@ export async function askFullAutomation({linkedin = false} = {}) {
   const auto = applyOf(current).auto;
   $('auto-confirm-checks').replaceChildren(...[
     auto.waitMin ? t('pagesDynamicSetup.m66', {"waitMin": auto.waitMin}) : t('pagesFinalLabels.noWait'),
+    t('pagesFinalLabels.writtenSent'),
     ...(linkedin ? [t('pagesFinalLabels.linkedinSends')] : []),
   ].map(text => Object.assign(document.createElement('li'), {textContent: text})));
   return new Promise(resolve => {

@@ -37,6 +37,25 @@ async function giveFiles(page, folder, urls) {
   if (ready !== urls.length) throw new Error(`${ready} of ${urls.length} jobs have a tailored CV and a letter`);
 }
 
+// The made-up person of a new folder: their strategy, their 6 jobs on our catching form, and each job's files. `parts`: what main loaded from the e2e harness.
+async function seedPerson({page, site, folder, jobs, engine, parts}) {
+  await page.evaluate(async ({strategy, engine}) => {
+    const saved = await window.pilot.saveStrategy(strategy);
+    if (!saved?.ok) throw new Error(`the strategy was not saved: ${saved?.error || 'unknown'}`);
+    if (engine && (await window.pilot.verifyClaudeCode().catch(() => null))?.authenticated) await window.pilot.setAiEngine('cli');
+    await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', cvName: 'cv.pdf'});
+  }, {strategy: parts.applicantDraft(), engine});
+  const ctx = {data: (entity, method, kwargs) => parts.storeCall({profile: folder, store: 'sqlite'}, entity, method, kwargs)};
+  for (const job of jobs) {
+    if (!isCatchingForm(job.url, site)) throw new Error('a test job is not our catching form');
+    await parts.addKitJob(ctx, {...job, fit: 90, kit: {answers: [], cover_letter: 'I would like to work at Practice Co.', check_before_sending: [], eligible: true}, description: 'Practice Co in Zurich looks for an office assistant. This job is made up.'});
+  }
+  await giveFiles(page, folder, jobs.map(job => job.url));
+  await page.reload();
+  await page.waitForSelector('.view:not([hidden])', {timeout: 30000});
+  say(`a made-up person with 6 jobs is ready. Its install id is in ${path.join(folder, 'install-id.txt')}; its e-mail for Always on: ${EMAIL}`);
+}
+
 async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FOLDER)) {
   if (!Object.hasOwn(TEST_SITES, name) || !['', 'new', 'caught', 'offline'].includes(action)) throw new Error('usage: npm run practice:cloud -- <staging|real> [new|caught|offline]');
   const refusal = practiceRefusal(folder, {name: TEST_FOLDER});
@@ -66,23 +85,8 @@ async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FO
   const ended = new Promise(resolve => held.app.process().once('exit', resolve));   // not the window's close: a quit hands a run over first, and must not be cut short
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => held.close().finally(() => process.exit(0)));
   const jobs = testJobs(site, fresh ? id : fs.readFileSync(path.join(folder, 'install-id.txt'), 'utf8').trim());
-  if (fresh) {
-    await held.page.evaluate(async ({strategy, engine}) => {
-      const saved = await window.pilot.saveStrategy(strategy);
-      if (!saved?.ok) throw new Error(`the strategy was not saved: ${saved?.error || 'unknown'}`);
-      if (engine && (await window.pilot.verifyClaudeCode().catch(() => null))?.authenticated) await window.pilot.setAiEngine('cli');
-      await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', cvName: 'cv.pdf'});
-    }, {strategy: applicantDraft(), engine: action !== 'offline'});
-    const ctx = {data: (entity, method, kwargs) => storeCall({profile: folder, store: 'sqlite'}, entity, method, kwargs)};
-    for (const job of jobs) {
-      if (!isCatchingForm(job.url, site)) throw new Error('a test job is not our catching form');
-      await addKitJob(ctx, {...job, fit: 90, kit: {answers: [], cover_letter: 'I would like to work at Practice Co.', check_before_sending: [], eligible: true}, description: 'Practice Co in Zurich looks for an office assistant. This job is made up.'});
-    }
-    await giveFiles(held.page, folder, jobs.map(job => job.url));
-    await held.page.reload();
-    await held.page.waitForSelector('.view:not([hidden])', {timeout: 30000});
-    say(`a made-up person with 6 jobs is ready. Its install id is in ${path.join(folder, 'install-id.txt')}; its e-mail for Always on: ${EMAIL}`);
-  } else await giveFiles(held.page, folder, jobs.map(job => job.url));
+  if (fresh) await seedPerson({page: held.page, site, folder, jobs, engine: action !== 'offline', parts: {applicantDraft, addKitJob, storeCall}});
+  else await giveFiles(held.page, folder, jobs.map(job => job.url));
   await held.shot('cloud-test-start');
   say(action === 'offline' ? 'offline: this app reaches no site' : `this app talks to ${site} and can send its own form only. Quit it (⌘Q) to hand a run over`);
   await ended;
