@@ -49,3 +49,12 @@ test('the Actions page words Gmail as checks a day, not hours between them', () 
   assert.equal(scheduleLine(1, null, new Date(), 'mail'), 'runs daily');
   assert.equal(scheduleLine(4, null, new Date(), 'search'), 'runs every 4 h');
 });
+
+test('Russian words 6 checks a day with the many form, 2 with the few form', async () => {
+  const {setLocale} = await import('../../../i18n/index.js');
+  try {
+    setLocale('ru');
+    assert.equal(scheduleLine(6, null, new Date(), 'mail'), 'запускается 6 раз в день');
+    assert.equal(scheduleLine(2, null, new Date(), 'mail'), 'запускается 2 раза в день');
+  } finally { setLocale('en'); }
+});
