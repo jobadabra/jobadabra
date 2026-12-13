@@ -54,6 +54,7 @@ export async function migrate(storage, env = process.env, fetcher = globalThis.f
   const settings = storage.settings();
   if (!settings.aiTrial || settings.aiFree) return {ok: true, moved: false};
   const result = await start(storage, env, fetcher);
+  appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the app: the old $1 credit moves over'});
   return {...result, moved: !!result.ok};
 }
 

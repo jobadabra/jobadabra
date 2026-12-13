@@ -73,7 +73,7 @@ test('the run panel draws the top, the steps and the bottom inside one frame, wi
 
 test('nothing is said twice: the header leaves the reason to the top, the bottom leaves the number and the next step to it', () => {
   const render = read('pages/activity-render.js'), card = read('pages/activity-run-card.js'), top = read('pages/activity-result-top.js');
-  assert.match(render, /!!failureHead\(\{\.\.\.run, kind: kindOf\(run\)\}\)\?\.problem\);/, 'any failure the top names: the header does not repeat its reason');
+  assert.match(render, /const boxTells = run => !!\(aiLimitHead\(run\) \|\| stoppedHead\(run\) \|\| waitedHead\(run\) \|\| failureHead\(run\)\?\.problem\);[\s\S]*boxSaysIt = run && boxTells\(\{\.\.\.run, kind: kindOf\(run\)\}\);/, 'any failure the top names: the header does not repeat its reason');
   assert.match(render, /if \(top\.next\) show\(\$\('activity-go'\), false\);/, 'the header link gives way to the top\'s next step');
   assert.match(card, /if \(target\.id !== 'activity-card'\) stats\.append\(stat\(fresh/, 'the number is the top\'s');
   assert.match(card, /view\.hidden = target\.id === 'activity-card';/, 'the bottom\'s View in Jobs is the top\'s button');

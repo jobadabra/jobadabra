@@ -99,6 +99,7 @@ export function registerSetupHandlers(ctx) {
     // Why (owner, 8 Dec 2026): leaving Free keeps its token (lib/ai-free.js leave), so the card's Undo is instant. A key-less API key save is refused above (owner, 11 Dec 2026).
     keepPrevious(storage, choice === 'api' && options.free ? 'free' : choice);   // the AI to offer going back to when this one cannot run (lib/ai-needed.js)
     if (choice === 'api' && !options.free) aiFree.leave(storage);
+    appLog('ai', 'AI saved', {to: options.free ? 'built-in' : choice, decidedBy: 'the person: Save'});
     storage.saveSettings({aiEngine: choice, ...noticed(choice),
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
     return forWindow(storage.settings());
@@ -109,6 +110,7 @@ export function registerSetupHandlers(ctx) {
     if (choice === 'free') {
       keepPrevious(storage, 'free');
       const result = await aiFree.start(storage);
+      appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the person: Use'});
       return result.ok ? {ok: true, settings: forWindow(storage.settings())} : {...result, error: displayText(result, result.error)};
     }
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
@@ -167,6 +169,7 @@ export function registerSetupHandlers(ctx) {
   ipcMain.handle('startFreeAi', async () => {
     keepPrevious(storage, 'free');
     const result = await trackFlow('ai', 'built-in', attempt => { attempt.step('verify'); return aiFree.start(storage); }, done => ({ok: done.ok, code: 'free-failed'}));
+    appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the person: the Built-in AI card, the setup or the AI question'});
     return result.ok ? result : {...result, error: displayText(result, result.error)};
   });
   ipcMain.handle('checkAnthropic', checkPasted('api', 'anthropic-key'));

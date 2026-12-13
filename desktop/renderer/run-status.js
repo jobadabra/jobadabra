@@ -2,12 +2,14 @@
 import '../i18n/screens-helpers.js';
 import '../i18n/ai-engines.js';
 import {t} from '../i18n/index.js';
+import {date as displayDate} from '../i18n/format.js';
 import {AI_BUSY, isSpendingLimit, runWarningLines, stopCause} from './run-warnings.js';
 
 // A finished run that worked but said something (its row's Status, or a warning line in its log or report).
 // A run that made only part of what it set out to (Tailor CVs: "3 of 5 tailored · 2 failed"): its card says which; its pill says With warnings.
 // A run that did part of its work: "3 of 5 tailored", "drafted", and a browser run's "Read 2 of 4 sites" (owner, 8 Oct 2026: it read "Completed"
 // with two sites failed). Amber "With warnings", not green.
+const clock = iso => displayDate(new Date(iso), {hour: '2-digit', minute: '2-digit'});
 export const partialResult = run => { const m = /(\d+) of (\d+) (?:tailored|drafted|sites?\b)/.exec(String(run?.message || '')); return !!m && Number(m[1]) < Number(m[2]); };
 // A Gmail check that read nothing: Gmail not connected (off) or a recorded "not checked: <why>" (a revoked Google sign-in, no AI engine).
 // ONE state for the pill, the result card, the Actions card, the toast and the footer (#605, #540, #1661, #541): not a failure, a connection or setting to fix.
@@ -56,10 +58,25 @@ const LIMIT_KINDS = [
   {test: (line) => /specified API usage limits?|spending limit|spend limit/i.test(line), why: t('helperState.apiSpendReached'), hint: t('helperState.raiseLimit'),
     fix: {label: t('helperState.manageApiLimits'), url: 'https://console.anthropic.com/settings/limits'}},
 ];
+// Our Built-in AI's own line (the engine's code, src/ai/providers/anthropic_api.py own_line): the words of the top-up dialog, and the way to another AI. Why (14 Dec 2026, owner's Insight): a day's use read "wait a few minutes".
+const FREE_LINE = /\bfree-ai-(day|month|trial)\b/;
+const FREE_WORDS = {day: ['helperMore.usedToday', 'helperState.freeDayHint'], month: ['helperMore.usedMonth', 'helperState.freeMonthHint'], trial: ['helperMore.usedTrial', 'helperState.freeTrialHint']};
+/** The Built-in AI line a run's log names -> {title, summary, hint, fix, problem}, or null. */
+export function freeLine(lines, title = '') {
+  const hit = lines.find(line => FREE_LINE.test(line));
+  if (!hit) return null;
+  const [said, hint] = FREE_WORDS[FREE_LINE.exec(hit)[1]];
+  return {problem: hit, said: true, title, summary: `${t(said)}.`, hint: t(hint), fix: {label: t('helperState.openAiSettings'), view: 'settings'}};
+}
+const cappedRun = run => [...(run.log || []), ...(run.report || [])].some(line => FREE_LINE.test(String(line)));
+const FINDING = new Set(['insight', 'weekly']);   // their one AI answer is the whole result: without it the run made nothing, though it ended in order ("paused")
 /** Describe a recorded spending or stop condition and its existing remedy; return null for active or unaffected runs. */
 export function aiLimitHead(run, name = t('helperState.runTask')) {
-  if (!run || run.live || run.waiting || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || (run.ok && !run.off && !FINDING.has(run.kind))) return null;
   const lines = [run.problem, run.result, ...(run.log || []), ...(run.report || [])].filter(Boolean).map(String);
+  const free = freeLine(lines, t('helperState.couldNotFinish', {name}));
+  if (free || (run.ok && !run.off)) return free;
+  if (run.retryAt) return {problem: 'busy', said: true, title: t('helperState.busyRetry', {name}), summary: t('helperState.busyRetryWhy'), hint: t('helperState.busyRetryAt', {time: clock(run.retryAt)}), fix: null, icon: 'clock'};
   const limit = lines.find(line => isSpendingLimit(line));
   const stop = limit ? '' : lines.find(stopCause);   // Why (#3322, Gitar): a real limit's own page is the fix; the stop stays a warning line of its own
   const hit = stop || limit || lines.find(line => AI_BUSY.test(line));
@@ -206,7 +223,9 @@ export function runStatus(run, warned) {
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure
   if (run.tally?.waits || run.tally?.untailored) return [t('helperMore.waiting'), 'warn'];   // a scheduled Apply run that did not start: it waits for Jobadabra's browser, or for a tailored CV (lib/scheduled-apply.js)
+  if (!run.ok && run.retryAt) return [t('helperState.triesAgain'), 'warn'];   // the AI was busy and the app asks again by itself (lib/ai-retry.js): not a failure
   if (!run.ok) return stoppedHead(run) ? [t('helperState.stopped'), 'bad'] : [t('helpers.failed'), 'bad'];
+  if (FINDING.has(run.kind) && cappedRun(run)) return [t('helperState.limitReached'), 'warn'];   // its one answer was not given: never "Completed"
   if (partialSearch(run)) return [t('helperState.partial'), 'warn'];   // it did not reach everything: more than a warning says, less than a failure
   if (warned) return [t('helpers.withWarnings'), 'warn'];   // a warning says more than an empty result
   return unsavedRun(run) ? [t('helperState.noResult'), 'neutral'] : [t('helpers.completed'), 'good'];   // nothing saved: never "Completed" (owner, 25 Oct 2026)

@@ -35,7 +35,7 @@ export function cleanTop(run, {kind, added = 0, asks = 0, title = ''} = {}) {
   if (!run || run.live || run.waiting || !CLEAN_TOP.has(kind)) return null;
   const [label, tone] = runPill({...run, kind}, {long: true});
   if (label === t('helperState.noResult')) return null;
-  const step = NEXT[kind], counts = {added, asks};
+  const step = NEXT[kind], counts = {added, asks, one: !!run.rescoreJob};
   const next = run.ok !== false && step && (!step.when || step.when(counts)) ? {label: step.label(counts), view: step.view} : null;
   return {tone, icon: ICONS[tone] || 'pulse', title: partialSearch(run) && kind === 'search' ? partialWords(run, added) : NUMBER[kind]?.(added) || title || label, next};
 }

@@ -1,4 +1,5 @@
 // Searches, Gmail checks and the day's insight on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
+import {retryDue} from './ai-retry.js';
 import {cadence, MAIL_HOURS} from './cadence.js';
 
 export const EVERY_HOURS = 4;  // default; the user picks it in Settings → How often
@@ -41,15 +42,17 @@ export const mailDue = (settings, now = Date.now()) => { const next = nextMailAt
 
 // The day's insight, asked by the app itself while our servers run the search (that search's own --insight rides on a Mac search that no longer runs then).
 // Once per UTC day, from 04:00 UTC like the engine's own rule (src/ai/insights.py SEND_HOUR_UTC; the engine is the second lock: one a day whoever asks).
-// lastInsightAt marks the ask, as lastMailAt does for Gmail: a failed ask waits for the next UTC day. Not when GitHub runs the search (its run carries the insight).
+// lastInsightAt marks the ask, as lastMailAt does for Gmail: a failed ask waits for the next UTC day, but a busy AI's is made again the same day (lib/ai-retry.js). Not when GitHub runs the search (its run carries the insight).
 export const INSIGHT_HOUR_UTC = 4;
 /** Whether the app should ask for today's insight now: setup done, no GitHub repo, Reports not 'off', 04:00 UTC passed and not asked yet this UTC day (settings.lastInsightAt). Pure. */
 export function insightDue(settings, now = Date.now()) {
   if (!settings.setupDone || settings.cloud?.repo || cadence(settings).insights === 'off') return false;
   if (new Date(now).getUTCHours() < INSIGHT_HOUR_UTC) return false;
+  if (retryDue(settings.insightRetry, now)) return true;   // the AI was busy: its own try again
   return !settings.lastInsightAt || new Date(settings.lastInsightAt).toISOString().slice(0, 10) !== new Date(now).toISOString().slice(0, 10);
 }
 
+const EVERY_MS = 10 * 60 * 1000;
 // Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
@@ -63,9 +66,11 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       if (due(storage.settings()) && !servers) await search();
       if (mailDue(storage.settings())) await mail();
       if (servers && insightDue(storage.settings(), clock())) await insight();
+      const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
+      if (at > 0 && at < EVERY_MS) setTimeout(check, at);
     } finally { busy = false; }
   };
-  const timer = setInterval(check, 10 * 60 * 1000);
+  const timer = setInterval(check, EVERY_MS);
   powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000)); // give the network a minute after waking
   setTimeout(check, firstCheck);
   return {stop: () => clearInterval(timer)};

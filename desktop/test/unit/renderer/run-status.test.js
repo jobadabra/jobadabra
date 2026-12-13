@@ -53,10 +53,10 @@ test('the checklist marks the step a warned run stopped at with a warning, not a
 });
 
 test('the toast of a finished run agrees with its status: done, done with warnings, had problems (#276)', () => {
-  assert.equal(doneTitle('Jobs check', {ok: true}), '✅ Jobs check done');
-  assert.equal(doneTitle('Jobs check', {ok: true, warned: true}), '⚠️ Jobs check done with warnings', 'no green check for a run that detail pane calls "Completed with warnings"');
-  assert.equal(doneTitle('Jobs check', {ok: false}), '⚠️ Jobs check had problems');
-  assert.equal(doneTitle('Gmail check', {ok: true, off: true}), '⚠️ Gmail check not checked', 'nothing was checked: one state, not "had problems" (#605)');
+  assert.equal(doneTitle('Jobs check', {ok: true}), 'Jobs check done');
+  assert.equal(doneTitle('Jobs check', {ok: true, warned: true}), 'Jobs check done with warnings', 'no green check for a run that detail pane calls "Completed with warnings"');
+  assert.equal(doneTitle('Jobs check', {ok: false}), 'Jobs check had problems');
+  assert.equal(doneTitle('Gmail check', {ok: true, off: true}), 'Gmail check not checked', 'nothing was checked: one state, not "had problems" (#605)');
 });
 
 test('a failed run says so in its own box, with its reason and the fix the app can open, never "Completed with warnings" (#290)', () => {

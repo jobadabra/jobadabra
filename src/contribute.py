@@ -273,7 +273,8 @@ def site_facts(limit=300, db=None):
     out += [fact for fact in refused_reads.shared() if re.fullmatch(r'[a-z0-9.-]+\.[a-z]{2,}', fact['host'])]
     from .sources import read_routes
     out += read_routes.facts()   # which way a site's posting text is read, as the pool's fixed words
-    return out[:limit]
+    from . import site_facts_gate
+    return site_facts_gate.shareable(out)[:limit]
 
 
 def payload(feed_list, report, stores=None, install=None, search=None, db=None, stages=None):
@@ -373,7 +374,8 @@ def send(body, url=None, post=None, now=None, stamp=None):
     except ValueError:
         dropped = None
     if dropped:
-        print(f"Warning: the pool kept the share but dropped {', '.join(f'{n} {what}' for what, n in sorted(dropped.items()))}: engine and site lists differ")
+# Why (14 Dec 2026, Sentry APP-5H): a detail for us, never a "Warning": the person's search lost nothing, yet it read "finished with warnings".
+        print(f"Technical: the pool kept the share but dropped {', '.join(f'{n} {what}' for what, n in sorted(dropped.items()))}: engine and site lists differ")
     if stamp is not False:
         stamp.parent.mkdir(parents=True, exist_ok=True)
         stamp.write_text(json.dumps({'sent': (now or datetime.now(timezone.utc)).isoformat(timespec='seconds'), 'feeds': len(body['feeds'])}))
