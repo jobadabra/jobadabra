@@ -118,17 +118,22 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const got = await site.runsRead(storage, new Date(entry.at - COPY_MS).toISOString());
     if (!got.ok) return;
     const row = got.runs.find(each => each.run === entry.run && each.task === entry.task), ended = entry.deleted || (row ? ENDED.has(row.state) : now() - Math.max(entry.slot, entry.at) > COPY_MS);
-    if (entry.task === 'auto') {
-      const left = [];
-      for (const job of fresh(entry).jobs) if (!await settle(entry, job, got, row, ended)) left.push(job);
-      if (left.length) put({...fresh(entry), jobs: left}); else { drop(entry); log('scheduled run: results collected', {kind: entry.kind}); }
-      return;
-    }
-    if (!ended) return;
-    const back = [], again = [];
+    if (entry.task === 'auto') await collectSent(entry, got, row, ended); else if (ended) await collectFilled(entry, row);
+  }
+  // An Apply for me run: each job by its attempt; those without an answer yet stay in the book.
+  async function collectSent(entry, got, row, ended) {
+    const left = [];
+    for (const job of fresh(entry).jobs) if (!await settle(entry, job, got, row, ended)) left.push(job);
+    if (left.length) put({...fresh(entry), jobs: left}); else { drop(entry); log('scheduled run: results collected', {kind: entry.kind}); }
+  }
+  // What the server told of one form, as the window draws it (renderer/server-form.js).
+  const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0});
+  // A Ready to send run that ended: its forms come into Applying, the rest may be picked again.
+  async function collectFilled(entry, row) {
+    const back = [], again = [], forms = row && row.state !== 'deleted' ? row.jobs : [];
     for (const job of entry.jobs) {
-      const told = row?.jobs.find(each => each.job === job.code), reason = row?.state === 'deleted' ? '' : reasonOf(told);
-      if (reason && await side.adoptFilled(job, {...config('fill'), reason}, {sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0})) back.push(job); else again.push(job.url);
+      const told = forms.find(each => each.job === job.code), reason = reasonOf(told);
+      if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason))) back.push(job); else again.push(job.url);
     }
     schedule.again(again);
     if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url)); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
