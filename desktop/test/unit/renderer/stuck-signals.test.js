@@ -61,7 +61,7 @@ test('⌘K: closing after a search that found nothing is told once; a found comm
     dialog.dispatch('close');
     return told - before;
   };
-  const create = globalThis.document.createElement.bind(document);
+  const create = globalThis.document.createElement.bind(globalThis.document);
   globalThis.document.createElement = tag => Object.assign(create(tag), {showModal() {}, close() {}, focus() {}, scrollIntoView() {}});
   assert.equal(search('zzqx'), 1);
   assert.equal(search('zzqx', ''), 1, 'cleared before closing');
