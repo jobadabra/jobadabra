@@ -131,6 +131,53 @@ test('an application waits for a read that is out, and is claimed on the next po
   assert.equal(claims, 1);
 });
 
+// Why (13 Dec 2026, measured in the practice app): Apply pressed on 3 jobs quickly queued the first application while the other two form reads still waited. The application waited for the reads
+// and the reads for the application, until both reads timed out at 150 s.
+const besideReads = async state => {
+  const item = {id: 's3', url: 'https://jobs.example.test/first', background: {mode: 'auto', state}};
+  let open = [], claims = 0;
+  const reader = createTriageReader({now: () => 0, set: () => 0, clear: () => {}});   // a clock that never moves: nothing here may be freed by a timeout
+  const controller = createBackgroundApplyController({}, {
+    store: {read: async () => ({session: 's3', state, mode: 'auto'}), claim: async () => { claims += 1; return {ok: true, state: {session: 's3', state: 'preflight', mode: 'auto'}}; }},
+    browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: async () => true}, reader,
+    terminals: {list: () => open, byUrl: () => null, record: () => null, report: () => {}},
+    config: () => ({mode: 'auto'}), log: () => {}, token: () => 'fictional', port: 1});
+  const reads = [2, 3].map(n => controller.triageRead({url: `https://jobs.example.test/read-${n}`}));
+  await new Promise(resolve => setImmediate(resolve));   // both reads are in the queue
+  open = [item];
+  return {controller, reads, claims: () => claims};
+};
+
+test('reads already waiting go out beside an application that is only queued, and the application starts right after them, with no clock', async () => {
+  const {controller, reads, claims} = await besideReads('queued');
+  try {
+    for (const n of [2, 3]) {
+      const {jobs} = await poll(controller);
+      assert.deepEqual(jobs.map(job => [job.mode, job.url.split('#')[0]]), [['read', `https://jobs.example.test/read-${n}`]], `poll ${n - 1} hands out the waiting read`);
+      assert.deepEqual((await poll(controller)).jobs, [], 'while it is out: no second read, no application');
+      assert.equal(controller.canRead(), false, 'a new read is still refused, so reads can never hold the application back for good');
+      assert.equal(await controller.triageRead({url: 'https://jobs.example.test/late'}), null);
+      await controller.handle({action: 'triage-read', owner: 'o1', session: jobs[0].session, simple: true});
+    }
+    assert.equal(claims(), 0);
+    assert.deepEqual((await poll(controller)).jobs.map(job => [job.session, job.mode]), [['s3', 'auto']], 'the next poll starts the application');
+    assert.equal(claims(), 1);
+  } finally {
+    controller.cancelTriage();
+    await Promise.all(reads);
+  }
+});
+
+test('a read already waiting still never goes out beside an application being opened, filled or sent, or in an unknown state', async () => {
+  for (const state of ['preflight', 'filling', 'waiting_to_submit', 'submitting', undefined]) {
+    const {controller, reads} = await besideReads(state);
+    try { assert.deepEqual((await poll(controller)).jobs, [], String(state)); } finally {
+      controller.cancelTriage();
+      await Promise.all(reads);
+    }
+  }
+});
+
 // #3519: the extension tells the app which step a read is on; the app tells the Jobs window and writes where the read's time went to app.log.
 test('a step report reaches the window, and the finished read writes one app.log line with where its time went', async () => {
   const lines = [], windowEvents = [];
