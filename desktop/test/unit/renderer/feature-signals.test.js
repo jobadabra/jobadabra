@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {FEATURES} from '../../../lib/feature-steps.js';
+import {FEATURES} from '../../../lib/feature-rules.js';
 import {BUTTONS, createLooker, inSight} from '../../../renderer/feature-signals.js';
 
 const view = {innerWidth: 1000, innerHeight: 800};
@@ -37,7 +37,8 @@ test('every listed button is in the page or is built in code, so none reads as n
   const code = ['', 'pages/', 'job-drawer/'].flatMap(dir => fs.readdirSync(new URL(dir || '.', here)).filter(name => name.endsWith('.js')).map(name => fs.readFileSync(new URL(dir + name, here), 'utf8'))).join('\n');
   for (const selector of Object.values(BUTTONS).flatMap(list => list.split(', '))) {
     const [, id, attribute, value] = /^#([\w-]+)$|^\[([\w-]+)="([\w-]+)"\]$/.exec(selector.replace(/^(#[\w-]+)$/, '$1')) || assert.fail(`a shape this test cannot look up: ${selector}`);
-    const found = id ? html.includes(`id="${id}"`) : attribute === 'data-feature' ? code.includes(`dataset.feature = '${value}'`) : html.includes(`${attribute}="${value}"`);
+    const found = id ? html.includes(`id="${id}"`) : attribute === 'data-feature' ? code.includes(`dataset.feature = '${value}'`) || code.includes(`feature: '${value}'`)
+      : attribute === 'data-service' ? code.includes(`{id: '${value}', name: `) : html.includes(`${attribute}="${value}"`);
     assert.ok(found, selector);
   }
 });

@@ -51,7 +51,10 @@ export function cardHeader(key, glyph, tone, title = CARDS[key].title, lead = ''
   if (isOpen(key)) {
     action = doneButton(card, () => (inDraft() ? 0 : cardCount(key)));   // while drafting (setup) Done applies the card's edits to the draft
     action.addEventListener('click', closeCard);
-  } else action = cardEdit(t('pagesStatus.edit'), title.toLowerCase(), () => openCard(key));
+  } else {
+    action = cardEdit(t('pagesStatus.edit'), title.toLowerCase(), () => openCard(key));
+    if (!inDraft()) action.dataset.feature = 'strategy';   // feature-signals.js
+  }
   return cardHead({glyph, tone, title, lead, badge, action});
 }
 

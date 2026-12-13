@@ -2,6 +2,7 @@
 // job's form tab, un-applying, outcomes, the sign-in password and credentials, Google connection, open tabs and which forms are open, the
 // extension's state and the learned answers. It hands back showForm for the browser handlers. A FLOW FILE (docs/flows/applying.md): changing
 // it runs the whole scenario matrix (npm run flows). Guards: the apply, review and credentials tests in desktop/test and the e2e rows.
+import {featureUsed} from './feature-steps.js';
 import * as applicationOutcomes from './outcomes.js';
 import * as apply from './apply.js';
 import {trackBatch} from './batch-flow.js';
@@ -153,7 +154,7 @@ export function registerApplyHandlers(ctx) {
     const blocked = await allowanceBlock() || (hidden ? null : needExtension());
     if (blocked) return blocked;
     const result = await (DEMO ? applyRunner.openOne(url, {session: 'demo'}) : applyRunner.applyOne(storage, url, details || {}, {...(hidden ? {hidden} : {})}));   // applyRunner is lib/apply.js unless a test hands in its own; a direct `apply.` call here ignored the fake (7 Nov 2026: 3 real tabs)
-    if (result?.ok) track('apply_started', {how: hidden ? 'background' : 'extension'});
+    if (result?.ok) { track('apply_started', {how: hidden ? 'background' : 'extension'}); featureUsed('apply'); }
     return hidden ? {...result, background: true} : withNote(result);   // `background`: the window says it queued (Sessions), never "Opened in Chrome"
   });
   // Checked session workflows share the production registration with the offline app scenario tests.
@@ -369,7 +370,7 @@ export function registerApplyHandlers(ctx) {
   // A Your details item of the queue (lib/details-review.js) is answered into its section or Profile line.
   ipcMain.handle('answerQuestion', (_, questionKey, answer, mark, options) => needsNotion('profile') || answerKey(storage, questionKey, answer,
     {mark: mark && typeof mark === 'object' ? mark : null, also: Array.isArray(options?.also) ? options.also.map(String).slice(0, 20) : [], ai: claudeAi(storage)})
-    .catch(error => ({ok: false, error: `Notion: ${error.message}`})));
+    .then(said => { if (said?.ok !== false) featureUsed('questions'); return said; }).catch(error => ({ok: false, error: `Notion: ${error.message}`})));
   // A drawer's "Dismiss this question" (on: true) and its "Bring back" (lib/question-dismissed.js): the one state the lists read.
   ipcMain.handle('dismissQuestion', (_, questionKey, question, on) => (DEMO ? {ok: true} : on ? questionDismissed.dismiss(storage, String(questionKey || ''), question) : questionDismissed.bringBack(storage, String(questionKey || ''))));
   // A session's ❓ fact, answered with one tick on the session page: saved to its home (Your details or the standard answers page, lib/answer-home.js).

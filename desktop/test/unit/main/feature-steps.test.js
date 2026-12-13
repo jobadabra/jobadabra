@@ -6,16 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 import {afterEach, test} from 'node:test';
 import {EVENTS, USE_SIGNALS, cleanProps} from '../../../lib/analytics.js';
-import {FEATURES, STEPS, createFeatureSteps, featureSignal, featureUsed, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
+import {FEATURES} from '../../../lib/feature-rules.js';
+import {STEPS, createFeatureSteps, featureSignal, featureUsed, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
 
 // One person's app: its settings, its saved lists (what the Jobs and Interviews screens keep), its files, and what was sent.
-function person(t, {jobs = [], saved = [], setupDone = true} = {}) {
+function person(t, {jobs = [], saved = [], setupDone = true, settings = {}, runs = []} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-steps-')), sent = [], state = {on: true, online: true, setupDone, jobs, saved};
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const list = name => JSON.stringify({at: '', workspace: '', result: name === 'jobs' ? {jobs: state.jobs} : {interviews: state.saved}});
-  const storage = {path: name => path.join(dir, name), settings: () => ({setupDone: state.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
-    readText: name => (name.startsWith('view-cache/') ? list(path.basename(name, '.json')) : fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : '')};
-  const deps = {storage, enabled: () => state.on, track: (name, props) => (state.online ? (sent.push({name, props}), true) : false)};
+  const storage = {path: name => path.join(dir, name), settings: () => ({...settings, setupDone: state.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
+    readText: name => (name === 'runs.json' ? JSON.stringify(runs) : name.startsWith('view-cache/') ? list(path.basename(name, '.json')) : fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : '')};
+  const deps = {features: FEATURES, storage, enabled: () => state.on, track: (name, props) => (state.online ? (sent.push({name, props}), true) : false)};
   return {deps, state, storage, start: () => createFeatureSteps(deps), told: () => sent.splice(0).map(({props}) => `${props.feature} ${props.step}`), sent};
 }
 const INTERVIEW = {url: 'https://jobs.example/1', company: 'Müller AG', stage: 'Interview scheduled', next_interview: '2026-12-20T10:00:00Z'};
@@ -32,7 +33,7 @@ test('record an interview: no interview yet, then one is planned, then the butto
 test('a step never goes back, not after a restart either: the interview is gone, the person was ready all the same', t => {
   const p = person(t, {jobs: [INTERVIEW]});
   p.start().tell(); p.told();
-  p.state.jobs = []; const again = p.start(); again.tell();
+  p.state.jobs = [{url: 'https://jobs.example/2', stage: ''}]; const again = p.start(); again.tell();
   assert.deepEqual(p.told(), []);
 });
 
@@ -50,6 +51,31 @@ test('what was used before this version counts: a recording and a review already
   const notes = person(t, {saved: [{id: 'a', input: 'Transcript', overall: ''}]});
   notes.start().tell();
   const other = notes.told(); assert.ok(other.includes('record unseen') && other.includes('review unseen'), other.join());
+});
+
+test('the other features: ready with a job in the list, or from the start; done before, told from the settings and the runs', t => {
+  const fresh = person(t); fresh.start().tell();
+  const first = fresh.told();
+  for (const name of ['tailor', 'apply', 'batch', 'questions', 'reports']) assert.ok(first.includes(`${name} not-ready`), name);
+  for (const name of ['import', 'gmail', 'linkedin', 'extension', 'telegram', 'strategy']) assert.ok(first.includes(`${name} unseen`), name);
+  const before = person(t, {jobs: [{url: 'https://jobs.example/1', stage: ''}], runs: [{kind: 'import', ok: true}, {kind: 'tailor', ok: false}], settings: {formsFilled: 2, telegramChatId: 7, linkedinJobs: {on: true}}});
+  before.start().tell();
+  const told = before.told();
+  for (const name of ['apply', 'import', 'linkedin', 'telegram']) assert.ok(told.includes(`${name} used`), name);
+  for (const name of ['tailor', 'batch']) assert.ok(told.includes(`${name} unseen`), name);
+});
+
+test('a button that shows only when there is something behind it: never "did not find it"', t => {
+  const p = person(t), steps = p.start(), reports = () => p.told().filter(line => line.startsWith('reports'));
+  steps.tell(); assert.deepEqual(reports(), ['reports not-ready']);
+  steps.seen('reports'); assert.deepEqual(reports(), ['reports unused']);
+  steps.pressed('reports'); assert.deepEqual(reports(), ['reports used']);
+});
+
+test('what costs a read of many files or the Keychain is asked once per start, not every 10 minutes', t => {
+  let asked = 0; const p = person(t), steps = createFeatureSteps({...p.deps, features: {tailor: {ready: () => true, before: () => { asked += 1; return false; }, once: true}}});
+  for (let i = 0; i < 5; i++) steps.tell();
+  assert.equal(asked, 1);
 });
 
 test('reports off, setup not finished, or PostHog not taking it: nothing is told, and it is told later', t => {

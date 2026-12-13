@@ -1,6 +1,7 @@
 // The job actions' IPC (moved out of main.js, 8 Oct 2026): running a Telegram-style command from the app, adding a job or an applied one by hand, standard
 // answers, re-scoring older scores, the reasons for dismissing a job and the anonymous intel snapshot. main.js passes in the services they
 // share. Guards: the command, add-job and rescore tests in desktop/test.
+import {featureUsed} from './feature-steps.js';
 import * as applicationOutcomes from './outcomes.js';
 import * as controlEvents from './control-events.js';
 import * as pipeline from './pipeline.js';
@@ -88,7 +89,7 @@ export function registerJobActionsHandlers(ctx) {
     if (DEMO) return {ok: true, text: 'Added (demo): nothing was written.'};
     const gate = needsNotion('add');
     if (gate) return gate;
-    try { return await pipeline.importJob(storage, url, log); } catch (error) { return {ok: false, text: error.message}; }
+    try { const added = await pipeline.importJob(storage, url, log); if (added?.ok) featureUsed('import'); return added; } catch (error) { return {ok: false, text: error.message}; }
   });
   ipcMain.handle('addApplied', async (_, url, when = '', details = {}) => {
     if (DEMO) return {ok: true, text: 'Tracked (demo): nothing was written.'};

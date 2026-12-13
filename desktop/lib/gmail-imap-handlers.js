@@ -2,6 +2,7 @@
 // The engine owns the two secret-store items (src/sources/gmail_imap.py KEYCHAIN, `check --save`, `forget`); here: Settings → Gmail's state, its Test and save, and Disconnect.
 // The app password goes from the app to the engine on stdin, never in the engine's command line, the environment, a log or the store; the engine saves it
 // through src/secret_store.py like every other secret. Guard: test/unit/main/gmail-imap-handlers.test.js.
+import {featureUsed} from './feature-steps.js';
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
 import {googleSecrets} from './google-keys.js';
@@ -59,6 +60,7 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
   ipcMain.handle('gmailConnect', async (_event, given = {}) => {
     const answer = await trackFlow('gmail', 'app-password', attempt => { attempt.step('save'); return gmailConnect(given, run); }).catch(() => null);
     appLog('connections', 'Gmail app password tested', {ok: !!answer?.ok, code: answer?.code || ''});   // never the address's password, never Gmail's text
+    if (answer?.ok) featureUsed('gmail');
     // With Always on, the saved app password goes to the GitHub repo too (lib/github.js updateRepo, as a Google sign-in does).
     if (answer?.ok && cloud() && github) github.updateRepo(storage).catch(error => appLog('connections', 'Gmail not sent to GitHub', {error: error.message}));
     return answer || {ok: false, code: 'failed'};
@@ -84,6 +86,7 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
   ipcMain.handle('gmailConnect', async () => {
     const answer = await trackFlow('gmail', 'truto', attempt => connectGmail({run, openExternal, post, step: attempt.step})).catch(() => ({ok: false, code: 'failed'}));
     appLog('connections', 'Gmail connected through Truto', {ok: !!answer.ok, code: answer.code || ''});   // never the address, the tenant or the account id
+    if (answer.ok) featureUsed('gmail');
     if (answer.ok && cloud() && github) github.updateRepo(storage).catch(error => appLog('connections', 'Gmail not sent to GitHub', {error: error.message}));
     return answer;
   });

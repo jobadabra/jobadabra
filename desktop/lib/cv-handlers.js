@@ -1,6 +1,7 @@
 // The CV and cover-letter IPC (moved out of main.js, 8 Oct 2026): the CV match on a job, which CV a job uses, the base CV's status and
 // check, viewing it, the cover letter's draft, approval and PDF, and the CV folder. main.js passes in the services they share.
 // Guards: the cv, cv-check, cover-letter and match-check tests in desktop/test.
+import {featureUsed} from './feature-steps.js';
 import {cvNotice} from '../i18n/cv-notices.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
@@ -73,6 +74,7 @@ export function registerCvAndLettersHandlers(ctx) {
       if (main) { tailorRequest.saveFacts(storage, main, use); appLog('experience', 'facts confirmed while tailoring', {count: use.length}); }   // before the run: they are the person's facts whatever becomes of this CV
       const result = await tailorCv(code, name, {request: {ask, use, skip}});
       if (!result?.ok && result?.error) for (const key of keys) tailorErrors.set(key, result.error);
+      if (result?.ok) featureUsed('tailor');
       const restarted = result?.ok ? restartFormsOf(storage, code) : [];
       if (restarted.length) appLog('cv', 'tailored CV ready: the job\'s open form starts again with it', {code, forms: restarted.length});
       return result;

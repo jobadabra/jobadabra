@@ -226,6 +226,7 @@ export function renderJobs() {
       // Filled on the server: the main button opens that filled form (the night's hand-off) to check and submit, not a new fill.
       const fill = Object.assign(el('button', `row-main ${opened && !job.ready ? 'state-opened' : 'state-apply'}`, job.ready ? t('pagesJobs.reviewSubmit') : opened ? t('pagesJobs.opened') : rowApply(shared.state?.settings).label), {
         title: job.ready ? t('pagesJobsHelp.serverFilled') : opened ? t('pagesJobsHelp.openedChromeHelp') : rowApply(shared.state?.settings).tip});
+      fill.dataset.feature = 'apply';   // feature-signals.js
       fill.addEventListener('click', async () => {
         if (!job.ready) return applier.start(fill);
         const result = await window.pilot.readyOpen(job.code).catch(error => ({ok: false, error: error.message}));
@@ -256,6 +257,7 @@ export function renderJobs() {
       const prepare = Object.assign(el('button', busy ? 'row-main state-prepare' : 'row-main state-apply', state === 'failed' ? t('pagesJobs.retryApply') : state ? t('pagesJobs.preparing') : rowApply(shared.state?.settings).label), {
         title: state === 'local' ? t('pagesJobsHelp.preparingHelp')
           : t('pagesJobsHelp.prepareFillHelp')});
+      prepare.dataset.feature = 'apply';
       if (busy) { prepare.disabled = true; prepare.classList.add('busy', 'state-busy'); }  // spinner only; the fixed width keeps the row still
       // The press takes the job's one lock (applier.start): a ⋯ pick still drafting the kit makes this press start nothing (#3638). The row rebuilds from `preparing` while the draft runs.
       const track = next => { if (next) preparing.set(job.code, next); else preparing.delete(job.code); renderJobs(); };
@@ -295,7 +297,7 @@ export function renderJobs() {
         const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url);
         if (result.ok) tailoredNow(job, result); else toastMessage(t('pagesJobs.tailorFailed'), result.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad');
       });
-      menu.push({icon: 'scissors', wand: true, label: job.tailored ? t('pagesJobs.retailor') : t('pagesActivity.tailor'),
+      menu.push({icon: 'scissors', wand: true, feature: 'tailor', label: job.tailored ? t('pagesJobs.retailor') : t('pagesActivity.tailor'),
         title: t('pagesJobsHelp.tailorHelp'),
         run: tailorNow});
       // Which terms the posting asks for the CV states, and which requirements could be a yes/no question on the form (a dialog: nothing added to the list).

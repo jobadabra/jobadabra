@@ -30,6 +30,7 @@ function tailorButton(job, redraw, status, label = t('helpers.tailor')) {
     const error = await tailor(job, redraw)();
     if (error) { run.disabled = false; run.textContent = t('helpers.tryAgain'); status.replaceChildren(pill(t('helpers.failed'), 'bad'), ` ${error}`); }
   }, true);
+  run.dataset.feature = 'tailor';   // feature-signals.js
   return wand(run);
 }
 

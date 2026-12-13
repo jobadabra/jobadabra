@@ -44,6 +44,7 @@ export function drawToCheck({count = 0, aside = [], tidied = null}, {onReview, o
   card.classList?.toggle('needs-you', count > 0);   // the thin warn edge: this card needs the person (colour marks, never fills)
   $('which-count')?.replaceChildren(...(count > 0 ? [pill(countLabel(count), 'warn')] : []));
   const review = Object.assign(el('button', 'primary small-btn', t('pagesCommon.review')), {type: 'button', id: 'details-review-go'});
+  review.dataset.feature = 'questions';   // feature-signals.js
   review.addEventListener('click', onReview);
   $('which-list').replaceChildren(...(count > 0 ? [review] : []));
   const notice = tidiedRow(tidied, onUndoTidy);

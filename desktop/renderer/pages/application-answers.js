@@ -209,6 +209,7 @@ function draw(view, into) {
   if (filters.view === 'all' && learned.length) {
     const banner = el('div', 'notice qa-banner');
     const go = Object.assign(el('button', 'primary small-btn', t('pagesCommon.check')), {type: 'button', id: 'answers-review-go'});
+    go.dataset.feature = 'questions';   // feature-signals.js
     go.addEventListener('click', () => openDrawer());   // one review flow, the Jobs card's drawer
     const words = el('span', 'qa-banner-words');   // mockup 04: the icon, the count bold
     words.append(icon('sparkle'), el('b', '', countText.learned(learned.length)));

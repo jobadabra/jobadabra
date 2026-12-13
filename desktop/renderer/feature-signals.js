@@ -2,7 +2,12 @@
 // fixed name leaves the window. Guard: test/unit/renderer/feature-signals.test.js.
 
 /** feature -> its buttons. One built in code carries data-feature="<name>" instead of an id. */
-export const BUTTONS = {record: '#iv-record', review: '#iv-save-review, [data-feature="review"]', prep: '#iv-glance-prep, [data-feature="prep"]', calendar: '[data-iv-tab="calendar"], [data-iv-go="calendar"]'};
+export const BUTTONS = {
+  record: '#iv-record', review: '#iv-save-review, [data-feature="review"]', prep: '#iv-glance-prep, [data-feature="prep"]', calendar: '[data-iv-tab="calendar"], [data-iv-go="calendar"]',
+  tailor: '[data-feature="tailor"]', apply: '[data-feature="apply"]', batch: '#apply-open', import: '#import-dialog, [data-add="import-open"]', questions: '#review-drawer-layer, [data-feature="questions"]',
+  gmail: '#gmail-connect, #gmail-offer-yes, [data-service="gmail"]', linkedin: '#linkedin-yes, [data-service="linkedin-jobs"]', extension: '#ext-open-store, #extension-needed-go, [data-service="extension"]',
+  telegram: '#notify-telegram-connect, #notify-moment-telegram, #set-telegram-save, [data-service="telegram"]', strategy: '[data-feature="strategy"]', reports: '#nav-reports',
+};
 const LOOK_MS = 2000;
 const send = payload => { try { globalThis.window?.pilot?.usage?.(payload)?.catch?.(() => {}); } catch { /* the bridge is not there (gallery, tests): skip */ } };
 /** Tells that a feature which is a screen of its own was opened, by any way in (a tab, a notification, ⌘K). */
