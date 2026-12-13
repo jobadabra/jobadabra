@@ -15,11 +15,11 @@ import {standInHost, watchRunner} from './lib/e2e-host.js';
 import {isTwin, twinRefusal} from './lib/twin.js';
 import {forWindow} from './lib/site-accounts.js';
 import {channelsOf, refreshLanguage} from './lib/notify-channel.js';
+import {computerName} from './lib/install-names.js';
 import * as devMarker from './lib/dev-marker.js';
 import {hideWindows} from './lib/e2e-hidden.js';
 import fs from 'node:fs';
 import os from 'node:os';
-import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import * as apply from './lib/apply.js';
 import {createRestarter} from './lib/restart.js';
@@ -229,11 +229,6 @@ function handlers() {
   });
   // Connect to the user's Notion with a token (pasted, or from "Connect with Notion"): find the workspace, or
   // build it from the schema (lib/notion-workspace.js; templateRoot: the page Notion just copied the template into).
-  // This computer's own name ("Igor's MacBook Pro"), as the person named it; the host name without ".local" elsewhere.
-  const computerName = () => {
-    if (process.platform === 'darwin') { try { return execFileSync('scutil', ['--get', 'ComputerName'], {encoding: 'utf8', timeout: 2000}).trim(); } catch {} }
-    return os.hostname().replace(/\.local$/, '');
-  };
   let notionFrom = 'token';
   async function connectNotion(token, {templateRoot = null} = {}) {
     try {

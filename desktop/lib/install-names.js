@@ -1,0 +1,27 @@
+// What this install calls itself on the site, for e-mails: the profile ("Alex Example · DevOps Engineer · Geneva": the name, the first role searched for, the city) and the computer's own name.
+// Why (13 Dec 2026, owner): "It could be a combination of Profile name … on Igor's MacBook": two profiles on one address must be told apart, in the question and at the foot of each e-mail. Sent only with an address
+// (lib/notify-channel.js save and refreshLanguage, lib/email-join.js); the privacy page says so. Guard: test/unit/main/install-names.test.js.
+import {execFileSync} from 'node:child_process';
+import os from 'node:os';
+import * as contact from './contact.js';
+import {titlesOf} from './target-roles.js';
+
+/** This computer's own name ("Alex's MacBook Pro"), as the person named it; the host name without ".local" elsewhere. */
+export function computerName() {
+  if (process.platform === 'darwin') { try { return execFileSync('scutil', ['--get', 'ComputerName'], {encoding: 'utf8', timeout: 2000}).trim(); } catch {} }
+  return os.hostname().replace(/\.local$/, '');
+}
+
+const role = storage => { try { return titlesOf(JSON.parse(storage.readText('config/search.json') || '{}'))[0] || ''; } catch { return ''; } };
+
+const HOUR = 60 * 60 * 1000, read = new WeakMap();   // the profile may live in Notion: read at most once an hour, not on every e-mail
+/** {profile, computer} for this install; a part that cannot be read is left out. Never throws. */
+export async function installNames(storage, {details = contact.read, computer = computerName, now = Date.now()} = {}) {
+  const known = read.get(storage);
+  if (known && now - known.at < HOUR) return known.names;
+  const person = await details(storage).catch(() => ({})) || {};
+  const name = person.full_name || [person.first_name, person.last_name].filter(Boolean).join(' ');
+  const names = {profile: [name, role(storage), String(person.location || '').split(',')[0].trim()].filter(Boolean).join(' · '), computer: computer()};
+  read.set(storage, {at: now, names});
+  return names;
+}

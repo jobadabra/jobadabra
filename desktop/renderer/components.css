@@ -763,3 +763,8 @@ table.lib-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm
 @media (max-width: 760px) { .card-grid { grid-template-columns: minmax(0, 1fr); } }
 .confirm-email-wait { display: flex; align-items: center; gap: var(--sp-2); }
 .confirm-email-wait[hidden] { display: none; }
+.confirm-email-others { display: grid; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.confirm-email-others[hidden] { display: none; }
+.confirm-email-others .check-row { margin: 0; padding: 0; min-height: 0; }
+.confirm-email-others .check-row > span { display: grid; gap: 2px; }
+.confirm-email-others b { color: var(--ink); }

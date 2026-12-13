@@ -29,6 +29,12 @@ const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
 
 const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
 
+// Preview only: the other profiles on the address (JOBADABRA_DEMO_OTHERS = how many; 3 = the address is full).
+function demoOthers() {
+  const installs = [['Alex Example · SRE · Geneva', 'Alex\'s MacBook', 2], ['Alex Example · Cloud Engineer · Bern', 'OFFICE-PC', 9], ['', '', 40]].slice(0, Number(process.env.JOBADABRA_DEMO_OTHERS) || 1);
+  return {full: installs.length === 3, installs: installs.map(([profile, computer, days], at) => ({id: String(at), profile, computer, lastSeen: new Date(Date.now() - days * 86400000).toISOString()}))};
+}
+
 export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   const moments = createNotifyMoments(storage);
   if (!DEMO) setTimeout(() => mail.settle(storage).then(() => mail.automationOn(storage)).catch(() => {}), 20000).unref?.();   // once, for someone who already has e-mail on: settle (unchosen rows written), then automationOn (the app-written offs of the four automation mails go on; lib/mail-choices.js); after start-up has made the install key
@@ -97,7 +103,12 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
     log('notify', result.ok ? 'join code sent again' : 'join code not sent again', {error: result.error || ''});
     return notificationReply(result);
   });
-  ipcMain.handle('notifyJoin', async (_, code) => DEMO ? {ok: true} : saved(await join.enter(storage, code), 'joined with a code'));
+  ipcMain.handle('notifyJoin', async (_, code, {stop = null} = {}) => {
+    if (DEMO) return stop ? {ok: true} : {ok: false, error: '', choose: demoOthers()};
+    const result = await join.enter(storage, code, globalThis.fetch, {stop});
+    if (result.choose) log('notify', 'the address has other installs: the person is asked', {installs: result.choose.installs.length, full: result.choose.full});
+    return result.choose ? result : saved(result, stop?.length ? 'joined with a code, others stopped' : 'joined with a code');
+  });
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
     const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});

@@ -6,11 +6,12 @@ import {createWaitingMessage} from '../../../lib/waiting-message.js';
 import {refreshLanguage, sendEmail} from '../../../lib/notify-channel.js';
 import {installAppLinks} from '../../../lib/app-links.js';
 
+const noNames = (key, value) => (['computer', 'profile'].includes(key) ? undefined : value);   // what the install is called goes along with an address (its own test: install-names.test.js)
 test('scenario: application waits -> branded email button -> desktop opens Applying without starting work', async () => {
   let flush; const requests = [];
   const storage = {settings: () => ({notifyEmail: 'fictional@example.com'}), secret: () => 'JPF1.fixture.test', saveSettings() {}};
   const fetcher = async (url, init = {}) => {
-    const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null;
+    const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body, noNames) : null;
     requests.push({path, method: init.method, body});
     return {json: async () => ({ok: true, ...(path === '/api/account/language' ? {language: body.language} : {})})};
   };

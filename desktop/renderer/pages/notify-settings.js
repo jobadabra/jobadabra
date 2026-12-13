@@ -85,6 +85,7 @@ function bindCode(updateRepo) {
     busy = true;
     const result = await window.pilot.notifyJoin($('notify-code').value).catch(error => ({ok: false, error: error.message}));
     busy = false;
+    if (result.choose) return window.dispatchEvent(new CustomEvent('confirm-email-choose', {detail: {code: $('notify-code').value, choose: result.choose}}));   // other profiles use the address: the pop-up asks (confirm-email.js)
     if (!result.ok) return settingRefused(result.error, {target: PLACE});
     $('notify-code').value = '';
     forgetEmailState();

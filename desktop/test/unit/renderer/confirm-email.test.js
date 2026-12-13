@@ -6,7 +6,7 @@ import {install} from '../../tiny-dom.js';
 
 const body = install();
 const ids = {'confirm-email-dialog': 'dialog', 'confirm-email-text': 'p', 'confirm-email-field': 'div', 'confirm-email-code': 'input', 'confirm-email-wait': 'p', 'confirm-email-later': 'button', 'confirm-email-change': 'button',
-  'confirm-email-again': 'button', 'confirm-email-go': 'button', 'notify-address': 'input'};
+  'confirm-email-again': 'button', 'confirm-email-go': 'button', 'confirm-email-title': 'h2', 'confirm-email-others': 'div', 'confirm-email-stop': 'button', 'confirm-email-both': 'button', 'notify-address': 'input'};
 for (const [id, tag] of Object.entries(ids)) body.append(Object.assign(globalThis.document.createElement(tag), {id}));
 const $ = id => globalThis.document.getElementById(id), dialog = $('confirm-email-dialog');
 let open = false;
@@ -27,7 +27,7 @@ const NONE = {reached: true, by: ['app'], email: '', emailAt: '', confirmed: fal
 const WAITS = {...NONE, by: ['email', 'app'], email: 'me@example.com', emailAt: '2026-12-13T10:00:00Z'};
 let state = NONE, calls = [], toasts = [], joined = {ok: true}, opened = 0;
 globalThis.window.pilot = {state: async () => ({settings: {setupDone: true}}), notifyState: async () => state, notifyMomentShown: async moment => { calls.push(`shown:${moment}`); }, notifyResend: async () => { calls.push('resend'); return {ok: true}; },
-  notifyJoinAgain: async () => { calls.push('again'); return {ok: true}; }, notifyJoin: async code => { calls.push(`join:${code}`); return joined; }};
+  notifyJoinAgain: async () => { calls.push('again'); return {ok: true}; }, notifyJoin: async (code, {stop} = {}) => { calls.push(stop ? `join:${code}:${stop.join('+') || 'both'}` : `join:${code}`); return stop ? {ok: true} : joined; }};
 const {shared} = await import('../../../renderer/pages/shared.js');
 assert.equal(shared.state.settings.setupDone, true);
 const {bindSettingToast} = await import('../../../renderer/setting-save.js');
@@ -101,4 +101,52 @@ test('never over another dialog; nothing to confirm (confirmed, unsubscribed, of
   assert.equal(await openConfirm(WAITS), false, 'it tries again later');
   otherDialog = null;
   for (const quiet of [{...WAITS, confirmed: true}, {...WAITS, serviceOff: true}, {...WAITS, reached: false}, NONE]) assert.deepEqual([await openConfirm(quiet), open], [true, false]);
+});
+
+// Why (13 Dec 2026, owner): "Look, we detected one more profile with this address. Choose: Unsubscribe from the first, use both" · "unsubscribing from the previous email should be secure."
+const OTHER = {id: 'aa', profile: 'Alex Example · SRE · Geneva', computer: 'Alex\'s MacBook', lastSeen: '2026-12-11T10:00:00Z'};
+async function askedWith(installs, full = false) {
+  state = {...NONE, join: 'me@example.com'};
+  await openConfirm(state, {counted: false});
+  $('confirm-email-code').value = '123456';
+  joined = {ok: false, error: '', choose: {full, installs}};
+  $('confirm-email-go').click();
+  await settle();
+  state = {...WAITS, confirmed: true};
+}
+
+test('after a right code another profile is named; each choice sends the code again', async () => {
+  for (const [button, sentWith] of [['both', 'join:123456:both'], ['stop', 'join:123456:aa']]) {
+    await askedWith([OTHER]);
+    assert.equal(open, true, 'nothing is decided for the person');
+    assert.match($('confirm-email-others').textContent, /Alex Example · SRE · Geneva.*MacBook/);
+    assert.deepEqual([$('confirm-email-go').hidden, $('confirm-email-both').hidden, $('confirm-email-stop').hidden, toasts.length], [true, false, false, 0]);
+    $(`confirm-email-${button}`).click();
+    await settle();
+    assert.deepEqual([open, calls.at(-1)], [false, sentWith]);
+    toasts = [];
+  }
+});
+
+test('a full address offers no "use all"; the person ticks which ones stop', async () => {
+  await askedWith([OTHER, {...OTHER, id: 'bb'}, {id: 'cc', profile: '', computer: '', lastSeen: ''}], true);
+  const boxes = $('confirm-email-others').querySelectorAll('input');
+  assert.deepEqual([boxes.length, $('confirm-email-both').hidden, $('confirm-email-stop').disabled], [3, true, true]);
+  assert.match($('confirm-email-others').textContent, /Another Jobadabra profile/, 'one that never said its name');
+  boxes[1].checked = true; boxes[1].dispatch('change');
+  assert.equal($('confirm-email-stop').disabled, false);
+  $('confirm-email-stop').click();
+  await settle();
+  assert.equal(calls.at(-1), 'join:123456:bb');
+});
+
+test('a code entered in Settings → Notifications brings the same question here', async () => {
+  state = {...NONE, join: 'me@example.com'};
+  globalThis.window.dispatchEvent(Object.assign(new Event('confirm-email-choose'), {detail: {code: '654321', choose: {full: false, installs: [OTHER]}}}));
+  await settle();
+  assert.equal(open, true);
+  state = {...WAITS, confirmed: true};
+  $('confirm-email-both').click();
+  await settle();
+  assert.equal(calls.at(-1), 'join:654321:both');
 });
