@@ -21,6 +21,7 @@ import {parseInsight} from '../insight-card.js';
 import {parseWeekly} from '../weekly-card.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns, runTime} from '../run-list.js';
+import {autoConfirmed} from '../apply-settings-model.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
 import {logOf, quietNews, seeded} from '../live-log.js';
@@ -123,7 +124,7 @@ export function renderActivity(fresh) {
   showScheduleState(shared.nextRuns);
   window.dispatchEvent(new Event('activity-updated'));   // Focus → Get started ticks the steps a finished run completed
   showAwaitedResult(data.runs);
-  const {running, runs, nextSearchAt, nextMailAt} = data;
+  const {running, runs, nextSearchAt, nextMailAt, nextReadyAt, nextApplyAt} = data;
   if (!running) shared.idleSeen = true;
   else shared.logLines = seeded(running.log, shared.logLines);   // the app's copy wins when the window lost lines (reopened, ⌘R)
   const last = runs[0];
@@ -225,7 +226,9 @@ export function renderActivity(fresh) {
   // before an update: a restart fixes it), so it names where it runs.
   const unknown = cloud ? t('pagesExtraCommon.onGithub') : t('pagesExtraCommon.onMac');
   // Why (5 Nov 2026, owner: the person sees Find jobs and Gmail, not a separate employer run): Localized display keys preserve this rule: no "Employers" card; the run itself is unchanged (lib/schedule.js).
-  const items = [[t('pagesCommon.findJobs'), 'search', nextSearchAt, plan.search ? unknown : t('pagesExtraCommon.whenAsk')], ['Gmail', 'mail', nextMailAt, plan.mail ? unknown : t('pagesCommon.off')]];
+  const items = [[t('pagesCommon.findJobs'), 'search', nextSearchAt, plan.search ? unknown : t('pagesExtraCommon.whenAsk')], ['Gmail', 'mail', nextMailAt, plan.mail ? unknown : t('pagesCommon.off')],
+    // Why (13 Dec 2026, the first run on our servers): the two schedules that apply were missing here. Only while on, and Apply for me only while Full automation is confirmed: it starts nothing without it.
+    ...(nextReadyAt ? [[t('screenStaticAutomation.text334'), 'ready', nextReadyAt]] : []), ...(nextApplyAt && autoConfirmed(shared.state?.settings || {}) ? [[t('screenStaticAutomation.text337'), 'apply', nextApplyAt]] : [])];
   const soonest = Math.min(...items.map(([, , at]) => at || Infinity));
   const gmailOff = gmailConnected() === false;   // Gmail as it is now, not as the selected run found it
   $('activity-schedule').replaceChildren(...items.map(([name, kind, at, none]) => {

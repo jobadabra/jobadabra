@@ -39,6 +39,11 @@ export async function init() {
   // Developer-only blocks ("For developers: load it from a folder"): hidden in index.html, shown only in a run from source, never the beta or stable install.
   for (const node of document.querySelectorAll('[data-dev-only]')) node.hidden = !shared.state.about.dev;
   if (shared.state.about.dev) for (const brand of document.querySelectorAll('.brand')) brand.append(Object.assign(document.createElement('span'), {className: 'dev-tag', textContent: shared.state.about.mark || 'DEV'}));
+  // A test copy (the twin, practice, the servers' test) also has a band over the whole window: a small tag was not enough to tell it from the person's app. Developers only, so in English.
+  if (shared.state.about.dev && ['TWIN', 'TEST'].includes(shared.state.about.mark)) {
+    document.body.classList.add('test-copy');
+    document.body.prepend(Object.assign(document.createElement('div'), {className: 'test-band', textContent: 'TEST COPY · not your Jobadabra · safe to close'}));   // lang-ok: never in an installed app
+  }
 
   document.addEventListener('click', event => {
     const link = event.target.closest('[data-link]');

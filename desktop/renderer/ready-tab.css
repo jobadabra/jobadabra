@@ -1,6 +1,9 @@
 /* Applying → Ready to send (pages/ready-tab.js): its header and the three group cards; the rows are page-parts.css's joined review list. */
 .applying-tabs { margin-bottom: var(--sp-4); }
 #ready-groups { display: grid; gap: var(--sp-4); }
+#ready-groups, .ready-group .review-list, .ready-group .review-items { grid-template-columns: minmax(0, 1fr); }
+/* Why (13 Dec 2026, live check of real jobs): an employer's questions, named in full in one label, made every card wider than the window, so no button could be seen. The label gives way first; its whole text is on hover. */
+.ready-group .review-item > .ui-pill { display: block; flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ready-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .ready-group-head h2 { margin: 0; }
 #setup-ready { margin-inline-end: auto; }   /* setup's last step: the line about Ready to send stands left, the button right */

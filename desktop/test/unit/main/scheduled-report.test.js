@@ -56,6 +56,17 @@ test('a run of 3 gives one report, and only once all 3 forms are filled', async 
   assert.deepEqual(w.at.bots, [`${said.title}\n${said.body}`]);
 });
 
+test('the row says where the run was: our servers only when they did every job of it', async () => {
+  const whereOf = async onServer => {
+    const w = world({jobs: [job(1), job(2)]});
+    begin(w, 'ready', [1, 2]);
+    for (const n of [1, 2]) { w.move(n, 'manual_submit_required', 'filled_on_server'); if (onServer.includes(n)) w.at.sessions.get(`s${n}`).background.server = {sentAt: 1}; }
+    await w.report.look();
+    return w.at.runs.map(run => run.where);
+  };
+  assert.deepEqual([await whereOf([1, 2]), await whereOf([1]), await whereOf([])], [['cloud'], ['mac'], ['mac']]);
+});
+
 test('nothing new since the last report: no report; a refilled place is new', async () => {
   const w = world({jobs: [job(4, NEEDS)]});
   begin(w, 'ready', [1]); w.move(1, 'ready_for_review'); await w.report.look();

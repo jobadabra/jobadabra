@@ -53,7 +53,7 @@ Each run, in this order:
 
 | Run | Stage | What | Submits caught | Counted cost | Total so far |
 |---|---|---|---|---|---|
-| 1 | A | Ready to send: fills, never submits | must be 0 | | |
+| 1 | A | Ready to send: fills, never submits (3 forms filled in 1.5 min, app closed; one report row after the app opened) | 0 (must be 0) | $0.0027 | $0.0027 |
 | 2 | A | Apply for me: one Submit a job | must be 1 a job | | |
 | 3 | A | the app opened again during the run (takes it back) | at most 1 a job | | |
 | 4 | B | Ready to send | must be 0 | | |

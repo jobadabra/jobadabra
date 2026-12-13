@@ -27,7 +27,7 @@ function rowsOf(name, entries, lead) {
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
       : missing && !blocked ? action(word('answer'), () => deps.open.answer(job, missing.first), job) : action(word('openForm'), () => deps.open.form(job), job);
-    return {key: job.url, ...whoOf(job), status: name === 'needs' ? {text: chipOf(read).detail, tone: 'neutral'} : null, actions: [press]};
+    return {key: job.url, ...whoOf(job), status: name === 'needs' ? {text: chipOf(read).detail, tone: 'neutral', title: chipOf(read).detail} : null, actions: [press]};
   });
 }
 function groupCard(name, entries, lead) {

@@ -32,6 +32,10 @@ before(() => {
       groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.review-item')].map(row => [row.querySelector('b').textContent, row.querySelector('.review-actions button')?.textContent || ''])])),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
+    const LONG = ['What was your degree result, or the result you expect if you have not graduated?', 'How did you perform in mathematics at high school?', 'Please share your rationale or evidence for the performance you selected above'];
+    heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: LONG.map(label => ({kind: 'answer', label})), unjudged: 0, unnamed: 0}}});   // real questions are long
+    seen.wide = await kit.until(() => { const row = document.querySelector('.ready-group[data-group=needs] .review-item[data-key$="/roles/2"]'), label = row?.querySelector('.ui-pill');
+      return label?.title.includes('rationale') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.review-actions button').getBoundingClientRect().right, cut: label.scrollWidth > label.clientWidth}; }, 'the long questions on the row');
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
     seen.moved = await kit.until(() => document.querySelector(`.ready-group[data-group=auto] .review-item[data-key="${later.url}"]`) && !document.querySelector('.ready-group[data-group=waiting]'), 'the waiting form to move up alone');
     await kit.go('sessions');
@@ -65,6 +69,12 @@ test('a job already applied to is not offered, and a form the AI could not compa
   assert.match(words, /Answers still to compare[\s\S]*Nothing to do: we check your answers again soon/);
   assert.match(toast, /your saved answers are compared again soon/);
   assert.equal(moved, true);
+});
+
+test('long questions of a form stay inside the window: the label is cut, its whole text is on hover, the button is in view', live, () => {
+  const {window: width, cards, button, cut} = screen.result.wide;
+  assert.ok(cards <= width && button <= width, `cards end at ${cards}, the button at ${button}, the window at ${width}`);
+  assert.equal(cut, true);
 });
 
 test('an application opened from the menu shows on Applications, and the palette entry comes back to the tab', live, () => {
