@@ -1,0 +1,166 @@
+// Guard: safety — Ready to send and Apply for me start applications with nobody pressing (lib/scheduled-apply.js; owner, 13 Dec 2026): without this a schedule could submit with Full automation off, take a
+// LinkedIn or weak job or a form nobody checked, run more than twice a day, or make Ready to send press Submit.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {APPLY_HOURS, CHOICES, DEFAULTS, crons} from '../../../lib/cadence.js';
+import {MAX_CHECKS, MIN_FIT, PER_RUN, createScheduledApply, dueSlot, mayTake, nextApplyAt, roomFor} from '../../../lib/scheduled-apply.js';
+import {STRONG_FIT} from '../../../renderer/jobs-view.js';
+
+const at = (hour, minute = 0, day = 14) => new Date(2026, 11, day, hour, minute).getTime();
+const iso = ms => new Date(ms).toISOString();
+const AUTO = {mode: 'auto', chosenAt: iso(at(8, 0, 1)), autoConfirmedAt: iso(at(8, 0, 1))};
+const job = (n, extra = {}) => ({url: `https://jobs.example.com/${n}`, code: `J${n}`, title: `Role ${n}`, company: 'Example', status: 'unreviewed', stage: 'Kit ready', kit: true, fit: 80, ...extra});
+
+const READY = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: ['Notice period'], match: {missing: [], unjudged: 0, unnamed: 0}};   // words-ok: our own read's fields
+const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
+
+// A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, gate = {ok: true}, refuse = false} = {}) {
+  const state = {now: at(8, 30), settings: {setupDone: true, ...settings}, batches: [], checked: []};
+  const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
+  const applyBatch = async (options, {list}) => {
+    const read = await list(storage);
+    state.batches.push({...options, offered: read.jobs.map(each => each.url)});
+    if (answer) return answer();
+    return {ok: true, outcomes: read.jobs.slice(0, options.n).map(each => ({url: each.url, status: 'started'}))};
+  };
+  const readOf = url => (url in reads ? reads[url] : READY);
+  const step = {storedCheck: async each => stored[each.url] || null, settle: async () => ({}),
+    applyReadiness: async each => { if (refuse) return {kit: {ok: false, refused: true}, check: null, stored: false};
+      if (stored[each.url]) return {kit: {ok: true}, check: stored[each.url], stored: true};
+      state.checked.push(each.code); return {kit: {ok: true}, check: readOf(each.url), stored: false}; }};
+  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  return {state, check, go: async ms => { state.now = ms; await check(); }};
+}
+
+test('both schedules start off, and neither ever becomes a GitHub schedule', async () => {
+  assert.deepEqual([DEFAULTS.ready, DEFAULTS.apply], [0, 0]);
+  assert.deepEqual(CHOICES.apply, [0, 1, 2]);
+  assert.deepEqual(APPLY_HOURS, {1: [9], 2: [9, 17]});
+  assert.deepEqual(crons({schedule: {ready: 2, apply: 2}}, 0), crons({}, 0));
+  const {state, go} = setup({apply: AUTO});
+  for (const hour of [8, 9, 12, 17, 23]) await go(at(hour, 5));
+  assert.equal(state.batches.length, 0);
+});
+
+test('Ready to send always asks for the mode that never submits, even with Full automation confirmed', async () => {
+  const {state, check, go} = setup({schedule: {ready: 1}, apply: AUTO});
+  await check();   // 08:30: the row was just turned on
+  await go(at(9, 3));
+  assert.deepEqual(state.batches.map(({mode, pick, n}) => ({mode, pick, n})), [{mode: 'settings', pick: 'fill', n: 3}]);
+});
+
+test('Apply for me starts nothing unless Settings holds a confirmed Full automation at that moment', async () => {
+  for (const apply of [undefined, {mode: 'check'}, {mode: 'fill', chosenAt: iso(1)}, {mode: 'auto', chosenAt: iso(1)}, {...AUTO, mode: 'fill'}]) {
+    const {state, check, go} = setup({schedule: {apply: 2}, apply});
+    await check(); await go(at(9, 3)); await go(at(17, 3));
+    assert.equal(state.batches.length, 0, JSON.stringify(apply));
+  }
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO});
+  await check(); await go(at(9, 3));
+  assert.equal(state.batches[0].pick, 'auto');
+  state.settings.apply = {...AUTO, mode: 'check'};   // switched off between the two runs
+  await go(at(17, 3));
+  assert.equal(state.batches.length, 1);
+});
+
+test('a run takes Strong matches only, never LinkedIn, an unreadable address, an open application or a job it already took', () => {
+  assert.equal(MIN_FIT, STRONG_FIT);
+  const jobs = [job(1), job(2, {fit: 69}), job(3, {fit: null}), job(4, {url: 'https://www.linkedin.com/jobs/view/4'}), job(5, {url: 'not an address'}), job(6), job(7), job(8, {fit: 70})];
+  const kept = mayTake(jobs, {taken: [jobs[5].url], open: url => url === jobs[6].url});
+  assert.deepEqual(kept.map(each => each.code), ['J1', 'J8']);
+});
+
+test('at most 3 a run and 2 runs a day, and the second run never offers the first run\'s jobs', async () => {
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs: [1, 2, 3, 4, 5, 6, 7].map(n => job(n))});
+  await check();
+  for (let hour = 9; hour < 24; hour++) for (const minute of [3, 13, 43]) await go(at(hour, minute));
+  assert.deepEqual(state.batches.map(batch => batch.n), [PER_RUN, PER_RUN]);
+  assert.deepEqual(state.batches[1].offered, [4, 5, 6].map(n => job(n).url));
+});
+
+test('an app opened late catches up once; yesterday\'s missed time is not run today', async () => {
+  const settings = {setupDone: true, schedule: {ready: 2}, scheduledApply: {ready: {since: iso(at(17, 5, 12))}}};
+  assert.equal(dueSlot(settings, 'ready', at(8, 0)), null);
+  assert.equal(nextApplyAt(settings, 'ready', at(8, 0)), at(9));
+  const {state, go} = setup(settings);
+  await go(at(19)); await go(at(19, 10));
+  assert.equal(state.batches.length, 1);
+  assert.equal(nextApplyAt(state.settings, 'ready', at(19, 10)), at(9, 0, 15));
+});
+
+test('a row turned on (or off and on again) waits for its next time instead of starting at once', async () => {
+  const {state, go} = setup({schedule: {ready: 1}});
+  await go(at(14));
+  await go(at(14, 10));
+  state.settings.schedule = {ready: 0}; await go(at(14, 20));
+  state.settings.schedule = {ready: 1}; await go(at(10, 0, 16));
+  assert.equal(state.batches.length, 0);
+  await go(at(9, 1, 17));
+  assert.equal(state.batches.length, 1);
+});
+
+test('a run that fails is not tried again for the same time', async () => {
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {answer: () => { throw new Error('no browser'); }});
+  await check(); await go(at(9, 3)); await go(at(9, 13));
+  assert.equal(state.batches.length, 1);
+});
+
+test('Ready to send tops up to 3 forms waiting; handed-over, finished and Full automation ones do not count', () => {
+  const form = (state, extra = {}) => ({background: {mode: 'fill', state}, ...extra});
+  assert.equal(roomFor('ready', [form('ready_for_review'), form('filling')]), 1);
+  assert.equal(roomFor('ready', [form('ready_for_review'), form('queued'), form('preflight')]), 0);
+  assert.equal(roomFor('ready', [form('needs_user_handoff'), form('ready_for_review', {outcome: 'submitted'}), {background: {mode: 'auto', state: 'filling'}}, {}]), 3);
+});
+
+test('Apply for me takes only forms the check found fully ready; a captcha, a missing answer, an unmatched or unread form is never sent', async () => {
+  const jobs = [1, 2, 3, 4, 5, 6].map(n => job(n, {fit: 90 - n}));
+  const reads = {[jobs[0].url]: CAPTCHA, [jobs[1].url]: MISSING, [jobs[2].url]: {...READY, match: undefined}, [jobs[3].url]: null, [jobs[4].url]: {unreadable: true}};
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads});
+  await check(); await go(at(9, 3));
+  assert.deepEqual(state.batches.map(batch => [batch.offered, batch.n]), [[[jobs[5].url], 1]]);
+  const none = setup({schedule: {apply: 1}, apply: AUTO}, {jobs: jobs.slice(0, 5), reads});
+  await none.check(); await none.go(at(9, 3));
+  assert.equal(none.state.batches.length, 0, 'no ready job: nothing starts');
+});
+
+test('a form the check matches now counts as ready', async () => {
+  const jobs = [job(1)], state = {settings: {setupDone: true, schedule: {apply: 1}, apply: AUTO, scheduledApply: {apply: {since: iso(at(8))}}}}, batches = [];
+  const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
+  const {check} = createScheduledApply(storage, {applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
+    readiness: () => ({applyReadiness: async () => ({kit: {ok: true}, check: {...READY, match: undefined}, stored: false}), settle: async asked => ({[asked[0].url]: READY.match})})});
+  await check();
+  assert.equal(batches.length, 1);
+});
+
+test('with both on, Apply for me sends the ready forms and Ready to send fills the ones that need the person', async () => {
+  const jobs = [1, 2, 3, 4, 5].map(n => job(n, {fit: 90 - n})), stored = {[jobs[1].url]: MISSING};
+  const {state, check, go} = setup({schedule: {ready: 1, apply: 1}, apply: AUTO}, {jobs, stored});
+  await check(); await go(at(9, 3));
+  assert.deepEqual(state.batches.map(batch => [batch.pick, batch.offered]), [['auto', [jobs[0].url, jobs[2].url, jobs[3].url]], ['fill', [jobs[1].url]]]);
+});
+
+test('a run makes at most 8 new checks, and a form that could not be read is not tried at every run', async () => {
+  const jobs = Array.from({length: 12}, (_, n) => job(n + 1, {fit: 95 - n})), reads = Object.fromEntries(jobs.map(each => [each.url, null]));
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, reads});
+  await check(); await go(at(9, 3));
+  assert.equal(state.checked.length, MAX_CHECKS);
+  await go(at(17, 3));
+  assert.deepEqual(state.checked.slice(MAX_CHECKS), ['J9', 'J10', 'J11', 'J12']);
+});
+
+test('while a form waits in the hidden browser only stored checks are used, and no form is marked unread for it', async () => {
+  const jobs = [job(1, {fit: 90}), job(2)], sessions = [{url: 'https://jobs.example.com/held', background: {mode: 'fill', state: 'ready_for_review'}}];
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, sessions, stored: {[jobs[1].url]: READY}});
+  await check(); await go(at(9, 3));
+  assert.deepEqual([state.checked, state.batches[0].offered, state.settings.scheduledApply.unread], [[], [jobs[1].url], undefined]);
+});
+
+test('a batch that cannot start, or an AI that cannot run, checks no further job and starts nothing', async () => {
+  for (const given of [{gate: {ok: false, error: 'no browser'}}, {refuse: true}]) {
+    const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, given);
+    await check(); await go(at(9, 3));
+    assert.deepEqual([state.checked, state.batches], [[], []]);
+    assert.equal(state.settings.scheduledApply.unread, undefined);
+  }
+});

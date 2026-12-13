@@ -117,7 +117,8 @@ export function registerApplyHandlers(ctx) {
     if (held && !DEMO) await background.cancelTriage();   // Why (7 Nov 2026, the owner's choice on the fa sketch): Cancel ends the whole batch, so its read in flight stops too; an ended or unknown batch stops nothing
     return {ok: true};
   });
-  ipcMain.handle('apply', async (_, options) => {
+  /** One Apply batch, the one way in: the window's press (no `list`) and the schedule (lib/scheduled-apply.js, `list` = a reader of only the jobs it may take). -> the batch's answer, or the gate that refused it. */
+  const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
     // Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "we can choose a different apply mode every time, for every new batch"): a call with a `pick` (the dialog's card) runs
     // THIS batch in that mode and writes nothing to Settings; its Full-automation confirmation is the one this call carries (batchConfirmation). A call with no pick follows the saved mode.
@@ -136,10 +137,11 @@ export function registerApplyHandlers(ctx) {
     if (blocked) return blocked;
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
-    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, () => applyRunner.start(storage, {...options, mode, applyMode}, undefined, undefined, undefined, undefined,
+    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, () => applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
       job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit), text => toWindow('applyProgress', text), {enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}));
     return hidden ? started : withNote(started);
-  });
+  };
+  ipcMain.handle('apply', (_, options) => applyBatch(options));
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
     const gate = needsNotion('apply') || aiNeeded();   // an AI that cannot run: its reason and the AI to go back to (lib/ai-needed.js)
     if (gate) return gate;
@@ -375,5 +377,5 @@ export function registerApplyHandlers(ctx) {
     .catch(error => ({ok: false, error: `Notion: ${error.message}`})));
   // Saved keys as dots plus their last 4 characters, so Settings can show which key is stored (never the key).
   ipcMain.handle('secretHints', () => ownSecretHints(storage));   // not Free AI's token in the same slot (lib/secrets.js; review of #3014)
-  return {showForm};   // the browser handlers (lib/browser-handlers.js) show a job's form tab through it
+  return {showForm, applyBatch};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
 }

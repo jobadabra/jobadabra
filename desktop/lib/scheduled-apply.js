@@ -1,0 +1,139 @@
+// Ready to send and Apply for me: starts an Apply batch by itself at the chosen times while the app is open (plan docs/superpowers/plans/2026-12-13-scheduled-apply.md).
+// It only picks the jobs and the moment. The batch goes through the Apply button's own path (lib/apply-handlers.js applyBatch): its gates, kit drafting, hidden browser and Submit gate.
+// Before a batch it prepares the pool: each candidate goes through Apply readiness (lib/apply-readiness.js: its kit, then one read of its form that fills nothing), and only then is it picked.
+// Invariants: off unless the person chose a time; Ready to send always starts mode 'fill', which never submits; Apply for me starts only while Settings holds a confirmed Full automation, and takes only a form
+// the check found fully ready (no captcha, sign-in or account, every required question answered from saved details: renderer/apply-triage-mode.js 'auto'); not checked = not taken; Strong matches
+// only, never a LinkedIn job, never a job the schedule already took; at most one run per chosen time and only for a time of today, so a day never has more runs than times; a time is marked used before
+// its run starts, so a crash never repeats it. Guard: test/guards/safety/scheduled-apply.test.js.
+import * as pipeline from './pipeline.js';
+import * as terminals from './terminals.js';
+import {startable} from './apply.js';
+import {readinessOf} from './apply-readiness-registry.js';
+import {backgroundApplyFor} from './background-apply-controller.js';
+import {APPLY_HOURS, cadence} from './cadence.js';
+import {log as appLog} from './log.js';
+import {linkedinAddress, readableAddress} from './submit-proof.js';
+import {applyOf} from '../renderer/apply-settings-model.js';
+import {splitBatch} from '../renderer/apply-split.js';
+
+// Why (13 Dec 2026, owner): 3 jobs a run, 70 or more, Ready to send keeps at most 3 forms waiting. 70 is the Jobs screen's Strong match (renderer/jobs-view.js STRONG_FIT; a test ties them).
+export const PER_RUN = 3, MIN_FIT = 70;
+// Why (13 Dec 2026, owner: "Apply for me should go only for jobs that has apply readiness as 100%"): a new check drafts a kit (AI credit) and opens a form, so a run makes at most this many; a stored check is free.
+export const MAX_CHECKS = 8;
+const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
+const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, WIDE_READ = 5000;
+const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
+
+const saved = settings => settings.scheduledApply || {};
+const slotsOf = (settings, kind, day) => (APPLY_HOURS[cadence(settings)[kind]] || []).map(hour => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).getTime());
+
+/** The time of today that is due and not yet used for `kind` ('ready' | 'apply'), in ms, or null. Two missed times give one run. A schedule just turned on has no mark yet (`since`), so it waits for its next time. Pure. */
+export function dueSlot(settings, kind, now = Date.now()) {
+  const since = Date.parse(saved(settings)[kind]?.since);
+  if (!settings.setupDone || !Number.isFinite(since)) return null;
+  const passed = slotsOf(settings, kind, new Date(now)).filter(at => at <= now && at > since);
+  return passed.length ? Math.max(...passed) : null;
+}
+
+/** When `kind` runs next (ms): now when a time is due, else its next time; null when off or not set up. Pure. */
+export function nextApplyAt(settings, kind, now = Date.now()) {
+  if (!settings.setupDone || !cadence(settings)[kind]) return null;
+  const today = new Date(now), tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
+}
+
+/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, no application open, and startable (lib/apply.js). Best score first. Pure. */
+export const mayTake = (jobs, {taken = [], open = () => false, allowIneligible = false} = {}) => {
+  const before = new Set(taken);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !before.has(job.url) && !open(job.url)).sort((a, b) => b.fit - a.fit);
+};
+
+/** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
+export const roomFor = (kind, sessions) => (kind === 'ready'
+  ? Math.max(0, PER_RUN - sessions.filter(item => item.background?.mode === 'fill' && !item.outcome && FILLING.has(item.background.state)).length) : PER_RUN);
+
+/** The split groups a run may take. Apply for me: fully ready forms only. Ready to send: forms that need the person, and the fully ready ones too unless Apply for me is there to send them. Pure. */
+export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
+
+/** -> {check()}: one look at both schedules, never two at once, never throws. `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
+export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), clock = Date.now, log = appLog}) {
+  const save = (kind, patch) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [kind]: patch}});
+  const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
+  let busy = false;
+
+  // One job's check with its questions matched, or null when there is none now. `fresh`: whether a new one may be made (the hidden browser reads no form while an application is open in it).
+  async function checkOf(step, job, fresh) {
+    if (!fresh) return {read: await step.storedCheck(job)};
+    const done = await step.applyReadiness(job, {notices: 'none'});
+    if (done.kit?.refused === true || done.cancelled) return {stop: true, read: null};   // no AI, no credit, Stop: no other job would do better
+    let read = done.check;
+    if (read && !done.stored && !read.match && read.questions?.length) {
+      const match = (await step.settle([{url: job.url, questions: read.questions}]))?.[job.url];
+      if (match) read = {...read, match};
+    }
+    return {read, made: !done.stored};
+  }
+
+  /** The pool: the best candidates whose form check puts them in one of `groups`, at most `n`. -> Set of links. */
+  async function pool(jobs, {n, groups, allowIneligible}) {
+    const step = readiness(), ready = new Set(), unread = [];
+    if (!step) return ready;
+    const fresh = !sessions.list().some(item => item.background && !item.outcome);   // the controller's own rule for a read (triageRead)
+    let checks = 0;
+    for (const job of jobs) {
+      if (ready.size >= n || checks >= MAX_CHECKS) break;
+      const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
+      if (stop) break;
+      if (made) checks++;
+      if (fresh && (!read || read.unreadable)) { unread.push(job.url); continue; }   // it would come first again at every run
+      const split = splitBatch([job], () => read, {allowIneligible});
+      if (groups.some(group => split[group].length)) ready.add(job.url);
+    }
+    remember('unread', unread);
+    log('apply', 'scheduled pool', {candidates: jobs.length, checks, ready: ready.size, unread: unread.length, storedOnly: !fresh});
+    return ready;
+  }
+
+  async function run(kind) {
+    const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings);
+    // Read at the run, not when the row was turned on: switching Full automation off stops the next run.
+    if (kind === 'apply' && !autoConfirmedAt) return log('apply', 'scheduled run skipped', {kind, why: 'Full automation is not confirmed'});
+    const n = roomFor(kind, sessions.list());
+    if (!n) return log('apply', 'scheduled run skipped', {kind, why: 'forms still wait for the person'});
+    const can = canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);
+    if (!can.ok) return log('apply', 'scheduled run skipped', {kind, why: can.error});   // before any kit is drafted: a batch that cannot start prepares nothing
+    const mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
+    const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], open: url => !!sessions.byUrl(url), allowIneligible});
+    const ready = await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible});
+    if (!ready.size) return log('apply', 'scheduled run: no job is ready', {kind});
+    const only = async (store, limit, ...rest) => { const read = await list(store, WIDE_READ, ...rest); return {...read, jobs: read.jobs.filter(job => ready.has(job.url))}; };
+    const result = await applyBatch({mode: 'settings', pick: MODES[kind], n: ready.size}, {list: only});
+    const started = (result?.outcomes || []).filter(item => item.status === 'started').map(item => item.url);
+    remember('taken', started);
+    return log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
+  }
+
+  async function check() {
+    if (busy) return;
+    busy = true;
+    try {
+      for (const kind of Object.keys(MODES)) {
+        const settings = storage.settings(), on = !!cadence(settings)[kind], since = saved(settings)[kind]?.since;
+        if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
+        if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
+        if (dueSlot(settings, kind, clock()) === null) continue;
+        save(kind, {since: new Date(clock()).toISOString()});
+        await run(kind).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
+      }
+    } finally { busy = false; }
+  }
+  return {check};
+}
+
+/** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes. -> {stop()}. */
+export function startScheduledApply(storage, {applyBatch, powerMonitor}) {
+  const {check} = createScheduledApply(storage, {applyBatch});
+  const timer = setInterval(check, TICK_MS), first = setTimeout(check, 60 * 1000);
+  powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000));
+  return {stop: () => { clearInterval(timer); clearTimeout(first); }};
+}
