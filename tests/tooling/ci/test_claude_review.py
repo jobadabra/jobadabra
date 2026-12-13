@@ -66,6 +66,27 @@ class ClaudeReviewTest(unittest.TestCase):
         calls = node("(() => { const seen = []; m.submitReview({event: 'APPROVE', comments: [{path: 'a', line: 1}]}, p => { seen.push([p.event, p.comments.length]); if (seen.length < 3) throw new Error('refused'); }); return seen; })()")
         self.assertEqual(calls, [['APPROVE', 1], ['COMMENT', 1], ['COMMENT', 0]])
 
+    def test_an_approval_dismisses_our_own_older_change_requests_and_never_a_persons(self):
+        """#4713, 14 Dec 2026: GitHub kept "Changes requested" from our first review, so an approved, green PR stayed blocked (our approvals are posted as comments). The answer's shape is that PR's."""
+        mark = f'<!-- claude-review sha={"b" * 40} findings=%5B%5D -->'
+        def review(number, login, state, body=mark, kind='Bot'):
+            return {'id': number, 'user': {'login': login, 'type': kind}, 'state': state, 'body': body}
+        bot = 'github-actions[bot]'
+        answer = [review(1, bot, 'CHANGES_REQUESTED'), review(2, 'someone', 'CHANGES_REQUESTED', kind='User'), review(3, bot, 'CHANGES_REQUESTED', 'another workflow'),
+                  review(4, bot, 'COMMENTED'), review(5, bot, 'DISMISSED'), review(6, bot, 'CHANGES_REQUESTED')]
+        def puts(findings, refuse='false'):
+            env = json.dumps({'PR': '7', 'HEAD': HEAD, 'GITHUB_REPOSITORY': 'o/r', 'STRUCTURED': json.dumps({'summary': 's', 'findings': findings})})
+            return node(f"""(() => {{ const seen = []; const run = (...a) => {{ const line = a.join(' ');
+              if (line.includes('/dismissals')) {{ seen.push(line); if ({refuse}) throw new Error('HTTP 403'); return '{{}}'; }}
+              if (line.includes('-X POST')) return '{{}}';
+              return line.includes('/reviews') ? {json.dumps(json.dumps(answer))} : JSON.stringify({{head: {{sha: '{HEAD}'}}}}); }};
+              m.post({env}, run); return seen; }})()""")
+        said = puts([])
+        self.assertEqual([line.split('/reviews/')[1].split('/')[0] for line in said], ['1', '6'])
+        self.assertIn(f'superseded by the approval of {HEAD[:7]}', said[0])
+        self.assertEqual(puts([{'severity': 'medium', 'path': 'a.py', 'line': 4, 'title': 'u', 'body': 'b'}]), [], 'changes are requested again: nothing is cleared')
+        self.assertEqual(len(puts([], refuse='true')), 2, 'a refused dismissal never turns a posted review into a red job')
+
     def test_only_our_reviews_of_today_count_toward_the_cap(self):
         mark = f'<!-- claude-review sha={HEAD} -->'
         nodes = [{'author': {'login': 'github-actions'}, 'submittedAt': '2026-11-13T10:00:00Z', 'body': mark},
