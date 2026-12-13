@@ -131,14 +131,14 @@ test('a frame pinned to the screen (frames counted, none among the form) leaves 
 
 // Why (13 Dec 2026, live check of 10 real jobs): a 404 was said as "Couldn't read", and an Apply button was pressed for a read the app had already given up on.
 test('a posting that is gone is said as gone: a 404 or 410, at once or behind Apply, or a page the AI calls closed', async () => {
-  const gone = {unreadable: true, why: 'posting_gone'}, posting = {role: 'no-form', kind: 'posting'};
+  const closed = {unreadable: true, why: 'posting_gone'}, gone = {...closed, answered: 404}, posting = {role: 'no-form', kind: 'posting'};
   for (const status of [404, 410]) {
     const {report, calls} = await run({shapes: [{...EMPTY, status}], kind: posting});
-    assert.deepEqual(report, gone);
+    assert.deepEqual(report, {...closed, answered: status}, 'the site\'s own answer is named, so the app can tell it from a reading');
     assert.ok(!calls.includes('askKind') && !calls.includes('press'), 'nothing asked, nothing pressed');
   }
   assert.deepEqual((await run({shapes: [EMPTY, EMPTY, {...EMPTY, status: 404}], kind: posting})).report, gone, 'the page Apply brought');
-  assert.deepEqual((await run({shapes: [EMPTY], kind: {role: 'no-form', kind: 'closed'}})).report, gone);
+  assert.deepEqual((await run({shapes: [EMPTY], kind: {role: 'no-form', kind: 'closed'}})).report, closed);
   assert.deepEqual((await run({shapes: [{...EMPTY, status: 503}], kind: posting})).report, {unreadable: true, why: 'unreadable'}, 'an error of the site is not a posting that is gone');
   assert.equal((await run({shapes: [{...FORM, status: 404}], kind: {role: 'form', botCheck: false}})).report.simple, true, 'a form is a form, whatever the status');
 });

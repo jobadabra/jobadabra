@@ -9,7 +9,9 @@ let seen;
 
 before(() => {
   if (needsElectron.skip) return;
-  seen = probeWindow({settings: {cloud: {repo: ''}, hostedSearch: {on: false}}, script: async kit => {
+  seen = probeWindow({settings: {cloud: {repo: ''}, hostedSearch: {on: false}, cloudRunRefused: {kind: 'apply', code: 'credit', slot: 1}}, script: async kit => {
+    const missed = await kit.until(() => [...document.querySelectorAll('#toasts .toast')].find(node => /did not run/.test(node.textContent))?.textContent, 'the app\'s own start to say which run was refused');
+    document.getElementById('toasts').replaceChildren();
     await kit.go('settings');
     await kit.until(() => document.getElementById('hosted-turn-on'), 'the card of our servers');
     const {shared} = await import('./pages/shared.js'), {READ} = await import('./pages/always-on-state.js');
@@ -18,7 +20,7 @@ before(() => {
     const see = () => ({mode: document.querySelector('[data-run-mode].is-active')?.dataset.runMode, text: document.getElementById('run-mode-text').textContent,
       picked: document.querySelector('#aon-choices [aria-checked="true"]')?.dataset.choice, oursShown: !document.getElementById('setting-hosted').hidden, line: document.getElementById('hosted-status').textContent});
     const state = more => { shared.hosted = {...shared.hosted, ...more}; window.dispatchEvent(new Event(READ)); };
-    const out = {};
+    const out = {missed};
     (await import('./pages/always-on-choice.js')).pick('own');
     out.off = see();
     press('cloud');
@@ -51,6 +53,11 @@ const live = {skip: needsElectron.skip};
 test('Run mode\'s "Always on" opens our servers\' card, not the GitHub one', live, () => {
   assert.deepEqual([seen.off.mode, seen.off.picked], ['local', 'own']);
   assert.deepEqual([seen.pressed.picked, seen.pressed.oursShown], ['ours', true]);
+});
+
+test('the app\'s start itself says that a run was refused while it was closed, with the reason', live, () => {
+  assert.match(seen.missed, /Apply for me.*did not run while Jobadabra was closed/);
+  assert.match(seen.missed, /no AI credit left/);
 });
 
 test('turned on: Run mode says so at once, and "While app is open" turns nothing off by itself', live, () => {

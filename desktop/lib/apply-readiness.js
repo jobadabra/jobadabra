@@ -59,9 +59,10 @@ export function rowCheck(job) {
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
  * `cannotRead()` says why no form can be read now ('noBrowser' | 'busy') or '' (lib/background-apply-controller.js);
+ * `underWay(job)`: whether an application of it is under way or sent (lib/under-way.js);
  * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored, also a form that waited and has its match now.
  */
-export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => ''}) {
+export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   let matching = 0;   // matches at work: the app's own retry waits for them
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
@@ -135,14 +136,24 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     return changed;
   }
 
+  // Whether a check moves its job to Closed, the stage a batch gives it too (src/ai/apply_batch.py mark_closed). Why (13 Dec 2026, seen live): a posting the check found gone stayed among the best matches.
+  // Only the site's own 404 or 410 does: a page the AI reads as closed may be read wrong, and that must not hide an open job. Never an application under way or sent; not known = under way.
+  async function closes(job, read, record) {
+    if (!postingGone(read) || !read.answered || (record?.stage && !NOT_SENT.includes(record.stage))) return false;
+    return !(await underWay(job).catch(() => true));
+  }
+
   async function save(job, read) {
     const text = pack(read, {posted: job.posted_at, now: clock()});
     const record = text ? await recordOf(job.url) : null;
-    const gone = postingGone(read), unsaved = error => { log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}); return false; };
-    // No Applications row yet: the kit step makes it, the next check stores. A posting that is gone gets no kit, so its match is closed instead.
-    if (!record?.id) return gone && text ? call(storage, 'matches', 'set_status', {url: job.url, status: CLOSED}).then(() => true, unsaved) : false;
-    // Why (13 Dec 2026, seen live): a posting the check found gone stayed among the best matches. It moves to the stage a batch gives it too (src/ai/apply_batch.py mark_closed); an application already started or sent keeps its stage.
-    const stage = gone && (!record.stage || NOT_SENT.includes(record.stage)) ? {stage: CLOSED} : {};
+    const unsaved = error => { log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}); return false; };
+    const close = await closes(job, read, record);
+    // No Applications row yet: the kit step makes it, the next check stores. A posting that is gone gets no kit, so its check waits in this Mac's list, and its match is closed when the site itself said so.
+    if (!record?.id) {
+      if (text && postingGone(read)) pending.keep(job, read);
+      return close ? call(storage, 'matches', 'set_status', {url: job.url, status: CLOSED}).then(() => true, unsaved) : false;
+    }
+    const stage = close ? {stage: CLOSED} : {};
     const stored = await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text, ...stage}}).then(() => true, unsaved);
     // Why (13 Dec 2026, the end-to-end run): the schedule stores checks with nobody pressing, and the window kept the list it read before them: the report said 8 jobs, Ready to send showed 6.
     if (stored) onStored(job.url, read);

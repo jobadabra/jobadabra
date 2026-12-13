@@ -6,10 +6,12 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
 import {pack, unpack} from '../../../lib/apply-readiness.js';
+import {localEnv} from '../../../lib/server-env.js';
 import {createStorage} from '../../../lib/storage.js';
 import * as engine from '../../../lib/store/engine.js';
 import * as questions from '../../../lib/questions.js';
-import {compareReads, matchReads} from '../../../lib/triage-match.js';
+import {compareReads, matchReads, missingOf} from '../../../lib/triage-match.js';
+import {answerContext} from '../../../../app-core/src/extension.js';
 import {queueMissing} from '../../../lib/queue-job-missing.js';
 import * as verdicts from '../../../lib/question-verdicts.js';
 import {keyOf} from '../../../renderer/question-filter.js';
@@ -56,13 +58,41 @@ test('an answer typed in the queue covers the same question of every stored job,
   assert.deepEqual(reads.map(({url}) => after[url].missing.map(item => item.label)), [[], [], ['Can you work nights?']]);
 });
 
-test('a question still open on the answers page, or one only the person may answer, is never covered by its line', async () => {
-  const s = fresh(), parts = {ai: {}, facts: [CITY], contactKeys: KEYS}, OPEN = 'Do you have a driving licence?', OWN = 'Do you have a disability?';
-  s.saveSettings({questionVerdicts: Object.fromEntries([OPEN, OWN].map(question => [keyOf(question), {reuse: 'reusable', covered_by: '', question, v: 8, sig: 'City', sensitive: question === OWN, person_only: false}]))});
-  await questions.remember(s, OWN, 'No');
-  await queueMissing(s, {url: 'u', company: 'Acme'}, {check: async () => ({questions: [OPEN], match: {missing: [{kind: 'answer', label: OPEN, asked: OPEN}]}}), questions, verdicts});
-  const found = await compareReads(s, [{url: 'u', questions: [OPEN, OWN]}], parts);
-  assert.deepEqual(found.u.missing.map(item => item.label), [OPEN, OWN]);
+// Coordinator, 13 Dec 2026: the saved words settle a reusable question only; an answer given to another employer never settles this one's.
+test('the same words on the answers page settle a reusable question only: one employer\'s, unjudged, private, person-only and still open ones stay as they were', async () => {
+  const s = fresh(), parts = {ai: {}, facts: [CITY], contactKeys: KEYS}, one = async (question, verdict, saved = true) => {
+    s.saveSettings({questionVerdicts: verdict ? {[keyOf(question)]: {covered_by: '', question, v: 8, sig: 'City', sensitive: false, person_only: false, ...verdict}} : {}});
+    const held = saved && await questions.answeredKeys(s);
+    if (held) assert.ok(held.has(keyOf(question)), `${question}: the line is there`);
+    const reads = [{url: 'u', questions: [question]}];
+    const compared = (await compareReads(s, reads, parts)).u;
+    assert.deepEqual((await matchReads(s, reads, parts)).u, compared, 'a fresh check says the same');
+    return compared;
+  };
+  const LICENCE = 'Do you have a driving licence?', WHY = 'Why do you want to work here?', HEALTH = 'Do you have a disability?', TRUE = 'I confirm I wrote this myself', NEW = 'Do you own a car?', OPEN = 'Can you work nights?';
+  for (const question of [LICENCE, WHY, HEALTH, TRUE, NEW]) await questions.remember(s, question, 'Yes');
+  const blocks = label => ({missing: [{kind: 'answer', label, asked: label}], unjudged: 0, unnamed: 0});
+  assert.deepEqual(await one(LICENCE, {reuse: 'reusable'}), {missing: [], unjudged: 0, unnamed: 0});
+  assert.deepEqual(await one(HEALTH, {reuse: 'reusable', sensitive: true}), blocks(HEALTH));
+  assert.deepEqual(await one(TRUE, {reuse: 'reusable', person_only: true}), blocks(TRUE));
+  assert.deepEqual(await one(WHY, {reuse: 'one_job', person_only: true}), blocks(WHY));
+  assert.deepEqual(await one(NEW, null), {missing: [], unjudged: 1, unnamed: 0}, 'never judged: still not compared');
+  await queueMissing(s, {url: 'u', company: 'Acme'}, {check: async () => ({questions: [OPEN], match: blocks(OPEN)}), questions, verdicts: {...verdicts, cached: () => ({[keyOf(OPEN)]: {reuse: 'reusable', covered_by: '', question: OPEN}})}});
+  assert.deepEqual(await one(OPEN, {reuse: 'reusable'}, false), blocks(OPEN));
+});
+
+test('a motivation is one employer\'s: a saved answer in the same words changes nothing about it', async () => {
+  const WHY = 'Why do you want to work here?', verdict = {[keyOf(WHY)]: {reuse: 'one_job', covered_by: ''}};
+  assert.deepEqual(missingOf([WHY], verdict, [], undefined, new Set([keyOf(WHY)])), missingOf([WHY], verdict, [], undefined, new Set()));
+});
+
+test('what counts as saved is what the fill reads: the same line, word for word, is in the text its AI answers from', async () => {
+  const s = fresh(), ASKED = 'Do you have a driving licence?';
+  await questions.remember(s, ASKED, 'Yes, category B');
+  const held = await questions.answeredKeys(s), {standard} = await answerContext(localEnv(s), 'https://jobs.example/a');
+  assert.ok(held.has(keyOf(ASKED)));
+  assert.ok(standard.includes(`${ASKED}: Yes, category B`), standard);
+  for (const key of held) assert.ok(standard.split('\n').some(line => keyOf(line).includes(key)), key);
 });
 
 // The whole way, nothing between played: the app's handlers, the store on disk, and a saved answer. The wait after a save is the only clock, moved by hand.

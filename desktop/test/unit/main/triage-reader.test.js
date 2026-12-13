@@ -27,6 +27,12 @@ test('a page that never became a form reads as "could not read", with the reason
   const r = reader(), pending = r.read('https://jobs.example/c');
   r.report(r.take().id, {unreadable: true});
   assert.deepEqual(await pending, {unreadable: true, why: 'unreadable'});
+  const gone = [[404, 404], [410, 410], [200, undefined], ['404; x', undefined], [undefined, undefined]];
+  for (const [at, [said, kept]] of gone.entries()) {
+    const read = r.read(`https://jobs.example/gone${at}`);
+    r.report(r.take().id, {unreadable: true, why: 'posting_gone', answered: said});
+    assert.deepEqual(await read, {unreadable: true, why: 'posting_gone', ...(kept ? {answered: kept} : {})}, 'only the two answers that mean gone come through');
+  }
   const framed = r.read('https://jobs.example/c2');
   r.report(r.take().id, {unreadable: true, why: 'frame'});
   assert.deepEqual(await framed, {unreadable: true, why: 'frame'});
