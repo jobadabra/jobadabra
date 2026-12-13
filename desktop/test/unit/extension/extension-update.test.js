@@ -4,7 +4,8 @@ import {test} from 'node:test';
 import {GRACE_MS, STORE_CHECK, createExtensionUpdate, storeReader, storeVersionIn, updateOf} from '../../../lib/extension-update.js';
 import {STORE_EXTENSION_ID} from '../../../lib/server-env.js';
 import {inBrowser} from '../../../renderer/browser-words.js';
-import {updateView, versionWords} from '../../../renderer/extension-update-view.js';
+import {extensionsUrl} from '../../../lib/extension-install.js';
+import {newestWords, updateView, versionWords} from '../../../renderer/extension-update-view.js';
 
 const store = version => ({id: STORE_EXTENSION_ID, version});
 // The store's real answer of 12 Dec 2026, shortened.
@@ -48,9 +49,24 @@ test('nothing is said while the extension may still update itself, and it goes w
   now = GRACE_MS;
   assert.equal((await ask()).state, 'update');
   seen = store('0.9.786');
-  const before = asked;
   assert.equal((await ask()).state, '');
-  assert.equal(asked, before, 'a current copy never asks the store');
+});
+
+// Why (13 Dec 2026, owner: "somehow to make sure we're on the latest"): the card names the store's version in every state, so the person can compare it with the one Chrome shows.
+test('the newest version in the store is named in every state, and left out when the store did not answer', async () => {
+  for (const seen of [null, store('0.9.786'), store('0.9.700'), {id: 'folder', version: '0.9.700'}]) {
+    assert.equal((await createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => '0.9.786', now: () => 0})()).newest, '0.9.786');
+  }
+  assert.equal((await createExtensionUpdate({seen: () => null, latest: () => '0.9.786', readStore: async () => '', now: () => 0})()).newest, '');
+  assert.equal(newestWords('0.9.795'), 'Newest in the Chrome Web Store: 0.9.795');
+  assert.equal(newestWords(''), '');
+  assert.equal(newestWords(undefined), '', 'an app older than the window sends none');
+});
+
+test('"Open in Chrome" opens the page of the copy the app talks to, or the list when there is none', () => {
+  assert.equal(extensionsUrl('Google Chrome', 'abc'), 'chrome://extensions/?id=abc');
+  assert.equal(extensionsUrl('Microsoft Edge', 'abc'), 'edge://extensions/?id=abc');
+  assert.equal(extensionsUrl('Google Chrome'), 'chrome://extensions');
 });
 
 test('the card: a button only where there is something to do; the Jobs bar only then', () => {

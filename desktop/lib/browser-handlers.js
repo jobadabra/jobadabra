@@ -88,10 +88,12 @@ export function registerBrowserHandlers(ctx) {
     extensionPressed({opened, seen: !!server.extensionSeen()});   // Flow health: it ends when the extension reaches the app
     return {opened};
   });
-  ipcMain.handle('extensionPage', async () => {
-    const browser = apply.extensionBrowser();
-    clipboard.writeText(extensionInstall.extensionsUrl(browser));
-    return {opened: await extensionInstall.openExtensionsPage({browser})};
+  // own: the page of the copy this app talks to (its version); without it, or with no copy known, the list, where the Update button is.
+  ipcMain.handle('extensionPage', async (_, own = false) => {
+    const target = own === true ? extensionTarget({seen: server.extensionSeen(), found: extensionInstall.installed({folder: extensionFolder()})}) : null;
+    const browser = target?.browser || apply.extensionBrowser(), id = target?.id || '';
+    clipboard.writeText(extensionInstall.extensionsUrl(browser, id));
+    return {opened: await extensionInstall.openExtensionsPage({browser, id})};
   });
   // Step 2's computer part: the folder in front of the user and its path on the clipboard, so Chrome's Load
   // unpacked dialog takes ⌘⇧G, ⌘V, Return. Chrome's own extensions page is the step-1 chip's job.

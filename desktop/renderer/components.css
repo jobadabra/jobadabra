@@ -382,6 +382,12 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
   background: var(--warn-soft); font-size: var(--fs-sm); font-weight: 600; }
 .conn-head .service-state.is-on { background: var(--good-soft); }
 .conn-head .service-state.is-checking { background: var(--surface-2); color: var(--muted); }
+/* The card's own links, on a second line of the head: what is known on the left, the buttons (one group) on the right. In a narrow card the state, then the buttons, take their own line. */
+.conn-head:has(> .conn-links) { flex-wrap: wrap; }
+.conn-head:has(> .conn-links) .conn-head-text { flex-basis: 260px; }
+.conn-links { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.conn-links p { margin: 0; flex: 1 0 auto; }
+.conn-links > div { display: flex; gap: var(--sp-2); }
 .conn-panel .message:empty { display: none; }
 .conn-setup > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-lg); }
 .conn-setup[open] > summary { margin-bottom: var(--sp-5); }

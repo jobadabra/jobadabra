@@ -7,7 +7,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, message, osPick, show} from './core.js';
 import {extensionFrom, extensionState, justStarted} from '../service-status.js';
-import {versionWords} from '../extension-update-view.js';
+import {newestWords, versionWords} from '../extension-update-view.js';
 import {foldFollows} from '../fold-follows.js';
 import {lookedText} from '../extension-looked.js';
 import {inBrowser, retarget} from '../browser-words.js';
@@ -61,6 +61,8 @@ let retrying = false;
 export async function showExtensionStatus() {
   const [seen, found, update] = await Promise.all([window.pilot.extensionSeen().catch(() => null), window.pilot.extensionInstall().catch(() => null), window.pilot.extensionUpdate().catch(() => null)]);
   const standing = update?.standing || '';
+  $('ext-newest').textContent = newestWords(update?.newest);
+  show($('ext-newest'), !!update?.newest);
   const state = {...extensionState({known: !!found || !!seen, installed: found?.installed || [], seen, browserRunning: found?.browserUp ?? null, justStarted: justStarted()}), standing};
   if (state.checking) {   // the profile read, or the first report since the start, is a moment away: what is drawn stays until then
     if (!retrying) { retrying = true; setTimeout(() => { retrying = false; showExtensionStatus(); }, 1500); }
@@ -90,6 +92,13 @@ export function bindExtension() {
           : t('pagesAuditSecond.a76'), browserApp), {card: 'extension'}, result?.opened ? 'info' : 'bad');
     });
   }
+  // Always there (owner, 13 Dec 2026: "a button to open the chrome web store or the extension in the browser"): the version Chrome runs, and the newest one.
+  const opens = (id, open, title, step) => $(id).addEventListener('click', async () => {
+    const result = await open().catch(() => null);
+    toastMessage(inBrowser(t(result?.opened ? title : 'pagesConnections.chromeFailed'), browserApp), inBrowser(t(step), browserApp), {card: 'extension'}, result?.opened ? 'info' : 'bad');
+  });
+  opens('ext-open-own', () => window.pilot.extensionPage(true), 'pagesExtensionUpdate.pageOpened', 'pagesExtensionUpdate.openInStep');
+  opens('ext-open-store', () => window.pilot.extensionStore(), 'pagesConnections.storeOpened', 'pagesExtensionUpdate.storeStep');
   $('ext-stray-quit').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
