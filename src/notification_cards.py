@@ -100,6 +100,11 @@ def canonical(text, presentation):
     return _message(('override', str(text), _spec(presentation)))
 
 
+def shown(message, *, locale=None):
+    """The message as plain text in the person's language: what delivery() would show, for a producer that sends it elsewhere."""
+    return str(delivery(message, locale=locale).get('display_text', message))
+
+
 def delivery(message, markup=None, *, locale=None):
     """Explicit end-user producer boundary: project a tagged message; ordinary operational text yields no sender overrides."""
     locale = language.language() if locale is None else locale

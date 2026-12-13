@@ -34,15 +34,15 @@ export function telegramStore(storage, {call = engine.call, act = feedbackAction
         where: run.run_url ? 'github' : /^Mac/.test(run.trigger || '') || (!run.trigger && run.where === 'mac') ? 'mac' : ''}));
     },
     // Stage on the application plus one event: the history the learning reports read (as the bot's Notion recordOutcome).
-    async recordOutcome(id, stage) {
+    async recordOutcome(id, stage, source = 'Telegram') {
       const appId = await ownId(id);
       const app = await store('applications', 'update', {app_id: appId, fields: {stage}});
-      await store('events', 'add', {app_id: appId, kind: stage, at: now().toISOString(), source: 'Telegram'});
+      await store('events', 'add', {app_id: appId, kind: stage, at: now().toISOString(), source});
       return app?.title || 'Application';
     },
     // Done under the "Your focus" message: one "Replied" event, as Done in the app (src/focus.py done); the stage stays.
-    async replied(id, note) {
-      await store('events', 'add', {app_id: await ownId(id), kind: 'Replied', at: now().toISOString(), source: 'Telegram', note});
+    async replied(id, note, source = 'Telegram') {
+      await store('events', 'add', {app_id: await ownId(id), kind: 'Replied', at: now().toISOString(), source, note});
     },
     // Feedback asked for, skipped or read, under the same message: the engine's own action (src/feedback.py act), as the app's buttons; it refuses what no longer fits.
     async feedback(id, action) {

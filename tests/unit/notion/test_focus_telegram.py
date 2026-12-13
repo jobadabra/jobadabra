@@ -1,6 +1,7 @@
 """The Done and Dismiss buttons under Telegram's "Your focus" message: who gets a row, what each press carries, and the words in the person's language. Made-up rows; nothing is sent."""
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -53,6 +54,15 @@ class Buttons(unittest.TestCase):
                 self.assertRegex(button['callback_data'], answered)
                 self.assertLessEqual(len(button['callback_data'].encode()), 64)
 
+    def test_the_mail_marks_each_person_and_sends_the_same_presses(self):
+        """The e-mail's buttons (src/notify.py presses): one mark under each person who has buttons on Telegram, in the same order, and Telegram's own text has none."""
+        data = {'today': {'applied': 0, 'target': 0}, 'items': [item('offer'), item('reply', page='local-1', company='Cedar Labs'), item('feedback', company='Maple Health'), item('feedback_review')]}
+        people = [(each, focus._who(each)) for each in focus._answerable(data['items'])]
+        card, presses = str(focus.reminder_card(data, mail=True)), focus_cards.mail_presses(people)
+        self.assertEqual(re.findall(r'<b>([^<]+)</b>\n[^\n]+\n\[\[press:(\d)\]\]', card), [('Birch Bank', '0'), ('Cedar Labs', '1'), ('Maple Health', '2'), ('Birch Bank', '3')])
+        self.assertEqual(presses, [{'page': BARE, 'who': 'Birch Bank', 'kinds': ['done', 'ask']}, None, {'page': BARE, 'who': 'Maple Health', 'kinds': ['req', 'skip']}, {'page': BARE, 'who': 'Birch Bank', 'kinds': ['rev']}])
+        self.assertNotIn('press:', str(focus.reminder_card(data)))
+
     def test_the_buttons_speak_the_persons_language_and_keep_their_callbacks(self):
         message, markup = focus_cards.buttons(cards.raw('card'), [(item(), 'Birch Bank'), (item(company=''), '')])
         self.assertEqual(cards.delivery(message, markup, locale='en'), {})
@@ -70,6 +80,23 @@ class Buttons(unittest.TestCase):
         self.assertEqual(len(sent[0][3]['inline_keyboard']), 3)
         self.assertIn('text', json.loads(out.getvalue()))
 
+    def test_the_reminder_by_email_carries_the_buttons_in_the_persons_language(self):
+        """`focus remind --send` for a person who chose e-mail only, down to the request the website gets."""
+        data = {'today': {'applied': 0, 'target': 0}, 'items': [item(company=''), item('feedback')]}
+        sent = []
+        env = {'JOBADABRA_NOTIFY': 'email', 'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok', 'JOBADABRA_SITE_URL': 'https://site.test', 'JOBADABRA_NOTIFICATION_LANGUAGE': 'de'}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, env, clear=True), mock.patch('src.stores.open_stores'), mock.patch('src.focus.load', return_value=data), \
+                mock.patch('src.features.disabled', return_value=False), mock.patch('src.focus._last_sent_file', return_value=Path(folder) / 'last.json'), mock.patch('src.telegram.keychain_token', return_value=''), \
+                mock.patch('src.notify.atexit.register'), mock.patch('src.notify.urllib.request.urlopen', side_effect=lambda request, timeout=0: sent.append(json.loads(request.data)) or io.BytesIO(b'{"ok": true}')), \
+                redirect_stdout(io.StringIO()):
+            focus.main(['remind', '--send'])
+            focus.telegram.notify.flush()
+        self.assertEqual(len(sent), 1)
+        self.assertEqual([each['kinds'] for each in sent[0]['presses']], [['done', 'drop'], ['req', 'skip']])
+        self.assertIn('Dein Fokus', sent[0]['html'])
+        self.assertIn(f"<b>{sent[0]['presses'][0]['who']}</b>", sent[0]['html'], 'the page asks about the person by the name in the mail')
+        self.assertEqual(re.findall(r'press:\d', sent[0]['html']), ['press:0', 'press:1'])
+
     def test_feedback_items_on_the_card_get_their_buttons(self):
         data = {'today': {'applied': 0, 'target': 0}, 'items': [item(), item('feedback'), item('feedback_wait'), item('feedback_review')]}
         self.assertEqual([each['kind'] for each in focus._answerable(data['items'])], ['reply', 'feedback', 'feedback_review'])
@@ -81,7 +108,7 @@ class Buttons(unittest.TestCase):
         app, _ = rules.mark(stores, {'url': 'https://jobs.example/1', 'title': 'Analyst', 'company': 'Birch Bank'}, 'Screening')
         now = datetime.now(timezone.utc).isoformat()  # clock: relative history lists the last 90 days
         stores.events.add(app['id'], 'Replied', now, source='Telegram', note='You answered')
-        stores.events.add(app['id'], 'Feedback reviewed', now, source='Telegram')
+        stores.events.add(app['id'], 'Feedback reviewed', now, source='E-mail')
         stores.events.add(app['id'], 'Screening', now, source='Telegram')
         self.assertEqual({entry['kind'] for entry in focus.history(stores)}, {'Replied', 'Feedback reviewed'})
 

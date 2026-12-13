@@ -74,13 +74,23 @@ def _buttons(markup):
     return found
 
 
+def _presses(items):
+    """(texts, presses) of one e-mail: the Done / Dismiss buttons of all its messages as one list (jobadabra-web api/mail-press.js), each message's [[press:n]] marks counted on from the message before."""
+    texts, presses = [], []
+    for text, _markup, *given in items:
+        start = len(presses)
+        texts.append(re.sub(r'\[\[press:(\d+)\]\]', lambda mark, start=start: f'[[press:{int(mark[1]) + start}]]', text) if given and given[0] else text)
+        presses += given[0] if given else ()
+    return texts, presses
+
+
 def mail_off(env=None):
     """The rows the person turned off (JOBADABRA_MAIL_OFF, set by the app from their switches in Settings → Notifications and Automation)."""
     raw = (os.environ if env is None else env).get('JOBADABRA_MAIL_OFF') or ''
     return {part.strip() for part in raw.split(',') if part.strip()}
 
 
-def queue(text, markup=None, urgent=False, kind='activity', mail=''):
+def queue(text, markup=None, urgent=False, kind='activity', mail='', presses=()):
     """Hold a message for this run's e-mail. urgent=True sends it at once, alone (an interview notice). kind: 'matches' = the run's one new-matches mail; 'weekly' = the weekly report, its own mail (held by the site for the digest like 'activity', carrying its row);
     'activity' = held by the site for the digest. mail: the row an urgent message goes out under ('' = none); a held kind uses ROW_OF. A row the person turned off is not sent (True: nothing failed)."""
     if not wants_email():
@@ -88,8 +98,8 @@ def queue(text, markup=None, urgent=False, kind='activity', mail=''):
     if (mail if urgent else ROW_OF.get(kind, '')) in mail_off():
         return True
     if urgent:
-        return _post([(text, markup)], mail=mail)
-    _QUEUE[kind if kind in KINDS else 'activity'].append((text, markup))
+        return _post([(text, markup, presses)], mail=mail)
+    _QUEUE[kind if kind in KINDS else 'activity'].append((text, markup, presses))
     if not _registered:
         _registered.append(True)
         atexit.register(flush)
@@ -116,11 +126,12 @@ def _post(items, urlopen=None, env=None, kind='matches', mail=''):
     if not key:
         print('Warning: no e-mail sent: this run has no install key.', file=sys.stderr)
         return False
-    html = SEPARATOR.join(item[0] for item in items)[:MAX_HTML]
+    texts, presses = _presses(items)
+    html = SEPARATOR.join(texts)[:MAX_HTML]
     buttons = [b for item in items for b in _buttons(item[1])][:6]
     # Why (7 Nov 2026, end-user language design): this install-authenticated mail path supplies explicit delivery context; titles/body and canonical diagnostics are never globally translated.
     locale = notification_language.language(env)
-    body = json.dumps({'language': locale, 'subject': _subject(items, locale), 'html': html, 'buttons': buttons, **({'kind': 'activity'} if kind in ('activity', 'weekly') else {}), **({'mail': mail} if mail else {})}).encode()
+    body = json.dumps({'language': locale, 'subject': _subject(items, locale), 'html': html, 'buttons': buttons, **({'presses': presses} if presses else {}), **({'kind': 'activity'} if kind in ('activity', 'weekly') else {}), **({'mail': mail} if mail else {})}).encode()
     request = urllib.request.Request(f'{base}/api/notify/email', data=body, method='POST', headers={'x-api-key': key, 'content-type': 'application/json', 'User-Agent': USER_AGENT})   # Why (5 Nov 2026, hr 6/6 try 5): Cloudflare answers urllib's own agent with 403 1010 before our Worker sees the call
     try:
         with urlopen(request, timeout=20) as response:
