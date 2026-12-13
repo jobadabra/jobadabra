@@ -42,7 +42,7 @@ import {fillFromCv} from './profile-menu.js';
 import {loadSettings, profileTab} from './profile.js';
 import {openSession, renderSessionPage} from './session-log.js';
 import {bestSession, renderDock, sessionList} from './sessions.js';
-import {openSetting, settingsPage, showServicesNow} from './settings.js';
+import {openSetting, serviceListed, settingsPage, showServicesNow} from './settings.js';
 import {drawerActions} from '../job-drawer/drawer-actions.js';
 import {exportState, openExportMenu} from './jobs-export.js';
 import {ENGINE_CHOICES} from '../ai-engine-view.js';
@@ -331,8 +331,8 @@ export function paletteCommands() {
   const onClosedTab = section => !!section.dataset.profilePanel && section.dataset.profilePanel !== openTab() && hiddenAt(section) === section
     && !hiddenAt(section.parentElement);
   // A connection's card (Settings → Connections → Manage: Chrome extension, Telegram, ...) is hidden until chosen: listed too, its entry opens it (settings.js openSetting).
-  // A parked feature's card (data-parked, src/features.py PARKED) is never listed: it stays hidden until the feature is back.
-  const onClosedPanel = section => section.classList.contains('conn-panel') && !section.dataset.parked && hiddenAt(section) === section && !hiddenAt(section.parentElement);
+  // A parked feature's card (data-parked, src/features.py PARKED) is never listed: it stays hidden until the feature is back; nor is a service nothing needs (settings.js serviceListed).
+  const onClosedPanel = section => section.classList.contains('conn-panel') && !section.dataset.parked && serviceListed(section.id.replace(/^setting-/, '')) && hiddenAt(section) === section && !hiddenAt(section.parentElement);
   const reachable = (node, section) => shown(node) || ((onClosedTab(section) || onClosedPanel(section)) && hiddenAt(node) === section);
   document.querySelectorAll('[data-profile-tab]').forEach(tab => add('Settings', finalText('openProfile', {label: labelOf(tab)}), '', 'settings profile tab',
     () => { openView('settings'); settingsPage('profile'); profileTab(tab.dataset.profileTab); }, {path: pathOf(paletteGroup('Profile'), labelOf(tab))}));
