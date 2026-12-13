@@ -1,13 +1,9 @@
 // Fill now (owner, 18 Oct 2026: "I press Fill now and nothing really happens", "I'd expect it to start instantly", "make the Fill now work"): one press sends tonight's
 // ready jobs and starts them; jobs you opened but did not submit are filled again only after a yes; a send that would replace forms still waiting for you asks first.
-// The plan is pure (lib/ready-fill-now.js); the handler (lib/ready-handlers.js) sends, then starts, and the card shows its progress (renderer/pages/ready-progress.js).
+// The plan is pure (lib/ready-fill-now.js); the handler (lib/ready-handlers.js) sends, then starts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {install} from '../../tiny-dom.js';
 import {fillNowPlan, waitingOn} from '../../../lib/ready-fill-now.js';
-
-install();   // components.js builds elements as it loads
-const {progressOf} = await import('../../../renderer/pages/ready-progress.js');
 
 const job = (code, extra = {}) => ({code, title: `Job ${code}`, company: 'Acme', ...extra});
 
@@ -29,23 +25,6 @@ test('the forms a send would replace: only this night\'s, filled, not yet submit
   assert.equal(waitingOn(rows, '2026-10-18'), 2);
   assert.equal(waitingOn(rows, '2026-10-19'), 0, 'another night is never replaced');
   assert.equal(waitingOn({}, '2026-10-18'), 0);
-});
-
-// The card's bar: Sent > Starting the server > Filling k of n > Ready, from what the card knows (its own press, then the site's night).
-test('the progress bar follows the press, then the server\'s night, step by step', () => {
-  const steps = p => p.steps.map(step => `${step.label}:${step.state}`);
-  const sending = progressOf({phase: 'sending'});
-  assert.deepEqual(steps(sending), ['Sending:now', 'Starting the server:todo', 'Filling:todo', 'Ready:todo']);
-  const starting = progressOf({phase: 'started', batch: {state: 'queued'}, jobs: [{state: 'queued'}, {state: 'queued'}]});
-  assert.deepEqual(steps(starting), ['Sent 2 jobs:done', 'Starting the server:now', 'Filling:todo', 'Ready:todo']);
-  const filling = progressOf({phase: 'started', batch: {state: 'running'}, jobs: [{state: 'prepared'}, {state: 'queued'}]});
-  assert.deepEqual(steps(filling), ['Sent 2 jobs:done', 'Server up:done', 'Filling 2 of 2:now', 'Ready:todo']);
-  const done = progressOf({phase: 'started', batch: {state: 'finished'}, jobs: [{state: 'prepared'}, {state: 'partial'}]});
-  assert.deepEqual(steps(done), ['Sent 2 jobs:done', 'Server up:done', 'Filled 2:done', 'Ready:done']);
-  assert.ok(sending.percent < starting.percent && starting.percent < filling.percent && filling.percent < done.percent && done.percent === 100, 'the bar only grows');
-  assert.equal(progressOf({phase: 'idle', batch: {state: 'finished'}, jobs: []}), null, 'no press and no running night: no bar');
-  assert.ok(progressOf({phase: 'idle', batch: {state: 'running'}, jobs: [{state: 'queued'}]}), 'a night running by itself (the cron) shows the bar too');
-  assert.equal(progressOf({phase: 'failed', error: 'x'}).steps[0].state, 'bad');
 });
 
 // The window's handler, with the site faked at fetch: what one press of Fill now sends and starts, and when it asks first.

@@ -15,8 +15,6 @@ import {showStatusCard} from './runs-page.js';
 import {initBoard} from './actions-board.js';
 import {initActionsLayout} from './actions-layout.js';
 import {initGlow} from '../magic.js';
-import {initReadyCard} from './ready-card.js';
-// Ready to send on Focus (pages/focus-ready.js initFocusReady) is hidden with Actions (owner, 4 Dec 2026); its code is kept until the overnight fill is finished.
 import {initFocusIncognito} from './focus-incognito.js';
 import {initFocusCheck} from './focus-check.js';
 import {refusal} from '../refusal.js';
@@ -225,7 +223,6 @@ export async function init() {
   initBoard({answer});   // Read this board: its card and dialog (actions-board.js)
   initFocusCheck();   // a captcha held in the hidden window: one line + Show the check (focus-check.js)
   initFocusIncognito();   // one line when refused sites wait for Chrome's Allow in Incognito (focus-incognito.js)
-  initReadyCard();   // Ready to send: its card, only on the owner's install (ready-card.js)
   initGlow();   // the light that follows the cursor over each task card (magic.js, magic.css)
   initActionsLayout();   // the More group for the smaller tasks, the schedule lines (actions-layout.js)
   $('visits-at-once').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); if (!$('visits-start').disabled) $('visits-start').click(); } });

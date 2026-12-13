@@ -32,7 +32,6 @@ const rows = {
   mainCv: ["Main CV","Hauptlebenslauf","CV principal","CV principale","CV principal","CV principal","Основное резюме"],
   notSaved: ["Not saved","Nicht gespeichert","Non enregistré","Non salvato","Sin guardar","Nesalvat","Не сохранено"],
   failed: ["Failed","Fehlgeschlagen","Échec","Non riuscito","Error","Eșuat","Ошибка"],
-  fillNow: ["Fill now","Jetzt ausfüllen","Remplir maintenant","Compila ora","Rellenar ahora","Completează acum","Заполнить сейчас"],
   next: ["Next","Weiter","Suivant","Avanti","Siguiente","Înainte","Далее"],
   interview: ["Interview","Vorstellungsgespräch","Entretien","Colloquio","Entrevista","Interviu","Собеседование"],
   hide: ["Hide","Ausblenden","Masquer","Nascondi","Ocultar","Ascunde","Скрыть"],
@@ -45,7 +44,6 @@ const rows = {
   delete: ["Delete","Löschen","Supprimer","Elimina","Eliminar","Șterge","Удалить"],
   wrong: ["Something went wrong.","Etwas ist schiefgelaufen.","Un problème est survenu.","Qualcosa è andato storto.","Algo salió mal.","Ceva nu a mers bine.","Что-то пошло не так."],
   relocation: ["Relocation","Umzug","Déménagement","Trasferimento","Reubicación","Relocare","Переезд"],
-  filling: ["Filling","Wird ausgefüllt","Remplissage","Compilazione","Rellenando","Se completează","Заполнение"],
   serverStarting: ["Starting the server","Server wird gestartet","Démarrage du serveur","Avvio del server","Iniciando el servidor","Se pornește serverul","Запуск сервера"],
   showAll: ["Show all","Alle anzeigen","Tout afficher","Mostra tutto","Mostrar todo","Arată tot","Показать всё"],
   run: ["Run","Starten","Lancer","Esegui","Ejecutar","Rulează","Запустить"],
@@ -132,8 +130,6 @@ const rows = {
   deleteForever: ["Delete for good","Endgültig löschen","Supprimer définitivement","Elimina definitivamente","Eliminar definitivamente","Șterge definitiv","Удалить навсегда"],
   preparing: ["Preparing…","Wird vorbereitet…","Préparation…","Preparazione…","Preparando…","Se pregătește…","Подготовка…"],
   restartJobadabra: ["Restart Jobadabra","Jobadabra neu starten","Redémarrer Jobadabra","Riavvia Jobadabra","Reiniciar Jobadabra","Repornește Jobadabra","Перезапустить Jobadabra"],
-  prepareFill: ["Prepare and fill","Vorbereiten und ausfüllen","Préparer et remplir","Prepara e compila","Preparar y rellenar","Pregătește și completează","Подготовить и заполнить"],
-  nothingSubmitted: ["Nothing is submitted.","Es wird nichts abgesendet.","Rien n’est envoyé.","Non viene inviato nulla.","No se envía nada.","Nu se trimite nimic.","Ничего не отправляется."],
 };
 
 export const messages = Object.fromEntries(locales.map((locale, index) => [locale, Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[index]]))]));

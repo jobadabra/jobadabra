@@ -3,8 +3,6 @@ export const messages = {
   en: {
     m164: {"one":"{total} applied · {length} day on target","other":"{total} applied · {length} days on target"},
     m166: "After step {nextAt}",
-    m167: {"one":"Ready to send: {ready} form filled overnight{value3}","other":"Ready to send: {ready} forms filled overnight{value3}"},
-    m168: ", {left} need you",
     m169: "{what} did not start",
     m170: "We sent a link to {sentTo}. Press it to start.",
     m172: "Show all {length}",
@@ -57,8 +55,6 @@ export const messages = {
   de: {
     m164: {"one":"{total} beworben · {length} Tag im Ziel","other":"{total} beworben · {length} Tage im Ziel"},
     m166: "Nach Schritt {nextAt}",
-    m167: {"one":"Sendebereit: {ready} Formular über Nacht ausgefüllt{value3}","other":"Sendebereit: {ready} Formulare über Nacht ausgefüllt{value3}"},
-    m168: ", {left} brauchen dich",
     m169: "{what} wurde nicht gestartet",
     m170: "Wir haben einen Link an {sentTo} gesendet. Klicke ihn an, um zu starten.",
     m172: "Alle {length} anzeigen",
@@ -111,8 +107,6 @@ export const messages = {
   fr: {
     m164: {"one":"{total} candidatures · objectif atteint {length} jour","other":"{total} candidatures · objectif atteint {length} jours","many":"{total} candidatures · objectif atteint {length} jours"},
     m166: "Après l’étape {nextAt}",
-    m167: {"one":"Prêt à envoyer : {ready} formulaire rempli cette nuit{value3}","other":"Prêts à envoyer : {ready} formulaires remplis cette nuit{value3}","many":"Prêts à envoyer : {ready} formulaires remplis cette nuit{value3}"},
-    m168: ", {left} nécessitent votre aide",
     m169: "{what} n’a pas démarré",
     m170: "Un lien a été envoyé à {sentTo}. Cliquez dessus pour commencer.",
     m172: "Afficher les {length}",
@@ -165,8 +159,6 @@ export const messages = {
   it: {
     m164: {"one":"{total} candidature · obiettivo raggiunto {length} giorno","other":"{total} candidature · obiettivo raggiunto {length} giorni","many":"{total} candidature · obiettivo raggiunto {length} giorni"},
     m166: "Dopo il passaggio {nextAt}",
-    m167: {"one":"Pronto da inviare: {ready} modulo compilato di notte{value3}","other":"Pronti da inviare: {ready} moduli compilati di notte{value3}","many":"Pronti da inviare: {ready} moduli compilati di notte{value3}"},
-    m168: ", {left} richiedono il tuo aiuto",
     m169: "{what} non è iniziato",
     m170: "Abbiamo inviato un link a {sentTo}. Aprilo per iniziare.",
     m172: "Mostra tutti: {length}",
@@ -219,8 +211,6 @@ export const messages = {
   es: {
     m164: {"one":"{total} solicitudes · objetivo logrado {length} día","other":"{total} solicitudes · objetivo logrado {length} días","many":"{total} solicitudes · objetivo logrado {length} días"},
     m166: "Después del paso {nextAt}",
-    m167: {"one":"Listo para enviar: {ready} formulario completado por la noche{value3}","other":"Listos para enviar: {ready} formularios completados por la noche{value3}","many":"Listos para enviar: {ready} formularios completados por la noche{value3}"},
-    m168: ", {left} necesitan tu ayuda",
     m169: "{what} no se inició",
     m170: "Enviamos un enlace a {sentTo}. Ábrelo para empezar.",
     m172: "Mostrar todos: {length}",
@@ -273,8 +263,6 @@ export const messages = {
   ro: {
     m164: {"one":"{total} candidaturi · obiectiv atins în {length} zi","other":"{total} candidaturi · obiectiv atins în {length} zile","few":"{total} candidaturi · obiectiv atins în {length} zile"},
     m166: "După pasul {nextAt}",
-    m167: {"one":"Gata de trimis: {ready} formular completat peste noapte{value3}","other":"Gata de trimis: {ready} formulare completate peste noapte{value3}","few":"Gata de trimis: {ready} formulare completate peste noapte{value3}"},
-    m168: ", {left} au nevoie de tine",
     m169: "{what} nu a pornit",
     m170: "Am trimis un link la {sentTo}. Deschide-l pentru a începe.",
     m172: "Arată toate: {length}",
@@ -327,8 +315,6 @@ export const messages = {
   ru: {
     m164: "Подано: {total} · дней с выполненной целью: {length}",
     m166: "После шага {nextAt}",
-    m167: "Готовы к отправке: за ночь заполнено форм — {ready}{value3}",
-    m168: ", требуют вашей помощи: {left}",
     m169: "Не удалось запустить: {what}",
     m170: "Мы отправили ссылку на {sentTo}. Откройте её, чтобы начать.",
     m172: "Показать все: {length}",

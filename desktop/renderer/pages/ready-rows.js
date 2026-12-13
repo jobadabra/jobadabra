@@ -1,12 +1,12 @@
-// The Ready to send card's words for a form's result, apart from the page (no DOM, so a test can import it): what the site counted -> the text and tone of the row. Guard: test/unit/ready-fill/ready-site.test.js.
+// Ready to send's words for a form the server filled, apart from any page (no DOM, so the app and a test can import it): what the site counted -> the text and tone of the row. Guard: test/unit/ready-fill/ready-site.test.js.
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 const WORDS = {prepared: [t('pagesFinalCopy.complete'), 'good'], partial: [t('pagesExtraCommon.needsYou'), 'warn'], wall: [t('pagesExtraLabels.wall'), 'warn'], 'no-form': [t('pagesExtraLabels.noForm'), 'neutral'], closed: [t('pagesExtraLabels.jobClosed'), 'neutral'], failed: [t('pagesExtraLabels.fillFailed'), 'bad'], queued: [t('pagesFinalCopy.waiting'), 'info'],
   filling: [t('pagesFinalCopy.filling'), 'info'], stopped: [t('pagesFinalCopy.stopped'), 'neutral']};
 
-// The one rule for "ready to submit" (owner, 19 Oct 2026): a form the night filled completely and you have not submitted or deleted. The card's count, the Jobs list's chip,
-// filter and button all read it. Guard: test/unit/renderer/ready-to-submit.test.js.
+// The one rule for "ready to submit" (owner, 19 Oct 2026): a form the night filled completely and you have not submitted or deleted. The Jobs list's chip and
+// filter and the app's readyCodes all read it. Guard: test/unit/renderer/ready-to-submit.test.js.
 export const READY_LABEL = t('pagesSessionStates.readySubmit');
 export const readyToSubmit = row => !!row && row.state === 'prepared' && !row.cleared_at && !row.submitted_at;
 

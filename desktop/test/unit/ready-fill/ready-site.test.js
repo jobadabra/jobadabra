@@ -1,6 +1,5 @@
 // Ready to send, the app's calls to the site (lib/ready-site.js) and the window's handlers (lib/ready-handlers.js): the card shows only for the owner, a send reaches /api/ready/batch with the install key, and nothing else is sent.
 import test from 'node:test';
-import {t} from '../../../i18n/index.js';
 import assert from 'node:assert/strict';
 import {done, link, owner, ownerSecret, runNow, send, status, useKeychainReader, video} from '../../../lib/ready-site.js';
 import {setSiteOff} from '../../../lib/recipes.js';
@@ -42,6 +41,23 @@ test('the window\'s handlers: not the owner = a closed card; the two numbers are
     assert.deepEqual((await handlers.readySettings({}, {minFit: 500, perNight: 99})).settings, {on: false, told: '', minFit: 100, perNight: 15});
   } finally { globalThis.fetch = realFetch; }
   for (const name of ['readyState', 'readySend', 'readyRun', 'readyDone', 'readyDeleteAll', 'readySettings']) assert.ok(handlers[name], name);
+});
+
+// The Jobs list's read is the one the window always makes (13 Dec 2026: the hidden Actions card, the only caller of readyState, is gone).
+test('the Jobs list\'s read settles the night: a submitted form is deleted from the server, and the morning line is said once', async () => {
+  const handlers = {}, asked = [], said = [], kept = {};
+  const jobs = [{job: 'JOB-A', state: 'prepared', submitted_at: '2026-10-19T06:00:00Z'}, {job: 'JOB-B', state: 'prepared'}];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { asked.push([new URL(url).pathname, init?.body ? JSON.parse(init.body).job : '']); return new Response(JSON.stringify({ok: true, batch: {night: '2026-10-18', state: 'finished'}, jobs}), {status: 200}); };
+  try {
+    registerReadyHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, notify: (...words) => said.push(words), storage: {...storage(kept), secret: name => (name === 'READY_OWNER_SECRET' ? 'owner-secret' : 'JPF1.install.token')}, deps: {jobs: () => [{code: 'JOB-A', status: 'applied', url: 'https://example.com/a'}]}});
+    assert.deepEqual(await handlers.readyCodes(), {ok: true, codes: ['JOB-B']});
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await handlers.readyCodes();   // the kept answer: nothing is asked or said again
+  } finally { globalThis.fetch = realFetch; }
+  assert.deepEqual(asked.filter(([route]) => route === '/api/ready/done'), [['/api/ready/done', 'JOB-A']]);
+  assert.equal(said.length, 1);
+  assert.equal(kept.ready.told, '2026-10-18');
 });
 
 test('a row says what the site counted: complete, what is left, a wall', () => {
@@ -100,16 +116,6 @@ test('every call carries the owner secret from the app\'s store or the Keychain 
   try { assert.equal(ownerSecret(storage()), 'from-keychain'); assert.deepEqual(asked, ['jobadabra.ready.owner_secret']); assert.equal(ownerSecret(has), 'from-store'); }
   finally { useKeychainReader(() => null); }
   assert.equal(ownerSecret(storage()), '');
-});
-
-test('the card never says "send" for what is only a fill on the server, and says nothing is submitted (owner, 17 Oct 2026)', async () => {
-  const {readFileSync} = await import('node:fs');
-  const card = readFileSync(new URL('../../../renderer/pages/ready-card.js', import.meta.url), 'utf8');
-  assert.ok(!/'Send tonight'|'Run now'|Sending tonight/.test(card));
-  for (const key of ['pagesReadyReports.fillTonight', 'pagesCommon.fillNow', 'pagesExtraLabels.handingNight', 'pagesShortReady.m279']) assert.ok(card.includes(key), key);
-  assert.equal(t('pagesReadyReports.fillTonight'), 'Fill tonight on the server');
-  assert.match(t('pagesShortReady.m279', {queued: 1, count: 1, night: 'demo', value4: ''}), /not submitted/);
-  assert.match(t('pagesExtraLabels.handingNight'), /nothing is submitted/);
 });
 
 test('a failed row says why when the night gave a reason, and never a bare internal word', () => {

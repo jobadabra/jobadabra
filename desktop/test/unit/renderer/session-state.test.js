@@ -353,6 +353,16 @@ test('the menu foot names local sessions, never the Jobs chips\' words', async (
   for (const line of lines) assert.doesNotMatch(line, /applying|ready to submit/i);
 });
 
+// Owner, 19 Oct 2026: a lone "undefinedNaNs" line: this clock rewrote another part's own clock.
+test('the Sessions clock writes only the nodes ticking() made, never another part\'s clock', async () => {
+  const {tickSessionClocks} = await import('../../../renderer/session-state.js');
+  const mine = {dataset: {since: '2026-10-19T08:00:00Z', prefix: 'Filling · '}, textContent: ''}, other = {dataset: {since: '2026-10-19T08:00:00Z'}, textContent: '0:12'};
+  const root = {querySelectorAll: selector => { assert.equal(selector, '[data-since][data-prefix]'); return [mine, other].filter(node => node.dataset.prefix); }};
+  tickSessionClocks(root, Date.parse('2026-10-19T08:00:05Z'));
+  assert.equal(mine.textContent, 'Filling · 5s');
+  assert.equal(other.textContent, '0:12');
+});
+
 // Owner, 29 Oct 2026: every card said "Checking…" for 45 s and then "Chrome not reporting" for hours, because the app's own socket never opened (a leaked
 // test app held port 47111). When the app knows its connection is off nothing is being checked: the card says so at once and says why.
 test('when the app\'s own connection is off, the card does not check or wait: it says so at once', async () => {
