@@ -1,7 +1,5 @@
 // Bundled ro copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Se completează candidatura…",
-  "fillStartedBody": "{job}. Verifică fiecare câmp înainte de a trimite candidatura.",
   "fillDoneTitle": "Formular completat ✓",
   "fillLeftTitle": "Formular completat: mai ai câteva lucruri de făcut",
   "appliedTitle": "Marcat ca aplicat ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Întrebare nouă la care să răspunzi o dată",
   "application": "Candidatură",
   "waitingTitle": "Jobadabra te așteaptă în Chrome",
-  "waitingBody": "Apasă o dată „Permite pe site-urile deschise de aplicație”: apoi site-urile vor fi citite automat.",
+  "waitingBody": "Chrome îți cere permisiunea. Apasă o dată „Permite pe site-urile deschise de aplicație”: apoi site-urile vor fi citite automat.",
   "fillDoneBody": {
     "one": "{job}: {count} câmp completat{remaining}. Verifică, apoi trimite.",
     "few": "{job}: {count} câmpuri completate{remaining}. Verifică, apoi trimite.",

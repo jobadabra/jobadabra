@@ -59,12 +59,13 @@ export function announceRuns({running}) {
   const kind = KIND[kindOf(running)] || KIND.search;
   if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
 }
+const raised = run => ({notice: true, stay: ['warn', 'bad'].includes(runTone(run))});   // a run that failed or warns waits for a click, like lib/app-notify.js notify
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
-  if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run)}); return; }   // a scheduled Apply run: the same words as its system notice
+  if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
   const said = `${capital(outcome(run))}${whereOf(run)}`;
-  toastMessage({title: doneTitle(kind.name, run), body: runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run)});   // a click opens this run's result
+  toastMessage({title: doneTitle(kind.name, run), body: runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run), ...raised(run)});   // a click opens this run's result
 }
 
 // Setup step 2's card: empty (drop-zone wording) or holding the chosen file (name, when added) with Replace as its one button.

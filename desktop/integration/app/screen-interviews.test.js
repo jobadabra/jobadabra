@@ -1,4 +1,4 @@
-/* global document, window */
+/* global document */
 // The Interviews library, layer 2: what the window draws from the interviews this Mac's store hands it, moved from the e2e `interviews` suite (1 Nov 2026). The jobs and interviews
 // are the engine's own answers for a seeded SQLite store (screen-interviews-kit.js), shown in the app's demo window, no Notion, no AI.
 // Nothing of Interviews stays in e2e (owner, 1 Nov 2026: only Tier 1 journeys are e2e). The links and the writes through the app are desktop/integration/store/interviews-flow.test.mjs; the one-time setup banner is here,
@@ -19,7 +19,6 @@ before(async () => {
   window1 = probeWindow({files: held.files, use: [interviewsKit], settings: {store: 'sqlite'}, timeout: 180000, script: new Function('kit', `return (${async (kit, ids) => {
     const out = {};
     const section = async (name, read) => { try { out[name] = await read(); } catch (error) { out[name] = {error: error.message}; } };
-    window.confirm = () => true;   // the person agrees to "Delete …?"
     out.jobCount = await kit.readJobs();
     await section('library', async () => {
       await kit.open(4);
@@ -83,6 +82,7 @@ before(async () => {
     await section('delete', async () => {
       await kit.open(4);
       await kit.choose(ids.neutral, /^Delete$/);
+      (await kit.until(() => document.querySelector('.own-popup[open] .dialog-foot button:last-child'), 'the question before it is deleted')).click();   // the person agrees
       // Demo mode writes nothing, so the page's re-read draws the same four rows again: what it says is the check here; the store's own list is below.
       const message = await kit.until(() => /Deleted/.test(document.getElementById('iv-message').textContent) && document.getElementById('iv-message').textContent, 'the "Deleted" line');
       return {message};

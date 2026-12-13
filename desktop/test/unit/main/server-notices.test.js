@@ -7,14 +7,16 @@ import {setLocale,SUPPORTED_LOCALES,t} from '../../../i18n/index.js';
 import {newer} from '../../../lib/updater.js';
 const read=file=>fs.readFileSync(new URL('../../../lib/'+file,import.meta.url),'utf8');
 afterEach(()=>setLocale('en'));
-test('fill producer uses the current display locale and keeps raw job text, session targets and tones',()=>{
+test('a started fill says nothing; a finished one uses the current display locale and keeps raw job text, session targets and tones',()=>{
   const source=read('server.js').match(/function notifyFill\([\s\S]*?\n}\n/)[0];
   const notices=[],external='Employer {count} <keep> $&';
   const draw=new Function('notify','jobName','sessionOfJob','t',`${source};return notifyFill;`)((...args)=>notices.push(args),()=>external,()=> 'same-session',t);
   setLocale('ru');draw({type:'fill-started',url:'https://fictional.test'},{});
-  assert.match(notices[0][0],/Заполня/,'Russian fill-start title comes from app copy');
+  assert.deepEqual(notices,[],'owner, 13 Dec 2026: nothing to act on when a fill starts');
+  draw({type:'fill-done',url:'https://fictional.test',filled:3,left:0},{});
+  assert.equal(notices[0][0],t('serverNotice.fillDoneTitle'),'the title comes from app copy');
   assert.ok(notices[0][1].includes(external));
-  assert.deepEqual(notices[0].slice(2),[{view:'sessions',session:'same-session'},'info']);
+  assert.deepEqual(notices[0].slice(2),[{view:'sessions',session:'same-session'},'good']);
 });
 test('catalogs have identical keys/parameters and valid Russian/Romanian plural forms',async()=>{
   const {catalogs}=await import('../../../i18n/server-notices.js');
@@ -58,9 +60,10 @@ test('local launcher fallback translates while raw message/job and authorization
 test('waiting notice retains its once-per-run throttle and exact focus callback',()=>{
   const source=read('ext-server-handlers.js').match(/visits\.onWaiting\(\(\) => \{[\s\S]*?\n  \}\);/)[0];
   const notices=[],focus=[];let callback,now=1000000;
-  new Function('notify','visits','t','Date',`let waitingSaid=0;${source}`)((...args)=>notices.push(args),{onWaiting:fn=>{callback=fn;},focusBrowser:()=>focus.push('same-browser')},t,{now:()=>now});
+  new Function('notify','visits','t','Date','own','NO_PLACE',`let waitingSaid=0;${source}`)((...args)=>notices.push(args),{onWaiting:fn=>{callback=fn;},focusBrowser:()=>focus.push('same-browser')},t,{now:()=>now},key=>key,{outside:'outside'});
   setLocale('ru');callback();assert.equal(notices[0][0],t('serverNotice.waitingTitle'));assert.equal(notices[0][3],'warn');
-  notices[0][2]();assert.deepEqual(focus,['same-browser']);callback();assert.equal(notices.length,1);
+  const {popup}=notices[0][4];assert.equal(popup.yes,'ownPopup.showChrome');assert.equal(popup.atOnce,true);
+  popup.run();assert.deepEqual(focus,['same-browser']);callback();assert.equal(notices.length,1);
   now+=10*60000;setLocale('ro');callback();assert.equal(notices.length,2);assert.equal(notices[1][0],t('serverNotice.waitingTitle'));
 });
 test('learned notice plurals and fallback labels never reinterpret interpolated company text',()=>{

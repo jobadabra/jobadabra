@@ -60,10 +60,10 @@ test('a session target opens that session\'s card, and every application notific
   // The class: a notification about filling a form, or a session needing you, carries its session (a window toast too).
   const fs = await import('node:fs');
   const server = fs.readFileSync(new URL('../../../lib/server.js', import.meta.url), 'utf8'), main = mainSource();
-  for (const [key,title] of [['fillStartedTitle','Filling the application…'],['fillLeftTitle','Form filled: a few things left for you']]) {
+  for (const [key,title] of [['fillLeftTitle','Form filled: a few things left for you']]) {
     assert.equal(catalogs.en[key],title);
     const at=server.indexOf('serverNotice.'+key);assert.ok(at>=0,key);
     assert.match(server.slice(at,at+400), /, target(, [^)]+)?\)/, title);
   }   // the tone may follow
-  assert.match(main, /toWindow\('toast', \{title, body: text, target: targets\.clean\(\{view: 'sessions', session: session\.id\}\), tone: 'warn'\}\)/);
+  assert.match(main, /notify\(title, text, \{view: 'sessions', session: session\.id\}, 'warn'\)/);
 });

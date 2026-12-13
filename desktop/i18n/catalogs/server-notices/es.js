@@ -1,7 +1,5 @@
 // Bundled es copy for extension-facing desktop notices; external values stay interpolation parameters.
 export const messages = {
-  "fillStartedTitle": "Rellenando la solicitud…",
-  "fillStartedBody": "{job}. Revisa cada campo antes de enviar la solicitud.",
   "fillDoneTitle": "Formulario rellenado ✓",
   "fillLeftTitle": "Formulario rellenado: quedan algunos datos por completar",
   "appliedTitle": "Marcado como solicitud enviada ✓",
@@ -19,7 +17,7 @@ export const messages = {
   "questionTitle": "Nueva pregunta para responder una vez",
   "application": "Solicitud",
   "waitingTitle": "Jobadabra te espera en Chrome",
-  "waitingBody": "Pulsa una vez « Permitir en los sitios que abre la aplicación »: después los sitios se leerán automáticamente.",
+  "waitingBody": "Chrome pide tu permiso. Pulsa una vez « Permitir en los sitios que abre la aplicación »: después los sitios se leerán automáticamente.",
   "fillDoneBody": {"one":"{job}: {count} campo rellenado{remaining}. Revisa y después envía.","other":"{job}: {count} campos rellenados{remaining}. Revisa y después envía.","many":"{job}: {count} campos rellenados{remaining}. Revisa y después envía."},
   "fillRemaining": {"one":", {count} pendientes (indicados en la página)","other":", {count} pendientes (indicados en la página)","many":", {count} pendientes (indicados en la página)"},
   "rememberedBody": {"one":"{count} respuesta anterior, solicitada otra vez por {company}: guardada como respuesta estándar. Deshazlo en el panel de la oferta.","other":"{count} respuestas anteriores, solicitadas otra vez por {company}: guardadas como respuestas estándar. Deshazlo en el panel de la oferta.","many":"{count} respuestas anteriores, solicitadas otra vez por {company}: guardadas como respuestas estándar. Deshazlo en el panel de la oferta."},

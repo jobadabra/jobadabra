@@ -18,6 +18,8 @@ import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
 import {clean} from '../targets.js';
+import {closeToast} from '../own-popup.js';
+import {leadsTo} from '../own-popup-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
 import {icon} from '../icons.js';
 import {goStep} from './wizard.js';
@@ -35,14 +37,15 @@ function overDialog(toasts) {
   dialog?.addEventListener('close', () => { if (toasts.parentElement === dialog) document.body.append(toasts); }, {once: true});
 }
 
-// toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint}). target: where a click leads (renderer/targets.js),
+// toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint, notice, stay}).
+// notice: the app raised it by itself (lib/app-notify.js, a finished run), so it names where its click leads; stay: it needs the person, so it waits for a click or its × (owner, 13 Dec 2026). target: where a click leads (renderer/targets.js),
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
-  let hint = false, action = null;
+  let hint = false, action = null, notice = false, stay = false;
   // action: {label, run}, the next step, run by a click on the pop-up itself (owner, 7 Oct 2026: "Role added" said nothing about what to do next;
   // 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action"). No button in a pop-up.
-  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info'} = title);
+  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false} = title);
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
   for (const old of $('toasts').children) if (old.dataset.key === `${title}\n${body}`) old.remove();
   const kind = toneOf(tone);
@@ -55,12 +58,13 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // One click, one thing: the action when there is one, else open what the pop-up is about (renderer/targets.js); the others just close.
   const place = clean(target);   // a NO_PLACE reason (a string) is no place
   if (action) { toast.append(Object.assign(document.createElement('small'), {className: 'toast-next', textContent: `${action.label} ›`})); toast.title = settingsText('toastClickAction', {action: action.label}); }
-  else if (place) toast.title = settingsText('toastClickOpen');
+  else if (place) { toast.title = settingsText('toastClickOpen'); if (notice) toast.append(Object.assign(document.createElement('small'), {className: 'toast-next', textContent: `${leadsTo(place)} ›`})); }
+  if (stay) toast.append(closeToast(toast));
   if (action || place) toast.classList.add('toast-link');
   toast.addEventListener('click', () => { toast.remove(); if (action) action.run(); else if (place) openTarget(place); });
   overDialog($('toasts'));
   $('toasts').append(toast);
-  setTimeout(() => toast.remove(), hint || action ? 20000 : 8000);   // a step to take stays long enough to take it
+  if (!stay) setTimeout(() => toast.remove(), hint || action ? 20000 : 8000);   // a step to take stays long enough to take it
   return toast;
 }
 bindSettingToast(toastMessage);   // every Settings save (setting-save.js)

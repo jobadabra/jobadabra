@@ -1,4 +1,4 @@
-/* global document, window, localStorage */
+/* global document, localStorage */
 // Focus, layer 2: the five ways to finish an Up next card, moved from the e2e `focus` and `focusdismiss` suites (5 Oct 2026, owner: a card was dismissed, came back after a
 // refresh, then left again). The window side: each card leaves at once, stays gone after a refresh and after a reload while the engine still lists it (the in-app hold,
 // pages/focus.js, covers the store's lag). The store side: the engine command each button runs, and the next payload no longer lists the card ("once the hold is over").
@@ -29,7 +29,6 @@ before(() => {
   if (needsElectron.skip) return;
   ran = probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': payload}, script: async kit => {
     const ways = [['Osprey Agency', ['button', 'Skip']], ['Plover Partners', ['button', 'Done']], ['Wren Labs', ['menu', 'Skip this request']], ['Heron Data', ['menu', 'Dismiss interview']], ['Lark Systems', ['menu', "I'm out: withdraw"]]];   // WAYS, as the window needs it (the script is serialised)
-    window.confirm = () => true;   // "Dismiss the interview with …?" is a native question; the person's yes
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.open(); kit.showAll();
     const out = {};
@@ -41,6 +40,7 @@ before(() => {
         li.querySelector('.ui-more').click();
         const item = await kit.until(() => [...document.querySelectorAll('[role="menuitem"]')].find(one => one.textContent.trim() === label), `the menu item "${label}"`);
         item.click();
+        if (label === 'Dismiss interview') (await kit.until(() => document.querySelector('.own-popup[open] .dialog-foot button:last-child'), 'the question before it is dismissed')).click();   // the person's yes
       }
       await kit.until(() => !kit.row(who), `the card of ${who} to leave at once`, 5000);
       return {present: true, leftAtOnce: true};

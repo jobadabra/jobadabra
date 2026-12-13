@@ -2,6 +2,7 @@
 // the facts they add. Data and AI match: lib/experience.js (IPC experienceGet / AddCv / Remove / Rematch). Guarded by test/unit/main/experience-page.test.js.
 import {counted as countedLabel} from './page-counts.js';
 import '../../i18n/screens-pages.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {plainError} from '../run-warnings.js';
 import {el, pill, tile} from '../components.js';
@@ -140,8 +141,8 @@ export function showExperience(view) {
     }
     const button = Object.assign(el('button', 'link item-action', t('pagesCommon.remove')), {type: 'button', title: t('pagesEmployers.stopDrawing')});
     button.addEventListener('click', async () => {
-      // Why (3 Nov 2026, #3056, Windows tester): Localized display keys preserve this rule: a press deleted at once, and the rows move up after each removal, so a second press hit the next version. It asks first and names the version.
-      if (!confirm(t('pagesDynamicExperience.m154', {"name": source.name}))) return;
+      // Why (3 Nov 2026, #3056, Windows tester): Localized display keys preserve this rule: a press deleted at once, and the rows move up after each removal, so a second press hit the next version. It asks first, in the app's own pop-up, and names the version.
+      if (!await confirmPopup(t('pagesDynamicExperience.m154', {"name": source.name}), t('ownPopup.remove'), {danger: true})) return;
       button.disabled = true;
       const answer = await window.pilot.experienceRemove(source.id).catch(error => ({ok: false, error: error.message}));
       if (answer.ok) { showExperience(answer); showChanges(answer); } else button.disabled = false;
@@ -177,8 +178,9 @@ export function addedBlock(items, remove) {
     name.append(' ', pill(KIND[item.kind] || t('pagesProfile.added'), 'info'));
     words.append(name, el('span', 'muted', t('pagesEmployers.mayUse')));
     const button = Object.assign(el('button', 'secondary item-action', t('pagesCommon.remove')), {type: 'button'});
-    button.addEventListener('click', () => {
-      if (!confirm(t('pagesDynamicExperience.m156', {"text": item.text}))) return;   // Why (3 Nov 2026, #3056): Localized display keys preserve this rule: same one-press delete as a CV version's Remove
+    button.addEventListener('click', async () => {
+      // Why (3 Nov 2026, #3056): the same one-press delete as a CV version's Remove, so it asks first too, in the app's own pop-up
+      if (!await confirmPopup(t('pagesDynamicExperience.m156', {"text": item.text}), t('ownPopup.remove'), {danger: true})) return;
       button.disabled = true; remove(item.id);
     });
     row.append(tile('user', 'signal'), words, button);

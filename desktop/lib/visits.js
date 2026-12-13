@@ -12,7 +12,6 @@ import {focusTabAt, focusTabById} from './form-tab.js';
 import * as pipeline from './pipeline.js';
 import {log} from './log.js';
 import {blockedOf, cutShort, resultMessage} from './visit-result.js';
-
 const NO_BROWSER = 'No Chrome (or Edge, Brave, Vivaldi) found to open it in. Install Chrome and the Jobadabra extension.';
 
 export function open(url, run = spawn) {
@@ -276,7 +275,8 @@ const held = new Map();   // ticket -> starts that site's minute now (its clock 
 const HELD_LINE = '⏳ Waiting for you in Chrome: ';   // the banner's step (renderer/pages/runs-page.js shows its Go to Chrome button on it)
 const HELD_WORDS = {press: 'sign in to the board in its tab if it asks, then press Read in the Jobadabra extension',
   login: 'sign in to the board in its tab, then press Read in the Jobadabra extension', check: 'answer the check in the board\'s tab, then press Read in the Jobadabra extension'};
-let waitingNotice = null;   // main.js: a notification whose click brings Chrome forward
+let waitingNotice = null, notice = null;   // lib/ext-server-handlers.js: the pop-up whose button brings Chrome forward; what it returned ({close()})
+function heard(ticket, read = false) { if (blocked.delete(ticket) && (read || !blocked.size)) { notice?.close?.(); notice = null; } }   // a page was read, or nothing waits any more: the pop-up goes
 export function onWaiting(fn) { waitingNotice = fn; }   // start addresses waiting on the person (the one-time Allow in Chrome)
 // The extension waits on the person for a site: said in the task's log and as its running step (the banner), not "Reading …".
 export function waitingFor(payload) {
@@ -292,7 +292,7 @@ export function waitingFor(payload) {
   if (blocked.has(url)) return {ok: true};
   blocked.add(url);
   watchers.get(url)?.({waiting: true});
-  waitingNotice?.();
+  notice = waitingNotice?.() || notice;
   onLine('⏳ Waiting for you in Chrome: press "Allow on the sites the app opens" on the Jobadabra page it opened (once)');
   log('visit', 'waiting for the person in Chrome', {host: new URL(url).hostname, why: String(payload?.why || '').slice(0, 20)});
   return {ok: true};
@@ -403,13 +403,13 @@ export async function runAll(sites, {hold = false, atOnce = 2, filter = true, te
       }
       if (event.step) tee(siteLine('reading', site.name, `${event.step}${sofar.jobs ? ` · ${sofar.jobs} jobs so far` : ''}`));
       if (event.waiting) tee(siteLine('waiting', site.name, typeof event.waiting === 'string' ? event.waiting : 'Waiting for you in Chrome: press Allow on the Jobadabra page'));
-      if (event.page) { active?.lastPage.set(key(chosen.url), event.url); seenPages.set(key(chosen.url), event.url); blocked.delete(ticket); sofar.pages += 1; sofar.jobs = Math.max(sofar.jobs, Number(event.page.jobs) || 0); sofar.added = Math.max(sofar.added, Number(event.page.added) || 0); tee(siteLine('reading', site.name, `page ${sofar.pages} · ${sofar.jobs} jobs`)); capPages(maxPages, sofar.pages, ticket, sofar); }
+      if (event.page) { active?.lastPage.set(key(chosen.url), event.url); seenPages.set(key(chosen.url), event.url); heard(ticket, true); sofar.pages += 1; sofar.jobs = Math.max(sofar.jobs, Number(event.page.jobs) || 0); sofar.added = Math.max(sofar.added, Number(event.page.added) || 0); tee(siteLine('reading', site.name, `page ${sofar.pages} · ${sofar.jobs} jobs`)); capPages(maxPages, sofar.pages, ticket, sofar); }
     });
     const mark = hold ? 'jp-board' : filter ? 'jp-read-filter' : 'jp-read';
     marks.set(ticket, mark);
     const opened = openTab(`${key(site.url)}#${mark}-${ticket}`);
     if (!opened.ok) {
-      waiting.delete(ticket); watchers.delete(ticket); blocked.delete(ticket); held.delete(ticket);
+      waiting.delete(ticket); watchers.delete(ticket); heard(ticket); held.delete(ticket);
       doneCount += 1;
       tee(siteLine('stopped', site.name, opened.error));
       return {...site, start: chosen.url, ok: false, why: opened.error, jobs: 0, added: 0};
@@ -420,7 +420,7 @@ export async function runAll(sites, {hold = false, atOnce = 2, filter = true, te
     const state = await finished;
     mine.delete(ticket);
     watchers.delete(ticket);
-    blocked.delete(ticket); held.delete(ticket);
+    heard(ticket); held.delete(ticket);
     lastNews.delete(ticket);
     lastStep.delete(ticket); thoughtMs.delete(ticket);
     marks.delete(ticket);

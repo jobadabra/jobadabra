@@ -22,7 +22,8 @@ export function rowsOf({busy = null, queue = [], sessions = [], important = [], 
   return rows;
 }
 
-const usable = window => {
+/** Whether the window can show a pop-up now (lib/own-popup-handlers.js asks too). */
+export const usable = window => {
   try { return !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && !window.webContents.isDestroyed() && !window.webContents.isCrashed(); } catch { return false; }
 };
 

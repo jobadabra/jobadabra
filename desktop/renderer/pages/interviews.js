@@ -1,6 +1,7 @@
 // Interviews page: record a call, then list, relink and review its transcript, notes and recording (saved in Notion).
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
+import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {ai} from '../ai-name.js';
 import * as pendingReviews from '../review-pending.js';
@@ -26,7 +27,6 @@ import {drawInterviewProgress} from './interviews-setup.js';
 import {initTabs, showIvTab} from './interview-tabs.js';
 import {loadCalendar} from './calendar.js';
 import {glanceDrafts, glanceInsight, initGlance} from './interview-glance.js';
-
 // ---------- interviews: drafts on this Mac, saved ones in Notion 🎤 Interviews ----------
 const iv = window.pilot.interviews;
 let ivOpen = null;          // the draft in the editor
@@ -392,8 +392,8 @@ function renderSaved() {
       ...(row.overall ? [{again: true, run: () => reviewAgainRow(row.id)}] : []),  // built when the menu opens (busy or not)
       '-',
       {label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesControlStatus.deleteInterviewNotion'), t('pagesControlStatus.deleteInterviewLocal')), run: async () => {
-        if (!confirm(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
-          t('pagesDynamicFocusInterviews.m212', {"title": row.title})))) return;
+        if (!await confirmPopup(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
+          t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true})) return;
         const done = await iv.remove(row.id);
         message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": done.removed ? t('pagesDynamicFocusInterviews.recordingRemoved') : ''}),
           t('pagesShortJobs.m163', {"title": row.title, "value2": done.removed ? t('pagesAuditSecond.a94') : ''}))

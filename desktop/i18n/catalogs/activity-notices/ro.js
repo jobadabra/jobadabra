@@ -6,8 +6,6 @@ export default {
   "transcriptSaved": "{title}: deja salvată; numește vorbitorii, alege postul, apoi apasă Salvează.",
   "transcriptNotion": "{title}: deja în Notion; numește vorbitorii, alege postul, apoi apasă Salvează.",
   "quitTitle": "Jobadabra se va închide după terminare",
-  "scheduleTitle": "Căutare de posturi noi peste 1 minut",
-  "scheduleBody": "Căutarea programată de posturi noi urmează să înceapă.",
   "overnightTitle": "Gata de trimis ✓",
   "needsYou": "Candidatura are nevoie de tine",
   "readyTitle": "Candidatură gata de verificat",

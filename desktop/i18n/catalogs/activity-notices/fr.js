@@ -6,8 +6,6 @@ export default {
   "transcriptSaved": "{title} : déjà enregistré ; nommez les intervenants, choisissez l’offre, puis cliquez sur Enregistrer.",
   "transcriptNotion": "{title} : déjà dans votre Notion ; nommez les intervenants, choisissez l’offre, puis cliquez sur Enregistrer.",
   "quitTitle": "Jobadabra se fermera une fois le travail terminé",
-  "scheduleTitle": "Recherche de nouvelles offres dans 1 minute",
-  "scheduleBody": "Votre recherche planifiée de nouvelles offres va commencer.",
   "overnightTitle": "Prêt à envoyer ✓",
   "needsYou": "Cette candidature a besoin de vous",
   "readyTitle": "Candidature prête à vérifier",

@@ -3,7 +3,7 @@ import {claudeConsentOptions, claudeOffText, stuckSessionNotice} from './lib/nat
 import {initializeStartupLocale} from './lib/locale-startup.js';
 import {refreshDeliveryLanguage} from './lib/notification-refresh.js';
 import {ownSecretsPresent} from './lib/secrets.js'; import {registerLocaleHandlers} from './lib/locale-handlers.js';
-import {app, BrowserWindow, clipboard, crashReporter, Menu, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences} from 'electron';
+import {app, BrowserWindow, clipboard, crashReporter, Menu, desktopCapturer, dialog as systemDialog, ipcMain, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences} from 'electron';
 import {guard as applyChoiceGuard} from './lib/apply-choice-gate.js';
 import {aiNameOf, claudeFamily} from './lib/ai/names.js';
 import {takeoverOffered, takeoverOn} from './lib/claude-ready.js';
@@ -27,6 +27,7 @@ import {installAppLinks} from './lib/app-links.js';
 import {claimInstance, startWhenReady, installQuitHandling} from './lib/lifecycle.js';
 import * as critical from './lib/critical.js';
 import {createQuitPopup} from './lib/quit-popup-handlers.js';
+import {createOwnPopup} from './lib/own-popup-handlers.js';
 import * as pageRender from './lib/page-render.js';
 import {closeSessionTab, registerSessionHandlers, watchSessions} from './lib/session-handlers.js';
 import {registerAppMetaHandlers} from './lib/app-meta-handlers.js';
@@ -125,6 +126,7 @@ let trail = null;  // lib/sentry.js note(): the last steps, attached to the next
 const track = (event, props) => { analytics?.track(event, props); trail?.(event, props); };   // signals of use stay out of the crash trail (lib/telemetry-handlers.js)
 let recipeReporterRef = null;  // the batched, anonymous product counts (lib/recipes.js), made when the app is ready
 let license = null;  // the free allowance and license keys (lib/license.js), made once storage exists
+const {dialog, show: showPopup} = createOwnPopup({ipcMain, system: systemDialog, app, getWindow: () => window, toWindow: (...args) => toWindow(...args), log: appLog});   // questions as our own pop-up
 const zoom = createZoom({screen, getWindow: () => window, getStorage: () => storage, toWindow});   // the window's size, remembered (lib/zoom-handlers.js)
 const {getUpdateOffer, setUpdateOffer, getUpdateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, channels} =
   createAppUpdates({zoom, Menu, app, dialog, isDemo: () => DEMO, getStorage: () => storage, getTelemetry: () => telemetry, toWindow, track, getWindow: () => window, openExternal: url => shell.openExternal(url)});   // lib/app-updates.js
@@ -180,7 +182,7 @@ const dispatchCloud = (why, inputs, workflow) =>
 
 const {keepLook, printPdf, renderDocx, openTailoredCv, readCvPdf, pageImages} = createCvWindows({BrowserWindow, HIDDEN, clipboard, shell, getStorage: () => storage});   // lib/cv-windows.js
 watchSaves({app, dialog, toWindow}); ipcMain.handle('retrySave', retrySave);   // a private file Windows holds too long: pop-up with Retry, last try at quit (lib/save-notice.js)
-const {notify, activity, announceRuns} = createAppNotify({DEMO, Notification, app, getStorage: () => storage, targets, toWindow, getWindow: () => window});   // lib/app-notify.js
+const {notify, activity, announceRuns} = createAppNotify({DEMO, Notification, app, getStorage: () => storage, targets, toWindow, showPopup, getWindow: () => window});   // lib/app-notify.js
 
 function handlers() {
   // Demo mode: what would reach outside or change this computer answers "demo" instead (lib/demo.js BLOCKED).
@@ -484,7 +486,7 @@ startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(),
 const FOCUS_HOURS = [11, 15, 19];
 // Notion later: loops that read Notion do nothing until it is connected, and say so once per start (they pick up by themselves after a connect).
 const skippedLoops = new Set();
-const {skipUntilNotion, focusReminder, resumeQueue, sessionNeedsYou} = createAppReminders({FOCUS_HOURS, Notification, dialog, log, notify, skippedLoops, getStorage: () => storage, targets, toWindow, getWindow: () => window});   // lib/app-reminders.js
+const {skipUntilNotion, focusReminder, resumeQueue, sessionNeedsYou} = createAppReminders({FOCUS_HOURS, dialog, log, notify, skippedLoops, getStorage: () => storage, getWindow: () => window});   // lib/app-reminders.js
 // Quitting decisions read current services, so they remain testable without global mocks.
 installQuitHandling({app, platform: process.platform,
   state: () => ({storage, window, telemetry, demo: DEMO, smoke: !!process.env.JOBADABRA_SMOKE}),

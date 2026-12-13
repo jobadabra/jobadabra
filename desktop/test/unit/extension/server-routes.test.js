@@ -237,11 +237,13 @@ test('every local route preserves its access, malformed-body, method and preflig
       if (type === 'take-over') assert.deepEqual(calls.at(-1)[1],{...event,job:{url:event.url,title:'Engineer',company:'Fixture'}});
       assert.ok(!calls.some(call => call[0] === 'jobs'),'cached job avoids the fresh read');
     }
-    for (const [type,left,title,tone] of [['fill-started',0,'Filling the application…','info'],
-      ['fill-done',0,'Form filled ✓','good'],['fill-done',2,'Form filled: a few things left for you','warn']]) {
+    calls.length = 0;
+    await request('/extension/event',{body:JSON.stringify({type:'fill-started',url:'https://jobs.test/1'})});
+    assert.ok(!calls.some(call => call[0] === 'notify'),'a started fill says nothing');
+    for (const [type,left,title,tone] of [['fill-done',0,'Form filled ✓','good'],['fill-done',2,'Form filled: a few things left for you','warn']]) {
       calls.length = 0;
       await request('/extension/event',{body:JSON.stringify({type,url:'https://jobs.test/1',filled:3,left})});
-      assert.deepEqual(calls.at(-1),['notify',title,type === 'fill-started' ? 'Engineer · Fixture. Check every field before you submit.' :
+      assert.deepEqual(calls.at(-1),['notify',title,
         noticeText('serverNotice.fillDoneBody',{job:'Engineer · Fixture',count:3,remaining:left?noticeText('serverNotice.fillRemaining',{count:left}):''}),{view:'sessions',session:'session-1'},tone]);
     }
     state.cached = false;

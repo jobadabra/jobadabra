@@ -12,7 +12,7 @@ import {shouldNotify} from './needs-you.js';
 import {focusReminderTitle, sessionInputNotice} from './native-notices.js';
 
 export function createAppReminders(ctx) {
-  const {FOCUS_HOURS, Notification, dialog, log, notify, skippedLoops, getStorage, targets, toWindow, getWindow} = ctx;
+  const {FOCUS_HOURS, dialog, log, notify, skippedLoops, getStorage, getWindow} = ctx;
   function skipUntilNotion(loop) {
     if (!skippedLoops.has(loop)) { skippedLoops.add(loop); appLog('notion', 'loop skipped: not connected', {loop}); }
     return Promise.resolve();
@@ -71,18 +71,13 @@ export function createAppReminders(ctx) {
     }
   }
 
-  // A Claude session waits for you: a notification (a click opens that session in the app) and a toast in the window.
+  // A Claude session waits for you: one notice (lib/app-notify.js), whose click opens that session in the app.
   const needsYouSeen = new Map();  // session id -> the last question announced (lib/needs-you.js)
   function sessionNeedsYou(session) {
     const what = terminals.label(session);
     const {title, body: text} = sessionInputNotice({title: what, brief: session.brief});  // one plain sentence; raw session prose stays unchanged
     if (!shouldNotify(needsYouSeen, session.id, text)) return;  // the card says it; no new ping for the same question
-    if (!process.env.JOBADABRA_SMOKE && Notification.isSupported()) {
-      const note = new Notification({title, body: text});
-      note.on('click', () => { getWindow()?.show(); getWindow()?.focus(); toWindow('session', 'open', {id: session.id}); });
-      note.show();
-    }
-    toWindow('toast', {title, body: text, target: targets.clean({view: 'sessions', session: session.id}), tone: 'warn'});   // a click opens its card
+    notify(title, text, {view: 'sessions', session: session.id}, 'warn');   // a click opens its card
     // Not on Telegram: a session waiting for you is answered in the app, and the pings added noise (1 Oct 2026).
   }
   return {skipUntilNotion, focusReminder, resumeQueue, sessionNeedsYou};

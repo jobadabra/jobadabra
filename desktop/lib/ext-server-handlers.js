@@ -3,6 +3,8 @@
 // passes in the services they share. A FLOW FILE (docs/flows/applying.md). Guards: the server, review, credentials and visits tests in desktop/test and
 // the matrix (npm run flows).
 import {t} from '../i18n/server-notices.js';
+import {t as own} from '../i18n/own-popup.js';
+import {NO_PLACE} from '../renderer/targets.js';
 import {availableLetter} from './letter-availability.js';
 import {createAsks, runMomentOf} from './asks.js';
 import {takeCrashMark} from './crash-monitors.js';
@@ -184,10 +186,10 @@ export function registerExtServerHandlers(ctx) {
   server.setVisitRoute('/extension/visit-waiting', payload => visits.waitingFor(payload));
   server.setVisitRoute('/extension/visit-state', payload => visits.stepOf(payload));   // what each read tab is doing, live in its row
   let waitingSaid = 0;
-  visits.onWaiting(() => {   // once a run: a notification that brings Chrome forward on click
-    if (Date.now() - waitingSaid < 10 * 60000) return;
+  visits.onWaiting(() => {   // once a run: a pop-up (a notification behind another app) that brings Chrome forward
+    if (Date.now() - waitingSaid < 10 * 60000) return null;
     waitingSaid = Date.now();
-    notify(t('serverNotice.waitingTitle'), t('serverNotice.waitingBody'), () => visits.focusBrowser(), 'warn');
+    return notify(t('serverNotice.waitingTitle'), t('serverNotice.waitingBody'), NO_PLACE.outside, 'warn', {popup: {yes: own('ownPopup.showChrome'), no: own('ownPopup.later'), glyph: 'globe', run: () => visits.focusBrowser(), atOnce: true}});
   });   // the extension waits on the person: said, not "reading"   // a tab the Actions task opened has been read
   server.setVisitHandler(async page => {
     const answer = await visits.read(storage, page);

@@ -3,7 +3,7 @@
 // over a fake app: a press asks first, naming the version; "No" removes nothing; "Yes" removes that one version.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {install} from '../../tiny-dom.js';
+import {answerPopup, install} from '../../tiny-dom.js';
 
 install();
 // Why (fx, 3 Nov 2026): importing a renderer page can start timers; unref-ed so the test process exits (see test/unit/renderer/cv-replace.test.js).
@@ -21,13 +21,12 @@ const removed = [];
 globalThis.window.pilot = new Proxy({experienceRemove: async id => { removed.push(id); return {ok: false, error: 'stop here'}; }}, {get: (all, key) => all[key] || (async () => null)});
 const asked = [];
 let answer = false;
-globalThis.confirm = text => { asked.push(text); return answer; };
 const {showExperience} = await import('../../../renderer/pages/experience.js');
 
 const source = (id, name) => ({id, kind: 'cv', name, addedAt: '2026-10-08T09:00:00Z', stale: false, roles: 3, added: 2, onlyHere: []});
 const view = {main: {name: 'Ada Example', roles: 2, skills: 'AWS'}, sources: [source('a', 'Data CV'), source('b', 'Cloud CV')], roles: [], extraSkills: '', added: []};
 const removeButtons = () => globalThis.document.getElementById('exp-versions').all().filter(node => node.tagName === 'BUTTON' && node.textContent === 'Remove');
-const tick = () => new Promise(resolve => setImmediate(resolve));
+const tick = async () => { await new Promise(resolve => setImmediate(resolve)); const words = await answerPopup(answer); if (words) asked.push(words); };   // the person answers the question that is open
 
 test('pressing Remove on a CV version asks first, naming it, and removes nothing on "No"', async () => {
   showExperience(view);
@@ -67,10 +66,10 @@ test('"Added by you" Remove asks first too (the same one-press delete)', async (
   const [, list] = addedBlock([{id: 'k1', kind: 'skill', text: 'Kafka'}], id => gone.push(id));
   const button = list.all().find(node => node.tagName === 'BUTTON');
   answer = false; asked.length = 0;
-  button.click();
+  button.click(); await tick();
   assert.deepEqual(gone, [], 'a "No" removes nothing');
   assert.match(asked[0], /Kafka/);
   answer = true;
-  button.click();
+  button.click(); await tick();
   assert.deepEqual(gone, ['k1']);
 });
