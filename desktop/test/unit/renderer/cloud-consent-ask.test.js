@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {turnOnAsked} from '../../../renderer/cloud-consent-ask.js';
+import {consentLine, turnOnAsked} from '../../../renderer/cloud-consent-ask.js';
 
 const rig = said => { const calls = []; return {calls, seams: {ask: async () => said, pilot: {hostedOn: async given => { calls.push(given); return given.agreed ? {ok: true} : {ok: false, needsConsent: 1}; }}}}; };
 
@@ -17,4 +17,10 @@ test('yes turns it on with the version agreed to; no turns nothing on', async ()
 test('no button turns Always on on around the question', () => {
   for (const file of ['pages/hosted.js', 'pages/hosted-moment.js', 'pages/focus-suggestions.js'])
     assert.doesNotMatch(fs.readFileSync(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8'), /pilot\.hostedOn/, file);
+});
+
+test('a no our servers have not confirmed: the row says so and that the app keeps asking, also while they cannot be reached', () => {
+  const view = consentLine(true, {open: false, agreed: false, answered: true, owed: true});
+  assert.match(view.line, /have not confirmed yet that the copies are deleted\. Jobadabra keeps asking/);
+  assert.equal(consentLine(true, {open: false, agreed: false, owed: false}), null);
 });

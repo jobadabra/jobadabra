@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, tile} from '../components.js';
 import {slot} from '../popup-slot.js';
+import {consentLine} from '../cloud-consent-ask.js';
 import {askCloudConsent} from './always-on-protect.js';
 import {$, show} from './core.js';
 import {settingDone} from '../setting-save.js';
@@ -13,8 +14,6 @@ const word = key => t(`pagesCloudConsent.${key}`);
 
 /** A line about applications the app still asks our servers about after a deletion, or ''. Pure. */
 export const uncheckedLine = done => (done?.unchecked ? t('pagesCloudConsent.unchecked', {count: done.unchecked}) : '');
-/** What the card shows: null (nothing), or {line, button, agreed}. Pure. */
-export const consentLine = (on, consent) => (!on || !consent?.open ? null : consent.agreed ? {line: word('rowOn'), button: word('stop'), agreed: true} : {line: word('rowOff'), button: word('allow'), agreed: false});
 
 /** Draws the line and its button under the card's status, once per refresh of the card. */
 export async function drawConsent(on) {
