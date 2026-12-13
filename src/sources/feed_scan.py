@@ -231,6 +231,7 @@ def scan(sources, db, fetcher=None, details=None, on_jobs=None, on_sorted=None, 
     hand = _hander(db, sources, downloads, shown, now, on_sorted)
     with title_queue.handing_to(hand):   # where the new locations are (Claude, once each) beside the titles the words miss (Claude sorts the new ones, once): src/sources/feed_places.py
         feed_places.triage_with_places([job for jobs, failure in downloads if not failure for job in jobs or []])
+    textless = 0   # Why (14 Dec 2026, run 49170847465): fetched one at a time with no look at the clock, they held the scan past the app's stop and the jobs just sorted were never listed
     for index, (source, (jobs, failure)) in enumerate(zip(sources, downloads)):
         board = f'{source.get("ats", "greenhouse")}:{source.get("slug") or source["board"]}'
         try:
@@ -254,6 +255,9 @@ def scan(sources, db, fetcher=None, details=None, on_jobs=None, on_sorted=None, 
             detail = (details if details is not None else feeds.ats.DETAILS).get(source.get("ats", "greenhouse"))
             for item in matched if detail else []:
                 if not item["description"]:
+                    if time_budget.over('score'):   # no score can start any more, so a text has no use in this run: describe.backfill fetches it in a later one
+                        textless += 1
+                        continue
                     try:
                         item["description"] = detail(source.get("slug") or source["board"], item["id"]) or ""
                     except Exception as error:  # one posting failing must not drop the others
@@ -269,6 +273,7 @@ def scan(sources, db, fetcher=None, details=None, on_jobs=None, on_sorted=None, 
         except Exception as error:
             report["sources"].append({"company": source["company"], "ok": False, "ats": source.get("ats", "greenhouse"), "slug": source.get("slug") or source.get("board"),
                                       "error": f"{type(error).__name__}: {error}"})
+    time_budget.later('descriptions', textless, 'job page' if textless == 1 else 'job pages')
     report["jobs"].sort(key=lambda j: ({"new": 0, "changed": 1, "seen": 2}[j["status"]], j["company"], j["title"]))
     report["funnel"] = tally.summary()
     # How much of the employer list still brings jobs (the "Your employers" meter, owner 7 Oct 2026): feeds read, and those with a match this run.

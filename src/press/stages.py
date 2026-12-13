@@ -44,7 +44,7 @@ TABLE = (
           ('time_budget.SHARE.place_rounds', 'time_budget.SHARE.place_vague', 'time_budget.SHARE.place_reading',
            'time_budget.PACE.place_rounds', 'time_budget.PACE.place_vague', 'time_budget.PACE.place_reading'), ('employer_sites', 'titles'), ('places',)),
     Stage('titles', 'Title sorting', ('src/ai/title_triage.py', 'src/ai/title_queue.py', 'src/sources/feed_order.py'), 'job titles, in readers', 'titles kept or dropped',
-          ('time_budget.RESERVE.titles', 'time_budget.TAIL', 'time_budget.LOCAL_TITLES', 'time_budget.FEED', 'time_budget.SHARE.title_rounds',
+          ('time_budget.RESERVE.titles', 'time_budget.TAIL', 'time_budget.LISTING', 'time_budget.LOCAL_TITLES', 'time_budget.FEED', 'time_budget.SHARE.title_rounds',
            'time_budget.PACE.title_rounds', 'title_triage.BATCH', 'title_triage.MAX_NEW'), ('employer_sites', 'places', 'scoring'), ('title sorting',)),
     Stage('scoring', 'Scoring', ('src/ai/score.py', 'src/first_jobs.py', 'src/daily_search_scoring.py'), 'kept jobs', 'fit scores',
           ('daily_search_scoring.IN_FLIGHT', 'time_budget.RESERVE.score', 'time_budget.FLOOR', 'time_budget.SHARE.score', 'time_budget.PACE.score'), ('titles',), ('scoring',)),
