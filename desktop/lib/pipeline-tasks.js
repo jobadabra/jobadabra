@@ -6,7 +6,7 @@ import {osText} from '../i18n/platform.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
 
-import {nextTry} from './ai-retry.js';
+import {nextTry, taken} from './ai-retry.js';
 import {aiReadyOf, dailyArgs, insightArgs, mailArgs, SCOUT_BUDGET_S, SEARCH_BUDGET_S, scoreQueueArgs, syncMatchesArgs, deliveryReady, triggerEnv, visitsArgs} from './pipeline-args.js';
 import {appMessage, failedLine, taskSummary} from './pipeline-lines.js';
 import {running, stopTask, tracked} from './pipeline-queue.js';
@@ -150,7 +150,7 @@ export function scout(storage, onLine, trigger = 'you', {paste = ''} = {}) {
 // The day's insight when it is due, asked by the schedule while our servers run the search (lib/one-place.js); its time marks the ask so it is made once per UTC day (lib/schedule.js insightDue).
 export function insight(storage, onLine, trigger = 'schedule') {
   if (!aiReadyOf(storage)) return Promise.resolve({ok: true, skipped: true});   // no AI set up: nothing to ask (a scheduled search's --insight has the same gate); asked again next tick
-  storage.saveSettings({lastInsightAt: new Date().toISOString()});
+  storage.saveSettings({lastInsightAt: new Date().toISOString(), insightRetry: taken(storage.settings().insightRetry)});   // this run is that try: no longer due while it runs (Claude review of #4713)
   return task(storage, 'insight', insightArgs(storage), onLine, trigger, {ended: insightEnded(storage)});
 }
 /** What an ended insight leaves behind, for task()'s `ended`: a busy AI is asked again by itself and the run says when (`retryAt`); a run that worked or was stopped is not. Keeps the time and the day's count in settings. */
@@ -158,7 +158,7 @@ export function insightEnded(storage) {
   const before = storage.settings().insightRetry || null;
   return (outcome, log) => {
     const retry = nextTry(outcome, log, before);
-    storage.saveSettings({insightRetry: retry || (before ? {...before, at: null} : null)});   // the day's count stays; only the time goes
+    storage.saveSettings({insightRetry: retry || taken(before)});   // the day's count stays; only the time goes
     return retry ? {retryAt: retry.at} : {};
   };
 }

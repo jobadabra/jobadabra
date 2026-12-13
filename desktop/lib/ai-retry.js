@@ -14,3 +14,5 @@ export function nextTry({ok, stopped} = {}, log = [], before = null, now = Date.
 }
 /** Whether a kept try is due now: its time came, on the day it was made for. */
 export const retryDue = (retry, now = Date.now()) => !!retry?.at && retry.day === dayOf(now) && Date.parse(retry.at) <= now;
+/** A kept try that is being made, or over: no longer due, with the day's count kept. null stays null. */
+export const taken = retry => (retry ? {...retry, at: null} : null);

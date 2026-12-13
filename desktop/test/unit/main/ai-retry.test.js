@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {nextTry, retryDue} from '../../../lib/ai-retry.js';
+import {nextTry, retryDue, taken} from '../../../lib/ai-retry.js';
 import * as pipeline from '../../../lib/pipeline.js';
 import {insightEnded} from '../../../lib/pipeline-tasks.js';
 import {insightDue} from '../../../lib/schedule.js';
@@ -63,18 +63,26 @@ test('the real queue hands over the outcome: a failed busy insight is asked agai
   let settings = {};
   const storage = {files, settings: () => settings, secret: () => '', saveSettings: patch => { settings = {...settings, ...patch}; }, path: (...parts) => path.join(dir, ...parts),
     readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
-  const insight = (code, onLine = () => {}) => { settings = {}; return pipeline.task(storage, 'insight', ['timeit', '-n', '1', '-r', '1', code], onLine, 'schedule', {ended: insightEnded(storage)}); };
+  const ask = (code, onLine = () => {}) => { settings = {}; return pipeline.task(storage, 'insight', ['timeit', '-n', '1', '-r', '1', code], onLine, 'schedule', {ended: insightEnded(storage)}); };
   const says = "print('anthropic.RateLimitError: Error code: 429 - busy', flush=True)";
 
-  const failed = await insight(`${says}; raise SystemExit(1)`);
+  const failed = await ask(`${says}; raise SystemExit(1)`);
   assert.equal(failed.ok, false);
   assert.equal(failed.run.retryAt, settings.insightRetry.at);
 
-  const worked = await insight(says);
+  const worked = await ask(says);
   assert.equal(worked.ok, true);
   assert.deepEqual([worked.run.retryAt, settings.insightRetry], [undefined, null]);
 
-  const stopped = await insight(`${says}; import time; time.sleep(30)`, line => { if (line.includes('429')) setImmediate(() => pipeline.stopTask()); });
+  const stopped = await ask(`${says}; import time; time.sleep(30)`, line => { if (line.includes('429')) setImmediate(() => pipeline.stopTask()); });
   assert.equal(stopped.run.stopped, 'you');
   assert.deepEqual([stopped.run.retryAt, settings.insightRetry], [undefined, null]);
+});
+
+test('the try a run makes is no longer due while that run is going, and the day\'s count stays', () => {
+  const kept = nextTry({ok: false}, busy, null, now), at = Date.parse(kept.at);
+  assert.equal(retryDue(kept, at), true);
+  assert.equal(retryDue(taken(kept), at), false);
+  assert.equal(nextTry({ok: false}, busy, taken(kept), at).tries, 2);
+  assert.equal(taken(null), null);
 });
