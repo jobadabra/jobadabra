@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {completionText} from '../../../i18n/completion-notices.js';
-import {scheduledLine, scheduledWords} from '../../../i18n/scheduled-words.js';
+import {scheduledLine, scheduledTarget, scheduledWords} from '../../../i18n/scheduled-words.js';
 import {createAppNotify} from '../../../lib/app-notify.js';
 import {createAppliedMessage} from '../../../lib/applied-message.js';
 import {pack} from '../../../lib/apply-readiness.js';
@@ -130,7 +130,7 @@ test('both due: the schedule says so before the first batch and ends it after th
   const go = async (schedule, readyToldAt = since) => {
     calls.length = 0;
     const own = {setupDone: true, readyToldAt, schedule, scheduledApply: {ready: {since}, apply: {since}}};
-    await createScheduledApply({settings: () => own, saveSettings: patch => Object.assign(own, patch)}, {applyBatch: async () => ({}), list: async () => { calls.push('list'); return {jobs: []}; }, sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}),
+    await createScheduledApply({settings: () => own, saveSettings: patch => Object.assign(own, patch)}, {browserMissing: () => false, applyBatch: async () => ({}), list: async () => { calls.push('list'); return {jobs: []}; }, sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}),
       canRead: () => true, readiness: () => null, clock: () => at, log: () => {}, report: {together: on => calls.push(on), expect: () => 1, began: () => {}, step: () => {}, look: () => {}}}).check();
   };
   await go({ready: 1, apply: 1});
@@ -201,7 +201,7 @@ test('the schedule marks its run before the batch and closes it after, also when
   const go = async applyBatch => {
     calls.length = 0;
     const own = {...settings}, storage = {settings: () => own, saveSettings: patch => Object.assign(own, patch)};
-    await createScheduledApply(storage, {applyBatch, list: async () => ({jobs: [{...job(1), kit: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
+    await createScheduledApply(storage, {browserMissing: () => false, applyBatch, list: async () => ({jobs: [{...job(1), kit: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
       readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READ})}), clock: () => new Date(2026, 11, 14, 9, 3).getTime(), log: () => {},
       report: {expect: (kind, jobs) => { calls.push([kind, jobs.map(each => each.code)]); return 7; }, began: (run, urls) => calls.push([run, urls]), together: () => {}, step: () => {}, look: () => {}}}).check();
   };
@@ -250,4 +250,14 @@ test('pressed Submits with no confirmation have their own number: never sent, ne
   assert.equal(scheduledWords({ready: 2, sent: 0, auto: 0, needs: 0}, 'en').title, '2 forms are ready for you to submit', 'a report saved before this number existed');
   begin(w, 'apply', []); await w.report.look();
   assert.equal(w.at.runs.length, 1, 'said once');
+});
+
+test('a run that waits for Jobadabra\'s browser says so in every language, and its click opens the row with the download', () => {
+  for (const locale of ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru']) {
+    const {title, body} = scheduledWords({waits: 1}, locale);
+    assert.ok(title && /200/.test(body), locale);
+    assert.match(scheduledLine({waits: 1}, locale), /Jobadabra/, locale);
+  }
+  assert.deepEqual(scheduledTarget({waits: 1}), {view: 'settings', section: 'automation'});
+  assert.deepEqual(scheduledTarget({ready: 1}), {view: 'sessions', tab: 'ready'});
 });

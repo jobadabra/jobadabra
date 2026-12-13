@@ -45,7 +45,7 @@ export function registerSetupHandlers(ctx) {
   registerNotifyHandlers({ipcMain, storage, DEMO, log: appLog});
   const office = officeAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
   registerOfficeHandlers({ipcMain, addon: office, DEMO});
-  registerBackgroundBrowserHandlers({ipcMain, addon: backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)}), DEMO});
+  registerBackgroundBrowserHandlers({ipcMain, addon: backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)}), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
     submitControl: id => backgroundApplyFor(storage).submitControl(id), stop: id => stopSession(storage, id)});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion

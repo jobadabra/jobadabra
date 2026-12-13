@@ -19,7 +19,7 @@ function register(mode, {chosen = true} = {}) {
   const ipcMain = {handle: guard((name, handler) => handles.set(name, handler), () => storage)};
   registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null,
     claudeConsent: async () => true, ipcMain, log: () => {}, here: desktop, storage, toWindow: () => {}, track: () => {}, shell: {},
-    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {},
+    prepareKitFor: async () => ({}), startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {}, background: {canQueue: () => ({ok: true})},   // Jobadabra's browser is there (without it: browser-first.test.js)
     applyRunner: {start: async (_storage, options) => { starts.push(options); return {ok: true}; }}});
   return {handles, starts, saves, setSettings: value => { settings = value; }};
 }

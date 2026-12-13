@@ -12,6 +12,8 @@ import {$, message, show} from './core.js';
 import {pill} from '../components.js';
 import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
 import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
+import {browserNow} from './browser-progress.js';
+import {browserRow, drawBrowserRow} from './schedule-browser.js';
 import {init as initAlwaysOnConfirm} from './always-on-confirm.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {saveDailyTarget} from './focus.js';
@@ -61,7 +63,10 @@ export function showScheduleState(next = shared.nextRuns || {}) {
     search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place('search'), when(searchAt)].filter(Boolean).join(' · ')],
     mail: value('mail') === '0' ? [t('pagesCommon.off')] : gmail === false ? [t('pagesCommon.connectGmail'), '', '', 'warn'] : [t('pagesCommon.on'), [place('mail'), when(next.mail)].filter(Boolean).join(' · ')],
   };
+  const missing = browserRow(browserNow());   // Ready to send and Apply for me read and fill forms in Jobadabra's browser: without it they cannot run
   document.querySelectorAll('[data-schedule-state]').forEach(node => {
+    const kind = node.dataset.scheduleState;
+    if (missing && (kind === 'ready' || kind === 'apply') && state[kind][0] === t('pagesCommon.on')) { drawBrowserRow(node, missing); return; }
     const [label, where, at, tone] = state[node.dataset.scheduleState] || [t('pagesCommon.off')];
     node.className = `task-state${tone === 'warn' ? ' is-warn' : label === t('pagesCommon.on') ? ' is-on' : ''}`;
     const detail = [where, at].filter(Boolean).join(' · ');
@@ -375,6 +380,7 @@ export async function init() {
   // Google calls the app unverified: say so before the browser opens, with the three clicks that get through it.
   $('google-connect').addEventListener('click', () => $('google-warning-dialog').showModal());
   // The job-alert guide: each site's own page, in the browser (fixed addresses in index.html).
+  document.addEventListener('browser-progress', () => showScheduleState());   // Jobadabra's browser came, or its download moved
   $('alerts-guide').addEventListener('click', event => {
     const url = event.target.closest('[data-open-url]')?.dataset.openUrl;
     if (url && /^https:\/\//.test(url)) window.pilot.openExternal(url);

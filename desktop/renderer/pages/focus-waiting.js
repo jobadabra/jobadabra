@@ -13,6 +13,7 @@ import {stageName} from './page-labels.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openJobPanel} from './job-panel.js';
+import {drawMove} from './schedule-needs-browser.js';
 
 let tab = 'move', moveCount = 0, upNextItems = null, asked = [], turns = {}, historyOn = () => false;   // null: Focus not read yet (or its read failed)
 
@@ -53,14 +54,15 @@ export function renderWaiting(items, whoWroteLast, stillAsked = []) {
   const listed = [...waiting, ...yours], mixed = listed.some(isInbound) && !listed.every(isInbound);   // a tag per row only tells something when both kinds are listed
   $('focus-waiting').replaceChildren(...waiting.map(job => waitingRow(job, mixed, turnOf(job, turns))));
   $('focus-their-turn').replaceChildren(...yours.map(job => waitingRow(job, mixed, turnOf(job, turns))));
-  $('focus-tab-move').textContent = t('pagesDynamicFocusInterviews.yourMove', {count: moveCount + yours.length});
+  const blocked = drawMove($('focus-browser'), known && tab === 'move' && !historyOn());   // a schedule that cannot run without Jobadabra's browser
+  $('focus-tab-move').textContent = t('pagesDynamicFocusInterviews.yourMove', {count: moveCount + yours.length + blocked});
   $('focus-tab-waiting').textContent = t('pagesDynamicFocusInterviews.waitingOnThem', {count: waiting.length});
   const onWaiting = known && tab === 'waiting' && !historyOn();   // History hides the tabs and their lists (Gitar on #4524: a redraw must not bring Waiting back over it)
   for (const [id, on] of [['focus-tab-move', !onWaiting], ['focus-tab-waiting', onWaiting]]) { $(id).classList.toggle('is-active', on); $(id).setAttribute('aria-selected', String(on)); }
   document.body.dataset.focusTab = onWaiting ? 'waiting' : 'move';   // style.css hides the Your move list, its empty line and count while Waiting shows
   show($('focus-waiting'), onWaiting);
   show($('focus-their-turn'), known && !onWaiting && !historyOn() && yours.length > 0);
-  if (known && !historyOn()) show($('focus-empty'), !moveCount && !yours.length);   // their-turn chats are Your move's list too: no "Nothing waits for you" above them (Gitar on #4553)
+  if (known && !historyOn()) show($('focus-empty'), !moveCount && !yours.length && !blocked);   // their-turn chats are Your move's list too: no "Nothing waits for you" above them (Gitar on #4553)
   show($('focus-waiting-empty'), onWaiting && !waiting.length);
 }
 
@@ -69,5 +71,6 @@ export function initWaiting(isHistory = historyOn) {
   historyOn = isHistory;
   $('focus-tab-move').addEventListener('click', () => { tab = 'move'; renderWaiting(); });
   $('focus-tab-waiting').addEventListener('click', () => { tab = 'waiting'; renderWaiting(); });
+  document.addEventListener('browser-progress', () => renderWaiting());   // the download's share, and the row goes when the browser is there
   document.addEventListener('menu:refresh', () => renderWaiting());   // pages/jobs.js: fired once the jobs are read
 }

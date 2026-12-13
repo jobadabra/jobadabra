@@ -8,11 +8,15 @@
 import * as pipeline from './pipeline.js';
 import * as terminals from './terminals.js';
 import {startable} from './apply.js';
+import {rowCheck} from './apply-readiness.js';
+import {postingGone} from '../renderer/open-to-apply.js';
 import {readinessOf} from './apply-readiness-registry.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
+import {onBrowserReady} from './background-browser-download.js';
 import {APPLY_HOURS, cadence} from './cadence.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {log as appLog} from './log.js';
+import {tellWindow} from './server-hooks.js';
 import {createScheduledReport} from './scheduled-report.js';
 import {isTwin} from './twin.js';
 import {linkedinAddress, readableAddress} from './submit-proof.js';
@@ -24,9 +28,13 @@ export const PER_RUN = 3, MIN_FIT = 70;
 // Why (13 Dec 2026, owner: "Apply for me should go only for jobs that has apply readiness as 100%"): a new check drafts a kit (AI credit) and opens a form, so a run makes at most this many; a stored check is free.
 export const MAX_CHECKS = 8;
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
+/** The list a job goes to when its form could not be read: `later` (the next run tries it) when the form was never really opened, else `unread` (not opened again at every run). Pure. */
+const shelfOf = (read, {later, unread}) => (NOT_TRIED.has(read.why) || read.opened === false ? later : unread);   // `opened` false: the tab never came, twice, on a busy computer
 const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 5000;
 const SERVER = new Set(['filled_on_server', 'server_needs_you']);   // a form our server filled (lib/cloud-runs.js) waits for the person too   // words-ok: our own reason ids
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
+
+const NOT_TRIED = new Set(['noBrowser', 'busy', 'notStarted']);   // why a form was never opened (lib/background-apply-controller.js cannotRead)
 
 const saved = settings => settings.scheduledApply || {};
 /** Whether `kind` is on: a time is chosen, and for Ready to send (on by default) the person was told what it does (`readyToldAt`: the setup's last step, or the one notice: after the update, or before the row saves a time). Pure. */
@@ -48,10 +56,10 @@ export function nextApplyAt(settings, kind, now = Date.now()) {
   return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
 }
 
-/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
+/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, its posting not found closed, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
 export const mayTake = (jobs, {taken = [], later = [], open = () => false, allowIneligible = false} = {}) => {
   const before = new Set(taken), last = new Set(later);
-  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !postingGone(rowCheck(job)) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
 };
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
@@ -89,7 +97,10 @@ export const cloudMarks = (storage, clock = Date.now) => {
 };
 
 /** -> {check(), look()}: `check` is one look at both schedules, never two at once, never throws; `look` reports a run whose forms are done (lib/scheduled-report.js). `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
-export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), cloud = () => cloudRunsOf(storage), clock = Date.now, log = appLog,
+export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), browserMissing = () => backgroundApplyFor(storage).cannotRead() === 'noBrowser', cloud = () => cloudRunsOf(storage), clock = Date.now, log = appLog,
+  // One row in this Mac's run history: Recent activity shows it, and lib/app-notify.js announces it like any finished run.
+  tellWaits = kind => { const at = new Date(clock()).toISOString(); pipeline.saveRuns(storage, [{id: clock(), kind: kind === 'apply' ? 'applyForMe' : 'readyToSend', trigger: 'schedule', where: 'mac', startedAt: at, endedAt: at, ok: true, tally: {waits: 1}}, ...pipeline.runs(storage)]); },
+  askBrowser = () => tellWindow('scheduleBrowser', {}),
   report = createScheduledReport(storage, {list, sessions, clock, log})}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
@@ -118,8 +129,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
       if (stop) break;
       if (made) checks++;
       if (!read) { if (fresh) later.push(job.url); continue; }   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job stays, after the others; it never uses up every run's checks
-      if (read.opened === false) { later.push(job.url); continue; }   // Why (13 Dec 2026): the page never opened, twice: a busy computer, which says nothing about the job
-      if (read.unreadable) { unread.push(job.url); continue; }   // the page itself could not be read: not opened again at every run
+      if (read.unreadable) { shelfOf(read, {later, unread}).push(job.url); continue; }
       const split = splitBatch([job], () => read, {allowIneligible});
       if (groups.some(group => split[group].length)) ready.add(job.url);
     }
@@ -153,6 +163,14 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     return log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
   }
 
+  // Recent activity says once a day that a run did not start, also after a restart.
+  function sayWaits(kind) {
+    const day = new Date(clock()).toDateString();
+    if (saved(storage.settings()).waitSaid === day) return;
+    save('waitSaid', day);
+    tellWaits(kind);
+  }
+
   async function check() {
     if (busy) return;
     busy = true;
@@ -163,9 +181,13 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
         const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
         if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
         if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
-        const slot = dueSlot(settings, kind, clock());
+        const slot = dueSlot(settings, kind, clock()), next = nextApplyAt(settings, kind, clock());
+        // Why (13 Dec 2026, owner: "we should popup if this is a problem/blocking"): the window asks for the download just before a run that would be skipped (once a day, renderer/pages/schedule-needs-browser.js).
+        if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
         if (slot === null) continue;
         if (cloud() ? cloud().elsewhere(kind, slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
+        // Why (13 Dec 2026, the owner's app.log 09:10 UTC): a run skipped for the missing browser used up its time, so it was lost and nobody was told. It stays due (Settings' row offers the download) and runs when the browser is there.
+        if (browserMissing()) { log('apply', 'scheduled run waits', {kind, why: "Jobadabra's browser is not downloaded yet"}); sayWaits(kind); continue; }
         save(kind, {since: new Date(clock()).toISOString()});
         await run(kind).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
       }
@@ -180,5 +202,6 @@ export function startScheduledApply(storage, {applyBatch, powerMonitor}) {
   const {check, look} = createScheduledApply(storage, {applyBatch});
   const timer = setInterval(check, TICK_MS), reports = setInterval(look, LOOK_MS), first = setTimeout(check, 60 * 1000);
   powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000));
-  return {stop: () => { clearInterval(timer); clearInterval(reports); clearTimeout(first); }};
+  const stopHearing = onBrowserReady(check);   // a run that waited for the browser starts now
+  return {stop: () => { stopHearing(); clearInterval(timer); clearInterval(reports); clearTimeout(first); }};
 }

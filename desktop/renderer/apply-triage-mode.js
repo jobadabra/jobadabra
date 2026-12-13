@@ -9,6 +9,9 @@ export const readsQuestions = read => read?.simple === true || (read?.simple ===
 /** Whether a read still has to be matched: it has required questions and nobody compared them with the saved details yet. The one rule of every check (one job, a held batch, the Jobs check). Pure. */
 export const needsMatch = read => readsQuestions(read) && read.questions?.length > 0 && !read.match;
 
+/** Whether a simple form only waits for that comparison: its questions are read, nothing is known to be missing, and the AI has not judged them all (it was busy, or Stop came first). The app asks again by itself (lib/pending-match.js), so the person has nothing to do. Pure. */
+export const awaitsMatch = read => read?.questions?.length > 0 && modeOfRead(read).reason === 'answers not checked';
+
 /**
  * The highest apply mode a read form allows, with the reason the chip shows.
  * Order: not eligible is skipped; a captcha, a login wall or an account to create needs the person (Standard); then the read's own verdict:

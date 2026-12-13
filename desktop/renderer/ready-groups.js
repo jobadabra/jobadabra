@@ -1,11 +1,11 @@
-// Applying → Ready to send: which jobs stand in which of its four groups, from the job's ONE stored check and the forms the hidden browser holds. Pure, no window, no I/O.
+// Applying → Ready to send: which jobs stand in which of its groups, from the job's ONE stored check and the forms the hidden browser holds. Pure, no window, no I/O.
 // The verdict is modeOfRead (apply-triage-mode.js), the same one the Jobs chip, the Full automation split and the schedule (lib/scheduled-apply.js) read; nothing is judged here.
 // Guard: test/unit/renderer/ready-groups.test.js.
-import {modeOfRead} from './apply-triage-mode.js';
+import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
+import {openToApply} from './open-to-apply.js';
 
-/** unsure: Submit was pressed and no confirmation came back. submit: filled, only Submit is left. auto: the check found nothing for the person to do. needs: the person has to answer, sign in or pass a check first. */
-export const READY_GROUPS = Object.freeze(['unsure', 'submit', 'auto', 'needs']);
-const OPEN = new Set(['unreviewed', 'saved']);
+/** unsure: Submit was pressed and no confirmation came back. submit: filled, only Submit is left. auto: the check found nothing for the person to do. needs: the person has to answer, sign in or pass a check first. waiting: only the app's own comparison with the saved answers is left, so it asks for nothing (13 Dec 2026). */
+export const READY_GROUPS = Object.freeze(['unsure', 'submit', 'auto', 'needs', 'waiting']);
 
 const HANDED = new Set(['needs_user_handoff', 'manual_submit_required']);   // a filled form the hidden browser gave back: a missing answer, a captcha, a stop
 
@@ -19,22 +19,23 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
 export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';
 
 /**
- * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
+ * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
  * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
  * `readOf(url)` gives a job's check or null; `sessions` is the Applying list.
  */
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
-  const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review')), auto: [], needs: []};
+  const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review')), auto: [], needs: [], waiting: []};
   for (const job of jobs) {
-    const read = OPEN.has(job.status) && !going.has(job.url) ? readOf(job.url) : null;
+    const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
+    if (awaitsMatch(read)) { groups.waiting.push({job, read}); continue; }
     const {mode} = modeOfRead(read);
     if (mode === 'auto') { if (!job.notSent) groups.auto.push({job, read}); }   // after "It was not sent" only the person sends it: it waits on Jobs, not under "Can be applied automatically"
     else if (mode !== 'none') groups.needs.push({job, read});
   }
-  for (const name of ['auto', 'needs']) groups[name].sort((a, b) => (b.job.fit ?? -1) - (a.job.fit ?? -1));
+  for (const name of ['auto', 'needs', 'waiting']) groups[name].sort((a, b) => (b.job.fit ?? -1) - (a.job.fit ?? -1));
   groups.needs.unshift(...inState(held => HANDED.has(held.state) && !filledAway(held) && !pressedUnsure(held)));
   return groups;
 }

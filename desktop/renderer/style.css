@@ -1130,7 +1130,7 @@ main { min-width: 0; }
 .focus-status { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .spinner.small { width: 14px; height: 14px; border-width: 2px; }
 .focus-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-#focus-list:not(:empty) + #focus-their-turn { margin-top: var(--sp-2); }   /* their-turn chats continue Your move's list (pages/focus-waiting.js) */
+#focus-browser:not([hidden]) + #focus-list:not(:empty), #focus-list:not(:empty) + #focus-their-turn { margin-top: var(--sp-2); }   /* their-turn chats continue Your move's list (pages/focus-waiting.js) */
 .focus-head-side { display: inline-flex; align-items: center; gap: var(--sp-3); }
 /* History: what you resolved, by day. */
 .focus-history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
@@ -2657,17 +2657,24 @@ details.qa-section { margin-top: var(--sp-3); }
 
 /* Apply triage (spec 2026-10-30-apply-triage): the popup's progress. Colors from the tokens, so both themes follow. */
 /* Inline-label margins are shared in components.css; this rule only lays out the count and its words. */
-.triage-dialog .triage-n { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.triage-dialog .triage-n { margin: var(--sp-5) 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .triage-dialog .triage-n input { box-sizing: border-box; width: 64px; min-width: 0; font-variant-numeric: tabular-nums; }
 .triage-dialog .triage-foot { flex-wrap: wrap; }
 .triage-progress { display: grid; gap: var(--sp-2); }
 .triage-now { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.triage-dialog [hidden] { display: none; }
+.triage-dialog .triage-progress { gap: var(--sp-1); }
+.triage-dialog .triage-now { margin-top: var(--sp-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.triage-bar-row { display: flex; align-items: center; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
+.triage-bar-row .bar { flex: 1; }
+#triage-elapsed { margin: 0; font-variant-numeric: tabular-nums; }
+.triage-dialog .office-progress { border-top: 0; padding-top: var(--sp-2); }
 .triage-results { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); max-height: 9.5rem; overflow-y: auto; font-size: var(--fs-sm); }
 .triage-results:empty { display: none; }
-/* The finished steps of the job in flight ("✓ Reading the form · 5 s"), #4325. */
-.triage-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-variant-numeric: tabular-nums; }
-.triage-steps:empty { display: none; }
 .triage-results li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.triage-dialog .triage-results { max-height: 15rem; margin-top: var(--sp-3); }
+.triage-dialog .triage-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-2); }   /* a form that was not read: its reason on a second line */
+.triage-results li > small { grid-column: 1 / -1; font-size: var(--fs-sm); }
 .triage-results li > .chip-tag { flex: none; }
 .triage-results .triage-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Why (2026-10-30, owner: Export's icon sat high): every toolbar button is a flex row, so its icon, label and Pro pill share one centre line (an inline icon sat 1 px low next to the label, and `vertical-align: middle` put it lower still beside the taller pill); one rule for the class, not one per button id. */

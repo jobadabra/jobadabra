@@ -58,3 +58,20 @@ test("Jobadabra's browser is an add-on: nothing downloads until start, its steps
     assert.deepEqual(addon.state(), {step: 'cancelled'});
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
+
+test('a download that ends tells the listeners, so a waiting scheduled run starts; a cancelled one does not', async () => {
+  const {backgroundBrowserAddon, browserAddonOf, onBrowserReady} = await import('../../../lib/background-browser-download.js');
+  const storage = {path: name => path.join(os.tmpdir(), name)};
+  let there = null, heard = 0;
+  const stop = onBrowserReady(() => { heard += 1; });
+  const addon = backgroundBrowserAddon(storage, {find: () => there, install: async () => { if (!there) throw new Error('offline'); return there; }});
+  assert.equal(browserAddonOf(storage), addon);
+  await addon.start();
+  assert.equal(heard, 0);
+  const again = backgroundBrowserAddon(storage, {find: () => null, install: async () => '/tmp/browser'});
+  await again.start();
+  assert.equal(heard, 1);
+  stop(); there = null;
+  await again.start();
+  assert.equal(heard, 1);
+});

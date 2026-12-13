@@ -35,15 +35,46 @@ export function browserView(event = {}, {offer = false, platform = 'darwin', now
     steps: texts.map((text, i) => ({text, kind: i < at ? 'done' : i === at ? 'now' : 'next'})), fine: t('pagesDownloads.browserOnce'), action: t('pagesCommon.cancel')};
 }
 
-let last = {step: 'none'};
+/** The same event in few words, for a spot inside a dialog that goes on by itself after the download (the form check): a title, the share, the bar, one line; no list of steps, and no button: the dialog's footer holds Cancel or Try again (owner, 13 Dec 2026). Pure. */
+export function shortView(event = {}, options = {}) {
+  const view = browserView(event.step === 'none' ? {step: 'checking'} : event, options);   // asked for and not answered yet: never an empty dialog
+  if (view.hidden) return view;
+  const stopped = event.step === 'failed' || event.step === 'cancelled';
+  return {...view, title: stopped ? view.title : t('pagesCheckBrowser.getting'), steps: [], bar: !stopped, footer: true, fine: stopped ? `${event.step === 'failed' && event.error ? `${event.error} ` : ''}${t('pagesCheckBrowser.retryFine')}` : t('pagesCheckBrowser.gettingFine')};
+}
+
+let last = {step: 'none'}, known = false;   // known: main told this window about the browser at least once
+/** The latest the window knows of the browser ({step, …}), or null before main answered: a row then never claims that it is missing. */
+export const browserNow = () => (known ? last : null);
+let waiting = [];   // what a press waits for: each is told 'true' when the browser is there, 'false' when the download was cancelled
+const settle = answer => { const now = waiting; waiting = []; for (const done of now) done(answer); };
+/**
+ * Has the browser there for what the person just pressed: resolves true at once when it is, else downloads it in `box` with its progress; the caller's footer cancels or starts it again (browserPress). `waits()` is called when a download is needed.
+ * Resolves false after Cancel, and after a failed download the person leaves (leaveBrowser); "Try again" goes on waiting.
+ */
+export async function needBrowser(box, {waits = () => {}, pilot = window.pilot} = {}) {
+  if ((await pilot.backgroundBrowserState()).step === 'ready') return true;
+  waits();
+  box.dataset.browserProgress = 'short';
+  const there = new Promise(resolve => waiting.push(resolve));
+  showBrowserProgress(await pilot.backgroundBrowserStart());
+  try { return await there; } finally { delete box.dataset.browserProgress; box.hidden = true; }
+}
+/** The footer button of a dialog whose spot is 'short': what it does now, 'start' (Try again, after a failure) or 'cancel'. `press` does it. */
+export const browserPress = {now: () => (last.step === 'failed' ? 'start' : 'cancel'), press: () => (browserPress.now() === 'start' ? window.pilot.backgroundBrowserStart().then(showBrowserProgress) : window.pilot.backgroundBrowserCancel())};
+/** The dialog that shows a failed download was closed: nothing waits for it any more. */
+export const leaveBrowser = () => { if (last.step === 'failed') settle(false); };
 /** Draw the latest event on every marked spot; a spot offers the download only when it says data-browser-progress="offer". */
 export function showBrowserProgress(event = last) {
+  if (event !== last) known = true;
   last = event;
   for (const box of document.querySelectorAll('[data-browser-progress]')) {
     box.classList.add('progress', 'office-progress'); box.setAttribute('role', 'status');
-    drawProgress(box, browserView(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform}),
+    drawProgress(box, (box.dataset.browserProgress === 'short' ? shortView : browserView)(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform}),
       {start: () => window.pilot.backgroundBrowserStart().then(showBrowserProgress), cancel: () => window.pilot.backgroundBrowserCancel()});
   }
+  document.dispatchEvent(new Event('browser-progress'));   // Settings' schedule rows (pages/schedule-browser.js)
+  if (event.step === 'ready' || event.step === 'cancelled') settle(event.step === 'ready');
 }
 /** Offer (or stop offering) the download on one spot, then draw it. */
 export function offerBrowser(box, offer) {

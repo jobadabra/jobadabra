@@ -15,7 +15,7 @@ const READY = {eligible: true, captcha: false, login: false, accountCreation: fa
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, told = true, cloud = null} = {}) {
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, browser = {missing: false}, told = true, cloud = null} = {}) {
   const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
@@ -30,7 +30,7 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
       const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
       if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
-  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, tellWaits: kind => (state.told ||= []).push(kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, go: async ms => { state.now = ms; await check(); }};
 }
 
@@ -141,7 +141,7 @@ test('Apply for me takes only forms the check found fully ready; a captcha, a mi
 test('a form the check matches now counts as ready', async () => {
   const jobs = [job(1)], state = {settings: {setupDone: true, schedule: {apply: 1}, apply: AUTO, scheduledApply: {apply: {since: iso(at(8))}}}}, batches = [];
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
-  const {check} = createScheduledApply(storage, {applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), canRead: () => true, list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
+  const {check} = createScheduledApply(storage, {browserMissing: () => false, applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), canRead: () => true, list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
     readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READY, stored: false})})});
   await check();
   assert.equal(batches.length, 1);
@@ -242,4 +242,54 @@ test('a run the server did uses up its own time only, and its jobs are not picke
   assert.deepEqual([settings.scheduledApply.apply.since, settings.scheduledApply.taken], [iso(at(9)), ['a', 'b']], '17:00 is still due here');
   marks.again(['a']);
   assert.deepEqual(settings.scheduledApply.taken, ['b']);
+});
+
+// Why (13 Dec 2026, the owner's app.log 09:10 UTC: "scheduled run skipped {kind: ready, why: Download Jobadabra's browser first}"): the time was used up, so the run was lost and the row said "Tomorrow 09:00" for ever.
+test('a run that is due without Jobadabra\'s browser keeps its time and runs once the browser is there', async () => {
+  const browser = {missing: true};
+  const {state, check, go} = setup({schedule: {ready: 2}}, {browser});
+  await check();
+  const before = state.settings.scheduledApply;
+  await go(at(8, 40));
+  assert.equal(state.asked, undefined, 'not long before the run');
+  await go(at(8, 55));
+  assert.deepEqual([state.asked, state.told], [1, undefined], 'the window asks for the download just before the run');
+  await go(at(9, 10)); await go(at(9, 20));
+  const {waitSaid, ...marks} = state.settings.scheduledApply;
+  assert.ok(waitSaid);
+  assert.deepEqual([state.batches, state.checked, marks], [[], [], before], 'nothing is drafted, read or used up');
+  assert.equal(nextApplyAt(state.settings, 'ready', at(9, 20)), at(9), 'still due');
+  await go(at(17, 10));
+  assert.deepEqual(state.told, ['ready'], 'Recent activity says it once a day');
+  await go(at(9, 10, 15));
+  assert.deepEqual(state.told, ['ready', 'ready'], 'and again the next day');
+  state.now = at(9, 20);
+  browser.missing = false;
+  await go(at(9, 31)); await go(at(9, 41));
+  assert.deepEqual(state.batches.map(batch => batch.pick), ['fill'], 'it runs, once');
+  assert.equal(nextApplyAt(state.settings, 'ready', at(9, 41)), at(17));
+});
+
+test('the morning\'s run without the browser is not made up the next day, and Apply for me still needs its confirmed Full automation', async () => {
+  const browser = {missing: true};
+  const {state, check, go} = setup({schedule: {ready: 1, apply: 1}, apply: AUTO}, {browser});
+  await check(); await go(at(9, 10));
+  state.settings.apply = {...AUTO, mode: 'check'};
+  browser.missing = false;
+  await go(at(8, 0, 15));
+  assert.equal(state.batches.length, 0);
+  await go(at(9, 5, 15));
+  assert.deepEqual(state.batches.map(batch => batch.pick), ['fill']);
+});
+
+test('a form that could not be tried (an application at work, the browser did not start) stays for the next run; only an unreadable page is set aside', async () => {
+  const jobs = [job(1), job(2), job(3), job(4)];
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads: {[jobs[3].url]: {unreadable: true, why: 'unreadable', opened: false}, [jobs[0].url]: {unreadable: true, why: 'busy'}, [jobs[1].url]: {unreadable: true, why: 'notStarted'}, [jobs[2].url]: {unreadable: true, why: 'unreadable'}}});
+  await check(); await go(at(9, 3));
+  assert.deepEqual([state.settings.scheduledApply.later, state.settings.scheduledApply.unread], [[jobs[0].url, jobs[1].url, jobs[3].url], [jobs[2].url]]);
+});
+
+test('a job whose stored check found the posting closed is never taken', () => {
+  const closed = {...job(1), posted_at: '2026-12-01', apply_readiness: JSON.stringify({v: 1, at: '2026-12-12T08:00:00Z', posted: '2026-12-01', read: {unreadable: true, why: 'posting_gone'}})};
+  assert.deepEqual(mayTake([closed, job(2)]).map(each => each.url), [job(2).url]);
 });

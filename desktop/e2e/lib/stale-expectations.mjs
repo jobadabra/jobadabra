@@ -28,7 +28,8 @@ export function staleExpectations({removed = [], present = '', suites = []}) {
   const gone = removed.filter(word => !present.includes(word));
   const found = [];
   for (const {file, text} of suites) {
-    String(text).split('\n').forEach((line, index) => { for (const word of gone) if (line.includes(word)) found.push({word, file, line: index + 1}); });
+    // Why (13 Dec 2026): removing the id `triage-steps` reported every import of apply-triage-steps.mjs: a module's file name is code, never words.
+    String(text).split('\n').map(line => line.replace(/[\w./-]+\.mjs/g, '')).forEach((line, index) => { for (const word of gone) if (line.includes(word)) found.push({word, file, line: index + 1}); });
   }
   return found;
 }

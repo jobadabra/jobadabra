@@ -8,6 +8,7 @@ import path from 'node:path';
 import {addKitJob, removeJobsByUrl} from './seed-data.mjs';
 import {showFilter} from './jobs-filter.mjs';
 import {stepWait} from './wait-on-state.mjs';
+import {HIDDEN_NEED, linkRuntime} from './background-proof.mjs';
 import {messages as controlStatus} from '../../i18n/catalogs/pages/control-status.js';
 import {messages as helperTail} from '../../i18n/catalogs/helpers/en-tail.js';
 
@@ -51,6 +52,9 @@ export async function runTriageSteps(ctx) {
     // The Jobs popup's one field, and how many jobs it says it will check: integration/app/screen-apply.test.js (moved 1 Nov 2026).
     // Why (8 Nov 2026, #3573 Apply readiness, owner 7 Nov 2026: "One step does all 3 of them"): the check drafts a missing kit first; these fixtures' postings cannot be reached, so the kit fails and the person is told why on each row, never a guessed mode.
     await ctx.run("checking jobs before the form read exists guesses no mode: a job whose kit cannot be drafted says \"Couldn't read\" with its reason, no session starts, nothing is filled or sent", async () => {
+      // Why (13 Dec 2026): a check gets Jobadabra's browser first, so without the link this step would download 200 MB.
+      const unlinked = linkRuntime(ctx.profile);
+      if (unlinked) throw new Error(unlinked);
       await removeJobsByUrl(ctx, urls);
       for (const job of JOBS) await addKitJob(ctx, {title: job.title, company: job.company, url: job.url, kit: null, fit: job.fit, stage: 'Saved', nextStep: ''});
       await openJobs(ctx);
@@ -74,12 +78,13 @@ export async function runTriageSteps(ctx) {
       if (!catalogLine(controlStatus.en.checkedSome).test(told)) throw new Error(`with no form read and no kit the toast should say "${controlStatus.en.checkedSome}", it says "${told}"`);
       if (await page.locator('#triage-progress:visible').count()) throw new Error('the progress bar is still showing after the run');
       await page.click('#triage-close').catch(() => {});
-      const chips = await page.evaluate(selector => [...document.querySelectorAll(selector)].map(chip => chip.textContent.trim()), CHIP_VALUE);
+      // Why (13 Dec 2026, run 49125278035): with the browser linked the check really reads the suite's other fixture jobs among the ten best, and those say "Simple form"; only this step's jobs have no page to read.
+      const chips = await page.evaluate(({selector, own}) => [...document.querySelectorAll('article.job-row')].filter(row => own.includes(row.dataset.url)).flatMap(row => [...row.querySelectorAll(selector)]).map(chip => chip.textContent.trim()), {selector: CHIP_VALUE, own: urls});
       if (!chips.length) throw new Error('no job row shows a triage chip (.role > .chip-tag, renderer/pages/jobs-render.js)');
       const odd = chips.filter(text => text !== CHIP_WORDS.notChecked && text !== CHIP_WORDS.couldntRead);
       if (odd.length) throw new Error(`${odd.length} chip(s) guessed a mode without a read: ${[...new Set(odd)].join(', ')}`);
       if (sessionsNow(ctx) !== before) throw new Error('checking jobs started or changed a session; nothing may open, fill or send before the form read exists');
-    }, {safety: true});
+    }, {safety: true, needs: [...ctx.needs, HIDDEN_NEED]});
   } finally {
     await removeJobsByUrl(ctx, urls).catch(() => 0);
   }

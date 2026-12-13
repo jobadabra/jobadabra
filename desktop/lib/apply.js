@@ -15,7 +15,6 @@ import {chosenFile, knownSignedIn} from './cli-files.js';
 import * as session from './claude-session.js';
 import * as terminals from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
-import {canStart} from './apply-eligibility.js';
 import {browserCommand, browserOf} from './browser-launch.js';
 import * as extensionInstall from './extension-install.js';
 import {log as appLog} from './log.js';
@@ -24,13 +23,13 @@ import * as review from './review.js';
 import {openFormTab} from './form-tab.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
+import {openToApply, startable} from '../renderer/open-to-apply.js';
 
 export const FILL_MARK = 'jobpilotto-fill'; // must match extension/background.js
 
 // Saved jobs first, then by fit.
 const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit ?? -1) - (a.fit ?? -1);
 const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url;
-const startable = (job, {allowIneligible = false} = {}) => open(job) && (!job.ineligible || allowIneligible) && canStart(job.stage);   // Why (2026-11-07, owner): the shared setting may include a kit's explicit ineligible verdict; stage proof still applies and unknown eligibility stays distinct.
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
 // Only jobs with a drafted kit (their form is already answered), best first.
@@ -99,7 +98,7 @@ const NO_JOBS = 'No job to apply to yet. Press Find jobs first.';
 // Why (8 Nov 2026, owner: "they were not eligible… it should be stated more clearly"): "Press Find jobs first" was said for any list with nothing startable, also when jobs were listed but all marked not eligible.
 const nothingStarted = (jobs, options) => {
   if (jobs.some(job => startable(job, options))) return NO_KITS;
-  const waiting = jobs.filter(job => open(job) && canStart(job.stage));
+  const waiting = jobs.filter(openToApply);
   const held = waiting.filter(job => job.ineligible).length;
   if (held && !options.allowIneligible) return `${held === 1 ? '1 of your open jobs is' : `${held} of your open jobs are`} marked not eligible, so none was started. To apply anyway, turn on Settings → Apply → "Apply to jobs marked not eligible".`;
   if (jobs.length) return 'None of your open jobs can start an application right now: they are already in progress or past that stage. Press Find jobs for new ones.';

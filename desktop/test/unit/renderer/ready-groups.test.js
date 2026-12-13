@@ -13,42 +13,54 @@ const groupsOf = (jobs, sessions, reads) => { const groups = readyGroups(jobs, s
 test('a fully ready check is automatic, one that lacks an answer or has a captcha needs the person, best score first', () => {
   const jobs = [job(1, {fit: 71}), job(2, {fit: 95}), job(3), job(4, {fit: 90})];
   const reads = {[url(1)]: READY, [url(2)]: READY, [url(3)]: MISSING, [url(4)]: {...READY, captcha: true, simple: false}};   // words-ok: our own read's fields
-  assert.deepEqual(groupsOf(jobs, [], reads), {unsure: [], submit: [], auto: [url(2), url(1)], needs: [url(4), url(3)]});
+  assert.deepEqual(groupsOf(jobs, [], reads), {unsure: [], submit: [], auto: [url(2), url(1)], needs: [url(4), url(3)], waiting: []});
 });
 
 test('a job never checked, not readable, not eligible, applied or already going is not offered', () => {
   const jobs = [job(1), job(2), job(3), job(4, {status: 'applied'}), job(5)];
   const reads = {[url(2)]: {unreadable: true}, [url(3)]: {...READY, eligible: false}, [url(4)]: READY, [url(5)]: READY};
-  assert.deepEqual(groupsOf(jobs, [held(5, 'filling')], reads), {unsure: [], submit: [], auto: [], needs: []});
+  assert.deepEqual(groupsOf(jobs, [held(5, 'filling')], reads), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
 });
 
 test('a form waiting for Submit is ready to submit; one handed back is first among those that need the person', () => {
   const sessions = [held(1, 'ready_for_review'), held(2, 'needs_user_handoff'), held(3, 'manual_submit_required', 'auto'), held(4, 'ready_for_review', 'fill', {outcome: 'submitted'}), {id: 's6', url: url(6)}];
   const groups = groupsOf([job(5)], sessions, {[url(5)]: MISSING});
-  assert.deepEqual(groups, {unsure: [], submit: ['s1'], auto: [], needs: ['s2', 's3', url(5)]});
+  assert.deepEqual(groups, {unsure: [], submit: ['s1'], auto: [], needs: ['s2', 's3', url(5)], waiting: []});
   assert.equal(readyCount(readyGroups([job(5)], sessions, () => MISSING)), 4);
 });
 
 // Owner's groups, 13 Dec 2026 (coordinator): only a form our server filled completely waits under Ready to submit.
 test('a form our server filled completely is ready to submit', () => {
   const groups = groupsOf([], [held(1, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'filled_on_server'}})], {});
-  assert.deepEqual(groups, {unsure: [], submit: ['s1'], auto: [], needs: []});
+  assert.deepEqual(groups, {unsure: [], submit: ['s1'], auto: [], needs: [], waiting: []});
 });
 
 test('a form our server stopped at (an open question, a robot check) needs the person first', () => {
   const groups = groupsOf([], [held(1, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'server_needs_you'}})], {});
-  assert.deepEqual(groups, {unsure: [], submit: [], auto: [], needs: ['s1']});
+  assert.deepEqual(groups, {unsure: [], submit: [], auto: [], needs: ['s1'], waiting: []});
 });
 
 // Why (13 Dec 2026, the end-to-end run): three applications whose Submit was pressed stood under "Needs you first" as filled forms waiting, which asks a person to send the same application twice.
 test('a form whose Submit was pressed with no confirmation is in its own group, never among forms to fill or send', () => {
   const pressed = n => held(n, 'needs_user_handoff', 'auto', {background: {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}});
   const groups = groupsOf([job(1), job(3)], [pressed(1), held(2, 'needs_user_handoff')], {[url(1)]: READY, [url(3)]: READY});
-  assert.deepEqual(groups, {unsure: ['s1'], submit: [], auto: [url(3)], needs: ['s2']});
+  assert.deepEqual(groups, {unsure: ['s1'], submit: [], auto: [url(3)], needs: ['s2'], waiting: []});
   assert.equal(readyCount(readyGroups([], [pressed(1)])), 1, 'it counts on the tab');
 });
 
 test('a job the person said "It was not sent" about is never offered as automatic; with an answer missing it still needs them', () => {
   const jobs = [job(1, {notSent: true}), job(2, {notSent: true}), job(3)];
-  assert.deepEqual(groupsOf(jobs, [], {[url(1)]: READY, [url(2)]: MISSING, [url(3)]: READY}), {unsure: [], submit: [], auto: [url(3)], needs: [url(2)]});
+  assert.deepEqual(groupsOf(jobs, [], {[url(1)]: READY, [url(2)]: MISSING, [url(3)]: READY}), {unsure: [], submit: [], auto: [url(3)], needs: [url(2)], waiting: []});
+});
+
+// Seen live (13 Dec 2026): the AI was busy at the end of a check, and three simple forms stood under "Needs you first" with nothing the person could do.
+test('a form whose answers the AI has not compared yet waits by itself, never under a group that asks for something', () => {
+  const unmatched = {...READY, match: undefined}, busy = {...READY, match: {missing: [], unjudged: 1, unnamed: 0}};
+  const unread = {...READY, questions: null, match: undefined}, known = {...READY, match: {missing: [{kind: 'answer', label: 'Why us?'}], unjudged: 1, unnamed: 0}};
+  const groups = groupsOf([job(1), job(2, {fit: 90}), job(3), job(4)], [], {[url(1)]: unmatched, [url(2)]: busy, [url(3)]: unread, [url(4)]: known});
+  assert.deepEqual(groups, {unsure: [], submit: [], auto: [], needs: [url(3), url(4)], waiting: [url(2), url(1)]}, 'labels the page refused are never matched later; a known missing answer is the person\'s');
+});
+
+test('a job at a stage past the start is in no group, the rule of the check and the schedule', () => {
+  assert.deepEqual(groupsOf([job(1, {stage: 'Interview'})], [], {[url(1)]: READY}), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
 });

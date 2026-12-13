@@ -5,7 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {applicantDraft} from './applicant-seed.mjs';
+import {browserAskSeen} from './browser-ask.mjs';
 import {DUMMY_KEY} from './engine.mjs';
+import {linkRuntime} from './background-proof.mjs';
 import {runWizard} from './wizard.mjs';
 import {RECONNECT} from './notion-reuse.mjs';
 
@@ -38,6 +40,7 @@ export async function fastSeed(ctx, {readyMs = 60000} = {}) {
     await window.pilot.setAiEngine(engine);
     await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', cvName: 'cv.pdf', readyToldAt: '2026-01-01T00:00:00.000Z'});
   }, {anthropic: ctx.engine === 'api' ? ctx.appKey : DUMMY_KEY, openai: ctx.engine === 'openai' ? ctx.appKey : '', token: ctx.token, engine: ctx.engine, strategy, reconnect: RECONNECT});
+  await browserAskSeen(page);
   fs.copyFileSync(ctx.cv, path.join(ctx.profile, 'cv.pdf'));   // forms and tailoring read the CV from the data folder
   await page.reload();
   // Why (29 Oct 2026, qu 3/4): quality supplies its measured setup hang cap; other journeys keep their existing allowance.
@@ -53,7 +56,7 @@ export async function ensureSetUp(ctx, options = {}) {
     await ctx.run('the app is seeded as a set-up install from the existing workspace', () => fastSeed(ctx, options), {needs: ctx.needs, critical: true});   // every later step needs a set-up app
   } else {
     console.log(`The ${ctx.suite} suite's Notion page has no workspace yet: building it once with the real wizard path.`);
-    await runWizard(ctx);
+    await runWizard(ctx, {linkBrowser: linkRuntime});
   }
 }
 

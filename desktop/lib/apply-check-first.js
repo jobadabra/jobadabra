@@ -9,9 +9,9 @@ import {needsMatch} from '../renderer/apply-triage-mode.js';
 export const HOLD_MS = 30 * 60000;
 
 const details = job => ({url: job.url, title: job.title || '', company: job.company || ''});
-// Why (7 Nov 2026, the owner's choice on the fa sketch): a job the check could not read is not applied in this batch; the person applies to it from its row.
-const NOT_APPLIED = {unreadable: 'The form check could not read this form', unknown: 'The form check could not read this form', busy: "Jobadabra's browser was busy with another application", timeout: 'The form did not load in time', frame: 'The form sits in a frame the check cannot read', 'not eligible': 'Marked not eligible'};
-const NOT_READ = ['unreadable', 'unknown', 'timeout', 'frame'];   // the check's own failure, told to Flow health (lib/batch-flow.js); not eligible and busy are not
+// Why (7 Nov 2026, the owner's choice on the fa sketch): a job the check could not read is left out of this batch, and the person applies to it from its row. Each reason has its own words, a missing browser and a closed posting too (13 Dec 2026).
+const NOT_APPLIED = {posting_gone: 'The job posting is no longer online', unreadable: 'The form check could not read this form', unknown: 'The form check could not read this form', busy: "Jobadabra's browser was busy with another application", noBrowser: "Jobadabra's browser is not downloaded yet", notStarted: "Jobadabra's browser did not start", timeout: 'The form did not load in time', frame: 'The form sits in a frame the check cannot read', 'not eligible': 'Marked not eligible'};
+const NOT_READ = ['unreadable', 'unknown', 'timeout', 'frame', 'notStarted'];   // the check's own failure, told to Flow health (lib/batch-flow.js); not eligible and busy are not
 const notApplied = reason => `${NOT_APPLIED[reason] || `The form check stopped here (${reason})`}. Not applied: apply to it from its row.`;
 const notStarted = (jobs, reason) => ({ok: false, error: reason, outcomes: jobs.map(job => ({...details(job), status: 'not-started', reason}))});
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

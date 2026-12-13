@@ -58,7 +58,7 @@ test('a Cancel pressed while the browser is starting drops that read: it is neve
 test('a read is never handed out while an application is open, and never starts beside one', async () => {
   const held = {id: 's1', url: 'https://jobs.example.test/held', background: {}};
   const {controller} = make({open: [held]});
-  assert.equal(await controller.triageRead({url: 'https://jobs.example.test/b'}), null, 'refused at once, not queued');
+  assert.deepEqual(await controller.triageRead({url: 'https://jobs.example.test/b'}), {unreadable: true, why: 'busy'}, 'refused at once, not queued');
   const {jobs} = await poll(controller);
   assert.deepEqual(jobs, []);
 });
@@ -77,14 +77,16 @@ test('a read goes out beside applications that only wait for the person, and not
   for (const state of ['queued', 'preflight', 'filling', 'waiting_to_submit', 'submitting', undefined]) {
     const busy = make({open: [...waiting, held('h4', state)]}).controller;
     assert.equal(busy.canRead(), false, String(state));
-    assert.equal(await busy.triageRead({url: 'https://jobs.example.test/new'}), null, String(state));
+    assert.equal(busy.cannotRead(), 'busy', String(state));
+    assert.deepEqual(await busy.triageRead({url: 'https://jobs.example.test/new'}), {unreadable: true, why: 'busy'}, String(state));
   }
   assert.equal(make({ready: false}).controller.canRead(), false, 'no browser, no read');
 });
 
-test('without the downloaded browser a read answers null and starts nothing', async () => {
+test('without the downloaded browser a read says so and starts nothing', async () => {
   const {controller} = make({ready: false});
-  assert.equal(await controller.triageRead({url: 'https://jobs.example.test/c'}), null);
+  assert.equal(controller.cannotRead(), 'noBrowser');
+  assert.deepEqual(await controller.triageRead({url: 'https://jobs.example.test/c'}), {unreadable: true, why: 'noBrowser'});
 });
 
 test('a report from another owner or for another session changes nothing', async () => {
@@ -156,7 +158,7 @@ test('reads already waiting go out beside an application that is only queued, an
       assert.deepEqual(jobs.map(job => [job.mode, job.url.split('#')[0]]), [['read', `https://jobs.example.test/read-${n}`]], `poll ${n - 1} hands out the waiting read`);
       assert.deepEqual((await poll(controller)).jobs, [], 'while it is out: no second read, no application');
       assert.equal(controller.canRead(), false, 'a new read is still refused, so reads can never hold the application back for good');
-      assert.equal(await controller.triageRead({url: 'https://jobs.example.test/late'}), null);
+      assert.deepEqual(await controller.triageRead({url: 'https://jobs.example.test/late'}), {unreadable: true, why: 'busy'});
       await controller.handle({action: 'triage-read', owner: 'o1', session: jobs[0].session, simple: true});
     }
     assert.equal(claims(), 0);

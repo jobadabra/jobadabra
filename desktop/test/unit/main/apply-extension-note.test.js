@@ -16,7 +16,8 @@ function handlers({note = NOTE, runner, mode = 'check'}) {
     applyRunner: {start: async () => { calls.push('start'); return {ok: true, message: 'started'}; }, applyOne: async () => { calls.push('applyOne'); return {ok: true, session: {id: 's1'}}; },
       openOne: () => { calls.push('openOne'); return {ok: true}; }, ...runner},
     ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here, toWindow: () => {}, track: () => {}, prepareKitFor: async () => ({}), startClaude: () => ({}),
-    getRecipeReporter: () => null, cloud: {}, storage: {settings: () => ({apply: {mode, chosenAt: 'c1'}})}});
+    getRecipeReporter: () => null, cloud: {}, storage: {settings: () => ({apply: {mode, chosenAt: 'c1'}})},
+    background: {canQueue: () => ({ok: true}), handle: () => ({})}});
   return handles;
 }
 

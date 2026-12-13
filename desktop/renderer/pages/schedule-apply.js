@@ -5,6 +5,7 @@ import {t} from '../../i18n/index.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {slot} from '../popup-slot.js';
 import {readyNoticeDue, scheduleWith} from '../schedule-line.js';
+import {browserNow} from './browser-progress.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 
@@ -13,13 +14,21 @@ let saveApplyMode = async () => null;
 /** app.js, at start-up: the save that asks Full automation's confirmation. */
 export const useApplySave = save => { saveApplyMode = save; };
 
+// Why (13 Dec 2026): both schedules run in Jobadabra's browser, and nothing said that it was missing. The words name the download and its size; the main button starts it, so nothing more is asked.
+const browserMissing = () => { const now = browserNow(); return !!now && now.step !== 'ready'; };
+const getBrowser = () => { if (browserMissing()) window.pilot.backgroundBrowserStart().catch(() => {}); };   // its progress and Cancel: Settings' rows and Applying
+
 const word = key => t(`pagesScheduleApply.${key}`);
 
-/** The one dialog, with the words of `name` ('ready' | 'apply'). Resolves true on its main button, false on its second one or Escape. */
-function ask(name) {
+/** The one dialog, with the words of `name` ('ready' | 'apply', or 'browser' | 'browserApply' for a schedule that the missing browser stops: pages/schedule-needs-browser.js). Resolves true on its main button, false on its second one or Escape. */
+export function ask(name) {
   const dialog = $('schedule-apply-dialog');
   $('schedule-apply-title').textContent = word(`${name}Title`);
   $('schedule-apply-text').textContent = word(`${name}Text`);
+  const about = name.startsWith('browser');   // the question is the download itself: no second line about it
+  show($('schedule-apply-browser'), !about && browserMissing());
+  show($('schedule-apply-where'), !about);
+  $('schedule-apply-browser').textContent = t('pagesCheckBrowser.readyNotice');
   $('schedule-apply-where').textContent = word('where');
   $('schedule-apply-no').textContent = word(`${name}No`);
   $('schedule-apply-yes').textContent = word(`${name}Yes`);
@@ -36,7 +45,9 @@ export async function allowSchedule(kind, value) {
   if (kind === 'ready' && Number(value) && !shared.state.settings.readyToldAt) return await openReadyNotice() !== 'no';
   if (kind !== 'apply' || !Number(value) || Number(shared.state.settings.schedule?.apply)) return true;   // off, or only another time: already answered
   if (await ask('apply') !== 'yes') return false;
-  return autoConfirmed(shared.state.settings) || !!await saveApplyMode({mode: 'auto'}, {chosen: true});
+  const allowed = autoConfirmed(shared.state.settings) || !!await saveApplyMode({mode: 'auto'}, {chosen: true});
+  if (allowed) getBrowser();
+  return allowed;
 }
 
 /** The patch that says "the person was told about Ready to send", with their choice when they switched it off. */
@@ -45,6 +56,7 @@ export const toldPatch = ({off = false} = {}) => ({readyToldAt: new Date().toISO
 /** Shows the one-time notice. Escape counts as read: the words were on the screen, and the switch stays in Settings. `changed` redraws the rows. Returns the answer: 'yes', 'no' (switched off) or ''. */
 export async function openReadyNotice(changed = () => {}) {
   const answer = await ask('ready');
+  if (answer === 'yes') getBrowser();
   await window.pilot.saveSettings(toldPatch({off: answer === 'no'}));
   shared.state = await window.pilot.state();
   changed();
@@ -62,6 +74,10 @@ export function init({changed}) {
 }
 
 /** The setup's last step: what to save with setupDone. The line counts as read only when it was on the screen. */
-export const setupPatch = () => ($('setup-ready').offsetParent ? toldPatch({off: !$('setup-ready-on').checked}) : {});
+export function setupPatch() {
+  if (!$('setup-ready').offsetParent) return {};
+  if ($('setup-ready-on').checked) getBrowser();   // the line named the download and its size
+  return toldPatch({off: !$('setup-ready-on').checked});
+}
 /** A setup done before had its own notice: the line is for a first setup only. */
-export const showSetupLine = () => show($('setup-ready'), !shared.state.settings.readyToldAt);
+export const showSetupLine = () => { show($('setup-ready'), !shared.state.settings.readyToldAt); show($('setup-ready-browser'), browserMissing()); };

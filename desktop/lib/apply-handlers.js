@@ -49,17 +49,19 @@ import {OUTCOME_STAGES as BOARD_STAGES} from '../renderer/jobs-board-rules.js';
 import {demoFormsOpen, demoPath, demoTriageMatch, demoTriageRead, blocked} from './demo.js';
 import {matchReads} from './triage-match.js';
 import {createReadiness} from './apply-readiness.js';
+import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 
-/** One hidden-browser form read for the Jobs page: its flags, or null when nothing was read. A failure is logged with the job, never swallowed. */
-// Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log.
-export function triageReadOrNull(read, url, log = appLog) {
-  return Promise.resolve().then(() => read({url})).catch(error => { log('apply', 'triage: the form read failed', {url, error: String(error?.message || error).slice(0, 300)}); return null; });
+/** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
+// Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted'), never a null.
+export function triageReadOrWhy(read, url, log = appLog) {
+  return Promise.resolve().then(() => read({url})).catch(error => { log('apply', 'triage: the form read failed', {url, error: String(error?.message || error).slice(0, 300)}); return {unreadable: true, why: 'notStarted'}; });
 }
 export const extensionGate = installedGate;   // what main.js hands to every handler that opens a Chrome form
 
 // A kit answer from prepareKitFor that came from a gate (Notion, move, allowance, no AI) and not from a draft that ran: a draft that ran always answers `stopped` or `ineligible`.
+const RETRY_LOOK_MS = 60 * 1000;   // how often the app looks for a form whose next match is due
 // Why (8 Nov 2026, Gitar on #3578): Apply readiness reads the form after a draft that failed, never after a gate, which must start nothing.
 const refusedOrDrafted = kit => (kit?.ok === false && kit.stopped !== true && !('ineligible' in kit) ? {...kit, refused: true} : kit);
 
@@ -77,15 +79,16 @@ export function registerApplyHandlers(ctx) {
   const background = givenBackground || backgroundApplyFor(storage);   // a test hands in a controller over a fake store and browser
   server.setVisitRoute('/extension/background-apply', payload => background.handle(payload));
   // Apply readiness (R1, spec 2026-11-07-apply-readiness-design.md): ONE step per job, its kit when missing, then its stored form check or one fresh read in the hidden browser (lib/apply-readiness.js). The demo has no hidden browser or store: it reads what settings.demoTriageReads names (lib/demo.js).
-  const matchLogged = asked => matchReads(storage, asked).catch(error => { appLog('apply', 'triage: the question match failed', {error: String(error?.message || error).slice(0, 300)}); return {}; });   // one matcher and one log line for every caller
-  const readiness = keepReadiness(storage, createReadiness({storage, prepareKit: (code, name, {notices = 'none'} = {}) => prepareKitFor(code, name, KIT_NOTICES[notices] || KIT_NOTICES.none).then(refusedOrDrafted), readForm: job => cloudReadOf(storage)?.readForm(job) ?? triageReadOrNull(background.triageRead, job.url), log: appLog,
+  const matchLogged = withinLimit(asked => matchReads(storage, asked).catch(error => { appLog('apply', 'triage: the question match failed', {error: String(error?.message || error).slice(0, 300)}); return {}; }));   // one matcher, one time limit and one log line for every caller
+  const readiness = keepReadiness(storage, createReadiness({storage, prepareKit: (code, name, {notices = 'none'} = {}) => prepareKitFor(code, name, KIT_NOTICES[notices] || KIT_NOTICES.none).then(refusedOrDrafted), readForm: job => cloudReadOf(storage)?.readForm(job) ?? triageReadOrWhy(background.triageRead, job.url), log: appLog, cannotRead: () => (cloudReadOf(storage) ? '' : background.cannotRead?.() || ''),   // our servers read without the browser here
     match: asked => matchLogged(asked), onStep: step => toWindow('triageStep', step), onStored: (url, read) => toWindow('readinessStored', {url, read})}));
+  if (!DEMO) setInterval(() => { readiness.retry().catch(error => appLog('apply', 'readiness: the next try of a match failed', {error: String(error?.message || error).slice(0, 200)})); }, RETRY_LOOK_MS).unref?.();   // the forms a busy AI left unmatched (lib/pending-match.js)
   const storedCheck = givenStoredCheck || (DEMO ? async () => null : readiness.storedCheck);
   const named = job => [job?.title, job?.company].filter(Boolean).join(' · ');   // the kit's notices name the job as "Role · Employer", as the old draft did
   const jobOf = job => ({url: String(job?.url || ''), code: String(job?.code || ''), title: String(job?.title || ''), kit: job?.kit === true, posted_at: String(job?.posted_at || '')});
   // Why (8 Nov 2026, R2): the demo has no engine to draft a kit, so a press on one job (`say`) answers as a blocked action, the way its old prepareKit call did; the demo's check still reads its named forms.
   const demoPress = () => { appLog('demo', 'a blocked action was called', {name: 'applyReadiness'}); return {kit: blocked('applyReadiness'), check: null, stored: false}; };
-  ipcMain.handle('applyReadiness', async (_, job, options) => (DEMO && options?.say === true ? demoPress() : DEMO ? {kit: {ok: true}, check: await demoTriageRead(storage.settings(), String(job?.url || '')), stored: false} : readiness.applyReadiness(jobOf(job), {notices: options?.say === true ? 'all' : 'none'}).then(done => (done.kit?.needsNotion || done.kit?.needsMove || done.kit?.needsAi ? {...done, ...done.kit} : done))));   // Why (#3573 review; R2, 8 Nov 2026; an AI that cannot run, 11 Dec 2026): a store, move or AI gate rises to the answer's top, where preload opens its dialog and repeats the call; `say` marks one job's press, whose kit notices all show   // app.log (lib/log.js), not the window log: it keeps a line only while a pipeline task runs (Gitar, #2867)
+  ipcMain.handle('applyReadiness', async (_, job, options) => (DEMO && options?.say === true ? demoPress() : DEMO ? {kit: {ok: true}, check: await demoTriageRead(storage.settings(), String(job?.url || '')), stored: false} : readiness.applyReadiness(jobOf(job), {notices: options?.say === true ? 'all' : 'none', form: options?.say !== true}).then(done => (done.kit?.needsNotion || done.kit?.needsMove || done.kit?.needsAi ? {...done, ...done.kit} : done))));   // Why (#3573 review; R2, 8 Nov 2026; an AI that cannot run, 11 Dec 2026): a store, move or AI gate rises to the answer's top, where preload opens its dialog and repeats the call; `form` (13 Dec 2026) marks a check, which drafts no kit while no form can be read; `say` marks one job's press, whose kit notices all show   // app.log (lib/log.js), not the window log: it keeps a line only while a pipeline task runs (Gitar, #2867)
   // L2b: the check's simple forms' required questions matched against Your details in one go: {url: {missing, unjudged}}; each matched form is then stored. The demo names its answer in settings.demoTriageMatch (lib/demo.js).
   const askedOf = reads => (Array.isArray(reads) ? reads : []).map(read => ({url: String(read?.url || ''), questions: (Array.isArray(read?.questions) ? read.questions : []).map(String).slice(0, 30)})).filter(read => read.url).slice(0, 50);
   ipcMain.handle('applyReadinessMatch', (_, reads) => {
@@ -95,7 +98,7 @@ export function registerApplyHandlers(ctx) {
   // Why (14 Nov 2026, #4325): the drawer's "Fix all" / "Add it" / "Answer it" first put this job's missing questions in the queue (lib/queue-job-missing.js), then open it; when the queue closes the drawer reads the stored check again.
   ipcMain.handle('queueJobMissing', (_, job) => (DEMO ? {ok: true, items: [], added: 0} : needsNotion('profile') || queueMissing(storage, {...jobOf(job), company: String(job?.company || '')}, {check: readiness.storedCheck, questions, verdicts: questionVerdicts}).catch(error => ({ok: false, reason: String(error?.message || error)}))));
   const demoStored = async url => { const read = await demoTriageRead(storage.settings(), url), match = demoTriageMatch(storage.settings(), [{url}])[url]; return read && (match ? {...read, match} : read); };   // the demo's check and its match are two settings
-  ipcMain.handle('applyReadinessStored', (_, job) => (DEMO ? demoStored(String(job?.url || '')) : readiness.storedCheck(jobOf(job)).catch(() => null)));
+  ipcMain.handle('applyReadinessStored', (_, job) => (DEMO ? demoStored(String(job?.url || '')) : readiness.keptCheck(jobOf(job)).catch(() => null)));
   // The held batch's own match (lib/apply-check-first.js matchAll): the same call, without readiness's store step, so it never clears the form-check dialog's waiting reads.
   const matchHeld = reads => { const asked = askedOf(reads); return DEMO ? demoTriageMatch(storage.settings(), asked) : matchLogged(asked); };
   ipcMain.handle('triageCancel', () => { readiness.cancel(); return background.cancelTriage(); });
@@ -120,6 +123,8 @@ export function registerApplyHandlers(ctx) {
     return {ok: true};
   });
   /** One Apply batch, the one way in: the window's press (no `list`) and the schedule (lib/scheduled-apply.js, `list` = a reader of only the jobs it may take). -> the batch's answer, or the gate that refused it. */
+  // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. -> that refusal, or null.
+  const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
   const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
     // Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "we can choose a different apply mode every time, for every new batch"): a call with a `pick` (the dialog's card) runs
@@ -137,9 +142,10 @@ export function registerApplyHandlers(ctx) {
     // Why (owner, 8 Dec 2026, AI switch point 5): an AI that cannot run says why and offers the AI to go back to (lib/ai-needed.js); the window asks, Switch back runs this press again.
     const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock() || (agents || hidden ? null : needExtension());   // the hidden browser carries its own copy of the extension
     if (blocked) return blocked;
+    const noBrowser = noBrowserFor(hidden, applyMode, batch);
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
-    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, () => applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
+    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
       job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit), text => toWindow('applyProgress', text), {enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}));
     return hidden ? started : withNote(started);
   };

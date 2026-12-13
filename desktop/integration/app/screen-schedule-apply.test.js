@@ -60,7 +60,45 @@ before(() => {
     choose('ready', '1');
     await kit.until(async () => (await saved()).schedule.ready === 1, 'the new time to be saved');
     await kit.until(() => /\d\d:\d\d/.test(state('ready')), 'the next run beside the row');
-    return {start, asked, whileAsked, declined, both, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, untold, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next: state('ready')};
+    // 13 Dec 2026, seen in the owner's app: without Jobadabra's browser both rows said "On · Tomorrow 09:00" while every run was skipped. The test plays main's events; the demo downloads nothing.
+    const {showBrowserProgress} = await import('./pages/browser-progress.js');
+    const cell = kind => document.querySelector(`[data-schedule-state="${kind}"]`), mb = 1048576;
+    showBrowserProgress({step: 'none'});
+    const needs = [state('ready'), state('apply'), state('search')], severe = kit.severe('settings');
+    showBrowserProgress({step: 'download', bytes: 86 * mb, total: 200 * mb, started: 1});
+    const cancel = cell('ready').querySelector('button');
+    showBrowserProgress({step: 'download', bytes: 120 * mb, total: 200 * mb, started: 1});
+    const moving = {text: state('ready'), same: cell('ready').querySelector('button') === cancel};
+    const {openReadyNotice} = await import('./pages/schedule-apply.js');
+    const told = openReadyNotice();
+    await kit.until(() => dialog.open, 'the notice with the browser missing');
+    const names = dialog.innerText;
+    document.getElementById('schedule-apply-yes').click();
+    await told;
+    showBrowserProgress({step: 'ready'});
+    const browser = {needs, severe, moving, names, back: [state('ready'), state('apply')]};
+    const next = state('ready');
+    // Owner, 13 Dec 2026: "we should popup if this is a problem/blocking". The app's own pop-up, played with main's events; the demo downloads nothing.
+    const {openNeedsBrowser} = await import('./pages/schedule-needs-browser.js');
+    const pop = {}, other = document.getElementById('triage-dialog');
+    localStorage.removeItem('jp.browser.asked');
+    showBrowserProgress({step: 'download', bytes: mb, total: 200 * mb, started: 1});
+    pop.going = await openNeedsBrowser();
+    showBrowserProgress({step: 'cancelled'});
+    other.showModal(); pop.over = await openNeedsBrowser(); other.close();
+    pop.opened = await openNeedsBrowser();
+    pop.words = dialog.innerText;
+    document.getElementById('schedule-apply-no').click();
+    await kit.until(() => !dialog.open, 'Not now to close it');
+    pop.again = await openNeedsBrowser();
+    showBrowserProgress({step: 'none'});
+    const move = document.getElementById('focus-browser');
+    (await import('./pages/nav.js')).openView('focus');
+    await kit.until(() => !move.hidden && move.querySelector('.focus-item'), 'the row in Your move', 15000);
+    pop.row = move.innerText;
+    showBrowserProgress({step: 'ready'});
+    pop.gone = move.hidden && !move.children.length;
+    return {pop, browser, start, asked, whileAsked, declined, both, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, untold, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next};
   }});
 });
 
@@ -87,6 +125,24 @@ test('the notice says who presses Submit, and "Turn off" switches Ready to send 
   assert.match(screen.result.next, /while open · \w+ 09:00/);
 });
 
+test('without Jobadabra\'s browser both rows say so with its size and a Download, show its progress there, and say On again once it is here', live, () => {
+  const {needs, severe, moving, names, back} = screen.result.browser;
+  for (const row of needs.slice(0, 2)) assert.match(row, /^Needs Jobadabra's browser[\s\S]*About 200 MB, only once[\s\S]*Download$/);
+  assert.doesNotMatch(needs[2], /browser/, 'Find jobs does not need it');
+  assert.deepEqual(severe, []);
+  assert.match(moving.text, /60% · 120 of 200 MB[\s\S]*Cancel/);
+  assert.equal(moving.same, true, 'a press on Cancel lands while the share moves');
+  assert.match(names, /This first downloads Jobadabra's browser: about 200 MB, only once\./);
+  for (const row of back) assert.match(row, /^On[\s\S]*09:00/);
+});
+
 test('no application was asked for', live, () => {
   assert.deepEqual(screen.log.filter(line => line.includes('a blocked action was called')), []);
+});
+
+test('a schedule stopped by the missing browser asks in a pop-up, once a day and never over another dialog, and keeps a row in Your move until the browser is there', live, () => {
+  const {pop} = screen.result;
+  assert.deepEqual([pop.going, pop.over, pop.opened, pop.again, pop.gone], [false, false, true, false, true]);
+  assert.match(pop.words, /can't prepare your applications[\s\S]*about 200 MB, downloaded once[\s\S]*Not now[\s\S]*Download/);
+  assert.match(pop.row, /can't prepare your applications[\s\S]*Download/);
 });

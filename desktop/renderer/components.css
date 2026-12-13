@@ -592,6 +592,10 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 /* Why (6 Nov 2026, owner: "this look broken UI/alignment"): the detail ("This Mac, while open · Today 04:35") was a flex item beside the label, wrapped inside its own box and began a line with a dot. It is its own line under the label, indented to the label's start (dot 8px + gap 6px). */
 .task-state { flex-wrap: wrap; row-gap: 2px; }
 .task-state small { flex-basis: 100%; padding-left: 14px; }
+/* A state with a button of its own (pages/schedule-browser.js): the words on the left, the button beside them, so the row keeps its height. */
+.task-state.has-action { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: var(--sp-1); }
+.task-state.has-action small { grid-column: 2; padding-left: 0; }
+.task-state.has-action button { grid-column: 3; grid-row: 1 / span 2; }
 .diag-update { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .diag-actions { display: flex; flex: none; gap: var(--sp-4); }
 .diag-actions button { white-space: nowrap; }
