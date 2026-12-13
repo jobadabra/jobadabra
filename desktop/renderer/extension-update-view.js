@@ -7,6 +7,12 @@ const STANDING = {current: 'upToDate', update: 'available', reload: 'available',
 /** The version as the settings rows show it: "v0.9.786 · up to date"; the version alone when its standing is not known, '' without one. standing: lib/extension-update.js. */
 export const versionWords = (version, standing) => (version ? `v${version}${STANDING[standing] ? ` · ${t(`pagesExtensionUpdate.${STANDING[standing]}`)}` : ''}` : '');
 
+/**
+ * The state pill's colour for a connected extension (extensionFrom's state): '' green, 'warn' behind with something to press, 'info' behind while the store has no update yet. Every pill asks this one (stateLine's tone).
+ * Why (13 Dec 2026, owner, on a green "update available": "if it's in this state, it should be a different color").
+ */
+export const standingTone = ({on, standing}) => (on && {update: 'warn', reload: 'warn', 'on-way': 'info'}[standing]) || '';
+
 /** The card's line under the state: the store's version, '' when it is not known. */
 export const newestWords = version => (version ? t('pagesExtensionUpdate.newest', {version}) : '');
 

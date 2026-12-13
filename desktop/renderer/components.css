@@ -229,6 +229,7 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 .service-text > b { display: block; font-size: var(--fs-md); }  /* the card's title; a <b> inside its lines stays inline */
 .service-state { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--warn); }
 .service-state.is-on { color: var(--good); }
+.service-state.is-info { color: var(--info); }
 .service-state svg { width: 16px; height: 16px; }
 .service-text { min-width: 0; }
 .service-state { max-width: 100%; }
@@ -354,6 +355,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .service-card.is-row .service-state { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill);
   background: var(--warn-soft); font-size: var(--fs-sm); font-weight: 600; }
 .service-card.is-row .service-state.is-on { background: var(--good-soft); }
+.service-card.is-row .service-state.is-info { background: var(--info-soft); }
 .service-card.is-row .service-state.is-checking { background: var(--surface-2); color: var(--muted); }
 /* Why (12 Dec 2026, owner): a long state (a repo name, an e-mail) took the text's room at a narrow width, one word per line.
    In a list too narrow for both, the state gets its own line under the text; the button stays on the right. */
@@ -381,6 +383,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .conn-head .service-state { flex: none; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill);
   background: var(--warn-soft); font-size: var(--fs-sm); font-weight: 600; }
 .conn-head .service-state.is-on { background: var(--good-soft); }
+.conn-head .service-state.is-info { background: var(--info-soft); }
 .conn-head .service-state.is-checking { background: var(--surface-2); color: var(--muted); }
 /* The card's own links, on a second line of the head: what is known on the left, the buttons (one group) on the right. In a narrow card the state, then the buttons, take their own line. */
 .conn-head:has(> .conn-links) { flex-wrap: wrap; }
