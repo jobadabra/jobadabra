@@ -1,0 +1,121 @@
+// The pop-up shown when the person quits while something works (owner, 13 Dec 2026: pictures approved; "one button, one action": turning Always on on never quits). The main side is lib/quit-popup-handlers.js.
+// States: ask (the offer, or Always on already on) → turning → on | not on | unknown | on without the profile; and waiting ("Quit when done") → slow | work failed. Keep working and the quit button work in every one.
+// Invariants: the first focus is Keep working and Escape is Keep working; "Always on is on" is drawn only after the site confirmed it (an answer later than LIMIT_MS is asked about, never guessed); nothing here quits but the two
+// quit buttons and the work being done. Guard: test/unit/renderer/quit-popup.test.js, integration/app/screen-quit-popup.test.js.
+import {t} from '../../i18n/quit-popup.js';
+import {el, pill} from '../components.js';
+import {icon} from '../icons.js';
+import {emailField} from '../hosted-step-parts.js';
+import {validEmail} from '../hosted-suggestion.js';
+import {LIMIT_MS, turnOn} from '../quit-turn-on.js';
+
+const word = (key, values) => t(`quitPopup.${key}`, values);
+
+const button = (className, text, press) => { const node = el('button', className, text); node.type = 'button'; node.onclick = press; return node; };
+const NOTICES = {refused: ['failedTitle', 'refusedText', 'warn'], failed: ['failedTitle', 'failedText', 'bad'], unknown: ['unknownTitle', 'unknownText', 'warn'], profile: ['profileTitle', 'profileText', 'warn'],
+  slow: ['slowTitle', 'slowText', 'warn']};
+
+function notice({name, text}) {
+  const [title, body, tone] = NOTICES[name] || [];
+  if (!title) return null;
+  const words = el('div'); words.append(el('b', '', word(title)), el('p', '', text || word(body)));
+  const box = el('div', `alert tone-${tone}`, icon('alert')); box.setAttribute('role', 'alert'); box.append(words);
+  return box;
+}
+
+/** One pop-up: {id, rows, offer} from the app. `say(said, more)` answers the app. -> {dialog, tell(state), close()}. */
+export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask} = {}) {
+  const {offer} = view, say = (said, more = {}) => Promise.resolve(pilot.quitPopup({id: view.id, said, ...more})).catch(() => null);
+  const dialog = el('dialog', 'save-dialog panel-dialog aon-confirm-dialog'); dialog.id = 'quit-dialog'; dialog.setAttribute('aria-labelledby', 'quit-title');
+  let rows = view.rows;
+  const state = {always: offer.kind, waiting: false, broke: '', busy: false, typing: false, notice: null};
+  const field = emailField('quit-email'), email = field.querySelector('input');
+  const every = offer.hours === 24 ? word('everyDay') : word('everyHours', {count: offer.hours});
+  const close = () => { dialog.close(); dialog.remove(); };
+  const leave = said => { say(said); close(); };
+  const keep = () => leave('keep');
+
+  const turned = result => {
+    if (!dialog.isConnected) return;
+    Object.assign(state, {busy: false, notice: result});
+    if (result.name === 'on' || result.name === 'profile') {
+      state.always = result.name === 'on' ? 'turned' : 'sent-later';
+      window.dispatchEvent(new Event('hosted-changed'));
+      window.dispatchEvent(new Event('always-on-turned-on'));   // its one question (pages/always-on-confirm.js) waits until this pop-up is closed, or for the next start
+    }
+    paint();
+  };
+  const press = async () => {
+    if (state.busy) return;
+    if (offer.kind === 'setup' && !state.typing) { state.typing = true; paint(); email.focus(); return; }
+    Object.assign(state, {busy: true, notice: null}); paint();
+    turned(await turnOn({pilot, email: offer.kind === 'setup' ? email.value.trim() : '', say, ask, limit, later: turned}));
+  };
+  const turnButton = () => {
+    const node = button('primary', word(offer.kind === 'setup' && !state.typing ? 'setUp' : 'turnOn'), press);
+    if (state.busy) { node.setAttribute('aria-busy', 'true'); node.disabled = true; }
+    if (state.typing) { const check = () => { node.disabled = state.busy || !validEmail(email.value.trim()); }; email.oninput = check; check(); email.disabled = state.busy; }
+    return node;
+  };
+  // The pop-up stays open and says that the app will close by itself.
+  const whenDone = () => { Object.assign(state, {waiting: true, notice: null}); say('done'); paint(); };
+  const list = (some, first) => some.map(row => {
+    const node = el('div', 'task-row'), words = el('span'); words.append(el('b', '', row.title)); node.append(words);
+    if (!state.waiting || !row.waits || row.names) words.append(el('small', '', row.note));   // while the app waits for it, nothing is stopped: only its name
+    if (row === first) node.append(button('secondary small-button', word('quitDone'), whenDone));
+    return node;
+  });
+
+  const heading = ({selling}) => {
+    if (state.broke) {
+      const name = el('h2', '', word('brokeTitle', {what: state.broke})), head = el('div', 'dialog-head', el('span', 'dialog-icon', icon('alert'))); name.id = 'quit-title'; head.append(name);
+      return [head, el('p', 'dialog-lead', word('brokeText'))];
+    }
+    const on = state.always === 'turned', [title, glyph] = state.waiting ? [word('waitTitle'), 'clock'] : selling ? [word('offTitle'), 'cloud'] : on ? [word('onTitle'), 'cloud'] : [word('workingTitle'), 'clock'];
+    const mark = el('span', 'dialog-icon', icon(glyph)), name = el('h2', '', title), head = el('div', 'dialog-head', mark); name.id = 'quit-title'; head.append(name);
+    if (on && !state.waiting) head.append(pill(word('on'), 'good'));
+    const lead = state.waiting ? word('waitText') : selling ? word(offer.kind === 'setup' ? 'setupText' : 'offText', {every, days: offer.days}) : on ? word('onText', {days: offer.days}) : '';
+    return lead ? [head, el('p', 'dialog-lead', lead)] : [head];
+  };
+  const work = () => {
+    const lead = key => el('p', 'dialog-lead', word(key));
+    if (!rows.length) return [];
+    if (!state.waiting) return [lead('stops'), ...list(rows, rows.find(row => row.waits))];
+    const stops = rows.filter(row => !row.waits);
+    return [lead('waitsFor'), ...list(rows.filter(row => row.waits)), ...(stops.length ? [lead('waitStops'), ...list(stops)] : [])];
+  };
+  const onRow = () => {
+    const node = el('div', 'task-row'), words = el('span'); words.append(el('b', '', word('onTitle')), el('small', '', word(state.always === 'github' ? 'onRowGithub' : 'onRow'))); node.append(words, pill(word('on'), 'good'));
+    return node;
+  };
+  function paint() {
+    const selling = !state.waiting && !state.broke && (offer.kind === 'off' || offer.kind === 'setup') && state.always === offer.kind;
+    const held = dialog.contains(document.activeElement) ? document.activeElement.dataset.quit : '';
+    const keepButton = button(selling ? 'secondary' : 'primary', word('keep'), keep), quitButton = button('secondary', word(state.waiting ? 'quitNow' : state.always === 'turned' && !state.broke ? 'quit' : 'quitAnyway'), () => leave('quit'));
+    keepButton.dataset.quit = 'keep'; quitButton.dataset.quit = 'quit';
+    const foot = el('div', 'dialog-foot'); foot.append(...(selling ? [keepButton, quitButton, turnButton()] : [quitButton, keepButton]));
+    const already = !state.waiting && !state.broke && (state.always === 'on' || state.always === 'github');
+    dialog.replaceChildren(...[...heading({selling}), state.notice && notice(state.notice), selling && state.typing && field, ...work(), already && onRow(), foot].filter(Boolean));
+    if (document.activeElement !== email) (held === 'quit' ? quitButton : keepButton).focus();   // Enter never turns anything on and never quits unless the person moved there
+  }
+  dialog.addEventListener('cancel', event => { event.preventDefault(); keep(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  paint();
+  say('drawn');
+  return {dialog, close, tell(told) {
+    if (told.name === 'broke') { Object.assign(state, {waiting: false, broke: told.what, notice: null}); rows = rows.filter(row => !row.waits); }   // what it waited for has ended: only what still runs is listed, and nothing is left to wait for
+    else state.notice = told;
+    paint();
+  }};
+}
+
+/** Listens for the app's quit question; a new one replaces the one on screen, `null` closes it. */
+export function init(pilot = window.pilot) {
+  let open = null;
+  pilot.onQuitPopup?.(view => {
+    if (view?.state) { open?.tell(view.state); return; }
+    open?.close();
+    open = view ? openQuitPopup(view, {pilot}) : null;
+  });
+}

@@ -21,6 +21,6 @@ test('no button turns Always on on around the question', () => {
 
 test('a no our servers have not confirmed: the row says so and that the app keeps asking, also while they cannot be reached', () => {
   const view = consentLine(true, {open: false, agreed: false, answered: true, owed: true});
-  assert.match(view.line, /have not confirmed yet that the copies are deleted\. Jobadabra keeps asking/);
+  assert.match(view.line, /have not confirmed the deletion yet, so an application they already have may still be sent\. Jobadabra keeps asking/);
   assert.equal(consentLine(true, {open: false, agreed: false, owed: false}), null);
 });

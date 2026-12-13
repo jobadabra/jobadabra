@@ -13,7 +13,9 @@ test('before-quit (quit now), will-quit and the exit restart (reset, import, dem
   assert.match(main, /beforeExit:[^\n]*dataJob\.stop\(\)/, 'restart "exit" path');
   assert.match(main, /stopDataJob: \(\) => dataJob\.stop\(\)/, 'quit paths get the same stop');
   assert.match(lifecycle, /app\.on\('will-quit'[\s\S]*?stopDataThenQuit\(\)/, 'will-quit');
-  assert.match(lifecycle, /choice === 1\)[\s\S]*?stopDataThenQuit\(\)/, 'quit now');
+  assert.match(lifecycle, /const quitNow = storage => \{[\s\S]*?if \(dataRunning\(\)\) stopDataThenQuit\(\);/, 'quit now');
+  assert.match(lifecycle, /choice === 1\) \{ quitNow\(storage\)/, 'the system box\'s Quit now');
+  assert.match(lifecycle, /answer === 'quit'\) \{ quitNow\(storage\)/, 'the pop-up\'s Quit anyway');
   assert.match(restart, /beforeExit\(\)/);
   assert.ok(!/process\.exit\(|app\.exit\(/.test(main.replace(/restartApp[^\n]*/g, '')) || true);
 });

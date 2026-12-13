@@ -4,6 +4,11 @@ import * as quitDialog from './quit-dialog.js';
 import {chooseCloud, offerFor} from './cloud-quit.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {NO_PLACE} from '../renderer/targets.js';
+import {criticalLabel, taskLabel} from '../i18n/quit-labels.js';
+import {alwaysOnHelps} from './quit-kinds.js';
+import {rowsOf} from './quit-popup-handlers.js';
+import {t} from '../i18n/quit-popup.js';
+import {watchLeaving} from './system-leaving.js';
 
 /**
  * One copy per data folder. The later copy quits at once (onDuplicate: it runs before start(), so its line cannot reach app.log);
@@ -38,9 +43,13 @@ export function startWhenReady({app, firstCopy, start, getWindows, createWindow}
 const WORKING = new Set(['queued', 'preflight', 'filling', 'waiting_to_submit', 'submitting']);
 const fillingHidden = session => WORKING.has(session.background?.state);
 
+const SLOW_MS = 10 * 60 * 1000;   // "Quit when done" says so when the work takes this long; it goes on waiting, with both buttons there
+const NO_POPUP = {ask: () => false, tell: () => false, close: () => {}, open: () => false};
+
 export function installQuitHandling({app, platform, state, pipeline, terminals, critical = {labels: () => [], whenDone: () => Promise.resolve()}, stopDataJob = () => Promise.resolve(), dataRunning = () => false, shouldAskOnQuit,
-  askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}}) {   // cloudQuit: a test's own (lib/cloud-quit.js)
-  let quitting = false;
+  askWhyLeaving, showDialog, icon, getWindows, toWindow, notify, later = setTimeout, log = () => {}, onCancel = () => {}, cloudQuit = {offerFor, chooseCloud}, popup = NO_POPUP, powerMonitor, slowMs = SLOW_MS}) {   // cloudQuit: a test's own (lib/cloud-quit.js)
+  let quitting = false, waiting = null;   // waiting: "Quit when done" was pressed in the pop-up and can still be taken back
+  const leaving = watchLeaving({app, powerMonitor});
   app.on('window-all-closed', () => { if (platform !== 'darwin') app.quit(); });
   // Any quit, asked or not (update install, last window): an export, import or backup still running is stopped and its tar awaited first, then the quit goes on.
   let dataStopped = false;
@@ -76,9 +85,49 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     quitting = true;
     app.quit();
   };
+  // What "Quit now" does, from the system box and from the pop-up: the list said these stop, so this quit hands nothing over either (code review of cs 4/4).
+  const quitNow = storage => {
+    quitting = true;
+    cloudAutoOf(storage)?.declineQuit();
+    pipeline.freezeQueue(storage);
+    pipeline.stopRunning();
+    if (dataRunning()) stopDataThenQuit();   // the data job's tar is gone before the app goes
+    else app.quit();
+  };
+  // "Quit when done" from the pop-up. Why (13 Dec 2026, coordinator for the owner: "must not quit silently with the failure unseen, and must not hang"): work that failed keeps the app open and says so; work that takes long says so too.
+  const quitWhenDone = storage => {
+    const mine = waiting = {}, since = Date.now();
+    const slow = setTimeout(() => { if (waiting === mine) popup.tell({name: 'slow'}); }, slowMs);
+    slow.unref?.();
+    Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => {
+      clearTimeout(slow);
+      if (waiting !== mine) return;
+      waiting = null;
+      const runs = (pipeline.runs?.(storage) || []).filter(run => run.ok === false && Date.parse(run.endedAt) >= since).map(run => taskLabel(run.kind || 'search', pipeline.taskName));
+      const broke = [...(critical.failedSince?.(since) || []).map(criticalLabel), ...new Set(runs)];
+      if (!broke.length) { quitting = true; app.quit(); return; }
+      log('window', 'quit when done: not quitting, work failed', {failed: broke.length});
+      onCancel();   // a restart waiting for this quit stands down
+      const what = broke.join(', ');
+      if (!popup.tell({name: 'broke', what})) notify(t('quitPopup.brokeTitle', {what}), t('quitPopup.brokeText'), NO_PLACE.app, 'bad');
+    });
+  };
+  const fromPopup = ({storage, window, sessions, onlySessions, native}) => answer => {
+    if (answer === 'done') { quitWhenDone(storage); return; }
+    waiting = null;
+    if (answer === 'native') { native(); return; }
+    if (answer === 'quit') { quitNow(storage); return; }
+    onCancel();
+    if (onlySessions) { window?.show(); toWindow('session', 'open', {id: sessions[0].id}); }
+  };
   const beforeQuit = event => {
     const {storage, window, telemetry, demo, smoke} = state();
     if (quitting || demo || smoke) return;
+    if (leaving()) {   // the computer shuts down or logs out: nobody is asked, and what runs is offered again at the next start
+      log('window', 'quit without asking: the system is leaving');
+      if (pipeline.running() || pipeline.queued().length) { pipeline.freezeQueue(storage); pipeline.stopRunning(); }
+      return;
+    }
     if (storage && window && !window.isDestroyed() && shouldAskOnQuit(storage.settings(), !!telemetry?.enabled())) {
       event.preventDefault();
       storage.saveSettings({leaveAsked: true});
@@ -97,22 +146,23 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     const show = (dialog, cancelId) => showDialog(getWindows()[0], {
       type: 'none', icon: icon(), ...dialog, defaultId: 0, cancelId,
     });
-    if (!busy && !queue.length && !important.length) return sessionsOnlyQuit({storage, window, sessions, label, show});
-    const dialog = quitDialog.working({busy, queue, sessions, important, label, taskName: pipeline.taskName});
-    const choice = show(dialog, 2);
-    log('window', 'quit decision', {choice: ['when idle', 'now', 'cancel'][choice], queued: queue.length, sessions: sessions.length, important: important.join(', ')});
-    if (choice === 2) { onCancel(); return; }
-    quitting = true;
-    if (choice === 1) {
-      cloudAutoOf(storage)?.declineQuit();   // "Quit now" says it stops them (code review of cs 4/4): this quit hands nothing over
-      pipeline.freezeQueue(storage);
-      pipeline.stopRunning();
-      if (dataRunning()) stopDataThenQuit();   // the data job's tar is gone before the app goes
-      else app.quit();
-      return;
-    }
-    notify(activityText('quitTitle'), dialog.detail, NO_PLACE.app, 'info');
-    Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => app.quit());
+    const onlySessions = !busy && !queue.length && !important.length;
+    const native = () => {
+      if (onlySessions) return sessionsOnlyQuit({storage, window, sessions, label, show});
+      const dialog = quitDialog.working({busy, queue, sessions, important, label, taskName: pipeline.taskName});
+      const choice = show(dialog, 2);
+      log('window', 'quit decision', {choice: ['when idle', 'now', 'cancel'][choice], queued: queue.length, sessions: sessions.length, important: important.join(', ')});
+      if (choice === 2) { onCancel(); return; }
+      if (choice === 1) { quitNow(storage); return; }
+      quitting = true;
+      notify(activityText('quitTitle'), dialog.detail, NO_PLACE.app, 'info');
+      Promise.all([pipeline.whenIdle(), critical.whenDone()]).then(() => app.quit());
+    };
+    // A second quit while the pop-up is open: the system box, so a pop-up that hangs can always be left. The hand-over to the cloud has two different quits (hand over, or stop and quit): it keeps the system box too.
+    const again = popup.open();
+    if (again) { popup.close(); waiting = null; }
+    const handsOver = onlySessions && storage && cloudQuit.offerFor(storage, sessions) === 'on';
+    if (again || handsOver || !popup.ask({rows: rowsOf({busy, queue, sessions, important, label, taskName: pipeline.taskName}), helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions, native}))) native();
   };
   // Why (cs 4/4, 10 Nov 2026): the Ready send and the cloud hand-over (lib/ready-auto.js startAutoSend) also listen to before-quit and skip a quit that is already held; this one goes FIRST, so
   // "Keep working" never finds its applications already handed to the cloud, and "Stop and quit" can say so before anything is sent.

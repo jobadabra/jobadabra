@@ -26,6 +26,7 @@ import {createRestarter} from './lib/restart.js';
 import {installAppLinks} from './lib/app-links.js';
 import {claimInstance, startWhenReady, installQuitHandling} from './lib/lifecycle.js';
 import * as critical from './lib/critical.js';
+import {createQuitPopup} from './lib/quit-popup-handlers.js';
 import * as pageRender from './lib/page-render.js';
 import {closeSessionTab, registerSessionHandlers, watchSessions} from './lib/session-handlers.js';
 import {registerAppMetaHandlers} from './lib/app-meta-handlers.js';
@@ -492,4 +493,5 @@ installQuitHandling({app, platform: process.platform,
   showDialog: (parent, options) => dialog.showMessageBoxSync(parent, options),
   icon: () => nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')),
   getWindows: () => BrowserWindow.getAllWindows(), toWindow, notify, log: appLog, onCancel: () => restarter.cancel(),
+  popup: createQuitPopup({ipcMain, getWindow: () => window, toWindow, storage: () => storage, log: appLog}), powerMonitor,
 });

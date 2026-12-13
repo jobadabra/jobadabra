@@ -12,10 +12,12 @@ import {notificationLanguage} from './notification-language.js';
 import {log as appLog} from './log.js';
 import {registerHostedHandlers} from './hosted-handlers.js';
 import * as mail from './mail-choices.js';
+import {settle} from './quit-always-on.js';
 
 export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
   registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerMonitor, storage, toWindow});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
+  if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)
   // Always on: sign in to GitHub (code approved in the browser), then set up
   // the user's private repo. Also re-run after a key or setting changes ("Update").
   handleImportant('cloudConnect', 'Setting up Always on', async (_, chosen = '') => {

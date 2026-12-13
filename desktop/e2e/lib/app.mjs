@@ -165,7 +165,7 @@ export async function closeApp(app, {how = 'crash', graceMs = EXIT_GUARD_MS, exi
 }
 
 /**
- * The person's quit (how: 'quit'): the quit question, if the app asks one, is answered "Quit now"; the app's own will-quit then ends its engine children and waits for their exit
+ * The person's quit (how: 'quit'): the quit question, if the app asks one, is answered "Quit now" (the system box) or "Quit anyway" (the app's pop-up); the app's own will-quit then ends its engine children and waits for their exit
  * (lib/lifecycle.js). Waits for the app's exit EVENT, then until every process it had started is gone, and fails naming the ones that are not (their pid and command line).
  * Why (31 Oct 2026, owner: quitting must end every engine child): electron.exit(0) skips the quit a person does, so an engine child stayed behind holding a hung AI call
  * (activityfailures CI 41217478444) and, on Windows, the data folder (settings, beta 41220959824). A crash step keeps how: 'crash'. Guard: test/app-tree.test.mjs.
@@ -177,13 +177,19 @@ async function quitApp(app, {exitCapMs = stepTimeLeft() ?? 30000} = {}) {
   const whole = treeOf(listProcesses(), child.pid), tree = whole.slice(1);   // taken last before the quit (after the Windows key wait): what the app has started
   console.log(`  ${new Date().toISOString()} e2e: quitting the app (pid ${child.pid}, ${tree.length} process(es) below it)`);
   await app.evaluate(({app: electron, dialog}) => { dialog.showMessageBoxSync = () => 1; electron.quit(); }).catch(() => {});   // the process may end before evaluate answers
+  // The app's own quit pop-up (renderer/pages/quit-popup.js), when work runs and the window is on screen: its "Quit anyway", as a person presses it.
+  let press = '';
+  for (const page of app.windows?.() || []) {
+    // Why: the app may quit without asking, and the press then ends with its window: that is no failure. A press that failed is named in the verdict below when the app stays.
+    page.locator('#quit-dialog [data-quit="quit"]').click({timeout: exitCapMs}).catch(error => { press = `; the quit pop-up was not pressed: ${error.message.split('\n')[0]}`; });
+  }
   let timer;
   const verdict = await Promise.race([exited.then(() => 'exited'), new Promise(resolve => { timer = setTimeout(() => resolve('late'), exitCapMs); })]);
   clearTimeout(timer);
   if (verdict === 'late') {   // Why (1 Nov 2026, #2717): killing only the launcher left the app below it (Windows shell) running; the whole tree goes, then the verdict is said.
     let stuck = '';
     try { await endTree(whole, {graceMs: 0}); } catch (error) { stuck = `; ${error.message}`; }
-    throw new Error(`the app did not quit by itself within ${exitCapMs / 1000} s after the quit (killed)${stuck}`);
+    throw new Error(`the app did not quit by itself within ${exitCapMs / 1000} s after the quit (killed)${press}${stuck}`);
   }
   const left = await waitTreeGone(tree);
   for (const row of left) { try { process.kill(row.pid, 'SIGKILL'); } catch { /* gone meanwhile */ } }   // never leave them behind, whatever the verdict

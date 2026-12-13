@@ -47,3 +47,14 @@ test('every handler that archives, copies or moves data, or sets up a service, i
   assert.deepEqual(bare, []);
   assert.ok(blocks.some(block => /^\s*handleImportant\('exportProfile'/.test(block)));
 });
+
+test('what failed since a moment: a throw or an {ok: false} with its error; a closed file dialog or a Cancel is no failure', async () => {
+  const critical = await import('../../../lib/critical.js'), since = Date.now();
+  await critical.during('threw', async () => { throw new Error('disk full'); }).catch(() => {});
+  await critical.during('said no', async () => ({ok: false, error: 'disk full'}));
+  await critical.during('closed dialog', async () => ({ok: false}));
+  await critical.during('cancelled', async () => ({ok: false, cancelled: true, error: 'Cancelled'}));
+  await critical.during('went well', async () => ({ok: true}));
+  assert.deepEqual(critical.failedSince(since), ['threw', 'said no']);
+  assert.deepEqual(critical.failedSince(Date.now() + 1000), []);
+});
