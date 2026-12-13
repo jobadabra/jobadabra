@@ -4,7 +4,7 @@ tests patch feeds.* as before. A timed search reads best first and stops at its 
 import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from . import ats, feed_facts, feed_places, feeds, late_reads, read_budget
+from . import ats, feed_facts, feed_places, feeds, late_reads, read_budget, site_turns
 from ..ai import slots, title_queue
 from .. import read_methods, source_yield, time_budget
 
@@ -53,8 +53,7 @@ def _hander(db, sources, downloads, shown, now, on_sorted):
     return hand
 
 
-def _key(source):
-    return f'{source.get("ats", "greenhouse")}:{source.get("slug") or source["board"]}'
+_key = read_budget.key_of
 
 
 def _plan(sources, db, now):
@@ -62,10 +61,33 @@ def _plan(sources, db, now):
     with db:   # the end-to-end journey's fixture feeds answer the same every run: nothing rests there, nothing is skipped as unchanged
         db.execute(feeds.REST_TABLE)
         rest, facts = ({}, {}) if os.getenv('JOBADABRA_FIXTURE_DIR') else (feeds.resting(db, now), feed_facts.load(db))
+        tried = site_turns.load(db, facts)
     rested = [source for source in sources if _key(source) in rest]
-    same = [source for source in sources if _key(source) not in rest and feed_facts.fresh(facts.get(_key(source)), now)]   # judged for this search minutes ago
-    due = [source for source in sources if _key(source) not in rest and not feed_facts.fresh(facts.get(_key(source)), now)]
-    return rested, same, read_budget.left_first(read_budget.ranked(due), _key), rest, facts   # best first, then what the last timed read left
+    ranked = read_budget.ranked([source for source in sources if _key(source) not in rest])
+    timed = time_budget.DEADLINE is not None   # without a budget every site is read, as given
+    best = {_key(source) for source in ranked[:site_turns.BEST]} if timed else set()
+
+    def judged_lately(source):   # judged for this search minutes ago; one of the best is read again sooner
+        key = _key(source)
+        return feed_facts.fresh(facts.get(key), now, site_turns.BEST_FRESH_HOURS if key in best else feed_facts.FRESH_HOURS)
+    same = [source for source in sources if _key(source) not in rest and judged_lately(source)]
+    due = [source for source in (site_turns.order(ranked, _key, tried) if timed else ranked) if not judged_lately(source)]
+    return rested, same, due, rest, facts   # the best first, then by turns (src/sources/site_turns.py)
+
+
+def _kept_answer(key, facts, state):
+    """(jobs, failure) of a site read after the last search (late_reads), its "changed since?" tag put on `state` as a read would; None: ask the site."""
+    kept = late_reads.take('employer', key)
+    if isinstance(kept, list):   # still open at the last search's cut
+        return kept, None
+    if not isinstance(kept, dict):
+        return None
+    if kept.get('same'):   # unchanged since a list judged for this search; after a Strategy change there is no such list, so the site is read
+        return (None, ats.Unchanged('unchanged when read ahead')) if feed_facts.ask(facts.get(key)) else None
+    if not isinstance(kept.get('jobs'), list):
+        return None
+    state.etag, state.pages = kept.get('tag'), 1
+    return kept['jobs'], None
 
 
 def read_site(source, facts, fetcher, notes):
@@ -73,8 +95,8 @@ def read_site(source, facts, fetcher, notes):
     key, started = _key(source), time_budget.now()
     with read_methods.reading(key, 'plain_page' if source.get('ats') == 'careers' else 'feed_api') as counted:   # a careers page is read as a page
         with ats.conditional(feed_facts.ask(facts.get(key))) as state:   # a 304 comes back as ats.Unchanged
-            late = late_reads.take('employer', key)   # read after the last search's cut: its answer, not a second read
-            got = (late, None) if late is not None else feeds._fetched(fetcher, source)
+            late = _kept_answer(key, facts, state)   # read after the last search: its answer, not a second read
+            got = late if late is not None else feeds._fetched(fetcher, source)
         counted.failed = got[1] is not None   # a failed read is not a source read
         counted.jobs = 0 if counted.failed else read_methods.in_places(got[0])
     seconds = round(time_budget.now() - started, 1)
@@ -197,9 +219,10 @@ def scan(sources, db, fetcher=None, details=None, on_jobs=None, on_sorted=None, 
     finally:
         pool.shutdown(wait=not cut_off, cancel_futures=True)
     if taken:
-        print(f"Employers: {len(taken)} site(s) read after the last search's time taken from it, not read again", flush=True)
+        print(f"Employers: {len(taken)} site(s) read after the last search taken from it, not read again", flush=True)
+    site_turns.mark(db, [_key(sources[index]) for index in range(len(sources)) if downloads[index] is not None or index in pending.values()], now)   # a site open at the cut had its turn
     kept = [index for index in range(len(sources)) if downloads[index] is not None]
-    read_budget.keep_left([source for index, source in enumerate(sources) if downloads[index] is None], _key, len(kept), total)
+    read_budget.keep_left([source for index, source in enumerate(sources) if downloads[index] is None], len(kept), total)
     sources, downloads = [sources[index] for index in kept], [downloads[index] for index in kept]
     where = {old: new for new, old in enumerate(kept)}   # the jobs shown early follow their site to its place in the read list
     shown = {(where[index], job): item for (index, job), item in shown.items() if index in where}

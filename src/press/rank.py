@@ -56,9 +56,15 @@ def fast_to_read(kinds):
     return lambda source: 0 if source.get('ats', 'greenhouse') in kinds else 1
 
 
-def left_last_time(left, key):
-    """The place of the item in `left` ({key: n}, the sites the last timed read did not reach, in the order it left them). Reproduces: read_budget.left_first's `waited` sort (26 Oct 2026)."""
-    return lambda item: left[key(item)]
+def already_fetched(fetched, key):
+    """0 for a site whose answer was fetched after the last run (`fetched`, by `key(item)`): taking it costs no request; else 1 (src/sources/site_turns.py, 14 Dec 2026)."""
+    return lambda item: 0 if key(item) in fetched else 1
+
+
+def unread_longest(tried, key):
+    """When the site was last tried ({key: ISO time}), the oldest first and a site never tried before all (owner, 14 Dec 2026, ledger L06: "10 best every run", the rest by turns).
+    Replaces left_last_time (26 Oct 2026): the sites the last run left came after 40 best ones, so a run that read 39 never reached them."""
+    return lambda item: tried.get(key(item), '')
 
 
 def role_closeness(closeness):

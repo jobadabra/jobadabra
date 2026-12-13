@@ -20,8 +20,8 @@
   "hash": "71bd877953266813"
  },
  "L06": {
-  "gets": "the best employer sites are always read, the rest are kept and read first next time",
-  "hash": "9e3be558f203a666"
+  "gets": "the 10 best employer sites are read every run; the rest rotate through the sites unread longest",
+  "hash": "2fd0b673bcd161a8"
  },
  "L07": {
   "gets": "a press that scores first reads the jobs' facts with the seconds scoring leaves, from the same end",

@@ -6,6 +6,7 @@ JP_SHOW_TABLE=1 prints the kept / queued / redone table."""
 import io
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -41,10 +42,7 @@ def wait_for(condition, seconds=6.0):
 
 
 def kept_late(kind, key):
-    try:
-        return key in (json.loads((late_reads._file()).read_text()).get(kind) or {})
-    except (OSError, ValueError):
-        return False
+    return late_reads.has(kind, key)
 
 
 class Counting:
@@ -264,9 +262,7 @@ class ARunResumesWhereTheLastOneStopped(Isolated):
         table = {}
         for stage in time_budget.STAGES:
             with self.subTest(stage):
-                late = self.data / late_reads.FILE
-                if late.exists():
-                    late.unlink()
+                shutil.rmtree(self.data / late_reads.FOLDER, ignore_errors=True)
                 with redirect_stdout(io.StringIO()):
                     kept, queued, redone = self.two_runs(stage)
                 table[stage] = (len(kept), len(queued), len(redone))
