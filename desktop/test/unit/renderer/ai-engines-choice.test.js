@@ -78,7 +78,7 @@ test('every word written in index.html is there when the page is first translate
   const keys = [...new Set([...read('index.html').matchAll(/data-i18n(?:-title|-placeholder|-aria-label|-alt)?="([^"]+)"/g)].map(match => match[1]))];
   // A process of its own: this one has registered every word already.
   const script = `${loaded.map(file => `import '${file}';`).join('')} import {t} from './i18n/index.js'; console.log(JSON.stringify(${JSON.stringify(keys)}.filter(key => t(key) === key)));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {cwd: new URL('../../../', import.meta.url), encoding: 'utf8'});
+  const out = execFileSync(process.execPath, ['--input-type=module'], {input: script, cwd: new URL('../../../', import.meta.url), encoding: 'utf8'});   // on stdin: the keys are longer than a Windows command line may be
   assert.ok(keys.length > 500);
   assert.deepEqual(JSON.parse(out), []);
 });
