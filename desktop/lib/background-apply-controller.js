@@ -9,6 +9,7 @@ import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
+import {createFillProgress} from './fill-progress.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
@@ -79,6 +80,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   onBackgroundWaitMove(() => serial(async () => {
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
   }));
+  const progress = createFillProgress({now, answering: answeringNow});
   const cache = (item, state, decision = null) => {
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
@@ -89,6 +91,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride};
     const words = stateWords(state);
+    if (state.state !== before) progress.sign(item.id);
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
     terminals.report(item.id, {event: 'note', message: words});
   };
@@ -338,7 +341,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Returns the session ids it handed over.
    */
   async function sweepStalled(afterMs = STALL_MS) {
-    return handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
+    // Why (13 Dec 2026, live check): a fill that stands still keeps the form reads and its place in the queue for ever; after ten minutes without a sign it is the person's, and a late verdict finds a run that was handed over.
+    const opened = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && ['preflight', 'filling'].includes(item.background.state)).map(item => item.id), handed = [];
+    for (const id of progress.still(opened)) if (await handOverIf(id, state => ['preflight', 'filling'].includes(state), 'no_progress')) handed.push(id);
+    const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
+    return [...handed, ...pressed];
   }
   async function judgment(body, answer) {
     const context = body?.background, item = itemFor(context?.session);
@@ -362,6 +369,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (READ_NEWS.has(payload.action)) return readNews(payload);
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
+      progress.sign(item.id);
       if (payload.action === 'manual') {
         const state = await markManual(item, String(payload.reason || 'needs_user').slice(0, 80));
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
@@ -471,5 +479,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => progress.sign(id), cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

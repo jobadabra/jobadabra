@@ -18,7 +18,7 @@ const TURN = {account: 'account', email: 'by-email', told: 'told'};
 const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', other: 'unclear', site_broken: 'site-broken'};
 // The background run's own hand-off codes (lib/background-apply-store.js, extension/background-apply.js). Any other one is the person's turn.
 const ENDED_BY_PERSON = new Set(['stopped', 'cancelled', 'mode_changed', 'mode_changed_or_not_opted_in']);   // words-ok: our own hand-off reason ids, not page knowledge
-const FAILED = new Set(['no_form', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
+const FAILED = new Set(['no_form', 'no_progress', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
   'judgment_unavailable', 'page_unavailable', 'page_moved', 'submit_not_pressed']);   // words-ok: our own hand-off reason ids, not page knowledge
 const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
 const code = reason => String(reason || '').replace(/_/g, '-');

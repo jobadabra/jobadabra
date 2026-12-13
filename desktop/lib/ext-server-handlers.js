@@ -260,7 +260,7 @@ export function registerExtServerHandlers(ctx) {
     if (flow().stuck(event) === 'noted' && event?.session) backgroundApplyFor(storage).deadEnd(event).catch(error => appLog('apply', `dead end not handed over: ${error.message}`, {session: String(event.session)}));
   });
   review.onBind(({id, tab, before, by, host, newRun}) => appLog('review', `tab ${tab} is session ${id}'s now`, {before, by, host, ...(newRun ? {newRun} : {})}));   // which tab a session follows, and why
-  review.setReporter(state => flow().reported(state));   // the step each form report puts its session at (lib/session-flow.js)
+  review.setReporter(state => { backgroundApplyFor(storage).moved(state.id); flow().reported(state); });   // the step each form report puts its session at (lib/session-flow.js)
   const readReported = new Set();
   // (readSites, set when a Read with Claude session starts: its sites' addresses, so each site's button is told when it ends)   // Read with Claude sessions already reported (a session's Stop can arrive more than once)
   server.setSessionReporter((id, info) => {
