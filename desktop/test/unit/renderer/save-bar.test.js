@@ -14,7 +14,7 @@ const TABS = {details: 'Your details', experience: 'Experience', answers: 'Appli
 function setup() {
   const host = el('div'), buttons = Object.fromEntries(Object.keys(TABS).map(key => [key, el('button')]));
   const opened = [];
-  const bar = pageSaveBar({host, tabs: TABS, tabButton: key => buttons[key], openTab: key => opened.push(key), words: 'Used from the next form.'});
+  const bar = pageSaveBar({host, tabs: TABS, tabButton: key => buttons[key], openTab: key => opened.push(key), words: 'Used from the next form.', target: {view: 'strategy'}});
   // A card's drafts: a Map of field → value; save() clears them unless told to fail.
   const card = (id, tab, label, {fail = '', invalid = null} = {}) => {
     const drafts = new Map();
@@ -180,6 +180,7 @@ test('leave question → Save refused: the person stays, a toast says why, the q
   assert.deepEqual(s.went, []);
   assert.equal(s.dialog().open, false);
   assert.equal(toasts.length, 1);
+  assert.deepEqual(toasts[0].target, {view: 'strategy'}, 'a click opens the page it is about');
   assert.match(toasts[0].body, /Locations: Notion is busy/);
   s.leave('jobs');
   assert.equal(s.dialog().open, true);

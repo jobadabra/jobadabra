@@ -12,6 +12,6 @@ export const wireTabLinks = (root, open) => root.querySelectorAll('[data-open-pr
 let bar = null;
 export function profileBar() {
   bar ||= pageSaveBar({host: document.getElementById('profile-dock') || document.querySelector('[data-settings-page="profile"]'), tabs: PROFILE_TABS, tabButton, openTab: key => tabButton(key)?.click(),
-    words: t('pagesDetails.draftsStay'), area: t('pagesCommon.profile')});
+    words: t('pagesDetails.draftsStay'), area: t('pagesCommon.profile'), target: {view: 'settings', section: 'profile'}});
   return bar;
 }

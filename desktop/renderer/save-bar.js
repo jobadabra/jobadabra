@@ -44,7 +44,8 @@ async function saveEach(open) {
 
 // host: where the bar sits (the end of the page; it sticks to the bottom, above Application sessions). tabs: {key: label} of the page's tabs; tabButton(key):
 // the tab's button (gets .has-drafts); openTab(key): shows a tab (a failed field's tab opens). words: the muted line ("The extension uses them from the next form").
-export function pageSaveBar({host, tabs = {}, tabButton = () => null, openTab = () => {}, words = '', savedWords = t('helpers.saved'), area = t('helperState.thisPage'), saveLabel = t('helperState.saveAll')}) {
+// target: the page a click on the "Not saved" toast opens (targets.js).
+export function pageSaveBar({host, tabs = {}, tabButton = () => null, openTab = () => {}, words = '', savedWords = t('helpers.saved'), area = t('helperState.thisPage'), saveLabel = t('helperState.saveAll'), target = null}) {
   const sources = [];
   let running = null, onward = null, holding = null, brokenShown = false;   // running: the save in flight; onward: the move that waits for it
   const node = el('div', 'save-bar page-save-bar');
@@ -131,7 +132,7 @@ export function pageSaveBar({host, tabs = {}, tabButton = () => null, openTab = 
     if (!first) return;
     const {ok} = await saveAll(), go = onward;
     onward = null;
-    if (ok) go(); else settingRefused(note.textContent);
+    if (ok) go(); else settingRefused(note.textContent, {target});
   }
 
   function discardAll({ask = true} = {}) {

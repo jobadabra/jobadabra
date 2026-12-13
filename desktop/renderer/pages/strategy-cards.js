@@ -94,7 +94,7 @@ export function strategyBar(deps) {
   if (bar) return bar;
   redraw = deps.redraw;
   bar = pageSaveBar({host: $('strategy-bar-host'), tabs: {'strategy-yours': t('pagesCommon.yourStrategy')}, tabButton: key => document.querySelector(`.strategy-tabs [data-tab="${key}"]`),
-    openTab: showTab, area: t('pagesExtraLabels.strategy'), saveLabel: t('pagesFinalLabels.saveStrategy'), words: t('pagesAuditThird.a204'), savedWords: t('pagesAuditThird.a205')});
+    openTab: showTab, target: {view: 'strategy'}, area: t('pagesExtraLabels.strategy'), saveLabel: t('pagesFinalLabels.saveStrategy'), words: t('pagesAuditThird.a204'), savedWords: t('pagesAuditThird.a205')});
   const reloadSoon = () => { clearTimeout(reloading); reloading = setTimeout(deps.reload, 50); };
   for (const [key, card] of Object.entries(CARDS)) {
     if (card.own) continue;
