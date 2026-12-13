@@ -405,7 +405,7 @@ export const messages = {
   "hostedMissed": "Votre vérification de {clock} n’a pas eu lieu",
   "hostedMissedBody": "Votre Mac était en veille ou éteint. Toujours actif effectue la vérification sur nos serveurs et envoie les offres par e-mail, même Mac éteint.",
   "hostedFirst": "De nouvelles offres chaque jour, même si votre Mac est éteint",
-  "hostedFirstBody": {"one": "Votre première recherche a trouvé {count} offre. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail.", "other": "Votre première recherche a trouvé {count} offres. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail."},
+  "hostedFirstBody": {"one": "Votre première recherche a trouvé {count} offre. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail.", "many": "Votre première recherche a trouvé {count} d’offres. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail.", "other": "Votre première recherche a trouvé {count} offres. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail."},
   "hostedFirstLater": "Votre première recherche a trouvé des offres. Toujours actif relance la recherche chaque jour sur nos serveurs et vous envoie les nouveautés par e-mail.",
   "hostedFirstFree": "Offre gratuite : une recherche par jour, payée par votre crédit IA gratuit.",
   "hostedFirstPro": "Pro : chaque recherche utilise votre crédit IA.",

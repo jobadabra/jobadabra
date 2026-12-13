@@ -405,7 +405,7 @@ export const messages = {
   "hostedMissed": "Il controllo delle {clock} non è stato eseguito",
   "hostedMissedBody": "Il Mac era in stop o spento. Sempre attivo esegue il controllo sui nostri server e invia le offerte via e-mail, anche a Mac spento.",
   "hostedFirst": "Nuove offerte ogni giorno, anche a Mac spento",
-  "hostedFirstBody": {"one": "La prima ricerca ha trovato {count} offerta. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail.", "other": "La prima ricerca ha trovato {count} offerte. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail."},
+  "hostedFirstBody": {"one": "La prima ricerca ha trovato {count} offerta. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail.", "many": "La prima ricerca ha trovato {count} di offerte. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail.", "other": "La prima ricerca ha trovato {count} offerte. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail."},
   "hostedFirstLater": "La prima ricerca ha trovato delle offerte. Sempre attivo cerca di nuovo ogni giorno sui nostri server e ti invia le novità via e-mail.",
   "hostedFirstFree": "Piano gratuito: una ricerca al giorno, pagata con il credito IA gratuito.",
   "hostedFirstPro": "Pro: ogni ricerca usa il tuo credito IA.",

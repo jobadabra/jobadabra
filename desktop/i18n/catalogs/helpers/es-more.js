@@ -405,7 +405,7 @@ export const messages = {
   "hostedMissed": "No se ejecutó la comprobación de las {clock}",
   "hostedMissedBody": "Tu Mac estaba en reposo o apagado. Siempre activo ejecuta la comprobación en nuestros servidores y envía ofertas por correo, incluso con el Mac apagado.",
   "hostedFirst": "Nuevas ofertas cada día, incluso con el Mac apagado",
-  "hostedFirstBody": {"one": "Tu primera búsqueda encontró {count} oferta. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo.", "other": "Tu primera búsqueda encontró {count} ofertas. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo."},
+  "hostedFirstBody": {"one": "Tu primera búsqueda encontró {count} oferta. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo.", "many": "Tu primera búsqueda encontró {count} de ofertas. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo.", "other": "Tu primera búsqueda encontró {count} ofertas. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo."},
   "hostedFirstLater": "Tu primera búsqueda encontró ofertas. Siempre activo vuelve a buscar cada día en nuestros servidores y te envía las novedades por correo.",
   "hostedFirstFree": "Plan gratuito: una búsqueda al día, pagada con tu crédito de IA gratuito.",
   "hostedFirstPro": "Pro: cada búsqueda usa tu crédito de IA.",
