@@ -26,6 +26,7 @@ export const messages = {
   "botDigests": "Botul tău: rezumate și mementouri, cu butoane.",
   "botConnect": "Botul tău. Conectează-l mai întâi:",
   "botLost": "Telegram este ales, dar neconectat: nu se trimite nimic acolo. Conectează-l sau dezactivează-l.",
+  "notifyJoin": "Am trimis un cod de 6 cifre la {email}. Introdu-l ca să primești e-mailuri și de la această instalare.",
   "notifyOffline": "Offline: adresa se salvează când site-ul devine accesibil.",
   "telegramNotDelivering": "Telegram nu livrează",
   "telegramNotConnected": "Telegram neconectat",

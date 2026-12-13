@@ -3,13 +3,14 @@ import {finalText} from '../final-pages-copy.js';
 // The state and the two actions are handed in by pages/focus-suggestions.js, which owns the card and already opens Settings and shows toasts: this module imports no page, so the palette
 // (pages/nav.js) adds no import cycle (the arch gate counts them: #3011). `add` is the palette's (group, label, hint, keywords, run). Guard: test/unit/renderer/notify-commands.test.js.
 import '../../i18n/screens-pages.js';
+import '../../i18n/screens.js';
 import {t} from '../../i18n/index.js';
 import {offerCard} from '../notify-words.js';
 
-let state = null, actions = {open: () => {}, resend: () => {}};
+let state = null, actions = {open: () => {}, resend: () => {}, code: () => {}};
 /** Remembers notifyState's answer for the palette (called when the card's state is read). */
 export const setNotifyState = value => { state = value; };
-/** The card's own two actions: `open` shows Settings → Notifications, `resend` sends the confirm mail again and says the result. */
+/** The card's own two actions: `open` shows Settings → Notifications, `resend` sends the confirm mail again and says the result, `code` shows Settings → Notifications and e-mails a new code for an address another install uses (lib/email-join.js). */
 export const setNotifyActions = value => { actions = value; };
 
 /** Shows Settings → Notifications (the card's own action), for the pop-ups' "Use Telegram" and "Open Notifications". */
@@ -17,6 +18,7 @@ export const openNotifications = () => actions.open();
 
 /** Adds the palette commands for the current state (none while a channel works or the state is unread). */
 export function addNotifyCommands(add) {
+  if (state?.join) add(t('pagesCommon.settings'), t('screenStaticAutomation.notifyCodeAgain'), t('helperState.notifyJoin', {email: state.join}), 'code verify address e-mail email inbox new resend', () => actions.code());
   const card = offerCard(state);
   if (!card) return;
   add(t('pagesCommon.settings'), finalText('notifyOffer'), t('pagesExtraLabels.emailTelegram'), 'notify notification email e-mail telegram message reminder alert tell me', () => actions.open());

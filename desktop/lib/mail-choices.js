@@ -193,7 +193,7 @@ async function turnOnNow(storage, row, {address = '', name = '', save, fetcher =
   if (!emailing(storage)) {
     if (!address) return notificationFailure({ok: false, error: WORDS.need_address}, 'needAddress');
     const saved = await save({by: [...new Set([...channelsOf(storage), 'email'])], email: address, consentVia: 'settings', consentGiven: 'switched', consentWording: rowLine(name || row)});
-    if (!saved.ok) return passedFailure(saved, {ok: false, error: saved.error || WORDS.not_saved});
+    if (!saved.ok) return passedFailure(saved, {ok: false, error: saved.error || WORDS.not_saved, ...(saved.join ? {join: saved.join} : {})});   // join: a code was e-mailed (lib/email-join.js)
     addressSaved = true;
     // Why (6 Nov 2026, owner; 8 Nov 2026, owner: "On everywhere"): without Always on the other rows start off; with it everything starts on, and the four automation mails (AUTOMATION) start on in both.
     const others = await writeUnchosen(storage, (other, mode) => mode === 'always' || AUTOMATION.includes(other.id), fetcher, row);   // Why (8 Nov 2026, owner: "On everywhere"): the four automation mails start on in Mac only too

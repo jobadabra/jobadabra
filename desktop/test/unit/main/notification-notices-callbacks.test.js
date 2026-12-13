@@ -32,7 +32,7 @@ beforeEach(t => {
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: NOW});
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const path = new URL(url).pathname;
-    if (new URL(url).origin !== 'https://www.jobadabra.top' || !['/api/account/email', '/api/account/email/resend', '/api/mail/choices'].includes(path)) return trip(`network ${url}`);
+    if (new URL(url).origin !== 'https://www.jobadabra.top' || !['/api/account/email', '/api/account/email/resend', '/api/account/email/join', '/api/mail/choices'].includes(path)) return trip(`network ${url}`);
     calls.push({url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null});
     const answer = responses.shift(); if (answer instanceof Error) throw answer;
     if (!answer) return trip('unexpected request');
@@ -53,10 +53,11 @@ test('email validation follows the invocation locale while canonical log text an
 
 test('reason-map errors project only at IPC reply, leaving producer results and raw provider text canonical', async () => {
   responses.push({ok: false, error: 'taken'}); const result = await channel.call(storage, 'PUT', '/api/account/email', {email: 'original@example.test'}, globalThis.fetch);
-  assert.deepEqual(result, {ok: false, error: 'That address already has a Jobadabra account. Use another address, or sign in with it once Pro is out.'});
-  responses.push({ok: false, error: 'taken'}); setLocale('de');
-  assert.deepEqual(await invoke('notifySave', {by: ['email'], email: 'original@example.test'}), {ok: false, error: 'Für diese Adresse gibt es bereits ein Jobadabra-Konto. Verwenden Sie eine andere Adresse oder melden Sie sich damit an, sobald Pro verfügbar ist.'});
-  assert.equal(logs.at(-1)[2].error, result.error);
+  assert.deepEqual(result, {ok: false, error: 'Another install already uses that address. Enter it in Settings → Notifications: we send it a code.', code: 'taken'});
+  responses.push({ok: false, error: 'taken'}, {ok: true, minutes: 10}); setLocale('de');
+  assert.deepEqual(await invoke('notifySave', {by: ['email'], email: 'original@example.test'}), {ok: false, join: 'original@example.test',
+    error: 'Eine andere Installation nutzt diese Adresse bereits, deshalb haben wir ihr einen 6-stelligen Code gesendet. Geben Sie ihn unter Einstellungen → Benachrichtigungen ein.'});
+  assert.equal(logs.at(-1)[2].error, 'Another install already uses that address, so we sent it a 6-digit code. Enter the code in Settings → Notifications.');
   const raw = 'Provider {error} Mac ⌘K'; responses.push({ok: false, error: raw});
   assert.deepEqual(await invoke('notifySave', {by: ['email'], email: 'original@example.test'}), {ok: false, error: raw});
 });

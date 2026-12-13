@@ -1311,6 +1311,11 @@
               <div class="switch-row"><span class="switch"><input type="checkbox" id="notify-email" aria-label="Tell me by email" data-i18n-aria-label="screenStaticAttributes.text79"><span></span></span>
                 <span><span data-i18n="screenCommon.email">Email</span><span class="muted small" id="notify-email-note" data-i18n="screenStaticAutomation.text382">New matches, reminders and answers in your inbox.</span></span></div>
               <label class="inline-field"><span data-i18n="screenStaticAutomation.text383" data-i18n-slot>Email address</span><input type="email" id="notify-address" placeholder="you@example.com" autocomplete="email"></label>
+              <div class="notify-join" id="notify-join" hidden>
+                <p class="muted small" id="notify-join-text"></p>
+                <label class="inline-field"><span data-i18n="screenStaticAutomation.notifyCode" data-i18n-slot>Code from the e-mail</span><input id="notify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456"></label>
+                <div class="panel-actions"><button type="button" class="primary" id="notify-code-go" data-i18n="screenStaticAutomation.notifyCodeGo">Use this address</button><button type="button" class="secondary" id="notify-code-again" data-i18n="screenStaticAutomation.notifyCodeAgain">Send a new code</button></div>
+              </div>
               <label class="inline-field"><span data-i18n="screenStaticAutomation.text384" data-i18n-slot>Everything except new matches</span><select id="notify-cadence"><option value="daily" data-i18n="screenStaticAutomation.text385">One email a day</option><option value="weekly" data-i18n="screenStaticAutomation.text386">One email a week (Mondays)</option></select></label>
               <div class="switch-row"><span class="switch"><input type="checkbox" id="notify-app" aria-label="Tell me by app notifications" data-i18n-aria-label="screenStaticAttributes.text81"><span></span></span>
                 <span><span data-i18n="screenStaticAutomation.text387">App notifications</span><span class="muted small" data-i18n="screenStaticAutomation.text388">A notification on this computer while the app is open.</span></span></div>

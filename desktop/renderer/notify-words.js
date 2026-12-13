@@ -19,7 +19,7 @@ export function notes(state, error = '') {
   const lostBot = (state.chosen || []).includes('telegram') && !state.telegram;   // chosen, then the bot was lost: said, never dropped in silence
   const message = error || (lostBot ? t('helperState.botLost') : '')
     || (state.reached ? '' : t('helperState.notifyOffline'));
-  return {email, telegram, message};
+  return {email, telegram, message, join: state.join ? t('helperState.notifyJoin', {email: state.join}) : ''};   // join: the address whose e-mailed code is awaited (lib/email-join.js)
 }
 
 // Telegram is one way to be told; with e-mail chosen it is optional (Connections' alert and dot), unless the person chose it (`chosen`: settings.notifyBy, before unset-up channels are dropped).

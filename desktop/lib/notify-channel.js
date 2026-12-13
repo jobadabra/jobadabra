@@ -61,7 +61,7 @@ export function refreshLanguage(storage, fetcher = globalThis.fetch, {force = fa
 }
 
 const WORDS = {
-  taken: 'That address already has a Jobadabra account. Use another address, or sign in with it once Pro is out.',
+  taken: 'Another install already uses that address. Enter it in Settings → Notifications: we send it a code.',
   pro: 'That account is a Pro account; its address changes through Pro sign-in.',
   unauthorized: 'This install could not be recognised by the website. Try again in a minute.',
 };
@@ -75,7 +75,7 @@ export async function call(storage, method, path, body, fetcher) {   // exported
     const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {'x-api-key': key, ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     const answer = await response.json().catch(() => ({}));
     if (answer.ok) return answer;
-    const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {})};
+    const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {}), ...(answer.error === 'taken' ? {code: 'taken'} : {})};   // code: lib/email-join.js asks for the e-mailed code
     return Object.hasOwn(WORDS, answer.error) ? notificationFailure(result, answer.error) : answer.error ? result : notificationFailure(result, 'notAccepted');
   } catch { return notificationFailure({ok: false, error: 'The website could not be reached. Try again when you are online.'}, 'unreachable'); } finally { clearTimeout(timer); }
 }

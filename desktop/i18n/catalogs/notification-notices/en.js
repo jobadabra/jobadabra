@@ -1,6 +1,13 @@
 // English null entries explicitly inherit canonical source diagnostics; translated catalogs keep the same key contract.
 export default {
   "taken": null,
+  "joinSent": null,
+  "joinDigits": null,
+  "joinWrong": null,
+  "joinExpired": null,
+  "joinLocked": null,
+  "joinWait": null,
+  "joinNotSent": null,
   "pro": null,
   "unauthorized": null,
   "keyMissing": null,
