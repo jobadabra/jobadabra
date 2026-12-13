@@ -124,6 +124,7 @@ test('both schedules leave the job out from then on', () => {
   assert.equal(mayTake([job]).length, 1);
   assert.deepEqual(mayTake([job], {taken: settings.scheduledApply.taken}), []);
   assert.deepEqual(markNotSent(storage, {jobs: [{url: URL1}, {url: 'https://jobs.example.test/9'}]}).jobs.map(each => !!each.notSent), [true, false], 'every reader of the job list knows it, so the tab and the report never call it automatic');
+  assert.deepEqual(mayTake([{...job, notSent: true}]), [], 'for good: also once the list of jobs taken before has let it go (it keeps the last 500)');
   assert.deepEqual(mayTake([job], {open: () => true}), [], 'and while it waits to be checked: its application is open');
 });
 
