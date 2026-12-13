@@ -152,7 +152,7 @@ test('a Settings refresh during an engine save never undoes the switch: the save
   const ready = {installed: true, authenticated: true, state: 'ready'};
   window.pilot = {
     state: async () => ({settings: latest, secrets: {}, ownSecrets: {}}),
-    claudeCodeStatus: async () => ready, codexStatus: async () => ready,
+    claudeCodeStatus: async () => ready, codexStatus: async () => ready, antigravityStatus: async () => ready,
     verifyClaudeCode: async () => ready, claudePrereqs: async () => ({}),
     setAiEngine: id => { saving.resolve(id); return reply.promise; },
   };

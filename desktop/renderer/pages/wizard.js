@@ -17,7 +17,7 @@ import {initMagic, initWandBurst} from '../magic.js';
 // The AI step's engine chooser (pages/ai-engine.js): mounted the first time the step opens. Nothing is pre-selected;
 // Continue once the user picked one that can run (Claude Code verified, or an API key saved or typed).
 let chooser = null;
-// The setup's key steps (index.html): each API engine's part, input and message, and the start its keys have (Google's have had more than one: the check decides).
+// The setup's key steps (index.html): each API engine's part, input and message, and the start its keys have (a Gemini key's has changed before, so there the check decides).
 const KEY_STEP = {api: {part: 'ai-key-part', input: 'anthropic-key', message: 'ai-message', starts: 'sk-ant-', shape: 'pagesSetup.anthropicKey'},
   openai: {part: 'ai-openai-key-part', input: 'openai-key', message: 'ai-openai-message', starts: 'sk-', shape: 'pagesSetup.openaiKey'},
   gemini: {part: 'ai-gemini-key-part', input: 'gemini-key', message: 'ai-gemini-message', starts: '', shape: 'aiEngines.geminiShape'},

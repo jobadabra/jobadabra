@@ -183,7 +183,7 @@ test('apply-mode labels translate without changing persisted mode ids, runners o
 test('AI engine chooser localizes descriptions while keeping engine ids, fallback settings and billing ids stable', async () => {
   const {execFileSync} = await import('node:child_process');
   const output = execFileSync(process.execPath, ['--input-type=module', '-e', "import {setLocale} from './i18n/index.js'; setLocale('ro'); const {TEXT,chosen,billingLabel,ENGINE_CHOICES}=await import('./renderer/ai-engine-view.js'); console.log(JSON.stringify({title:TEXT.title,choice:chosen({aiEngine:'codex'}),billing:billingLabel({billing:'ChatGPT plan'}),ids:ENGINE_CHOICES.map(item=>item[0])}));"], {cwd: root, encoding: 'utf8'});
-  assert.deepEqual(JSON.parse(output), {title: 'Motor de execuție', choice: 'codex', billing: 'Codex · planul tău', ids: ['free','family-claude','family-openai','cli','codex']});
+  assert.deepEqual(JSON.parse(output), {title: 'Motor de execuție', choice: 'codex', billing: 'Codex · planul tău', ids: ['free','family-claude','family-openai','cli','codex','family-google','antigravity','family-openrouter']});
 });
 
 test('desktop assistant display translates while its copied instruction stays canonical', async () => {
