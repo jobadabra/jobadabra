@@ -22,6 +22,7 @@ import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {startFlowHealth} from './flow-health.js';
+import {startFeatureSteps, tellFeatureSteps} from './feature-steps.js';
 import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
@@ -117,12 +118,13 @@ export function registerTelemetryHandlers(ctx) {
     });
     // Key flows (Connect Gmail…): each attempt's start and end, and the ones the last run left open (lib/flow-health.js).
     startFlowHealth({storage, version: identity.version, record: (kind, fields) => telemetry.record(kind, fields), track, enabled: telemetry.enabled});
+    startFeatureSteps({storage, track: analytics?.track, enabled: telemetry.enabled});   // which features are never used, and why (lib/feature-steps.js)
     review.onState(applyFlowWatch.form);   // Apply's part of it: each form report (its session changes come through lib/session-handlers.js watchSessions)
     // A form tab the app opened must be taken by the extension: one "tab" event per tab, taken or the step that failed (lib/tab-expect.js).
     startTracking({record: fields => { telemetry.record('tab', fields); appLog('apply', `form tab: ${fields.outcome}`, {ms: fields.ms}); },
       isBound: id => review.tabOf(id) !== '', extensionSeen: server.extensionHeard,   // Why (#2536): classify extension silence from any browser's check-in, as with pooled tab knowledge.
       isLive: id => { const session = terminals.get(id); return !!session && !session.outcome && !session.endedAt; }});
-    setTimeout(() => { healthOnce(); telemetry.flush(); }, 60 * 1000);
-    setInterval(() => { healthOnce(); telemetry.flush(); }, 10 * 60 * 1000);
+    setTimeout(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 60 * 1000);
+    setInterval(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 10 * 60 * 1000);
   }
 }

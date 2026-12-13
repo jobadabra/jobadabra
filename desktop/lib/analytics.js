@@ -9,13 +9,14 @@ import {scrub} from './telemetry.js';
 export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'first_search_done', 'kit_prepared', 'apply_started', 'applied',
   'feedback_sent', 'update_installed', 'screen_time', 'ui_click',
   'ui_stuck', 'palette_empty',   // a button pressed with nothing happening or again and again, a ⌘K search that found nothing (owner, 13 Dec 2026)
+  'feature_step',   // how far the person got with a feature: not ready, never saw it, saw it, used it (lib/feature-steps.js; owner, 13 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
   'ai_setup_state'];   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
 export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'interviews', 'strategy', 'settings', 'reports'];
 // What the window may report about use (renderer/usage-signals.js): seconds on a screen, split active/idle, and a click as a control's own name plus its place in the window
 // (whole percents). Anything else is dropped; no label, text or content ever travels.
 /** Signals of use, not steps: they stay out of the crash trail (lib/telemetry-handlers.js). */
-export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty'];
+export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty', 'feature_step'];
 /** The crash trail's writer, given steps only: a press is no step. */
 export const stepsOnly = note => (event, props) => { if (!USE_SIGNALS.includes(event)) note(event, props); };
 const NAME = /^[a-z][a-z0-9_-]{0,29}$/;   // its own copy, not the window's (renderer/usage-signals.js CONTROL): this side checks what the window sends

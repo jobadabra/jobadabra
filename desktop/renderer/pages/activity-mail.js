@@ -249,6 +249,7 @@ function interviewPanel(report) {
   const prep = prepAction(interview.company) || jobPrep(interview.company, interview.title);
   const go = el('button', prep?.busy ? 'secondary' : 'primary', prep ? prep.label : t('pagesCommon.prepareInterview'));
   go.type = 'button';
+  go.dataset.feature = 'prep';   // feature-signals.js
   wand(go);
   if (prep?.busy) go.prepend(el('span', 'spinner small'));
   go.title = prep ? prep.title || '' : t('pagesActivity.placeInterview');
