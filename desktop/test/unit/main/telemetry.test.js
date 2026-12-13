@@ -85,6 +85,9 @@ test('a test run never reports: CI, the end-to-end journey and an explicit "0" a
   assert.equal(reportingOff({JOBADABRA_TELEMETRY: '1'}, {packaged: false}), '');   // a developer who wants to see reports
   assert.equal(reportingOff({JOBADABRA_TELEMETRY: '0'}, {packaged: false}), 'a development build');   // "0" is off, not a value (8 test runs counted as installs on 2 Oct 2026)
   assert.equal(reportingOff({JOBADABRA_TELEMETRY: 'off'}, {packaged: false}), 'a development build');
+  // The app the installer opens on a CI Windows PC: started by Windows, so without the job's CI mark; only the PC's own user name tells it.
+  for (const own of [{USERNAME: 'runneradmin'}, {USERPROFILE: 'C:\\Users\\runneradmin'}]) assert.match(reportingOff(own, {packaged: true}), /CI/, JSON.stringify(own));
+  assert.equal(reportingOff({USERNAME: 'runner', USERPROFILE: 'C:\\Users\\runner'}, {packaged: true}), '');   // a person may be called that
   for (const flag of ['JOBADABRA_E2E', 'CI', 'GITHUB_ACTIONS', 'JOBADABRA_SMOKE', 'JOBADABRA_PTY_SMOKE']) {
     assert.match(reportingOff({[flag]: '1', JOBADABRA_TELEMETRY: '1'}, {packaged: true}), /test|CI|journey|smoke/i, flag);
   }
