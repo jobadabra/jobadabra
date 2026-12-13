@@ -11,7 +11,9 @@ const read = file => readFileSync(join(renderer, file), 'utf8');
 
 test('only the shared row renderer draws a job row (a new list uses it, so it gets the fixed height)', () => {
   const drawers = walk(renderer).filter(f => f.endsWith('.js') && /el\('article', 'job-row/.test(readFileSync(f, 'utf8')));
-  assert.deepEqual(drawers.map(f => f.slice(renderer.length).replaceAll('\\', '/')), ['pages/jobs-render.js']);
+  // The tour's sample (owner, 13 Dec 2026) is one drawn row for one tour stop, never a row of a list, so it has no reason or chip line to keep level with others.
+  const drawings = ['pages/tour-sample.js'];
+  assert.deepEqual(drawers.map(f => f.slice(renderer.length).replaceAll('\\', '/')).filter(f => !drawings.includes(f)), ['pages/jobs-render.js']);
 });
 
 test('the row always draws its reason and chip lines, and its place is one line', () => {
