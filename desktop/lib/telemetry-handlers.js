@@ -127,6 +127,10 @@ export function registerTelemetryHandlers(ctx) {
     setTimeout(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 60 * 1000);
     setInterval(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 10 * 60 * 1000);
   }
-  // Which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on.
-  if (!DEMO) startFeatureSteps({features: FEATURES, storage, track: analytics?.track, enabled: () => !!telemetry?.enabled()});
+  startMarks({DEMO, storage, track: analytics?.track, telemetry});
+}
+
+/** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */
+function startMarks({DEMO, storage, track, telemetry}) {
+  if (!DEMO) startFeatureSteps({features: FEATURES, storage, track, enabled: () => !!telemetry?.enabled()});
 }
