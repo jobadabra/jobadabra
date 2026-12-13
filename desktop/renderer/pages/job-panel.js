@@ -26,7 +26,6 @@ import {jobHint, lookAtJob} from './feature-hints.js';
 import {canTailor, tailoringNow, tailorRun} from '../tailor-run.js';
 import {wand} from '../magic.js';
 import {jobPlace} from '../targets.js';
-import {sayRefused} from './startup.js';
 
 const state = {url: '', job: null, page: null, stage: 'none', restError: '', tab: 'overview', tabs: new Map(), expanded: false, asked: 0, back: null};
 export const panelUrl = () => state.url;
@@ -65,7 +64,7 @@ function cvButton(job) {
 /** The pill's and the bar's press: the job's one run; a refusal says why, with the way out (no AI credit: the top-up dialog). */
 async function tailorHere(job) {
   const result = await tailorRun(job);
-  if (!result.ok && !result.needsAi) sayRefused(t('pagesJobs.tailorFailed'), {...result, error: result.error || t('pagesCommon.tryAgain')}, {place: jobPlace(job), retry: () => tailorHere(job)});
+  if (!result.ok && !result.needsAi) shared.sayRefused(t('pagesJobs.tailorFailed'), {...result, error: result.error || t('pagesCommon.tryAgain')}, {place: jobPlace(job), retry: () => tailorHere(job)});
 }
 
 // The next-interview bar's Prepare: the interview prep dialog (pages/prep.js, as Focus opens it) for this job's application. Loaded when asked: prep.js opens this panel.

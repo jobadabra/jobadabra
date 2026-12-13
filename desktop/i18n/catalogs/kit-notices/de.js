@@ -23,5 +23,7 @@ export const messages = {
   "warningsSuffix": {
     "one": ", {count} zu prüfen",
     "other": ", {count} zu prüfen"
-  }
+  },
+  "batchTailoring": "CV {at} von {total} wird angepasst: {job} (je 1–2 Minuten)…",
+  "batchNotTailored": "Der CV konnte nicht angepasst werden, daher wurde nichts gesendet: {reason}"
 };

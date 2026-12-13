@@ -1,6 +1,6 @@
 /* global document, window */
 // The feature hints in the app's demo window, layer 2 (owner, 13 Dec 2026): a job whose pill and bar already say Tailor CV gets no hint about it (owner, 13 Dec 2026); the line itself, Not now, and nothing more that day.
-// The real picker (lib/feature-hints.js) answers through the real channel, on the demo's jobs (JOBADABRA_DEMO_HINTS, lib/discovery-handlers.js). Safety: no blocked action may be an application.
+// The real picker (lib/feature-hints.js) answers through the real channel, on the demo's jobs; only its drawing is asked for by the test, because the panel itself asks for no hint on such a job (JOBADABRA_DEMO_HINTS, lib/discovery-handlers.js). Safety: no blocked action may be an application.
 // Job: serve stored answers
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

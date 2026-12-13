@@ -43,7 +43,7 @@ async function tailoredFirst(job) {
   if (shared.state) shared.state.settings = saved || {...shared.state.settings, ...patch};
   document.dispatchEvent(new CustomEvent('tailor-offer', {detail: patch}));   // Settings → Apply's switch (pages/apply-settings.js)
   if (said === 1) {
-    if (!offerOn(patch)) wired.toastMessage({title: t('pagesTailorFirst.stopped'), body: t('pagesTailorFirst.stoppedText'), target: {card: 'apply-tailor'}});
+    if (!offerOn(patch)) wired.toastMessage({title: t('pagesTailorFirst.stopped'), body: t('pagesTailorFirst.stoppedText'), target: {card: 'apply-tailor'}, tone: 'info'});
     return true;
   }
   const result = await tailorRun(job, {show: false});

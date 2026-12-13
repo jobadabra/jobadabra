@@ -124,7 +124,7 @@ function settleDrafted(outcomes, codes, jobs, chosen, options) {
   });
 }
 
-import {tailorChosen} from './apply-tailor.js';
+import {tailorFirst} from './apply-tailor.js';
 import {formUrl, isFormOf} from './form-address.js';
 import {browserData} from './browser-profile.js';
 import {readsChanged} from './shared-read.js';
@@ -348,6 +348,12 @@ export function onlyThese(list, jobCodes) {
   };
 }
 
+/** The batch's answer when no job can start: why, with each job's outcome when some were tried. */
+function noneChosen(outcomes, why, jobs, eligibility) {
+  if (!outcomes.length) return {ok: false, error: why || nothingStarted(jobs, eligibility)};
+  return {ok: false, error: why || 'No applications were started. Review the outcomes for each job.', outcomes};
+}
+
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
 export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {focus = openFormTab, enqueue = null, tailor = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
@@ -377,13 +383,9 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     chosen = pick(jobs.filter(job => !refused.has(job.code)), n, eligibility);
   }
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
-  if (!chosen.length) return {ok: false, error: outcomes.length ? (why || 'No applications were started. Review the outcomes for each job.') : (why || nothingStarted(jobs, eligibility)), ...(outcomes.length ? {outcomes} : {})};
-  if (tailor) {   // "Tailor each CV first" (owner, 13 Dec 2026): a job left out here keeps its reason for the dialog
-    const {ready, left} = await tailorChosen(chosen, tailor, report), out = new Set(left.map(item => item.url));
-    outcomes = [...outcomes.filter(item => !out.has(item.url)), ...left];
-    chosen = ready;
-    if (!chosen.length) return {ok: false, error: left[0].reason, outcomes};
-  }
+  if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility);
+  ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
+  if (!chosen.length) return {ok: false, error: outcomes.at(-1).reason, outcomes};
   // Why (2026-10-28, Background apply B; 7 Nov 2026, #3424): hidden-browser mode never falls through to visible Chrome; its queue carries this batch’s captured eligibility choice and its outcomes join kit-preparation results for the dialog.
   if (mode === 'background') {
     const result = enqueue ? await enqueue(chosen, applyMode, eligibility) : {ok: false, error: 'Background applying is not available in this version.'};

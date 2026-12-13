@@ -407,6 +407,7 @@ export async function init() {
   // One job's Re-score, from its ring, its menu, its drawer and ⌘K.
   shared.rescoreJob = job => rescoreJob(job, {reload: loadJobs, toast: toastMessage, refuse: (title, result) => sayRefused(title, result, {place: {view: 'jobs'}}),
     fitOf: one => shared.allJobs.find(other => other.url === one.url)?.fit});
+  shared.sayRefused = sayRefused;   // the job's panel says its refusals through it: importing startup.js there closed an import cycle
   shared.scoreFound = startScoreQueue;   // a row's "Score" press (pages/score-queue-draw.js)
   wireApplyDialog({startedApplying, openJob: openJobPanel});
   wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn), onStored: fn => window.pilot.onReadinessStored?.(fn),
