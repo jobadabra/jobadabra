@@ -152,6 +152,11 @@
    "kind": "app"
   },
   {
+   "path": "/api/notify/daily",
+   "kind": "app",
+   "methods": ["PUT", "DELETE"]
+  },
+  {
    "path": "/api/notify/email",
    "kind": "app"
   },

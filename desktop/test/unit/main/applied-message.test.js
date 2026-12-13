@@ -8,7 +8,8 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 const AT = Date.parse('2026-11-08T09:12:00Z');
 function world({channels = ['email', 'app'], send = null} = {}) {
   const timers = [], sent = [];
-  const message = createAppliedMessage({settings: () => ({}), secret: () => ''}, {now: () => AT, setTimer: (fn, ms) => { const timer = {fn, ms}; timers.push(timer); return timer; },
+  let settings = {};
+  const message = createAppliedMessage({settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }, secret: () => ''}, {now: () => AT, setTimer: (fn, ms) => { const timer = {fn, ms}; timers.push(timer); return timer; },
     channels: () => channels, sendEmail: async mail => { if (send) return send(mail); sent.push(mail); return true; }, log: () => {}});
   const fire = async () => { while (timers.length) await timers.shift().fn(); };
   return {message, sent, timers, fire};

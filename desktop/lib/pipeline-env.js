@@ -19,6 +19,7 @@ const LOCAL_TEXTS = {JOBADABRA_PROFILE_FILE: TEXT_FILES.profile, JOBADABRA_ANSWE
 
 import {ROOT} from './root.js';
 import {isolatedFile} from './keychain.js';
+import {dailyEnv} from './daily-message.js';
 import {notifyEnv} from './notify-channel.js';
 import {mailOffEnv} from './mail-choices.js';
 import {euresOn} from './eures-on.js';
@@ -167,6 +168,7 @@ export function pipelineEnv(storage, parent = process.env) {
   Object.assign(env, poolShare.variables(storage) || {});  // "Help the pool grow": only when the user turned it on
   if (settings.telegramChatId) env.TELEGRAM_CHAT_ID = String(settings.telegramChatId);
   Object.assign(env, notifyEnv(storage));   // how the person wants to be told (Settings → Notifications): src/notify.py
+  Object.assign(env, dailyEnv(storage));   // where new matches are in the one daily message (src/notify.py daily)
   Object.assign(env, mailOffEnv(storage));   // the rows the person switched off: the engine sends none of them (src/notify.py mail_off)
   for (const [key, value] of Object.entries(settings.notionIds || {})) if (value) env[key] = value;
   return env;

@@ -7,6 +7,7 @@ import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import {allowed} from './mail-choices.js';
 import {log as appLog} from './log.js';
+import {joins, noteSent as noteDaily} from './daily-message.js';
 import {isScheduled, noteSent} from './scheduled-sessions.js';
 import {createBatchWindow, defaultTimer, perStorage} from './mail-batch.js';
 
@@ -41,8 +42,9 @@ export function createAppliedMessage(storage, {now = Date.now, setTimer = defaul
     add(item) {
       if (!item?.id || seen.has(item.id)) return;
       seen.add(item.id);
+      noteDaily(storage, item.id, item.at ?? now());   // one line of the daily message (lib/daily-message.js)
       if (isScheduled(storage, item.id)) { noteSent(storage, item.id); return; }   // Why (13 Dec 2026, owner approved one notification per scheduled run): the run's report counts it and says it (lib/scheduled-report.js)
-      batch.add({...item, at: item.at ?? now()});
+      if (!joins(storage, 'email')) batch.add({...item, at: item.at ?? now()});   // Why (13 Dec 2026, owner: "One a day, joined"): with the daily message this is no mail of its own
     },
   };
 }

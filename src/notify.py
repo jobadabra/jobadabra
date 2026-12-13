@@ -90,12 +90,20 @@ def mail_off(env=None):
     return {part.strip() for part in raw.split(',') if part.strip()}
 
 
+def daily(channel, env=None):
+    """Whether new matches reach `channel` in the app's one daily message (JOBADABRA_DAILY, desktop/lib/daily-message.js), so this run does not send them itself.
+    By Telegram only a scheduled run leaves them to it: a run the person asked for, maybe from the chat, answers at once. A GitHub run has no such env and sends as before."""
+    env = os.environ if env is None else env
+    joined = channel in (env.get('JOBADABRA_DAILY') or '').split(',')
+    return joined and (channel == 'email' or env.get('JOBADABRA_TRIGGER') == 'Mac schedule')
+
+
 def queue(text, markup=None, urgent=False, kind='activity', mail='', presses=()):
     """Hold a message for this run's e-mail. urgent=True sends it at once, alone (an interview notice). kind: 'matches' = the run's one new-matches mail; 'weekly' = the weekly report, its own mail (held by the site for the digest like 'activity', carrying its row);
     'activity' = held by the site for the digest. mail: the row an urgent message goes out under ('' = none); a held kind uses ROW_OF. A row the person turned off is not sent (True: nothing failed)."""
     if not wants_email():
         return True
-    if (mail if urgent else ROW_OF.get(kind, '')) in mail_off():
+    if (mail if urgent else ROW_OF.get(kind, '')) in mail_off() or (kind == 'matches' and not urgent and daily('email')):
         return True
     if urgent:
         return _post([(text, markup, presses)], mail=mail)
