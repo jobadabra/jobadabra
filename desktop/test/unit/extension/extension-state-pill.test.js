@@ -9,7 +9,7 @@ import {standingTone, versionWords} from '../../../renderer/extension-update-vie
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 
 test('the tone follows the standing, and only a copy that is connected has one', () => {
-  const tone = (standing, seen = {at: Date.now(), version: '0.9.786'}) => standingTone(extensionFrom({standing, installed: [], seen, at: Date.now()}));
+  const at = Date.parse('2026-12-13T10:00:00Z'), tone = (standing, seen = {at, version: '0.9.786'}) => standingTone(extensionFrom({standing, installed: [], seen, at}));
   assert.equal(tone('current'), '');
   assert.equal(tone(''), '', 'the store did not answer: no claim');
   assert.equal(tone('update'), 'warn');
