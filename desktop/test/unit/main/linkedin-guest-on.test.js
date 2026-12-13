@@ -31,7 +31,7 @@ test('the engine is told only by an installed build; a developer shell cannot pa
     setInstalledBuild(false);
     assert.equal(pipelineEnv(store(), {JOBADABRA_LINKEDIN_GUEST: '1'}).JOBADABRA_LINKEDIN_GUEST, undefined);
     setInstalledBuild(true);
-    const kept = Object.fromEntries(['CI', 'GITHUB_ACTIONS', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'JOBADABRA_PTY_SMOKE', 'JOBADABRA_TWIN'].map(name => [name, process.env[name]]));
+    const kept = Object.fromEntries(['CI', 'GITHUB_ACTIONS', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'JOBADABRA_PTY_SMOKE', 'JOBADABRA_TWIN', 'USERNAME'].map(name => [name, process.env[name]]));
     for (const name of Object.keys(kept)) delete process.env[name];
     try {
       assert.equal(pipelineEnv(store(), {}).JOBADABRA_LINKEDIN_GUEST, '1');
