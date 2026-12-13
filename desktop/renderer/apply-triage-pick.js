@@ -23,7 +23,7 @@ export async function pickWhenFresh(listNow, listReady, choice) {
 }
 
 export const CHIPS = {
-  auto: {label: t('helperTail.simpleForm'), tone: 'good'},   // Why (7 Nov 2026, owner: "3 general ones, and have substatus"): three statuses; the sub-status is the chip's detail
+  auto: {label: t('helperTail.canAutoApply'), tone: 'good'},   // Why (13 Dec 2026, owner's yes to "Can auto-apply · nothing needed from you"): a job with nothing left for the person has its own words, since "Simple form" also names a form that still lacks an answer; the sub-status is the chip's detail (7 Nov 2026)
   fill: {label: t('helperTail.simpleForm'), tone: 'info'},
   check: {label: t('helperTail.needsYou'), tone: 'warn'},
   none: {label: t('helperTail.skipped'), tone: 'neutral'},

@@ -24,7 +24,7 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 - [x] 1/10 The scheduled run: pool, limits, times; nothing in the app turns it on yet (proof: desktop/test/guards/safety/scheduled-apply.test.js)
 - [x] 2/10 One shared check step, also while filled forms wait (proof: desktop/test/unit/main/triage-read-controller.test.js)
 - [x] 3/10 The old Actions "Ready to send" card's code removed (nothing shows it since #4521) (proof: desktop/test/unit/ready-fill/ready-site.test.js)
-- [ ] 4/10 Jobs list: own words for "fully ready", and its filter if cheap
+- [x] 4/10 Jobs list: own words for "fully ready"; its filter left out (proof: desktop/test/unit/renderer/apply-triage-pick.test.js)
 - [x] 5/10 Applying → Ready to send, the tab with the three groups (proof: desktop/integration/app/screen-ready-tab.test.js)
 - [ ] 6/10 One report per run, with its Recent activity row
 - [ ] 7/10 Both rows live with their start states and notice, the CLAUDE.md safety line, practice app proof
