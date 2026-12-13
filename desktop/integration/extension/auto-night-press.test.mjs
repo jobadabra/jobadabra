@@ -21,17 +21,22 @@ const said = value => ({content: [{type: 'text', text: JSON.stringify(value)}], 
 const userText = params => (params.messages || []).map(message => [message.content].flat().map(part => (typeof part === 'string' ? part : part?.text || '')).join('\n')).join('\n');
 
 // The site, faked at fetch: one night of `jobs`; its AI answers the form judge from the sketch (every required field filled: ready, the form's own Submit) and the confirmation from the landed page.
-function site(jobs) {
+function site(jobs, {facts = {}, essay = null} = {}) {
   const seen = {results: [], reserved: [], asked: []};
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop(), body = options.body ? JSON.parse(options.body) : null;
     const reply = value => ({ok: true, status: 200, json: async () => value});
-    if (route === 'batch') return reply({ok: true, line: true, task: 'auto', sentAt: new Date(NOW - 600000).toISOString(), contact: CONTACT, jobs, facts: {}});
+    if (route === 'batch') return reply({ok: true, line: true, task: 'auto', sentAt: new Date(NOW - 600000).toISOString(), contact: CONTACT, jobs, facts});
     if (route === 'progress') return reply({ok: true});
     if (route === 'reserve') { seen.reserved.push(body.job); return reply({ok: true, attempt: `attempt-${body.job}`}); }
     if (route === 'result') { seen.results.push(body); return reply({ok: true}); }
     if (route !== 'ai') return reply({});
     const text = userText(body);
+    if (/<form_fields>/.test(text)) {
+      seen.asked.push('answers');
+      const fields = JSON.parse(text.split('<form_fields>')[1].split('</form_fields>')[0]);
+      return reply(said({eligible: true, eligibility_note: '', pay_asks: [], answers: fields.map(({field}) => ({field, note: '', use: 'fill', ...(field === 'why' ? {category: 'written', fact: 'none', ...essay} : {category: 'normal', fact: 'years_experience', value: '9', confidence: 'high'})}))}));
+    }
     if (/JOB APPLICATION form/.test(body.system)) {
       seen.asked.push('form');
       const empty = /· required · empty/.test(text);
@@ -57,6 +62,17 @@ test('an item with its own confirmation is filled, judged ready, reserved and pr
   assert.deepEqual(s.seen.reserved, ['j1']);
   assert.equal(forms.posts.length - before, 1, 'the form received exactly one submission');
 });
+
+// Why (14 Dec 2026, owner: "Send it (Recommended)"): the first Apply for me run on our servers filled 3 forms and sent none, because the AI had answered an optional open question on each.
+for (const [name, confidence, sends] of [['an optional question the AI answered is sent with the form', 'medium', true], ['an unfinished AI answer stops the send', 'low', false]]) {
+  test(name, {timeout: NIGHT_MS}, async () => {
+    const id = sends ? 'j3' : 'j4', url = `${URL_}?essay=1`, job = jobOf(id), before = forms.posts.length;
+    const s = site([{...job, url, kit: {answers: []}, item: {...job.item, url}}], {facts: {profile: 'Keeps Linux servers running: 9 years of experience with Linux.'}, essay: {value: 'I like keeping servers running.', confidence}});
+    await night(s);
+    assert.deepEqual(s.seen.results.map(result => result.state), [sends ? 'submitted' : 'not_submitted'], `asked: ${s.seen.asked.join(',')}`);
+    assert.equal(forms.posts.length - before, sends ? 1 : 0);
+  });
+}
 
 test('an item without its own confirmation is never reserved and the form receives nothing', {timeout: NIGHT_MS}, async () => {
   const s = site([jobOf('j2', {autoConfirmedAt: ''})]), before = forms.posts.length;

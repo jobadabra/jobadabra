@@ -46,6 +46,25 @@ test('final click requires one visible named control, valid fields, unchanged se
   assert.equal(clicks, 0);
 });
 
+// Why (14 Dec 2026, owner: "Send it (Recommended)"): the first Apply for me run on our servers filled 3 forms and sent none: an optional "Why do you want to work here?" the AI had answered stopped each one.
+test('an answer the AI wrote goes with a Full automation send; an unfinished one, and any in another mode, waits for the person', async () => {
+  const button = {tagName: 'BUTTON', textContent: 'Send application', disabled: false, getClientRects: () => [1], getBoundingClientRect: () => ({left: 0, top: 0, width: 20, height: 20}), contains: el => el === button, setAttribute: () => {}};
+  const why = {tagName: 'TEXTAREA', type: 'textarea', name: 'why', id: 'why', value: 'I like this work.', disabled: false, getClientRects: () => [1], checkValidity: () => true, getAttribute: () => null};
+  let kind = 'draft';
+  const drafts = query => (query === '[data-jobadabra-draft]' || query === `[data-jobadabra-draft=${kind}]` ? [why] : []);
+  globalThis.location = {href: 'https://jobs.example.test/app'};
+  globalThis.getComputedStyle = () => ({visibility: 'visible', display: 'block'});
+  globalThis.document = {querySelectorAll: query => (query.startsWith('button') ? [button] : query.startsWith('input') ? [why] : drafts(query)), elementFromPoint: () => button, documentElement: {dataset: {}}, title: 'Apply', body: {innerText: 'Apply'}};
+  const look = mode => submissionPage('inspect', {control: 'Send application', mode});
+  const sent = await look('auto');
+  assert.equal(sent.safe, true);
+  assert.equal((await submissionPage('press', {control: 'Send application', seal: sent.seal, mode: 'auto'})).ready, true);
+  assert.equal((await look('fill')).safe, false, 'Background automation: the person reads it first');
+  assert.equal((await look(undefined)).safe, false, 'an unknown mode is never an automatic send');
+  kind = 'outline';
+  assert.equal((await look('auto')).safe, false, 'an unfinished answer is the person\'s');
+});
+
 // Found by the Full automation e2e (28 Oct 2026): extension/page/upload.js marks the input it filled as dataset.jobadabraInputFile (attribute data-jobadabra-input-file) and only the slot with
 // data-jobadabra-file, so a check that read the second attribute on the input itself called every attached CV "not a saved fact" and handed every application over.
 test('a CV the extension attached is a saved fact, by the input mark upload.js writes', async () => {

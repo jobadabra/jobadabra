@@ -1,7 +1,7 @@
 // The final browser action for a one-shot Full automation permit: recheck the same form and exact named control immediately before clicking.
 
-/** Inspect, or ready the press inside the real page (its own world); only counts/digests leave it, and an ambiguous/invalid/changed page returns ready:false. 'press' tags the button for automaticPress. */
-export async function submissionPage(action, {control = '', seal = ''} = {}) {
+/** Inspect, or ready the press inside the real page (its own world); only counts/digests leave it, and an ambiguous/invalid/changed page returns ready:false. 'press' tags the button for automaticPress. `mode`: the session's; only 'auto' may send an answer the AI wrote. */
+export async function submissionPage(action, {control = '', seal = '', mode = ''} = {}) {
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
   const fields = [...document.querySelectorAll('input, textarea, select, [role=combobox], [aria-required=true]')].filter(el => visible(el) && !el.disabled && el.type !== 'hidden');
@@ -23,7 +23,10 @@ export async function submissionPage(action, {control = '', seal = ''} = {}) {
   // in view first, then asked what is on top (the live view's own press does the same: desktop/ready-fill/live.mjs BUTTON_AT).
   button?.scrollIntoView?.({block: 'center', behavior: 'instant'});
   const rect = button?.getBoundingClientRect(), onTop = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  const blocked = fields.some(el => el.type === 'password') || [...document.querySelectorAll('[data-jobadabra-draft]')].some(visible);
+  // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
+  // sent none over an optional open question. An unfinished one (page/fill-marks.js "outline") still waits for the person, and so does any draft in every other mode.
+  const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
+  const blocked = fields.some(el => el.type === 'password') || [...document.querySelectorAll(unread)].some(visible);
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = document.querySelectorAll('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;

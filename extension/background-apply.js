@@ -158,7 +158,7 @@ export async function backgroundFormReady(tab, frameId, answer) {
   if (answer.botCheck) { await backgroundChallenge(tab.id); return true; }
   if (!answer.background?.proof) { await backgroundChallenge(tab.id, 'judgment_unavailable'); return true; }
   const generation = stopGeneration();
-  const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || ''}]).catch(() => null);
+  const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   await owned().patch(context.session, {frameId: frameId || 0});
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe});
@@ -182,7 +182,7 @@ async function pressOnce(tab, frameId, context, inspected, permit, generation) {
   if (refusal) { await backgroundChallenge(tab.id, refusal); return true; }
   const at = Date.now();
   await chrome.storage.session.set({[`submit:${tab.id}`]: {at, url: pageKey(tab.url), fingerprint: pageFingerprint(inspected.snapshot), calls: 0, automation: true, attempt: permit.attempt}});
-  const tagged = await script(tab.id, frameId, submissionPage, ['press', {control: permit.control, seal: inspected.seal}]).catch(() => null);
+  const tagged = await script(tab.id, frameId, submissionPage, ['press', {control: permit.control, seal: inspected.seal, mode: context.mode}]).catch(() => null);
   const pressed = tagged?.ready && !isStopped() && stopGeneration() === generation ? await own(tab.id, frameId, automaticPress, [tagged.token]).catch(() => null) : null;
   if (!pressed?.pressed) { await backgroundChallenge(tab.id, 'submit_not_pressed'); return true; }
   watcher(tab.id);
