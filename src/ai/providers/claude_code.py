@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 from ..slots import Slots
-from .cli_base import CliAdapter, CliError, CliLimitError
+from .cli_base import CliAdapter, CliError, CliLimitError, without_ai_keys
 from .contract import Usage, SUBSCRIPTION
 from .warm import Warm
 
@@ -82,10 +82,7 @@ def flags(binary, run=subprocess.run):
 def cli_env(parent=None):
     """The environment Claude Code runs in: the user's own, minus what the app added for Python's API calls (the
     API key and the credit relay's address), so it runs on the user's Claude sign-in. Nothing is added."""
-    env = dict(os.environ if parent is None else parent)
-    for name in ('ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'):
-        env.pop(name, None)
-    return env
+    return without_ai_keys(parent)
 
 
 def call_env(args, parent=None):

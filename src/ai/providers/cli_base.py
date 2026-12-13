@@ -28,6 +28,16 @@ EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif':
 CLOCK_UP = "the search's time was up before"   # the clock rule's message starts here; tools/persona-search/same_inputs_report.py counts it apart from faults (one owner of the words)
 
 
+# The AI keys and addresses the app may give Python. Every command-line engine starts without them: it runs on the user's own sign-in, and no key reaches another
+# company's program. A new engine's key is added here (test_ai_engines_more.py reads every key of providers.ENGINES). The app's twin: desktop/lib/ai/keys.js.
+AI_KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENROUTER_API_KEY')
+
+
+def without_ai_keys(parent=None):
+    """The user's own environment minus the keys the app added for Python's API calls."""
+    return {name: value for name, value in (os.environ if parent is None else parent).items() if name not in AI_KEYS}
+
+
 class CliError(AiError):
     """The CLI didn't give an answer (timeout, a crash, unreadable output)."""
 

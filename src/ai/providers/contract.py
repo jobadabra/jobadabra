@@ -208,8 +208,8 @@ class Adapter:
 
     `fallback`: a function returning another client of the same family (the user's own tick, e.g. "If Claude Code hits my plan
     limit, use my API key"); after an `AiLimit` that is not final, the rest of the run goes there."""
-    name = ''            # the engine's name: 'api', 'cli', 'openai', 'codex'
-    family = ''          # 'claude' or 'openai'
+    name = ''            # the engine's name, a key of providers.ENGINES
+    family = ''          # 'claude', 'openai', 'google' or 'openrouter'
     billing = API
     label = ''           # how a call was paid for, in words ("Claude Code (your plan)")
     fallback_label = ''  # the fallback, in words ("your Anthropic API key")

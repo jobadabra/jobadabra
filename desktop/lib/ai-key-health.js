@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import {onKeyVerdict} from './ai/refusals.js';
 
-const SECRETS = {api: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY'};
+const SECRETS = {api: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY'};
 /** A short hash of an API key (12 hex): enough to tell "the same key" from "a new one", useless to get the key back. Takes any value, returns a string. */
 export const fingerprint = key => crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
 

@@ -32,6 +32,7 @@ const VERIFY_TIMEOUT_MS = 90 * 1000;
 // (nothing is migrated); nothing chosen and no key: null (the wizard asks).
 export const engine = (settings = {}, hasKey = false) => ai.chosen(settings, {ANTHROPIC_API_KEY: hasKey});
 // Can AI steps run: a CLI engine chosen (Claude Code, Codex), or the chosen API engine's key saved.
+export const aiReadyWith = (settings, keys) => ai.ready(settings, keys);   // keys: every AI key by name (ai.keysOf, or a run's environment)
 export const aiReady = (settings, hasKey, hasOpenAiKey = false) => ai.ready(settings, {ANTHROPIC_API_KEY: hasKey, OPENAI_API_KEY: hasOpenAiKey});
 
 // What a job on this Mac gets for the choice (lib/pipeline.js pipelineEnv). GitHub runs never get these: 'api' or 'openai' there.
@@ -43,8 +44,20 @@ export function planSearch(settings = {}) {
   return {};
 }
 
-export function pipelineVariables(settings = {}, hasKey = false, hasOpenAiKey = false) {
-  const chosen = engine(settings, hasKey);
+const CLI_BIN = {antigravity: 'JOBADABRA_AGY_BIN'};
+// The same for an engine after the first four (Google, OpenRouter): its name, its binary or picked model, its own family's fallback on the tick. keys: every AI key by name.
+function newerVariables(spec, settings, keys) {
+  const out = {JOBADABRA_AI_ENGINE: spec.name};
+  const file = spec.localOnly && settings[ai.CLI_RECORD[spec.name]]?.path, model = spec.name === 'openrouter' && settings.openrouterModel?.id;
+  if (file) out[CLI_BIN[spec.name]] = file;
+  if (model) out.JOBADABRA_OPENROUTER_MODEL = model;
+  if (settings.aiFallback && keys[ai.ENGINES[spec.fallback]?.key]) out.JOBADABRA_AI_FALLBACK = spec.fallback;
+  return spec.localOnly ? out : {...out, ...planSearch(settings)};
+}
+// keys: every AI key by name, for the engines after the first four.
+export function pipelineVariables(settings = {}, hasKey = false, hasOpenAiKey = false, keys = {}) {
+  const chosen = engine(settings, hasKey), spec = ai.ENGINES[chosen];
+  if (spec && !['claude', 'openai'].includes(spec.family)) return newerVariables(spec, settings, keys);
   if (chosen === 'openai') return {JOBADABRA_AI_ENGINE: 'openai', ...planSearch(settings)};
   if (chosen === 'codex') return {JOBADABRA_AI_ENGINE: 'codex', ...(settings.codex?.path ? {JOBADABRA_CODEX_BIN: settings.codex.path} : {}),
     ...(settings.aiFallback && hasOpenAiKey ? {JOBADABRA_AI_FALLBACK: 'openai'} : {})};
@@ -102,6 +115,6 @@ export async function verify(storage, {binary = claudeBinary, run = execFile, sp
   return result;
 }
 
-// The app's own AI client for this user when they chose an engine other than the Anthropic API key (Claude Code, OpenAI, Codex), else null
+// The app's own AI client for this user when they chose an engine other than the Anthropic API key (every one but 'api'), else null
 // (the caller uses the Anthropic key, as before). lib/ai/index.js client() is the factory; this keeps the old callers' meaning.
-export const client = (storage, options = {}) => ai.client(storage, {only: ['cli', 'openai', 'codex'], ...options});
+export const client = (storage, options = {}) => ai.client(storage, {only: ai.NAMES.filter(name => name !== 'api'), ...options});

@@ -71,8 +71,8 @@ export const response = ({text, usage: used, model, stopReason = 'end_turn', eng
 // fallback: a function returning another client of the SAME family (the user's own tick, e.g. "If Claude Code hits my plan's limit,
 // use my API key"); after an AiLimit that is not final, the rest of this client's life goes there (`fellBack`).
 export class Adapter {
-  static engine = '';      // 'api' | 'cli' | 'openai' | 'codex'
-  static family = '';      // 'claude' | 'openai'
+  static engine = '';      // a name of index.js ENGINES
+  static family = '';      // 'claude' | 'openai' | 'google' | 'openrouter'
   static billing = API;
   static label = '';       // how a call is paid for, in words
   static fallbackLabel = '';

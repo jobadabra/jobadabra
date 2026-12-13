@@ -17,6 +17,7 @@ import {chosenFile} from '../cli-files.js';
 import {failureOf} from '../plan-failure.js';
 import {log} from '../log.js';
 import {loginStatus} from '../plan-login.js';
+import {withoutAiKeys} from './keys.js';
 import {openaiModel} from './models.js';
 import {dropNulls, strict} from './schema.js';
 
@@ -26,7 +27,6 @@ export const OFF = ['unified_exec', 'browser_use', 'browser_use_external', 'brow
   'multi_agent', 'multi_agent_v2', 'apps', 'plugins', 'remote_plugin', 'hooks', 'memories', 'goals', 'in_app_browser',
   'realtime_conversation', 'sleep_tool', 'tool_suggest', 'skill_search', 'skill_mcp_dependency_install', 'view_image'];
 export const SHELL = 'shell_tool';   // always off: a PDF is never read as a file (it answered without opening one, live check 9 Oct 2026)
-const DROP_ENV = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'];
 const LIMIT = /usage limit|hit your (?:usage )?limit|limit reached|rate.?limit|too many requests|\b429\b|quota/i;
 const SIGNED_OUT = /not logged in|codex login|log ?in again|unauthorized|\b401\b|authentication|token (?:has )?expired|refresh token/i;
 export const LIMIT_TEXT = 'Codex: your ChatGPT plan\'s usage limit is reached, so this AI step is paused; try again later, when the limit resets.';
@@ -56,9 +56,7 @@ export function codexBinary(env = process.env, exists = fs.existsSync, platform 
 
 // The user's own environment minus the keys the app holds: Codex runs on the user's sign-in. Nothing is added.
 export function codexEnv(parent = process.env) {
-  const env = {...parent};
-  for (const name of DROP_ENV) delete env[name];
-  return env;
+  return withoutAiKeys(parent);
 }
 
 // The feature names this Codex knows (`codex features list`), once per binary; an unknown name is never passed.

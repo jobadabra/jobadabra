@@ -15,8 +15,11 @@ import {ClaudeCode} from '../../../lib/ai/claude-code-cli.js';
 import {Codex, OFF, PDF_TEXT, SHELL} from '../../../lib/ai/codex-cli.js';
 import {TIMEOUT_TEXT, electronPdfReader, pageText} from '../../../lib/ai/pdf-pages.js';
 import {OpenAiApi, body} from '../../../lib/ai/openai-api.js';
+import {Antigravity} from '../../../lib/ai/antigravity-cli.js';
+import {GeminiApi} from '../../../lib/ai/gemini-api.js';
+import {OpenRouterApi} from '../../../lib/ai/openrouter-api.js';
 import * as ai from '../../../lib/ai/index.js';
-import {OPENAI_PRICES, model, openaiModel, priceOf} from '../../../lib/ai/models.js';
+import {GOOGLE_PRICES, OPENAI_PRICES, model, openaiModel, priceOf} from '../../../lib/ai/models.js';
 import {dropNulls, strict} from '../../../lib/ai/schema.js';
 import * as claudeCode from '../../../lib/claude-code.js';
 import * as worker from '../../../../app-core/src/ai-prices.js';   // not ai.js: it imports the Worker's SDK, which the desktop job does not install
@@ -56,7 +59,7 @@ const codexEvents = (text, usage = {input_tokens: 120, cached_input_tokens: 20, 
 // The app's PDF reader (ai/pdf-pages.js renders in a window): here two pages and the text.
 const readPdf = async list => list.map(() => ({pages: [Buffer.from('page1').toString('base64'), Buffer.from('page2').toString('base64')], text: 'Nine years at Acme'}));
 
-// The four engines, each answering {"summary":"done"} the way its provider does.
+// Every engine, each answering {"summary":"done"} the way its provider does.
 function engines() {
   const anthropicSdk = {messages: {create: async sent => ({id: 'm', type: 'message', model: sent.model, stop_reason: 'end_turn',
     content: [{type: 'text', text: '{"summary":"done"}'}], usage: {input_tokens: 100, output_tokens: 8}, sent})}};
@@ -66,7 +69,13 @@ function engines() {
   const claude = fakeSpawn(() => ({stdout: JSON.stringify({type: 'result', subtype: 'success', is_error: false, result: '',
     structured_output: {summary: 'done'}, usage: {input_tokens: 100, output_tokens: 8}})}));
   const codex = fakeSpawn(() => ({stdout: codexEvents('{"summary":"done","note":null}')}));
+  const agy = fakeSpawn(() => ({stdout: JSON.stringify({event: 'result', result: {status: 'SUCCESS', response: '{"summary":"done"}', structured_output: {summary: 'done'}, usage: {input_tokens: 100, output_tokens: 8}}}) + '\n'}));
+  const geminiFetch = async () => Response.json({candidates: [{finishReason: 'STOP', content: {parts: [{text: '{"summary":"done","note":null}'}]}}], usageMetadata: {promptTokenCount: 100, candidatesTokenCount: 8}});
   return {
+    gemini: {adapter: new GeminiApi({apiKey: 'g', fetch: geminiFetch, env: {}}), billing: 'api', provider: 'google'},
+    // A text-only CLI here (no picture, next test file): the PDF still goes, as its text.
+    antigravity: {adapter: new Antigravity({binary: '/fake/agy', spawnFn: agy.spawnFn, run: (b, a, o, done) => done(null, ''), env: {}, pdfReader: readPdf}), billing: 'subscription', provider: 'google', noPictures: true},
+    openrouter: {adapter: new OpenRouterApi({sdk: anthropicSdk, env: {}}), billing: 'api', provider: 'openrouter'},
     api: {adapter: new AnthropicApi({sdk: anthropicSdk}), billing: 'api', provider: 'anthropic'},
     cli: {adapter: new ClaudeCode({binary: '/fake/claude', spawnFn: claude.spawnFn, run: claudeFlags}), billing: 'subscription', provider: 'anthropic', calls: claude.calls},
     openai: {adapter: new OpenAiApi({sdk: openaiSdk, env: {}, action: 'cv'}), billing: 'api', provider: 'openai', sent: openaiSdk.sent},
@@ -77,10 +86,10 @@ function engines() {
 test('every engine: the same request, the same response shape, structured answer in the caller\'s shape, usage billed right', async () => {
   const all = engines();
   assert.deepEqual(Object.keys(all).sort(), [...ai.NAMES].sort());   // a new engine must be added here
-  for (const [name, {adapter, billing, provider}] of Object.entries(all)) {
+  for (const [name, {adapter, billing, provider, noPictures}] of Object.entries(all)) {
     assert.equal(adapter.engine, name);
     assert.equal(adapter.family, ai.ENGINES[name].family);
-    const answer = await adapter.messages.create(params());
+    const answer = await adapter.messages.create(noPictures ? params({messages: [{role: 'user', content: [PDF, {type: 'text', text: 'Summarise.'}]}]}) : params());
     assert.equal(answer.content[0].type, 'text', name);
     assert.deepEqual(JSON.parse(answer.content[0].text), {summary: 'done'}, `${name}: the null for "note" is dropped`);
     assert.equal(answer.stop_reason, 'end_turn', name);
@@ -237,8 +246,10 @@ test('models by tier, env overrides, and one price table in the app and the Work
   assert.deepEqual(openaiModel('claude-opus-5-5', null, {}), {model: 'gpt-6.1-sol', effort: 'high'});
   assert.deepEqual(openaiModel('gpt-6-luna', 'low', {}), {model: 'gpt-6-luna', effort: 'low'});
   assert.deepEqual(worker.OPENAI_PRICES, OPENAI_PRICES);
+  assert.deepEqual(worker.GOOGLE_PRICES, GOOGLE_PRICES);
   const claudePrice = {input: 3, output: 15};
-  for (const usage of [{provider: 'openai', model: 'gpt-6-luna'}, {provider: 'openai', model: 'unknown'}, {provider: 'anthropic'}, {}]) {
+  for (const usage of [{provider: 'openai', model: 'gpt-6-luna'}, {provider: 'openai', model: 'unknown'}, {provider: 'google', model: 'gemini-4-carbon'}, {provider: 'google', model: 'unknown'},
+    {provider: 'openrouter', cost: 0.5, input_tokens: 10, output_tokens: 5}, {provider: 'openrouter'}, {provider: 'anthropic'}, {}]) {
     assert.deepEqual(worker.priceOf(usage, claudePrice), priceOf(usage, claudePrice));
   }
   assert.deepEqual(priceOf({provider: 'openai', model: 'gpt-6-luna'}, claudePrice), OPENAI_PRICES['gpt-6-luna']);

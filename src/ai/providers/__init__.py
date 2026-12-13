@@ -14,7 +14,7 @@ from .contract import API, SUBSCRIPTION  # noqa: F401 (callers read them here)
 @dataclass(frozen=True)
 class Engine:
     name: str
-    family: str          # 'claude' or 'openai'
+    family: str          # 'claude', 'openai', 'google' or 'openrouter'
     billing: str         # API (per token) or SUBSCRIPTION (the user's plan)
     key: str = ''        # the secret it needs, for an API engine
     local_only: bool = False   # runs the user's own CLI: this computer only, never GitHub (Always on)
@@ -43,7 +43,22 @@ ENGINES = {
                     limit='your Codex (ChatGPT plan) limit was reached',
                     missing='Codex is chosen but not found on this computer: install it (developers.openai.com/codex) or switch to '
                             'an OpenAI API key in Settings → Connections → AI.'),
+    'gemini': Engine('gemini', 'google', API, key='GEMINI_API_KEY', label='Gemini API', who='Gemini',
+                     limit='the Gemini API credit or quota was reached (or the key was refused)',
+                     missing='This needs your Gemini API key (Settings → Connections → AI), or choose Antigravity there.'),
+    'antigravity': Engine('antigravity', 'google', SUBSCRIPTION, local_only=True, fallback='gemini', label='Antigravity (your Google AI plan)', who='Antigravity',
+                          plan='Antigravity, on your Google AI plan',
+                          limit='your Antigravity (Google AI plan) limit was reached',
+                          missing='Antigravity is chosen but not found on this computer: install it (antigravity.google) or switch to '
+                                  'a Gemini API key in Settings → Connections → AI.'),
+    'openrouter': Engine('openrouter', 'openrouter', API, key='OPENROUTER_API_KEY', label='OpenRouter', who='OpenRouter',
+                         limit='the OpenRouter credit was used up (or the key was refused)',
+                         missing='This needs your OpenRouter API key (Settings → Connections → AI).'),
 }
+# How a family's calls are paid for, in the run log's "Billed to" words: the user's own plan, and their API key (src/notion/cron_report.py; the app's twin:
+# app-core/src/extension-run-record.js billedTo).
+PLAN_BILLED = {'claude': 'Claude subscription', 'openai': 'ChatGPT plan', 'google': 'Google AI plan'}
+API_BILLED = {'claude': 'Anthropic API credits', 'openai': 'OpenAI API credits', 'google': 'Gemini API credits', 'openrouter': 'OpenRouter credits', 'free': 'Free AI'}
 DEFAULT = 'api'
 
 
@@ -59,7 +74,7 @@ def spec(env=None):
 
 
 def who(env=None):
-    """Who answers, in words the user reads: 'Claude' (Anthropic key or Claude Code), 'OpenAI' or 'Codex'. Every engine-written line that names
+    """Who answers, in words the user reads: 'Claude' (Anthropic key or Claude Code), 'OpenAI', 'Codex', 'Gemini', 'Antigravity' or 'OpenRouter'. Every engine-written line that names
     the AI says this word (tests/guards/rules/test_engine_words.py), never a hard-coded "Claude"; Claude-only features (Apply with Claude) keep theirs."""
     env = os.environ if env is None else env
     chosen = spec(env)
@@ -97,6 +112,15 @@ def build(env=None, action='', log=None):
     elif name == 'openai':
         from .openai_api import OpenAIApi
         client = OpenAIApi(action=action, log=log)
+    elif name == 'gemini':
+        from .gemini_api import GeminiApi
+        client = GeminiApi(api_key=env.get('GEMINI_API_KEY', ''), log=log)
+    elif name == 'antigravity':
+        from .antigravity_cli import Antigravity, find_binary
+        client = Antigravity(binary=find_binary(env), log=log, fallback=fallback)
+    elif name == 'openrouter':
+        from .openrouter_api import OpenRouterApi
+        client = OpenRouterApi(log=log)
     else:
         from .anthropic_api import AnthropicApi
         client = AnthropicApi(action=action, log=log)

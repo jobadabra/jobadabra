@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from html import unescape
 
 from .. import run_result, tz
+from ..ai.providers import API_BILLED, PLAN_BILLED
 
 
 # (run key, the old per-step column (retired: each step's cost is on the run's page now), its label).
@@ -96,14 +97,10 @@ def total_tokens(run):
                for key in ('tokens_in', 'tokens_out', 'cache_read'))
 
 
-PLAN_BILLED = {'claude': 'Claude subscription', 'openai': 'ChatGPT plan'}       # the user's own plan (Claude Code, Codex)
-API_BILLED = {'claude': 'Anthropic API credits', 'openai': 'OpenAI API credits', 'free': 'Free AI'}   # their API key
-
-
 def _family(run):
-    """'free' when the run's AI was Free AI's open model, 'openai' when it was OpenAI's (a stage's provider, src/ai/cost.py), else 'claude'."""
+    """The family that answered, from the stages' provider (src/ai/cost.py): 'free' (Free AI's open model), 'openai', 'google', 'openrouter', else 'claude'."""
     providers = {(run.get(stage) or {}).get('provider') for stage, _, _ in STAGES}
-    return 'free' if 'free' in providers else 'openai' if 'openai' in providers else 'claude'
+    return next((family for family in ('free', 'openai', 'google', 'openrouter') if family in providers), 'claude')
 
 
 def billed_to(run):

@@ -1,4 +1,4 @@
-"""The models of the AI steps, as data: three tiers (small, main, big) per family (Claude, OpenAI).
+"""The models of the AI steps, as data: three tiers (small, main, big) per family (Claude, OpenAI, Google, OpenRouter).
 
 Modules name a tier's model (SMALL_MODEL, MAIN_MODEL, BIG_MODEL: Claude's ids, the contract's reference); an engine of another family maps
 it to the same tier there (`for_family`), so no module knows which provider answers. Each tier can be changed without a release: the app
@@ -18,9 +18,13 @@ BIG_MODEL = os.getenv('JOBADABRA_BIG_MODEL') or 'claude-opus-5-5'
 # A model id's tier, by its family's naming.
 TIER_OF = (('claude-haiku', 'small'), ('claude-sonnet', 'main'), ('claude-opus', 'big'))
 OPENAI_DEFAULTS = {'small': 'gpt-6-luna', 'main': 'gpt-6.1-sol', 'big': 'gpt-6.1-sol'}
-# The effort a tier runs at in a family when the call names none (big on OpenAI: the main model, thinking harder).
-TIER_EFFORT = {('openai', 'big'): 'high'}
-FAMILY_PREFIX = {'claude': ('claude-',), 'openai': ('gpt-', 'o1', 'o3', 'o4', 'codex-')}
+# The other families' tiers (Google and OpenRouter: owner, 14 Dec 2026). A tier is changed by JOBADABRA_<FAMILY>_<TIER>_MODEL; JOBADABRA_OPENROUTER_MODEL (the one model
+# the user picked) replaces all three of OpenRouter's. The app's twin: desktop/lib/ai/models.js TIERS.
+DEFAULTS = {'openai': OPENAI_DEFAULTS, 'google': {'small': 'gemini-3.5-flash-lite', 'main': 'gemini-4-hydrogen', 'big': 'gemini-4-carbon'},
+            'openrouter': {'small': 'anthropic/claude-haiku-5.5', 'main': 'anthropic/claude-sonnet-5.5', 'big': 'anthropic/claude-opus-5.5'}}
+# The effort a tier runs at in a family when the call names none (big on OpenAI: the main model, thinking harder; Gemini 4 Hydrogen would think at 'high' by itself).
+TIER_EFFORT = {('openai', 'big'): 'high', ('google', 'main'): 'medium', ('google', 'big'): 'high'}
+FAMILY_PREFIX = {'claude': ('claude-',), 'openai': ('gpt-', 'o1', 'o3', 'o4', 'codex-'), 'google': ('gemini-',)}
 
 
 def tier(model):
@@ -34,8 +38,9 @@ def family_of(model):
 
 def model_for(family, level, env=None):
     env = os.environ if env is None else env
-    if family == 'openai':
-        return env.get(f'JOBADABRA_OPENAI_{level.upper()}_MODEL') or OPENAI_DEFAULTS[level]
+    if family in DEFAULTS:
+        own = env.get('JOBADABRA_OPENROUTER_MODEL') if family == 'openrouter' else ''
+        return own or env.get(f'JOBADABRA_{family.upper()}_{level.upper()}_MODEL') or DEFAULTS[family][level]
     return {'small': SMALL_MODEL, 'main': MAIN_MODEL, 'big': BIG_MODEL}[level]
 
 

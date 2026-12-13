@@ -39,11 +39,16 @@ export const MAIL_SKIPPED_OPENAI = {
   google: MAIL_SKIPPED.google,
   offline: MAIL_SKIPPED.offline,
 };
+// The same on a Google engine (Gemini API, Antigravity) and on OpenRouter (src/ai/mail_failure.py BY_FAMILY).
+export const MAIL_SKIPPED_GEMINI = {...MAIL_SKIPPED, spend: 'not checked: the Gemini API credit or quota was reached',
+  plan: 'not checked: your Google AI plan\'s Antigravity limit is reached; it runs again later', claude: 'not checked: Gemini is not ready (Settings → Connections → AI)'};
+export const MAIL_SKIPPED_OPENROUTER = {...MAIL_SKIPPED, spend: 'not checked: the OpenRouter credit is used up', plan: 'not checked: the OpenRouter credit is used up',
+  claude: 'not checked: OpenRouter is not ready (Settings → Connections → AI)'};
+export const MAIL_WORDS = {claude: MAIL_SKIPPED, openai: MAIL_SKIPPED_OPENAI, google: MAIL_SKIPPED_GEMINI, openrouter: MAIL_SKIPPED_OPENROUTER};
 
 export function mailProblem(stdout, result, family = 'claude') {
-  if (family === 'openai' && MAIL_SKIPPED_OPENAI[result?.mail?.skipped]) return MAIL_SKIPPED_OPENAI[result.mail.skipped];
-  const code = result?.mail?.skipped;
-  if (code && MAIL_SKIPPED[code]) return MAIL_SKIPPED[code];
+  const code = result?.mail?.skipped, words = MAIL_WORDS[family] || MAIL_SKIPPED;
+  if (code && words[code]) return words[code];
   if (/^Mail check skipped: the Anthropic API spend limit/m.test(stdout || '')) return MAIL_SKIPPED.spend;
   if (/^Mail check skipped: Claude Code: your Claude usage window/m.test(stdout || '')) return MAIL_SKIPPED.plan;
   if (/^Mail check skipped: Claude Code (?:is not signed in|was not found)/m.test(stdout || '')) return MAIL_SKIPPED.claude;

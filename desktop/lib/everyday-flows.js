@@ -7,7 +7,7 @@
 import {featureUsed} from './feature-steps.js';
 import {FLOWS, NO_ATTEMPT, startAttempt, trackFlow} from './flow-health.js';
 import {JOB_STOPPED, runFailure} from './run-failure.js';
-import {MAIL_SKIPPED, MAIL_SKIPPED_OPENAI} from './run-result.js';
+import {MAIL_WORDS} from './run-result.js';
 
 /** An engine run that failed with these lines: the person's connection (lib/run-failure.js), or a failure of ours. */
 const crash = log => (runFailure({code: 1, tail: log}) ? {ok: false, code: 'failed'} : {ok: false, code: 'offline', handoff: true});
@@ -27,7 +27,7 @@ export function mailEnding(record) {
   if (!record || record.stopped) return {outcome: 'cancelled', reason: ''};
   if (record.off) return {outcome: 'handoff', reason: 'not-connected'};
   if (record.problem) {
-    const why = SKIPS.find(([key]) => [MAIL_SKIPPED[key], MAIL_SKIPPED_OPENAI[key]].includes(record.problem))?.[1];
+    const why = SKIPS.find(([key]) => Object.values(MAIL_WORDS).some(words => words[key] === record.problem))?.[1];
     return why ? {outcome: 'handoff', reason: why} : {outcome: 'failed', reason: 'failed'};
   }
   if (record.ok) return {outcome: 'ok', reason: ''};

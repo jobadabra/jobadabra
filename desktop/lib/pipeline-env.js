@@ -3,6 +3,7 @@
 // Guarded by: test/unit/main/pipeline-run.test.js, test/unit/cv/model-override.test.js, test/unit/main/e2e-isolation.test.js, test/unit/main/demo.test.js, test/unit/main/pool-share.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import * as claudeCode from './claude-code.js';
+import {AI_KEYS} from './ai/keys.js';
 import * as poolShare from './pool-share.js';
 import * as aiFree from './ai-free.js';
 import * as notionGate from './notion-gate.js';
@@ -118,7 +119,7 @@ export function pipelineEnv(storage, parent = process.env) {
   };
   // The Profile and standard answers are read from Notion; before it is connected (Trying) from this Mac's files
   // (src/paths.py local_text). Never set when connected: the local file would win over Notion.
-  for (const name of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY']) {
+  for (const name of [...AI_KEYS, 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY']) {
     const value = storage.secret(name);
     if (value) env[name] = value;
   }
@@ -151,8 +152,8 @@ export function pipelineEnv(storage, parent = process.env) {
     if (parent.E2E_PY_COVERAGE_DIR && parent.PYTHONPATH) Object.assign(env, {E2E_PY_COVERAGE_DIR: parent.E2E_PY_COVERAGE_DIR, PYTHONPATH: parent.PYTHONPATH});
   }
   // The AI engine the user chose (lib/claude-code.js): their own Claude Code or Codex on this Mac, or an API key (Anthropic or OpenAI).
-  Object.assign(env, claudeCode.pipelineVariables(settings, !!env.ANTHROPIC_API_KEY, !!env.OPENAI_API_KEY));
-  if (claudeCode.aiReady(settings, !!env.ANTHROPIC_API_KEY, !!env.OPENAI_API_KEY)) {
+  Object.assign(env, claudeCode.pipelineVariables(settings, !!env.ANTHROPIC_API_KEY, !!env.OPENAI_API_KEY, env));
+  if (claudeCode.aiReadyWith(settings, env)) {
     env.JOBADABRA_ENRICH_MODEL = MODELS.enrich;
     env.JOBADABRA_SCORE_MODEL = MODELS.score;
     env.JOBADABRA_KIT_MODEL = MODELS.kit;

@@ -1,0 +1,267 @@
+"""The Google and OpenRouter engines behind the AI contract (src/ai/providers/): Gemini API, Antigravity, OpenRouter, each fed recorded answers.
+
+No network, no key, no CLI, no SDK. Also the family rule: no run on a new engine is named, billed or worded as Claude's. The shared contract is
+test_ai_providers.py; the app's twin is desktop/test/unit/main/ai-engines-more.test.js.
+"""
+import base64
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from src.ai import cost, engine, models, providers  # noqa: E402
+from src.ai.providers import antigravity_cli, claude_code, codex_cli, contract, gemini_api, openrouter_api  # noqa: E402
+
+SCHEMA = {'type': 'object', 'required': ['answer'], 'properties': {'answer': {'type': 'string'}, 'why': {'type': 'string'},
+                                                                  'list': {'type': 'array', 'maxItems': 2, 'items': {'type': 'string'}}}}
+SHAPE = {'format': {'type': 'json_schema', 'schema': SCHEMA}}
+PDF = {'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf', 'data': base64.b64encode(b'%PDF-').decode()}}
+PNG = {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': 'cG5n'}}
+
+
+def ask(content='x', **extra):
+    return dict({'model': 'claude-haiku-5-5', 'max_tokens': 100, 'messages': [{'role': 'user', 'content': content}]}, **extra)
+
+
+def said(text='ok', reason='STOP', **extra):
+    return 200, dict({'candidates': [{'finishReason': reason, 'content': {'parts': [{'text': text}]}}], 'usageMetadata': {}}, **extra)
+
+
+def refusal(status, name='', **extra):
+    return status, {'error': dict({'code': status, 'status': name, 'message': 'it said g-key'}, **extra)}
+
+
+class GeminiTests(unittest.TestCase):
+    def client(self, *answers):
+        self.sent, self.waits, answers = [], [], list(answers)
+
+        def post(url, headers, body, timeout):
+            self.sent.append((url, headers, json.loads(body)))
+            answer = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        return gemini_api.GeminiApi(api_key='g-key', post=post, sleep=self.waits.append, log=lambda text: None)
+
+    def test_the_request_google_gets(self):
+        client = self.client(said('{"answer":"yes","why":null}'))
+        answer = client.create(**ask([PDF, PNG, {'type': 'text', 'text': 'Read.'}], model='claude-opus-5-5', system='Be brief.', output_config=SHAPE))
+        self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'})
+        url, headers, body = self.sent[0]
+        self.assertEqual(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon:generateContent')
+        self.assertEqual(headers['x-goog-api-key'], 'g-key')
+        self.assertNotIn('g-key', url + json.dumps(body))
+        self.assertEqual(body['systemInstruction'], {'parts': [{'text': 'Be brief.'}]})
+        self.assertEqual([next(iter(part)) for part in body['contents'][0]['parts']], ['inlineData', 'inlineData', 'text'])
+        config = body['generationConfig']
+        self.assertEqual(config['responseFormat']['text']['mimeType'], 'APPLICATION_JSON')
+        self.assertNotIn('maxItems', json.dumps(config))
+        self.assertEqual(config['thinkingConfig'], {'thinkingLevel': 'high'})
+        self.assertGreater(config['maxOutputTokens'], 100)   # thinking counts towards the cap
+        self.client(said()).create(**ask(tools=[{'type': 'web_search_20250305', 'max_uses': 1}]))
+        self.assertEqual(self.sent[0][2]['tools'], [{'google_search': {}}])
+
+    def test_the_answer_its_usage_and_its_stops(self):
+        usage = {'promptTokenCount': 100, 'cachedContentTokenCount': 40, 'candidatesTokenCount': 5, 'thoughtsTokenCount': 7}
+        answer = self.client((200, {'usageMetadata': usage, 'candidates': [{'finishReason': 'STOP', 'content': {'parts': [
+            {'text': 'hm', 'thought': True}, {'text': 'yes'}]}}]})).create(**ask())
+        self.assertEqual((answer.content[0].text, answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens), ('yes', 60, 40, 12))
+        self.assertAlmostEqual(cost.usd('claude-haiku-5-5', answer.usage), (60 * 0.30 + 40 * 0.03 + 12 * 2.50) / 1e6)
+        for reply, stop in ((said('{"a', 'MAX_TOKENS'), 'max_tokens'), (said('', 'SAFETY'), 'refusal'),
+                            ((200, {'promptFeedback': {'blockReason': 'PROHIBITED_CONTENT'}}), 'refusal')):
+            self.assertEqual(self.client(reply).create(**ask(output_config=SHAPE)).stop_reason, stop)
+        for reply in (said('no json'), (200, {})):
+            with self.assertRaises(contract.AiError):
+                self.client(reply).create(**ask(output_config=SHAPE))
+
+    def test_errors_are_the_contracts_and_never_carry_the_key(self):
+        bad_key = refusal(400, 'INVALID_ARGUMENT', details=[{'reason': 'API_KEY_INVALID'}])
+        daily = refusal(429, 'RESOURCE_EXHAUSTED', details=[{'violations': [{'quotaId': 'GenerateRequestsPerDayPerProject'}]}])
+        for answer, kind, asked in ((bad_key, contract.AiLimit, 1), (refusal(403, 'PERMISSION_DENIED'), contract.AiLimit, 1), (daily, contract.AiLimit, 1),
+                                    (refusal(400, 'INVALID_ARGUMENT'), contract.AiError, 1), (refusal(503, 'UNAVAILABLE'), contract.AiUnavailable, 3),
+                                    (OSError('no network'), contract.AiUnavailable, 3)):
+            with self.subTest(answer=answer):
+                with self.assertRaises(kind) as caught:
+                    self.client(answer).create(**ask())
+                self.assertEqual(len(self.sent), asked)
+                self.assertNotIn('g-key', contract.named(caught.exception) + str(caught.exception))
+                self.assertEqual(isinstance(caught.exception, contract.AiLimit), kind is contract.AiLimit)
+        with self.assertRaises(contract.AiLimit) as caught:
+            self.client(bad_key).create(**ask())
+        self.assertTrue(cost.refused_key(caught.exception))
+        self.assertEqual(self.client(refusal(429, details=[{'retryDelay': '3s'}]), said('back')).create(**ask()).content[0].text, 'back')
+        self.assertEqual(self.waits, [3.0])
+
+
+class OpenRouterTests(unittest.TestCase):
+    def client(self, reply=None, **options):
+        self.sent = []
+
+        def create(**params):
+            self.sent.append(params)
+            if isinstance(reply, Exception):
+                raise reply
+            return SimpleNamespace(model='anthropic/claude-haiku-5.5', stop_reason='end_turn', content=[contract.TextBlock('hi')],
+                                   usage=SimpleNamespace(input_tokens=10, output_tokens=5, cost=0.0123))
+        return openrouter_api.OpenRouterApi(client=SimpleNamespace(messages=SimpleNamespace(create=create)), log=lambda text: None, **options)
+
+    def test_the_request_goes_as_written_to_providers_that_keep_nothing(self):
+        system = [{'type': 'text', 'text': 'Rules.', 'cache_control': {'type': 'ephemeral'}}]
+        answer = self.client().create(**ask([PDF], system=system, output_config=SHAPE, extra_headers={'x-jp-action': 'score'}))
+        sent = self.sent[0]
+        self.assertEqual((sent['model'], sent['system']), ('anthropic/claude-haiku-5.5', system))
+        self.assertEqual(sent['extra_body'], {'provider': {'data_collection': 'deny', 'require_parameters': True},
+                                              'plugins': [{'id': 'file-parser', 'pdf': {'engine': 'native'}}]})
+        self.assertNotIn('maxItems', json.dumps(sent['output_config']))
+        self.assertNotIn('extra_headers', sent)
+        self.assertEqual((answer.usage.provider, cost.usd('claude-haiku-5-5', answer.usage)), ('openrouter', 0.0123))   # what it billed, not our price list
+        self.assertEqual(cost.combined(answer.usage, answer.usage).cost, 0.0246)
+
+    def test_the_persons_own_model_replaces_every_tier(self):
+        with mock.patch.dict('os.environ', {'JOBADABRA_OPENROUTER_MODEL': 'x/y'}):
+            client = self.client()
+            for name in ('claude-haiku-5-5', 'claude-opus-5-5'):
+                client.create(**ask(model=name))
+        self.assertEqual([one['model'] for one in self.sent], ['x/y', 'x/y'])
+
+    def test_its_errors(self):
+        for status, kind in ((401, contract.AiLimit), (402, contract.AiLimit), (403, contract.AiError), (429, contract.AiUnavailable), (529, contract.AiUnavailable)):
+            error = type('APIStatusError', (Exception,), {'__module__': 'anthropic._exceptions'})('x')
+            error.status_code = status
+            with self.subTest(status=status), self.assertRaises(kind) as caught:
+                self.client(error).create(**ask())
+            self.assertEqual(isinstance(caught.exception, contract.AiLimit), kind is contract.AiLimit)
+            self.assertIn(f'HTTP {status}', contract.named(caught.exception))
+        with self.assertRaises(KeyError):   # a bug here is not OpenRouter's fault
+            self.client(KeyError('x')).create(**ask())
+
+    def test_the_sdk_never_gets_the_anthropic_key_or_address(self):
+        made = []
+        fake = SimpleNamespace(Anthropic=lambda **options: made.append(options), Omit=lambda: 'omitted')
+        with mock.patch.dict(sys.modules, {'anthropic': fake}), mock.patch.dict('os.environ', {'ANTHROPIC_API_KEY': 'sk-ant-mine', 'ANTHROPIC_BASE_URL': 'https://relay.invalid'}):
+            openrouter_api.sdk('or-key')
+        self.assertEqual(made, [{'api_key': None, 'auth_token': 'or-key', 'base_url': 'https://openrouter.ai/api', 'default_headers': {'X-Api-Key': 'omitted'}}])
+
+
+LISTED = 'gemini-4-hydrogen-low     Gemini 4 Hydrogen (Low)\n'
+
+
+def agy_result(**extra):
+    return {'event': 'result', 'result': dict({'status': 'SUCCESS', 'response': 'ok', 'usage': {
+        'input_tokens': 100, 'cache_read_tokens': 30, 'output_tokens': 5, 'thinking_tokens': 2}}, **extra)}
+
+
+class AntigravityTests(unittest.TestCase):
+    def client(self, *runs, code=0, stderr=''):
+        self.calls, runs = [], list(runs)
+        antigravity_cli._models.clear()
+
+        def run(args, **options):
+            if args[1:] == ['models']:
+                return SimpleNamespace(stdout=LISTED, stderr='', returncode=0)
+            folder = Path(options['cwd'])
+            agent = folder / '.agents' / 'agents' / 'jobadabra' / 'agent.md'
+            schema = Path(args[args.index('--json-schema') + 1]).read_text() if '--json-schema' in args else ''
+            self.calls.append(SimpleNamespace(args=args, prompt=options['input'], env=options['env'], agent=agent.read_text(encoding='utf-8'), schema=schema, folder=folder))
+            events = runs.pop(0) if len(runs) > 1 else runs[0]
+            return SimpleNamespace(stdout='\n'.join(json.dumps(event) for event in events), stderr=stderr, returncode=code)
+        return antigravity_cli.Antigravity(binary='/fake/agy', run=run, log=lambda text: None)
+
+    def test_nothing_personal_on_the_command_line_and_no_tools(self):
+        with mock.patch.dict('os.environ', {'GEMINI_API_KEY': 'g', 'ANTHROPIC_API_KEY': 'a'}):
+            answer = self.client([agy_result(structured_output={'answer': 'yes'})]).create(**ask('My CV é', system='Secret rules.', output_config=SHAPE))
+        call = self.calls[0]
+        self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'})
+        self.assertNotRegex(' '.join(call.args), 'My CV|Secret|dangerously')
+        self.assertEqual(json.loads(call.prompt), {'event': 'user', 'message': {'content': 'My CV é'}})
+        self.assertRegex(call.agent, r'(?s)^---\nname: jobadabra\n.*tools: \[\]\n.*---\nSecret rules\.$')
+        self.assertIn('--sandbox', call.args)
+        self.assertEqual(call.args[call.args.index('--model') + 1], 'gemini-4-hydrogen-low')
+        self.assertNotIn('maxItems', call.schema)
+        self.assertFalse([name for name in call.env if name.endswith('_API_KEY')])
+        self.assertFalse(call.folder.exists())
+        self.assertEqual((answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens, answer.usage.billing), (70, 30, 7, 'subscription'))
+        self.assertEqual(cost.usd('claude-haiku-5-5', answer.usage), 0.0)
+
+    def test_an_answer_reached_with_a_tool_is_thrown_away(self):
+        with self.assertRaisesRegex(contract.AiError, 'used a tool'):
+            self.client([{'event': 'step_update', 'step_update': {'step_type': 'tool'}}, agy_result()]).create(**ask())
+
+    def test_what_it_cannot_do_is_refused_before_it_runs(self):
+        for extra in (dict(content=[PNG]), dict(content=[PDF]), dict(tools=[{'type': 'web_search_20250305'}])):
+            with self.subTest(extra=list(extra)), self.assertRaisesRegex(contract.AiError, 'cannot'):
+                self.client([agy_result()]).create(**ask(**extra))
+            self.assertEqual(self.calls, [])
+
+    def test_signed_out_limit_and_failure(self):
+        for error, stderr, limit in (('authentication required', '', True), ('RESOURCE_EXHAUSTED: quota', '', True), ('boom', '', False)):
+            with self.subTest(error=error), self.assertRaises(contract.AiError) as caught:
+                self.client([agy_result(status='ERROR', response='', error=error)], code=1, stderr=stderr).create(**ask())
+            self.assertEqual(isinstance(caught.exception, contract.AiLimit), limit)
+        with self.assertRaises(contract.AiLimit) as caught:
+            self.client([], code=1, stderr='authentication required').create(**ask())
+        self.assertIn('not signed in', str(caught.exception))
+
+
+class FamilyTests(unittest.TestCase):
+    """No run on a new engine is named, billed or worded as Claude's."""
+    WANT = {'gemini': ('google', 'Gemini API credits'), 'antigravity': ('google', 'Google AI plan'), 'openrouter': ('openrouter', 'OpenRouter credits')}
+
+    def test_names_bills_and_words(self):
+        from src import scout
+        from src.ai import mail_failure
+        from src.notion import cron_report
+        stage = cron_report.STAGES[0][0]
+        for name, (family, billed) in self.WANT.items():
+            spec, env = providers.ENGINES[name], {'JOBADABRA_AI_ENGINE': name}
+            usage = contract.Usage(1, 1, billing=spec.billing, provider=family)
+            with self.subTest(engine=name), mock.patch.dict('os.environ', env):
+                self.assertEqual(spec.family, family)
+                self.assertEqual(engine.label(usage), spec.label)
+                stats = {}
+                cost.add(stats, 'claude-haiku-5-5', usage)
+                self.assertEqual(cron_report.billed_to({stage: stats}), billed)
+                words = [providers.who(env), cost.limit_reason(contract.AiLimit('x')), engine.missing_text(env), scout.ai_cost_line('run', 0.0, 0, 3, 3) if spec.plan else '',
+                         *(mail_failure.not_checked(cause, env) for cause in mail_failure.NOT_CHECKED)]
+                self.assertNotRegex(' '.join(words), 'Claude|Anthropic|ChatGPT|Codex|OpenAI')
+
+    def test_its_own_limits_are_read_as_what_they_are(self):
+        from src.ai import mail_failure
+        for text, cause in ((gemini_api.LIMIT_TEXT, 'spend'), (openrouter_api.LIMIT_TEXT, 'spend'), (antigravity_cli.LIMIT_TEXT, 'plan'),
+                            (gemini_api.KEY_TEXT, 'claude'), (antigravity_cli.SIGNED_OUT_TEXT, 'claude')):
+            self.assertEqual(mail_failure.failure_cause(contract.AiLimit(text)), cause, text)
+
+    def test_a_new_engine_alone_turns_the_ai_features_on(self):
+        from src import features
+        for env in ({'GEMINI_API_KEY': 'g'}, {'OPENROUTER_API_KEY': 'o'}, {'JOBADABRA_AI_ENGINE': 'antigravity'}):
+            self.assertTrue(any(env.get(name.split('=')[0]) and ('=' not in name or env[name.split('=')[0]] == name.split('=')[1]) for name in features.AI), env)
+
+    def test_tiers(self):
+        self.assertEqual([models.for_family(f'claude-{name}', 'google', env={}) for name in ('haiku-5-5', 'sonnet-5-5', 'opus-5-5')],
+                         [('gemini-3.5-flash-lite', None), ('gemini-4-hydrogen', 'medium'), ('gemini-4-carbon', 'high')])
+        self.assertEqual(models.for_family('claude-sonnet-5-5', 'openrouter', env={})[0], 'anthropic/claude-sonnet-5.5')
+        for name in ('gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-carbon'):
+            self.assertIn(name, cost.PRICES)
+
+    def test_no_cli_is_handed_an_ai_key(self):
+        keys = {spec.key: 'k' for spec in providers.ENGINES.values() if spec.key}
+        for env in (claude_code.cli_env(keys), codex_cli.cli_env(keys), antigravity_cli.cli_env(keys)):
+            self.assertEqual(env, {})
+
+    def test_antigravity_shares_one_queue_of_slots(self):
+        env = {'JOBADABRA_AI_ENGINE': 'antigravity'}
+        self.assertTrue(engine.queued(env))
+        self.assertEqual(engine.at_once(env), antigravity_cli.PARALLEL)
+
+    def test_always_ons_test_button_asks_for_the_chosen_engines_key(self):
+        from src import connection_test
+        for name, spec in providers.ENGINES.items():
+            if spec.key:
+                self.assertEqual(connection_test.ai_secret_name({'JOBADABRA_AI_ENGINE': name}), spec.key)
+
+
+if __name__ == '__main__':
+    unittest.main()

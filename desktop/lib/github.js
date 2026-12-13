@@ -236,9 +236,9 @@ export function payload(storage, templatesDir = path.join(REPO, 'templates', 'gi
   euresVariable(variables, removed);
   if (settings.firstRunAt) variables.JOBADABRA_FIRST_RUN = settings.firstRunAt; else removed.push('JOBADABRA_FIRST_RUN');
   // The engine GitHub runs use (never a CLI there): the chosen family's API engine, on its own key (lib/ai/index.js alwaysOnEngine).
-  // 'api' is the workflows' default, so it is only set for OpenAI (and removed otherwise, so a switch back to Claude takes effect).
+  // 'api' is the workflows' default, so it is only set for another family (and removed otherwise, so a switch back to Claude takes effect).
   const engine = ai.alwaysOnEngine(settings, ai.keysOf(storage));
-  if (engine === 'openai') variables.JOBADABRA_AI_ENGINE = engine; else removed.push('JOBADABRA_AI_ENGINE');
+  if (engine !== 'api') variables.JOBADABRA_AI_ENGINE = engine; else removed.push('JOBADABRA_AI_ENGINE');
   // Why (5 Nov 2026, owner): "Preparing the kit separately… brings no value": a kit is made only by Apply, so a repo that had automatic drafts on loses them here.
   removed.push('JOBADABRA_AUTO_KIT_MAX');
   if (secrets[ai.ENGINES[engine].key]) {

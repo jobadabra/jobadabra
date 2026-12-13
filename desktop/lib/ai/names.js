@@ -8,15 +8,20 @@ import {isOn, isFreeKey} from '../ai-free.js';
 
 // Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
 const builtIn = () => t('helperMore.builtInAi');
-export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', get free() { return builtIn(); }};
+export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', openrouter: 'OpenRouter', get free() { return builtIn(); }};
 export const MODELS = {
   claude: {small: 'Claude Haiku', main: 'Claude Sonnet', big: 'Claude Opus'},
   openai: {small: 'GPT-6 Luna', main: 'GPT-6.1 Sol', big: 'GPT-6.1 Sol'},
+  google: {small: 'Gemini 3.5 Flash-Lite', main: 'Gemini 4 Hydrogen', big: 'Gemini 4 Carbon'},
+  antigravity: {small: 'Gemini 4 Hydrogen', main: 'Gemini 4 Hydrogen', big: 'Gemini 4 Carbon'},   // its own list has no Flash-Lite
+  openrouter: {small: 'OpenRouter', main: 'OpenRouter', big: 'OpenRouter'},   // the person may have picked any model
   free: {get small() { return builtIn(); }, get main() { return builtIn(); }, get big() { return builtIn(); }},
   none: {small: 'AI', main: 'AI', big: 'AI'},
 };
-const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');
-const modelsOf = engine => (engine === 'free' || engine === 'none' ? engine : familyOf(engine));
+// Each engine's family (lib/ai/index.js ENGINES). 'free' is the Claude family's API engine; nothing chosen reads as Claude, as before.
+const FAMILY = {api: 'claude', cli: 'claude', openai: 'openai', codex: 'openai', gemini: 'google', antigravity: 'google', openrouter: 'openrouter'};
+const familyOf = engine => FAMILY[engine] || 'claude';
+const modelsOf = engine => (['free', 'none', 'antigravity'].includes(engine) ? engine : familyOf(engine));
 
 export const engineOf = storage => chosen(storage?.settings?.() || {}, {ANTHROPIC_API_KEY: storage?.secret?.('ANTHROPIC_API_KEY')}) || 'api';
 // The name's key: Free AI is the 'api' engine pointed at our relay (settings.aiFree / aiTrial): named 'free', never 'Claude'.
@@ -28,7 +33,8 @@ const nameKey = storage => {
 };
 // May this user see an AI cost? Nobody today (owner, 25 Oct 2026); if it returns, only on their own API key. The window's twin is renderer/ai-cost.js costVisible.
 export const COSTS_SHOWN = false;
-export const costVisible = (storage, shown = COSTS_SHOWN) => shown && ['api', 'openai'].includes(nameKey(storage));
+/** True when this storage's user may see an AI cost: costs are shown at all (shown) and the engine is paid with their own API key. */
+export const costVisible = (storage, shown = COSTS_SHOWN) => shown && ['api', 'openai', 'gemini', 'openrouter'].includes(nameKey(storage));
 // The engine as the daily health report names it: our relay (the in-house API) is 'inhouse_trial' on the trial and 'inhouse_pro' once the Pro plan is bought (the value names the AI that runs, not the plan), never 'api'; nothing chosen is 'none'.
 export const reportedEngine = (storage, plan = 'free') => { const key = nameKey(storage); return key === 'free' ? (plan === 'pro' ? 'inhouse_pro' : 'inhouse_trial') : key; };
 export function aiText(storage, text) {

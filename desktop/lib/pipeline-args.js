@@ -3,6 +3,7 @@
 // Guarded by: test/unit/main/pipeline-run.test.js, test/unit/renderer/mail-report.test.js, test/unit/main/run-kinds.test.js, test/unit/main/tune.test.js, test/unit/main/notion-trying.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import * as claudeCode from './claude-code.js';
+import {keysOf} from './ai/index.js';
 import {cadence} from './cadence.js';
 import {deliveryReady, telegramReady} from './notify-channel.js';
 
@@ -15,7 +16,7 @@ export {deliveryReady, telegramReady};
 const PASSED_INPUTS = [['target', '--target'], ['jobTitle', '--job-title'], ['jobCompany', '--job-company'], ['jobText', '--job-text'], ['page', '--page'], ['seed', '--seed'],
   ['file', '--file'], ['note', '--note'], ['origin', '--origin'], ['interview', '--interview']];
 /** Whether an AI engine is set up on this Mac (a key or a signed-in CLI): what lets a run use AI steps. */
-export const aiReadyOf = storage => claudeCode.aiReady(storage.settings(), !!storage.secret('ANTHROPIC_API_KEY'), !!storage.secret('OPENAI_API_KEY'));
+export const aiReadyOf = storage => claudeCode.aiReadyWith(storage.settings(), keysOf(storage));
 export function dailyArgs(storage, inputs = {}) {
   const mode = inputs.mode || 'scheduled';
   const ai = aiReadyOf(storage);

@@ -19,12 +19,19 @@ NOT_CHECKED_OPENAI = {
     'google': NOT_CHECKED['google'],
     'offline': NOT_CHECKED['offline'],
 }
+# The same reasons on a Google engine (Gemini API, Antigravity) and on OpenRouter; every family has its own row, so none reads as another company's.
+NOT_CHECKED_GEMINI = dict(NOT_CHECKED, spend='not checked: the Gemini API credit or quota was reached',
+                          plan="not checked: your Google AI plan's Antigravity limit is reached; it runs again later",
+                          claude='not checked: Gemini is not ready (Settings → Connections → AI)')
+NOT_CHECKED_OPENROUTER = dict(NOT_CHECKED, spend='not checked: the OpenRouter credit is used up', plan='not checked: the OpenRouter credit is used up',
+                              claude='not checked: OpenRouter is not ready (Settings → Connections → AI)')
+BY_FAMILY = {'claude': NOT_CHECKED, 'openai': NOT_CHECKED_OPENAI, 'google': NOT_CHECKED_GEMINI, 'openrouter': NOT_CHECKED_OPENROUTER}
 
 
 def not_checked(cause, env=None):
     """The words for a cause, in the chosen engine's family."""
     from . import providers
-    return (NOT_CHECKED_OPENAI if providers.spec(env).family == 'openai' else NOT_CHECKED)[cause]
+    return BY_FAMILY[providers.spec(env).family][cause]
 
 
 def failure_cause(error):

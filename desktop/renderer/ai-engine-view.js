@@ -4,6 +4,7 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {costText, dollars} from './ai-cost.js';
 import {FREE_WEAKER, FREE_WEAKER_SHORT} from './ai-tier-words.js';
+import {familyOf} from './ai-name.js';
 import {plainError} from './run-warnings.js';
 import {INSTALL_SITE as SITE} from './ai-plan-guide.js';
 const freeOn = settings => !!(settings?.aiFree || settings?.aiTrial);
@@ -57,7 +58,7 @@ export const ENGINE_CHOICES = [
 ];
 
 // Each engine's family, and the two cards of a family (API key first, then the user's own CLI).
-export const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');
+export {familyOf};
 export const FAMILY_CARDS = {claude: ['cli', 'api'], openai: ['codex', 'openai']};   // the subscription first, on the left (owner, 16 Oct 2026), then the API key
 export const API_OF = {claude: 'api', openai: 'openai'};
 export const CLI_OF = {claude: 'cli', openai: 'codex'};
