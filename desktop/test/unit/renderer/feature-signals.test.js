@@ -44,7 +44,7 @@ test('every listed button is in the page or is built in code, so none reads as n
 });
 
 test('opening the Calendar tab, from its button, a notification or \u2318K, tells it was used', async () => {
-  const sent = []; globalThis.window = {pilot: {state: async () => ({settings: {}, secrets: {}}), usage: async item => { sent.push(item); }}}; globalThis.document = {querySelectorAll: () => [], getElementById: () => null};
+  const sent = []; globalThis.window = {pilot: {state: async () => ({settings: {}, secrets: {}}), usage: async item => { sent.push(item); }}}; globalThis.document = {dispatchEvent() {}, querySelectorAll: () => [], getElementById: () => null};
   try {
     const {pageOf, showIvTab} = await import('../../../renderer/pages/interview-tabs.js');
     showIvTab('recordings'); assert.deepEqual(sent, []);

@@ -4,7 +4,7 @@
 /** feature -> its buttons. One built in code carries data-feature="<name>" instead of an id. */
 export const BUTTONS = {
   record: '#iv-record', review: '#iv-save-review, [data-feature="review"]', prep: '#iv-glance-prep, [data-feature="prep"]', calendar: '[data-iv-tab="calendar"], [data-iv-go="calendar"]',
-  tailor: '[data-feature="tailor"]', apply: '[data-feature="apply"]', batch: '#apply-open', import: '#import-dialog, [data-add="import-open"]', questions: '#review-drawer-layer, [data-feature="questions"]',
+  tailor: '[data-feature="tailor"]', match: '[data-feature="match"]', apply: '[data-feature="apply"]', batch: '#apply-open', import: '#import-dialog, [data-add="import-open"]', questions: '#review-drawer-layer, [data-feature="questions"]',
   gmail: '#gmail-connect, #gmail-offer-yes, [data-service="gmail"]', linkedin: '#linkedin-yes, [data-service="linkedin-jobs"]', extension: '#ext-open-store, #extension-needed-go, [data-service="extension"]',
   telegram: '#notify-telegram-connect, #notify-moment-telegram, #set-telegram-save, [data-service="telegram"]', strategy: '[data-feature="strategy"]', reports: '#nav-reports',
 };

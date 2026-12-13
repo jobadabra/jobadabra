@@ -301,7 +301,7 @@ export function renderJobs() {
         title: t('pagesJobsHelp.tailorHelp'),
         run: tailorNow});
       // Which terms the posting asks for the CV states, and which requirements could be a yes/no question on the form (a dialog: nothing added to the list).
-      menu.push({icon: 'scale', label: t('pagesJobs.checkCv'), title: t('pagesJobsHelp.cvMatchHelp'),
+      menu.push({icon: 'scale', feature: 'match', label: t('pagesJobs.checkCv'), title: t('pagesJobsHelp.cvMatchHelp'),
         run: () => openMatchCheck(job, {tailor: tailorNow})});
     }
     if (press) menu.push({icon: 'refresh', wand: true, label: press.label, title: press.tip, disabled: press.busy, run: press.run});
