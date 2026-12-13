@@ -1,4 +1,4 @@
-// "Turn on Always on" in the quit pop-up (renderer/quit-turn-on.js): "on" only with the site's word, a limit on every call, and every other end said as it is. The window itself: integration/app/screen-quit-popup.test.js.
+// "Turn on Always on" in the quit pop-up (renderer/quit-turn-on.js): "on" only with the site's word, a limit on every call, and every other end said as it is. The window itself: integration/extension/quit-popup-keys.test.mjs.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/quit-popup.js';

@@ -1,6 +1,6 @@
 /* global document, window */
 // The quit pop-up with a real keyboard, layer 2 (owner, 13 Dec 2026): ⌘Q and then Enter never turns anything on and never quits; Escape is Keep working; turning on never quits. The pop-up's own module and styles in
-// real Chrome: the hidden demo window has no keyboard focus. The app side (shutdown, a window that hangs) is test/guards/safety/quit-popup.test.js. No network, no account: every answer of the app is given here.
+// real Chrome: the hidden demo window has no keyboard focus. It sits in this folder because only this layer's CI job has a browser. The app side (shutdown, a window that hangs) is test/guards/safety/quit-popup.test.js. No network, no account: every answer of the app is given here.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

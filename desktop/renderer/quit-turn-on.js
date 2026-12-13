@@ -1,5 +1,6 @@
 // "Turn on Always on" in the quit pop-up (pages/quit-popup.js), without the window: a limit on every call to the app, and what is true when an answer does not come. Guard: test/unit/renderer/quit-popup.test.js.
 import {turnOnAsked} from './cloud-consent-ask.js';
+import {plainError} from './run-warnings.js';
 
 export const LIMIT_MS = 10 * 1000;
 const LATE = {late: true};
@@ -28,7 +29,7 @@ async function outcome(done, {pilot, say}) {
     const sent = !done.warning || !!(await Promise.resolve(pilot.hostedState()).catch(() => null))?.copiedAt;   // a warning can also be about the address: the profile counts
     return {name: sent ? 'on' : 'profile'};
   }
-  if (done?.status) { await say('settled'); return {name: 'failed', text: done.error}; }   // the site answered no
+  if (done?.status) { await say('settled'); return {name: 'failed', text: plainError(done.error)}; }   // the site answered no
   // No answer, or none in time: the request may have arrived all the same, so the site is asked what it holds.
   const site = await say('check');
   return !site?.known ? {name: 'unknown'} : site.on ? {name: site.profile ? 'on' : 'profile'} : {name: 'failed'};

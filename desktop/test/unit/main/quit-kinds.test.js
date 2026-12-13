@@ -7,7 +7,7 @@ import {alwaysOnHelps, IMPORTANT_KINDS, TASK_KINDS} from '../../../lib/quit-kind
 
 test('the table names exactly the work there is: a new kind without a line fails here', () => {
   assert.deepEqual(Object.keys(TASK_KINDS).sort(), [...Object.keys(TASKS), 'search', 'mail'].sort());
-  assert.deepEqual(Object.keys(IMPORTANT_KINDS).sort(), Object.values(rows).map(values => values[0]).sort());   // quit-label-coverage.test.js ties these labels to every producer
+  assert.deepEqual(Object.keys(IMPORTANT_KINDS).sort(), Object.keys(rows).sort());   // quit-label-coverage.test.js ties these labels to every producer
   for (const value of [...Object.values(TASK_KINDS), ...Object.values(IMPORTANT_KINDS)]) assert.equal(typeof value, 'boolean');
 });
 

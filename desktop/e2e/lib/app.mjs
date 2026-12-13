@@ -178,17 +178,16 @@ async function quitApp(app, {exitCapMs = stepTimeLeft() ?? 30000} = {}) {
   console.log(`  ${new Date().toISOString()} e2e: quitting the app (pid ${child.pid}, ${tree.length} process(es) below it)`);
   await app.evaluate(({app: electron, dialog}) => { dialog.showMessageBoxSync = () => 1; electron.quit(); }).catch(() => {});   // the process may end before evaluate answers
   // The app's own quit pop-up (renderer/pages/quit-popup.js), when work runs and the window is on screen: its "Quit anyway", as a person presses it.
-  let press = '';
-  for (const page of app.windows?.() || []) {
-    // Why: the app may quit without asking, and the press then ends with its window: that is no failure. A press that failed is named in the verdict below when the app stays.
-    page.locator('#quit-dialog [data-quit="quit"]').click({timeout: exitCapMs}).catch(error => { press = `; the quit pop-up was not pressed: ${error.message.split('\n')[0]}`; });
-  }
+  // Why: the app may quit without asking, and the press then ends with its window: that is no failure. What each press ended with is named in the verdict below when the app stays.
+  const presses = (app.windows?.() || []).map(page => page.locator('#quit-dialog [data-quit="quit"]').click({timeout: exitCapMs})
+    .then(() => '; the quit pop-up was pressed', error => `; the quit pop-up was not pressed: ${error.message.split('\n')[0]}`));
   let timer;
   const verdict = await Promise.race([exited.then(() => 'exited'), new Promise(resolve => { timer = setTimeout(() => resolve('late'), exitCapMs); })]);
   clearTimeout(timer);
   if (verdict === 'late') {   // Why (1 Nov 2026, #2717): killing only the launcher left the app below it (Windows shell) running; the whole tree goes, then the verdict is said.
     let stuck = '';
     try { await endTree(whole, {graceMs: 0}); } catch (error) { stuck = `; ${error.message}`; }
+    const press = (await Promise.all(presses)).join('');   // settled by now or at once: each has the same limit, and its window is gone
     throw new Error(`the app did not quit by itself within ${exitCapMs / 1000} s after the quit (killed)${press}${stuck}`);
   }
   const left = await waitTreeGone(tree);

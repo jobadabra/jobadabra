@@ -1,7 +1,7 @@
 // The pop-up shown when the person quits while something works (owner, 13 Dec 2026: pictures approved; "one button, one action": turning Always on on never quits). The main side is lib/quit-popup-handlers.js.
 // States: ask (the offer, or Always on already on) → turning → on | not on | unknown | on without the profile; and waiting ("Quit when done") → slow | work failed. Keep working and the quit button work in every one.
 // Invariants: the first focus is Keep working and Escape is Keep working; "Always on is on" is drawn only after the site confirmed it (an answer later than LIMIT_MS is asked about, never guessed); nothing here quits but the two
-// quit buttons and the work being done. Guard: test/unit/renderer/quit-popup.test.js, integration/app/screen-quit-popup.test.js.
+// quit buttons and the work being done. Guard: test/unit/renderer/quit-popup.test.js, integration/extension/quit-popup-keys.test.mjs.
 import {t} from '../../i18n/quit-popup.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
