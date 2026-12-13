@@ -56,6 +56,11 @@ import {showOutdatedJobs} from './jobs-outdated.js';
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
 const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { showJobsData(fresh); renderJobs(); }});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
+/** What main did to the list by itself: new open questions, or a job it marked Applied (lib/server-env.js markApplied): the page reads them again. */
+export const hearMoves = () => window.pilot.onMoved(steps => {
+  if (steps.includes('open questions')) loadQuestions({force: true});
+  if (steps.includes('applied')) jobsChanged();
+});
 // An application started (Apply, a night's form, Start again, a batch): main marked its job Applying before answering, so the row says so at once
 // and the list is read again (#1737: eight forms open, the chips said "Applying 0"). Guarded by test/guards/data/apply-starts-reread.test.js.
 const BEFORE_APPLYING = new Set(['', 'Saved', 'Kit ready']);
@@ -376,7 +381,7 @@ export async function init() {
 
   // ---------- questions to answer once ----------
   // The start-up move to Notion can finish after the first read: read them again then.
-  window.pilot.onMoved(steps => { if (steps.includes('open questions')) loadQuestions({force: true}); });
+  hearMoves();
 
   window.pilot.onLog(line => {
     // A new run's first line starts a fresh live log. It does NOT clear the run you are looking at in Recent activity (6 Oct 2026: the Gmail check the app
