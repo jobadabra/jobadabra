@@ -19,7 +19,7 @@ Owner of the state: `settings.hostedSearch` (next to `skipped`), written only by
 | Card hidden | suggestion answer `hosted:first-matches` "Not now" | the person | hidden 14 days, then the card returns |
 | Moment shown | `hostedSearch.moments.missed` (ISO time) | the app when the dialog opens | that moment never opens again; the card is unaffected |
 
-A moment's dialog opens only when: Always on is off; the install can run it (it holds the in-house key, `hosted.available`); setup is done; the moment is not already in `moments`. A missed check exists only when this Mac schedules the search itself (not GitHub Always on, which `nextAt` already leaves out).
+A moment's dialog opens only when: Always on is off; the install can run it (it holds the in-house key, or turning on gets the free one: `canRun` or `canGetKey`, owner, 13 Dec 2026); setup is done; the moment is not already in `moments`. A missed check exists only when this Mac schedules the search itself (not GitHub Always on, which `nextAt` already leaves out).
 
 ## Detecting a missed check
 

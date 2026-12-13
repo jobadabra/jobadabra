@@ -125,7 +125,7 @@ contextBridge.exposeInMainWorld('pilot', {
   linkedinJobsState: call('linkedinJobsState'), linkedinJobsAsked: call('linkedinJobsAsked'), linkedinJobsAnswer: call('linkedinJobsAnswer'), linkedinJobsConnect: call('linkedinJobsConnect'), linkedinJobsSignIn: call('linkedinJobsSignIn'), linkedinJobsOn: call('linkedinJobsOn'), linkedinJobsOff: call('linkedinJobsOff'),
   extensionUpdate: call('extensionUpdate'),
   easyApplyState: call('easyApplyState'), easyApplyOn: call('easyApplyOn'), easyApplyOff: call('easyApplyOff'),
-  hostedState: call('hostedState'), hostedMoment: call('hostedMoment'), hostedMomentShown: call('hostedMomentShown'), hostedOn: call('hostedOn'), hostedOff: call('hostedOff'), hostedDelete: call('hostedDelete'), hostedPush: call('hostedPush'), hostedExport: call('hostedExport'), hostedTestStart: call('hostedTestStart'), hostedTestRead: call('hostedTestRead'),
+  hostedState: call('hostedState'), hostedMoment: call('hostedMoment'), hostedMomentShown: call('hostedMomentShown'), hostedKey: call('hostedKey'), hostedOn: call('hostedOn'), hostedOff: call('hostedOff'), hostedDelete: call('hostedDelete'), hostedPush: call('hostedPush'), hostedExport: call('hostedExport'), hostedTestStart: call('hostedTestStart'), hostedTestRead: call('hostedTestRead'),
   onHostedArrived: callback => ipcRenderer.on('hostedArrived', (_, arrived) => callback(arrived)),
   onHostedMoment: callback => ipcRenderer.on('hostedMoment', () => callback()),
   cloudConnect: call('cloudConnect'), cloudOff: call('cloudOff'), cloudTurnOffConfirmed: call('cloudTurnOffConfirmed'), cloudTestCheck: call('cloudTestCheck'), telegramCloudOn: call('telegramCloudOn'), telegramCloudOff: call('telegramCloudOff'),

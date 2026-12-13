@@ -8,5 +8,7 @@ export default {
   "freeNotRegular": "Cette installation n’est pas standard ; l’IA intégrée n’est donc pas sollicitée.",
   "notionTimeout": "Notion n’a pas répondu en 5 minutes. Réessayez ou utilisez « Un problème ? Utiliser un jeton à la place » ci-dessous.",
   "notionMissingToken": "Notion n’a pas envoyé de jeton. Réessayez.",
-  "browserOpenFailed": "Impossible d’ouvrir votre navigateur."
+  "browserOpenFailed": "Impossible d’ouvrir votre navigateur.",
+  "hostedKeyFailed": "Impossible d’obtenir votre clé gratuite pour le moment. Vérifiez votre connexion et réessayez.",
+  "hostedKeyTomorrow": "Nos serveurs ne donnent plus de clé gratuite à votre réseau aujourd’hui. Réessayez demain."
 };

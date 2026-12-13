@@ -211,6 +211,7 @@ export const messages = {
   "easiest": "Più semplice",
   "notOpenYet": "Non ancora disponibile",
   "needsFreePro": "Richiede l’IA integrata o un piano Pro",
+  "gettingKey": "Recupero della tua chiave gratuita…",
   "oursMorning": "Nulla da configurare. Nuove corrispondenze via email ogni mattina con l’IA integrata.",
   "onOwnAccounts": "Sui tuoi account",
   "advanced": "Avanzato",

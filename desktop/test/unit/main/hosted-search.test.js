@@ -94,7 +94,7 @@ test('Always on stays in Settings while setup ends after strategy with the share
   assert.match(page, /window\.pilot\.hostedOn\(\{\}\)/, 'Settings retains the shared notification-address turn-on action');
 });
 
-test('an install can run Always on only with the in-house key; an own API key alone cannot (the offers never show then)', () => {
+test('an install can run Always on only with the in-house key; an own API key alone cannot (turning on gets the key first: hosted-key.test.js)', () => {
   assert.equal(canRun(store()), true);
   assert.equal(canRun({...store(), secret: name => (name === 'ANTHROPIC_API_KEY' ? 'sk-ant-own' : '')}), false);
   assert.equal(canRun({...store(), secret: () => ''}), false);

@@ -137,7 +137,7 @@ test('Free AI setup callback projects only failures and keeps registration, succ
 
 test('setup catalogs keep all six translated diagnostic maps and the two UI-only English instructions with exact variables', async () => {
   const en = (await import('../../../i18n/catalogs/setup-notices/en.js')).default;
-  const keys = ['anthropicRejected', 'badCharacter', 'browserOpenFailed', 'freeNotRegular', 'freeStartFailed', 'keyMissing', 'notionMissingToken', 'notionTimeout', 'openaiRejected'];   // keyMissing: Undo to an API key never saved (lib/setup-handlers.js useAiEngine, 8 Dec 2026)
+  const keys = ['anthropicRejected', 'badCharacter', 'browserOpenFailed', 'freeNotRegular', 'freeStartFailed', 'hostedKeyFailed', 'hostedKeyTomorrow', 'keyMissing', 'notionMissingToken', 'notionTimeout', 'openaiRejected'];   // keyMissing: Undo to an API key never saved (lib/setup-handlers.js useAiEngine, 8 Dec 2026)
   assert.deepEqual(Object.keys(en).sort(), keys);
   assert.deepEqual(Object.keys(en).filter(key => en[key] !== null).sort(), ['anthropicRejected', 'browserOpenFailed', 'keyMissing', 'openaiRejected']);
   const parameters = value => [...new Set([...value.matchAll(/\{([a-zA-Z][\w]*)\}/g)].map(match => match[1]))].sort();

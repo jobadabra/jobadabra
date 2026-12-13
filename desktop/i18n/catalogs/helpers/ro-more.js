@@ -211,6 +211,7 @@ export const messages = {
   "easiest": "Cel mai simplu",
   "notOpenYet": "Încă indisponibil",
   "needsFreePro": "Necesită AI integrată sau un plan Pro",
+  "gettingKey": "Se obține cheia ta gratuită…",
   "oursMorning": "Nimic de configurat. Potriviri noi prin e-mail în fiecare dimineață, cu AI-ul integrat.",
   "onOwnAccounts": "Pe propriile conturi",
   "advanced": "Avansat",

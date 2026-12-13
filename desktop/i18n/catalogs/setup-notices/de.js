@@ -8,5 +8,7 @@ export default {
   "freeNotRegular": "Dies ist keine reguläre Installation, daher wird die integrierte KI nicht angefragt.",
   "notionTimeout": "Notion hat innerhalb von 5 Minuten nicht geantwortet. Versuchen Sie es erneut oder nutzen Sie unten „Probleme? Stattdessen ein Token verwenden“.",
   "notionMissingToken": "Notion hat kein Token gesendet. Versuchen Sie es erneut.",
-  "browserOpenFailed": "Dein Browser konnte nicht geöffnet werden."
+  "browserOpenFailed": "Dein Browser konnte nicht geöffnet werden.",
+  "hostedKeyFailed": "Ihr kostenloser Schlüssel konnte gerade nicht geholt werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+  "hostedKeyTomorrow": "Unsere Server geben Ihrem Netzwerk heute keine weiteren kostenlosen Schlüssel. Versuchen Sie es morgen erneut."
 };

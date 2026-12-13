@@ -4,7 +4,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {FREE_BASE, TRIAL_KEY, isFreeKey} from './ai-free.js';
+import '../i18n/setup-notices.js';
+import {withDisplay} from '../i18n/display-values.js';
+import {FREE_BASE, TRIAL_KEY, ensureTrialKey, isFreeKey} from './ai-free.js';
+import {refusedToday} from './install-token.js';
 import {siteOffForUser} from './recipes.js';
 import {cadence} from './cadence.js';
 import {isTwin} from './twin.js';
@@ -14,8 +17,20 @@ const EVERY = 10 * 60 * 1000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const keyOf = storage => storage.secret(TRIAL_KEY) || (/^JPF1\./.test(storage.secret('ANTHROPIC_API_KEY') || '') ? storage.secret('ANTHROPIC_API_KEY') : '');
-// Whether this install can run Always on at all: it holds the in-house key (Free AI or Pro) and the site is not switched off for it. No offer is made when not (spec 2026-11-02-always-on-moments-design.md).
+// Whether this install can run Always on now: it holds the in-house key and the site is not switched off for it. Without the key it is still offered: canGetKey, ensureKey.
 export const canRun = storage => { const key = keyOf(storage); return !!key && isFreeKey(key) && !siteOffForUser(); };
+/** Whether the missing key can be fetched: no key here, and the site is not switched off for this run. Always on is offered then too, and getting the key is part of turning it on.
+ *  Why (owner, 13 Dec 2026: "the app should help the user to do that easily … call to action right away"): the card was greyed with "Needs Built-in AI or a Pro plan", a dead end for a key that is free. */
+export const canGetKey = storage => !isFreeKey(keyOf(storage)) && !siteOffForUser();
+/** Gets this install's free key when it has none, the same key Built-in AI uses, and leaves the person's AI choice as it is (ensureTrialKey). -> {ok} or {ok: false, error}. */
+export async function ensureKey(storage, {fetcher} = {}) {
+  if (isFreeKey(keyOf(storage))) return {ok: true};
+  if (siteOffForUser()) return {ok: false, error: NO_KEY};
+  await ensureTrialKey(storage, fetcher);
+  if (isFreeKey(keyOf(storage))) return {ok: true};
+  return refusedToday(storage, 'ai') ? withDisplay({ok: false, error: 'Our servers give no more free keys to your network today. Try again tomorrow.'}, 'setupNotice.hostedKeyTomorrow')
+    : withDisplay({ok: false, error: 'Could not get your free key just now. Check your connection and try again.'}, 'setupNotice.hostedKeyFailed');
+}
 /** This install's Always on state from its settings: {on, skipped, email, after?, copiedAt?, ...}. Never reads the site, and holds no news answer (the site keeps those). */
 export const state = storage => ({on: false, skipped: false, email: '', ...storage.settings().hostedSearch});
 const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(storage), ...patch}});
@@ -85,10 +100,12 @@ export async function pushSchedule(storage, options = {}) {
   return done;
 }
 
-// Turn on: the schedule (the e-mail makes the trial account), then the config. -> {ok, error?}
+// Turn on: the install's free key when it has none, the schedule (the e-mail makes the trial account), then the config. -> {ok, error?}
 export async function turnOn(storage, {email}, options = {}) {
   const address = String(email || '').trim();
   if (!EMAIL.test(address)) return {ok: false, error: 'Enter an email address like you@example.com.'};
+  const ready = options.key ? {ok: true} : await ensureKey(storage, options);
+  if (!ready.ok) return ready;
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
   save(storage, {on: true, skipped: false, email: address, after: state(storage).after || 0, hoursSent: hoursOf(storage).freqHours || 0});

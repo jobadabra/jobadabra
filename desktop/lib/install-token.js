@@ -21,6 +21,9 @@ export function forgetToken(storage, purpose) {
   storage.saveSettings({[KEPT]: rest, ...(LEGACY[purpose] ? {[LEGACY[purpose]]: null} : {})});
 }
 
+/** -> whether the site refused this purpose for today (its daily limit, 429): asking again before the next UTC day gets no token, so "check your connection" would be wrong. */
+export const refusedToday = (storage, purpose, now = Date.now()) => (storage.settings()[WAIT]?.[purpose] || 0) > now;
+
 // base: the site's origin; proof: the install's own AI key (purpose 'trial' only). -> the token, or '' (refused, offline, or waiting for tomorrow after a refusal). Never throws.
 export async function installToken(storage, install, purpose, {base, fetcher = globalThis.fetch, now = Date.now, proof = ''} = {}) {
   const kept = keptToken(storage, install, purpose);
