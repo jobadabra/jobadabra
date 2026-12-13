@@ -5,7 +5,7 @@ import * as terminals from './terminals.js';
 
 const KEEP_ITEMS = 60;   // a day holds at most 12 (two rows, two times, 3 jobs)
 
-/** The record: `runs` not reported yet ([{id, kind, slot, starting}]; `slot`: both rows were due together, so they are one report), `items` ([{run, kind, id, url, code, sent}]), `last` (what the last report said, lib/scheduled-report.js). */
+/** The record: `runs` not reported yet ([{id, kind, slot, starting}]; `slot`: both rows were due together, so they are one report), `items` ([{run, kind, id, url, code, sent, server}]; `server`: our servers did it), `last` (what the last report said, lib/scheduled-report.js). */
 export const bookOf = storage => ({runs: [], items: [], last: [], ...storage.settings()?.scheduledReport});
 /** Writes some of the record's parts, the others as they are. */
 export const writeBook = (storage, patch) => { storage.saveSettings({scheduledReport: {...bookOf(storage), ...patch}}); };
@@ -19,12 +19,12 @@ export function expect(storage, kind, jobs, now = Date.now(), slot = null) {
   return id;
 }
 
-/** The batch answered: the jobs it started keep their session's id, the others leave. */
-export function began(storage, runId, urls, sessions = terminals) {
+/** The batch answered: the jobs it started keep their session's id, the others leave. `server`: our servers did these (lib/cloud-runs.js); kept here because an application sent leaves the list before its run is reported. */
+export function began(storage, runId, urls, sessions = terminals, {server = false} = {}) {
   const {runs, items} = bookOf(storage), started = new Set(urls);
   const idOf = item => (started.has(item.url) ? sessions.byUrl(item.url)?.id || '' : '');
   writeBook(storage, {runs: runs.map(({starting, ...run}) => (run.id === runId || !starting ? run : {...run, starting})),
-    items: items.map(item => (item.run === runId && !item.id ? {...item, id: idOf(item)} : item)).filter(item => item.run !== runId || item.id)});
+    items: items.map(item => (item.run === runId && !item.id ? {...item, id: idOf(item), ...(server ? {server} : {})} : item)).filter(item => item.run !== runId || item.id)});
 }
 
 // The item of a session: by its id, or by its address while its batch is still starting (the id is known only when the batch answers).

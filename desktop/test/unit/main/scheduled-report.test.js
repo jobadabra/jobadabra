@@ -11,7 +11,7 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 import {notice} from '../../../lib/run-history.js';
 import {createScheduledApply} from '../../../lib/scheduled-apply.js';
 import {createScheduledReport, settled, STILL_MS} from '../../../lib/scheduled-report.js';
-import {bookOf, isScheduled, quietNotifier} from '../../../lib/scheduled-sessions.js';
+import {bookOf, isScheduled, noteSent, quietNotifier} from '../../../lib/scheduled-sessions.js';
 import * as terminals from '../../../lib/terminals.js';
 import {createWaitingMessage} from '../../../lib/waiting-message.js';
 import {runPill} from '../../../renderer/run-status.js';
@@ -58,9 +58,11 @@ test('a run of 3 gives one report, and only once all 3 forms are filled', async 
 
 test('the row says where the run was: our servers only when they did every job of it', async () => {
   const whereOf = async onServer => {
-    const w = world({jobs: [job(1), job(2)]});
-    begin(w, 'ready', [1, 2]);
-    for (const n of [1, 2]) { w.move(n, 'manual_submit_required', 'filled_on_server'); if (onServer.includes(n)) w.at.sessions.get(`s${n}`).background.server = {sentAt: 1}; }
+    const w = world({jobs: [job(1), job(2)]}), run = w.report.expect('apply', [job(1), job(2)]);
+    for (const n of [1, 2]) w.put(n, 'cloud', 'auto');
+    w.report.began(run, onServer.map(urlOf), {server: true});
+    w.at.settings.scheduledReport.items = [1, 2].map(n => w.at.settings.scheduledReport.items.find(item => item.url === urlOf(n)) || {run, kind: 'apply', id: `s${n}`, url: urlOf(n), code: `J${n}`, sent: false});
+    for (const n of [1, 2]) { noteSent(w.storage, `s${n}`, w.sessions); w.at.sessions.delete(`s${n}`); }   // a confirmed press marks the job Applied, which takes it off the list before the report
     await w.report.look();
     return w.at.runs.map(run => run.where);
   };
