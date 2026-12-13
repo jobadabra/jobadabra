@@ -1,7 +1,7 @@
 // The first real test of scheduled runs on our servers, the app's side: one flag that points a practice app at the test copy of the site (or the real one) and lets it hand over our own catching form only.
 // Owner, 13 Dec 2026 (relayed by the coordinator): "Test copy, then one install". Started only by practice/cloud.mjs (`npm run practice:cloud`); the site's half is jobadabra-web shared/ready-test.js.
 // Invariants: it counts only in a run from source, in test mode (JOBADABRA_E2E: secrets in a file, never the Keychain, lib/keychain.js), on its own folder in the temp folder, with a hidden browser that can reach no host but that site;
-// one of these missing = no test, and the run is an ordinary test run that reaches no site at all. A person's app has none of them, so nothing changes there. Guard: test/guards/safety/cloud-test.test.js.
+// one of these missing = no test, and the run is a test run whose every site address leads nowhere (NOWHERE). A person's app has none of them, so nothing changes there. Guard: test/guards/safety/cloud-test.test.js.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,8 +26,10 @@ export function cloudTest(env = process.env, {tmp = os.tmpdir(), here = import.m
   return env.JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS === JSON.stringify([hostRule(site)]) ? {name, site} : null;
 }
 
-/** The site this run talks to: the test's, else the real one. */
-export const siteBase = (env = process.env) => cloudTest(env)?.site || SITE;
+/** Nothing listens here: where a test run goes that asked for this test and did not get it (`offline`, or a condition not met). */
+export const NOWHERE = 'http://127.0.0.1:9';
+/** The site this run talks to: the test's, nowhere for a test run whose flag does not count, else the real one. */
+export const siteBase = (env = process.env) => cloudTest(env)?.site || (env.JOBADABRA_CLOUD_TEST && env.JOBADABRA_E2E === '1' ? NOWHERE : SITE);
 
 /** The end of every form address of one install: the site answers at no other (jobadabra-web shared/ready-test.js formTag makes the same), so a stranger cannot find the form. Pure. */
 export const formTag = install => crypto.createHash('sha256').update(`ready-test-form:${install}`).digest('hex').slice(0, 32);

@@ -2,23 +2,17 @@
 //   new      an empty folder, a new made-up install and 6 jobs, all on the catching form of that site; then the app opens. The install id goes to <folder>/install-id.txt (only you can read it), never to this window
 //   (none)   the same person again: quit the app to hand a run over, start it again to take the result back
 //   caught   opens nothing: asks the site how many Submits the form caught, per job, and what the runs cost so far
-//   offline  as `new`, but without the flag: the app reaches no site at all (to look at the start)
+//   offline  as `new`, but every address of the site leads nowhere (to look at the start)
 // Dev only: not in the installer, and nothing in lib/ imports it. The site refuses this install until it is on its list (jobadabra-web, the workflow "Test · Scheduled runs, one made-up install").
 /* global window */   // inside page.evaluate only
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {FORM_PATH, TEST_FOLDER, TEST_SITES, cloudTest, formTag, hostRule, isCatchingForm} from '../lib/cloud-test.js';
+import {NOWHERE, TEST_FOLDER, TEST_SITES, cloudTest, hostRule, isCatchingForm} from '../lib/cloud-test.js';
+import {EMAIL, testEnv, testJobs} from './cloud-person.js';
 import {practiceRefusal} from './gate.js';
 
-const NOWHERE = 'http://127.0.0.1:9';   // `offline`: nothing listens there
 const say = text => console.log(`cloud test: ${text}`);
-export const EMAIL = 'made-up-person@ready-test.invalid';   // the site never mails this one (jobadabra-web shared/ready-test.js TEST_MAIL)
-/** The made-up jobs of `install`, all on the catching form of `site`. Pure. */
-export const testJobs = (site, install) => Array.from({length: 6}, (_, i) => ({url: `${site}${FORM_PATH}office-${i + 1}-${formTag(install)}`, title: `Office Assistant ${i + 1}`, company: 'Practice Co'}));
-/** What the app gets in its environment; every part is one that lib/cloud-test.js asks for. Pure. */
-export const testEnv = (name, folder) => ({JOBADABRA_CLOUD_TEST: name, JOBADABRA_E2E: '1', JOBADABRA_USER_DATA: folder, JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify([hostRule(TEST_SITES[name])]),
-  JOBADABRA_SITE: TEST_SITES[name], JOBADABRA_SITE_URL: TEST_SITES[name], JOBADABRA_REPORT_URL: `${TEST_SITES[name]}/report/fill-failure`});
 
 async function caught(site, folder) {
   const settings = JSON.parse(fs.readFileSync(path.join(folder, 'settings.json'), 'utf8')), token = settings.siteTokens?.ai;
@@ -55,7 +49,7 @@ async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FO
   const shim = makeOpenShim();
   fs.writeFileSync(path.join(shim.bin, 'osascript'), '#!/bin/sh\nexit 1\n', {mode: 0o755});
   const env = {...testEnv(name, folder), PATH: `${shim.bin}${path.delimiter}${process.env.PATH}`, JOBADABRA_E2E_OPEN_DIR: shim.spool, USER: process.env.USER};   // USER: Claude Code finds its sign-in under it
-  if (action === 'offline') { delete env.JOBADABRA_CLOUD_TEST; for (const name of ['JOBADABRA_SITE', 'JOBADABRA_SITE_URL', 'JOBADABRA_REPORT_URL']) env[name] = NOWHERE; env.JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS = JSON.stringify([hostRule(NOWHERE)]); }
+  if (action === 'offline') { env.JOBADABRA_CLOUD_TEST = 'offline'; for (const name of ['JOBADABRA_SITE', 'JOBADABRA_SITE_URL', 'JOBADABRA_REPORT_URL']) env[name] = NOWHERE; env.JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS = JSON.stringify([hostRule(NOWHERE)]); }
   else if (cloudTest({...process.env, ...env})?.site !== site) throw new Error('refuses to start: the test flag does not count here (lib/cloud-test.js)');
   const held = await launch({profile: folder, env, args: [DESKTOP, '--use-mock-keychain']});   // the app's own sealing key is a stand-in too: this run asks the real Keychain nothing
   const ended = new Promise(resolve => held.app.process().once('exit', resolve));   // not the window's close: a quit hands a run over first, and must not be cut short

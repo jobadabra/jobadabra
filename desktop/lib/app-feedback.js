@@ -9,7 +9,7 @@ import {number} from '../i18n/format.js';
 
 /** The platform line every feedback carries: "win32 10.0.19045 x64" (platform, OS version, architecture). Why (2 Nov 2026, owner): a tester's OS build is where a setup bug starts. */
 export const platformLine = () => `${process.platform} ${os.release()} ${process.arch}`;
-export const ENDPOINT = `${siteBase()}/api/feedback`;
+export const ENDPOINT = siteBase() + '/api/feedback';
 
 export function installId(storage) {
   let id = storage.settings().telemetryId;  // the same random id as technical reports

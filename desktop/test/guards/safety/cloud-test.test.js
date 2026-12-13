@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {after, test} from 'node:test';
-import {SITE, TEST_FOLDER, TEST_SITES, cloudTest, formTag, handOverRefusal, hostRule, isCatchingForm, siteBase} from '../../../lib/cloud-test.js';
+import {NOWHERE, SITE, TEST_FOLDER, TEST_SITES, cloudTest, formTag, handOverRefusal, hostRule, isCatchingForm, siteBase} from '../../../lib/cloud-test.js';
 import {isolated} from '../../../lib/keychain.js';
 import {formUrl} from '../../../lib/form-address.js';
-import {testEnv, testJobs} from '../../../practice/cloud.mjs';
+import {testEnv, testJobs} from '../../../practice/cloud-person.js';
 
 const desktop = path.resolve(import.meta.dirname, '..', '..', '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-cloud-test-')), folder = path.join(tmp, TEST_FOLDER);
@@ -24,7 +24,11 @@ test('the launcher\'s own environment is a test; each part missing or changed ma
   fs.mkdirSync(elsewhere); fs.mkdirSync(path.dirname(link)); fs.symlinkSync(elsewhere, link, 'junction');
   for (const change of [{JOBADABRA_CLOUD_TEST: ''}, {JOBADABRA_CLOUD_TEST: 'https://evil.example'}, {JOBADABRA_CLOUD_TEST: 'constructor'}, {JOBADABRA_E2E: ''}, {JOBADABRA_E2E: 'yes'}, {CI: 'true'}, {JOBADABRA_TWIN: '1'}, {JOBADABRA_DEMO: '1'},
     {JOBADABRA_USER_DATA: ''}, {JOBADABRA_USER_DATA: elsewhere}, {JOBADABRA_USER_DATA: path.join(folder, 'in')}, {JOBADABRA_USER_DATA: path.join(os.homedir(), 'Library', 'Application Support', 'Jobadabra')},
-    {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: ''}, {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: '["--no-sandbox"]'}, {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify([hostRule(SITE)])}]) assert.equal(on(change), null, JSON.stringify(change));
+    {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: ''}, {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: '["--no-sandbox"]'}, {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify([hostRule(SITE)])}]) {
+      assert.equal(on(change), null, JSON.stringify(change));
+      const env = {...testEnv('staging', folder), ...change};
+      if (env.JOBADABRA_CLOUD_TEST && env.JOBADABRA_E2E === '1' && !Object.hasOwn(change, 'CI')) assert.equal(siteBase(env), NOWHERE, `${JSON.stringify(change)}: a test that does not count never falls back to the real site`);
+    }
   assert.equal(on({JOBADABRA_USER_DATA: link}, {tmp: path.dirname(link)}), null, 'a link to another folder is not the test folder');
   assert.equal(on({}, {here: '/Applications/Jobadabra.app/Contents/Resources/app.asar/lib'}), null, 'never in an installed app');
   assert.equal(siteBase({}), SITE);
@@ -53,6 +57,7 @@ function runApp(env) {
     const storage = {settings: () => ({}), secret: name => (name === 'ANTHROPIC_API_KEY' ? 'JPF1.a.b' : '')};
     const send = url => hosted.call(storage, '/api/ready/batch', {method: 'POST', body: {jobs: [{url}]}});
     const real = await send('https://boards.example.com/1'), form = await send(${JSON.stringify(`${TEST_SITES.staging}/api/ready/form/office-1`)});
+    await feedback.send({text: 'made up'}, {storage: {settings: () => ({telemetryId: 'made-up'}), saveSettings: () => {}}, version: '0'});
     console.log(JSON.stringify({asked, real: real.ok, form: form.ok, bases: [free.FREE_BASE, recipes.SITE, feedback.ENDPOINT], install: on.realInstall(), automatic: !recipes.siteIsOff()}));`;
   const {CI: _ci, NODE_TEST_CONTEXT: _context, ...base} = process.env;
   const done = spawnSync(process.execPath, ['--input-type=module', '-e', code], {encoding: 'utf8', env: {...base, TMPDIR: tmp, TEMP: tmp, TMP: tmp, ...env}});
@@ -60,10 +65,10 @@ function runApp(env) {
   return JSON.parse(done.stdout.trim().split('\n').pop());
 }
 
-test('in the app: the test reaches its one site with our form only; without the flag a test run reaches nothing', () => {
+test('in the app: the test reaches its one site with our form only; offline it reaches nothing, a press on Send feedback included', () => {
   const site = TEST_SITES.staging;
-  assert.deepEqual(runApp(testEnv('staging', folder)), {asked: [`${site}/api/ready/batch`], real: false, form: true, bases: [`${site}/api/ai`, site, `${site}/api/feedback`], install: true, automatic: false});
-  assert.deepEqual(runApp({...testEnv('staging', folder), JOBADABRA_CLOUD_TEST: ''}), {asked: [], real: false, form: false, bases: [`${SITE}/api/ai`, SITE, `${SITE}/api/feedback`], install: false, automatic: false});
+  assert.deepEqual(runApp(testEnv('staging', folder)), {asked: [`${site}/api/ready/batch`, `${site}/api/feedback`], real: false, form: true, bases: [`${site}/api/ai`, site, `${site}/api/feedback`], install: true, automatic: false});
+  assert.deepEqual(runApp({...testEnv('staging', folder), JOBADABRA_CLOUD_TEST: 'offline'}), {asked: [`${NOWHERE}/api/feedback`], real: false, form: false, bases: [`${NOWHERE}/api/ai`, NOWHERE, `${NOWHERE}/api/feedback`], install: false, automatic: false});
 });
 
 test('every hand-over goes through the one call that looks at the list again', () => {
