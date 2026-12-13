@@ -10,9 +10,9 @@ const here = path.resolve(import.meta.dirname, '../../..');
 
 function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = async () => ({closed: true}), whileAsked = () => {}} = {}) {
   terminals._reset();
-  const handles = new Map(), calls = [], dialogs = [], logs = [], writes = {now: 0, most: 0};
+  const handles = new Map(), calls = [], dialogs = [], logs = [], writes = {now: 0, most: 0}, settings = {};
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, appLog: (area, message) => logs.push(`${area}: ${message}`),
-    storage: {}, getWindow: () => null, here, DEMO: false, nativeImage: {createFromPath: () => ({})},
+    storage: {settings: () => settings, saveSettings: patch => Object.assign(settings, patch)}, getWindow: () => null, here, DEMO: false, nativeImage: {createFromPath: () => ({})},
     dialog: {showMessageBox: async (_window, options) => { dialogs.push(options); whileAsked(); return {response: choice}; }},
     background: () => ({cancel: async id => { calls.push(`hidden browser closes ${id}`); return hiddenCancel(id); }}),
     closeTab: async ({id}) => { calls.push(`Chrome tab closes ${id}`); return true; },
@@ -36,7 +36,7 @@ function setup({choice = 0, unapply = async () => ({ok: true}), hiddenCancel = a
   // Full automation pressed Submit on this one and waits for the site's reply: only that reply (or the person) settles it.
   terminals.startForm({id: 'sending', url: 'https://jobs.example.test/5', company: 'Tailspin'});
   terminals.record('sending').background = {mode: 'auto', state: 'submitting'};
-  return {cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), calls, dialogs, logs, writes};
+  return {cancelAll: () => handles.get('sessionsCancelAll')({}), cancel: id => handles.get('sessionCancel')({}, id), settings, calls, dialogs, logs, writes};
 }
 
 test('one question names every unfinished application; after yes each is cancelled its own way and the submitted one stays', async () => {
@@ -44,6 +44,7 @@ test('one question names every unfinished application; after yes each is cancell
   assert.deepEqual(cancellable(terminals.list()).map(item => item.id), ['chrome', 'hidden', 'waiting'], 'the button counts what the handler cancels');
   assert.deepEqual(await s.cancelAll(), {ok: true, count: 3});
   assert.equal(s.dialogs.length, 1, 'asked once, not once per application');
+  assert.deepEqual([...s.settings.scheduledApply.taken].sort(), [1, 2, 3].map(n => `https://jobs.example.test/${n}`), 'no schedule sends by itself what the person just cancelled');
   assert.match(s.dialogs[0].message, /all 3 applications/);
   assert.match(s.dialogs[0].detail, /Northwind[^\n]*\n[^\n]*Contoso[^\n]*\n[^\n]*Fabrikam/, 'one line per application');
   assert.doesNotMatch(s.dialogs[0].detail, /Litware|Tailspin|Board read/, 'a submitted application, one being sent, or a board read is not in the question');

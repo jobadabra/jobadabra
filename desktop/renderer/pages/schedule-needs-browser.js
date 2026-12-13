@@ -36,10 +36,18 @@ export function drawMove(box, shown = true) {
   return 1;
 }
 
+// Closes the pop-up by itself once nothing is missing any more: the browser is there, or its download began elsewhere. Why (14 Dec 2026, live check): it went on asking for a download that was done.
+function closeWhenThere(dialog) {
+  const look = () => { if (dialog.open && ['ready', 'checking', 'download', 'unpack'].includes(browserNow()?.step)) dialog.close(); };
+  document.addEventListener('browser-progress', look);
+  dialog.addEventListener('close', () => document.removeEventListener('browser-progress', look), {once: true});
+}
+
 /** Opens the pop-up when it is due. Resolves true when it opened: the slot then shows nothing else. */
 export async function openNeedsBrowser() {
   if (!askDue(shared.state?.settings, browserNow(), localStorage.getItem(DAY)) || document.querySelector('dialog[open]') || !$('wizard').hidden) return false;
   localStorage.setItem(DAY, dayOf());
+  closeWhenThere($('schedule-apply-dialog'));
   ask(runsHere(shared.state.settings)[0] === 'ready' ? 'browser' : 'browserApply').then(answer => { if (answer === 'yes') return window.pilot.backgroundBrowserStart(); }).catch(() => {});   // not awaited: the slot only needs to know that it opened
   return true;
 }

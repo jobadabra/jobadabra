@@ -28,7 +28,7 @@ import {SHOW_RESUME_CLAUDE} from '../renderer/claude-help.js';
 import {beingSent, cancellable} from '../renderer/session-state.js';
 import * as journal from './session-journal.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
-import {leaveOut} from './scheduled-apply.js';
+import {leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {WINDOW_MS} from './tab-expect.js';
 
@@ -65,6 +65,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const closed = old.background ? (await background().cancel(old.id)).closed : await closeSessionTab({review, closeTab}, old);
     const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
+    if (!DEMO) skipCancelled(storage, old.url);
     appLog('sessions', 'cancelled by the user: job back to Kit ready, session removed', {id: old.id, closed: !!closed, ms: Date.now() - started});
     terminals.setOutcome(old.id, 'cancelled');
     terminals.remove(old.id);

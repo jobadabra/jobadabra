@@ -62,6 +62,7 @@ Each run, in this order:
 What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site and this computer (the extension asks the app there for its next form). Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.
 
 ### Left from the live check of 14 Dec 2026
-- [ ] A cancelled application that had been handed to the person (a bot check, an unsure fill) cannot be applied to again: `background-apply-store.js` `manual` keeps the old reason when `manualOverride` is already set, so "cancelled" is never saved and the job stays "already has an application session".
-- [ ] The "needs Jobadabra's browser" pop-up stayed open after the browser was ready (`renderer/pages/schedule-apply.js`); cause not looked at yet.
+- [x] A cancelled application that had been handed to the person (a bot check, an unsure fill) cannot be applied to again: `background-apply-store.js` `manual` keeps the old reason when `manualOverride` is already set, so "cancelled" is never saved and the job stays "already has an application session".
+- [x] The "needs Jobadabra's browser" pop-up stayed open after the browser was ready: nothing closed it (`renderer/pages/schedule-needs-browser.js`).
+- [x] A cancelled job went back to Kit ready, so Apply for me could take it: both schedules leave it out now (`skipCancelled`).
 - [ ] Compare the check with a real fill on the two forms with menus; blocked by the first point.
