@@ -203,7 +203,9 @@ export async function leavePage(step) {
   const {botCheck} = step;
   const {said, email, told, closed, other} = nonFormReports(step);
   describeEnd(step, {botCheck, email, told, closed, other});
-  if (other && step.watch && (await step.watch) !== false) return; // handled or retired: recovery no longer owns this page
+  // Why (14 Dec 2026, live check): a plain "no form" waits for the watch too: told while it was on, the app ended a run whose form came 2 s later. What names its own outcome (an email, a closed posting, a bot check, an account) is told at once.
+  const plain = role === 'no-form' && !botCheck && !email && !told && !closed;
+  if (plain && step.watch && (await step.watch) !== false) return; // handled or retired: recovery no longer owns this page
   if (other && await restartFromPosting(tab, jobUrl, {decide})) return;   // a broken page mid-application: from the posting again (restart-from-posting.js)
   if (other) apiFor(tab.id, await settings(), '/extension/page-kind', {method: 'POST', body: JSON.stringify({why: 'other', url: tab.url.split('#')[0], controls: controlsOf(tab.id)})}).catch(() => {});   // the shape is counted by the app (no text): the ladder ended at the person
   if (email || told || closed || other) deadEndHere(tab, jobUrl, host, (email || told || closed || other).why, (email || told || closed || other).needs, {role, ...(closed ? {kind: closed.kind} : {}), rung: said?.rung, signal: blindOr(tab.id, said?.signal)});   // the address is the need: the card says where to send it

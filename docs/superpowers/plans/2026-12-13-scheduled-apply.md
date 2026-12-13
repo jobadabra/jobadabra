@@ -65,4 +65,6 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] A cancelled application that had been handed to the person (a bot check, an unsure fill) cannot be applied to again: `background-apply-store.js` `manual` keeps the old reason when `manualOverride` is already set, so "cancelled" is never saved and the job stays "already has an application session".
 - [x] The "needs Jobadabra's browser" pop-up stayed open after the browser was ready: nothing closed it (`renderer/pages/schedule-needs-browser.js`).
 - [x] A cancelled job went back to Kit ready, so Apply for me could take it: both schedules leave it out now (`skipCancelled`).
-- [ ] Compare the check with a real fill on the two forms with menus; blocked by the first point.
+- [x] A form that drew late was filled, but its run had already ended as "no form": the app was told while the extension still watched the page (`extension/fill-flow-steps.js` leavePage).
+- [x] Compared the check with a real fill on the two forms with menus. Menus, choices and hidden check frames now agree.
+- [ ] Owner's choice: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent; the label promises too much.
