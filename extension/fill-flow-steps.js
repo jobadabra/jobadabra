@@ -204,7 +204,7 @@ export async function leavePage(step) {
   const {said, email, told, closed, other} = nonFormReports(step);
   describeEnd(step, {botCheck, email, told, closed, other});
   // Why (14 Dec 2026, live check): a plain "no form" waits for the watch too: told while it was on, the app ended a run whose form came 2 s later. What names its own outcome (an email, a closed posting, a bot check, an account) is told at once.
-  const plain = role === 'no-form' && !botCheck && !email && !told && !closed;
+  const plain = !botCheck && !email && !told && !closed;   // only a "no form" page or a bot check is watched (watchPage)
   if (plain && step.watch && (await step.watch) !== false) return; // handled or retired: recovery no longer owns this page
   if (other && await restartFromPosting(tab, jobUrl, {decide})) return;   // a broken page mid-application: from the posting again (restart-from-posting.js)
   if (other) apiFor(tab.id, await settings(), '/extension/page-kind', {method: 'POST', body: JSON.stringify({why: 'other', url: tab.url.split('#')[0], controls: controlsOf(tab.id)})}).catch(() => {});   // the shape is counted by the app (no text): the ladder ended at the person
