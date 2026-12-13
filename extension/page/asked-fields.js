@@ -57,8 +57,8 @@
   };
   // Menus drawn with no input of their own: [{el, label, required, proven, state}]. Why (13 Dec 2026, seen live): four such menus, empty, were in nobody's list, so a form missing them read as complete.
   // Invariants: proven only for our own pick, still shown (page/read-back.js ownPick), the one thing the send check takes; state "filled" also for a choice the page showed among its options, and '' (not
-  // known) for any other words, which may be a placeholder. A trigger beside its one real
-  // field (a hidden select, a search box) is read through that field. Required: aria-required, any star in its own label (a label names one control, so a star with a tail is no legend), or a starred
+  // known) for any other words, which may be a placeholder. A box beside the menu proves
+  // nothing about it: it may be another question. Required: aria-required, any star in its own label (a label names one control, so a star with a tail is no legend), or a starred
   // title over menus only.
   const ANY_STAR = /[*\u2217\uFF0A\u2731\u2733]/;
   const menus = () => {
@@ -67,8 +67,7 @@
     return [...document.querySelectorAll(back.MENU)].filter(el => shown(el) && !el.disabled && !el.closest('[role=toolbar]')).map(el => {
       const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id))].filter(Boolean);
       const title = titled.find(item => item.area.contains(el) && alone(item.area));
-      const beside = [...(el.parentElement?.querySelectorAll('input:not([type=hidden]), select, textarea') || [])];
-      const proven = back.ownPick(el) || (beside.length === 1 && !el.parentElement.matches('form, fieldset') && back.stateOf(beside[0]) === 'committed');
+      const proven = back.ownPick(el);
       return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title,
         proven, state: proven || back.answered(el) ? 'filled' : String(el.textContent || '').trim() ? '' : 'empty'};
     });
