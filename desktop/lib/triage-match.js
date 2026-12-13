@@ -45,12 +45,11 @@ export async function matchReads(storage, reads, parts = {}) {
   const asked = reads.filter(read => Array.isArray(read.questions) && read.questions.length);
   if (!asked.length) return {};
   const ai = parts.ai || claudeAi(storage);
-  const facts = parts.facts || await factsOf(storage).catch(() => []);
-  const answered = parts.answered || await verdicts.answeredOf(storage, await questions.standardAnswers(storage).catch(() => [])).catch(() => []);
+  const facts = parts.facts || await factsOf(storage).catch(() => null);   // null: not read, so no kept verdict is judged again without them (question-verdicts.js ensure)
+  const answered = parts.answered || await questions.standardAnswers(storage).then(groups => verdicts.answeredOf(storage, groups)).catch(() => null);
   const labels = [...new Set(asked.flatMap(read => read.questions))];
-  const {verdicts: judged} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => {   // a failed judgment leaves every question unjudged, which the chip says ("answers not checked"); the cause goes to app.log
-    (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(error?.message || error).slice(0, 300)});
-    return {verdicts: {}};
-  });
-  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts)]));
+  const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => ({verdicts: {}, failed: error}));
+  // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
+  if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
+  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [])]));
 }

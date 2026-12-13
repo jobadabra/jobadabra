@@ -170,7 +170,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         // as an IPC string; the other jobs still start. Any other failure (a write, a wrong mode) stops the batch with its own words.
         let state;
         // A new id each time: the store keeps an old run (its state and session) when that run still holds something for the person, and starts a new run under this id otherwise.
-        try { state = await store.queue(job.url, uuid().slice(0, 8), mode, chosen); } catch (error) {
+        try { state = await store.queue(job.url, uuid().slice(0, 8), mode, chosen, id => { const item = terminals.record(id); return !!item && !item.outcome; }); } catch (error) {
           const kind = SKIPS[error?.code];   // Gitar on #3409: a live Full automation job is skipped and said like a not-eligible one, never a refusal after earlier jobs of the batch were queued
           const reason = String(error?.message || 'Could not start this application.');
           if (!kind) { outcomes.push({...details, status: 'failed', reason, fault: 'not-saved'}); return {ok: false, error: reason, outcomes}; }

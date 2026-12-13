@@ -59,4 +59,4 @@ Each run, in this order:
 | 4 | B | Ready to send | must be 0 | | |
 | 5 | B | Apply for me | must be 1 a job | | |
 
-What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site. Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.
+What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site and this computer (the extension asks the app there for its next form). Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.

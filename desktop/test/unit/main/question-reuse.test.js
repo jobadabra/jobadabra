@@ -95,6 +95,28 @@ test('many labels are judged in chunks; a reply cut at max_tokens leaves its lab
   assert.equal(found.size, 70 - sizes[1], 'only the cut chunk is left unjudged');
 });
 
+// Two live checks of 10 jobs (13 Dec 2026): 25 questions no longer fitted one reply, the AI refused, and every verdict was lost, so no form was ever matched.
+test('a group fits the reply at the size a real verdict has now; a refused group loses only its own questions', async () => {
+  const labels = Array.from({length: 45}, (_, i) => `How many years of professional experience do you have with the tools of area ${i + 1}, and where did you use them last?`);
+  const asked = request => JSON.parse(request.messages[0].content.split('<questions>\n')[1].split('\n</questions>')[0]);
+  const verdict = label => ({label, verdict: 'reusable', covered_by: 'Years of professional experience in infrastructure', value: '10 years', topic: 'years of experience', fact: '', asks: '', country: '', sensitive: false, person_only: false});
+  let atOnce = 0, most = 0;
+  const client = refuse => ({messages: {create: async request => {
+    atOnce += 1; most = Math.max(most, atOnce); await new Promise(resolve => setImmediate(resolve)); atOnce -= 1;
+    const text = JSON.stringify({verdicts: asked(request).map(verdict)});
+    if (text.length / 4 > request.max_tokens || refuse(asked(request))) throw new Error('502 Free AI could not answer just now.');   // about 4 characters a token
+    return {stop_reason: 'end_turn', content: [{type: 'text', text}]};
+  }}});
+  const all = await classify({labels, client: client(() => false)});
+  assert.deepEqual([...all.keys()], labels);
+  assert.equal(all.failed, null);
+  assert.ok(most > 1 && most <= 3, `calls at the same time: ${most}`);
+  const some = await classify({labels, client: client(group => group.includes(labels[0]))});
+  assert.ok(some.size >= 30 && some.size < 45 && !some.has(labels[0]), `kept: ${some.size}`);
+  assert.match(some.failed.message, /502/);
+  await assert.rejects(classify({labels, client: client(() => true)}), /502/, 'no group answered = an error, as before');
+});
+
 // Why (28 Oct 2026, owner, #2322: "conclude as much as possible, by ourselves"): a right-to-work or sponsorship question is answered from Nationality and the
 // zones. The AI says what it asks and which country; the code reads the row. A Romanian national (fictional) with a UK permit and a US "No".
 test('classify: right to work and sponsorship come from Nationality and the zones, by the country the AI names', async () => {

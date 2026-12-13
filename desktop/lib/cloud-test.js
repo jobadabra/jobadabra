@@ -10,8 +10,9 @@ import path from 'node:path';
 export const SITE = 'https://www.jobadabra.top';
 export const TEST_FOLDER = 'jobadabra-cloud-test', FORM_PATH = '/api/ready/form/';
 export const TEST_SITES = Object.freeze({staging: 'https://www-staging.jobpilotto.workers.dev', real: SITE});
-/** The hidden browser's one host rule in this test: every name fails to resolve but the site's. */
-export const hostRule = site => `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(site).host}`;
+/** The hidden browser's one host rule in this test: every name fails to resolve but the site's and this computer's own address, where the extension asks the app for its next form.
+ *  Why (13 Dec 2026, first staging run): without 127.0.0.1 the extension never reached the app, so every read waited 150 s and ended as "Couldn't read". The practice app excludes it too (practice/server.js). */
+export const hostRule = site => `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(site).host} , EXCLUDE 127.0.0.1`;
 
 /** Is `folder` this test's own one: directly in the temp folder, a folder and not a link to another? */
 function ownFolder(folder, tmp) {

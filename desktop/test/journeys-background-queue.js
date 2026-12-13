@@ -35,7 +35,7 @@ function rig() {
     const proof = await controller.judgment({background: {owner: 'owner', session}, sketch: {page}}, {answer: 'ready', step, submitControl: step === 'final' ? 'Send' : '', confidence: 1, botCheck: false});
     return controller.handle({action: 'ready', owner: 'owner', session, ...proof, requiredComplete: true, safe: true, factsOnly: true});
   };
-  return {apps: [...apps.values()], controller, poll, report};
+  return {apps: [...apps.values()], controller, poll, report, forget: () => records.clear()};
 }
 
 test('journey: Background fills two queued jobs at once; the multi-step one goes on past its middle step while the other is filled', async () => {
@@ -50,4 +50,17 @@ test('journey: Background fills two queued jobs at once; the multi-step one goes
   assert.deepEqual(await poll(), [], 'nothing launches twice');
   const done = await report('session1', 'final', 'step 2 of 2');
   assert.equal(done.review, true, 'the multi-step form is filled to its end');
+});
+
+// Live test on a copy of real data (13 Dec 2026): the first run's form was filled, the app came back without that session, and Apply answered "Started" with the old, closed form.
+test('journey: a form filled by a session this app no longer has is filled again, not shown as ready; one still open is kept', async () => {
+  const {apps: [job], controller, poll, report, forget} = rig();
+  await controller.enqueue([job], 'fill');
+  assert.deepEqual(await poll(), ['session1']);
+  assert.equal((await report('session1', 'final', 'the only step')).review, true);
+  assert.deepEqual((await controller.enqueue([job], 'fill')).sessions, ['session1'], 'the open form is kept: nothing is filled twice');
+  forget();
+  const {sessions: [again]} = await controller.enqueue([job], 'fill');
+  assert.notEqual(again, 'session1', 'a run of its own, not the closed form');
+  assert.deepEqual(await poll(), [again], 'and it really opens the form');
 });
