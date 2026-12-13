@@ -26,6 +26,20 @@ test('what blocks a form: a Your details fact with no value, a reusable question
     missing: [{kind: 'detail', label: 'Notice period', asked: 'When can you start?'}, {kind: 'answer', label: 'Do you speak French?', asked: 'Do you speak French?'}, {kind: 'answer', label: 'Your gender', asked: 'Your gender'}], unjudged: 0, unnamed: 0});
 });
 
+test('a choice about this one job, or a consent in a menu, is the person\'s unless a saved answer covers it; the same words in a text box or a tick never block', () => {
+  const verdicts = judged({'Did you work here before?': {reuse: 'one_job', sensitive: false}, 'I have read the privacy policy': {reuse: 'consent', sensitive: false}, 'How did you hear about us?': {reuse: 'one_job', covered_by: 'How did you find us?', sensitive: false}, 'Mobile number': {reuse: 'details', fact: 'Phone', sensitive: false}});
+  const labels = ['Mobile number', 'Did you work here before?', 'I have read the privacy policy', 'How did you hear about us?'];
+  assert.deepEqual(missingOf(labels, verdicts, FACTS, undefined, undefined, [0, 1, 2, 3]).missing.map(item => item.label), ['Did you work here before?', 'I have read the privacy policy']);
+  assert.deepEqual(missingOf(labels, verdicts, FACTS).missing, []);
+});
+
+// Why (14 Dec 2026, a real form): "Name" is no single fact, so the AI called it a question of the person's own words; the job waited for an answer Your details already had.
+test('a label that asks for a contact detail with a value never blocks, whatever the AI called it; an empty one blocks as that detail', () => {
+  const verdicts = judged({Name: {reuse: 'reusable', covered_by: '', sensitive: false}}), contactOf = label => (label === 'Name' ? 'First name' : '');
+  assert.deepEqual(missingOf(['Name'], verdicts, [{label: 'First name', value: 'Alex'}], contactOf).missing, []);
+  assert.deepEqual(missingOf(['Name'], verdicts, [{label: 'First name', value: ''}], contactOf).missing, [{kind: 'detail', label: 'First name', asked: 'Name'}]);
+});
+
 test('a question with no verdict is counted as unjudged, never guessed as saved or missing', () => {
   assert.deepEqual(missingOf(['Anything new'], {}, FACTS), {missing: [], unjudged: 1, unnamed: 0});
   assert.deepEqual(missingOf([], {}, FACTS), {missing: [], unjudged: 0, unnamed: 0});
@@ -98,11 +112,11 @@ test('a required question only the person can answer (an own-words consent, an i
 });
 
 // Seen in the staging app (13 Dec 2026): "Phone *" with no phone saved came back as a question in the person's own words; the answers page takes no contact field, so "Answer it" opened nothing.
-test('a contact detail the form asks for and Your details lacks is that detail; once saved, or inside a longer question, the verdict decides as before', async () => {
+test('a contact detail the form asks for and Your details lacks is that detail; inside a longer question the verdict decides as before', async () => {
   const labels = ['Phone *', 'How many years of phone sales do you have?'], verdicts = judged({'Phone *': {reuse: 'reusable', covered_by: ''}, 'How many years of phone sales do you have?': {reuse: 'reusable', covered_by: ''}});
   const contactOf = label => (label === 'Phone *' ? 'Phone' : '');
   assert.deepEqual(missingOf(labels, verdicts, [], contactOf).missing, [{kind: 'detail', label: 'Phone', asked: 'Phone *'}, {kind: 'answer', label: labels[1], asked: labels[1]}]);
-  assert.equal(missingOf(['Phone *'], verdicts, [{label: 'Phone', value: '+41'}], contactOf).missing[0].kind, 'answer');
+  assert.deepEqual(missingOf(['Phone *'], verdicts, [{label: 'Phone', value: '+41'}], contactOf).missing, []);
   const asked = [];
   const found = await matchReads(storage(), [{url: 'u', questions: labels}], {facts: [], answered: [], log: () => {}, contactKeys: async (_, given) => { asked.push(...given); return Object.fromEntries(given.map(label => [label, 'phone'])); },
     ai: {client: {messages: {create: async () => { throw new Error('busy'); }}}}});

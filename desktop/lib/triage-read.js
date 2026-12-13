@@ -30,5 +30,8 @@ export function readFromLook(report, {eligible = true} = {}) {
   const why = typeof report.why === 'string' ? report.why : '';
   const read = {eligible, captcha: why === 'captcha' || why === 'check', login: why === 'login', accountCreation: why === 'account', allFactsSaved: null, simple: report.simple, why};   // words-ok: the read's own flag names, not a page word list
   if (readsQuestions(read) && 'questions' in report) read.questions = Array.isArray(report.questions) ? report.questions.filter(label => typeof label === 'string' && label.trim()).map(label => label.trim().slice(0, 120)).slice(0, 30) : null;   // null: the page refused the question read   // L2b: the required questions, for the one match
+  // Which of them are answered by choosing, as places in `questions` (short in the stored check). Why: lib/triage-match.js missingOf.
+  const picks = (read.questions || []).flatMap((label, at) => (Array.isArray(report.picks) && report.picks.some(each => String(each).trim().slice(0, 120) === label) ? [at] : []));
+  if (picks.length) read.picks = picks;
   return read;
 }

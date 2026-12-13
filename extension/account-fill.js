@@ -155,7 +155,8 @@ export function accountSketch() {
     const text = clean(el.textContent, 160);
     if (text.length >= 3 && !seen.has(text)) { seen.add(text); texts.push(text); }
   }
-  const frames = [...document.querySelectorAll('iframe')].filter(shown).map(el => { try { return new URL(el.src, location.href).hostname; } catch { return 'frame'; } });
+  // Why (13 Dec 2026, live fill): an invisible check keeps its frames on the page with visibility:hidden; listed, the AI called a form that asks nothing a bot check and the person got it back.
+  const frames = [...document.querySelectorAll('iframe')].filter(el => shown(el) && getComputedStyle(el).visibility !== 'hidden').map(el => { try { return new URL(el.src, location.href).hostname; } catch { return 'frame'; } });
   return {url: location.href.split('#')[0], title: clean(document.title, 160), headings: [...document.querySelectorAll('h1, h2, h3')].filter(shown).map(el => clean(el.innerText, 100)).slice(0, 8),
     controls, buttons: buttons.slice(0, 25), texts: texts.length > 30 ? [...texts.slice(0, 15), ...texts.slice(-15)] : texts, frames: frames.slice(0, 8)};
 }

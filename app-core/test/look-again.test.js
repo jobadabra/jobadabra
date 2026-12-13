@@ -9,8 +9,8 @@ const steps = fs.readFileSync(new URL('../../extension/fill-flow-steps.js', impo
 const reads = fs.readFileSync(new URL('../../extension/page-reads.js', import.meta.url), 'utf8');   // pageShape (moved out of fill-flow.js)
 
 test('the page shape counts visible frames, and a frame that appears later makes the page be judged again', () => {
-  // Why (14 Nov 2026, #4325): the visible frames are one list (`seen`) that feeds frames, formFrames and frameHosts.
-  assert.match(reads, /const seen = \[\.\.\.document\.querySelectorAll\('iframe'\)\]\.filter\(el => \{ const box = el\.getBoundingClientRect\(\); return box\.width > 40 && box\.height > 40; \}\);/);
+  // Why (14 Nov 2026, #4325): the frames a person can see (big enough and, since 13 Dec 2026, not `visibility: hidden`: a captcha waiting unseen) are one list (`seen`) that feeds frames, formFrames and frameHosts.
+  assert.match(reads, /const seen = \[\.\.\.document\.querySelectorAll\('iframe'\)\]\.filter\(el => \{ const box = el\.getBoundingClientRect\(\); return box\.width > 40 && box\.height > 40 && getComputedStyle\(el\)\.visibility !== 'hidden'; \}\);/);
   assert.match(reads, /frames: seen\.length,/);
   assert.match(flow, /const hadHosts = seenHosts === null \? \(await pageShape\(tab\.id\)\)\?\.frameHosts \|\| \[\] : seenHosts/);
   assert.match(steps, /watchForFields\(tab, jobUrl, undefined, botCheck \? 60 : 10, counts\?\.frameHosts \|\| \[\], \(\) => markPage\(tab\.id, role, pressed, kind\)\)/, 'the baseline is what the judgment saw');

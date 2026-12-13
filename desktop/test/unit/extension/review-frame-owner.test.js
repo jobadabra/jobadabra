@@ -73,3 +73,22 @@ test('the top document may still clear progress when it really starts reading a 
   assert.equal(result.matched, 'form-1', 'a zero-required-field account frame still gets the normal reply');
   assert.equal(reports.at(-1).account, true);
 });
+
+// Why (13 Dec 2026, the practice app): a check of 3 jobs that had an application filled their forms: the app matched the check's tab by its job, and the tab became that application's.
+test('a tab opened only to check a form stays a check: no report, no other application bound to it, and that application keeps its progress', async () => {
+  review._reset(); reports = [];
+  const send = relay(createAppMessages({bootId: async () => 'fixture-boot', jobOf: async () => MAIN}));
+  const tab = {id: 90, url: `${MAIN}#jobpilotto-fill=read-1`}, from = {frameId: 0, documentId: 'document-0', tab};
+  local.backgroundApplySessions = {'read-1': {session: 'read-1', mode: 'read', tab: 90}, 'fill-1': {session: 'fill-1', mode: 'fill', tab: 91}};
+  await send(message(), sender(0));
+  const before = review.allStates()[0].left;
+  assert.equal((await send(message('form', MAIN, 3), from)).matched, null, 'known from the address before the tab has its own note');
+  store['session:90'] = 'read-1';
+  assert.equal((await send(message('form', MAIN, 3), from)).matched, null);
+  assert.deepEqual([reports.length, store['session:90'], review.allStates()[0].left], [1, 'read-1', before]);
+  const {bindSession} = await import('../../../../extension/tab-identity.js');
+  assert.equal(await bindSession(90, 'form-1', ''), false, 'whoever asks');
+  store['session:91'] = 'fill-1';
+  assert.equal(await bindSession(91, 'form-1', 'fill-1'), true, 'an application\'s tab still follows the app');
+  delete local.backgroundApplySessions;
+});

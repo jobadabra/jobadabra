@@ -403,6 +403,20 @@ test('a job applied to again after Stop, Cancel, a quit or a mode change starts 
   }
 });
 
+// Why (14 Dec 2026, live check): cancelled in Sessions after a bot check, the job kept the old hand-off; every Apply answered "already has an application session" and no session was there to continue.
+test('a run handed to the person and then cancelled by them starts afresh; one that may have been sent stays theirs', async () => {
+  for (const [reason, fresh] of [['captcha_runtime', true], ['incomplete_or_uncertain', true], ['submission_outcome_unknown', false]]) {
+    const r = rig(), job = r.add(), store = r.make(), {session} = await store.queue(job.url, 'first', 'fill', {...config, mode: 'fill'});
+    await store.claim(job.url, session, 'browser-1');
+    await store.handoff(job.url, session, 'browser-1', reason);
+    await store.handoff(job.url, session, 'browser-1', 'stopped');
+    assert.equal((await store.read(job.url)).reason, reason, 'only a Cancel ends it');
+    assert.equal((await store.handoff(job.url, session, 'browser-2', 'stopped')).ok, false);
+    await store.handoff(job.url, session, 'browser-2', 'cancelled');   // the app restarted since: its browser is another one
+    assert.equal((await store.queue(job.url, 'second', 'fill', {...config, mode: 'fill'})).session, fresh ? 'second' : 'first', reason);
+  }
+});
+
 test('a job whose press was reserved never starts over, even when a Stop saved its hand-off without the attempt', async () => {
   const r = rig(), {store, job, session} = await prepared(r);
   r.advance(600000);

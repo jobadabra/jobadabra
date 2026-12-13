@@ -8,7 +8,7 @@ export function shapeOfPage() {
   const shown = el => el.getClientRects().length > 0 && el.type !== 'hidden';
   const controls = [...document.querySelectorAll('input, textarea, select')].filter(shown);
   const skip = new Set(['submit', 'button', 'reset', 'search', 'image', 'password', 'file', 'hidden']);
-  const seen = [...document.querySelectorAll('iframe')].filter(el => { const box = el.getBoundingClientRect(); return box.width > 40 && box.height > 40; });   // a check drawn in a frame, often seconds after the load
+  const seen = [...document.querySelectorAll('iframe')].filter(el => { const box = el.getBoundingClientRect(); return box.width > 40 && box.height > 40 && getComputedStyle(el).visibility !== 'hidden'; });   // a check drawn in a frame, often seconds after the load
   const pinned = el => { for (let up = el; up && up !== document.documentElement; up = up.parentElement) if (getComputedStyle(up).position === 'fixed') return true; return false; };
   return {
     fields: controls.filter(el => el.tagName !== 'TEXTAREA' && !skip.has(el.type)).length,
@@ -62,7 +62,7 @@ export function pageSketchOf(tabId) {
     const buttons = modalFirst(all('button, input[type=submit], [role=button], a').filter(shown))
       .map(el => (el.tagName === 'INPUT' ? el.value : text(el))).filter(words => words && words.length <= 40);
     // The hosts of visible frames (a check drawn in a frame): the AI decides what they are (desktop/lib/page-kind.js bot_check).
-    const frames = [...document.querySelectorAll('iframe')].filter(el => { const box = el.getBoundingClientRect(); return box.width > 40 && box.height > 40; })
+    const frames = [...document.querySelectorAll('iframe')].filter(el => { const box = el.getBoundingClientRect(); return box.width > 40 && box.height > 40 && getComputedStyle(el).visibility !== 'hidden'; })
       .map(el => { try { return new URL(el.src, location.href).hostname; } catch { return ''; } }).filter(Boolean);
     return {title: document.title, headings: modalFirst(all('h1, h2, h3').filter(shown)).map(text).filter(Boolean).slice(0, 8),
       controls: controls.slice(0, 50), buttons: [...new Set(buttons)].slice(0, 20), frames: [...new Set(frames)].slice(0, 5)};

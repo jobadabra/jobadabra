@@ -100,7 +100,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (!got.ok || typeof got.held !== 'boolean') return;   // nobody here does it on a guess
     if (!got.held) { log('scheduled run taken back', {kind: entry.kind}); await release({...fresh(entry), state: 'free'}); return; }
     schedule.used(entry.kind, entry.slot, entry.jobs.map(job => job.url));
-    if (entry.task === 'auto') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url));   // its one report waits until each of them has ended
+    if (entry.task === 'auto') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true});   // its one report waits until each of them has ended
     put({...fresh(entry), state: 'held'});
   }
 
@@ -140,7 +140,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason))) back.push(job); else again.push(job.url);
     }
     schedule.again(again);
-    if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url)); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
+    if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true}); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
     log('scheduled run: forms are back', {kind: entry.kind, forms: back.length, again: again.length});
   }
 

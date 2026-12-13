@@ -90,13 +90,15 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const strike = patch => writeBook(storage, {runs: bookOf(storage).runs.filter(each => !ids.includes(each.id)), ...patch});
     const held = sessions.list().filter(session => !(session.background?.state === 'ready_for_review' && stale(session, started)));
     const groups = readyGroups(jobs, held, url => rowCheck(jobs.find(job => job.url === url)));
-    const sent = bookOf(storage).items.filter(item => ids.includes(item.run) && item.sent).length;
+    const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sent = items.filter(item => item.sent).length;
+    // Why (13 Dec 2026, the first run on our servers): its row said "this Mac". Read from the run's own record: a sent application has left the list by now.
+    const ours = items.length > 0 && items.every(item => item.server);
     const tally = tallyOf(kinds, groups, sent), keys = keysOf(kinds, groups), {last} = bookOf(storage);
     if (!sent && keys.every(each => last.includes(each))) { strike({}); log('apply', 'scheduled run: nothing new to report', {kind: kinds.join('+')}); return; }
     const kept = unread ? last : last.filter(each => !saidBy(kinds).includes(each[0]));   // the groups this report did not say stay as the last one said them
     strike({last: [...new Set([...kept, ...keys])]});
     const at = new Date(clock());
-    addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally});
+    addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: ours ? 'cloud' : 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally});
     await tell(tally, kinds, keys.filter(each => each.startsWith('u:') && !last.includes(each)).length);
   }
 
@@ -123,6 +125,6 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
       }
     } catch (error) { log('apply', 'scheduled report failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }
   }
-  return {expect: (kind, jobs) => expect(storage, kind, jobs, clock(), open), began: (run, urls) => began(storage, run, urls, sessions), look,
+  return {expect: (kind, jobs) => expect(storage, kind, jobs, clock(), open), began: (run, urls, how) => began(storage, run, urls, sessions, how), look,
     /** Both rows are due now: until `together(false)` their runs are one report. */ together: on => { open = on ? clock() : null; }, /** The schedule did one more step (a job checked). */ step: () => { steps++; }};
 }

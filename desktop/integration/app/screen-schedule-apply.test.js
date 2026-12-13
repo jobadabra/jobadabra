@@ -98,6 +98,11 @@ before(() => {
     pop.row = move.innerText;
     showBrowserProgress({step: 'ready'});
     pop.gone = move.hidden && !move.children.length;
+    showBrowserProgress({step: 'none'});
+    localStorage.removeItem('jp.browser.asked');
+    const second = await openNeedsBrowser();   // 14 Dec 2026, live check: the browser came while this was open, and it went on asking for the download
+    showBrowserProgress({step: 'ready'});
+    pop.closedItself = second && !dialog.open;
     return {pop, browser, start, asked, whileAsked, declined, both, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, untold, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next};
   }});
 });
@@ -143,6 +148,7 @@ test('no application was asked for', live, () => {
 test('a schedule stopped by the missing browser asks in a pop-up, once a day and never over another dialog, and keeps a row in Your move until the browser is there', live, () => {
   const {pop} = screen.result;
   assert.deepEqual([pop.going, pop.over, pop.opened, pop.again, pop.gone], [false, false, true, false, true]);
+  assert.equal(pop.closedItself, true, 'it closes by itself once the browser is there');
   assert.match(pop.words, /can't prepare your applications[\s\S]*about 200 MB, downloaded once[\s\S]*Not now[\s\S]*Download/);
   assert.match(pop.row, /can't prepare your applications[\s\S]*Download/);
 });

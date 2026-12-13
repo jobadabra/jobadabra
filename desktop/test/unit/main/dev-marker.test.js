@@ -19,6 +19,7 @@ test('a live-test twin says TWIN where a source run says DEV: title, Dock badge,
   const {mark} = await import('../../../lib/dev-marker.js');
   assert.equal(mark({}), 'DEV');
   assert.equal(mark({JOBADABRA_TWIN: '1'}), 'TWIN');
+  assert.deepEqual([mark({JOBADABRA_PRACTICE_LEDGER: '/tmp/x'}), mark({JOBADABRA_CLOUD_TEST: 'staging'})], ['TEST', 'TEST']);   // practice and the servers' test app
   assert.equal(title(true, 'main', 'TWIN'), 'Jobadabra · TWIN · main');
   assert.equal(title(false, '', 'TWIN'), 'Jobadabra · TWIN');        // a twin is never mistaken for the installed app either
   assert.equal(title(false, '', 'DEV'), 'Jobadabra');

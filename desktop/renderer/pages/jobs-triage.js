@@ -8,7 +8,7 @@ import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh} from '..
 import {postingGone} from '../open-to-apply.js';
 import {listReady} from './jobs-state.js';
 import {heldAfterList} from '../apply-readiness-read.js';
-import {awaitsMatch, needsMatch} from '../apply-triage-mode.js';
+import {askedOf, awaitsMatch, needsMatch} from '../apply-triage-mode.js';
 import {applyOf} from '../apply-settings-model.js';
 import {shared} from './shared.js';
 import {STEP_KEYS, addStep, beginCheck, endSteps, moveStep, startSteps} from '../readiness-steps.js';
@@ -126,7 +126,7 @@ function paintRun(set) {
 
 // One match for the whole check (L2b): the simple forms' required questions, asked of `match` once; a form it names gets its missing details on its read, and its line in the dialog is drawn again.
 async function matchChecked(jobs, match, rows) {
-  const asked = jobs.map(job => ({url: job.url, read: readOf(job.url)})).filter(({read}) => needsMatch(read)).map(({url, read}) => ({url, questions: read.questions}));
+  const asked = jobs.map(job => ({url: job.url, read: readOf(job.url)})).filter(({read}) => needsMatch(read)).map(({url, read}) => askedOf(url, read));
   if (!asked.length) return;
   Object.assign(state, {matching: true, job: null, startedAt: Date.now()});
   paint();

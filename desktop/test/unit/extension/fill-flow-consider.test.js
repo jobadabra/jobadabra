@@ -313,6 +313,20 @@ test('a form appearing during the empty-page watch fills before restart or dead 
 });
 
 
+// Why (14 Dec 2026, live check on a real form): the app was told "no form" while this watch was still on; the fields came 2 s later and were filled, but the app had ended the run as "no form".
+test('a plain "no form" is told only when the watch has ended without one', async t => {
+  const empty = {...shape, fields: 0}, noForm = {role: 'no-form', kind: 'posting', by: 'ai'};
+  const late = await rig(t, {answers: [noForm, form], counts: [empty, empty, shape, shape], ruled: 'no-form'});
+  await late.run();
+  assert.equal(named(late.calls, 'fill').length, 1);
+  assert.equal(named(late.calls, 'deadEnd').length, 0, 'the form came: nothing to report');
+});
+test('positive control: a page that never shows a form is told once, after the watch', async t => {
+  const never = await rig(t, {answers: [{role: 'no-form', kind: 'posting', by: 'ai'}], counts: [{...shape, fields: 0}], ruled: 'no-form'});
+  await never.run();
+  assert.equal(named(never.calls, 'deadEnd').length, 1, 'no form came: the app hears it once');
+});
+
 test('an empty page whose watch expires still restarts from the posting', async t => {
   const r = await rig(t, {answers: [{role: 'no-form', kind: 'posting', by: 'ai'}],
     counts: [{...shape, fields: 0}], ruled: 'no-form', other: {why: 'other', needs: ''}, restart: true});

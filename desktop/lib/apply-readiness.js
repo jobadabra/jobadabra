@@ -7,10 +7,11 @@
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
-import {needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
+import {askedOf, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 
-export const VERSION = 1;
+// 2 (13 Dec 2026): a form's menus, Yes/No pairs and options are in its questions; a version 1 check of a form never saw them.
+export const VERSION = 2;
 const CLOSED = 'Closed';   // the store's word for a posting that is gone, as an application's stage and as a match's status (src/desktop_jobs.py GONE)
 const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
@@ -26,7 +27,7 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
   const core = Object.fromEntries(CORE.filter(key => read[key] !== undefined).map(key => [key, read[key]]));
   const make = extra => JSON.stringify({v: VERSION, at: now.toISOString(), posted: String(posted || ''), read: {...core, ...extra}});
   const match = read.match ? {unjudged: read.match.unjudged || 0, unnamed: read.match.unnamed || 0, missing: (read.match.missing || [])} : undefined;
-  for (const extra of [{questions: read.questions, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
+  for (const extra of [{questions: read.questions, picks: read.picks, match}, {match}, {match: match && {...match, missing: match.missing.slice(0, 5).map(item => ({...item, label: String(item.label).slice(0, 60)}))}}, {}]) {
     const text = make(Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)));
     if (text.length <= MAX_CHARS && (extra.match || !read.match)) return text;
   }
@@ -40,7 +41,9 @@ const sameMatch = (a, b) => JSON.stringify([a.missing, a.unjudged || 0, a.unname
 export function unpack(text) {
   try {
     const found = JSON.parse(String(text || ''));
-    return found?.v === VERSION && found.read && typeof found.read === 'object' ? {at: String(found.at || ''), posted: String(found.posted || ''), read: found.read} : null;
+    if (!found?.read || typeof found.read !== 'object') return null;
+    // Why (13 Dec 2026): a version 1 check of a form promised "can be applied automatically" without its menus, so it is checked again; its other answers (an account, a check, no form) still hold.
+    return found.v === VERSION || (found.v === 1 && !readsQuestions(found.read)) ? {at: String(found.at || ''), posted: String(found.posted || ''), read: found.read} : null;
   } catch { return null; }
 }
 
@@ -79,7 +82,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     const {read} = entry;
     if (!read.match?.missing?.length) return read;
     if (!read.questions?.length) return null;
-    const again = (await compare([{url: job.url, questions: read.questions}]).catch(() => ({})))?.[job.url];
+    const again = (await compare([askedOf(job.url, read)]).catch(() => ({})))?.[job.url];
     if (!again || again.unjudged !== 0) return read;
     const updated = {...read, match: again};
     if (!sameMatch(again, read.match)) await save(job, updated);
@@ -114,7 +117,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   async function retry() {
     const due = matching ? [] : pending.due();
     if (!due.length) return;
-    const {done} = await matchForms(due.map(({url, read}) => ({url, questions: read.questions})));
+    const {done} = await matchForms(due.map(({url, read}) => askedOf(url, read)));
     log('apply', 'readiness: the kept questions were matched again', {forms: due.length, done: done.length});
   }
 
@@ -127,7 +130,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
       .filter(({record, entry}) => record.url && entry?.read.match?.missing?.length && entry.read.questions?.length)
       .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
     if (!rows.length) return 0;
-    const found = await compare(rows.map(({record, entry}) => ({url: record.url, questions: entry.read.questions}))) || {};
+    const found = await compare(rows.map(({record, entry}) => askedOf(record.url, entry.read))) || {};
     let changed = 0;
     for (const {record, entry} of rows) {
       const again = found[record.url];
@@ -200,7 +203,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   async function checkOne(job, options) {
     const done = await applyReadiness(job, options);
     if (!needsMatch(done.check)) return done;
-    const matched = (await matchForms([{url: job.url, questions: done.check.questions}])).found[job.url];
+    const matched = (await matchForms([askedOf(job.url, done.check)])).found[job.url];
     return matched ? {...done, check: {...done.check, match: matched}} : done;
   }
 

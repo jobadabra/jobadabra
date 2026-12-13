@@ -2,6 +2,13 @@
 const KEY = 'backgroundApplySessions';
 const MODES = new Set(['fill', 'auto', 'read']);   // read: a triage read, which looks at the form and never fills it (lib/triage-reader.js)
 
+/** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
+export async function isRead(session, {chrome = globalThis.chrome} = {}) {
+  if (!session || !chrome?.storage?.local?.get) return false;
+  const kept = await chrome.storage.local.get(KEY).catch(() => null);
+  return kept?.[KEY]?.[String(session)]?.mode === 'read';
+}
+
 /** Keep one persistent browser-window record per application session; never clear a manual CAPTCHA override automatically. */
 export function createBackgroundSession({chrome = globalThis.chrome, parseMark} = {}) {
   const all = async () => (await chrome.storage.local.get(KEY))[KEY] || {};

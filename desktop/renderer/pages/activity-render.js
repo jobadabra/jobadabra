@@ -21,6 +21,7 @@ import {parseInsight} from '../insight-card.js';
 import {parseWeekly} from '../weekly-card.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns, runTime} from '../run-list.js';
+import {autoConfirmed} from '../apply-settings-model.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
 import {logOf, quietNews, seeded} from '../live-log.js';
@@ -111,6 +112,10 @@ function openRow(run) {
   shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
   $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
 }
+
+// Why (13 Dec 2026, the first run on our servers): the two schedules that apply were missing from Upcoming runs. Only while on, and Apply for me only while Full automation is confirmed: it starts nothing without it.
+const applySchedules = ({nextReadyAt, nextApplyAt}) => [...(nextReadyAt ? [[t('screenStaticAutomation.text334'), 'ready', nextReadyAt]] : []),
+  ...(nextApplyAt && autoConfirmed(shared.state?.settings || {}) ? [[t('screenStaticAutomation.text337'), 'apply', nextApplyAt]] : [])];
 
 export function renderActivity(fresh) {
   if (!$('activity-panel').hidden) remembered(PANEL_KEY, panelMemory(true, shared.selectedRun));   // another run picked in the open panel
@@ -224,8 +229,9 @@ export function renderActivity(fresh) {
   // No time: "Off" only when Settings → Automation says so; else the app just doesn't know it yet (it was started
   // before an update: a restart fixes it), so it names where it runs.
   const unknown = cloud ? t('pagesExtraCommon.onGithub') : t('pagesExtraCommon.onMac');
-  // Why (5 Nov 2026, owner: the person sees Find jobs and Gmail, not a separate employer run): Localized display keys preserve this rule: no "Employers" card; the run itself is unchanged (lib/schedule.js).
-  const items = [[t('pagesCommon.findJobs'), 'search', nextSearchAt, plan.search ? unknown : t('pagesExtraCommon.whenAsk')], ['Gmail', 'mail', nextMailAt, plan.mail ? unknown : t('pagesCommon.off')]];
+  // Why (5 Nov 2026, owner: the person sees Find jobs and Gmail, not a separate employer run): no "Employers" card; that run itself is unchanged (lib/schedule.js). Listed are Find jobs, Gmail and the two schedules the person chose.
+  const items = [[t('pagesCommon.findJobs'), 'search', nextSearchAt, plan.search ? unknown : t('pagesExtraCommon.whenAsk')], ['Gmail', 'mail', nextMailAt, plan.mail ? unknown : t('pagesCommon.off')],
+    ...applySchedules(data)];
   const soonest = Math.min(...items.map(([, , at]) => at || Infinity));
   const gmailOff = gmailConnected() === false;   // Gmail as it is now, not as the selected run found it
   $('activity-schedule').replaceChildren(...items.map(([name, kind, at, none]) => {

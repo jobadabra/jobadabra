@@ -9,13 +9,13 @@ const FORM = {fields: 4, textareas: 1, files: 1, anyFiles: 1, passwords: 0, choi
 const EMPTY = {fields: 0, textareas: 0, files: 0, anyFiles: 0, passwords: 0, choices: 0, nodes: 40, frames: 0, status: 200};
 
 // A read whose page shows `shapes` one after the other and whose page-kind answer is `kind`; every call is written down.
-function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null, over = false}) {
+function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null, over = false, more = [], refused = false}) {
   const calls = [];
   let at = 0, shown = 0, asked = 0, lates = 0;
   const step = {tab: {id: 7, url: 'https://jobs.example.test/apply'}, gen: 3, flow: {askKind: async () => { calls.push('askKind'); return kinds[Math.min(asked++, kinds.length - 1)]; }, late: () => ++lates === lateAt}};
   const parts = {prepare: async () => { calls.push('prepare'); }, shape: async () => { calls.push('shape'); return shapes[Math.min(shown++, shapes.length - 1)]; },
     still: async (_tab, {maxMs}) => { calls.push(`still ${maxMs}`); at += ms; }, now: () => at, wait: async () => { calls.push('wait'); },
-    press: async s => { calls.push('press'); s.pressed = pressed; return !navigates; }, told: async step => { calls.push(`told ${step}`); return !over; }, labels: async () => {}, sketch: sketch || (async () => ({controls}))};
+    press: async s => { calls.push('press'); s.pressed = pressed; return !navigates; }, told: async step => { calls.push(`told ${step}`); return !over; }, labels: async () => {}, sketch: sketch || (async () => ({controls})), shown: async () => (refused ? undefined : more)};
   return lookAtForm(step, parts).then(report => ({report, calls}));
 }
 
@@ -103,6 +103,17 @@ test('a simple form reports its required typed questions: not optional ones, not
     {type: 'file', label: 'CV', required: true}, {type: 'select', label: 'Notice period', required: true}, {type: 'text', label: 'First name', required: true}, {type: 'textarea', label: '  ', required: true}];
   const {report} = await run({shapes: [FORM], kind: {role: 'form', botCheck: false}, controls});
   assert.deepEqual(report.questions, ['First name', 'Notice period']);
+});
+
+// Why (13 Dec 2026, live): a form with six required menus was promised as automatic from its text boxes alone.
+test('menus, pairs and options of the form are questions too, each once, and those answered by choosing are named', async () => {
+  const controls = [{type: 'text', label: 'First name * (required)', required: true}, {type: 'select', label: 'Country', required: true}, {type: 'text', label: 'Will you now or in the future require visa sponsorship or a work permit to wor', required: true}];
+  const more = [{label: 'First name', pick: false}, {label: 'Will you now or in the future require visa sponsorship or a work permit to work there?', pick: true}, {label: 'Did you work here before?', pick: true}, {label: 'I accept the terms', pick: false}];
+  const {report} = await run({shapes: [FORM], kind: {role: 'form', botCheck: false}, controls, more});
+  assert.deepEqual(report.questions, ['First name * (required)', 'Country', 'Will you now or in the future require visa sponsorship or a work permit to work there?', 'Did you work here before?', 'I accept the terms']);
+  assert.deepEqual(report.picks, ['Country', 'Will you now or in the future require visa sponsorship or a work permit to work there?', 'Did you work here before?']);
+  const unread = await run({shapes: [FORM], kind: {role: 'form', botCheck: false}, controls, more: undefined, sketch: async () => ({controls}), refused: true});
+  assert.equal(unread.report.questions, null, 'the page gave its boxes but not its other questions: not checked, never "all answered"');
 });
 
 test('a page that refuses the question read is still a simple form, with questions null (its answers are not checked, never an empty list)', async () => {

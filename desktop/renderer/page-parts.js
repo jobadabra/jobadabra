@@ -29,7 +29,7 @@ export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty
     const node = el('li', `review-item${item.done ? ' is-done' : ''}`);
     node.dataset.key = item.key || '';
     const main = el('div', 'review-main'), title = el('div', 'review-title');
-    const status = item.status ? pill(item.status.text, item.status.tone || 'neutral') : el('span');
+    const status = item.status ? pill(item.status.text, item.status.tone || 'neutral', {title: item.status.title || ''}) : el('span');
     title.append(el('b', '', item.title || ''));
     if (statusAt === 'title' && item.status) title.append(status);
     main.append(title);

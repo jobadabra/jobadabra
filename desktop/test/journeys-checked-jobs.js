@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
-import {BACKGROUND_SECTION} from '../lib/background-apply-store.js';
+import {BACKGROUND_SECTION, createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {pack, unpack} from '../lib/apply-readiness.js';
+import {mayTake, skipCancelled} from '../lib/scheduled-apply.js';
 import {createStorage} from '../lib/storage.js';
 import * as engine from '../lib/store/engine.js';
 import * as questions from '../lib/questions.js';
@@ -56,4 +57,29 @@ test('scenario: "Answer it" on one checked job, answered in the queue: the other
     assert.deepEqual(heard.get(url), []);
     assert.deepEqual(unpack((await engine.call(s, 'applications', 'get', {url})).apply_readiness).read.match.missing, [], url);
   }
+});
+
+test('scenario: a required menu about this one employer keeps a form from "Can be applied automatically"; the same words in a text box do not', async () => {
+  const s = fresh(), ASKED = 'Have you worked for us before?', url = 'https://jobs.example/menu';
+  const app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'one_job', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false}}});
+  const match = handlersOf(s).get('applyReadinessMatch');
+  assert.deepEqual((await match({}, [{url, questions: [ASKED], picks: [0]}]))[url].missing.map(item => item.label), [ASKED]);
+  assert.deepEqual((await match({}, [{url, questions: [ASKED]}]))[url].missing, []);
+  assert.ok(app.id);
+});
+
+test('scenario: a job handed over at a bot check and cancelled after a restart is applied to again, and no schedule starts it by itself', async () => {
+  const s = fresh(), url = 'https://jobs.example/again', config = {mode: 'fill', chosenAt: '2026-12-14T08:00:00Z'};
+  await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+  const store = createBackgroundApplyStore(s);
+  await store.queue(url, 'first', 'fill', config);
+  await store.claim(url, 'first', 'browser-1');
+  await store.handoff(url, 'first', 'browser-1', 'captcha_runtime');
+  assert.equal((await store.queue(url, 'second', 'fill', config)).session, 'first', 'positive control: while it waits for the person it stays theirs');
+  await store.handoff(url, 'first', 'browser-2', 'cancelled');
+  skipCancelled(s, url);
+  assert.equal((await store.queue(url, 'second', 'fill', config)).session, 'second');
+  const job = {url, code: 'J1', status: 'saved', stage: 'Kit ready', kit: true, fit: 90};
+  assert.deepEqual([mayTake([job]).length, mayTake([job], {taken: s.settings().scheduledApply.taken}).length], [1, 0]);
 });

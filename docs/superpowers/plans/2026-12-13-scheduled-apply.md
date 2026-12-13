@@ -54,10 +54,19 @@ Each run, in this order:
 
 | Run | Stage | What | Submits caught | Counted cost | Total so far |
 |---|---|---|---|---|---|
-| 1 | A | Ready to send: fills, never submits | must be 0 | | |
+| 1 | A | Ready to send: fills, never submits (3 forms filled in 1 min 51 s, app closed; one report row after the app opened; staging `ready_batches` run `2026-12-13T17:01`, `fill_at` to `finished_at`) | 0 (must be 0) | $0.0027 (its `cost_micro` 2680) | $0.0027 |
 | 2 | A | Apply for me: one Submit a job | must be 1 a job | | |
 | 3 | A | the app opened again during the run (takes it back) | at most 1 a job | | |
 | 4 | B | Ready to send | must be 0 | | |
 | 5 | B | Apply for me | must be 1 a job | | |
 
 What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site and this computer (the extension asks the app there for its next form). Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.
+
+### Left from the live check of 14 Dec 2026
+- [x] A cancelled application that had been handed to the person (a bot check, an unsure fill) cannot be applied to again: `background-apply-store.js` `manual` keeps the old reason when `manualOverride` is already set, so "cancelled" is never saved and the job stays "already has an application session".
+- [x] The "needs Jobadabra's browser" pop-up stayed open after the browser was ready: nothing closed it (`renderer/pages/schedule-needs-browser.js`).
+- [x] A cancelled job went back to Kit ready, so Apply for me could take it: both schedules leave it out now (`skipCancelled`).
+- [x] A form that drew late was filled, but its run had already ended as "no form": the app was told while the extension still watched the page (`extension/fill-flow-steps.js` leavePage).
+- [x] Compared the check with a real fill on two forms with menus, by hand in the twin ([live-test.md](../../live-test.md)), one look each, no rate claimed. Replayed by `triage-look.test.js`, `triage-match.test.js` and `journeys-checked-jobs.js`.
+- [x] The app's own handler dropped which questions are menus (`desktop/lib/apply-handlers.js` askedOf), so a form with an unanswered consent menu still read as automatic.
+- [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measure how often before changing it.
