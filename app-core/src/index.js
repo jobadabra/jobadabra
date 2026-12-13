@@ -5,7 +5,9 @@
 // workflow, which replies in Telegram when it finishes.
 
 import {botText, botHelp, botStage} from './bot-copy.js';
-import {focusAsked, focusPress, focusPressed} from './focus-buttons.js';
+import {FEEDBACK, focusAsked, focusPress, focusPressed} from './focus-buttons.js';
+import {notion, recordEvent, recordFeedback, recordOutcome} from './notion-events.js';
+export {recordOutcome};
 import { handleReport } from './report.js';
 import { handleExtension } from './extension.js';
 import { githubFetch } from './github-fetch.js';
@@ -73,16 +75,6 @@ async function dispatch(env, inputs, workflow = env.WORKFLOW_FILE) {
   }
 }
 
-function notion(env, path, method = 'GET', body) {
-  return fetch(`https://api.notion.com/v1/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${env.NOTION_TOKEN}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json',
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-}
-
 // Outcome buttons under /applied (callback_data, page id without dashes):
 //   opick:<n>:<page>       number n tapped -> outcome rows for that application
 //   out:<k>:<page>:<n>     outcome k -> Stage on the Applications row + a 📈 Application Events row
@@ -121,35 +113,6 @@ export function afterOutcome(markup, n, emoji) {
   const rows = (markup?.inline_keyboard || []).filter((row) => !isOutcomeRow(row));
   return { inline_keyboard: rows.map((row) => row.map((b) => (
     new RegExp(`^opick:${n}:`).test(b.callback_data || '') ? { ...b, text: `${emoji} ${n}` } : b))) };
-}
-
-// Stage on the Applications row plus one event row: the history the learning reports read.
-export const recordOutcome = (env, page, stage) => recordEvent(env, page, stage, { stage });
-
-// One 📈 Application Events row for the application; `stage` also moves it there (an answer, "Replied", moves nothing).
-async function recordEvent(env, page, kind, { stage = '', note = '' } = {}) {
-  const got = await notion(env, `pages/${page}`);
-  if (!got.ok) throw new Error(`Notion page read failed: ${got.status}`);
-  const props = (await got.json()).properties || {};
-  const text = (prop) => (prop?.rich_text || prop?.title || []).map((t) => t.plain_text).join('');
-  if (stage) {
-    const patched = await notion(env, `pages/${page}`, 'PATCH', { properties: { Stage: { select: { name: stage } } } });
-    if (!patched.ok) throw new Error(`Notion stage update failed: ${patched.status}`);
-  }
-  const created = await notion(env, 'pages', 'POST', {
-    parent: { database_id: env.NOTION_EVENTS_DB },
-    properties: {
-      Event: { title: [{ text: { content: `${kind} · ${text(props.Company) || text(props.Job) || 'application'}`.slice(0, 200) } }] },
-      Application: { relation: [{ id: page }] },
-      Kind: { select: { name: kind } },
-      ...(note ? { Note: { rich_text: [{ text: { content: note } }] } } : {}),
-      At: { date: { start: new Date().toISOString() } },
-      Source: { select: { name: 'Telegram' } },
-      ...(props['Job URL']?.url ? { 'Job URL': { url: props['Job URL'].url } } : {}),
-    },
-  });
-  if (!created.ok) throw new Error(`Notion event not saved: ${created.status}`);
-  return text(props.Job) || botText(env, 'applicationFallback');
 }
 
 async function queryApplications(env, filter, sorts) {
@@ -291,6 +254,12 @@ async function handleFocusPress(env, query, press, answer) {
   if (what === 'ask') {
     await editButtons(env, query, focusAsked(markup, page, env));
     return answer(botText(env, 'focusAsk'));
+  }
+  const feedback = FEEDBACK[what];
+  if (feedback) {
+    await (env.store ? env.store.feedback(page, feedback.action) : recordFeedback(env, page, feedback));
+    await editButtons(env, query, focusPressed(markup, press, env));
+    return answer(botText(env, what === 'skip' ? 'focusDismissed' : 'focusFeedbackSaved'));
   }
   if (what === 'done') await (env.store ? env.store.replied(page, REPLIED_NOTE) : recordEvent(env, page, 'Replied', { note: REPLIED_NOTE }));
   else await (env.store ? env.store.recordOutcome(page, 'Withdrawn') : recordOutcome(env, page, 'Withdrawn'));

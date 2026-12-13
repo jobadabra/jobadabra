@@ -2,7 +2,7 @@
 """Focus, part 3: the items where the other side wrote last (reply, book, offer), how long each has waited, and the old replies and bookings that turn into "Still interested?".
 
 Why (12 Dec 2026, owner): an answer nobody gave for two weeks is not "reply today" any more: it asks whether the job is still wanted (Reply or Dismiss) and leaves every
-"waiting for you" count. An offer stays your move, whatever its age, until Done or Dismiss (owner, the same day). Each item also says its age, its day and what happened last, in the app and on Telegram.
+"waiting for you" count. An offer stays your move, whatever its age, until Done or Dismiss (owner, the same day). Each item about a job also says its age, its day and what happened last, in the app, on Telegram and by e-mail.
 Invariants: the age counts days of the person's own time zone; an old message never hides an interview that is still ahead; rows are store records and nothing here does I/O
 except the AI's kept answer to "does this note ask to book a time" (src/ai/meanings.py).
 
@@ -13,13 +13,19 @@ import re
 from . import focus_items as fi
 from .ai import meanings
 from .focus_items import _ago, _booking_link, _field, _gmail, _item, _short, _when, date_words, enum_words
+from .focus_state import _bookkeeping
+from .notion.ledger import REPLY
 from .ui_copy import join, text
 
 STILL_DAYS = 14   # a reply or booking waiting this long is asked about, not asked for (an offer never is)
 KINDS = ('offer', 'book', 'reply')
 OPEN_EMAIL = ('focusCards.build.m007', 'Open email')
 # What happened last when the event's own note does not say it: {code: the words}. The Telegram card has the same codes (notification_catalogs focus.last.*).
-LAST = {'offer': 'they made an offer', 'book': 'they asked you to pick a time', 'lead': 'they wrote to you about a job', 'wrote': 'they wrote to you'}
+LAST = {'offer': 'they made an offer', 'book': 'they asked you to pick a time', 'lead': 'they wrote to you about a job', 'wrote': 'they wrote to you', 'rejected': 'they said no',
+        'feedback': 'they sent you feedback', 'asked': 'you asked for feedback', 'you': 'you wrote to them', 'booked': 'an interview was booked', 'interview': 'the interview'}
+# The event's kind -> its LAST code. A kind that is not here (a stage set by hand) gives the age alone.
+EVENTS = {REPLY: 'wrote', 'Recruiter lead': 'lead', 'Offer': 'offer', 'Rejected': 'rejected', 'Feedback received': 'feedback', 'Feedback requested': 'asked', fi.REPLIED: 'you',
+          'Interview scheduled': 'booked', 'Interviewing': 'interview'}
 
 
 def days_waiting(at, now):
@@ -35,25 +41,49 @@ def _said(note):
 
 
 def waited(last, kind, now):
-    """{'days', 'at', 'last' (a LAST code), 'note' (their message in a few words, or '')} for the message an item waits on; {} when its time is unknown."""
-    if not last['at']:
+    """{'days', 'at', 'last' (a LAST code, '' when the event has no words), 'note' (their message in a few words, or '')} for the event an item waits on; {} when its time is unknown."""
+    if not last or not last['at']:
         return {}
-    code = 'lead' if last['kind'] == 'Recruiter lead' else kind if kind in LAST else 'wrote'
+    code = 'lead' if last['kind'] == 'Recruiter lead' else kind if kind in ('offer', 'book') else EVENTS.get(last['kind'], '')
     return {'days': days_waiting(last['at'], now), 'at': last['at'].isoformat(), 'last': code, 'note': _said(last['note']) if code == 'wrote' else ''}
+
+
+def since_last(item, history, now):
+    """The `waited` facts of an item about a job: its latest event that already happened (an interview, an e-mail, feedback), the app's own bookkeeping aside.
+    Why (owner, 13 Dec 2026): "like when it was the last activity … since when it waits". An item that has its facts, or whose own line already counts the days, gets none; nor does an interview ahead, where only its date matters (owner, the same day)."""
+    if 'waited' in item or item['kind'] in ('follow_up', 'prepare') or item.get('quiet', 0) >= fi.QUIET_DAYS:
+        return item.get('waited') or {}
+    own = {'happened': 'Interviewing', 'review': 'Interviewing', 'waiting': 'Interviewing', 'which_job': REPLY}.get(item['kind'])
+    if own:   # these wait since a moment of their own: the interview, or the e-mail that fits no job yet
+        return waited({'kind': own, 'at': _when(item.get('at', '')), 'note': ''}, '', now)
+    return waited(next((e for e in reversed(history) if e['at'] and e['at'] <= now and not _bookkeeping(e)), None), '', now)
+
+
+def age_parts(item):
+    """What an item's age line says, in order: [(part, value)]: 'today' | 'yesterday' | 'days' | 'weeks' (a count), 'since' (a moment), 'last' (the facts). [] for an item that waits on nothing.
+    The one place that decides it: the app (age_words), and the Telegram card and its e-mail (src/focus_cards.py waiting), only put their own catalog's words to it."""
+    facts = item.get('waited') or {}
+    if not facts:
+        return []
+    days, moment = facts['days'], _when(facts['at']).astimezone(fi.TZ)
+    age = ('today', 0) if days == 0 else ('yesterday', 1) if days == 1 else ('days', days) if days < STILL_DAYS else ('weeks', days // 7)
+    return [age, *([('since', moment)] if days > 1 else []), *([('last', facts)] if facts['note'] or facts['last'] else [])]
+
+
+APP_WORDS = {
+    'today': lambda _: text('focusCards.waiting.today', 'Today'),
+    'yesterday': lambda _: text('focusCards.waiting.yesterday', 'Yesterday'),
+    'days': lambda count: text('focusCards.waiting.days', 'Waiting {count} days', {'count': count}),
+    'weeks': lambda count: text('focusCards.waiting.weeks', 'Waiting {count} weeks', {'count': count}),
+    'since': lambda moment: text('focusCards.waiting.since', 'since {day}', {'day': date_words(moment, '%d %b', f'{moment.day} {moment:%b}')}),
+    'last': lambda facts: text('focusCards.waiting.last', 'last: {what}', {'what': facts['note'] or text(f"focusCards.waiting.{facts['last']}", LAST[facts['last']])}),
+}
 
 
 def age_words(item):
     """"Waiting 10 days · since 2 Dec · last: they asked for your CV" for an item's card in the app, '' for one that waits on nothing."""
-    facts = item.get('waited') or {}
-    if not facts:
-        return ''
-    days, moment = facts['days'], _when(facts['at']).astimezone(fi.TZ)
-    age = (text('focusCards.waiting.today', 'Today') if days == 0 else text('focusCards.waiting.yesterday', 'Yesterday') if days == 1
-           else text('focusCards.waiting.days', 'Waiting {count} days', {'count': days}) if days < STILL_DAYS
-           else text('focusCards.waiting.weeks', 'Waiting {count} weeks', {'count': days // 7}))
-    since = [text('focusCards.waiting.since', 'since {day}', {'day': date_words(moment, '%d %b', f'{moment.day} {moment:%b}')})] if days > 1 else []
-    what = facts['note'] or text(f"focusCards.waiting.{facts['last']}", LAST[facts['last']])
-    return join(' · ', [age, *since, text('focusCards.waiting.last', 'last: {what}', {'what': what})])
+    parts = [APP_WORDS[part](value) for part, value in age_parts(item)]
+    return join(' · ', parts) if parts else ''
 
 
 def _link(row, last):

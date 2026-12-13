@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Candidatura {n}: ce s-a întâmplat?",
   "outcomeSaved": "{title}: {stage}. Salvat{where}.",
   "focusDoneSaved": "Marcat ca răspuns trimis.",
+  "focusFeedbackSaved": "Marcat ca rezolvat.",
   "focusDismissed": "Respins",
   "focusAsk": "Respingi oferta? Atinge din nou",
   "focusTapAgain": "Atinge din nou",

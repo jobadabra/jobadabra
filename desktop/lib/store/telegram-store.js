@@ -2,6 +2,7 @@
 // outcome tap, from the engine's store (lib/store/engine.js) as the plain items the bot's formatters read (app-core/src/format.js appItem,
 // runItem), so a message reads the same as with Notion. Guarded by test/unit/main/telegram-store.test.js.
 import * as engine from './engine.js';
+import {feedbackAction} from '../pipeline-commands.js';
 
 const NOT_APPLIED = ['Saved', 'Kit ready', 'Dismissed', 'Closed'];   // /applied: real applications only (as the Notion query)
 const LIMIT = 30;
@@ -11,7 +12,11 @@ const item = app => ({id: app.id, title: app.title || '', company: app.company |
 // Newest first by a date field; empty last (as Notion sorts).
 const newest = key => (a, b) => String(b[key] || '').localeCompare(String(a[key] || ''));
 
-export function telegramStore(storage, {call = engine.call, now = () => new Date()} = {}) {
+/**
+ * The bot's env.store over this Mac's data. storage: the app's folders and settings; call: one engine store call; act: the engine's feedback action; now: the clock (the last three are stubbed in tests).
+ * Returns the reads and writes the bot asks for; a failed one throws, and the bot shows its message (app-core/src/index.js handleButton).
+ */
+export function telegramStore(storage, {call = engine.call, act = feedbackAction, now = () => new Date()} = {}) {
   const store = (entity, method, kwargs) => call(storage, entity, method, kwargs);
   // A button carries the id without dashes (callback data is short): back to the store's own id.
   const ownId = async id => {
@@ -38,6 +43,11 @@ export function telegramStore(storage, {call = engine.call, now = () => new Date
     // Done under the "Your focus" message: one "Replied" event, as Done in the app (src/focus.py done); the stage stays.
     async replied(id, note) {
       await store('events', 'add', {app_id: await ownId(id), kind: 'Replied', at: now().toISOString(), source: 'Telegram', note});
+    },
+    // Feedback asked for, skipped or read, under the same message: the engine's own action (src/feedback.py act), as the app's buttons; it refuses what no longer fits.
+    async feedback(id, action) {
+      const saved = await act(storage, await ownId(id), action);
+      if (!saved.ok) throw new Error(saved.error);
     },
     // 👍/👎 under an insight: its `feedback` (src/stores INSIGHT_EXTRAS), read by the next insights. The button carries the id without dashes.
     async insightFeedback(id, feedback) {

@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Bewerbung {n}: Was ist passiert?",
   "outcomeSaved": "{title}: {stage}. Gespeichert{where}.",
   "focusDoneSaved": "Als beantwortet markiert.",
+  "focusFeedbackSaved": "Als erledigt markiert.",
   "focusDismissed": "Verworfen",
   "focusAsk": "Angebot verwerfen? Nochmals tippen",
   "focusTapAgain": "Nochmals tippen",

@@ -205,8 +205,8 @@ test('an outcome updates Stage and logs an Application Events row', async () => 
 });
 
 const focusMarkup = () => ({ inline_keyboard: [
-  [{ text: 'Done · Maple · Health', callback_data: `fdone:${PAGE}` }, { text: 'Dismiss', callback_data: `fask:${PAGE}` }],
-  [{ text: 'Done · Birch Bank', callback_data: `fdone:${OTHER}` }, { text: 'Dismiss', callback_data: `fdrop:${OTHER}` }]] });
+  [{ text: 'Done · Maple · Health', callback_data: `fdone:${PAGE}` }, { text: 'Dismiss · Maple · Health', callback_data: `fask:${PAGE}` }],
+  [{ text: 'Done · Birch Bank', callback_data: `fdone:${OTHER}` }, { text: 'Dismiss · Birch Bank', callback_data: `fdrop:${OTHER}` }]] });
 const OTHER = '4e562be8fd8681af9a4dd8732964fd94';
 const edited = (calls) => calls.find((c) => /editMessageReplyMarkup$/.test(c.url))?.body.reply_markup.inline_keyboard;
 
@@ -237,6 +237,35 @@ test('Focus message: Dismiss on an offer asks first and writes nothing until the
   const second = mockFetch({ [`pages/${PAGE}`]: { json: { properties: {} } }, 'v1/pages': { json: { id: 'e1' } } });
   await tap(`fdrop:${PAGE}`, { markup: { inline_keyboard: asked } });
   assert.deepEqual(edited(second)[0], [{ text: '❌ Dismissed · Maple · Health', callback_data: 'noop' }]);
+});
+
+const feedbackMarkup = () => ({ inline_keyboard: [
+  [{ text: 'Done · Birch Bank', callback_data: `fdone:${OTHER}` }, { text: 'Dismiss · Birch Bank', callback_data: `fdrop:${OTHER}` }],
+  [{ text: 'Done · Birch Bank', callback_data: `freq:${OTHER}` }, { text: 'Dismiss · Birch Bank', callback_data: `fskip:${OTHER}` }]] });
+const pressFeedback = async (data, status) => {
+  const properties = { 'Feedback status': { select: status ? { name: status } : null } };
+  const calls = mockFetch({ [`pages/${OTHER}`]: { json: { properties } }, 'v1/pages': { json: { id: 'e1' } } });
+  await tap(data, { markup: feedbackMarkup() });
+  return { calls, patched: calls.filter((c) => c.method === 'PATCH' || (c.body?.properties && !c.body.parent)).map((c) => c.body.properties),
+    kind: calls.find((c) => c.body?.parent?.database_id === 'ev1')?.body.properties.Kind.select.name };
+};
+
+test('Focus message: a feedback press saves its status and event, keeps the stage, and marks only its own row', async () => {
+  for (const [data, status, kind, label] of [['freq', 'Asked for feedback', 'Feedback requested', '✅ Done · Birch Bank'],
+    ['fskip', 'Skipped', 'Feedback skipped', '❌ Dismissed · Birch Bank']]) {
+    const { calls, patched, kind: saved } = await pressFeedback(`${data}:${OTHER}`, 'Not asked');
+    assert.deepEqual(patched, [{ 'Feedback status': { select: { name: status } } }], data);
+    assert.equal(saved, kind);
+    assert.deepEqual(edited(calls), [feedbackMarkup().inline_keyboard[0], [{ text: label, callback_data: 'noop' }]]);
+  }
+  assert.equal((await pressFeedback(`frev:${OTHER}`, 'Received feedback')).kind, 'Feedback reviewed');
+});
+
+test('Focus message: an old card never overwrites feedback that came since, and says it saved nothing', async () => {
+  const { patched, kind, calls } = await pressFeedback(`freq:${OTHER}`, 'Received feedback');
+  assert.deepEqual([patched, kind], [[], undefined]);
+  assert.equal(edited(calls), undefined, 'its buttons stay: nothing was marked');
+  assert.match(calls.at(-1).body.text, /⚠️ Feedback was already requested or received/);
 });
 
 test('Focus message: a press that was not saved keeps its buttons and says so', async () => {

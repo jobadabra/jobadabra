@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Candidature {n} : que s’est-il passé ?",
   "outcomeSaved": "{title} : {stage}. Enregistré{where}.",
   "focusDoneSaved": "Marqué comme répondu.",
+  "focusFeedbackSaved": "Marqué comme fait.",
   "focusDismissed": "Ignoré",
   "focusAsk": "Ignorer l’offre ? Touchez encore",
   "focusTapAgain": "Touchez encore",

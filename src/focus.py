@@ -66,6 +66,12 @@ def _prepared(row):
     return has_kit(_field(row, 'stage') or '', _field(row, 'next_step') or '')
 
 
+def _shown(item, by_app, now, gmail):
+    """An item with the card's words (present), how long it has waited (`waited` facts and the app's `age` line) and its place and topic in the list."""
+    item['waited'] = focus_waiting.since_last(item, by_app.get(_key(item['page_id']), []), now)
+    return {**present(item, gmail), 'age': focus_waiting.age_words(item), 'place': suggestions.place(item['kind']), 'topic': suggestions.item_topic(item['kind'])}
+
+
 def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insights=(), gmail=True, tune=None, search=()):
     """{'items': [...], 'suggestions': [...], 'today': {...}}: the focus list, most important first, each item with its place
     (Up next or Suggestions, src/suggestions.py), and the engine's suggestions. Pure: no I/O. rows, events, interviews,
@@ -172,7 +178,7 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
             if quiet < QUIET_DAYS:
                 items.append(_item(4, 'waiting', '⏳', text('focusCards.build.m035', "Waiting for {company}'s next step", {'company': company}),
                                    text('focusCards.build.waitingOne' if QUIET_DAYS - quiet == 1 else 'focusCards.build.waitingOther', 'Interview reviewed. Next: {next_step}. Nothing to do yet; follow up if there is no news in {count} day.' if QUIET_DAYS - quiet == 1 else 'Interview reviewed. Next: {next_step}. Nothing to do yet; follow up if there is no news in {count} days.', {'next_step': seen['next_step'] or text('focusCards.build.m036', 'not stated'), 'count': QUIET_DAYS - quiet}),
-                                   row, next_step=seen['next_step'], after_interview=True, quiet=quiet))
+                                   row, next_step=seen['next_step'], after_interview=True, quiet=quiet, at=news))
             else:
                 items.append(_item(2, 'nudge', '🤝', text('focusCards.build.m038', 'Move it forward: {label}', {'label': label}),
                                    text('focusCards.build.m039', 'No news for {quiet} days since the interview. Next step was: {value}. Ask where things stand.', {'quiet': quiet, 'count': quiet, 'value': seen['next_step'] or text('focusCards.build.m036', 'not stated')}), row, quiet=quiet))
@@ -202,7 +208,7 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
              'follow_up': 4.5, 'feedback_review': 5,
              'feedback': 6, 'nudge': 7, 'apply': 8, 'learn': 9, 'still': 9.5, 'feedback_wait': 10, 'waiting': 11}
     items.sort(key=lambda i: (i['priority'], order[i['kind']]))
-    items = [{**present(item, gmail), 'age': focus_waiting.age_words(item), 'place': suggestions.place(item['kind']), 'topic': suggestions.item_topic(item['kind'])} for item in items]
+    items = [_shown(item, by_app, now, gmail) for item in items]
     # The weekly report's door counts only when the app can carry it out now (src/suggestions.py DOORS).
     doors = {'find_jobs', 'tailor'} | ({'tune'} if suggestions.tune_entry(tune) else set()) | ({'prep'} if any(i['kind'] == 'prepare' for i in items) else set())
     return wire({'items': items, 'today': {'applied': done_today, 'target': target,
@@ -280,6 +286,11 @@ def _waiting(items):
     return [item for item in items if item['kind'] in focus_waiting.KINDS]
 
 
+def _answerable(items):
+    """The items of the card that get buttons: at most three answers, then at most three about feedback (as reminder_card lists them)."""
+    return _waiting(items)[:3] + [item for item in items if item['kind'] in ('feedback', 'feedback_review')][:3]
+
+
 def reminder(focus, now=None):
     """One reminder text, or '' when there's nothing worth interrupting for."""
     now = now or datetime.now(timezone.utc)
@@ -320,7 +331,7 @@ def reminder_card(focus, now=None):
     for item in soon[:2]:
         blocks.append(cards.block(escape(_who(item)), cards.words('focus.soon')))
     for item in learning[:3]:
-        blocks.append(cards.block(escape(_who(item)), cards.words('focus.learning')))
+        blocks.append(cards.block(escape(_who(item)), cards.words('focus.askFeedback' if item['kind'] == 'feedback' else 'focus.learning'), focus_cards.age(item)))
     if behind or not blocks:
         blocks.append(cards.block(cards.words('focus.today'), cards.safe(cards.words('focus.progress', {'applied': today['applied'], 'target': today['target']}))))
     counts = [cards.words('focus.waitingCount', count=len(waiting)) if waiting else '',
@@ -343,6 +354,8 @@ HISTORY_TITLES = {
     'Screening': ('🎤', 'Screening call with {company} held'),
 }
 
+ANSWERED_THERE = (REPLIED, feedback.REQUESTED, feedback.REVIEWED, feedback.SKIPPED)   # what the buttons under the card log
+
 
 def history(stores, days=90):
     """Newest first: [{at, kind, emoji, title, note, url}] for the last `days` days."""
@@ -350,8 +363,8 @@ def history(stores, days=90):
     apps = {app['id']: app for app in stores.applications.list()}
     items = []
     for event in stores.events.list():
-        # An answer marked Done under the Telegram message is the same Done as the app's.
-        if not (is_app_source(event['source']) or (event['source'], event['kind']) == ('Telegram', REPLIED)) or (event['at'] or '')[:10] < since:
+        # An answer, or feedback, marked Done under the Telegram message is the same Done as the app's.
+        if not (is_app_source(event['source']) or (event['source'] == 'Telegram' and event['kind'] in ANSWERED_THERE)) or (event['at'] or '')[:10] < since:
             continue
         kind, app = event['kind'] or '', apps.get(event['app_id']) or {}
         company = app.get('company') or app.get('title') or text('focusCards.build.m047', 'an employer')
@@ -445,7 +458,7 @@ def main(argv=None):
             from .features import disabled
             if not disabled('telegram'):
                 token, chat_id = telegram.credentials()   # (None, None) = e-mail only
-                message, keyboard = focus_cards.buttons(reminder_card(focus), [(item, _who(item)) for item in _waiting(focus['items'])[:3]])
+                message, keyboard = focus_cards.buttons(reminder_card(focus), [(item, _who(item)) for item in _answerable(focus['items'])])
                 if not already_sent_today(message):
                     if telegram.deliver(message, token, chat_id, keyboard, **cards.delivery(message, keyboard)) is not None:
                         remember_sent(message)

@@ -94,7 +94,7 @@ def act(stores, app, action, text=''):
             raise ValueError('There is no employer feedback to review yet.')
         app = stores.applications.update(app['id'], {'feedback_status': STATUSES[kind]})
         ledger_store.add_event(stores, app, kind, APP_SOURCE, note={
-            'request': 'You sent a feedback request (confirmed in the desktop app).',
+            'request': 'You sent a feedback request.',
             'review': 'You reviewed the employer feedback.', 'skip': 'You chose not to request feedback.'}[action])
 
 

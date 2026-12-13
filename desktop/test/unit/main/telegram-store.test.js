@@ -90,6 +90,27 @@ test('Done and Dismiss under the Focus message on this Mac: an answer moves no s
   } finally { globalThis.fetch = offline; }
 });
 
+test('a feedback press under the Focus message on this Mac is the app\'s own feedback action, and a refusal is said', async () => {
+  const asked = [], said = [], page = UUID.replace(/-/g, '');
+  let reply = {ok: true};
+  const store = telegramStore({}, {call: async () => APPS, act: async (_, id, action) => { asked.push([id, action]); return reply; }});
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('https://api.telegram.org/botbot/')) return offline(url);
+    said.push([String(url).split('/').pop(), JSON.parse(init.body)]);
+    return {ok: true, json: async () => ({ok: true})};
+  };
+  const press = data => handleUpdate({store, TELEGRAM_BOT_TOKEN: 'bot', OWNER_CHAT_ID: '1'}, {callback_query: {id: 'q', data, message: {chat: {id: 1}, message_id: 5,
+    reply_markup: {inline_keyboard: [[{text: 'Done · Acme', callback_data: data}]]}}}});
+  try {
+    for (const data of ['freq', 'fskip', 'frev']) await press(`${data}:${page}`);
+    assert.deepEqual(asked, [[UUID, 'request'], [UUID, 'skip'], [UUID, 'review']]);
+    reply = {ok: false, error: 'Refresh the job.'};
+    said.length = 0;
+    await press(`freq:${page}`);
+    assert.deepEqual(said.map(([method, body]) => [method, body.text]), [['answerCallbackQuery', '⚠️ Refresh the job.']], 'the buttons stay');
+  } finally { globalThis.fetch = offline; }
+});
+
 test('an insight feedback tap on this Mac: kept on the insight, its other fields untouched', async () => {
   const INSIGHT = '4c2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
   const writes = [];
