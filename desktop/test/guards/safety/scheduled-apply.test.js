@@ -385,3 +385,13 @@ test('preparing gives way to a check the person asks for: it does not start besi
   state.checked.push = push; state.person = false; state.now = at(6, 10); await ahead();
   assert.deepEqual(state.made, ['J1', 'J2', 'J3'], 'ten minutes later, not an hour');
 });
+
+test('the hand-over hears of each job that only lacks its CV or letter, as far as the run had room, and never of one whose form is not for it', async () => {
+  const pick = async jobs => {
+    const stored = Object.fromEntries(jobs.map(each => [each.url, each.code === 'J9' ? CAPTCHA : READY])), waits = [];
+    const picked = await prepared({settings: () => ({schedule: {apply: 1}, apply: AUTO})}, 'apply', jobs, {onWait: each => waits.push(each.code), sessions: {list: () => [], byUrl: () => null}, readiness: {storedCheck: async each => stored[each.url]}});
+    return [picked.map(each => each.code), waits];
+  };
+  assert.deepEqual(await pick([bare(1, {fit: 99}), job(2), bare(9), bare(3, {tailored: true}), bare(4)]), [['J2'], ['J1', 'J3']]);
+  assert.deepEqual(await pick([bare(1, {fit: 99}), job(2), job(3), job(4)]), [['J2', 'J3', 'J4'], []], 'a full run left nobody out');
+});

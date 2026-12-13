@@ -93,7 +93,7 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sent = items.filter(item => item.sent).length;
     // Why (13 Dec 2026, the first run on our servers): its row said "this Mac". Read from the run's own record: a sent application has left the list by now.
     const ours = items.length > 0 && items.every(item => item.server);
-    const tally = tallyOf(kinds, groups, sent), keys = keysOf(kinds, groups), {last} = bookOf(storage);
+    const waiting = runs.reduce((sum, run) => sum + (run.waits || 0), 0), tally = {...tallyOf(kinds, groups, sent), ...(waiting ? {waiting} : {})}, keys = keysOf(kinds, groups), {last} = bookOf(storage);
     if (!sent && keys.every(each => last.includes(each))) { strike({}); log('apply', 'scheduled run: nothing new to report', {kind: kinds.join('+')}); return; }
     const kept = unread ? last : last.filter(each => !saidBy(kinds).includes(each[0]));   // the groups this report did not say stay as the last one said them
     strike({last: [...new Set([...kept, ...keys])]});

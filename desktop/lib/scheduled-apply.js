@@ -76,17 +76,18 @@ export const roomFor = (kind, sessions) => (kind === 'ready'
 /** The split groups a run may take. Apply for me: fully ready forms only. Ready to send: forms that need the person, and the fully ready ones too unless Apply for me is there to send them. Pure. */
 export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
 
-/** The jobs the next run of `kind` could take as they are: an application written, a tailored CV and letter, and a stored check in the run's groups. Nothing is drafted, read or saved. `except`: links another run has. (lib/cloud-runs.js) */
-export async function prepared(storage, kind, jobs, {except = new Set(), sessions = terminals, readiness = readinessOf(storage)} = {}) {
+/** The jobs the next run of `kind` could take as they are: an application written, a tailored CV and letter, and a stored check in the run's groups. Nothing is drafted, read or saved. `except`: links another run has; `onWait(job)` hears each job that only lacks its CV or letter, as long as the run had a place for it. (lib/cloud-runs.js) */
+export async function prepared(storage, kind, jobs, {except = new Set(), onWait = () => {}, sessions = terminals, readiness = readinessOf(storage)} = {}) {
   const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings), mine = saved(settings), n = roomFor(kind, sessions.list()), found = [];
+  let waits = 0;
   if (!readiness || (kind === 'apply' && !autoConfirmedAt)) return found;
   for (const job of mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || []), ...except], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible})) {
-    if (found.length >= n) break;
-    if (!finished(job)) continue;   // nothing is tailored on our servers: the job waits for this computer
+    if (found.length + waits >= n) break;   // the finished ones come first, so a job that waits never takes the place of one that can go
     const read = await readiness.storedCheck(job).catch(() => null);
     if (!read || read.unreadable) continue;
     const split = splitBatch([job], () => read, {allowIneligible});
-    if (groupsFor(kind, settings).some(group => split[group].length)) found.push(job);
+    if (!groupsFor(kind, settings).some(group => split[group].length)) continue;
+    if (finished(job)) found.push(job); else { waits++; onWait(job); }   // nothing is tailored on our servers: the job waits for this computer
   }
   return found;
 }

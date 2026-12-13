@@ -306,3 +306,14 @@ test('a run that could tailor no CV says that nothing was sent, and leads to the
   }
   assert.deepEqual(scheduledTarget({untailored: 2}), {view: 'jobs'});
 });
+
+test('the report of a run on our servers says how many jobs still wait for their tailored CV; with none it does not', async () => {
+  for (const [waits, body] of [[2, '2 jobs still wait for their tailored CV.'], [1, '1 job still waits for its tailored CV.'], [0, '']]) {
+    const w = world({jobs: [job(1)]}), run = w.report.expect('apply', [job(1)]);
+    w.put(1, 'cloud', 'auto'); w.report.began(run, [urlOf(1)], {server: true, waits});
+    noteSent(w.storage, 's1', w.sessions); w.at.sessions.delete('s1');
+    await w.restart(APP).look();   // the count is in the run's own record, so a restart keeps it
+    assert.deepEqual([w.at.runs.length, notice(w.at.runs[0], 'en').body, w.at.runs[0].tally.waiting], [1, body, waits || undefined]);
+    for (const locale of ['de', 'fr', 'it', 'es', 'ro', 'ru']) assert.equal(/\d/.test(notice(w.at.runs[0], locale).body), waits > 0, locale);
+  }
+});

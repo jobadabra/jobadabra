@@ -69,5 +69,6 @@ export default {
   "runAuto": {"one": "Per {shown} offerta è possibile la candidatura automatica", "other": "Per {shown} offerte è possibile la candidatura automatica", "many": "Per {shown} offerte è possibile la candidatura automatica"},
   "runAutoMore": {"one": "Per un’altra offerta ({shown}) è possibile la candidatura automatica", "other": "Per altre {shown} offerte è possibile la candidatura automatica", "many": "Per altre {shown} offerte è possibile la candidatura automatica"},
   "runNeeds": {"one": "{shown} offerta richiede qualcosa da te", "other": "{shown} offerte richiedono qualcosa da te", "many": "{shown} offerte richiedono qualcosa da te"},
+  "runWaiting": {"one": "{shown} offerta aspetta ancora il suo CV adattato", "other": "{shown} offerte aspettano ancora il loro CV adattato", "many": "{shown} offerte aspettano ancora il loro CV adattato"},
   "runNeedsMore": {"one": "{shown} richiede qualcosa da te", "other": "{shown} richiedono qualcosa da te", "many": "{shown} richiedono qualcosa da te"}
 };

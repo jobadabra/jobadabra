@@ -69,5 +69,6 @@ export default {
   "runAuto": {"one": "{shown} empleo admite solicitud automática", "other": "{shown} empleos admiten solicitud automática", "many": "{shown} empleos admiten solicitud automática"},
   "runAutoMore": {"one": "{shown} empleo más admite solicitud automática", "other": "{shown} empleos más admiten solicitud automática", "many": "{shown} empleos más admiten solicitud automática"},
   "runNeeds": {"one": "{shown} empleo necesita algo de ti", "other": "{shown} empleos necesitan algo de ti", "many": "{shown} empleos necesitan algo de ti"},
+  "runWaiting": {"one": "{shown} empleo espera todavía su CV adaptado", "other": "{shown} empleos esperan todavía su CV adaptado", "many": "{shown} empleos esperan todavía su CV adaptado"},
   "runNeedsMore": {"one": "{shown} necesita algo de ti", "other": "{shown} necesitan algo de ti", "many": "{shown} necesitan algo de ti"}
 };

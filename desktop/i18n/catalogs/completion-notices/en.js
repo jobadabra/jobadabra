@@ -66,5 +66,6 @@ export default {
   "runAuto": {"one": "{shown} job can be applied automatically", "other": "{shown} jobs can be applied automatically"},
   "runAutoMore": {"one": "{shown} more job can be applied automatically", "other": "{shown} more jobs can be applied automatically"},
   "runNeeds": {"one": "{shown} job needs something from you", "other": "{shown} jobs need something from you"},
+  "runWaiting": {"one": "{shown} job still waits for its tailored CV", "other": "{shown} jobs still wait for their tailored CV"},
   "runNeedsMore": {"one": "{shown} needs something from you", "other": "{shown} need something from you"}
 };

@@ -3,7 +3,7 @@
 // Invariants, for "never two applications for one job": a run is written down, and each Apply for me job marked `cloud` in the store (this computer never presses it, and a press on Apply is refused), BEFORE the site hears of it;
 // one answer of the site decides who does a run (`POST takeback`: held false = the server never runs it, also not when the hand-over arrives late; held true = this computer never does); no answer = nobody here does it and the
 // question is asked again; a run taken back is handed over again under a new name. Sending needs `allowed()` (the stored yes, Always on on our servers); taking back and collecting never do, so turning it off loses no result.
-// Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
+// Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, waits?, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
 // are being released) | held (the server does it: results are owed) | filled (forms our server filled, until its copy is deleted). No page text, answer or address is logged. Guard: test/guards/safety/cloud-runs.test.js.
 
 const registry = new WeakMap();
@@ -55,11 +55,12 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   async function handOver(kind, except, why) {
     const slot = schedule.next(kind), task = TASK[kind];
     if (slot === null || slot > now() + AHEAD_MS || book().entries.some(entry => entry.kind === kind && entry.state !== 'filled')) return 0;
-    const chosen = await schedule.pick(kind, {except});
-    if (!chosen.length) return 0;
+    let waits = 0;   // jobs left here for want of a tailored CV or letter: the run's report says so
+    const chosen = await schedule.pick(kind, {except, onWait: () => { waits++; }});
+    if (!chosen.length) return 0;   // also when all of them wait: the server gets no run, so this computer does it when it is back
     const {batch} = await build(chosen), complete = new Map(batch.jobs.map(job => [job.id, job]));
     const key = `${kind}:${slot}`, tries = book().tries[key] || 0, at = now();
-    const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
+    const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', ...(waits ? {waits} : {}), jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
     if (!entry.jobs.length) return 0;
     write({entries: [...book().entries, entry], tries: {[key]: tries + 1, ...Object.fromEntries(Object.entries(book().tries).filter(([name]) => name !== key && Number(name.split(':')[1]) > at - COPY_MS))}});
     if (task === 'auto') {
@@ -100,7 +101,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (!got.ok || typeof got.held !== 'boolean') return;   // nobody here does it on a guess
     if (!got.held) { log('scheduled run taken back', {kind: entry.kind}); await release({...fresh(entry), state: 'free'}); return; }
     schedule.used(entry.kind, entry.slot, entry.jobs.map(job => job.url));
-    if (entry.task === 'auto') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true});   // its one report waits until each of them has ended
+    if (entry.task === 'auto') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true, waits: entry.waits});   // its one report waits until each of them has ended
     put({...fresh(entry), state: 'held'});
   }
 
@@ -140,7 +141,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason))) back.push(job); else again.push(job.url);
     }
     schedule.again(again);
-    if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true}); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
+    if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true, waits: entry.waits}); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
     log('scheduled run: forms are back', {kind: entry.kind, forms: back.length, again: again.length});
   }
 
