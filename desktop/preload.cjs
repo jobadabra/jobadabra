@@ -130,7 +130,7 @@ contextBridge.exposeInMainWorld('pilot', {
   ownPopup: call('ownPopup'), onOwnPopup: callback => ipcRenderer.on('ownPopup', (_, view) => callback(view)),   // the app's questions as our own pop-up (lib/own-popup-handlers.js)
   quitPopup: call('quitPopup'), onQuitPopup: callback => ipcRenderer.on('quitPopup', (_, view) => callback(view)),   // the app's own quit pop-up (lib/quit-popup-handlers.js)
   onScheduleBrowser: callback => ipcRenderer.on('scheduleBrowser', () => callback()),   // a scheduled run is about to be skipped for the missing browser (lib/scheduled-apply.js)
-  onHostedMoment: callback => ipcRenderer.on('hostedMoment', () => callback()),
+  onHostedMoment: callback => ipcRenderer.on('hostedMoment', (_, pressed) => callback(pressed === true)),
   cloudConnect: call('cloudConnect'), cloudOff: call('cloudOff'), cloudTurnOffConfirmed: call('cloudTurnOffConfirmed'), cloudTestCheck: call('cloudTestCheck'), telegramCloudOn: call('telegramCloudOn'), telegramCloudOff: call('telegramCloudOff'),
   openExternal: call('openExternal'), openVisit: call('openVisit'), visitsList: call('visitsList'), visitsStuck: call('visitsStuck'), visitsDismiss: call('visitsDismiss'), visitsRun: call('visitsRun'), refusedReadStart: call('refusedReadStart'), visitWithClaude: call('visitWithClaude'), visitsWithClaude: call('visitsWithClaude'), focusBrowser: call('focusBrowser'), visitShowTab: call('visitShowTab'), visitAgain: call('visitAgain'), showBrowser: call('showBrowser'), openNotion: call('openNotion'), showFolder: call('showFolder'), extensionInfo: call('extensionInfo'),
   onLog: callback => ipcRenderer.on('log', (_, line) => callback(line)),
