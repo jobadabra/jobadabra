@@ -1,0 +1,65 @@
+// The app's own quit pop-up, main side (owner, 13 Dec 2026: "switch from system popup to our app custom popup"): what it lists, and the one channel between lib/lifecycle.js and the window (renderer/pages/quit-popup.js).
+// Invariants: a quit never waits for the window: no usable window, or one that has not drawn the pop-up within DRAWN_MS, gives 'native' and lifecycle shows the system box; the channel takes only the fixed words below, only from
+// the app's own window and only for the pop-up that is open now. Guard: test/guards/safety/quit-popup.test.js.
+import '../i18n/quit-popup.js';
+import {criticalLabel, taskLabel} from '../i18n/quit-labels.js';
+import {t} from '../i18n/quit-popup.js';
+import * as alwaysOn from './quit-always-on.js';
+
+export const DRAWN_MS = 2000;
+const ANSWERS = new Set(['keep', 'quit', 'done']);
+const SHOWN = 4;
+const word = (key, values) => t(`quitPopup.${key}`, values);
+
+/** What a quit stops, one row per thing: {title, note, waits, names?}. `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
+export function rowsOf({busy = null, queue = [], sessions = [], important = [], taskName, label}) {
+  const names = list => [...new Set(list)].slice(0, SHOWN).join(', ') + (new Set(list).size > SHOWN ? '…' : '');
+  const rows = important.map(what => ({title: criticalLabel(what), note: word('halfNote'), waits: true}));
+  if (busy) rows.push({title: taskLabel(busy.kind, taskName), note: word((busy.kind || 'search') === 'search' ? 'searchNote' : 'taskNote'), waits: true});
+  if (queue.length) rows.push({title: word('waiting', {count: queue.length}), note: names(queue.map(job => taskLabel(job.kind, taskName))), waits: true, names: true});
+  for (const [note, some] of [['hiddenNote', sessions.filter(session => session.background)], ['chromeNote', sessions.filter(session => !session.background)]])
+    if (some.length) rows.push({title: word('filling', {count: some.length}), note: word(note, {names: names(some.map(label))}), waits: false});
+  return rows;
+}
+
+const usable = window => {
+  try { return !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && !window.webContents.isDestroyed() && !window.webContents.isCrashed(); } catch { return false; }
+};
+
+/** `helps`: Always on does some of this work too (lib/quit-kinds.js); else the pop-up says nothing about it.
+ *  deps: {ipcMain, getWindow, toWindow, storage() -> the store, log}. -> {ask({rows, helps}, onAnswer) -> false when no window can show it, tell(state) -> whether the open pop-up took it, close(), open()}.
+ *  onAnswer gets 'keep' | 'quit' | 'done' | 'native'; after 'done' the pop-up stays open and a later 'keep' or 'quit' comes the same way. */
+export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = () => {}, drawnMs = DRAWN_MS, always = alwaysOn}) {
+  let now = null, last = 0;
+  const end = () => { const was = now; now = null; clearTimeout(was?.timer); return was; };
+  const answer = said => {
+    const asked = now;
+    if (said !== 'done') end();
+    log('window', 'quit decision', {choice: said, popup: true});
+    asked.onAnswer(said);
+  };
+  const fallBack = mine => { if (now !== mine) return; toWindow('quitPopup', null); log('window', 'quit pop-up not drawn in time: the system box'); end().onAnswer('native'); };
+  ipcMain.handle('quitPopup', async (event, given) => {
+    const {id, said, email} = given || {};
+    if (!now || id !== now.id || event.sender !== getWindow()?.webContents) return {ok: false};
+    if (said === 'drawn') { clearTimeout(now.timer); return {ok: true}; }
+    if (ANSWERS.has(said)) { answer(said); return {ok: true}; }
+    if (said === 'turning') { always.asked(storage(), typeof email === 'string' ? email.trim().slice(0, 254) : ''); return {ok: true}; }
+    if (said === 'settled') { always.answered(storage()); return {ok: true}; }
+    if (said === 'check') { const state = await always.check(storage()); if (state.known && state.on) always.answered(storage()); return {ok: true, ...state}; }
+    return {ok: false};
+  });
+  return {
+    open: () => !!now,
+    ask({rows, helps}, onAnswer) {
+      if (!usable(getWindow())) return false;
+      const mine = now = {id: `quit-${++last}`, onAnswer};
+      mine.timer = setTimeout(fallBack, drawnMs, mine);
+      Promise.resolve().then(() => (helps ? always.offerNow(storage()) : {kind: ''})).catch(() => ({kind: ''}))
+        .then(offer => { if (now === mine) toWindow('quitPopup', {id: mine.id, rows, offer}); });
+      return true;
+    },
+    tell(state) { if (!now || !usable(getWindow())) return false; toWindow('quitPopup', {id: now.id, state}); return true; },
+    close() { if (!now) return; end(); toWindow('quitPopup', null); },
+  };
+}
