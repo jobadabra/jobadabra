@@ -18,6 +18,10 @@ PRICES = {
     'gpt-6-luna': (0.10, 0.50, 0.01),          # the small tier on the OpenAI engine (= Haiku 5.5's price)
     'gpt-6.1-sol': (2.00, 10.00, 0.10),        # the main and big tiers (= Sonnet 5.5's price)
     'gpt-6-astra': (10.00, 50.00, 1.00),       # not a default tier (2.5x Opus); priced in case a user sets it
+    # Google (ai.google.dev/gemini-api/docs/pricing, paid tier, checked 2026-12-14). OpenRouter needs no row: it says what it billed (usd).
+    'gemini-3.5-flash-lite': (0.30, 2.50, 0.03),
+    'gemini-4-hydrogen': (1.50, 7.50, 0.075),
+    'gemini-4-carbon': (4.00, 20.00, 0.20),
 }
 
 
@@ -29,6 +33,8 @@ def usd(model, usage):
     on the user's Claude plan, not API credits: $0."""
     if getattr(usage, 'billing', None) == 'subscription':
         return 0.0
+    if getattr(usage, 'provider', '') == 'openrouter':   # what OpenRouter really billed for this call
+        return float(getattr(usage, 'cost', 0) or 0)
     model = getattr(usage, 'model', '') or model   # the model that answered (an OpenAI engine maps a Claude tier to its own)
     price_in, price_out, price_cache = PRICES.get(model, (0, 0, 0))
     cached = getattr(usage, 'cache_read_input_tokens', 0) or 0
@@ -50,7 +56,7 @@ def combined(first, second):
     billing), so the run's cost and "Billed to" stay right. Guard: tests/unit/ai/test_enrich_ask_again.py."""
     from types import SimpleNamespace
     keep = {name: getattr(first, name) for name in ('model', 'provider', 'billing', 'server_tool_use') if getattr(first, name, None) is not None}
-    numbers = ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
+    numbers = ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') + (('cost',) if getattr(first, 'provider', '') == 'openrouter' else ())
     return SimpleNamespace(**keep, **{name: (getattr(first, name, 0) or 0) + (getattr(second, name, 0) or 0) for name in numbers})
 
 def add(stats, model, usage):

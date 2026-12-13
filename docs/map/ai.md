@@ -1,14 +1,14 @@
 ---
 area: ai
 paths: [src/ai, desktop/lib/ai, desktop/lib/ai-caps.js, desktop/lib/ai-free.js, desktop/e2e/lib/broker-client.mjs, desktop/e2e/lib/ai-provider.mjs, desktop/e2e/lib/ai-cap.mjs, tools/prompt-cases.json, tools/prompt-cases.mjs, tools/free-ai-eval.mjs]
-updated: 2026-11-03
+updated: 2026-12-14
 ---
 # AI: the user's engines, prompts and the CI broker
-> Two AI worlds. In the app, the person's own engine (Claude plan or CLI, their key, Codex or OpenAI, or Free AI) sits behind one contract. In CI, every call goes through ONE broker that answers on the owner's Codex plan.
+> Two AI worlds. In the app, the person's own engine (Claude, OpenAI/Codex, Gemini/Antigravity, OpenRouter, or Free AI) sits behind one contract. In CI, every call goes through ONE broker that answers on the owner's Codex plan.
 
 ## Rules
 - The AI decides what content means, in any language; code fetches, validates and keeps safe. No keyword list stands in for a judgment (a word list is only the offline floor). A busy or capped AI leaves the item unknown, never a default guess (`src/ai/decide.py`, `meanings.py`).
-- One contract for every engine (`desktop/lib/ai/contract.js`, mirror `src/ai/providers/`); a new engine is one adapter file plus one row. Nothing switches by itself: a fallback is another engine of the SAME family, billed, only on the user's own tick.
+- One contract for every engine (`desktop/lib/ai/contract.js`, mirror `src/ai/providers/`); a new engine is one adapter file plus one row (and its key in `desktop/lib/ai/keys.js` and `cli_base.py` AI_KEYS, so no command-line engine is started with it). Nothing switches by itself: a fallback is another engine of the SAME family, billed, only on the user's own tick.
 - A prompt is a public skeleton plus a learned layer: fixed words in, engine-written sentences out (`src/ai/hints.py`); the server never sends text that becomes prompt text.
 - A prompt change adds its case to `tools/prompt-cases.json` and replays the whole set (gate `tools/prompt-cases.mjs`); an improvement for one case is measured on the whole fixed set.
 - Ask the owner before spending money on AI (a new model, a large re-run) and show the measured cost. Evals never use the production AI account (`tools/free-ai-eval.mjs` refuses).

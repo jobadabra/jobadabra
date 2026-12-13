@@ -6,6 +6,7 @@ import {ownSecretsPresent} from './lib/secrets.js'; import {registerLocaleHandle
 import {app, BrowserWindow, clipboard, crashReporter, Menu, desktopCapturer, dialog as systemDialog, ipcMain, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences} from 'electron';
 import {guard as applyChoiceGuard} from './lib/apply-choice-gate.js';
 import {aiNameOf, claudeFamily} from './lib/ai/names.js';
+import {keysOf} from './lib/ai/index.js';
 import {takeoverOffered, takeoverOn} from './lib/claude-ready.js';
 import {SHOW_RESUME_CLAUDE} from './renderer/claude-help.js';
 import {setPdfReader} from './lib/ai/codex-cli.js';
@@ -156,7 +157,7 @@ const about = {version: app.getVersion(), build: buildInfo?.build || null, commi
 let storage;
 let window, applyBatch, tailorFor;   // one Apply batch, and one job's tailored CV and letter (lib/apply-handlers.js), kept for the schedule (lib/background-handlers.js)
 // AI steps can run: the user chose their own Claude Code, or saved an API key (lib/claude-code.js).
-const aiReady = () => claudeCode.aiReady(storage.settings(), !!storage.secret('ANTHROPIC_API_KEY'), !!storage.secret('OPENAI_API_KEY'));
+const aiReady = () => claudeCode.aiReadyWith(storage.settings(), keysOf(storage));
 let polling = null;
 
 function restartTelegram() {

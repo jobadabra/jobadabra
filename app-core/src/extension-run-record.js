@@ -3,11 +3,13 @@
 // Guarded by app-core/test/extension.test.js and desktop/test/unit/extension/local-server.test.js.
 
 // "Billed to" in 🎏 Agent Runs, from the answer's own usage (the desktop app's client may be any engine; the Worker's own is Anthropic's).
-export const BILLED = ['Anthropic API credits', 'OpenAI API credits', 'Claude subscription', 'ChatGPT plan'];
+// The same words as src/ai/providers/__init__.py PLAN_BILLED and API_BILLED; a provider without a row here is Anthropic's.
+const API_BILLED = { anthropic: 'Anthropic API credits', openai: 'OpenAI API credits', google: 'Gemini API credits', openrouter: 'OpenRouter credits' };
+const PLAN_BILLED = { anthropic: 'Claude subscription', openai: 'ChatGPT plan', google: 'Google AI plan' };
+export const BILLED = [...Object.values(API_BILLED), ...Object.values(PLAN_BILLED)];
 export function billedTo(usage = {}) {
-  const openai = usage.provider === 'openai';
-  if (usage.billing === 'subscription') return openai ? 'ChatGPT plan' : 'Claude subscription';
-  return openai ? 'OpenAI API credits' : 'Anthropic API credits';
+  const words = usage.billing === 'subscription' ? PLAN_BILLED : API_BILLED;
+  return words[usage.provider] || words.anthropic;
 }
 
 const ATS = [['greenhouse', 'Greenhouse'], ['ashbyhq', 'Ashby'], ['lever.co', 'Lever'], ['workable', 'Workable']];

@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {extensionConnected, extensionPressed, mailEnding, mailFlow, trackKit} from '../../../lib/everyday-flows.js';
 import {FLOWS, startFlowHealth} from '../../../lib/flow-health.js';
 import {JOB_STOPPED} from '../../../lib/run-failure.js';
-import {MAIL_SKIPPED, MAIL_SKIPPED_OPENAI} from '../../../lib/run-result.js';
+import {MAIL_WORDS} from '../../../lib/run-result.js';
 
 const listen = t => {
   const said = [];
@@ -25,7 +25,7 @@ test('a kit: drafted, its posting is gone, the app ended it, no internet, a cras
 
 test('a Gmail check: every reason the app tells the person is their turn, with a code the tracker knows; a crash is a failure', t => {
   const ends = listen(t);
-  for (const problem of [...Object.values(MAIL_SKIPPED), ...Object.values(MAIL_SKIPPED_OPENAI)]) {
+  for (const problem of Object.values(MAIL_WORDS).flatMap(words => Object.values(words))) {
     const {outcome, reason} = mailEnding({ok: false, problem});
     assert.equal(outcome, 'handoff', problem);
     assert.ok(FLOWS.mail.reasons.includes(reason), problem);

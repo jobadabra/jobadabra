@@ -1,0 +1,140 @@
+// The Antigravity engine ('antigravity'): the app's own AI calls on the user's own signed-in Antigravity CLI (`agy`, their Google AI plan), in its headless mode.
+// Google moved people's free and AI Pro/Ultra plans from Gemini CLI to it on 18 June 2026, so Gemini CLI is not an engine here.
+// One call is one `agy` in the call's own folder (cli-base.js), the prompt as one stream-json line on stdin (never on a command line, where any local
+// process could read it), the system prompt as an agent file in that folder whose tool list is empty, the schema as a file, the terminal sandbox on.
+// Antigravity has no switch that turns every tool off, so the floor is here: an answer it reached by using a tool is thrown away (a web page's text inside a
+// prompt could ask it to open a file). Its headless input takes text only: a PDF goes as its text; a picture, a scanned PDF and a web search are refused with a
+// clear error. It never reads or copies ~/.gemini and never signs in for the user; the env drops the API keys the app holds. Mirror: src/ai/providers/antigravity_cli.py.
+// Guarded by test/unit/main/ai-engines-more.test.js (recorded output shapes from antigravity.google/docs/cli/headless, no real agy).
+import {cliExecFile as execFile} from '../win-cli-start.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {chosenFile} from '../cli-files.js';
+import {AiError, attachments, usage as usageOf} from './contract.js';
+import {CliAdapter, cliError, conversation, jsonLine, runProcess, slots} from './cli-base.js';
+import {withPdfsAsPages} from './codex-cli.js';
+import {withoutAiKeys} from './keys.js';
+import {tierOf} from './models.js';
+import {dropNulls, withoutLimits} from './schema.js';
+
+const AGENT = 'jobadabra';
+const LIMIT = /resource_exhausted|quota|usage limit|limit reached|rate.?limit|too many requests|\b429\b/i;
+const SIGNED_OUT = /authentication required|not (?:signed|logged) in|sign in|log ?in again|unauthenticated|\b401\b/i;
+export const LIMIT_TEXT = 'Antigravity: your Google AI plan\'s usage limit is reached, so this AI step is paused; try again later, when the limit resets.';
+export const SIGNED_OUT_TEXT = 'Antigravity is not signed in on this computer: open Terminal, run `agy` and sign in with your Google account, '
+  + 'then try again. Or switch to a Gemini API key in Settings → Connections → AI.';
+export const MISSING_TEXT = 'Antigravity was not found on this computer: install its command line (antigravity.google/product/antigravity-cli) and sign in with `agy`, '
+  + 'or switch to a Gemini API key in Settings → Connections → AI.';
+const CANNOT = what => `Antigravity cannot ${what} when an app asks it: use a Gemini API key or another AI engine for this step (Settings → Connections → AI).`;
+// Its models per tier, best first; the first one this install lists is used (a plan may not have them all), none listed: its own default.
+const MODELS = {
+  small: ['gemini-4-hydrogen-low', 'gemini-3.8-flash-medium', 'gemini-3.6-flash-medium'],
+  main: ['gemini-4-hydrogen-medium', 'gemini-3.8-flash-high', 'gemini-3.6-flash-high'],
+  big: ['gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high'],
+};
+
+/** Where the user's `agy` may be: PATH, then where Google's installer puts it. */
+export function antigravitySearchDirs(env = process.env, platform = process.platform) {
+  const win = platform === 'win32', p = win ? path.win32 : path.posix, home = win ? env.USERPROFILE || os.homedir() : env.HOME || os.homedir();
+  return [...String(env.PATH || '').split(win ? ';' : ':').filter(Boolean),
+    ...(win ? [env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, 'agy', 'bin')].filter(Boolean) : [p.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'])];
+}
+/** The `agy` file to run: the one the person chose, else the first found; '' when none exists. */
+export function antigravityBinary(env = process.env, exists = fs.existsSync, platform = process.platform, chosen = chosenFile('google')) {
+  if (chosen && exists(chosen)) return chosen;
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return antigravitySearchDirs(env, platform).map(dir => p.join(dir, platform === 'win32' ? 'agy.exe' : 'agy')).find(file => exists(file)) || '';
+}
+
+export const agyEnv = (parent = process.env) => withoutAiKeys(parent);   // it runs on the user's sign-in, never on a key the app holds
+
+const listed = new Map();
+/** The model names this Antigravity offers (`agy models`), once per binary; empty when it does not answer. */
+export function models(binary, run = execFile) {
+  if (!listed.has(binary)) {
+    listed.set(binary, new Promise(resolve => {
+      try {
+        run(binary, ['models'], {timeout: 30000, env: agyEnv()}, (error, stdout) =>
+          resolve(new Set(error ? [] : String(stdout || '').split('\n').map(line => line.trim().split(/\s+/)[0]).filter(Boolean))));
+      } catch { resolve(new Set()); }
+    }));
+  }
+  return listed.get(binary);
+}
+/** The model for the Claude id a caller sent, among the ones this install lists; '' for Antigravity's own default. */
+export const pickModel = (id, known) => MODELS[tierOf(id)].find(name => known.has(name)) || '';
+
+/** What a failed call said, as {kind, text}. */
+export function classify(text) {
+  if (SIGNED_OUT.test(text || '')) return {kind: 'signed-out', text: SIGNED_OUT_TEXT};
+  if (LIMIT.test(text || '')) return {kind: 'limit', text: LIMIT_TEXT};
+  return {kind: 'failed', text: `Antigravity failed: ${String(text || 'no output').trim().slice(0, 300)}`};
+}
+
+// The PDFs as their text; what its text-only input cannot carry is refused before anything runs.
+async function asText(request, read) {
+  if (request.webSearch) throw new AiError(CANNOT('search the web'));
+  const files = attachments(request);
+  if (files.some(part => part.kind === 'image')) throw new AiError(CANNOT('look at a picture'));
+  if (!files.length) return request;
+  const {messages} = await withPdfsAsPages(request, read);
+  for (const part of messages.flatMap(message => message.parts)) if (typeof part === 'string' && /^\[attached PDF [^\]]+, its text:\]\s*$/.test(part)) throw new AiError(CANNOT('read a scanned PDF'));
+  return {...request, messages: messages.map(message => ({...message, parts: message.parts.filter(part => typeof part === 'string')}))};
+}
+
+export class Antigravity extends CliAdapter {
+  static engine = 'antigravity';
+  static family = 'google';
+  static label = 'Antigravity (your Google AI plan)';
+  static fallbackLabel = 'your Gemini API key';
+  static tool = 'Antigravity';
+  static folder = 'antigravity';
+  static missingText = MISSING_TEXT;
+  static queue = slots(2);
+  static readsPdf = false;   // PDFs arrive here as text (asText)
+
+  constructor({run = execFile, env: parentEnv = process.env, pdfReader, ...options} = {}) { super(options); Object.assign(this, {run, parentEnv, pdfReader}); }
+
+  env() { return agyEnv(this.parentEnv); }
+
+  async complete(request) { return super.complete(await asText(request, this.pdfReader)); }
+
+  async build(request, folder) {
+    const args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--agent', AGENT, '--sandbox', '--disable-slash-commands'];
+    const model = pickModel(request.model, this.binary ? await models(this.binary, this.run) : new Set());
+    if (model) args.push('--model', model);
+    const agent = path.join(folder, '.agents', 'agents', AGENT);
+    fs.mkdirSync(agent, {recursive: true});
+    fs.writeFileSync(path.join(agent, 'agent.md'), `---\nname: ${AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\ncommandExecutionPolicy: off\nsubagent: false\n---\n`
+      + (request.system || 'Answer the question from the text you are given.'));
+    if (request.schema) {
+      const file = path.join(folder, 'answer-schema.json');
+      fs.writeFileSync(file, JSON.stringify(withoutLimits(request.schema)));
+      args.push('--json-schema', file);
+    }
+    return {args, prompt: conversation(request), native: !!request.schema};
+  }
+
+  runCall(args, prompt, folder) {
+    const line = `${JSON.stringify({event: 'user', message: {content: prompt}})}\n`;
+    return runProcess(this.binary, args, line, {cwd: folder, env: this.env(), timeout: this.timeout, spawnFn: this.spawnFn, tool: this.constructor.tool});
+  }
+
+  parse({stdout, stderr, code}, folder, args = []) {
+    const found = String(stdout || '').split('\n').map(jsonLine);
+    const result = found.findLast(item => item.event === 'result')?.result;
+    if (!result || result.status !== 'SUCCESS' || code !== 0) throw cliError(classify(`${result?.error || ''}\n${stderr || ''}`.trim() || `exit code ${code}`));
+    const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type));
+    if (used) throw cliError({kind: 'failed', text: 'Antigravity used a tool instead of only answering, so its answer was not kept.'});
+    return {data: {...result, model: args.includes('--model') ? args[args.indexOf('--model') + 1] : ''}, stop: 'end_turn'};
+  }
+
+  answer(data, schema) { return schema && data.structured_output ? JSON.stringify(data.structured_output) : data.response || ''; }
+  normalize(value, schema) { return dropNulls(value, schema); }
+
+  usage(data) {
+    const used = data.usage || {}, cached = used.cache_read_tokens || 0;
+    return {...usageOf({input: Math.max(0, (used.input_tokens || 0) - cached), output: (used.output_tokens || 0) + (used.thinking_tokens || 0), cacheRead: cached, provider: 'google'}), model: data.model};
+  }
+}

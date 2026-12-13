@@ -14,7 +14,7 @@ from pathlib import Path
 
 RESULT_FILE = Path('selftest.json')
 STEPS = ('github', 'notion', 'ai')
-AI_SECRETS = {'api': 'ANTHROPIC_API_KEY', 'openai': 'OPENAI_API_KEY'}
+AI_SECRETS = {'api': 'ANTHROPIC_API_KEY', 'openai': 'OPENAI_API_KEY', 'gemini': 'GEMINI_API_KEY', 'openrouter': 'OPENROUTER_API_KEY'}
 
 
 def ai_secret_name(env):

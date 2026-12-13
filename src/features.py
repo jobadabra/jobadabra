@@ -20,9 +20,9 @@ class Feature:
     setup: str        # how to turn it on, one line
 
 
-# AI: the user's API key (Anthropic or OpenAI), or their own Claude Code / Codex chosen in the app (src/ai/providers; runs on their plan).
+# AI: the user's API key (Anthropic, OpenAI, Google or OpenRouter), or their own Claude Code / Codex / Antigravity chosen in the app (src/ai/providers; runs on their plan).
 # Any one of them; engine.ready() then checks the one the user chose.
-AI = ('ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'JOBADABRA_AI_ENGINE=cli', 'JOBADABRA_AI_ENGINE=codex')
+AI = ('ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'JOBADABRA_AI_ENGINE=cli', 'JOBADABRA_AI_ENGINE=codex', 'JOBADABRA_AI_ENGINE=antigravity')
 
 
 FEATURES = (

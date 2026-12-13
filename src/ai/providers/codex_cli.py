@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from ..slots import Slots
-from .cli_base import CliAdapter, CliError, CliLimitError, conversation
+from .cli_base import CliAdapter, CliError, CliLimitError, conversation, without_ai_keys
 from .contract import SUBSCRIPTION, Usage
 from .schema import drop_nulls, parse_json, strict
 from .warm import Spare
@@ -41,7 +41,6 @@ NOT_ANSWERING_TEXT = ('Codex did not answer twice in a row (each waited {seconds
                       'Open Terminal, run `codex`, check it answers, then run again. Or switch to an OpenAI API key in Settings → Connections → AI.')
 MISSING_TEXT = ('Codex was not found on this computer: install it (developers.openai.com/codex) and sign in with `codex login`, '
                 'or switch to an OpenAI API key in Settings → Connections → AI.')
-DROP_ENV = ('OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL')
 REAL_RUN = subprocess.run   # the default runner; a runner given by a test or a caller is used as it is
 
 
@@ -64,10 +63,7 @@ def find_binary(env=None, exists=os.path.exists):
 
 def cli_env(parent=None):
     """The user's own environment minus the keys the app added for Python's API calls: Codex runs on the user's sign-in."""
-    env = dict(os.environ if parent is None else parent)
-    for name in DROP_ENV:
-        env.pop(name, None)
-    return env
+    return without_ai_keys(parent)
 
 
 def features(binary, run=subprocess.run):

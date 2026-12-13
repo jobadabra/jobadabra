@@ -8,6 +8,7 @@ import * as pipeline from './pipeline.js';
 import * as server from './server.js';
 import * as terminals from './terminals.js';
 import * as claudeCode from './claude-code.js';
+import {keysOf} from './ai/index.js';
 import {buildLogs, shotDataUrl, pageText, profileText, PROFILE_CHARS} from './feedback-bundle.js';
 import {withWarningLines} from './feedback-run-warnings.js';
 import {aboutYou} from './about-you.js';
@@ -23,7 +24,7 @@ import {testerReport, testerLogs, testerState, testerEnv, uploadBundle} from './
 export function supportState({app, storage, getPlan, screen = ''}) {
   const settings = storage.settings();
   return {version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`, locale: app.getLocale?.() || '-', screen: screen || '-',
-    aiEngine: reportedEngine(storage, getPlan?.().state?.().plan), aiReady: !!claudeCode.aiReady(settings, !!storage.secret('ANTHROPIC_API_KEY'), !!storage.secret('OPENAI_API_KEY')),
+    aiEngine: reportedEngine(storage, getPlan?.().state?.().plan), aiReady: !!claudeCode.aiReadyWith(settings, keysOf(storage)),
     store: onNotion(storage) ? 'notion' : 'this Mac', extensionPaired: !!server.extensionSeen(), theme: settings.theme || 'dark'};
 }
 

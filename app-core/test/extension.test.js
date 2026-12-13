@@ -324,6 +324,9 @@ test('a fill row says who paid for its answer: the engine and its billing, a val
   assert.equal(billedTo({ billing: 'api', provider: 'openai' }), 'OpenAI API credits');
   assert.equal(billedTo({ billing: 'subscription', provider: 'anthropic' }), 'Claude subscription');
   assert.equal(billedTo({ billing: 'subscription', provider: 'openai' }), 'ChatGPT plan');
+  assert.equal(billedTo({ billing: 'api', provider: 'google' }), 'Gemini API credits');
+  assert.equal(billedTo({ billing: 'subscription', provider: 'google' }), 'Google AI plan');
+  assert.equal(billedTo({ billing: 'api', provider: 'openrouter' }), 'OpenRouter credits');
   assert.equal(billedTo({}), 'Anthropic API credits', 'the Worker\'s own SDK answer: no provider, Anthropic');
   for (const usage of [{ billing: 'api', provider: 'openai' }, { billing: 'subscription', provider: 'openai' }]) assert.ok(BILLED.includes(billedTo(usage)));
 });

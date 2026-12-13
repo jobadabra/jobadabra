@@ -7,15 +7,20 @@ import {t} from '../i18n/index.js';
 
 // Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
 const builtIn = () => t('helperMore.builtInAi');
-export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', get free() { return builtIn(); }};
+export const NAMES = {api: 'Claude', cli: 'Claude', openai: 'OpenAI', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', openrouter: 'OpenRouter', get free() { return builtIn(); }};
 export const MODELS = {
   claude: {small: 'Claude Haiku', main: 'Claude Sonnet', big: 'Claude Opus'},
   openai: {small: 'GPT-6 Luna', main: 'GPT-6.1 Sol', big: 'GPT-6.1 Sol'},
+  google: {small: 'Gemini 3.5 Flash-Lite', main: 'Gemini 4 Hydrogen', big: 'Gemini 4 Carbon'},
+  antigravity: {small: 'Gemini 4 Hydrogen', main: 'Gemini 4 Hydrogen', big: 'Gemini 4 Carbon'},   // its own list has no Flash-Lite
+  openrouter: {small: 'OpenRouter', main: 'OpenRouter', big: 'OpenRouter'},   // the person may have picked any model
   free: {get small() { return builtIn(); }, get main() { return builtIn(); }, get big() { return builtIn(); }},   // one open model behind every tier
   none: {small: 'AI', main: 'AI', big: 'AI'},   // nothing chosen yet: generic, never "Claude"
 };
-export const familyOf = engine => (engine === 'openai' || engine === 'codex' ? 'openai' : 'claude');   // 'free' is the Claude family's API engine: Claude-only features stay as they were
-const modelsOf = engine => (engine === 'free' || engine === 'none' ? engine : familyOf(engine));
+// Each engine's family (lib/ai/index.js ENGINES). 'free' is the Claude family's API engine; nothing chosen reads as Claude, as before.
+const FAMILY = {api: 'claude', cli: 'claude', openai: 'openai', codex: 'openai', gemini: 'google', antigravity: 'google', openrouter: 'openrouter'};
+export const familyOf = engine => FAMILY[engine] || 'claude';   // 'free' is the Claude family's API engine: Claude-only features stay as they were
+const modelsOf = engine => (['free', 'none', 'antigravity'].includes(engine) ? engine : familyOf(engine));
 // Free AI is the Anthropic API engine pointed at our relay (settings.aiFree, or the older aiTrial flag): it is named Built-in AI in the app's language (helperMore.builtInAi), never "Claude".
 // Nothing chosen and no Anthropic key: 'none', named "AI".
 export const engineNamed = (engine, settings, hasKey = true) => {

@@ -155,7 +155,8 @@ def ai_cost_line(what, usd, api_calls, plan_calls, calls):
     """What a run's AI cost, in words: dollars only for calls on the API key; calls through Claude Code are on the user's Claude plan
     (6 Oct 2026: "$0.000 in 21 call(s)" read as broken to a Claude Code user)."""
     from .ai import providers
-    plan, tool = ('ChatGPT plan', 'Codex') if providers.spec().family == 'openai' else ('Claude plan', 'Claude Code')
+    # The plan's calls were made by the family's command-line engine, whichever of the family is chosen; OpenRouter has none (no plan calls to name).
+    plan, tool = {'openai': ('ChatGPT plan', 'Codex'), 'google': ('Google AI plan', 'Antigravity')}.get(providers.spec().family, ('Claude plan', 'Claude Code'))
     if plan_calls and not api_calls:
         return f'AI of this {what}: {plan_calls} call(s) on your {plan} ({tool}: no cost per call)'
     if plan_calls:

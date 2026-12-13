@@ -5,8 +5,11 @@ JOBADABRA_AI_ENGINE picks it, as the user chose it (Settings → Connections →
   cli    (the app, on the user's Mac)                                           their own Claude Code, Claude plan (providers/claude_code.py)
   openai (the app or Always on)                                                  OpenAI's Responses API, their key (providers/openai_api.py)
   codex  (the app, on the user's Mac)                                           their own Codex CLI, ChatGPT plan (providers/codex_cli.py)
-Nothing is chosen for the user: no automatic switch. JOBADABRA_AI_FALLBACK=api|openai (the user's own tick, "If my plan's limit is hit,
-use my API key") lets a plan engine hand the rest of a run to the API key of the SAME family; never Claude to OpenAI or back.
+  gemini (the app or Always on)                                                  the Gemini API, their Google key (providers/gemini_api.py)
+  antigravity (the app, on the user's Mac)                                       their own Antigravity CLI, Google AI plan (providers/antigravity_cli.py)
+  openrouter (the app or Always on)                                              OpenRouter, their key, many companies' models (providers/openrouter_api.py)
+Nothing is chosen for the user: no automatic switch. JOBADABRA_AI_FALLBACK=api|openai|gemini (the user's own tick, "If my plan's limit is hit,
+use my API key") lets a plan engine hand the rest of a run to the API key of the SAME family; never from one company to another.
 
 Every engine is an adapter behind one contract (providers/contract.py): `client().messages.create(**the SDK's arguments)` returns an
 object shaped like the Anthropic SDK's response (`.content[0].type/.text`, `.usage`, `.stop_reason`, `.model`), so the AI modules work
@@ -33,15 +36,19 @@ def at_once(env=None):
     """How many AI calls the chosen engine runs at once: Claude Code's slots (PARALLEL, 4), Codex's (2); an API engine (your key, Free AI) has no slot queue,
     so a step's own threads are its limit and it keeps Claude Code's number. Why (sa, 11 Nov 2026, owner: "we can either use Claude, Either Codex, either Free AI"):
     every step sized its threads and planned its rounds on Claude Code's 4 whatever the engine, so on Codex's 2 slots the title sort alone could hold both."""
-    if providers.choice(env) == 'codex':
+    name = providers.choice(env)
+    if name == 'codex':
         from .providers import codex_cli
         return codex_cli.PARALLEL
+    if name == 'antigravity':
+        from .providers import antigravity_cli
+        return antigravity_cli.PARALLEL
     return PARALLEL
 
 
 def queued(env=None):
-    """True when the chosen engine serves its calls from one priority queue of slots (src/ai/slots.py: Claude Code, Codex); an API engine takes every call at once."""
-    return providers.choice(env) in ('cli', 'codex')
+    """True when the chosen engine serves its calls from one priority queue of slots (src/ai/slots.py: Claude Code, Codex, Antigravity); an API engine takes every call at once."""
+    return providers.spec(env).local_only
 
 
 def missing_text(env=None):
@@ -85,5 +92,5 @@ def label(usage_or_stats):
         billing, provider = SUBSCRIPTION if usage_or_stats.get('cli_calls') else API, usage_or_stats.get('provider', '')
     else:
         billing, provider = getattr(usage_or_stats, 'billing', None) or API, getattr(usage_or_stats, 'provider', '')
-    family = 'openai' if provider == 'openai' else 'claude'
+    family = provider if provider in ('openai', 'google', 'openrouter') else 'claude'   # 'anthropic', 'free' and none: the Anthropic-shaped engines
     return next(item.label for item in providers.ENGINES.values() if item.family == family and item.billing == billing)

@@ -1,6 +1,7 @@
 // The free trial as the website counts it (GET /api/trial/status, site/src/trial.js): the app asks with its install key and keeps the answer in settings.trialServer,
 // which lib/license.js reads with the local numbers (the highest count and earliest first run win), so the app and the Always on runs cannot disagree. Offline: the local numbers stand.
 import {FREE_BASE, TRIAL_KEY, isFreeKey, isOn} from './ai-free.js';
+import {AI_KEYS} from './ai/keys.js';
 import {siteOffForUser} from './recipes.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
@@ -12,8 +13,8 @@ const EVERY = 6 * 60 * 60 * 1000;
  */
 export function ownAiInCharge(settings, secret) {
   if (isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api')) return false;
-  const ownKey = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'].some(name => { const key = secret(name) || ''; return !!key && !isFreeKey(key); });
-  return ownKey || ['cli', 'codex'].includes(settings.aiEngine);
+  const ownKey = AI_KEYS.some(name => { const key = secret(name) || ''; return !!key && !isFreeKey(key); });
+  return ownKey || ['cli', 'codex', 'antigravity'].includes(settings.aiEngine);
 }
 
 // -> true when the answer was saved. Never throws.

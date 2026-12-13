@@ -118,7 +118,10 @@ class ErrorFactsTests(unittest.TestCase):
         from src.ai.providers.claude_code import ClaudeCode
         from src.ai.providers.codex_cli import Codex
         from src.ai.providers.openai_api import OpenAIApi
-        return [AnthropicApi(client=object()), OpenAIApi(client=object()), ClaudeCode(binary='x'), Codex(binary='x')]
+        from src.ai.providers.antigravity_cli import Antigravity
+        from src.ai.providers.gemini_api import GeminiApi
+        from src.ai.providers.openrouter_api import OpenRouterApi
+        return [GeminiApi(api_key='x'), Antigravity(binary='x'), OpenRouterApi(client=object()), AnthropicApi(client=object()), OpenAIApi(client=object()), ClaudeCode(binary='x'), Codex(binary='x')]
 
     def test_every_engine_is_checked(self):
         self.assertEqual(sorted(adapter.name for adapter in self.adapters()), sorted(providers.ENGINES))
@@ -399,6 +402,9 @@ ENGINE_CASES = {
     'cli': ({'JOBADABRA_AI_ENGINE': 'cli', 'JOBADABRA_CLAUDE_BIN': sys.executable}, 'ClaudeCode'),
     'openai': ({'JOBADABRA_AI_ENGINE': 'openai', 'OPENAI_API_KEY': 'sk-test-not-real'}, 'OpenAIApi'),
     'codex': ({'JOBADABRA_AI_ENGINE': 'codex', 'JOBADABRA_CODEX_BIN': sys.executable}, 'Codex'),
+    'gemini': ({'JOBADABRA_AI_ENGINE': 'gemini', 'GEMINI_API_KEY': 'k'}, 'GeminiApi'),
+    'antigravity': ({'JOBADABRA_AI_ENGINE': 'antigravity', 'JOBADABRA_AGY_BIN': sys.executable}, 'Antigravity'),
+    'openrouter': ({'JOBADABRA_AI_ENGINE': 'openrouter', 'OPENROUTER_API_KEY': 'k'}, 'OpenRouterApi'),
 }
 
 if __name__ == '__main__':

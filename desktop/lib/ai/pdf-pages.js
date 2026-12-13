@@ -24,7 +24,7 @@ export function pageText(items = []) {
 }
 
 export const TIMEOUT_MS = 30 * 1000;   // a PDF that cannot be read in this time fails the call, never hangs it
-export const TIMEOUT_TEXT = 'Codex: could not read the PDF (it took over 30 s). Try again, or use another AI engine for this step.';
+export const TIMEOUT_TEXT = 'The PDF could not be read (it took over 30 s). Try again, or use another AI engine for this step.';
 
 // ([base64 PDF]) -> [{pages: [base64 PNG], text}]: the reader main.js gives the Codex engine. ONE hidden window per call reads every PDF
 // of the request (cv-change.js sends two) and is closed once at the end, whatever happened (mac-3f's live check, 9 Oct 2026).

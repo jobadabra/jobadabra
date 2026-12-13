@@ -2,6 +2,7 @@
 // press as one search (waiting jobs scored first, the job boards read inside it beside the employers' pages), and the employer finder (the scout) at the end when it is due, so one action grows the sources and crawls them.
 // Guarded by: test/unit/main/search-steps.test.js, search-steps-beside.test.js, test/unit/main/app-scenarios.test.js. Spec: docs/superpowers/specs/2026-10-16-first-jobs-fast.md.
 import * as claudeCode from './claude-code.js';
+import {keysOf} from './ai/index.js';
 import {dailyArgs, SEARCH_BUDGET_S, triggerEnv} from './pipeline-args.js';
 import {run} from './pipeline-run.js';
 import {weeklyLine} from './weekly-line.js';
@@ -48,7 +49,7 @@ const FOUND_EMPLOYERS = /^New employers to watch: (\d+)$/;   // src/scout.py --i
 const clockText = s => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 
 export async function searchSteps(storage, onLine, mode, trigger = 'you', exec = run, {employers = false, now = Date.now} = {}) {
-  const ai = claudeCode.aiReady(storage.settings(), !!storage.secret('ANTHROPIC_API_KEY'), !!storage.secret('OPENAI_API_KEY'));
+  const ai = claudeCode.aiReadyWith(storage.settings(), keysOf(storage));
   const pressAt = now();
   // Why (lg 2/4; owner, 13 Nov 2026, asked via AskUserQuestion: "Shared 1-day pause (Recommended)"): the engine's LinkedIn slow-down line pauses both LinkedIn reads a day (lib/linkedin-guest-on.js)
   onLine = watchGuest(storage, onLine, now);

@@ -52,6 +52,10 @@ export class AnthropicApi extends Adapter {
 // The app's client on an Anthropic key, for the callers that were given one (`client || anthropicApi(apiKey)`).
 export const anthropicApi = (apiKey, options = {}) => new AnthropicApi({apiKey, ...options});
 
+// The same SDK pointed at OpenRouter's Anthropic-shaped API (openrouter-api.js). The address is always given and the Anthropic key is null, not left out: left out, the SDK
+// reads ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL from the environment, and the person's Anthropic key would be sent to OpenRouter.
+export const openRouterSdk = (authToken, {baseURL, fetch}) => new Anthropic({apiKey: null, authToken, baseURL, ...(fetch ? {fetch} : {})});
+
 // Is this key valid? A free call (list one model), always at Anthropic itself, never the Free AI relay.
 export async function checkAnthropicKey(apiKey, {Sdk = Anthropic} = {}) {
   await new Sdk({apiKey, baseURL: 'https://api.anthropic.com'}).models.list({limit: 1});

@@ -250,14 +250,12 @@ class WordsTests(unittest.TestCase):
 
     def test_limits_and_plan_lines_name_the_chosen_engine(self):
         from src import daily_helpers, scout
-        from src.ai import providers
         with mock.patch.dict('os.environ', {'JOBADABRA_AI_ENGINE': 'codex'}):
             self.assertIn('Codex', daily_helpers.left_out({'pending': 2, 'done': 0, 'limit': 'cli'}, 'scored')[0])
             self.assertIn('ChatGPT plan (Codex', scout.ai_cost_line('scout run', 0.0, 0, 3, 3))
             self.assertEqual(cost.limit_reason(contract.AiLimit('x')), 'Codex (your ChatGPT plan) cannot go on')
         with mock.patch.dict('os.environ', {'JOBADABRA_AI_ENGINE': 'openai'}):
             self.assertIn('OpenAI API', daily_helpers.left_out({'pending': 1, 'done': 0, 'limit': 'cli'}, 'read by AI')[0])
-        self.assertEqual(set(providers.ENGINES), {'api', 'cli', 'openai', 'codex'})
 
 
 if __name__ == '__main__':

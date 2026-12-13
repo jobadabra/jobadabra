@@ -8,6 +8,7 @@ import {cliExecFile as execFile, cliSpawn as spawn} from '../win-cli-start.js'; 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {withoutAiKeys} from './keys.js';
 import {usage as usageOf} from './contract.js';
 import {CliAdapter, TIMEOUT_MS, cliError, conversation, jsonLine, runProcess, slots} from './cli-base.js';
 import {sparePool} from './cli-spares.js';
@@ -18,10 +19,7 @@ export const alias = model => ALIASES.find(([prefix]) => String(model).startsWit
 
 // Claude Code's own environment: the user's, minus what the app added for its API calls. Nothing is added.
 export function cleanEnv(parent = process.env) {
-  const env = {...parent};
-  delete env.ANTHROPIC_API_KEY;
-  delete env.ANTHROPIC_BASE_URL;
-  return env;
+  return withoutAiKeys(parent);
 }
 
 const SIGNED_OUT = /not logged in|please run \/login|run \/login|invalid api key|authentication_error|oauth token|not authenticated|login required/i;
