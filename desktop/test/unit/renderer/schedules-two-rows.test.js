@@ -50,7 +50,9 @@ test('Ready to send and Apply for me are live rows (owner, 13 Dec 2026): a frequ
     const row = html.slice(html.indexOf(`<select data-schedule="${kind}"`), html.indexOf(`data-schedule-state="${kind}"`));
     assert.deepEqual([...row.matchAll(/<option value="(\d)"/g)].map(m => Number(m[1])).sort(), CHOICES[kind], 'the choices the app accepts');
     assert.match(row, /data-mail-slot="app-/);
-    assert.match(whereRuns(kind, {hostedOn: true, cloudRepo: 'me/jobs'}), /while open$/, 'it runs on this computer, whatever Always on does');
+    assert.match(whereRuns(kind, {hostedOn: true, cloudRepo: 'me/jobs'}), /while open$/, 'Always on alone does not move it: the person has to agree first');
+    assert.match(whereRuns(kind, {hostedOn: true, formsToo: true}), /^Our servers/);
+    assert.match(whereRuns(kind, {hostedOn: false, formsToo: true}), /while open$/);
   }
   assert.doesNotMatch(html, /Coming soon|is-soon/);
 });

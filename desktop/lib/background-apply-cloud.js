@@ -9,10 +9,13 @@ const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_revie
 
 /**
  * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note), applied() -> the applied-mail sender, log, now}.
- * -> {candidates(), send(session), unsend(session), take(session, outcome)}; each never throws.
+ * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), release(job), letGo(session, reasons)}; each never throws.
  */
 export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now}) {
   const going = state => !!state && state.mode === 'auto' && !state.manualOverride && (BEFORE_PRESS.has(state.state) || state.state === 'cloud');
+  // What the server told about it (renderer/server-form.js), beside the state on the record; kept with the list.
+  const tell = (id, server) => { const record = server && itemFor(id); if (!record) return; record.background.server = server; terminals.report(id, {event: 'note', message: record.note}); };
+  const enlist = (job, state, server) => { cache(terminals.startForm({id: job.session, url: job.url, title: job.title, company: job.company}), state); tell(job.session, server); return state; };
   return {
     /** The Full automation items the cloud may hold: every one of this run's sessions still before its press, or already sent. -> [{session, url, title, company, state}] (state: the store's own record, the item's stamp). */
     async candidates() {
@@ -41,8 +44,46 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     }),
     /** The site took it and started: the local hidden tab closes (nothing there will press it). */
     closeLocal: session => closeSession(session).catch(() => false),
+    /**
+     * A prepared job nobody queued here, for a scheduled run on our servers (lib/cloud-runs.js): its record is made and marked `cloud` in one turn, so the hidden browser never claims it. `job`: {session, url, title, company}.
+     * -> the saved state, or null: an application is open, the store kept another run of it, or the write failed.
+     */
+    adopt: (job, config) => serial(async () => {
+      if (terminals.byUrl(job.url)) return null;
+      const queued = await store.queue(job.url, job.session, 'auto', {...config, mode: 'auto'}).catch(() => null);
+      const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session).catch(() => null) : null;
+      return state ? enlist(job, state) : null;
+    }),
+    /** A form our server filled for Ready to send: an application handed to the person, with `config.reason`; `server`: what it told. -> the saved state, or null. */
+    adoptFilled: (job, config, server) => serial(async () => {
+      if (terminals.byUrl(job.url)) return null;
+      const queued = await store.queue(job.url, job.session, 'fill', {...config, mode: 'fill'}).catch(() => null);
+      const state = queued?.session === job.session ? await store.handoff(job.url, job.session, '', config.reason).catch(() => null) : null;
+      return state && state.ok !== false ? enlist(job, state, server) : null;
+    }),
+    /**
+     * The server gave a job back unsent: its record ends as cancelled (applying again starts afresh) and it leaves the list. One the person ended meanwhile stays theirs. -> false only when the store could not be read or written.
+     * Read by its address, not from the list: a crash between the store and the list would leave the record marked `cloud`, and that job could never be applied to again.
+     */
+    release: job => serial(async () => {
+      try {
+        await store.unsend(job.url, job.session);
+        const state = await store.read(job.url);
+        if (state?.session !== job.session || state.manualOverride || !BEFORE_PRESS.has(state.state)) return true;
+        await store.handoff(job.url, job.session, '', 'cancelled');
+      } catch (error) { return store.noApplication(error); }
+      if (itemFor(job.session)) terminals.remove(job.session);
+      return true;
+    }),
+    /** A pressed application the person removed from the list meanwhile (Cancel) comes back, so its result has a place: "check whether it went through" is never lost. Not when they applied to the job again: that run is another one. */
+    relist: job => serial(async () => {
+      const state = itemFor(job.session) || terminals.byUrl(job.url) ? null : await store.read(job.url).catch(() => null);
+      return state?.session === job.session ? enlist(job, state) : null;
+    }),
+    /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
+    letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
     /** One outcome of the cloud written as the item's end: a receipt (the "applied" mail and notice, as the Mac's own send), or a hand-off to the person with the reason in plain words. -> the saved state, `{ok: false, retry: true}` (the store write failed: the caller keeps the outcome and tries again), or null (not a cloud item any more: the caller drops it). */
-    take: (session, outcome) => serial(async () => {
+    take: (session, outcome, server = null) => serial(async () => {
       const item = itemFor(session);
       if (!item) return null;
       // Why (#3815): the site deleted its copy when it handed the outcome over, so a failed write must not look like "no such item" (null), but a job whose Application record is gone can never be written (Gitar, same PR): that is "gone": cloud-auto drops an outcome on null and keeps it on a retry answer.
@@ -51,6 +92,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       if (failed) return RETRY;
       if (!state || state.ok === false) return null;
       cache(item, state);
+      tell(session, server);
       if (state.state === 'receipt_confirmed') {
         // Why (8 Nov 2026, owner: "an e-mail for every automation"): the cloud's send is Full automation sending too; its attempt is the site's own reservation (store.fromCloud keeps it).
         try { applied().add({id: item.id, title: item.title, company: item.company, at: now()}); } catch (error) { log('apply', `applied message not queued: ${error.message}`); }

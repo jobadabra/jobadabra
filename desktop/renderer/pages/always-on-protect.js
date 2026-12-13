@@ -35,17 +35,17 @@ export function openProtect() {
   dialog.showModal();
 }
 
-/** The question before Always on "on our servers" turns on. -> true only for Agree; Cancel, Escape and the cross are no. */
-export function askCloudConsent() {
+/** The question before Always on "on our servers" turns on, or (`on`) for a person who has it on already, who keeps the search with a no. -> true only for Agree; Cancel, Escape and the cross are no. */
+export function askCloudConsent({on = false} = {}) {
   const dialog = $('aon-protect-dialog');
   if (!dialog || dialog.open) return Promise.resolve(false);
   const row = ([id, tone]) => {
     const node = el('li', `aon-measure tone-${tone}`, el('div', 'aon-measure-head', el('b', '', t(`pagesCloudConsent.${id}`))));
-    node.append(el('p', 'muted', t(`pagesCloudConsent.${id}Text`)));
+    node.append(el('p', 'muted', t(`pagesCloudConsent.${on && id === 'erase' ? 'eraseOn' : id}Text`)));
     node.dataset.measure = id;
     return node;
   };
-  fill({title: t('pagesCloudConsent.title'), lead: t('pagesCloudConsent.lead'), rows: CONSENT.map(row), yes: t('pagesCloudConsent.agree'), no: t('pagesCloudConsent.cancel')});
+  fill({title: t(`pagesCloudConsent.${on ? 'titleOn' : 'title'}`), lead: t(`pagesCloudConsent.${on ? 'leadOn' : 'lead'}`), rows: CONSENT.map(row), yes: t(`pagesCloudConsent.${on ? 'agreeOnly' : 'agree'}`), no: t(`pagesCloudConsent.${on ? 'keepSearch' : 'cancel'}`)});
   return new Promise(resolve => {
     dialog.returnValue = '';
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'agree'), {once: true});

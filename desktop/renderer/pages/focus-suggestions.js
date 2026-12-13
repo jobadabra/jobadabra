@@ -33,6 +33,7 @@ import {toastMessage} from './startup.js';
 import {pressDesktopAi, setDesktopAiSeams} from './desktop-ai.js';
 import {wand} from '../magic.js';
 import {bindHostedOffer, hostedEntries, turnedOnText} from '../hosted-suggestion.js';
+import {turnOnAsked} from '../cloud-consent-ask.js';
 import {emailField} from '../hosted-step-parts.js';
 import {openAsk} from '../suggestion-ask.js';
 import {notifyEntries, saveChoice} from '../notify-suggestion.js';
@@ -147,10 +148,9 @@ async function hostedTurnedOn(sentTo) {
   loadNotifyOffer();   // the address is new and unconfirmed: the notification card asks again
 }
 function hostedOffer(entry, node, body) {
-  const turnOn = given => window.pilot.hostedOn(given);
-  if (entry.email) return bindHostedOffer({body, button: node, email: entry.email, emailField: () => null, draft: hostedDraft, turnOn, onSuccess: hostedTurnedOn});
+  if (entry.email) return bindHostedOffer({body, button: node, email: entry.email, emailField: () => null, draft: hostedDraft, turnOn: turnOnAsked, onSuccess: hostedTurnedOn});
   return () => openAsk({title: copyField(entry, 'title'), text: copyField(entry, 'detail'), go: node.textContent, draft: hostedDraft,
-    field: () => emailField('suggestion-ask-email'), turnOn, onSuccess: hostedTurnedOn});
+    field: () => emailField('suggestion-ask-email'), turnOn: turnOnAsked, onSuccess: hostedTurnedOn});
 }
 
 /**

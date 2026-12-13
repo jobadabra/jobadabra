@@ -51,7 +51,7 @@ export function bindHostedOffer({body, button, email, emailField, turnOn, onSucc
     try {
       const result = await turnOn({email: sentTo});
       if (result?.ok) { draft.note = ''; onSuccess(sentTo); return; }
-      Object.assign(draft, {bad: true, note: result?.error || failedNote});
+      Object.assign(draft, result?.cancelled ? {bad: false, note: ''} : {bad: true, note: result?.error || failedNote});   // cancelled: the person said no to the question about their data
     } catch (error) {
       Object.assign(draft, {bad: true, note: error.message || failedNote});
     } finally { draft.busy = false; draft.paint(); }

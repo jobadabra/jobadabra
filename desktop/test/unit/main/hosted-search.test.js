@@ -53,6 +53,15 @@ test('turning off deletes what the server holds, then stops the schedule', async
   assert.deepEqual([done.ok, state(st).on, state(st).after], [true, false, 0]);
 });
 
+test('turning off forgets the yes to sending applications on this computer, so turning it on again asks again; a deletion that failed keeps it', async () => {
+  const kept = () => store({hostedSearch: {on: true, email: 'a@example.com'}, cloudConsent: {version: 1, at: '2026-12-13T10:00:00.000Z'}});
+  const gone = kept(), failed = kept();
+  await turnOff(gone, {fetcher: site({'DELETE /api/hosted/data': {ok: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
+  assert.equal(gone.settings().cloudConsent, null);
+  await turnOff(failed, {fetcher: site({'DELETE /api/hosted/data': {status: 500, body: {ok: false, error: 'broken'}}}).fetcher});
+  assert.equal(failed.settings().cloudConsent.version, 1);
+});
+
 test('turning off what was never on makes no call (Skip in the wizard, and e2e, never reach the site)', async () => {
   const s = site({});
   assert.deepEqual(await turnOff(store(), {fetcher: s.fetcher}), {ok: true, receipt: null});
@@ -89,9 +98,9 @@ test('Always on stays in Settings while setup ends after strategy with the share
   await view.click('finish');
   assert.equal(view.settings.setupDone, true);
   const page = readScreenSource(new URL('../../../renderer/pages/hosted.js', import.meta.url), 'utf8');
-  assert.match(page, /export function init\(\) \{ mountCard\(\); mountChoice\(\); mountDeviceOnly\(\); \}/);
+  assert.match(page, /export function init\(\) \{ mountCard\(\); mountChoice\(\); mountDeviceOnly\(\);/);
   assert.match(page, /\$\('setting-cloud'\)\.after\(card\)/);
-  assert.match(page, /window\.pilot\.hostedOn\(\{\}\)/, 'Settings retains the shared notification-address turn-on action');
+  assert.match(page, /turnOnAsked\(\{\}\)/, 'Settings retains the shared notification-address turn-on action');
 });
 
 test('an install can run Always on only with the in-house key; an own API key alone cannot (turning on gets the key first: hosted-key.test.js)', () => {

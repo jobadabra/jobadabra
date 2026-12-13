@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {registerSessionHandlers} from '../../../lib/session-handlers.js';
 import * as terminals from '../../../lib/terminals.js';
+import {keepCloudRuns} from '../../../lib/cloud-runs.js';
 
 function actions(background) {
   const handlers = new Map();
@@ -59,5 +60,24 @@ test('Open in my browser on a hidden session keeps its hand-off for the job\'s a
     assert.equal(terminals.get(row.id), null, `${name}: the hidden session is gone`);
     assert.equal(terminals.get('chrome-1')?.background, null, `${name}: the new session is a Chrome one`);
   }
+  terminals._reset();
+});
+
+test('Open in my browser on a form our server filled: the hidden browser has no tab for it, so the server\'s hand-off is kept', async () => {
+  const handlers = new Map(), kept = [], storage = {}, row = session();
+  keepCloudRuns(storage, {handoff: async id => (id === row.id ? {ok: true, url: 'https://jobs.example.test/app/filled'} : null)});
+  registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, storage, extensionGate: () => null, review: {},
+    apply: {applyOne: async (_storage, url) => ({ok: true, session: terminals.startForm({id: 'chrome-2', url})})},
+    keepHandoff: (handoff, jobUrl) => { kept.push([handoff.url, jobUrl]); return true; }, background: () => ({handOver: async () => ({ok: true, handoff: null})})});
+  await handlers.get('sessionRestart')({}, row.id);
+  assert.deepEqual(kept, [['https://jobs.example.test/app/filled', row.url]]);
+  terminals._reset();
+});
+
+test('Open in my browser without the extension: the person is told what is missing, and the form stays with its card', async () => {
+  const handlers = new Map(), row = session(), gate = {ok: false, needsExtension: true, error: 'not installed'};
+  registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, storage: {}, extensionGate: () => gate, review: {}, background: () => ({handOver: async () => assert.fail('nothing is given away')})});
+  assert.equal((await handlers.get('sessionRestart')({}, row.id)).needsExtension, true);
+  assert.ok(terminals.get(row.id));
   terminals._reset();
 });

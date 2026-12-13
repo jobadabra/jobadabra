@@ -70,3 +70,17 @@ test('translated live-card copy keeps the ready, bot-check and missing-field gat
     assert.equal(own.note, 'Original provider note');
   } finally { setLocale('en'); }
 });
+
+test('an application on our servers has no page here: Stop while they have it, then Open in my browser; its words never ask for a picture', () => {
+  const out = liveCard({state: 'cloud', mode: 'auto'}, null, {at});
+  assert.deepEqual([out.kind, out.live, out.submit], ['waiting', false, null]);
+  const full = liveCard({state: 'needs_user_handoff', reason: 'filled_on_server', mode: 'fill'}, null, {at}), part = liveCard({state: 'needs_user_handoff', reason: 'server_needs_you', mode: 'fill'}, null, {at});
+  assert.deepEqual([full.kind, full.live, full.pill[0], part.pill[0]], ['served', false, 'Ready to submit', 'Needs you']);
+  assert.match(full.title, /Only Submit is left/);
+  const until = new Date(2026, 11, 16, 3, 42).getTime(), noteOf = (reason, server) => liveCard({state: 'needs_user_handoff', reason, mode: 'fill', server: {until, ...server}}, null, {at}).note;
+  assert.match(noteOf('filled_on_server', {}), /keep this form until Wed 03:42/);
+  assert.match(noteOf('server_needs_you', {why: 'answer', left: 2}), /^2 required fields left\. .*until Wed 03:42/);
+  assert.match(noteOf('server_needs_you', {why: 'signin'}), /^This site asks you to sign in\./);
+  assert.match(noteOf('server_needs_you', {why: 'check'}), /CAPTCHA check/);
+  assert.match(noteOf('server_needs_you', {why: ''}), /^Open it in your browser/, 'no reason known: the sentence alone, never a code');
+});

@@ -1,14 +1,18 @@
 // The live card's pure parts (renderer/pages/session-live.js draws them): what a hidden-browser session's Applying card says in each of its four
 // states, and how a press or a key on the page's picture becomes the page's own. No DOM here. Guard: test/unit/renderer/session-live.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
+import '../i18n/activity-notices.js';
 import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
+import {servedForm, serverReason} from './server-form.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 const FILLING = new Set(['preflight', 'filling']);
 const HANDOFF = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The card's pill is the session's one label (session-state.js sessionLabel) with the card's own page facts; a hand-off with no word of its own says Needs you.
 const pillOf = (background, cancelling, facts = {}) => (cancelling || backgroundStatus({background}) ? sessionLabel({background, cancelling}, facts) : [t('helperState.needsYou'), 'warn']);
+const dayTime = ms => date(ms, {weekday: 'short', hour: '2-digit', minute: '2-digit'});   // the server deletes its copy at this time
 const clock = ms => (ms ? date(ms, {hour: '2-digit', minute: '2-digit'}) : '');
 
 /** "9:41" for the time left until `dueAt` (a started second counts); '' when there is no due time or it has passed. */
@@ -27,7 +31,7 @@ function waitingCard(background, linkOff, cancelling) {
 
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
- * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|filling|countdown|check|review|ready, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
+ * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|filling|countdown|check|review|ready|served, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false} = {}) {
@@ -35,6 +39,14 @@ export function liveCard(background = {}, facts = null, {note = '', at = clock, 
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
+  // On our servers (lib/cloud-runs.js) there is no page here to draw or press: Stop while they have it, Open in my browser once they gave it back.
+  if (background.state === 'cloud') return {kind: 'waiting', live: false, title: t('pagesCloudConsent.cloudTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'info', frame: '', note: t('pagesCloudConsent.cloudNote'), input: false, filling: '', submit: null, marks: false};
+  if (servedForm(background) && HANDOFF.has(background.state)) {
+    const full = background.reason === 'filled_on_server', {until} = background.server || {}, why = full ? '' : serverReason(background);
+    const kept = until ? t(`pagesCloudConsent.${full ? 'filledNote' : 'needsNote'}`, {until: dayTime(until)}) : t('activityNotice.reviewSelf');   // an application of Apply for me has no form kept there: it is done afresh
+    return {kind: 'served', live: false, title: t(`pagesCloudConsent.${full ? 'filledTitle' : 'needsTitle'}`), meta: '', pill: pillOf(background, cancelling), tone: full ? 'good' : 'warn', frame: '', note: [why, kept].filter(Boolean).join(' '),
+      input: false, filling: '', submit: null, marks: false};
+  }
   // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
   if (background.state === 'waiting_to_submit') {
     const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));

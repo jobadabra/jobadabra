@@ -39,6 +39,7 @@ export function backgroundStatus(item, {ready = false, fields = null, linkOff = 
   const state = item?.background?.state, words = WORDS[state];
   if (!words) return null;
   if (state === 'queued' && linkOff) return [t('helperState.connectionOff'), 'warn'];   // the hidden browser's extension is told to start through the app's own socket: while it is closed the job cannot start, whatever turn it is
+  if (item.background.reason === 'filled_on_server' && HANDED.has(state)) return [t('helperState.readySubmit'), 'good'];   // our server filled it completely (lib/cloud-runs.js)
   if (state === 'ready_for_review' && ready) return [t('helperState.readySubmit'), 'good'];   // the card knows the page has no required field left; the list does not read the page
   if (fields?.of && (state === 'filling' || state === 'preflight')) return [t('helperState.fillingFields', {done: fields.done, total: fields.of}), 'info'];
   return [...words];

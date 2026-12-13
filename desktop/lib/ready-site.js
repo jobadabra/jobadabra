@@ -101,6 +101,13 @@ export const readStop = async (storage, options) => readWords(await call(storage
 export const autoSend = async (storage, batch, {ai = '', ...options} = {}) => readWords(await call(storage, '/api/ready/batch', {method: 'POST', ...options, body: withOwnAi({...batch, task: 'auto'}, ai)}));
 /** Starts the queued auto night now. -> {ok} or {ok: false, status, error}; never throws. */
 export const autoRun = async (storage, options) => readWords(await call(storage, '/api/ready/run', {method: 'POST', body: {task: 'auto'}, ...options}));
+// Scheduled runs on our servers (lib/cloud-runs.js; the site's api/ready-scheduled.js). The answers are passed on as they are: the status says whether the site holds anything.
+/** Hands over one run: `batch` is lib/ready-batch.js buildBatch's, with `task`, `run`, `night` and `fillAt`. -> {ok, state?} or {ok: false, status?, error}. */
+export const runSend = async (storage, batch, {ai = '', ...options} = {}) => call(storage, '/api/ready/batch', {method: 'POST', ...options, body: withOwnAi(batch, ai)});
+/** "This computer does it": -> {ok, held}. held false: the server never runs it. */
+export const runTakeBack = async (storage, body, options) => call(storage, '/api/ready/takeback', {method: 'POST', body, ...options});
+/** -> {ok, runs: [{run, task, state, at, jobs: [{job, state, wall}]}], attempts: [{job, at, state}]}. */
+export const runsRead = async (storage, since, options) => call(storage, `/api/ready/runs?since=${encodeURIComponent(since)}`, options);
 /** Stops these jobs of the auto night one by one (the whole-night stop would also end a readiness night). -> {ok}: true only when every one was stopped. */
 export const autoStop = async (storage, jobs, options) => ({ok: (await Promise.all((jobs || []).map(job => stop(storage, job, options)))).every(result => result.ok)});
 

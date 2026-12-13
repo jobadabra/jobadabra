@@ -1,8 +1,9 @@
 // The one question after the person turned Always on on (owner, 13 Dec 2026: "show a popup to ask the user confirm all the settings that got available after this step"; plan docs/superpowers/plans/2026-12-13-scheduled-apply.md
 // 8/10): e-mail notifications and the two Apply schedules with their current values. Every place that turns Always on on sends `always-on-turned-on`; this page does the rest.
 // Invariants: once for the install (`settings.alwaysOnAsk`: 'due' from the press, then the time it was shown), never in the demo by itself; nothing is saved before Confirm; Apply for me turns on only through
-// allowSchedule (pages/schedule-apply.js: its own question, then Full automation's); the words never say that the schedules run with the computer off. Guard: test/unit/renderer/always-on-confirm.test.js.
+// allowSchedule (pages/schedule-apply.js: its own question, then Full automation's); the words say that the schedules run with the computer off only after the person agreed to it (lib/cloud-consent-site.js). Guard: test/unit/renderer/always-on-confirm.test.js.
 import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
 import {slot} from '../popup-slot.js';
 import {DEFAULT_SCHEDULE, scheduleWith} from '../schedule-line.js';
 import {$, show} from './core.js';
@@ -36,7 +37,8 @@ async function ask(notify) {
 
 /** Shows the question and saves what was confirmed; `changed` redraws Settings' rows. Not now saves nothing, and Ready to send keeps its own notice (pages/schedule-apply.js). `failed` tells the person that the e-mail choice was not saved. */
 export async function openAlwaysOnConfirm({changed = () => {}, failed = () => {}} = {}) {
-  const notify = await window.pilot.notifyState().catch(() => null);
+  const [notify, cloud] = await Promise.all([window.pilot.notifyState().catch(() => null), window.pilot.cloudConsent().catch(() => null)]);
+  if ($('aon-confirm-where')) $('aon-confirm-where').textContent = t(cloud?.open && cloud.agreed ? 'pagesCloudConsent.runsWhere' : 'pagesAlwaysOnConfirm.where');
   const answer = await ask(notify);
   if (!answer.yes) return;
   const by = notify?.chosen || notify?.by || [], now = changesOf({by: notify?.by?.includes('email') ? [...new Set([...by, 'email'])] : by.filter(way => way !== 'email'), schedule: shared.state.settings.schedule}, answer);
