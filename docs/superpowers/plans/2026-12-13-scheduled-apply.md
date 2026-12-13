@@ -67,4 +67,5 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] A cancelled job went back to Kit ready, so Apply for me could take it: both schedules leave it out now (`skipCancelled`).
 - [x] A form that drew late was filled, but its run had already ended as "no form": the app was told while the extension still watched the page (`extension/fill-flow-steps.js` leavePage).
 - [x] Compared the check with a real fill on the two forms with menus. Menus, choices and hidden check frames now agree.
-- [ ] Owner's choice: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent; the label promises too much.
+- [x] The app's own handler dropped which questions are menus (`desktop/lib/apply-handlers.js` askedOf), so a form with an unanswered consent menu still read as automatic.
+- [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measure how often before changing it.

@@ -225,7 +225,7 @@ export function renderActivity(fresh) {
   // No time: "Off" only when Settings → Automation says so; else the app just doesn't know it yet (it was started
   // before an update: a restart fixes it), so it names where it runs.
   const unknown = cloud ? t('pagesExtraCommon.onGithub') : t('pagesExtraCommon.onMac');
-  // Why (5 Nov 2026, owner: the person sees Find jobs and Gmail, not a separate employer run): Localized display keys preserve this rule: no "Employers" card; the run itself is unchanged (lib/schedule.js).
+  // Why (5 Nov 2026, owner: the person sees Find jobs and Gmail, not a separate employer run): no "Employers" card; that run itself is unchanged (lib/schedule.js). Listed are Find jobs, Gmail and the two schedules the person chose.
   const items = [[t('pagesCommon.findJobs'), 'search', nextSearchAt, plan.search ? unknown : t('pagesExtraCommon.whenAsk')], ['Gmail', 'mail', nextMailAt, plan.mail ? unknown : t('pagesCommon.off')],
     // Why (13 Dec 2026, the first run on our servers): the two schedules that apply were missing here. Only while on, and Apply for me only while Full automation is confirmed: it starts nothing without it.
     ...(nextReadyAt ? [[t('screenStaticAutomation.text334'), 'ready', nextReadyAt]] : []), ...(nextApplyAt && autoConfirmed(shared.state?.settings || {}) ? [[t('screenStaticAutomation.text337'), 'apply', nextApplyAt]] : [])];

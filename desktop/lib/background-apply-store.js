@@ -85,7 +85,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (14 Dec 2026, live check): a job already handed over (a bot check, an unsure fill) kept that reason when the person cancelled it, and after a restart the Cancel was refused for another browser's id, so it could never
       // be applied to again. Their Cancel ends it, whichever browser ran it; a press that may have arrived does not end.
       const ends = reason === 'cancelled' && state.manualOverride && !state.attempt && state.reason !== 'submission_outcome_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
-      // Why (2026-10-28, bot review #2324): a queued job has no owner yet; Stop or a mode change must still hand it over, or a later poll fills what the person stopped.
+      // Why (2026-10-28, bot review #2324): a queued job has no owner yet, and Stop or a mode change must still hand it over, or a later poll fills what the person stopped. Another browser's job is not ours to hand over, except at the person's own Cancel.
       if (state.owner && state.owner !== owner && !ends) return {ok: false};
       return state.manualOverride && !ends ? state : manual(app, state, String(reason).slice(0, 80));
     });
