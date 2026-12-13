@@ -65,7 +65,7 @@ test('every window the main process opens is accounted for on Windows', () => {
 // The fixed-wording guard above covers app copy while this one prevents blanket rewriting at notification sinks.
 test('native notification sinks never rewrite already formatted or personal text', () => {
   const found = mainCode().flatMap(([file, source]) => source.split('\n').filter(line => /new Notification\(/.test(line) && !/^\s*(\/\/|\*)/.test(line)).map(line => [file, /osText\(/.test(line)]));
-  assert.deepEqual(found, [['lib/app-notify.js', false], ['lib/app-reminders.js', false]], 'format fixed words at the trusted template boundary; never rewrite a finished notification');
+  assert.deepEqual(found, [['lib/app-notify.js', false]], 'one place makes a system notification (owner, 13 Dec 2026), and it takes fixed words formatted at the trusted template boundary; never rewrite a finished notification');
 });
 
 // Privacy: page messages already interpolate through t(); wrapping their result rewrites personal values.

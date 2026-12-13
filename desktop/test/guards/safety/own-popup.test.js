@@ -83,6 +83,23 @@ test('a notice that needs the person waits for the window to open again, and nev
   assert.deepEqual([await late.answer, over.sent.length, over.boxes.length], [0, 0, 0]);
 });
 
+test('a notice outlives its page: a reload or a closed window draws it again, a slow window is waited for; after its reason is over it stays away', async () => {
+  const w = world(), asked = w.show(ASK);
+  await new Promise(resolve => setTimeout(resolve, 60));   // past the time a question gives the window
+  assert.deepEqual([w.sent.length, w.boxes.length], [1, 0]);
+  w.say('drawn'); w.contents.emit('did-start-loading'); await settle();
+  assert.equal(w.sent.length, 2, 'drawn again after the reload');
+  w.contents.isDestroyed = () => true; w.contents.emit('destroyed'); await settle();
+  assert.equal(w.sent.length, 2, 'no window to draw in');
+  w.contents.isDestroyed = () => false; w.app.emit('browser-window-created', {}, w.window); await settle();
+  assert.equal(w.sent.length, 3);
+  w.say('drawn'); w.say(1);
+  assert.equal(await asked.answer, 1);
+  const over = w.show(ASK); await settle(); over.close(); const sent = w.sent.length;
+  w.contents.emit('did-start-loading'); await settle();
+  assert.deepEqual([await over.answer, w.sent.length], [0, sent]);
+});
+
 test('no system question is left where the window can ask: the pages call confirmPopup, and the sync box stays only before a window or at quit', () => {
   const read = file => fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
   const code = text => text.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/\/\/ .*$/gm, '');

@@ -1,11 +1,11 @@
 // The app's own pop-up for a question (owner, 13 Dec 2026: "convert all the system popups to our own app/custom popups"): the main side of renderer/own-popup.js. Callers keep Electron's
 // `dialog.showMessageBox(window, options)`: `createOwnPopup().dialog` is that same object with this one method drawn by the window. File pickers and the `…Sync` boxes (before a window exists, or at quit) stay the system's.
 // Invariants: a question never waits for the window: no usable window, or one that has not drawn it within DRAWN_MS, gives the system box; a window that reloads, crashes or closes answers "cancel";
-// the channel takes only a button's number, only from the app's own window and only for a pop-up that is open. Guard: test/guards/safety/own-popup.test.js.
+// a notice that needs the person (show) outlives the page instead: it comes back after a reload, a crash or a reopened window, until it is answered or its reason is over; the channel takes only a button's number, only from the app's own window and only for a pop-up that is open. Guard: test/guards/safety/own-popup.test.js.
 import {usable} from './quit-popup-handlers.js';
 
 export const DRAWN_MS = 2000, LOAD_MS = 20_000;
-const GONE = ['destroyed', 'render-process-gone', 'did-start-loading'];
+const GONE = ['destroyed', 'render-process-gone', 'did-start-loading'], LOST = 'lost';
 
 /** Electron's box options as the window's plain words; `danger` (ours, Electron ignores it) draws the action in red. */
 export const viewOf = ({message = '', detail = '', buttons = [], type = '', defaultId = 0, cancelId = buttons.length - 1, danger = false, glyph = '', then = ''}) =>
@@ -27,12 +27,12 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
     return {ok: true};
   });
 
-  // One pop-up in `window` -> {answer: the pressed button's number, or null when the window did not draw it in time, close()}.
-  function draw(window, view) {
+  // One pop-up in `window` -> {answer: the pressed button's number, null when the window did not draw it in time (patient: no such limit), or LOST when its page went, close()}.
+  function draw(window, view, {patient = false} = {}) {
     const id = `ask-${++last}`, contents = window.webContents;
     let timer = null, end;
     const answer = new Promise(resolve => {
-      const gone = () => end(view.cancelId);
+      const gone = () => end(LOST);
       end = said => {
         if (!open.delete(id)) return;
         clearTimeout(timer);
@@ -42,8 +42,9 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
       open.set(id, {count: view.buttons.length, end, drawn: () => clearTimeout(timer)});
       loaded(contents).then(() => {
         if (!open.has(id)) return;
+        if (contents.isDestroyed?.()) { end(LOST); return; }
         for (const name of GONE) contents.once(name, gone);
-        timer = setTimeout(() => { toWindow('ownPopup', {id, close: true}); end(null); }, drawnMs);
+        if (!patient) timer = setTimeout(() => { toWindow('ownPopup', {id, close: true}); end(null); }, drawnMs);
         toWindow('ownPopup', {id, ...view});
       });
     });
@@ -54,7 +55,7 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
   async function showMessageBox(...args) {
     const options = args.at(-1), view = viewOf(options), window = getWindow();
     if (usable(window)) {
-      const response = await draw(window, view).answer;
+      const said = await draw(window, view).answer, response = said === LOST ? view.cancelId : said;
       if (response !== null) { log('window', 'question answered', {response, popup: true}); return {response, checkboxChecked: false}; }
       log('window', 'question not drawn in time: the system box');
     }
@@ -62,16 +63,21 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
   }
 
   /**
-   * A notice that needs the person (lib/app-notify.js): the pop-up, waiting in the window until they are back; with the window closed, shown when it opens again. Never a system box.
-   * -> {answer, close()}; the answer is the cancel button's number when it was closed or could not be drawn.
+   * A notice that needs the person (lib/app-notify.js): the pop-up, waiting in the window until they are back. A page that goes (a reload, a crash, a closed window) takes it along, so it is drawn again in
+   * the next one. Never a system box. -> {answer, close()}; the answer is the person's, or the cancel button's number after close().
    */
   function show(options) {
     const view = viewOf(options);
     let shown = null, closed = false, settle;
     const answer = new Promise(resolve => { settle = resolve; });
-    const start = window => { shown = draw(window, view); shown.answer.then(said => settle(said ?? view.cancelId)); };
-    const window = getWindow(), later = (_, opened) => setImmediate(() => { if (!closed && getWindow() === opened) start(opened); });
-    if (window && !window.isDestroyed()) start(window); else app?.once('browser-window-created', later);
+    const later = (_, opened) => setImmediate(() => { if (!closed && getWindow() === opened) place(); });
+    function place() {
+      const window = getWindow();
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed?.()) { app?.once('browser-window-created', later); return; }
+      shown = draw(window, view, {patient: true});
+      shown.answer.then(said => { if (said !== LOST) settle(said); else if (!closed) place(); });
+    }
+    place();
     return {answer, close: () => { closed = true; app?.removeListener('browser-window-created', later); shown?.close(); settle(view.cancelId); }};
   }
 

@@ -138,6 +138,7 @@ function dispatchEvent(event, job) {
 
 // Show the fill notification with its application session target.
 function notifyFill(event, job) {
+  if (event.type === 'fill-started') return;   // nothing to act on yet (owner, 13 Dec 2026); the finished fill is said
   // A click opens this application's session (the newest one open on this job), not just the list.
   const target = {view: 'sessions', ...(sessionOfJob(event.url) ? {session: sessionOfJob(event.url)} : {})};
   const name = job ? jobName(job) : t('serverNotice.thisJob');
