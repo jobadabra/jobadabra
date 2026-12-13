@@ -43,6 +43,7 @@ const CHEVRON_FILES = {
   'multi-select.js': 'a dropdown button: its chevron turns down, the whole button opens the list',
   'pages/language.js': 'native language select: a padded decorative chevron, not a collapsible panel',
   'survey-rows.js': 'native <details>: the whole Saved preferences row toggles',
+  'pages/tour-sample.js': 'an invisible spacer, so the sample row\'s ring lines up with the list; not a fold',
 };
 test('every file that draws a chevron is accounted for', () => {
   const found = sources.filter(f => /(icon|control)\('chevron'/.test(read(f)));

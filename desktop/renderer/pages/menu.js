@@ -10,7 +10,7 @@ import {lastChecks} from '../service-status.js';
 import * as reveal from '../menu-reveal.js';
 import {ACT_MS, STEP_MS, captureRun, cardSpot, leaves, markSeen, nextPresent, seen, setUp, stopsFor} from '../menu-tour.js';
 import {moreGroup} from '../more-group.js';
-import {showSample} from './tour-sample.js';
+import {showSample, showSampleRow} from './tour-sample.js';
 
 let menu = reveal.load(window.localStorage);
 let more = null;   // the sidebar's More (renderer/more-group.js; its state is kept under jp.menu.more)
@@ -94,18 +94,18 @@ export function showTour() {
     const stop = stops[at];
     goTo(stop.view ? stop : home);
     left = page().view;
-    if (stop.sample) dropSample = showSample($('job-drawer-layer'), $('job-panel'));
+    if (stop.sample) dropSample = stop.sample === 'row' ? showSampleRow($('jobs-split')) : showSample($('job-drawer-layer'), $('job-panel'));
     if (stop.view) {
       await new Promise(resolve => setTimeout(resolve, 80));   // the page draws its cards first
       if (stops[at] !== stop) return undefined;   // skipped, or moved on, meanwhile
       if (!present(stop.target)) return go();
-      if (!stop.sample) document.querySelector(stop.target).scrollIntoView({block: 'nearest'});
+      if (stop.sample !== 'panel') document.querySelector(stop.target).scrollIntoView({block: 'nearest'});
     }
     const target = document.querySelector(stop.target), rect = target.getBoundingClientRect();
     title.textContent = stop.title; text.textContent = stop.text; count.textContent = t('pagesCounts.menuStep', {current: at + 1, total: stops.length});
     next.textContent = at === stops.length - 1 ? t('pagesCommon.done') : t('pagesCommon.next');
     const sidebar = target.closest('.sidebar') || document.querySelector('.sidebar');
-    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, above: !!stop.above, inside: !!stop.inside, beside: !!stop.beside});
+    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, above: !!stop.above, inside: !!stop.inside, beside: !!stop.beside, before: !!stop.before});
     card.style.top = `${spot.top}px`;
     card.style.left = `${spot.left}px`;   // beside the menu, not beside a narrow button inside it (Send feedback)
     light(stop);

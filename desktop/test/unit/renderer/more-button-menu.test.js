@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {install} from '../../tiny-dom.js';
 
 test('closeMenu resets all expanded ⋯ buttons', () => {
   const source = fs.readFileSync(new URL('../../../renderer/components.js', import.meta.url), 'utf8');
@@ -45,4 +46,17 @@ test('a scroll closes the ⋯ menu only when its button moved or is gone', () =>
   assert.equal(scrollCloses(null, null), true);
   assert.match(source, /addEventListener\('scroll', \(\) => \{ if \(!menu\.hidden && scrollCloses\(menuAnchor, menuAt\)\) closeMenu\(\); \}, true\)/);
   assert.match(source, /menuAt = \{top: box\.top, left: box\.left\};/);
+});
+
+// Why (owner, 13 Dec 2026: "Maybe let's change the button to be more visible"): the ⋯ of a job row says "More"; a ⋯ elsewhere stays an icon, and both keep the one name tests and screen readers use.
+test('a ⋯ button with a label shows its word beside the dots', async () => {
+  install();
+  const {moreButton} = await import('../../../renderer/components.js');
+  const [named, plain] = [moreButton([], 'More for this job', 'More'), moreButton([])];
+  assert.match(named.textContent, /More/);
+  assert.ok(named.classList.contains('is-labelled') && named.classList.contains('ui-more'));
+  assert.equal(named.getAttribute('aria-label'), plain.getAttribute('aria-label'));
+  assert.equal(plain.textContent.trim(), '');
+  const rows = fs.readFileSync(new URL('../../../renderer/pages/jobs-render.js', import.meta.url), 'utf8');
+  assert.match(rows, /moreButton\(menu, t\('pagesJobsFinal\.moreJob'\), t\('pagesCommon\.more'\)\)/, 'the job row uses it');
 });

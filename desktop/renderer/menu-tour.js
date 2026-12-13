@@ -4,9 +4,11 @@ import {t} from '../i18n/index.js';
 export const STOPS = [
   {id: 'focus', target: '.nav[data-view="focus"]', title: t('helperGuide.focusTitle'), text: t('helperGuide.tourFocus')},
   {id: 'jobs', target: '.nav[data-view="jobs"]', title: t('helperGuide.jobsTitle'), text: t('helperGuide.tourJobs')},
+  // Why (owner, 13 Dec 2026: "Let's make sure to include the 3 dots options menu of each job in the tour"): a sample row with its menu drawn open; no real job's menu opens.
+  {id: 'more-on-job', view: 'jobs', sample: 'row', target: '#tour-job-row .ui-menu', also: '#tour-job-row .ui-more', before: true, title: t('helperGuide.tourJobMenuTitle'), text: t('helperGuide.tourJobMenu')},
   // Why (owner, 12 Dec 2026: "add to the initial tour of the app, the job drawer", then "we can add a sample/demo/empty/blank job just to demonstrate"): a tester did not find Tailor CV, the cover letter or the kept documents. A first launch has no job, so
-  // everyone sees the same sample panel (pages/tour-sample.js): a drawing only, never a job of the list.
-  {id: 'job', view: 'jobs', sample: true, target: '#job-panel', inside: true, title: t('helperGuide.tourJobTitle'), text: t('helperGuide.tourJob')},
+  // everyone sees the same sample job (pages/tour-sample.js), as a `row` in the stop above and as the `panel` here: a drawing only, never a job of the list.
+  {id: 'job', view: 'jobs', sample: 'panel', target: '#job-panel', inside: true, title: t('helperGuide.tourJobTitle'), text: t('helperGuide.tourJob')},
   {id: 'applying', target: '.nav[data-view="sessions"]', title: t('helpers.stageApplying'), text: t('helperGuide.tourApplying')},
   {id: 'actions', target: '.nav[data-view="actions"]', title: t('helpers.actions'), text: t('helperGuide.tourActions')},
   // Why (owner, 12 Dec 2026: "how to connect to gmail or enable email/telegram notifications", "and always on, maybe", then "it should change the screen to the right section"): each opens its place in Settings and lights the control itself, and is left out once done.
@@ -30,8 +32,9 @@ export const setUp = ({state, hosted, checks} = {}) => ({
   always: !!(hosted?.on || state?.settings?.cloud?.repo),
 });
 /** Where the card goes: {top, left} in px for a stop whose box is `rect` ({top, right, height}), the sidebar's right edge `sidebarRight`, the card's size and the window's. Beside the menu and level with the stop (the menu's own buttons),
- *  or `above` the stop (the bars at the foot) or in the lower right corner `inside` it (the job panel), or `beside` it: right under a Settings card, above it when there is no room, so its buttons stay free; never above 8px, never past the bottom or right edge. Why (code review of fb 6/7, 5 Nov 2026): the Send feedback stop at the foot of the sidebar ran past the window's bottom. */
-export function cardSpot({rect, sidebarRight, cardWidth, cardHeight, viewport, above = false, inside = false, beside = false}) {
+ *  or `above` the stop (the bars at the foot) or in the lower right corner `inside` it (the job panel), or left of it and level with its top (`before`: an open menu), or `beside` it: right under a Settings card, above it when there is no room, so its buttons stay free; never above 8px, never past the bottom or right edge. Why (code review of fb 6/7, 5 Nov 2026): the Send feedback stop at the foot of the sidebar ran past the window's bottom. */
+export function cardSpot({rect, sidebarRight, cardWidth, cardHeight, viewport, above = false, inside = false, beside = false, before = false}) {
+  if (before) return {top: Math.max(8, Math.min(Math.round(rect.top), viewport.height - cardHeight - 8)), left: Math.max(8, Math.round(rect.left - cardWidth - 12))};
   const room = Math.max(8, viewport.height - cardHeight - 8), left = Math.max(8, Math.min(Math.round(inside || beside ? rect.right - cardWidth - 24 : sidebarRight + 12), viewport.width - cardWidth - 8));
   const under = Math.round(rect.bottom + 12);
   const top = beside ? (under <= room ? under : Math.round(rect.top - cardHeight - 12)) : inside ? Math.round(rect.bottom - cardHeight - 24) : above ? Math.round(rect.top - cardHeight - 12) : Math.round(rect.top + rect.height / 2 - 40);

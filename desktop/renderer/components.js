@@ -242,14 +242,23 @@ export function scrollCloses(anchor, at) {
 }
 document.addEventListener('scroll', () => { if (!menu.hidden && scrollCloses(menuAnchor, menuAt)) closeMenu(); }, true);   // not `closeMenu` itself: the Event would be taken as `within` and throw (#307)
 
-// The ⋯ button that opens a menu. items: an array, or a function returning one (built when opened).
-export function moreButton(items, title = t('helpers.moreActions')) {
-  const button = el('button', 'secondary ui-more');
+/** The same list, open, as a picture for the first-launch tour (pages/tour-sample.js): `items` as openMenu takes them; nothing in it can be pressed. Returns the element. */
+export function menuPicture(items) {
+  const picture = el('div', 'ui-menu is-picture');
+  picture.append(...items.map(menuItem));
+  picture.inert = true;
+  return picture;
+}
+
+/** The ⋯ button that opens a menu. items: an array, or a function returning one (built when opened). `label`: a word beside the dots, where the menu is easy to miss (a job row). */
+export function moreButton(items, title = t('helpers.moreActions'), label = '') {
+  const button = el('button', `secondary ui-more${label ? ' is-labelled' : ''}`);
   button.title = title;
   button.setAttribute('aria-label', t('helpers.moreActions'));
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   button.append(icon('more'));
+  if (label) button.append(el('span', '', label));
   button.addEventListener('click', () => openMenu(button, typeof items === 'function' ? items() : items));
   return button;
 }

@@ -25,7 +25,8 @@
 .nav-locked .nav-locked-words { display: flex; flex-direction: column; min-width: 0; }
 .nav-locked small { color: var(--on-rail-3); font-size: var(--fs-xs); font-weight: 400; }
 .app.rail .nav-more { display: none; }
-/* The first-launch tour: a small card beside each menu stop. */
+/* The first-launch tour: a small card beside each menu stop; its sample job row with the open menu under it. */
+.tour-job-row { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .menu-tour { position: fixed; z-index: 60; width: 250px; display: grid; gap: var(--sp-2); padding: var(--sp-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
 .menu-tour-row { display: flex; align-items: center; gap: var(--sp-3); }
 .menu-tour-row small { margin-right: auto; color: var(--ink-2); }
