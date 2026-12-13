@@ -91,6 +91,8 @@ test('a notice outlives its page: a reload or a closed window draws it again, a 
   assert.equal(w.sent.length, 2, 'drawn again after the reload');
   w.contents.isDestroyed = () => true; w.contents.emit('destroyed'); await settle();
   assert.equal(w.sent.length, 2, 'no window to draw in');
+  w.app.emit('browser-window-created', {}, {}); await settle();
+  assert.equal(w.sent.length, 2, 'another window opened, not ours: it goes on waiting');
   w.contents.isDestroyed = () => false; w.app.emit('browser-window-created', {}, w.window); await settle();
   assert.equal(w.sent.length, 3);
   w.say('drawn'); w.say(1);

@@ -14,7 +14,8 @@ export const UNSAVED_DIALOG = {type: 'question', defaultId: 0, cancelId: 0};
  */
 export function guardUnsaved(contents, {ask, window = null, hidden = false, log = () => {}, app = null, later = setImmediate}) {
   let quitAsked = false, closing = false, asking = false, leaving = false;
-  const asked = () => { quitAsked = true; }, closes = () => { closing = true; };
+  // A quit held by the quit check (lib/lifecycle.js, which listens first) has not happened: the person may take it back, so a "Leave without saving" given for it is over too.
+  const asked = event => { quitAsked = !event?.defaultPrevented; if (!quitAsked) leaving = false; }, closes = () => { closing = true; };
   app?.on('before-quit', asked);
   window?.on('close', closes);   // Electron fires it before the page's beforeunload; a reload has none
   contents.once?.('destroyed', () => app?.removeListener('before-quit', asked));

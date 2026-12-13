@@ -65,3 +65,15 @@ test('a quit that met unsaved edits goes on after Leave without saving; Stay can
   closed.leave('close'); await tick();
   assert.deepEqual([app3.quits, closed.gone], [0, ['close']], 'closing the window is not quitting');
 });
+
+test('"Leave without saving" counts for that one leaving: a quit held and taken back asks again at the next close', async () => {
+  const app = fakeApp(); let times = 0;
+  const one = page({ask: async () => { times++; return 1; }, app});
+  app.quit = () => { app.quits++; app.asked({defaultPrevented: true}); };   // work still runs: the quit check holds it, and the person keeps working
+  app.asked({}); one.leave('quit'); await tick();
+  assert.deepEqual([times, app.quits, one.gone], [1, 1, []]);
+  one.leave('close');
+  assert.deepEqual(one.gone, [], 'the edits are not dropped unasked');
+  await tick();
+  assert.deepEqual([times, app.quits, one.gone], [2, 1, ['close']], 'and the close closes; it does not quit');
+});

@@ -70,7 +70,7 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
     const view = viewOf(options);
     let shown = null, closed = false, settle;
     const answer = new Promise(resolve => { settle = resolve; });
-    const later = (_, opened) => setImmediate(() => { if (!closed && getWindow() === opened) place(); });
+    const later = () => setImmediate(() => { if (!closed) place(); });   // any new window (LinkedIn's sign-in is one too): place() waits again when ours is not there
     function place() {
       const window = getWindow();
       if (!window || window.isDestroyed() || window.webContents.isDestroyed?.()) { app?.once('browser-window-created', later); return; }
