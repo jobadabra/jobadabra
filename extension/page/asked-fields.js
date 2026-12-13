@@ -1,0 +1,59 @@
+// What the page asks that a list of its inputs does not say, for the two readers that decide whether a form is finished: the judges' sketch (account-fill.js accountSketch) and the check before an
+// automatic send (background-submit.js requiredComplete). Built only from the shared readers: the required mark (required-mark.js), a control's state (read-back.js), a group's title (label-before.js)
+// and the marked questions (coverage.js). Structure only: no word, no language, no site; what a question means stays with the AI. Read only.
+// Invariants: choices() and uploads() never say "given" without the page's own sign (a pressed button, our file's name shown); open() names only questions KNOWN to be empty, so a shape this
+// reader cannot read never holds a finished form. Guard: desktop/integration/extension/asked-fields.test.mjs.
+(() => {
+  if (window.__jobadabraAsked) return;
+  const R = window.__jobadabraRequired, back = window.__jobadabraReadBack, cover = window.__jobadabraCoverage;
+  const FIELDS = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]), select, textarea';
+  const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[id^=jobadabra]');
+  // The "*" a person sees: in the words, or drawn by the page's style before or after them. A class name alone is no mark here ("not-required" holds the word too).
+  const starred = el => !!el && (R.has(el) || ['::before', '::after'].some(part => String(getComputedStyle(el, part).content || '').includes('*')));
+  const on = el => ['aria-pressed', 'aria-checked'].some(name => el.getAttribute(name) === 'true');
+
+  // Questions drawn as two or more press buttons side by side (Yes/No): [{box, inputs, label, required, given}]. A hidden or helper box inside is the same question, and "No" leaves it unticked.
+  const choices = () => {
+    const groups = Map.groupBy([...document.querySelectorAll('button[aria-pressed]')].filter(button => shown(button) && !button.closest('[role=toolbar]')), button => button.parentElement);
+    return [...groups].filter(([, buttons]) => buttons.length > 1).map(([box, buttons]) => {
+      const title = window.__jobadabraGroupTitle(box);
+      return title && {box, inputs: [...box.querySelectorAll(FIELDS)], label: R.clean(title.text), required: box.getAttribute('aria-required') === 'true' || starred(title.el), given: buttons.some(on)};
+    }).filter(Boolean);
+  };
+
+  // Upload fields we gave a file to that hold no control any more (the page drew the file's chip where its buttons were): [{box, label, required, given}]. given: the field shows our file's name.
+  // A redrawn field lost our mark: it is found by its title, and only while it shows the name.
+  const uploads = () => {
+    const names = new Set([...(window.__jobadabraAttached || []), ...[...document.querySelectorAll('[data-jobadabra-file]')].map(el => el.dataset.jobadabraFile)].filter(Boolean));
+    const shows = box => [...names].some(name => (box.innerText ?? '').includes(name)), rows = [];
+    const titles = [...document.querySelectorAll(cover.TITLE)].filter(el => shown(el) && !shows(el) && R.clean(el));
+    const add = (box, title) => {
+      if (!box || !title || box.querySelector(FIELDS) || rows.some(row => row.box.contains(box) || box.contains(row.box))) return;
+      rows.push({box, label: R.clean(title), required: starred(title) || !!box.querySelector('[aria-required=true]') || box.closest('[aria-required]')?.getAttribute('aria-required') === 'true', given: shows(box)});
+    };
+    for (const box of document.querySelectorAll('[data-jobadabra-file]')) if (shown(box)) add(box, titles.find(title => box.contains(title)));
+    for (const title of titles) { const box = names.size ? cover.emptyField(title) : null; if (box && shows(box)) add(box, title); }
+    return rows;
+  };
+
+  // One starred control that is empty for sure. A choice is judged with its siblings (one of a group is enough) unless its own label carries the star; a file stays the check's own rule.
+  const emptyControl = el => {
+    if (el.type === 'file' || back.stateOf(el) !== 'empty' || ![...(el.labels || [])].some(starred)) return false;
+    return el.type !== 'radio' || !el.name || ![...document.querySelectorAll('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.checked);
+  };
+  // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
+  const open = () => {
+    const pairs = choices(), inPair = el => pairs.some(pair => pair.box.contains(el));
+    const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => pair.label);
+    for (const el of document.querySelectorAll(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push(R.clean(el.labels[0]));
+    // A question whose star is on its title (a legend over radios or boxes): open when every control of its own area is a choice and none is on.
+    for (const item of cover.audit(document, [], shown)) {
+      if (item.shared || !starred(item.title)) continue;
+      const own = [...item.area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].filter(el => shown(el) && !inPair(el));
+      const choice = el => el.matches('input[type=radio], input[type=checkbox], [role=radio], [role=checkbox]');
+      if (own.length && own.every(choice) && !own.some(el => el.checked || on(el) || el.dataset.jobadabraChosen === '1')) missing.push(item.question);
+    }
+    return [...new Set(missing)];
+  };
+  window.__jobadabraAsked = {choices, uploads, open};
+})();

@@ -50,6 +50,7 @@
   "options.js",
   "page-files.js",
   "page-still.js",
+  "page/asked-fields.js",
   "page/browser-form-fastpath.js",
   "page/browser-submit-guard.js",
   "page/categories.js",

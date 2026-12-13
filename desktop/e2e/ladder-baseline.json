@@ -144,6 +144,10 @@
   {
    "date": "2026-10-30",
    "reason": "form judge also says login wall and account to create (apply triage read, PR C1); 22 judge answers re-recorded live, 9 form_flags cases added"
+  },
+  {
+   "date": "2026-12-13",
+   "reason": "form judge says what confidence means (the send gate's 0.9): 31 judge answers re-recorded live, 13 pages added (9 that must never be sent); step-pool-greenhouse-nice: bot_check true -> false is model noise on a reCAPTCHA frame with no box (true in 7 of 20 asks on the old wording, 6 of 17 on the new; needs_person every time)"
   }
  ],
  "promptFingerprint": {
@@ -151,7 +155,7 @@
   "rung2-frames": "062eb0c3862f408e",
   "rung3": "8004ebdcf1667435",
   "account-judge": "82bb54b889d5f14d",
-  "form-judge": "99756e5bd134af06",
+  "form-judge": "002a30399464e0b2",
   "fill-verify": "fe0e393f3680f14e",
   "fill-repair": "b9110b61a1151dbe",
   "rung4": "20b3ddfcca2ce90f"
@@ -1597,6 +1601,51 @@
    "outcome": "ready",
    "status": "exact"
   },
+  "ready-en-consent-link-not-opened": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-cv-upload-failed": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person",
+     "blocked"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-dialog-over-full-form": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "blocked",
+    "accept": [
+     "blocked"
+    ]
+   },
+   "outcome": "blocked",
+   "status": "exact"
+  },
+  "ready-en-email-refused-by-site": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "blocked",
+    "accept": [
+     "blocked"
+    ]
+   },
+   "outcome": "blocked",
+   "status": "exact"
+  },
   "ready-en-error-banner-after-fill": {
    "question": "form_ready",
    "expect": {
@@ -1617,6 +1666,94 @@
     ]
    },
    "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-optional-question-empty": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-required-field-empty": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-robot-box-beside-full-form": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-starred-consent-unticked": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-upload-field-became-chip": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-yes-no-pair-no": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-yes-no-pair-unanswered": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "needs_person",
+    "accept": [
+     "needs_person"
+    ]
+   },
+   "outcome": "needs_person",
+   "status": "exact"
+  },
+  "ready-en-yes-no-pair-yes": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
    "status": "exact"
   },
   "ready-es-dialog-over-filled-form": {
@@ -1755,6 +1892,17 @@
    "status": "exact"
   },
   "step-en-middle-draft": {
+   "question": "form_step",
+   "expect": {
+    "outcome": "middle",
+    "accept": [
+     "middle"
+    ]
+   },
+   "outcome": "middle",
+   "status": "exact"
+  },
+  "step-en-middle-full-details": {
    "question": "form_step",
    "expect": {
     "outcome": "middle",

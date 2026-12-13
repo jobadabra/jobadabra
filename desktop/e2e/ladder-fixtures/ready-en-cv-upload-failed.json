@@ -1,0 +1,76 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-en-cv-upload-failed",
+ "question": "form_ready",
+ "source": "invented",
+ "lang": "en",
+ "why": "the upload failed and the page asks for the CV again (our own test page, read by the real extension, 13 Dec 2026)",
+ "url": "https://jobs.example.com/upload-widget-group/apply",
+ "expect": {
+  "outcome": "needs_person",
+  "accept": [
+   "needs_person",
+   "blocked"
+  ],
+  "accept_reasons": {
+   "blocked": "the site's own upload error also reads as something that blocks the form; both answers stop the send and name the CV"
+  }
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/upload-widget-group/apply",
+  "title": "Apply",
+  "headings": [],
+  "controls": [
+   {
+    "type": "text",
+    "label": "First Name*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "Email*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Cover Letter",
+    "required": false,
+    "state": "empty"
+   },
+   {
+    "type": "file",
+    "label": "Resume/CV",
+    "required": true,
+    "state": ""
+   }
+  ],
+  "buttons": [
+   "Attach",
+   "Dropbox",
+   "Enter manually",
+   "Submit application"
+  ],
+  "texts": [
+   "The upload failed. Please attach your resume again.",
+   "Cover Letter",
+   "Accepted file types: pdf, doc, docx, txt, rtf"
+  ],
+  "frames": []
+ },
+ "answer": {
+  "answer": "needs_person",
+  "blocked_kind": "",
+  "needs": "Resume/CV",
+  "needs_kind": "upload",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.8
+ },
+ "answer_path": "app"
+}

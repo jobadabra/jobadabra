@@ -3,12 +3,12 @@
 // step and the closer look see each control's state as the panel and the fill do (spec docs/superpowers/specs/2026-10-12-fill-ladder.md, amendment 4). Guard: app-core/test/read-back.test.js.
 import {accountSketch} from './account-fill.js';
 
-export const READER_FILES = ['page/typed-check.js', 'page/read-back.js'];
+export const READER_FILES = ['page/typed-check.js', 'page/read-back.js', 'page/required-mark.js', 'page/label-before.js', 'page/coverage.js', 'page/asked-fields.js'];
 
 // tabId, frameId, world ('MAIN' or none) -> the sketch, or undefined.
 export async function sketchOf(tabId, frameId = 0, world) {
   const target = {tabId, frameIds: [frameId ?? 0]}, inWorld = world ? {world} : {};
   const run = more => chrome.scripting.executeScript({target, ...inWorld, ...more}).then(rows => rows?.[0]?.result).catch(() => undefined);
-  if (!(await run({func: () => !!window.__jobadabraReadBack}))) await run({files: READER_FILES});
+  if (!(await run({func: () => !!window.__jobadabraReadBack && !!window.__jobadabraAsked}))) await run({files: READER_FILES});
   return run({func: accountSketch});
 }

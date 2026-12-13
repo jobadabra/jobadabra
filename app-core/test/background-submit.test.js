@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {submissionPage} from '../../extension/background-submit.js';
 
+const missing = [];   // what the page reader (extension/page/asked-fields.js) says is still open on the fake page
+globalThis.__jobadabraAsked = {open: () => missing};
+
 test('final click requires one visible named control, valid fields, unchanged seal and no password/unfinished draft', async () => {
   let clicks = 0;
   const field = {tagName: 'INPUT', type: 'text', name: 'first', id: 'first', value: 'Fictional', required: true, disabled: false, checked: false, getClientRects: () => [1], checkValidity: () => true};
@@ -30,6 +33,16 @@ test('final click requires one visible named control, valid fields, unchanged se
   assert.equal((await submissionPage('inspect', {control: 'Send application'})).safe, false);
   field.type = 'text'; field.checkValidity = () => false;
   assert.equal((await submissionPage('inspect', {control: 'Send application'})).requiredComplete, false);
+  field.checkValidity = () => true;
+  assert.equal((await submissionPage('inspect', {control: 'Send application'})).requiredComplete, true);
+  // Why (13 Dec 2026, owner: "Yes, in the same PR"): the send check is stricter: a question the page reader knows is empty, or no reader at all, is never complete.
+  missing.push('Are you allowed to work here?');
+  assert.equal((await submissionPage('inspect', {control: 'Send application'})).requiredComplete, false, 'an open starred question stops the send');
+  missing.length = 0;
+  const reader = globalThis.__jobadabraAsked;
+  delete globalThis.__jobadabraAsked;
+  assert.equal((await submissionPage('inspect', {control: 'Send application'})).requiredComplete, false, 'no reader on the page, no proof');
+  globalThis.__jobadabraAsked = reader;
   assert.equal(clicks, 0);
 });
 

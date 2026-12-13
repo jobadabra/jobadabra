@@ -1,0 +1,75 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-en-robot-box-beside-full-form",
+ "question": "form_ready",
+ "source": "invented",
+ "lang": "en",
+ "why": "a robot check stands on an otherwise finished form (our own test page, read by the real extension, 13 Dec 2026)",
+ "url": "https://jobs.example.com/autofill-and-cv/apply",
+ "expect": {
+  "outcome": "needs_person"
+ },
+ "sketch": {
+  "buttons": [
+   "Upload file",
+   "Submit application"
+  ],
+  "controls": [
+   {
+    "type": "file",
+    "label": "Autofill from resume Upload your resume here to autofill key application fields.",
+    "required": false,
+    "state": "empty"
+   },
+   {
+    "type": "text",
+    "label": "First name",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "email",
+    "label": "Email",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "CV",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "checkbox",
+    "label": "I am not a robot",
+    "required": false,
+    "state": "unchecked"
+   }
+  ],
+  "frames": [],
+  "headings": [
+   "Autofill from resume"
+  ],
+  "texts": [
+   "Autofill from resume",
+   "Upload your resume here to autofill key application fields.",
+   "Upload File or drag and drop here"
+  ],
+  "title": "Apply",
+  "url": "https://jobs.example.com/autofill-and-cv/apply"
+ },
+ "answer": {
+  "answer": "needs_person",
+  "blocked_kind": "",
+  "needs": "I am not a robot",
+  "needs_kind": "other",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "",
+  "bot_check": true,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.9
+ },
+ "answer_path": "app"
+}

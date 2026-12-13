@@ -44,8 +44,8 @@
  "answer": {
   "answer": "needs_person",
   "blocked_kind": "",
-  "needs": "Anmelden",
-  "needs_kind": "other",
+  "needs": "E-Mail-Adresse",
+  "needs_kind": "field",
   "step": "unsure",
   "next_control": "",
   "submit_control": "",

@@ -37,9 +37,13 @@
   // An upload field that shows its file: the page drew a chip (a file name and a remove button) where its buttons were and dropped its own input, so the title has no control near it and its
   // area would climb to the whole form. The field is the widest box around the title (up to 5 levels) that holds no control; one that shows a file name is the upload step's slot
   // (page/upload.js reads it, by the file it shows), never a question the reader missed. A title with a control in its own field never gets here.
-  function showsFile(title) {
+  function emptyField(title) {
     let box = title.parentElement, field = null;
     for (let up = 0; box && up < 5 && !box.querySelector(CONTROL); box = box.parentElement, up++) field = box;
+    return field;
+  }
+  function showsFile(title) {
+    const field = emptyField(title);
     return !!field && !!window.__jobadabraReadBack?.namesIn?.(field.innerText ?? field.textContent ?? '').length;
   }
   // read: the labels the reader has for this form (field labels, group questions). shown(el): is it visible. Returns
@@ -86,6 +90,6 @@
     return !!area.querySelector('[class*=single-value], [class*=multi-value], [aria-selected=true]');
   }
 
-  const api = {unread, audit, answered, marked, norm};
+  const api = {unread, audit, answered, marked, norm, emptyField, TITLE};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraCoverage = api;
 })();

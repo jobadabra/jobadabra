@@ -12,7 +12,7 @@ import {installApplyAnswers} from '../../lib/apply-answers.mjs';
 import {backboneHarness} from '../../lib/backbone-harness.mjs';
 import {LEARN_FORM_PREFIX, answerFor, loadTable, questionOf, refusedQuestions, storedAnswer} from '../../lib/ai-answers.mjs';
 import {INSTRUCTIONS as KIND_RULES} from '../../../lib/ladder/rung2-sketch.js';
-import {INSTRUCTIONS as FORM_RULES, STEP_RULE, SUBMIT_RULE, BLOCKED_RULE, BOT_RULE} from '../../../lib/form-judge.js';
+import {INSTRUCTIONS as FORM_RULES, STEP_RULE, SUBMIT_RULE, BLOCKED_RULE, BOT_RULE, CONFIDENCE_RULE} from '../../../lib/form-judge.js';
 import {DIGEST_INSTRUCTIONS} from '../../../lib/ladder/rung3-digest.js';
 import {CHAIN, FORMS, LATE, MISLABELLED} from '../../lib/forms.mjs';
 const {INSTRUCTIONS: LEARN_RULES, judge: judgeLearnings} = await loadAppModule('learnings.js');
@@ -143,7 +143,7 @@ test('every declared journey path has its authored page kind', () => {
   const {answer} = handler();
   for (const [where, kind] of [[CHAIN.stepPath, 'posting'], [FORMS.submitter.autoPath, 'form']]) {
     assert.equal(JSON.parse(answer(body(KIND_RULES, sketch(where))))?.kind, kind, where);
-    assert.equal(JSON.parse(answer(body(FORM_RULES + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE, sketch(where))))?.answer, 'unsure', where);
+    assert.equal(JSON.parse(answer(body(FORM_RULES + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, sketch(where))))?.answer, 'unsure', where);
   }
 });
 

@@ -173,6 +173,24 @@
           "TITLE_FIELD_INSTRUCTIONS"
         ]
       }
+    },
+    "form-ready": {
+      "live": false,
+      "about": "Is this application form finished, and how sure (desktop/lib/form-judge.js): finished Yes/No, upload and optional-question pages are ready; nine that must not be sent (an empty field, an unanswered pair, a consent, the site's error, a failed upload, a robot check, a dialog, a middle step) never pass the send proof (owner, 13 Dec 2026: \"Yes, build it\", the 0.9 gate stays). Recorded answers replayed offline; live on the Claude plan: npm run ladder-score -- --question form_ready.",
+      "cases": [
+        "desktop/test/guards/safety/form-judge-never-sends.test.js",
+        "desktop/test/unit/main/form-judge.test.js"
+      ],
+      "prompts": {
+        "desktop/lib/form-judge.js": [
+          "INSTRUCTIONS",
+          "STEP_RULE",
+          "SUBMIT_RULE",
+          "BLOCKED_RULE",
+          "BOT_RULE",
+          "CONFIDENCE_RULE"
+        ]
+      }
     }
   }
 }

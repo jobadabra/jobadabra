@@ -47,7 +47,7 @@
   "bot_check": false,
   "login_wall": false,
   "account_to_create": false,
-  "confidence": 0.9
+  "confidence": 0.95
  },
  "answer_path": "app"
 }

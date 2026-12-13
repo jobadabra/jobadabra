@@ -56,13 +56,13 @@
   "blocked_kind": "error",
   "needs": "",
   "needs_kind": "",
-  "step": "final",
+  "step": "unsure",
   "next_control": "",
   "submit_control": "",
   "bot_check": false,
   "login_wall": false,
   "account_to_create": false,
-  "confidence": 0.9
+  "confidence": 0.85
  },
  "answer_path": "app"
 }
