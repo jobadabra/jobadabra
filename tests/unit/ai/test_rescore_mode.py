@@ -97,5 +97,41 @@ class RescoreModeTests(unittest.TestCase):
         return len(self.client.titles)
 
 
+    # One job, asked by the person: the ring's refresh mark or the job menu's Re-score (owner, 13 Dec 2026: "clicking on this should re-score").
+    def test_one_asked_job_is_scored_again_even_when_its_score_is_current(self):
+        from src.notion.client import job_code
+        self.assertEqual(self.run_mode('--job', job_code(self.jobs[1]['url'])), 0)
+        self.assertEqual(self.fits(), {'SRE 1': 80, 'SRE 2': 70, 'SRE 3': 80, 'SRE 4': None})
+        self.assertEqual(len(self.client.titles), 1, 'one job, one AI call')
+
+    def test_one_asked_job_leaves_the_other_old_scores_for_the_big_re_score(self):
+        from src.notion.client import job_code
+        self.stores.texts.set('profile', EDITED)
+        self.run_mode('--job', job_code(self.jobs[0]['url']))
+        self.assertEqual(self.fits(), {'SRE 1': 70, 'SRE 2': 80, 'SRE 3': 80, 'SRE 4': None})
+
+    def test_a_re_score_the_ai_did_not_answer_keeps_the_score_and_its_state(self):
+        from src.notion.client import job_code
+        hashes = lambda: self.read('SELECT job_id, input_hash FROM scores ORDER BY job_id')
+        before = hashes()
+        with mock.patch.object(self.client, 'create', side_effect=RuntimeError('no answer')):
+            try:
+                self.run_mode('--job', job_code(self.jobs[1]['url']))
+            except Exception:  # noqa: BLE001 — how the run ends is the scorer's; the stored score is what this checks
+                pass
+        self.assertEqual(self.fits()['SRE 2'], 80)
+        self.assertEqual(hashes(), before, 'a current score is not turned into an old one by a failed try')
+
+    def test_a_job_with_no_score_or_unknown_calls_no_ai(self):
+        from src.notion.client import job_code
+        self.run_mode('--job', job_code(self.jobs[3]['url']))
+        self.run_mode('--job', 'deadbeef')
+        self.assertEqual(self.client.titles, [])
+
+    def read(self, sql):
+        with store.connect(self.db_path) as db:
+            return [tuple(row) for row in db.execute(sql)]
+
+
 if __name__ == '__main__':
     unittest.main()

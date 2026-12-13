@@ -139,7 +139,8 @@ def kits_mode(args, stores=None):
 def rescore_mode(args, stores=None):
     """The Re-score action (Jobs call to action, Strategy's notice): a new score for the jobs that already have an old one, and nothing else: no
     crawl, no reading, no new job (owner, 3 Nov 2026: "if those jobs are already in the jobs list that the users sees, and we just need to rescore,
-    then that should not be handled by find jobs at all"). The jobs without a score are Find jobs'. On the run's 3 minutes, 60 at most; the rest stay marked."""
+    then that should not be handled by find jobs at all"). The jobs without a score are Find jobs'. On the run's 3 minutes, 60 at most; the rest stay marked.
+    --job: that one job only, its score old or current (the score ring's refresh mark, the job menu's Re-score; owner, 13 Dec 2026)."""
     _gate(stores, '--mode rescore requires NOTION_TOKEN', on_store=True)
     from .ai import score
     from .daily_helpers import to_score, save_run
@@ -155,10 +156,12 @@ def rescore_mode(args, stores=None):
         with store.connect(args.db) as db:
             to_app = lambda: sync_partial(args, stores, db, hidden, dismissed)
             profile, candidates = read_profile(), to_score(db, hidden)
-            queue = score_old.rescore_queue(db, candidates, profile)   # the same jobs the Jobs list marks "Old score" (newly read facts alone do not), best places first
-            taken = min(args.score_max, time_budget.batch('score', len(queue)))
-            print(score.run(db, candidates, profile, score.DEFAULT_MODEL, args.score_max, stats=run['score'], on_scored=to_app, scope='old',
-                            only_ids={job['id'] for job in queue[:taken]}))
+            asked = score_old.one_job(db, candidates, _job_arg(args.job)) if args.job else []
+            queue = asked if args.job else score_old.rescore_queue(db, candidates, profile)   # the same jobs the Jobs list marks "Old score" (newly read facts alone do not), best places first
+            taken = len(asked) if args.job else min(args.score_max, time_budget.batch('score', len(queue)))
+            with score_old.asked_again(db, asked):
+                print(score.run(db, candidates, profile, score.DEFAULT_MODEL, args.score_max, stats=run['score'], on_scored=to_app, scope='old',
+                                only_ids={job['id'] for job in queue[:taken]}))
             to_app()
         done = run['score'].get('done') or 0
         run['headline'] = f"Re-scored {done} job{'' if done == 1 else 's'}"

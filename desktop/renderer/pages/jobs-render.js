@@ -39,7 +39,7 @@ import {runRejectionReview} from './rejection-review.js';
 import {jobsChanged, loadJobs, openLogFor, showJobsData, startedApplying} from './jobs.js';
 import {paintViews} from './jobs-views.js';
 import {renderFilterMenu} from './jobs-filter-menu.js';
-import {NA, rowModel} from '../job-row-model.js';
+import {canRescore, NA, rowModel} from '../job-row-model.js';
 import {companyCell, placeCell} from './jobs-row-cells.js';
 import {alsoOnTags, holdsAny, linksOf, onEveryCopy, setStatusOnCopies} from './jobs-copies.js';
 import {boardIds, findsMore, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
@@ -48,6 +48,7 @@ import {setNoticeCount} from '../jobs-notices.js';
 import {drawQueueRing, paintQueueBar} from './score-queue-draw.js';
 import {heldOrder, queueRuns} from './score-queue.js';
 import {staleTip} from '../rescore-words.js';
+import {ringPress} from './rescore-run.js';
 import {paintPickBar, pickBox} from './jobs-pick.js';
 
 // Applying, with no session open for it: one to settle, an item of the Jobs attention bar (renderer/jobs-notices.js).
@@ -132,7 +133,8 @@ export function renderJobs() {
     const old = isOldScore(job);
     const fit = el('div', `fit-cell ${band(job.fit)}${old ? ' is-stale' : ''}`);   // Why (2 Nov 2026, owner; 13 Nov 2026 look): the old score stays, muted and marked by its ring, until the re-score replaces it; no word under it
     const gain = ringGain(job);
-    const ring = fitRing(job.fit, '', old, gain);
+    const press = canRescore(job) && shared.rescoreJob ? ringPress(job, shared.rescoreJob) : null;   // this job's own Re-score
+    const ring = fitRing(job.fit, '', old, gain, press);
     const canOpen = job.fit != null && !!job.fit_detail;
     const caret = icon('chevron', `icon fit-caret${canOpen ? '' : ' is-hidden'}`);  // on every row: the rings line up
     const ringRow = el('div', 'fit-ring-row');
@@ -143,7 +145,8 @@ export function renderJobs() {
       ring.replaceChildren(el('span', '', NA));
     }
     const inQueue = parts.fit && job.fit == null && !scoring && !job.place_unclear && drawQueueRing(fit, ring, job, shared.scoreFound || null);   // queued, scoring, or the Score press (pages/score-queue-draw.js)
-    if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${staleTip} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
+    if (press?.busy) fit.title = press.label;
+    else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
     const live = sessionFor(job.url);
     const [statusLabel, statusTone] = live && !live.endedAt ? sessionState(live) : [statusPill(job).label, statusPill(job).tone];
 
@@ -299,6 +302,7 @@ export function renderJobs() {
       menu.push({icon: 'scale', label: t('pagesJobs.checkCv'), title: t('pagesJobsHelp.cvMatchHelp'),
         run: () => openMatchCheck(job, {tailor: tailorNow})});
     }
+    if (press) menu.push({icon: 'refresh', wand: true, label: press.label, title: press.tip, disabled: press.busy, run: press.run});
     // "How did it go?": one click records what the employer did (in Notion, like a stage the Gmail check finds) and counts it anonymously,
     // by job board and days only, when Technical reports are on. It is how Jobadabra learns which applications get answers.
     const choices = job.url ? outcomeChoices(job.stage, storeName()) : [];

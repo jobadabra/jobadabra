@@ -17,6 +17,14 @@
 .fit-old-badge { position: absolute; right: -6px; bottom: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); }
 .fit-old-badge .icon { width: 11px; height: 11px; }
 .fit-ring.lg.is-old .fit-old-badge { width: 22px; height: 22px; }
+/* One job's Re-score (pages/rescore-run.js rescoreJob): an old score's badge is its button, and while it runs an arc turns around the number, which stays. */
+button.fit-old-badge { padding: 0; color: inherit; cursor: pointer; }
+button.fit-old-badge::after { content: ""; position: absolute; inset: -6px; }   /* a 30px target around the 18px mark */
+button.fit-old-badge:hover { border-color: var(--signal-edge); color: var(--signal); }
+.fit-ring.is-rescoring { position: relative; background: none; border: 0; }
+.fit-ring.is-rescoring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--signal-edge) 25%, var(--line) 0); animation: spin 1s linear infinite; }
+.fit-ring.is-rescoring span { position: relative; background: var(--surface); }
+@media (prefers-reduced-motion: reduce) { .fit-ring.is-rescoring::before { animation: none; } }
 .fit-lead-score { font-size: var(--fs-lg); }
 .fit-lead-score.high { color: var(--good); } .fit-lead-score.mid { color: var(--warn); } .fit-lead-score.low { color: var(--bad); }
 /* What tailoring does to a score (score-gain.js): won points are violet on the ring, points it can win are pale violet. The Match tab's sum and list (job-drawer/score-made.js). */

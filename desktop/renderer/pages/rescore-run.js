@@ -11,7 +11,8 @@ import {dialogLead, jobs, pressLabel} from '../rescore-words.js';
 
 let outdated = {count: 0, method: 0, places: 0};
 let running = null;   // {count} from the dialog's Re-score until its search has ended: one start at a time
-const changed = () => document.dispatchEvent(new Event('rescore-state'));
+const ones = new Set();   // the urls of the jobs being re-scored one by one (rescoreJob), apart from `running`: no card, only their own ring turns
+const changed = (job = '') => document.dispatchEvent(new CustomEvent('rescore-state', {detail: {job}}));
 
 /** The engine's own summary ({count, method, places}, src/desktop_strategy.py outdated) from the last read of Jobs or Strategy; null (a read without it) changes nothing. */
 export function noteOutdated(summary) {
@@ -58,6 +59,38 @@ export async function runRescore(count, {search: startSearch, reload, toast}) {
     changed();
     await reload?.();
   }
+}
+
+/** Whether this one job is being re-scored now (its ring turns, its Re-score waits). */
+export const rescoringJob = job => ones.has(job.url);
+/**
+ * Re-score one job, old score or current, from its own press: the same engine run as runRescore, for this job only (main: 'refresh' with {reason: 'rescore', job}). One AI job, so no dialog: the
+ * tooltip says it uses the AI. The old number stays on the ring until the new one is in the list; every ending is said, except a run the person stopped.
+ * @param {{reload: Function, toast: Function, refuse: Function, fitOf: Function}} how reload: reads the list again; refuse(title, result): pages/startup.js sayRefused; fitOf(job): its score in the list now
+ */
+export async function rescoreJob(job, {reload, toast, refuse, fitOf}) {
+  if (ones.has(job.url)) return;
+  if (searching() || running) { toast(...WAIT); return; }
+  const place = {view: 'jobs'}, was = job.fit;
+  ones.add(job.url);
+  changed(job.url);
+  try {
+    const result = await window.pilot.refresh({reason: 'rescore', job: job.code}).catch(error => ({ok: false, error: error.message}));
+    if (refusal(result)) { refuse(t('pagesFinalLabels.rescoreNotStarted'), result); return; }
+    if (result?.cloud) { toast(t('pagesJobsHelp.oneCloud'), t('pagesJobsHelp.oneCloudText'), place, 'info'); return; }
+    await reload();
+    if (result?.removed || result?.run?.stopped) return;
+    if (result?.ok && result.run?.scored) toast(t('pagesJobsHelp.oneDone', {fit: fitOf(job) ?? was}), t('pagesJobsHelp.oneWas', {title: job.title, fit: was}), place, 'good');
+    else toast(t('pagesJobsHelp.oneKept'), t('pagesJobsHelp.oneKeptText', {title: job.title, fit: was}), place, 'warn');
+  } finally {
+    ones.delete(job.url);
+    changed(job.url);
+  }
+}
+/** What fitRing needs to offer a job's own Re-score -> {run, busy, label, tip}. start(job): shared.rescoreJob. */
+export function ringPress(job, start) {
+  const busy = rescoringJob(job);
+  return {run: () => start(job), busy, label: busy ? t('pagesJobsHelp.oneBusy') : t('pagesJobsHelp.oneLabel'), tip: t('pagesJobsHelp.oneTip')};
 }
 
 /** The Re-score dialog ("Re-score N jobs?", its cost line): the start only ever comes from its own button (or the Score-first dialog's), never from a save or a plain press. */

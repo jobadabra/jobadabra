@@ -105,6 +105,6 @@ test('a Re-score the app quit in the middle of starts again as a Re-score, never
 
 test('Always on: a Re-score is dispatched to GitHub as mode rescore, never refused (Gitar, #3089: cloud users could not replace old scores)', () => {
   const handler = read('lib/jobs-handlers.js');
-  assert.match(handler, /dispatchCloud\('Re-score', \{mode: 'rescore'\}\)/);
+  assert.match(handler, /dispatchCloud\('Re-score', \{mode: 'rescore', \.\.\.\(one \? \{job: one\} : \{\}\)\}\)/);
   assert.doesNotMatch(handler, /Re-score runs on this Mac/);
 });

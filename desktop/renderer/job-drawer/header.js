@@ -22,8 +22,8 @@ function control(name, title, run, disabled = false) {
   return node;
 }
 
-// at: {index, total} of the list the drawer was opened from; back: {label, run} or null; on: {prev, next, expand, close}; read: this window's apply check of the job (pages/jobs-triage.js), or null.
-export function drawerHeader(job, page, {at, back, expanded, on, read = null}) {
+// at: {index, total} of the list the drawer was opened from; back: {label, run} or null; on: {prev, next, expand, close}; read: this window's apply check of the job (pages/jobs-triage.js), or null; press: the job's own Re-score for its ring (pages/rescore-run.js ringPress), or null.
+export function drawerHeader(job, page, {at, back, expanded, on, read = null, press = null}) {
   const head = el('header', 'jd-head');
   if (back) {
     const link = Object.assign(el('button', 'link jd-back', `← ${back.label}`), {type: 'button'});
@@ -33,9 +33,10 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null}) {
   const top = el('div', 'jd-top');
   const old = isOldScore(job);
   const cell = el('div', `fit-cell ${band(job.fit)}${old ? ' is-stale' : ''}`);
-  if (old) cell.title = staleTip;   // the list row's own tooltip: the badge says old, this says re-score
+  if (press?.busy) cell.title = press.label;
+  else if (old) cell.title = press ? staleTip : t('pagesJobsHelp.oneOld');   // the list row's own tooltip: the badge says old, this says re-score
   const gain = ringGain(job);
-  cell.append(fitRing(job.fit, 'lg', old, gain));
+  cell.append(fitRing(job.fit, 'lg', old, gain, press));
   const words = el('div', 'jd-title');
   words.append(el('h2', '', job.title), el('p', 'muted', [job.company, job.location || page?.app?.location].filter(Boolean).join(' · ')));
   const chips = el('div', 'jd-chips');

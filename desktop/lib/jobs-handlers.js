@@ -105,11 +105,15 @@ export function registerJobsHandlers(ctx) {
     const rescoring = why?.reason === 'rescore';
     // A row's "Score" press: the scoring queue for found jobs without a score (lib/pipeline-tasks.js scoreQueue); on this Mac only, a cloud search scores in its own run.
     if (why?.reason === 'score') return cloud() ? {ok: false, error: 'Scores come with the next Find jobs while Always on runs your searches'} : pipeline.scoreQueue(storage, log, 'you');
+    // One job's Re-score: its code (src/notion/client.py job_code). A malformed one is refused, never turned into the re-score of every old score.
+    const one = rescoring && why.job != null ? String(why.job) : null;
+    if (one !== null && !/^[0-9a-f]{8}$/.test(one)) return {ok: false, error: 'This job cannot be re-scored'};
+    if (one && !cloud()) return pipeline.rescoreJob(storage, log, one);
     const note = rescoring && count ? `Re-scoring ${count} older score${count === 1 ? '' : 's'}` : '';
     // Re-score is its own run (engine mode rescore), never a Find jobs search (owner, 3 Nov 2026: a job already in the list "should not be handled by find jobs at all").
     if (rescoring && !cloud()) return pipeline.rescore(storage, log, 'you', {note});
     if (rescoring) {   // Always on: the same run on GitHub (daily.yml: --mode rescore gets --score-max 60)
-      const started = await dispatchCloud('Re-score', {mode: 'rescore'});
+      const started = await dispatchCloud('Re-score', {mode: 'rescore', ...(one ? {job: one} : {})});
       return started.ok ? {ok: true, cloud: true} : {ok: false, error: started.error};
     }
     if (!cloud()) return pipeline.refresh(storage, log, 'run', searchTrigger(storage.settings()), {note, employers: !!why?.employers});

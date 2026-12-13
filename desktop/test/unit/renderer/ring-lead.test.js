@@ -1,5 +1,5 @@
 // The score ring and the Match analysis lead (owner, 13 Nov 2026: "We should be realistic" · "The person needs to understand why the scoring is so low"):
-// the panel leads with the ring's own number and the one-line why; an old score is a dashed ring with a refresh badge, no word under it.
+// the panel leads with the ring's own number and the one-line why; an old score is a dashed ring, no word under it, with a refresh badge where the job can be re-scored.
 // On a tiny stand-in for the DOM (the renderer only needs these calls).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -24,14 +24,14 @@ const {fitDetail} = await import('../../../renderer/pages/jobs-fit.js');
 const PILOT = {fit: 25, reason: 'Career change: No aviation licence or flight hours on your CV',
   fit_detail: {parts: {role_fit: 20, location: 50, risk: 80}, strengths: 'Your search asked for this role', gaps: 'No flight hours'}};
 
-test('an old score is a dashed ring with a refresh badge and keeps its number; a current one has no badge', () => {
-  const old = fitRing(84, '', true), current = fitRing(84);
+test('an old score is a dashed ring with a refresh badge (where a press can re-score it) and keeps its number; a current one has no badge', () => {
+  const press = {run: () => {}, busy: false, label: 'Re-score', tip: ''}, old = fitRing(84, '', true, null, press), current = fitRing(84);
   assert.ok(old.classList.contains('is-old'));
   assert.equal(old.find(node => node.className === 'fit-old-badge') !== undefined, true);
   assert.equal(old.children[0].textContent, 84, 'the old number is still shown');
   assert.equal(current.classList.contains('is-old'), false);
   assert.equal(current.find(node => node.className === 'fit-old-badge'), undefined);
-  assert.equal(fitRing(null, '', true).find(node => node.className === 'fit-old-badge'), undefined, 'no score, nothing to mark old');
+  assert.equal(fitRing(null, '', true, null, press).find(node => node.className === 'fit-old-badge'), undefined, 'no score, nothing to mark old');
 });
 
 test('one rule says a score is old: marked stale and still scored', () => {

@@ -15,6 +15,9 @@ export const NA = 'N/A';
 // Only a candidate has an apply read ("Not checked") and a fit it waits for ("Not scored"); the others have what happened to them.
 const isCandidate = job => !isInbound(job) && !SENT.has(job.stage) && job.status !== 'applied' && job.status !== 'dismissed' && job.stage !== 'Dismissed' && job.stage !== 'Closed';
 
+/** Whether a job's own Re-score is offered (the ring's mark, the ⋯ menu, the drawer, ⌘K): the engine takes only a job you may still apply to, with a score to replace (src/ai/score_old.py one_job). */
+export const canRescore = job => isCandidate(job) && job.fit != null && !!job.code;
+
 // The rejection review's verdict in words that stand alone (src/ai/rejection.py VERDICTS); "Unclear" alone says nothing.
 /** Label an original rejection verdict without rewriting its content. */
 export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.rejectionUnclear') : t('helperTail.whyRejected', {verdict}));
