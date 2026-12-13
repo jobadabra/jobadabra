@@ -7,7 +7,7 @@ import {parseDigest} from '../renderer/run-cards.js';
 export const FEW = 3;
 export const STREAK = 1;   // the last check (owner: "if the last Search for new jobs found 0 new or close to"); was 2 until 7 Oct 2026
 export const TELEGRAM_EVERY_MS = 7 * 86400000;
-const CHECKS = new Set(['search', 'today']);
+const CHECKS = new Set(['search', 'today']);   // never a Re-score (kind 'rescore', or a search-kind run marked `rescore`): it looks for no jobs (13 Dec 2026: five of these pop-ups after five Re-scores)
 
 // New jobs of a finished check: the run's own count, else its digest's "🆕 N new"; null when unknown (never counted as few).
 export function freshOf(run) {
@@ -18,7 +18,7 @@ export function freshOf(run) {
 
 // {runId, counts} when the latest STREAK finished checks (newest first, failed ones skipped) each found fewer than FEW, else null.
 export function streak(runs) {
-  const checks = (runs || []).filter(run => CHECKS.has(run.kind) && run.endedAt && run.ok !== false)
+  const checks = (runs || []).filter(run => CHECKS.has(run.kind) && !run.rescore && run.endedAt && run.ok !== false)
     .sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt)).slice(0, STREAK);
   if (checks.length < STREAK) return null;
   const counts = checks.map(freshOf);

@@ -15,6 +15,7 @@ export const NEXT = {
   visits: {when: c => c.added > 0, label: c => t('helperState.seeNewJobs', {count: c.added}), view: 'jobs'},
   scout: {label: () => t('helperState.seeEmployers'), view: 'employers'},
   today: {label: () => t('helperState.seeMatches'), view: 'jobs'},
+  rescore: {label: () => t('helperState.seeMatches'), view: 'jobs'},
   kits: {label: () => t('helperState.seeApplications'), view: 'jobs'},
   tailor: {when: c => c.made !== 0, label: () => t('helperState.seeCvs'), view: 'jobs'},   // Why (#3639, 12 Nov 2026): a run with nothing to tailor ended "See the CVs in Jobs"; `made` is what the run recorded (pipeline.work), 0 = none; a run that recorded none (older rows) keeps the link
   prepare: {label: () => t('helperState.seeApplication'), view: 'jobs'},
@@ -26,7 +27,7 @@ export const NEXT = {
 };
 // No page to send you to: the finding itself is the result (its line says it; View details shows it whole), or the run only logged something.
 export const NO_NEXT = {insight: 'its finding is the result', weekly: 'its finding is the result', add: 'it only logged an activity',
-  import: 'the job it added is in Jobs already', action: 'a Telegram tap, done there'};
+  import: 'the job it added is in Jobs already', action: 'a task this version of the app does not know'};
 const ICON = {good: 'check-circle', warn: 'alert', bad: 'alert', info: 'pulse', neutral: 'pulse'};   // neutral: stopped by you, or nothing saved
 
 // `name`: the task's name; `kind`: its activity kind; `outcome`: the Recent runs row's one line; `at` / `took`: the finish time and the duration, in words;

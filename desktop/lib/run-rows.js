@@ -5,7 +5,8 @@
 import {CRASH_LINE} from './crash-line.js';
 
 export const KIND = {scheduled: 'search', run: 'search', first: 'search', today: 'today', mail: 'mail', scout: 'scout', insight: 'insight',
-  weekly: 'weekly', kits: 'kits', tailor: 'tailor', visits: 'visits', prepare: 'prepare', interview: 'interview', add: 'add', rejection: 'rejection', prep: 'prep', import: 'import', score: 'today'};
+  weekly: 'weekly', kits: 'kits', tailor: 'tailor', visits: 'visits', prepare: 'prepare', interview: 'interview', add: 'add', rejection: 'rejection', prep: 'prep', import: 'import', score: 'today',
+  rescore: 'rescore'};   // Why (13 Dec 2026, owner's picture): without its line here a Re-score's row fell to 'action' and the window called it "Telegram action". Guard: test/unit/main/run-names.test.js
 // What started it: the Mac's schedule, you (the app, Telegram, GitHub's Run button) or GitHub's schedule.
 const TRIGGER = {'Mac schedule': 'schedule', Schedule: 'schedule', 'Always on': 'schedule'};
 export const STALE_MS = 3 * 3600 * 1000;  // a row still "Running" after this long lost its job (the machine went away)
@@ -63,7 +64,7 @@ export function fromRow(page, now = Date.now()) {
     trigger: TRIGGER[trigger] || 'you', where: placeOf(p.Where?.select?.name || '', p['Run URL']?.url, trigger), startedAt};
   // A crash line is not a step (7 Oct 2026: a run killed mid-way left "⏳ Traceback (most recent call last):" on its row, and Recent activity showed it).
   const step = summary.replace(/^⏳\s*/, '');
-  if (running) return {...record, live: true, step: step && !CRASH_LINE.test(step) ? step : 'Running'};
+  if (running) return {...record, live: true, heardAt: new Date(seen).toISOString(), step: step && !CRASH_LINE.test(step) ? step : 'Running'};
   const ok = status !== 'Failed' && !(status === 'Running');  // a stale "Running" row: the job never reported
   const job = ok ? rowJob(p, mode, summary) : null;
   return {...record, endedAt: ended, ok, ...quietMark(status, seen, now), warned: status === 'Warnings', new: p['New jobs']?.number ?? null, feeds: p.Feeds?.number ?? null, usd: p['AI cost (USD)']?.number || 0,
@@ -114,7 +115,7 @@ export function fromRecord(row, now = Date.now()) {
     trigger: TRIGGER[trigger] || 'you', where, startedAt};
   if (running) {
     const step = String(progress[progress.length - 1] || summary).replace(/^⏳\s*/, '');
-    return {...record, live: true, step: step && !CRASH_LINE.test(step) ? step : 'Running'};
+    return {...record, live: true, heardAt: new Date(seen).toISOString(), step: step && !CRASH_LINE.test(step) ? step : 'Running'};
   }
   const ok = status !== 'Failed' && status !== 'Running';
   const job = ok && mode === 'add' && row.application ? {pageId: row.application, url: null, title: '', jobUrl: '', created: /^\W*Tracked\b/.test(summary)} : null;

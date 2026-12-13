@@ -2,11 +2,12 @@
 // A new kind of work needs its line here: test/unit/main/quit-kinds.test.js fails without it. Read by lib/lifecycle.js.
 import {rows} from '../i18n/catalogs/quit-labels.js';
 
-/** Pipeline tasks by kind (lib/pipeline-lines.js TASKS, plus search and mail): true = the quit pop-up may offer Always on. */
+/** Pipeline tasks by kind (lib/pipeline-lines.js TASKS, plus search, mail and rescore): true = the quit pop-up may offer Always on. */
 export const TASK_KINDS = {
   search: true,    // Find jobs
   visits: true,    // Find jobs using your browser
   today: true,     // scoring and today's list
+  rescore: true,   // Re-score of one job: scoring, as today's list
   scout: false,    // More employers
   kits: false,     // CVs and letters for the top matches
   tailor: false,   // one CV and cover letter

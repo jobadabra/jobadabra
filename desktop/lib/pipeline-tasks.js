@@ -91,11 +91,11 @@ export function rescore(storage, onLine, trigger = 'you', {note = ''} = {}) {
   }, {mode}, (record, log) => ({...searchSummary(storage)(record, log), rescore: true}), {note});   // rescore: its notice is Re-score's, not "Find jobs done, no jobs added"
 }
 /**
- * Re-score ONE job (the score ring's refresh mark, the job menu's Re-score): the same engine mode as rescore, with the job's code, so there is one way to re-score. Its row is of kind 'today',
- * never 'search' (the window must not say "Finding jobs"); each job is its own task (key), so a second job waits its turn and never joins the first. Not started again after a quit.
+ * Re-score ONE job (the score ring's refresh mark, the job menu's Re-score): the same engine mode as rescore, with the job's code, so there is one way to re-score. Its row is of kind 'rescore',
+ * never 'search' or 'today' (the window must not say "Finding jobs" or "Today's list", nor lib/few-jobs.js count it as a jobs check); each job is its own task (key), so a second job waits its turn and never joins the first. Not started again after a quit.
  */
 export function rescoreJob(storage, onLine, code) {
-  return tracked(storage, 'today', 'you', onLine, async tee => {
+  return tracked(storage, 'rescore', 'you', onLine, async tee => {
     const args = dailyArgs(storage, {mode: 'rescore', job: code, budget: SEARCH_BUDGET_S}).filter(arg => arg !== '--send');
     const {code: exit, result} = await run(storage, args, tee, triggerEnv('you'));
     return {ok: exit === 0, result};

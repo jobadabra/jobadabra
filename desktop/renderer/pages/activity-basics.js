@@ -94,7 +94,9 @@ export function searchPhase(step = '') {
 export const KIND = {search: {icon: '🔎', line: 'search', name: t('pagesCommon.findJobs')}, mail: {icon: '📧', line: 'mail', name: t('pagesActivity.gmailCheck')}, insight: {icon: '💡', line: 'chart', name: t('pagesActivity.insight')},
   interviewInsight: {icon: '💡', line: 'bulb', name: t('pagesActivity.interviewInsights')}, tailor: {icon: '✂️', line: 'scissors', name: t('pagesActivity.tailor')}, visits: {icon: '🌐', line: 'globe', name: t('pagesActivity.browserFind')},
   weekly: {icon: '📊', line: 'file', name: t('pagesActivity.searchAnalysis')}, kits: {icon: '📝', line: 'file-text', name: t('pagesActivity.prepareTop')}, today: {icon: '📋', line: 'send', name: t('pagesActivity.todayList')}, scout: {icon: '🔭', line: 'building', name: t('pagesActivity.moreEmployers')},
-  action: {icon: '⚡', line: 'zap', name: t('pagesActivity.telegramAction')}, prepare: {icon: '📝', line: 'file-text', name: t('pagesActivity.preparation')}, interview: {icon: '🎤', line: 'mic', name: t('pagesActivity.interviewReview')},
+  action: {icon: '⚡', line: 'zap', name: t('pagesActivity.backgroundTask')},   // a mode this app does not know (lib/run-rows.js KIND): a newer app's run
+  rescore: {icon: '🔄', line: 'refresh', name: t('pagesActivity.rescore')},
+  prepare: {icon: '📝', line: 'file-text', name: t('pagesActivity.preparation')}, interview: {icon: '🎤', line: 'mic', name: t('pagesActivity.interviewReview')},
   add: {icon: '📥', line: 'inbox', name: t('pagesActivity.logged')}, import: {icon: '➕', line: 'search', name: t('pagesActivity.addJob')}, rejection: {icon: '🔍', line: 'search', name: t('pagesActivity.rejectionReview')},
   prep: {icon: '🎤', line: 'mic', name: t('pagesActivity.prepKit')},
   readyToSend: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text334')}, applyForMe: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text337')}};   // a scheduled run's report (lib/scheduled-report.js), named as in Settings → Schedules

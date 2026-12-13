@@ -59,7 +59,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   if (live) {
     $('activity-warnings').querySelector('.ap-warn-icon').replaceChildren(Object.assign(el('span', 'spinner'), {ariaHidden: 'true'}));
     $('activity-warnings-title').textContent = live.title;
-    $('activity-warnings-summary').textContent = '';
+    $('activity-warnings-summary').textContent = summary;   // a run this app does not run that went silent says since when (activity-render.js cardLine)
     for (const id of ['activity-warnings-hint', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list', 'activity-warnings-fix', 'activity-warnings-log']) show($(id), false);
     $('activity-warnings').classList.remove('is-folded');
     return {next: false, clean: false, live: true};
