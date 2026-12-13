@@ -2,7 +2,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {date as formatDate} from '../i18n/format.js';
-export const DEFAULT_SCHEDULE = {search: 4, mail: 3};
+export const DEFAULT_SCHEDULE = {search: 4, mail: 2};   // lib/cadence.js DEFAULTS (test/unit/main/cadence.test.js ties them)
 
 // The saved schedule with ONE choice changed. Why (5 Nov 2026, owner: the person sees Find jobs and Gmail only): the old
 // save wrote this screen's defaults for every task, and its scout default (daily) differs from the app's (lib/cadence.js: off for new

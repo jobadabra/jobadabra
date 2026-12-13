@@ -3,14 +3,16 @@
 // (a daylight-saving change shifts them by an hour until the next update).
 // scout is off for new installs: one central scout finds employers for everyone and the app downloads its index
 // (src/employer_index.py). Installs set up before that keep their daily pace (migrate.js → pinScoutSchedule): their scheduled search ends with it (lib/search-steps.js scoutDue).
-export const DEFAULTS = {search: 4, insights: 'daily', scout: 'off', mail: 3};
+// mail: twice a day by default (owner, 12 Dec 2026: "So let's make the gmail check twice a day", "by default"): each check is paid Truto calls past
+// the free allowance; a saved choice stays as it was.
+export const DEFAULTS = {search: 4, insights: 'daily', scout: 'off', mail: 2};
 export const CHOICES = {
   search: [1, 2, 3, 4, 6, 8, 12, 24, 0],   // hours between searches; 0 = off
   insights: ['daily', 'off'],              // morning insight (and the Monday weekly report)
   scout: ['daily', 'weekly', 'off'],
-  mail: [1, 3, 6, 0],                       // times a day; 0 = off
+  mail: [1, 2, 3, 6, 0],                    // times a day; 0 = off
 };
-export const MAIL_HOURS = {1: [8], 3: [7, 12, 18], 6: [7, 10, 13, 16, 19, 22]};
+export const MAIL_HOURS = {1: [8], 2: [8, 18], 3: [7, 12, 18], 6: [7, 10, 13, 16, 19, 22]};
 
 export function cadence(settings = {}) {
   return {...DEFAULTS, ...(settings.schedule || {})};

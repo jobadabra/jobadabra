@@ -36,7 +36,7 @@ const wayOut = (label, run) => { const button = document.createElement('button')
 
 
 // ---------- how often each job runs ----------
-const SCHEDULE_DEFAULTS = {search: 4, mail: 3};   // what the two rows show before a choice is saved (lib/cadence.js DEFAULTS)
+const SCHEDULE_DEFAULTS = {search: 4, mail: 2};   // what the two rows show before a choice is saved (lib/cadence.js DEFAULTS)
 export function showSchedule() {
   const schedule = {...SCHEDULE_DEFAULTS, ...(shared.state.settings.schedule || {})};
   document.querySelectorAll('[data-schedule]').forEach(select => { select.value = String(schedule[select.dataset.schedule]); });
