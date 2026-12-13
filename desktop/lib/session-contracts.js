@@ -57,14 +57,14 @@ export const sessionContracts = Object.freeze({
   sessionsStopExtension: {args: [], response: result},   // the Stop button (sessions page, ⌘K): the extension is asked to stop everything; live forms say Stopped (lib/stop-all.js)
   sessionFillField: {args: [id, string, string], response: result},
   sessionProposalUse: {args: [id, string, string], response: result},   // lib/proposal-use.js: what was done with a proposed answer (fixed words)
-  sessionFinish: {args: [id], response: result},
+  sessionFinish: {args: [id, optional(oneOf(['notSent']))], response: result},   // 'notSent': the button "It was not sent" is the answer, so nothing is asked
   sessionsLeftOpen: {args: [array(id)], response: leftOpen},
 });
 
 export function validateSessionCall(channel, args) {
   const contract = sessionContracts[channel];
   if (!contract) throw new ContractError(channel, 'request', 'unknown channel');
-  if (args.length !== contract.args.length) throw new ContractError(channel, 'request', 'argument count');
+  if (args.length > contract.args.length || contract.args.slice(args.length).some(check => !check(undefined))) throw new ContractError(channel, 'request', 'argument count');
   contract.args.forEach((check, index) => { if (!check(args[index])) throw new ContractError(channel, 'request', `argument ${index + 1}`); });
 }
 export function validateSessionResult(channel, value) {

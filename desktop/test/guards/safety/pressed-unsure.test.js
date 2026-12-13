@@ -157,6 +157,22 @@ test('the window asks "was it sent?": No opens the job again, Yes marks it Appli
   terminals._reset();
 });
 
+// Why (owner, 13 Dec 2026, "Yes, remove it (Recommended)"): the button "It was not sent" was followed by the same question once more. The press is the answer.
+test('the button "It was not sent" is the answer: no question follows, and it answers only a press without a confirmation', async () => {
+  const w = windowRig(2);
+  assert.deepEqual(await w.act('sessionFinish', 'a', 'notSent'), {ok: true, submitted: false});
+  assert.deepEqual([w.calls, w.dialogs.length, w.settings().scheduledApply.notSent, terminals.get('a')], [['Kit ready', `not sent ${URL1}`], 0, [URL1], null]);
+  const held = windowRig(2);
+  terminals.record('a').background = {mode: 'fill', state: 'ready_for_review'};
+  assert.equal((await held.act('sessionFinish', 'a', 'notSent')).ok, false, 'a form that was never pressed has no such answer');
+  const own = windowRig(2);
+  terminals.record('a').background = undefined;
+  assert.equal((await own.act('sessionFinish', 'a', 'notSent')).cancelled, true, 'a form in the person\'s own browser is still asked');
+  assert.equal(own.dialogs.length, 1);
+  for (const answer of ['sent', 'applied', 1, {}]) await assert.rejects(async () => windowRig(0).act('sessionFinish', 'a', answer), /contract/i);
+  terminals._reset();
+});
+
 test('no other button fills it again: Start again and Open in my browser refuse, Cancel asks the same question, Cancel all leaves it', async () => {
   const w = windowRig(2);
   for (const [name, ...rest] of [['sessionRestart'], ['sessionReopen', false]]) assert.match((await w.act(name, 'a', ...rest)).error, /do not send it again/i, name);
