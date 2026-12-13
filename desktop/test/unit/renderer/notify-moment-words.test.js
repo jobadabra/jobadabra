@@ -50,7 +50,7 @@ test('the control follows the state: no address -> the e-mail field; waiting or 
   assert.deepEqual([ask(none).ask, ask(none).go], ['email', 'Send me the link']);
   assert.deepEqual([ask(pending).ask, ask(pending).go], ['resend', 'Send the link again']);
   assert.deepEqual([ask(unsubscribed).ask, ask(unsubscribed).go], ['notifications', 'Open Notifications']);
-  assert.equal(momentWords({moment: 'day3', days: 3, email: 'me@example.com'}, pending).ask, 'resend');
+  assert.equal(momentWords({moment: 'stopped', email: 'me@example.com'}, pending).ask, 'resend');
 });
 
 test('Russian and Romanian update counts use local plural categories without changing the prompt action', async () => {

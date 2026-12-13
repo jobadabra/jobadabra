@@ -27,13 +27,14 @@ const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
   return {ok: true, mode, where: mail.viewOf(DEMO_ROWS[0], mode).where, macWhere: mail.viewOf(DEMO_ROWS[0], 'mac').where, emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(row, mode, going)).filter(row => row.shown)};
 };
 
-const MOMENTS = ['day3', 'day10', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
+const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
 
 export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   const moments = createNotifyMoments(storage);
   if (!DEMO) setTimeout(() => mail.settle(storage).then(() => mail.automationOn(storage)).catch(() => {}), 20000).unref?.();   // once, for someone who already has e-mail on: settle (unchosen rows written), then automationOn (the app-written offs of the four automation mails go on; lib/mail-choices.js); after start-up has made the install key
   ipcMain.handle('notifyState', async () => {
     if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'suggested') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true};   // a preview of the first run: e-mail is not on yet, no address on our site
+    if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'pending') return {by: ['email', 'app'], chosen: ['email', 'app'], telegram: false, email: 'alex@example.com', confirmed: process.uptime() > Number(process.env.JOBADABRA_DEMO_CONFIRMS || Infinity), cadence: 'daily', reached: true, sending: true};   // a preview: the link is not pressed yet (JOBADABRA_DEMO_CONFIRMS: pressed after so many seconds)
     if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'join') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true, join: 'alex@example.com'};   // a preview: the code is awaited
     if (DEMO) return {by: ['email', 'app'], chosen: ['email', 'app'], telegram: channel.telegramReady(storage), email: 'alex@example.com', confirmed: true, cadence: 'daily', reached: true};
     return {...await channel.state(storage), join: join.waitingFor(storage)};
@@ -42,7 +43,7 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   // (lib/window-seen.js) and `done` are what the window needs to judge the moments it detects itself (a match or Gmail update while the person was away, a recruiter waiting). Demo mode shows none.
   ipcMain.handle('notifyMoment', async () => {
     if (DEMO) return null;
-    const state = await channel.state(storage).catch(() => null), settings = storage.settings();
+    const read = await channel.state(storage).catch(() => null), state = read && {...read, join: join.waitingFor(storage)}, settings = storage.settings();
     return {allowed: moments.allowed(state), moment: moments.next(state, Date.now(), {waited: waitingMessageFor(storage).waitedFor()}), seenAt: settings.windowSeenAt || '', backAt: settings.windowBackAt || '', done: moments.done(), state};
   });
   ipcMain.handle('notifyMomentShown', async (_, moment) => { if (!DEMO && MOMENTS.includes(moment)) moments.shown(moment); });

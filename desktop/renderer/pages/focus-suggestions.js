@@ -60,6 +60,7 @@ export const RUN = {
     const done = await window.pilot.notifyResend().catch(error => ({ok: false, error: error.message}));
     toastMessage(done?.ok ? t('pagesFocusReports.resent') : t('pagesFocusReports.notSent'), done?.ok ? t('pagesFocusReports.checkInbox') : done?.error || t('pagesCommon.minute'), NO_PLACE.itself, done?.ok ? 'good' : 'warn');
   },
+  confirm_email: () => window.dispatchEvent(new Event('confirm-email-open')),   // the pop-up that waits for it (pages/confirm-email.js)
   open_notifications: () => import('./settings.js').then(({openSetting}) => openSetting('notify')),
   connect_gmail: () => connectGmail(),   // Settings' own button: one sign-in flow
   turn_on_linkedin: () => openLinkedinConsent({mode: 'turn-on'}),   // the same consent as Settings, the Find jobs ask and ⌘K
@@ -107,7 +108,7 @@ export const RUN = {
 };
 
 setDesktopAiSeams({answerEntry: (...given) => answerEntry(...given), answered: key => answered(key), focusIsRead: () => focusIsRead(), toast: (title, text, tone) => toastMessage(title, text, NO_PLACE.itself, tone)});
-setNotifyActions({open: () => RUN.open_notifications(), resend: () => RUN.resend_confirm(), code: async () => { await RUN.open_notifications(); window.dispatchEvent(new Event('notify-code-again')); }});   // ⌘K's commands run the cards' own buttons (pages/notify-commands.js)
+setNotifyActions({open: () => RUN.open_notifications(), confirm: () => RUN.confirm_email(), resend: () => RUN.resend_confirm(), code: async () => { await RUN.open_notifications(); window.dispatchEvent(new Event('notify-code-again')); }});   // ⌘K's commands run the cards' own buttons (pages/notify-commands.js)
 
 /** Keeps a person's Not now / Not true for one entry; it leaves every place at once, and comes back if the store refuses it. */
 export async function answerEntry(entry, state) {

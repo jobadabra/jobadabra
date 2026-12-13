@@ -761,3 +761,5 @@ table.lib-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm
 .card-grid > * { min-width: 0; align-content: start; }
 .card-grid > .is-wide { grid-column: 1 / -1; }
 @media (max-width: 760px) { .card-grid { grid-template-columns: minmax(0, 1fr); } }
+.confirm-email-wait { display: flex; align-items: center; gap: var(--sp-2); }
+.confirm-email-wait[hidden] { display: none; }
