@@ -1,0 +1,30 @@
+// Applying → Ready to send: which group a job stands in, from its one stored check and the forms the hidden browser holds (renderer/ready-groups.js).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readyCount, readyGroups} from '../../../renderer/ready-groups.js';
+
+const url = n => `https://jobs.example.test/${n}`;
+const job = (n, more = {}) => ({url: url(n), title: `Role ${n}`, company: 'Birch', status: 'unreviewed', fit: 80, ...more});
+const READY = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: ['Phone'], match: {missing: [], unjudged: 0, unnamed: 0}};   // words-ok: our own read's fields
+const MISSING = {...READY, match: {missing: [{kind: 'answer', label: 'Why us?'}], unjudged: 0, unnamed: 0}};
+const held = (n, state, mode = 'fill', more = {}) => ({id: `s${n}`, url: url(n), background: {mode, state}, ...more});
+const groupsOf = (jobs, sessions, reads) => { const groups = readyGroups(jobs, sessions, at => reads[at] || null); return Object.fromEntries(Object.entries(groups).map(([name, list]) => [name, list.map(each => each.session?.id || each.job.url)])); };
+
+test('a fully ready check is automatic, one that lacks an answer or has a captcha needs the person, best score first', () => {
+  const jobs = [job(1, {fit: 71}), job(2, {fit: 95}), job(3), job(4, {fit: 90})];
+  const reads = {[url(1)]: READY, [url(2)]: READY, [url(3)]: MISSING, [url(4)]: {...READY, captcha: true, simple: false}};   // words-ok: our own read's fields
+  assert.deepEqual(groupsOf(jobs, [], reads), {submit: [], auto: [url(2), url(1)], needs: [url(4), url(3)]});
+});
+
+test('a job never checked, not readable, not eligible, applied or already going is not offered', () => {
+  const jobs = [job(1), job(2), job(3), job(4, {status: 'applied'}), job(5)];
+  const reads = {[url(2)]: {unreadable: true}, [url(3)]: {...READY, eligible: false}, [url(4)]: READY, [url(5)]: READY};
+  assert.deepEqual(groupsOf(jobs, [held(5, 'filling')], reads), {submit: [], auto: [], needs: []});
+});
+
+test('a form waiting for Submit is ready to submit; one handed back is first among those that need the person', () => {
+  const sessions = [held(1, 'ready_for_review'), held(2, 'needs_user_handoff'), held(3, 'manual_submit_required', 'auto'), held(4, 'ready_for_review', 'fill', {outcome: 'submitted'}), {id: 's6', url: url(6)}];
+  const groups = groupsOf([job(5)], sessions, {[url(5)]: MISSING});
+  assert.deepEqual(groups, {submit: ['s1'], auto: [], needs: ['s2', 's3', url(5)]});
+  assert.equal(readyCount(readyGroups([job(5)], sessions, () => MISSING)), 4);
+});

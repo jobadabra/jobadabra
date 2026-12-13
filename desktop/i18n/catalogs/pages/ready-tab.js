@@ -1,0 +1,25 @@
+// The words of Applying → Ready to send (renderer/pages/ready-tab.js) in all seven supported display languages.
+const locales = ["en","de","fr","it","es","ro","ru"];
+const rows = {
+  applications: ["Applications","Bewerbungen","Candidatures","Candidature","Candidaturas","Aplicări","Заявки"],
+  title: ["Ready to send","Bereit zum Senden","Prêtes à envoyer","Pronte da inviare","Listas para enviar","Gata de trimis","Готово к отправке"],
+  lead: ["Forms filled for you, and jobs you can send next","Für Sie ausgefüllte Formulare und Stellen, die als Nächstes dran sind","Formulaires remplis pour vous et offres à envoyer ensuite","Moduli compilati per te e offerte da inviare dopo","Formularios rellenados para ti y empleos que puedes enviar después","Formulare completate pentru tine și joburi de trimis în continuare","Заполненные для вас формы и вакансии, которые можно отправить следующими"],
+  checkJobs: ["Check jobs","Stellen prüfen","Vérifier les offres","Controlla le offerte","Comprobar empleos","Verifică joburile","Проверить вакансии"],
+  submitTitle: ["Ready to submit","Bereit zum Absenden","Prêtes à soumettre","Pronte per l’invio","Listas para presentar","Gata de depus","Осталось отправить"],
+  submitLead: ["Filled. Check each form, then press Submit.","Ausgefüllt. Prüfen Sie jedes Formular und klicken Sie dann auf Absenden.","Remplis. Vérifiez chaque formulaire, puis envoyez-le.","Compilati. Controlla ogni modulo, poi invialo.","Rellenados. Revisa cada formulario y luego envíalo.","Completate. Verifică fiecare formular, apoi trimite-l.","Заполнено. Проверьте каждую форму и отправьте её."],
+  autoTitle: ["Can be applied automatically","Automatische Bewerbung möglich","Candidature automatique possible","Candidatura automatica possibile","Se puede enviar automáticamente","Se poate aplica automat","Можно откликнуться автоматически"],
+  autoLead: ["No captcha, no sign-in, and every required answer is saved.","Kein Captcha, keine Anmeldung, und jede Pflichtantwort ist gespeichert.","Pas de captcha, pas de connexion, et chaque réponse obligatoire est enregistrée.","Nessun captcha, nessun accesso, e ogni risposta obbligatoria è salvata.","Sin captcha, sin inicio de sesión y con todas las respuestas obligatorias guardadas.","Fără captcha, fără autentificare, iar fiecare răspuns obligatoriu este salvat.","Без капчи и входа, все обязательные ответы сохранены."],
+  needsTitle: ["Needs you first","Braucht zuerst Sie","À vous d’abord","Prima serve il tuo intervento","Primero te necesita a ti","Are nevoie întâi de tine","Сначала нужны вы"],
+  needsLead: ["Answer or sign in once, and the job moves up.","Einmal antworten oder anmelden, dann rückt die Stelle nach oben.","Répondez ou connectez-vous une fois, et l’offre remonte.","Rispondi o accedi una volta, e l’offerta sale.","Responde o inicia sesión una vez y el empleo sube.","Răspunde sau autentifică-te o dată, iar jobul urcă.","Ответьте или войдите один раз, и вакансия поднимется выше."],
+  review: ["Review","Prüfen","Vérifier","Controlla","Revisar","Verifică","Проверить"],
+  apply: ["Apply","Bewerben","Postuler","Candidati","Solicitar","Aplică","Откликнуться"],
+  answer: ["Answer","Antworten","Répondre","Rispondi","Responder","Răspunde","Ответить"],
+  openForm: ["Open form","Formular öffnen","Ouvrir le formulaire","Apri il modulo","Abrir formulario","Deschide formularul","Открыть форму"],
+  formWaits: ["its filled form waits for you","das ausgefüllte Formular wartet auf Sie","son formulaire rempli vous attend","il modulo compilato ti aspetta","su formulario rellenado te espera","formularul completat te așteaptă","заполненная форма ждёт вас"],
+  match: ["{fit} match","Übereinstimmung {fit}","compatibilité {fit}","compatibilità {fit}","afinidad {fit}","potrivire {fit}","совпадение {fit}"],
+  emptyChip: ["Nothing yet","Noch nichts","Rien pour l’instant","Ancora niente","Nada todavía","Încă nimic","Пока ничего"],
+  emptyTitle: ["No job is ready to send","Keine Stelle ist bereit zum Senden","Aucune offre n’est prête à envoyer","Nessuna offerta è pronta da inviare","Ningún empleo está listo para enviar","Niciun job nu este gata de trimis","Нет вакансий, готовых к отправке"],
+  emptyText: ["Check your best matches: each form is read once, nothing is filled or sent.","Prüfen Sie Ihre besten Treffer: Jedes Formular wird einmal gelesen, nichts wird ausgefüllt oder gesendet.","Vérifiez vos meilleures offres : chaque formulaire est lu une fois, rien n’est rempli ni envoyé.","Controlla le offerte migliori: ogni modulo viene letto una volta, niente viene compilato o inviato.","Comprueba tus mejores empleos: cada formulario se lee una vez, no se rellena ni se envía nada.","Verifică cele mai bune potriviri: fiecare formular este citit o dată, nimic nu se completează și nu se trimite.","Проверьте лучшие совпадения: каждая форма читается один раз, ничего не заполняется и не отправляется."],
+};
+
+export const messages = Object.fromEntries(locales.map((locale, index) => [locale, Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[index]]))]));

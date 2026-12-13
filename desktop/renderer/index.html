@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="chips.css">
 <link rel="stylesheet" href="score-queue.css">
 <link rel="stylesheet" href="card-shell.css">
+<link rel="stylesheet" href="ready-tab.css">
 <link rel="stylesheet" href="page-parts.css">
 <link rel="stylesheet" href="profile-page.css">
 <link rel="stylesheet" href="portrait-tab.css">
@@ -451,6 +452,18 @@
     </div>
 
     <div class="view" data-view="sessions" hidden>
+      <div class="tabs applying-tabs" role="tablist" aria-label="Applying" data-i18n-aria-label="screenCommon.applying">
+        <button class="tab is-active" role="tab" aria-selected="true" data-applying-tab="apps" data-i18n="pagesReadyTab.applications">Applications</button>
+        <button class="tab" role="tab" aria-selected="false" data-applying-tab="ready"><span data-i18n="pagesReadyTab.title">Ready to send</span> <span class="ui-pill tone-neutral tab-count" id="ss-ready-count" hidden></span></button>
+      </div>
+      <div id="ss-ready" hidden>
+        <header class="view-head">
+          <div><h1 data-i18n="pagesReadyTab.title">Ready to send</h1><p class="muted subtitle" data-i18n="pagesReadyTab.lead">Forms filled for you, and jobs you can send next</p></div>
+          <div class="head-actions"><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
+        </header>
+        <div id="ready-groups"></div>
+      </div>
+      <div id="ss-apps">
       <header class="view-head">
         <div class="ss-title">
           <div class="ss-title-row"><h1 id="ss-title" data-i18n="screenStaticMain.text76">Application sessions</h1><span id="ss-status"></span><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span></div>
@@ -566,6 +579,7 @@
             </div>
           </section>
         </section>
+      </div>
       </div>
     </div>
 

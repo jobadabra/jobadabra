@@ -1,0 +1,5 @@
+/* Applying → Ready to send (pages/ready-tab.js): its header and the three group cards; the rows are page-parts.css's joined review list. */
+.applying-tabs { margin-bottom: var(--sp-4); }
+#ready-groups { display: grid; gap: var(--sp-4); }
+.ready-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.ready-group-head h2 { margin: 0; }

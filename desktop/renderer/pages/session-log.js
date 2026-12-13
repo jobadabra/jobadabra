@@ -33,6 +33,7 @@ export async function openSession(id) {
   if (id !== shared.openSessionId) shared.termShownFor = null;  // the log shows this session's output once it's open
   shared.openSessionId = id;
   shared.openWanted = {id, at: Date.now()};   // asked for now: a render with a list from before it existed must not swap it for another
+  document.dispatchEvent(new Event('session-opened'));   // Applying shows its Applications tab (pages/ready-tab.js)
   openView('sessions');  // the list we already have, before the log is read (that read is what made the page feel stuck)
   if (!sessionTail[id]) {
     const output = await window.pilot.sessionOutput(id).catch(() => '');
