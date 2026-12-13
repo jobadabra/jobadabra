@@ -19,13 +19,15 @@ class TryLineTests(unittest.TestCase):
     def test_only_a_known_name_is_taken(self):
         self.assertEqual(try_line.chosen('record'), ('feature', 'record', 0))
         self.assertEqual(try_line.chosen('fact:notice:4'), ('fact', 'notice', 4))
-        for bad in ('', 'Record', 'fact:notice', 'fact:shoe:4', 'fact:notice:4000', 'record\n<b>hi</b>', 'https://evil.example'):
+        self.assertEqual(try_line.chosen('fact:languages:5:de'), ('fact', 'languages', 5, 'de'))
+        for bad in ('fact:notice:4:de', 'fact:languages:5:xx', '', 'Record', 'fact:notice', 'fact:shoe:4', 'fact:notice:4000', 'record\n<b>hi</b>', 'https://evil.example'):
             self.assertIsNone(try_line.chosen(bad), bad)
 
     def test_every_name_has_its_words_and_place_in_every_language(self):
         picks = [('feature', name, 0) for name in try_line.FEATURES] + [('fact', name, 2) for name in try_line.FACTS]
-        for kind, name, count in picks:
-            message = insights.weekly_message(REPORT, '', (kind, name, count))
+        picks += [('fact', 'languages', 2, code) for code in try_line.LANGUAGES]
+        for pick in picks:
+            message, name = insights.weekly_message(REPORT, '', pick), pick[1]
             view = try_line.FEATURES.get(name, 'jobs')
             for locale in notification_language.LOCALES:
                 shown, _ = notification_language.projection(message, locale=locale)
@@ -37,6 +39,7 @@ class TryLineTests(unittest.TestCase):
     def test_the_line_comes_last_and_nothing_is_added_without_a_name(self):
         self.assertTrue(insights.weekly_message(REPORT, '', try_line.chosen('fact:notice:4')).endswith(
             '<b>Add your notice period once</b>\n4 forms asked for it. Every later form uses your answer.\n<a href="https://www.jobadabra.top/open?view=jobs">Open</a>'))
+        self.assertIn('<b>Add your languages once</b>\nGerman: 5 jobs ask for it. Every later form uses your answer.', insights.weekly_message(REPORT, '', try_line.chosen('fact:languages:5:de')))
         self.assertNotIn('tried', insights.weekly_message(REPORT))
 
     def sent(self, value, send=True):

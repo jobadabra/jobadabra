@@ -30,7 +30,7 @@ const strongLeft = storage => jobsOf(storage).filter(job => job.fit >= STRONG &&
 const within = (at, now, days) => { const ms = Date.parse(at) - now; return ms > 0 && ms <= days * DAY_MS; };
 const coming = (storage, now, days) => jobsOf(storage).filter(job => job.next_interview && within(job.next_interview, now, days)).sort((a, b) => Date.parse(a.next_interview) - Date.parse(b.next_interview));
 
-const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: storage.settings().questionVerdicts, never: storage.settings().missingFacts?.never});
+const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: storage.settings().questionVerdicts, never: storage.settings().missingFacts?.never, languages: listed(storage, 'jobs')?.languages_asked});
 
 /**
  * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses})` -> what the words and the button need, or a falsy value.
@@ -49,7 +49,7 @@ export const HINTS = {
     const job = strongLeft(storage).find(one => one.url === ctx.url), {from, to} = ctx;
     return job?.code && !job.tailored && Number.isInteger(from) && Number.isInteger(to) && to > from && strongLeft(storage).length >= 3 && {from, to};
   }},
-  fact: {at: 'jobs', many: true, when: ({storage, ctx}) => { const fact = stillMissing(factsAsked(storage), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url}; }},
+  fact: {at: 'jobs', many: true, when: ({storage, ctx}) => { const fact = stillMissing(factsAsked(storage), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url, language: fact.language}; }},
   batch: {at: 'jobs', when: ({storage, uses}) => { const count = Math.min(uses('apply'), jobsOf(storage).filter(applied).length); return count >= 3 && strongLeft(storage).length >= 3 && {count}; }},
   match: {at: 'job', weekly: ({seen}) => seen.panels.length >= PANELS, when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
@@ -142,7 +142,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
       if (quietly(() => (hint.weekly || hint.when)({storage, now: now(), ctx: {}, seen: state, uses: steps.uses}))) return {name, env: name};
     }
     const open = factsAsked(storage).filter(each => mayShow(`fact ${each.id}`)), fact = open.length ? stillMissing(open, await held()) : null;
-    return fact && {name: `fact ${fact.id}`, env: `fact:${fact.id}:${Math.min(fact.count, 999)}`};
+    return fact && {name: `fact ${fact.id}`, env: `fact:${fact.id}:${Math.min(fact.count, 999)}${fact.language ? `:${fact.language}` : ''}`};
   }
   return {
     weekly: held => weekly(held).catch(() => null),

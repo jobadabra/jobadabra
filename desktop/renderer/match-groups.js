@@ -30,7 +30,8 @@ export function shownGroups(entries, shown) {
   return parts.every(part => part.labels.length) ? parts : [{title: '', labels: shown}];
 }
 
-const languageName = code => {
+/** A language code as its name, in the app's language. */
+export const languageName = code => {
   try { return new Intl.DisplayNames([getLocale()], {type: 'language'}).of(code) || code; } catch { return code; }
 };
 // "Zurich,Zurich,Switzerland · de" -> "Zurich, Switzerland · German": a repeated part said once, the language code as its name.
