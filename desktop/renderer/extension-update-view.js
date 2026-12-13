@@ -10,11 +10,14 @@ export const versionWords = (version, standing) => (version ? `v${version}${STAN
 /** The card's line under the state: the store's version, '' when it is not known. */
 export const newestWords = version => (version ? t('pagesExtensionUpdate.newest', {version}) : '');
 
-/** update: {state, version, target}. -> {title, step, still, button, short} or null when there is nothing to say; no button and no short (the Jobs bar's words) while the store has no newer version. */
+/** Is the pop-up due? view: updateView's; shown: the `key` it was last shown for. Once for each version to update to, only where there is something to press. */
+export const popUpDue = (view, shown) => !!view?.button && view.key !== shown;
+
+/** update: {state, version, target}. -> {title, step, still, button, short, key (which update this is about)} or null when there is nothing to say; no button and no short (the Jobs bar's words) while the store has no newer version. */
 export function updateView(update) {
   if (!update?.state) return null;
   const {state, version, target} = update, still = t('pagesExtensionUpdate.still');
   if (state === 'on-way') return {title: t('pagesExtensionUpdate.onWayTitle'), step: t('pagesExtensionUpdate.onWayStep', {version}), still, button: '', short: ''};
   return {title: t('pagesExtensionUpdate.title', {version, target}), step: t(state === 'reload' ? 'pagesExtensionUpdate.reloadStep' : 'pagesExtensionUpdate.updateStep'), still,
-    button: t('pagesExtensionUpdate.button'), short: t('pagesExtensionUpdate.short')};
+    button: t('pagesExtensionUpdate.button'), short: t('pagesExtensionUpdate.short'), key: `${version} ${target}`};
 }

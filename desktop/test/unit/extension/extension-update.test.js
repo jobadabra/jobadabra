@@ -46,6 +46,8 @@ test('nothing is said while the extension may still update itself, and it goes w
   let now = 0, seen = store('0.9.700');
   const ask = createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => '0.9.786', now: () => now});
   assert.equal((await ask()).state, '');
+  now = GRACE_MS - 1;
+  assert.equal((await ask()).state, '');
   now = GRACE_MS;
   assert.equal((await ask()).state, 'update');
   seen = store('0.9.786');
