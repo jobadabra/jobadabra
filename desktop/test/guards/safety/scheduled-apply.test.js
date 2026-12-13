@@ -387,11 +387,13 @@ test('preparing gives way to a check the person asks for: it does not start besi
 });
 
 test('the hand-over hears of each job that only lacks its CV or letter, as far as the run had room, and never of one whose form is not for it', async () => {
-  const pick = async jobs => {
+  const pick = async (jobs, later = []) => {
     const stored = Object.fromEntries(jobs.map(each => [each.url, each.code === 'J9' ? CAPTCHA : READY])), waits = [];
-    const picked = await prepared({settings: () => ({schedule: {apply: 1}, apply: AUTO})}, 'apply', jobs, {onWait: each => waits.push(each.code), sessions: {list: () => [], byUrl: () => null}, readiness: {storedCheck: async each => stored[each.url]}});
+    const picked = await prepared({settings: () => ({schedule: {apply: 1}, apply: AUTO, scheduledApply: {later: later.map(each => each.url)}})}, 'apply', jobs, {onWait: each => waits.push(each.code), sessions: {list: () => [], byUrl: () => null}, readiness: {storedCheck: async each => stored[each.url]}});
     return [picked.map(each => each.code), waits];
   };
   assert.deepEqual(await pick([bare(1, {fit: 99}), job(2), bare(9), bare(3, {tailored: true}), bare(4)]), [['J2'], ['J1', 'J3']]);
   assert.deepEqual(await pick([bare(1, {fit: 99}), job(2), job(3), job(4)]), [['J2', 'J3', 'J4'], []], 'a full run left nobody out');
+  const tried = [job(3), job(4)];   // finished, but put after the others: their last start failed
+  assert.deepEqual(await pick([job(1), bare(2), bare(5), ...tried], tried), [['J1', 'J3', 'J4'], []], 'a job that waits takes no place from one that can go');
 });
