@@ -25,6 +25,13 @@ async function contactsOf(storage, labels, read = contactKeys) {
   return label => (asksQuestion(label) ? '' : LABELS[keys[label] === 'full_name' ? 'first_name' : keys[label]] || '');
 }
 
+// Whether a judged question needs nothing from the person: a saved answer covers it, or the apply step writes or ticks it for this one job. A question answered by choosing (`picked`) is never written for them.
+function settled(verdict, label, picked, saved) {
+  if (verdict.covered_by) return true;
+  if (!picked && ['consent', 'one_job'].includes(verdict.reuse)) return true;
+  return verdict.reuse !== 'details' && (picked || verdict.reuse === 'reusable') && saved.has(keyOf(label));
+}
+
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
  * A question only the person can answer (sensitive, or person_only: a consent in their own words, an in-person question) always blocks, whatever its verdict (owner, 14 Nov 2026: such a consent is never ticked for them).
@@ -51,8 +58,7 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
     if (verdict.sensitive === true || verdict.person_only === true) { add({kind: 'answer', label, asked: label}); continue; }
-    const picked = picks.includes(at);
-    if (verdict.covered_by || (!picked && ['consent', 'one_job'].includes(verdict.reuse)) || ((picked || verdict.reuse === 'reusable') && verdict.reuse !== 'details' && saved.has(keyOf(label)))) continue;
+    if (settled(verdict, label, picks.includes(at), saved)) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
     const detail = contactOf(label);
     if (detail && has.has(detail)) continue;   // the fill writes it from Your details

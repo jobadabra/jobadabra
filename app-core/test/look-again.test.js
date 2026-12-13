@@ -10,7 +10,7 @@ const reads = fs.readFileSync(new URL('../../extension/page-reads.js', import.me
 
 test('the page shape counts visible frames, and a frame that appears later makes the page be judged again', () => {
   // Why (14 Nov 2026, #4325): the visible frames are one list (`seen`) that feeds frames, formFrames and frameHosts.
-  assert.match(reads, /const seen = \[\.\.\.document\.querySelectorAll\('iframe'\)\]\.filter\(el => \{ const box = el\.getBoundingClientRect\(\); return box\.width > 40 && box\.height > 40; \}\);/);
+  assert.match(reads, /const seen = \[\.\.\.document\.querySelectorAll\('iframe'\)\]\.filter\(el => \{ const box = el\.getBoundingClientRect\(\); return box\.width > 40 && box\.height > 40 && getComputedStyle\(el\)\.visibility !== 'hidden'; \}\);/);
   assert.match(reads, /frames: seen\.length,/);
   assert.match(flow, /const hadHosts = seenHosts === null \? \(await pageShape\(tab\.id\)\)\?\.frameHosts \|\| \[\] : seenHosts/);
   assert.match(steps, /watchForFields\(tab, jobUrl, undefined, botCheck \? 60 : 10, counts\?\.frameHosts \|\| \[\], \(\) => markPage\(tab\.id, role, pressed, kind\)\)/, 'the baseline is what the judgment saw');

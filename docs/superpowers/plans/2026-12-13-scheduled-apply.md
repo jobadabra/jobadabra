@@ -53,7 +53,7 @@ Each run, in this order:
 
 | Run | Stage | What | Submits caught | Counted cost | Total so far |
 |---|---|---|---|---|---|
-| 1 | A | Ready to send: fills, never submits (3 forms filled in 1.5 min, app closed; one report row after the app opened) | 0 (must be 0) | $0.0027 | $0.0027 |
+| 1 | A | Ready to send: fills, never submits (3 forms filled in 1 min 51 s, app closed; one report row after the app opened; staging `ready_batches` run `2026-12-13T17:01`, `fill_at` to `finished_at`) | 0 (must be 0) | $0.0027 (its `cost_micro` 2680) | $0.0027 |
 | 2 | A | Apply for me: one Submit a job | must be 1 a job | | |
 | 3 | A | the app opened again during the run (takes it back) | at most 1 a job | | |
 | 4 | B | Ready to send | must be 0 | | |
@@ -66,6 +66,6 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] The "needs Jobadabra's browser" pop-up stayed open after the browser was ready: nothing closed it (`renderer/pages/schedule-needs-browser.js`).
 - [x] A cancelled job went back to Kit ready, so Apply for me could take it: both schedules leave it out now (`skipCancelled`).
 - [x] A form that drew late was filled, but its run had already ended as "no form": the app was told while the extension still watched the page (`extension/fill-flow-steps.js` leavePage).
-- [x] Compared the check with a real fill on the two forms with menus. Menus, choices and hidden check frames now agree.
+- [x] Compared the check with a real fill on two forms with menus, by hand in the twin ([live-test.md](../../live-test.md)), one look each, no rate claimed. Replayed by `triage-look.test.js`, `triage-match.test.js` and `journeys-checked-jobs.js`.
 - [x] The app's own handler dropped which questions are menus (`desktop/lib/apply-handlers.js` askedOf), so a form with an unanswered consent menu still read as automatic.
 - [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measure how often before changing it.
