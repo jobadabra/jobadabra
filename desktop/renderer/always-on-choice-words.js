@@ -8,6 +8,15 @@ export const LEAD = t('helperMore.alwaysLead');
 /** -> 'ours' | 'own' | 'both' | null: what is running now (our servers, the person's own GitHub repo, or, by mistake, both). */
 export const running = ({hostedOn = false, cloudRepo = ''} = {}) => (hostedOn && cloudRepo ? 'both' : hostedOn ? 'ours' : cloudRepo ? 'own' : null);
 
+/** `running` from the window's shared state: the one answer the choice card and Run mode give. */
+export const runningNow = ({hosted, state} = {}) => running({hostedOn: !!hosted?.on, cloudRepo: state?.settings?.cloud?.repo || ''});
+
+/**
+ * What a press on Run mode does, `wants` being 'cloud' (Always on) or 'local' (While app is open): '' = already so, 'ours' = open our servers' card, 'off' = turn GitHub off here.
+ * Why (13 Dec 2026): "Always on" opened the GitHub card, chosen before our servers existed. Turning our servers off also deletes what they hold, so that stays the card's own button.
+ */
+export const runModePress = (wants, now) => ((wants === 'cloud') === !!now ? '' : now === 'own' ? 'off' : 'ours');
+
 /** -> the way the card shows first: the running one (the own way when both run, it has the way to turn it off), else ours when it can run, else the person's own. */
 export const startWay = ({now, open}) => (now === 'both' ? 'own' : now || (open ? 'ours' : 'own'));
 

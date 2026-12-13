@@ -287,3 +287,24 @@ test('the match has a time limit: an AI that says nothing ends as a failed match
   assert.equal(lines.length, 1);
   assert.deepEqual(await withinLimit(async () => ({a: 1}), {ms: 1000})([]), {a: 1});
 });
+
+// Seen in the staging app (13 Dec 2026): six jobs lacked the same two answers; after both were saved only the opened job moved up.
+test('after a saved answer every stored check that lacked something is compared again in ONE match; only those that changed are stored and told', async () => {
+  const lacks = label => pack({...SIMPLE, match: {missing: [{kind: 'answer', label, asked: label}], unjudged: 0, unnamed: 0}}, {posted: '2026-11-01', now: NOW});
+  const rows = {a: lacks('Phone'), b: lacks('Phone'), c: lacks('Notice period'), done: pack({...SIMPLE, match: {missing: [], unjudged: 0}}, {now: NOW}), none: ''}, asked = [], told = [], lists = [];
+  const readiness = createReadiness({storage: {}, clock: () => NOW, onStored: url => told.push(url),
+    match: async reads => { asked.push(reads.map(read => read.url)); return Object.fromEntries(reads.map(read => [read.url, {missing: read.url === 'c' ? [{kind: 'answer', label: 'Notice period', asked: 'Notice period'}] : [], unjudged: 0, unnamed: 0}])); },
+    call: async (_, entity, method, args) => {
+      if (method === 'list') { lists.push(args); return Object.entries(rows).map(([url, apply_readiness]) => ({id: url, url, apply_readiness})); }
+      if (method === 'get') return {id: args.url, apply_readiness: rows[args.url]};
+      rows[args.app_id] = args.fields.apply_readiness;
+      return {};
+    }});
+  assert.equal(await readiness.compareAgain(), 2);
+  assert.deepEqual(asked, [['a', 'b', 'c']]);
+  assert.deepEqual(told, ['a', 'b']);
+  assert.deepEqual(unpack(rows.a).read.match.missing, []);
+  assert.equal(unpack(rows.a).posted, '2026-11-01', 'still the check of the same posting');
+  assert.deepEqual(lists, [{stages: ['Saved', 'Kit ready']}]);
+  assert.equal(await readiness.compareAgain(), 0, 'c still lacks its answer');
+});

@@ -4,6 +4,7 @@
 // and a form fill adds the required questions nothing could answer ("Visa sponsorship needed: ❓ (asked by
 // Acme)"). Answering replaces the ❓ with your answer on that same line, so every later kit and fill has it;
 // deleting the line works too. The page is the active store's (lib/store: Notion's page, or answers.md on this Mac).
+import {answerSaved} from './saved-answers.js';
 import {openStore} from './store/index.js';
 import {aliasKey, fileKind} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
@@ -212,6 +213,7 @@ export async function answerAll(storage, keys, value, fetcher, mark = null, opti
   const [first, ...others] = keys;
   const result = await answer(storage, first, value, fetcher, mark, options);
   if (result.ok) for (const each of others) await answer(storage, each, value, fetcher, mark, options).catch(() => {});
+  if (result.ok) answerSaved(storage);
   return result;
 }
 
@@ -253,7 +255,12 @@ export async function standardAnswers(storage, fetcher) {
 // it answers that open ❓ line or table row when the page has one, rewrites the line that already gives this
 // question an answer, or adds "Question: answer" at the end, so the next kit and fill know it.
 // A fact of Your details goes to its section instead (lib/answer-home.js), and this page's old line for it goes once that line reads back.
-export async function remember(storage, question, value, fetcher, {ai = {}} = {}) {
+export async function remember(storage, ...given) {
+  const result = await rememberOne(storage, ...given);
+  if (result?.ok !== false) answerSaved(storage);
+  return result;
+}
+async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
   const text = unmarked(question), answerText = String(value || '').trim();
   if (!text || !answerText) return {ok: false, error: 'Write an answer first'};
   const page = answersPage(storage, fetcher), wanted = key(text);

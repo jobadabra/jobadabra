@@ -7,6 +7,13 @@ import {claudeAi} from './question-ai.js';
 import {factsOf} from './base-facts.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
 import {log as appLog} from './log.js';
+import * as sharedMeanings from './aliases.js';
+import {keysFor} from './contact-keys.js';
+import {LABELS} from './contact.js';
+import {asksQuestion} from './label-shape.js';
+
+// Which contact detail each label asks for, from the answers already kept on this computer and the shared label meanings: no AI call of its own.
+const contactKeys = async (storage, labels) => keysFor(storage, labels, {aliases: await sharedMeanings.lookup(storage).catch(() => [])});
 
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
@@ -17,9 +24,11 @@ import {log as appLog} from './log.js';
  * @param {string[]} labels the form's required questions
  * @param {Record<string, object>} judged verdicts by keyOf(label) (lib/question-verdicts.js)
  * @param {{label: string, value: string}[]} facts Your details (lib/base-facts.js)
+ * @param {(label: string) => string} contactOf the contact detail a label asks for, by its Your details name, or ''. Why (13 Dec 2026): an empty one is no fact the AI can name, so "Phone *" came back as a question in
+ *   the person's own words; the answers page never takes a contact field, so "Answer it" opened nothing. Empty, it blocks as that detail.
  * @returns {{missing: {kind: 'detail'|'answer', label: string, asked: string}[], unjudged: number, unnamed: number}}
  */
-export function missingOf(labels, judged, facts) {
+export function missingOf(labels, judged, facts, contactOf = () => '') {
   const has = new Set(facts.filter(fact => String(fact.value ?? '').trim()).map(fact => fact.label));
   const missing = [];
   let unjudged = 0, unnamed = 0;
@@ -31,7 +40,8 @@ export function missingOf(labels, judged, facts) {
     if (verdict.sensitive === true || verdict.person_only === true) { add({kind: 'answer', label, asked: label}); continue; }
     if (verdict.reuse === 'consent' || verdict.reuse === 'one_job' || verdict.covered_by) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
-    add({kind: 'answer', label, asked: label});
+    const detail = contactOf(label);
+    add(detail && !has.has(detail) ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
   }
   return {missing, unjudged, unnamed};
 }
@@ -51,5 +61,6 @@ export async function matchReads(storage, reads, parts = {}) {
   const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => ({verdicts: {}, failed: error}));
   // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
   if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
-  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [])]));
+  const keys = await (parts.contactKeys || contactKeys)(storage, labels).catch(() => ({})), contactOf = label => (asksQuestion(label) ? '' : LABELS[keys[label] === 'full_name' ? 'first_name' : keys[label]] || '');
+  return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts || [], contactOf)]));
 }

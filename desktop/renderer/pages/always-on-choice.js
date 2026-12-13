@@ -11,13 +11,13 @@ import {beforeOpen} from './open-hooks.js';
 import {setWay} from './always-on-test.js';
 import {openProtect} from './always-on-protect.js';
 import {NOTE as PRIVACY, LINK as PRIVACY_LINK} from '../always-on-protect-words.js';
-import {NAME, LEAD, choices, oursPickable, pill as statePill, running, startWay, notice} from '../always-on-choice-words.js';
+import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice} from '../always-on-choice-words.js';
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
 let picked = '', lastNow;
 let keyStep = null;   // getting the free key for "on our servers": {error: ''} while it runs, {error} after a failure, else null
 
-const nowRunning = () => running({hostedOn: !!shared.hosted?.on, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
+const nowRunning = () => runningNow(shared);
 // This install holds the in-house key our servers need. Unknown (not loaded yet) counts as yes, so the card is not wrong for a moment.
 const canRun = () => shared.hosted?.canRun !== false || shared.hosted?.available === false;   // available:false is the demo, which pretends
 const canGetKey = () => !canRun() && !!shared.hosted?.canGetKey;

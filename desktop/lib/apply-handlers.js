@@ -51,6 +51,7 @@ import {matchReads} from './triage-match.js';
 import {createReadiness} from './apply-readiness.js';
 import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
+import {onAnswerSaved} from './saved-answers.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
@@ -83,6 +84,7 @@ export function registerApplyHandlers(ctx) {
   const readiness = keepReadiness(storage, createReadiness({storage, prepareKit: (code, name, {notices = 'none'} = {}) => prepareKitFor(code, name, KIT_NOTICES[notices] || KIT_NOTICES.none).then(refusedOrDrafted), readForm: job => cloudReadOf(storage)?.readForm(job) ?? triageReadOrWhy(background.triageRead, job.url), log: appLog, cannotRead: () => (cloudReadOf(storage) ? '' : background.cannotRead?.() || ''),   // our servers read without the browser here
     match: asked => matchLogged(asked), onStep: step => toWindow('triageStep', step), onStored: (url, read) => toWindow('readinessStored', {url, read})}));
   if (!DEMO) setInterval(() => { readiness.retry().catch(error => appLog('apply', 'readiness: the next try of a match failed', {error: String(error?.message || error).slice(0, 200)})); }, RETRY_LOOK_MS).unref?.();   // the forms a busy AI left unmatched (lib/pending-match.js)
+  if (!DEMO) onAnswerSaved(storage, readiness.compareAgain);
   const storedCheck = givenStoredCheck || (DEMO ? async () => null : readiness.storedCheck);
   const named = job => [job?.title, job?.company].filter(Boolean).join(' · ');   // the kit's notices name the job as "Role · Employer", as the old draft did
   const jobOf = job => ({url: String(job?.url || ''), code: String(job?.code || ''), title: String(job?.title || ''), kit: job?.kit === true, posted_at: String(job?.posted_at || '')});

@@ -8,11 +8,11 @@ import {settingDone} from '../setting-save.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {NAME, STORED, SUBTITLE, model} from '../hosted-words.js';
-import {draw as drawChoice, mountChoice} from './always-on-choice.js';
+import {mountChoice} from './always-on-choice.js';
+import {READ, followAlwaysOn, readAlwaysOn} from './always-on-state.js';
 import {turnOnAsked} from '../cloud-consent-ask.js';
-import {showScheduleState} from './connections.js';
 import {askConsentOnce} from './hosted-email-ask.js';
-import {consentRow, drawConsent, offerConsent, uncheckedLine} from './cloud-consent.js';
+import {consentRow, drawConsent, offerConsent, tellRefusedRun, uncheckedLine} from './cloud-consent.js';
 import {mountDeviceOnly} from '../always-on-device-only.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
@@ -46,6 +46,7 @@ export function mountCard() {
   };
   const toNotify = () => { openSetting('notify'); setTimeout(() => $('notify-address')?.focus(), 120); };
   $('hosted-turn-on').addEventListener('click', async () => {
+    if (shared.hosted && !hostedAddress(shared.hosted)) await refresh().catch(() => {});   // a screen may have saved it and told nobody
     if (await askConsentOnce(card, refresh)) return;   // the e-mail line, once (pages/hosted-email-ask.js)
     if (shared.hosted && !hostedAddress(shared.hosted)) toNotify(); else if (await turnOn()) window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
   });
@@ -58,7 +59,8 @@ export function mountCard() {
     refresh();
   });
   $('hosted-download').addEventListener('click', async () => { const done = await window.pilot.hostedExport(); if (!done.cancelled) message('hosted-set-message', done.ok ? t('pagesCommon.saved') : done.error || t('pagesPlans.saveFailed'), done.ok ? 'ok' : 'bad'); });
-  window.pilot.onHostedArrived(refresh);
+  followAlwaysOn();
+  window.addEventListener(READ, paint);
   refresh();
 }
 
@@ -75,14 +77,14 @@ export function draw(view, email = '') {
 }
 const hostedAddress = now => now.email || now.shared || '';
 
-export async function refresh() {
-  const [now, mail] = await Promise.all([window.pilot.hostedState(), window.pilot.notifyState().catch(() => null)]);
-  shared.hosted = now;
-  drawChoice();
-  showScheduleState();   // Why (5 Nov 2026, review): Schedules names the place and time from this state, which arrives after its first draw
+/** Reads the state again; the card and every other part that shows it are drawn from the answer (pages/always-on-state.js). */
+export const refresh = readAlwaysOn;
+
+function paint() {
+  const now = shared.hosted;
   drawConsent(!!now.on);
-  if ($('hosted-status')) draw(model(now, now.schedule, new Date(), now.shared, mail), hostedAddress(now));
+  if ($('hosted-status')) draw(model(now, now.schedule, new Date(), now.shared, shared.hostedMail), hostedAddress(now));
 }
 
 /** Mount the Always on Settings card and subscribe to its status refreshes. */
-export function init() { mountCard(); mountChoice(); mountDeviceOnly(); window.pilot.hostedState().then(now => offerConsent(!!now.on)).catch(() => {}); }
+export function init() { mountCard(); mountChoice(); mountDeviceOnly(); tellRefusedRun(); window.pilot.hostedState().then(now => offerConsent(!!now.on)).catch(() => {}); }

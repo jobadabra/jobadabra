@@ -401,6 +401,7 @@ export const messages = {
   "hostedMailOff": " El correo está desactivado para esta dirección; las ofertas siguen apareciendo aquí.",
   "hostedConfirm": "Búsquedas diarias. Las ofertas esperan a que pulses el enlace enviado a {email}.{next}",
   "hostedDaily": "Busca cada día y envía a {email}.{next}{mailOff}",
+  "hostedOnlyAsked": "Sin búsquedas programadas: elegiste «{choice}».{mailOff}",
   "hostedMissed": "No se ejecutó la comprobación de las {clock}",
   "hostedMissedBody": "Tu Mac estaba en reposo o apagado. Siempre activo ejecuta la comprobación en nuestros servidores y envía ofertas por correo, incluso con el Mac apagado.",
   "hostedTurnedOn": "Nuevas ofertas cada mañana en {email}.",

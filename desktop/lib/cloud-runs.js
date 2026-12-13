@@ -40,7 +40,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   const put = entry => write({entries: [...book().entries.filter(each => !same(each, entry)), entry]});
   const drop = entry => write({entries: book().entries.filter(each => !same(each, entry))});
   const fresh = entry => book().entries.find(each => same(each, entry)) || entry;   // a Stop may have marked a job while the site was asked
-  let tail = Promise.resolve();
+  let tail = Promise.resolve(), refusedHere = false;   // refusedHere: this session's hand-over was refused, and the app never closed
   const serial = work => { const value = tail.then(work); tail = value.catch(() => {}); return value; };
   const safe = (what, work) => serial(work).catch(error => { log(`scheduled run: ${what} failed`, {error: String(error?.message || error).slice(0, 160)}); return null; });
 
@@ -73,7 +73,11 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const sent = await site.runSend(storage, {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs});
     if (sent.ok && sent.state !== 'deleted') { put({...fresh(entry), state: 'sent'}); log('scheduled run handed to the server', {kind, why, jobs: jobs.length}); return jobs.length; }
     // Only the site's own refusal says that it holds nothing. No answer (the network went with the lid) or a 5xx may mean that it does: the run stays out, and the next look asks.
-    if (sent.ok || (sent.status >= 400 && sent.status < 500)) { await release(entry); log('scheduled run not taken by the server', {kind, why, status: sent.status || 0}); return 0; }
+    if (sent.ok || (sent.status >= 400 && sent.status < 500)) {
+      if (!sent.ok) { storage.saveSettings({cloudRunRefused: {kind, code: sent.code || '', slot}}); refusedHere = true; }
+      await release(entry); log('scheduled run not taken by the server', {kind, why, status: sent.status || 0});
+      return 0;
+    }
     log('scheduled run: no answer, asked again when the computer is back', {kind, why});
     return 0;
   }
@@ -142,6 +146,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
 
   /** The computer is here: `all` when the person is back, else only what is due. Asks who does each run, collects results, and lets go of forms whose copy on our server is gone. */
   const back = ({all = false} = {}) => safe('take-back', async () => {
+    if (refusedHere) { refusedHere = false; storage.saveSettings({cloudRunRefused: null}); }   // the app never closed: it does the run itself, there is nothing to say
     if (all) write({entries: book().entries.map(entry => ({...entry, back: true}))});
     for (const entry of book().entries) {
       for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again

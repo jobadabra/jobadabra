@@ -94,3 +94,16 @@ test('a required question only the person can answer (an own-words consent, an i
   const found = await matchReads(storage(), [{url: 'https://a.example/1', questions: [asked[0], asked[2]]}], {ai: {client}, facts: FACTS, answered: []});
   assert.deepEqual(found['https://a.example/1'].missing, [{kind: 'answer', label: asked[0], asked: asked[0]}]);
 });
+
+// Seen in the staging app (13 Dec 2026): "Phone *" with no phone saved came back as a question in the person's own words; the answers page takes no contact field, so "Answer it" opened nothing.
+test('a contact detail the form asks for and Your details lacks is that detail; once saved, or inside a longer question, the verdict decides as before', async () => {
+  const labels = ['Phone *', 'How many years of phone sales do you have?'], verdicts = judged({'Phone *': {reuse: 'reusable', covered_by: ''}, 'How many years of phone sales do you have?': {reuse: 'reusable', covered_by: ''}});
+  const contactOf = label => (label === 'Phone *' ? 'Phone' : '');
+  assert.deepEqual(missingOf(labels, verdicts, [], contactOf).missing, [{kind: 'detail', label: 'Phone', asked: 'Phone *'}, {kind: 'answer', label: labels[1], asked: labels[1]}]);
+  assert.equal(missingOf(['Phone *'], verdicts, [{label: 'Phone', value: '+41'}], contactOf).missing[0].kind, 'answer');
+  const asked = [];
+  const found = await matchReads(storage(), [{url: 'u', questions: labels}], {facts: [], answered: [], log: () => {}, contactKeys: async (_, given) => { asked.push(...given); return Object.fromEntries(given.map(label => [label, 'phone'])); },
+    ai: {client: {messages: {create: async () => { throw new Error('busy'); }}}}});
+  assert.equal(found.u.unjudged, 2, 'no verdict: never guessed from a contact word');
+  assert.deepEqual(asked, labels);
+});

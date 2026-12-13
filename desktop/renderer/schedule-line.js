@@ -1,5 +1,6 @@
 // The schedule line under a task on the Actions page: "runs every 4 h · next Today 05:29", from the real schedule (Settings → Automation) and the next run the app computes. Guarded by test/unit/renderer/actions-layout.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {date as formatDate} from '../i18n/format.js';
 export const DEFAULT_SCHEDULE = {search: 4, mail: 2, ready: 2, apply: 0};   // lib/cadence.js DEFAULTS (test/unit/main/cadence.test.js ties them)
@@ -21,6 +22,9 @@ export function whereRuns(kind, {hostedOn = false, cloudRepo = '', formsToo = fa
   if (cloudRepo) return t('helperFlow.scheduleGithub');
   return t('helperFlow.scheduleMac');
 }
+const REFUSED = {'': '', pro: 'refusedPro', credit: 'refusedCredit', day: 'refusedDay', all: 'refusedAll'};
+/** Why our servers would not take (or did not take) a run of the two Apply schedules, from the site's own code (lib/cloud-consent-site.js `refused`); '' when they would. Pure. */
+export const refusedWords = (code = '') => (code === '' ? '' : t(`pagesCloudConsent.${REFUSED[code] || 'refusedOther'}`));
 /** True while our servers really run the search: on, and not paused (14 days idle, trial over, budget, guard: renderer/hosted-words.js). Why (5 Nov 2026, review): "on" alone showed "Our servers" for a paused job. */
 export const hostedRuns = hosted => !!hosted?.on && hosted.schedule?.state !== 'paused';
 /** True while the one-time notice about Ready to send is still owed: set up, on (its default), and never told. Pure. */

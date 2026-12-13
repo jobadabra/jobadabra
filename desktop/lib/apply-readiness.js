@@ -11,6 +11,7 @@ import {needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 
 export const VERSION = 1;
+const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
 export const MAX_CHARS = 1800;
 const CORE = ['eligible', 'captcha', 'login', 'accountCreation', 'allFactsSaved', 'simple', 'why', 'unreadable'];   // words-ok: the field names of our own read (lib/triage-reader.js), not page words
@@ -30,6 +31,9 @@ export function pack(read, {posted = '', now = new Date()} = {}) {
   }
   return '';
 }
+
+// The same answer? By content: the stored match has its keys in another order (pack), so comparing the texts found a change every time and wrote the store for nothing.
+const sameMatch = (a, b) => JSON.stringify([a.missing, a.unjudged || 0, a.unnamed || 0]) === JSON.stringify([b.missing, b.unjudged || 0, b.unnamed || 0]);
 
 /** The stored text back to {at, posted, read}, or null when it is empty or not ours. Pure. */
 export function unpack(text) {
@@ -75,7 +79,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     const again = (await match([{url: job.url, questions: read.questions}]).catch(() => ({})))?.[job.url];
     if (!again || again.unjudged !== 0) return read;
     const updated = {...read, match: again};
-    if (JSON.stringify(again) !== JSON.stringify(read.match)) await save(job, updated);
+    if (!sameMatch(again, read.match)) await save(job, updated);
     return updated;
   }
 
@@ -109,6 +113,25 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (!due.length) return;
     const {done} = await matchForms(due.map(({url, read}) => ({url, questions: read.questions})));
     log('apply', 'readiness: the kept questions were matched again', {forms: due.length, done: done.length});
+  }
+
+  /**
+   * Compares every stored check that lacked something with what is saved now, in ONE match (no browser), and stores those that changed; the window hears each (`onStored`). Called after a saved answer (lib/saved-answers.js).
+   * Why (13 Dec 2026): only the job whose drawer was open was compared again, so the others still said "needs your answer" with the answer saved. -> how many changed.
+   */
+  async function compareAgain() {
+    const rows = (await call(storage, 'applications', 'list', {stages: NOT_SENT}) || []).map(record => ({record, entry: unpack(record.apply_readiness)}))
+      .filter(({record, entry}) => record.url && entry?.read.match?.missing?.length && entry.read.questions?.length)
+      .sort((a, b) => b.entry.at.localeCompare(a.entry.at)).slice(0, AT_ONCE);
+    if (!rows.length) return 0;
+    const found = await match(rows.map(({record, entry}) => ({url: record.url, questions: entry.read.questions}))) || {};
+    let changed = 0;
+    for (const {record, entry} of rows) {
+      const again = found[record.url];
+      if (!again || again.unjudged !== 0 || sameMatch(again, entry.read.match)) continue;
+      if (await save({url: record.url, posted_at: entry.posted}, {...entry.read, match: again})) changed += 1;
+    }
+    return changed;
   }
 
   async function save(job, read) {
@@ -156,5 +179,5 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     return matched ? {...done, check: {...done.check, match: matched}} : done;
   }
 
-  return {storedCheck, keptCheck, applyReadiness, checkOne, settle, retry, cancel: () => { cancels += 1; }};
+  return {storedCheck, keptCheck, compareAgain, applyReadiness, checkOne, settle, retry, cancel: () => { cancels += 1; }};
 }

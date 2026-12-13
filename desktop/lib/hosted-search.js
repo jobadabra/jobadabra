@@ -54,7 +54,7 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
   try {
     const response = await fetcher(`${BASE}${route}`, {method, headers: {'x-api-key': key, 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
     const text = await response.text(), json = (() => { try { return JSON.parse(text); } catch { return {}; } })();
-    return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE};
+    return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE, ...(typeof json.code === 'string' ? {code: json.code} : {})};
   } catch { return {ok: false, error: 'Could not reach Jobadabra just now. Check your connection.'}; }
 }
 
@@ -88,18 +88,21 @@ export async function pushConfig(storage, options) {
 }
 
 // "How often" (Settings → How often, hours between searches; 0 = off) as the cloud's schedule. Why (ap 2/6, 11 Nov 2026, owner: "replicate the entire functionality/settings on the Always on"): the hours never left this Mac, so the cloud
-// always ran at the site's default. The site owns the schedule and clamps it (Pro 4-24 h; a trial stays daily by the site's cost design, shared/hosted.js): this only says what the person chose. `{}` when How often is Off.
-// Why (code review, 11 Nov 2026): Off is the Mac's schedule and does not pause the cloud: the site has no "pause" short of `on: false` (Always on's own switch, which is the person's call), so an Off after hours were sent leaves the site on its last hours. `pushSchedule` says so (`off: true`) instead of looking like a push.
-export const hoursOf = storage => { const hours = Number(cadence(storage.settings()).search); return hours > 0 ? {freqHours: hours} : {}; };
+// always ran at the site's default. The site owns the schedule and clamps it (Pro 4-24 h; a trial stays daily by the site's cost design, shared/hosted.js): this only says what the person chose. 0 is "Only when I ask".
+// Why (owner, 13 Dec 2026, asked via AskUserQuestion: "Yes, stop them there too (Recommended)"): Off used to stay on this Mac and our servers went on searching every day. It means the same everywhere now: the site starts no search, and Always
+// on stays on for Ready to send and Apply for me. A person who chose it before this version: the next start sends the 0 by itself (hoursSent is not 'off' yet).
+export const hoursOf = storage => ({freqHours: Math.max(0, Number(cadence(storage.settings()).search) || 0)});
+
+// What the site said it holds, as hoursSent keeps it: 'off' for 0 hours. A site that does not know 0 answers its own hours: nothing is remembered, so the next start sends it again.
+const heldBy = (freqHours, answer) => (freqHours > 0 ? freqHours : answer.freqHours === 0 ? 'off' : 0);
 
 // Sends the chosen hours to the site's schedule and remembers which hours it took. -> {ok, skipped?, error?}. Nothing to send while Always on is off; unchanged hours send nothing.
 export async function pushSchedule(storage, options = {}) {
   const wanted = hoursOf(storage);
   if (!state(storage).on) return {ok: true, skipped: true};
-  if (!wanted.freqHours) return {ok: true, skipped: true, off: true};   // see hoursOf: Off never reaches the cloud
-  if (state(storage).hoursSent === wanted.freqHours) return {ok: true, skipped: true};
+  if (state(storage).hoursSent === (wanted.freqHours || 'off')) return {ok: true, skipped: true};
   const done = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, ...wanted}, ...options});
-  if (done.ok) save(storage, {hoursSent: wanted.freqHours});
+  if (done.ok) save(storage, {hoursSent: heldBy(wanted.freqHours, done)});
   return done;
 }
 
@@ -111,7 +114,7 @@ export async function turnOn(storage, {email}, options = {}) {
   if (!ready.ok) return ready;
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
-  save(storage, {on: true, skipped: false, email: address, after: state(storage).after || 0, hoursSent: hoursOf(storage).freqHours || 0});
+  save(storage, {on: true, skipped: false, email: address, after: state(storage).after || 0, hoursSent: heldBy(hoursOf(storage).freqHours, set)});
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
 }

@@ -3,7 +3,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {CHOICES, cadence, crons} from '../../../lib/cadence.js';
-import {hostedRuns, nextWord, readyNoticeDue, scheduleWith, searchNextAt, whereRuns} from '../../../renderer/schedule-line.js';
+import {hostedRuns, nextWord, readyNoticeDue, refusedWords, scheduleWith, searchNextAt, whereRuns} from '../../../renderer/schedule-line.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 
@@ -93,9 +93,10 @@ test('"Our servers" is named only while they really run the search, and a garble
 });
 
 test('Schedules redraws its place and time when the servers\' state arrives or GitHub changes, not only on the next activity update (review, 5 Nov 2026)', () => {
-  assert.match(read('pages/hosted.js'), /shared\.hosted = now;\s*drawChoice\(\);\s*showScheduleState\(\);/);
   const cloud = read('pages/connections.js');
-  assert.match(cloud.slice(cloud.indexOf('export function showCloud')), /drawChoice\(\);\s*showScheduleState\(\);/);
+  assert.match(cloud.slice(cloud.indexOf('export function showCloud')), /drawAlwaysOn\(\);/);
+  assert.match(cloud, /function drawAlwaysOn\(\) \{\s*showRunMode\(\);\s*drawChoice\(\);\s*showScheduleState\(\);/);
+  assert.match(cloud, /addEventListener\(READ, drawAlwaysOn\)/, 'our servers\' state: pages/always-on-state.js');
 });
 
 test('Schedules has an "E-mail me" column (owner, 8 Nov 2026: V1): every row has the same cells as the head, Find jobs carries the one switch slot, and no row has a mail line of its own', () => {
@@ -119,4 +120,10 @@ test('every dropdown has the arrow 14 px in from the edge through one shared rul
   assert.match(rule, /padding-inline-end: calc\(var\(--sp-6\) \+ var\(--sp-2\)\)/);   // 40 px, from the spacing tokens (the design-spacing ratchet counts a raw 40px)
   assert.match(style, /prefers-color-scheme: dark\) \{ select:not\(\[multiple\]\):not\(\[size\]\) \{ background-image/, 'the arrow is readable in dark too');
   assert.match(read('magic.css'), /\.language-select select:not\(\[multiple\]\):not\(\[size\]\) \{ background-image: none; \}/);
+});
+
+// The site's reason (13 Dec 2026): a person on the Free plan read "Our servers, your Mac can be off".
+test('a schedule our servers would refuse says why; an unknown code still says that it does not run there', () => {
+  assert.deepEqual(['', 'pro', 'day', 'consent'].map(code => refusedWords(code)),
+    ['', 'With the computer off: only with Pro', 'With the computer off: today\'s forms are used up', 'With the computer off: not available now']);
 });

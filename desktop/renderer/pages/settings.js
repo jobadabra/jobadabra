@@ -30,6 +30,7 @@ import {rowOf as easyApplyRow} from '../easy-apply-words.js';
 import {signinLine} from '../linkedin-words.js';
 import {emailSetupCard} from './setup-email-card.js';
 import {plainError} from '../run-warnings.js';
+import {runningNow} from '../always-on-choice-words.js';
 import {beforeOpen, onSettingsPage} from './open-hooks.js';
 
 // ---------- Settings: sub-pages (Overview, Application profile, Automation, Connections, Data & backup, Advanced) ----------
@@ -277,11 +278,11 @@ function renderBackup(backup) {
 }
 // Automation: run mode (this Mac while open, or Always on in GitHub); both segments lead to the Always on card.
 export function showRunMode() {
-  const repo = shared.state.settings.cloud?.repo;
-  document.querySelectorAll('[data-run-mode]').forEach(button => button.classList.toggle('is-active', (button.dataset.runMode === 'cloud') === !!repo));
+  const repo = shared.state.settings.cloud?.repo, on = !!runningNow(shared);
+  document.querySelectorAll('[data-run-mode]').forEach(button => button.classList.toggle('is-active', (button.dataset.runMode === 'cloud') === on));
   $('run-mode-text').textContent = repo ? t('pagesDynamicSessionReports.m380', {"repo": repo})
-    : t('pagesSetup.scheduledLocal');
-  $('run-mode-more').textContent = repo ? t('pagesSetup.manageAlways') : t('pagesSetup.learnAlways');
+    : on ? `${t('helperFlow.scheduleOurs')}.` : t('pagesSetup.scheduledLocal');
+  $('run-mode-more').textContent = on ? t('pagesSetup.manageAlways') : t('pagesSetup.learnAlways');
   $('tz-note').textContent = t('pagesSetup.timeZone', {zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
 }
 function renderDiagnostics({on, detail, checking, tone}) {
