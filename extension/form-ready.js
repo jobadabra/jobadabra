@@ -6,7 +6,7 @@ import {backgroundContext, backgroundFormReady} from './background-apply.js';
 import {apiFor, gaveUpOn, settings} from './flow.js';
 import {decide} from './log.js';
 import {flagAccount} from './account-fill.js';
-import {sketchOf} from './judge-sketch.js';
+import {attachedFilesShown, sketchOf} from './judge-sketch.js';
 import {pressNext} from './next-step.js';
 import {onTop} from './on-top.js';
 import {retryRefusedFormats} from './format-retry.js';
@@ -17,7 +17,8 @@ const BLOCKED_WORDS = {dialog: 'a dialog is open over the form', error: 'the sit
 export const blockedWords = kind => BLOCKED_WORDS[kind] || BLOCKED_WORDS.overlay;
 
 // A blocked page is judged once more a little later (11 Oct 2026, Louis Vuitton: a "wait, importing" dialog covered the form for a few seconds and then went): a page that recovers is not a failure, one that does not stays blocked.
-export const timing = {recheckMs: 8000};
+// fileMs: the longest a form waits for a file we attached to show on the page before it is judged (measured: 6 s on the recorded upload group); the page ends the wait, not the clock.
+export const timing = {recheckMs: 8000, fileMs: 8000};
 // A page the judge never answers (no AI, an answer that is not one of the fixed words) is asked a few times, then left to the panel's own count until the page changes: every look
 // before this asked again (beta 17 Oct 2026, a sign-in form ending at the person: 595 account-judge calls in 5 minutes, one a second, to the end of the run). Guard: app-core/test/form-ready.test.js.
 export const MAX_NO_ANSWER = 3;
@@ -104,6 +105,8 @@ async function askForm(tab, frameId, again = false) {
   try {
     const config = await settings();
     if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return;   // your own Worker: no app to ask
+    const files = await attachedFilesShown(tab.id, frameId, 'MAIN', timing.fileMs);
+    if (files?.waited) decide('upload', files.shown ? 'waited until the attached file showed' : 'the attached file never showed: judged without it', {ms: files.waited});
     const sketch = await sketchOf(tab.id, frameId, 'MAIN');   // with the one control reader loaded first (judge-sketch.js)
     if (!sketch) return;
     sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
