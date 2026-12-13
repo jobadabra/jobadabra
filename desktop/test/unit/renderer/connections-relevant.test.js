@@ -19,16 +19,16 @@ const listed = (on = {}) => SERVICES.filter(service => isListed(service, on)).ma
 beforeEach(() => { shared.alwaysOnWay = ''; state(); });
 
 test('every service has its rule: a new one cannot be listed without saying what needs it', () => {
-  for (const service of SERVICES) assert.ok(service.required === true || service.id === 'telegram' || typeof service.needed === 'function', service.id);
+  for (const service of SERVICES) assert.ok(service.required === true || typeof service.needed === 'function', service.id);
 });
 
 test('data on this computer, e-mail updates, Always on not picked: only what this person uses', () => {
-  assert.deepEqual(listed(), ['ai', 'gmail', 'extension', 'linkedin-jobs']);
+  assert.deepEqual(listed(), ['ai', 'gmail', 'extension', 'linkedin-jobs', 'telegram']);   // Telegram: "can be used by any users" (owner, 13 Dec 2026)
 });
 
 test('GitHub and Notion come with "On your own accounts"; picking our servers takes them away again', () => {
   shared.alwaysOnWay = 'own';
-  assert.deepEqual(listed(), ['ai', 'notion', 'gmail', 'extension', 'linkedin-jobs', 'cloud']);
+  assert.deepEqual(listed(), ['ai', 'notion', 'gmail', 'extension', 'linkedin-jobs', 'telegram', 'cloud']);
   shared.alwaysOnWay = 'ours';
   assert.ok(!listed().includes('cloud') && !listed().includes('notion'));
   state({settings: {cloud: {repo: 'example/jobs'}, telegramChatId: '1'}});   // a repository set up before: our servers still take it away, until it is what runs
@@ -38,13 +38,9 @@ test('GitHub and Notion come with "On your own accounts"; picking our servers ta
   assert.ok(listed().includes('cloud'), 'nothing picked yet: the repository says the way');
 });
 
-test('Notion is listed while the data is kept there; Telegram when it is picked for updates or nothing else tells the person', () => {
+test('Notion is listed while the data is kept there', () => {
   state({caps: ['links']});
   assert.ok(listed().includes('notion'));
-  state({settings: {notifyBy: ['telegram']}});
-  assert.ok(listed().includes('telegram'));
-  state({notifyBy: []});
-  assert.ok(listed().includes('telegram'));
 });
 
 test('the Cloudflare buttons need Always on in GitHub and a Telegram chat', () => {
