@@ -19,7 +19,7 @@ const CHECK_END = new RegExp([controlStatus.en.nothingChecked, controlStatus.en.
  * The chip words the Jobs check paints (renderer/apply-triage-pick.js chipOf, from the catalog): the triage steps read them here, never a typed copy.
  * Why (10 Nov 2026, owner: "Steps also read words and timings from the app, never copies"): the check's words changed 6 times in 4 days (#3527-#3637) and each typed copy went red after the merge.
  */
-export const CHIP_WORDS = {notChecked: helperTail.notChecked, couldntRead: helperTail.couldntRead, canAutoApply: helperTail.canAutoApply};
+export const CHIP_WORDS = {notChecked: helperTail.notChecked, couldntRead: helperTail.couldntRead, simpleForm: helperTail.simpleForm};
 /** A catalog line as a matcher: its {placeholders} match any words, the rest is the line as the app paints it. */
 export const catalogLine = template => new RegExp(template.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+?'));
 

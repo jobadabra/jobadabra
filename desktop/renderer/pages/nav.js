@@ -296,6 +296,7 @@ export function paletteCommands() {
    ['applied-open', finalText('addApplication'), finalText('addApplicationHint'), 'track add application applied elsewhere outside'],
    ['lead-open', finalText('addMessage'), finalText('addMessageHint'), 'log activity recruiter message email screenshot update']]
     .forEach(([id, label, hint, keywords]) => add('Jobs', label, hint, keywords, () => { openView('jobs'); $(id).click(); }));
+  add('Jobs', t('pagesReadyTab.title'), t('pagesReadyTab.lead'), 'ready to send submit review forms filled applying', () => document.dispatchEvent(new Event('open-ready-tab')));
   button('interviews', 'iv-add', 'upload audio video transcript file');
   button('interviews', 'iv-record', 'start call audio', finalText('nav58'));
   button('interviews', 'iv-recordings', 'files folder finder');

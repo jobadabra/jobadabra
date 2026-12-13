@@ -6,6 +6,9 @@ import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot f
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
 import {sessionList} from './pages/sessions.js';
+import {openSession} from './pages/session-log.js';
+import {createRowApply} from './pages/jobs-apply-row.js';
+import {renderJobs} from './pages/jobs-render.js';
 import {init as wizard} from './pages/wizard.js';
 import {init as cvBuild, cvSaved} from './pages/cv-build.js';
 import {init as linkedinImport} from './pages/linkedin-import.js';
@@ -15,7 +18,7 @@ import {init as strategyReview} from './pages/strategy-review.js';
 import {init as settings} from './pages/settings.js';
 import {init as theme} from './pages/theme.js';
 import {init as textSize} from './pages/text-size.js';
-import {init as nav, paletteCommands} from './pages/nav.js';
+import {init as nav, paletteCommands, openView} from './pages/nav.js';
 import {showTour} from './pages/menu.js';
 import {drawerActions} from './job-drawer/drawer-actions.js';
 import {openReadinessQueue} from './pages/jobs-readiness-queue.js';
@@ -39,6 +42,7 @@ import {init as feedback} from './pages/feedback.js';
 import {init as logs} from './pages/logs.js';
 import {init as happened} from './pages/happened.js';
 import {init as sessions} from './pages/sessions.js';
+import {init as readyTab, showApplyingTab} from './pages/ready-tab.js';
 import {init as sessionNeeds} from './pages/session-needs.js';
 import {init as sessionStop} from './pages/session-stop.js';
 import {init as sessionCancelAll} from './pages/session-cancel-all.js';
@@ -130,6 +134,13 @@ await logs();
 await happened();
 await sessions();
 await sessionNeeds();
+const rowApply = job => createRowApply(job, {rerender: renderJobs}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
+readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
+  session: item => openSession(item.id), answer: (job, missing) => openReadinessQueue(job, missing),
+  apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
+  check: () => document.getElementById('triage-open').click()}});
+document.addEventListener('readiness-checked', showReady);
+document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
 sessionStop();
 sessionCancelAll();
 await sessionLog();
@@ -137,7 +148,7 @@ await runsPage();
 employers();
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
-window.__jp = {showTour, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
+window.__jp = {showTour, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
   terminal: () => { const term = shared.xterm; if (!term) return null; const buffer = term.buffer.active;
     return {rows: term.rows, cols: term.cols, screen: buffer.type, mouse: term.modes.mouseTrackingMode, viewportY: buffer.viewportY,
       lines: Array.from({length: term.rows}, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) || '')}; }};
