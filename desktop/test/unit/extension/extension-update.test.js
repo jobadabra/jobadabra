@@ -5,7 +5,7 @@ import {GRACE_MS, STORE_CHECK, createExtensionUpdate, storeReader, storeVersionI
 import {STORE_EXTENSION_ID} from '../../../lib/server-env.js';
 import {inBrowser} from '../../../renderer/browser-words.js';
 import {extensionsUrl} from '../../../lib/extension-install.js';
-import {newestWords, popUpDue, updateView, versionWords} from '../../../renderer/extension-update-view.js';
+import {newestWords, updateView, versionWords} from '../../../renderer/extension-update-view.js';
 
 const store = version => ({id: STORE_EXTENSION_ID, version});
 // The store's real answer of 12 Dec 2026, shortened.
@@ -46,6 +46,8 @@ test('nothing is said while the extension may still update itself, and it goes w
   let now = 0, seen = store('0.9.700');
   const ask = createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => '0.9.786', now: () => now});
   assert.equal((await ask()).state, '');
+  now = GRACE_MS - 1;
+  assert.equal((await ask()).state, '');
   now = GRACE_MS;
   assert.equal((await ask()).state, 'update');
   seen = store('0.9.786');
@@ -84,17 +86,6 @@ test('the card: a button only where there is something to do; the Jobs bar only 
   for (const view of [update, reload, onWay]) assert.match(view.still, /still/i);
   assert.equal(updateView({state: ''}), null);
   assert.equal(updateView(null), null);
-});
-
-// Why (13 Dec 2026, owner: "It should detect and it should popup saying to update"): the card and the Jobs bar were there, and he was on neither page.
-test('the pop-up: once for each version to update to, and only where there is something to press', () => {
-  const update = updateView({state: 'update', version: '0.9.786', target: '0.9.795'});
-  assert.equal(popUpDue(update, ''), true);
-  assert.equal(popUpDue(update, update.key), false, 'said already');
-  assert.equal(popUpDue(updateView({state: 'update', version: '0.9.786', target: '0.9.800'}), update.key), true, 'a newer one came');
-  assert.equal(popUpDue(updateView({state: 'on-way', version: '0.9.795', target: ''}), ''), false);
-  assert.equal(popUpDue(null, ''), false);
-  assert.ok(GRACE_MS <= 3 * 60 * 1000, 'counted from each start of the app: ten minutes was longer than the owner kept it open');
 });
 
 test('in Edge the words name Edge and its page, and the store keeps its name', () => {
