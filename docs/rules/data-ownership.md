@@ -32,7 +32,7 @@ Read before adding any stored field, file, setting or table. Linked from CLAUDE.
   (`config/notion_template.json` lists only the columns checked at connect; don't add optional ones there.)
 - Files: the CV (every version, Profile → "📎 CV") and tailored CVs (Applications → "Tailored CV") are uploaded too (`desktop/lib/files.js`,
   ≤ 5 MB on Notion's free plan). What's too big (call recordings) is only on the Mac and in the weekly backup (`desktop/lib/backup.js`: iCloud
-  Drive or Documents, last 4, no keys).
+  Drive or Documents, the last 4 of this install, no keys; a test app's stay in its own data folder).
 - **"Trying" without a store connected** (3 Oct 2026, `docs/superpowers/specs/2026-10-03-notion-later.md`): tracking actions answer
   `notionGate.needs(reason)` (`desktop/lib/notion-gate.js`) and the window opens the connect prompt (`renderer/pages/notion-connect.js`). The store
   interface removes these gates as its pieces land; until a gate is gone, it still applies. `lib/migrate.js` moves `profile.md`, `answers.md` and
