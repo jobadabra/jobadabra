@@ -59,10 +59,10 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
 let botApi = null;
 /** Registers the Telegram sender (`telegram.api`: token, method, body -> a promise); null clears it. Takes effect at the next send; without one a send to Telegram is skipped, never thrown. */
 export const useBotApi = fn => { botApi = fn; };
-/** Sends one text to the person's own bot; false with no bot or no sender. Shared with lib/scheduled-report.js. */
-export async function sendBot(storage, text) {
+/** Sends one text to the person's own bot; false with no bot or no sender. `extra`: more of Telegram's own fields. Shared with lib/scheduled-report.js and lib/daily-wire.js. */
+export async function sendBot(storage, text, extra = {}) {
   const token = storage.secret('TELEGRAM_BOT_TOKEN'), chat = storage.settings().telegramChatId;
   if (!token || !chat || !botApi) return false;
-  await botApi(token, 'sendMessage', {chat_id: chat, text});
+  await botApi(token, 'sendMessage', {chat_id: chat, text, ...extra});
   return true;
 }

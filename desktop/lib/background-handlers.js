@@ -22,6 +22,7 @@ import {serversRunSearch} from './one-place.js';
 import {startSchedule} from './schedule.js';
 import {startScheduledApply} from './scheduled-apply.js';
 import {askInstalledTwice} from './two-installs-notice.js';
+import {startDailyMessage} from './daily-wire.js';
 import {watchOrphans} from './orphans.js';
 import {watchSleep, startHeartbeat} from './awake.js';
 
@@ -175,5 +176,6 @@ export function registerBackgroundHandlers(ctx) {
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
   }
   if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)
+  if (!DEMO) startDailyMessage(storage, {app});   // one e-mail or Telegram message a day with everything that waits
   if (!DEMO) setInterval(() => focusReminder().catch(() => {}), 5 * 60 * 1000);
 }

@@ -1,6 +1,7 @@
 // Settings → Notifications over IPC: read and save "Tell me by" and the e-mail address (lib/notify-channel.js). Demo mode never reaches our site.
 // Guarded by test/unit/main/notify-channel.test.js and test/guards/rules/ipc.test.js.
 import {notificationReply, mailChoicesReply} from '../i18n/notification-notices.js';
+import {dailyChoiceSaved} from './daily-message.js';
 import * as channel from './notify-channel.js';
 import * as join from './email-join.js';
 import {followNotify} from './hosted-email.js';
@@ -115,6 +116,7 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
     const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});
+    void dailyChoiceSaved();   // e-mail off: our site forgets the daily list now
     return saved(result, (choice?.by || []).join(','), !!choice?.email);
   });
   // What follows a save from the Notifications card, by a switch, the address or a code.
