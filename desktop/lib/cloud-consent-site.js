@@ -26,8 +26,9 @@ export const owesNo = storage => storage.settings().cloudConsent?.owed === true;
 /** A no the site has not confirmed yet (`owed`: no network, a failed answer) is told again, so its yes never outlives the person's; lib/cloud-runs-wire.js does this every minute, results first (the site deletes its copies). Nothing owed: no request. -> the site's answer, or {ok: true}. */
 export async function repeatNo(storage, options = {}) {
   if (!owesNo(storage)) return {ok: true};
-  const told = await hosted.call(storage, ROUTE, {method: 'DELETE', ...options});
-  if (told.ok && owesNo(storage)) { const {owed: _told, ...rest} = storage.settings().cloudConsent; storage.saveSettings({cloudConsent: rest}); }   // not when the person said yes meanwhile
+  const sent = storage.settings().cloudConsent.no, told = await hosted.call(storage, ROUTE, {method: 'DELETE', ...options});
+  const {owed: _told, ...rest} = storage.settings().cloudConsent || {};
+  if (told.ok && owesNo(storage) && rest.no === sent) storage.saveSettings({cloudConsent: rest});   // this answer is for that no only: after a newer yes or no it says nothing
   return told;
 }
 

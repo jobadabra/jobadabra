@@ -75,3 +75,10 @@ test('the minute look tells an unconfirmed no again, and collects the results be
   await lookOnce(storage, runs, {}, {tell, auto: null});
   assert.deepEqual(steps, ['results', 'no', 'after', 'back'], 'confirmed once, then the usual look');
 });
+
+test('a late confirmation of an older no never ends the repeating of a newer one', async () => {
+  const {storage, now} = rig({cloudConsent: {version: CONSENT_VERSION, no: AT, owed: true}});
+  const newer = {version: CONSENT_VERSION, no: '2026-12-13T10:00:05.000Z', owed: true};   // yes and no again while the first answer was on its way
+  await repeatNo(storage, {fetcher: async () => { storage.saveSettings({cloudConsent: newer}); return Response.json({ok: true}); }});
+  assert.deepEqual(now().cloudConsent, newer, 'still owed: told again at the next look');
+});
