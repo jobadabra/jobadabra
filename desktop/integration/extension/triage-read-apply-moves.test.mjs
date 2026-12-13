@@ -18,6 +18,7 @@ import {OPENS} from '../../e2e/lib/scripted-opens.mjs';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
 import {OWNED_WORKER} from '../../e2e/lib/own-worker.mjs';
 import {at, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
+import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
 import {copyForNight} from '../../ready-fill/extension-copy.mjs';
 import {setExtensionStorage} from '../../ready-fill/extension-storage.mjs';
 import {POST_CORS} from '../../lib/server-http.js';
@@ -191,7 +192,7 @@ for (const [index, [to, expected]] of [['form', {role: 'form'}], ['gone', {unrea
     assert.deepEqual(to === 'form' ? {role: report.look?.role} : {unreadable: report.unreadable, why: report.why}, expected, JSON.stringify(report));
     at('the read\'s tab closed');
     const landed = page => page.url().includes('#from=');   // the tab's address names no session any more
-    for (let i = 0; i < 100 && context.pages().some(landed); i++) await new Promise(resolve => setTimeout(resolve, 100));   // closed right after the report; the assert names a tab that stayed
+    await pollUntil(() => context.pages().filter(landed).map(page => page.url()), open => open.length === 0, {capMs: capOf(10000), tickMs: 100});   // closed right after the report
     assert.deepEqual(context.pages().filter(landed).map(page => page.url()), [], 'the tab of a read that ended stays open');
   }));
 }
@@ -202,7 +203,7 @@ test('a read the app stopped waiting for closes its tab, also where a redirect t
   pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?moved=silent`, session), mode: 'read'});
   await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
   at('the page the redirect leads to');
-  for (let i = 0; i < 100 && !(steps.get(session) || []).includes('looking'); i++) await new Promise(resolve => setTimeout(resolve, 100));
+  await pollUntil(() => steps.get(session) || [], told => told.includes('looking'), {capMs: capOf(10000), tickMs: 100});
   const open = context.pages().filter(landed);
   assert.equal(open.length, 1, 'the read waits on its page');
   over = [{session}];
@@ -212,15 +213,23 @@ test('a read the app stopped waiting for closes its tab, also where a redirect t
   await closed;
 }));
 
-test('a page the person opened is never taken for the app\'s, also when its site redirects the same way', {timeout: 60000}, clocked(50000, async () => {
+test('a page the person opened is never taken for the app\'s, also when its site redirects the same way', {timeout: READ_MS + 30000}, clocked(READ_MS + 15000, async () => {
   closeOnHang();
   const page = await context.newPage(), from = asked.length;
-  await page.goto(`${SCRIPTED.url}?moved=form`, {waitUntil: 'load'});
+  at('the person\'s page, sent on by its site');
+  await page.goto(`${SCRIPTED.url}?moved=signin`, {waitUntil: 'load', timeout: capOf(10000)});
   assert.match(page.url(), /#from=/);
-  await new Promise(resolve => setTimeout(resolve, 1500));   // time for a wrong claim: the app's own tab is armed ~60 ms after its page commits
-  const kept = await worker.evaluate(() => globalThis.chrome.storage.session.get(null));
   const id = await worker.evaluate(async () => (await globalThis.chrome.tabs.query({})).find(tab => /#from=/.test(tab.url))?.id);
   assert.ok(id);
-  assert.deepEqual([kept[`armed:${id}`], kept[`session:${id}`], asked.slice(from).filter(line => /page-kind|review/.test(line))], [undefined, undefined, []]);
+  // The app's own read takes the same redirect after it: once that one has reported, a wrong claim of the person's tab would have been made too.
+  const session = 'tr0000000p', reported = new Promise(resolve => waiters.set(session, resolve));
+  pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?moved=form`, session), mode: 'read'});
+  at('the app\'s own read by the same redirect');
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  assert.equal((await reportOf(reported))?.look?.role, 'form');
+  const kept = await worker.evaluate(() => globalThis.chrome.storage.session.get(null));
+  // The person's page is the sign-in page and the read's is the form, so an ask names whose page was looked at.
+  assert.deepEqual(asked.slice(from).filter(line => line.endsWith(SIGNUP.accountPath)), [], 'the person\'s page was looked at');
+  assert.deepEqual([kept[`armed:${id}`], kept[`session:${id}`], page.isClosed()], [undefined, undefined, false]);
   await page.close();
 }));
