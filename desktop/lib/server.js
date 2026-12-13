@@ -15,6 +15,7 @@ import {listen, portFrom, DEFAULT_PORT, testWithoutOwnPort} from './server-liste
 import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {reportedVersion} from './extension-version.js';
+import {createOldStoreReload} from './old-store-reload.js';
 import {localEnv, latestExtension, developmentCopy, extensionChangedNote, newestExtensionFile, noteExtensionId} from './server-env.js';
 import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
@@ -51,6 +52,10 @@ const tabRuns = new Map();   // browser (else boot) → {urls: Set, at}
 // Why (#2536): versions, IDs and reload notices belong to a browser, just like its tabs; the hidden copy's base version must never describe Chrome.
 const seenByBrowser = new Map();   // browser (else boot/worker) → {seen: {at, version, id}, devCopy}
 let personBrowser = null;
+let storeNewest = '';
+const oldStoreReload = createOldStoreReload();
+/** The version the Chrome Web Store has ('' = not known), told by whoever asked the store (lib/extension-update.js). */
+export const noteStoreNewest = version => { storeNewest = version || ''; };
 let heard = null;
 /** Latest check-in from any browser, including the owned browser: liveness for pooled tab knowledge, without a Chrome version or ID. */
 export const extensionHeard = () => heard;
@@ -104,7 +109,8 @@ function recordTabs(req, report) {
     noteExtensionId(extensionSeen().id);   // only the person's store/folder copy controls the older-copy wording
   }
   const reread = tabsHandler({ids: report.ids, boot: report.boot, browser: report.browser, worker: report.worker, reading: report.reading, sessions: report.sessions}) || [];   // reading: Find jobs using your browser' tabs by ticket (lib/visits.js noteTabs)
-  return {reread, version};
+  const reloadFor = oldStoreReload({store: id === EXTENSION_IDS[1], version: String(report.version || ''), reloadedFor: String(report.reloadedFor || ''), latest: latestExtension(), newest: storeNewest, browser: run});
+  return {reread, version, reloadFor};
 }
 
 // Handle an event after acknowledgment, looking up its job only when needed.
@@ -148,16 +154,16 @@ async function handleTabs(req, res, body, {storage}) {
   if (!request) return;
   const {ok} = request;
   let reread = [];   // read tabs to hand back to an extension that restarted mid-read (lib/visits.js noteTabs)
-  let version = '';   // this reply describes the reporting copy, independently of the person's Chrome check-in
+  let version = '', reloadFor = '';   // reloadFor: an old store copy's one more reload (lib/old-store-reload.js); version: this reply describes the reporting copy, independently of the person's Chrome check-in
   if (ok) {
     try {
       const report = JSON.parse(body?.toString() || '{}');
-      ({reread, version} = recordTabs(req, report));
+      ({reread, version, reloadFor} = recordTabs(req, report));
       void markReportedConfirmations(storage, report.urls || []).catch(error => appLog('extension', `confirmation check failed: ${error.message}`));
     } catch {}
   }
   jsonHeaders(res, ok ? 200 : 401, POST_CORS);
-  jsonBody(res, ok ? {ok, copies: EXTENSION_IDS, latest: latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked() ? {stop: stopAsked()} : {})} : {ok});
+  jsonBody(res, ok ? {ok, copies: EXTENSION_IDS, latest: reloadFor || latestExtension(), build: extensionBuild({repo: pipeline.REPO, version, latest: latestExtension(), packaged: developmentCopy() ? null : packagedBuild()}), ...(reread.length ? {reread} : {}), ...(stopAsked() ? {stop: stopAsked()} : {})} : {ok});
 }
 
 // Acknowledge an extension event before processing its callbacks.

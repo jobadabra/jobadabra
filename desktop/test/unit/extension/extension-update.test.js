@@ -46,6 +46,8 @@ test('nothing is said while the extension may still update itself, and it goes w
   let now = 0, seen = store('0.9.700');
   const ask = createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => '0.9.786', now: () => now});
   assert.equal((await ask()).state, '');
+  now = GRACE_MS - 1;
+  assert.equal((await ask()).state, '');
   now = GRACE_MS;
   assert.equal((await ask()).state, 'update');
   seen = store('0.9.786');
@@ -84,6 +86,12 @@ test('the card: a button only where there is something to do; the Jobs bar only 
   for (const view of [update, reload, onWay]) assert.match(view.still, /still/i);
   assert.equal(updateView({state: ''}), null);
   assert.equal(updateView(null), null);
+});
+
+test('the server is told the store\'s version at every ask, and \'\' when the store did not answer', async () => {
+  const told = [];
+  for (const version of ['0.9.795', '']) await createExtensionUpdate({tell: v => told.push(v), seen: () => null, latest: () => '0.9.786', readStore: async () => version, now: () => 0})();
+  assert.deepEqual(told, ['0.9.795', '']);
 });
 
 test('in Edge the words name Edge and its page, and the store keeps its name', () => {

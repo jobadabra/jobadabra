@@ -12,7 +12,7 @@ import {guarded} from './real-world.js';
 // The address Chrome itself asks for updates (public, no login): the question holds the extension's public id and nothing about the person. prodversion: any Chrome the extension runs on.
 export const STORE_CHECK = `https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=150.0&x=id%3D${STORE_EXTENSION_ID}%26uc`;
 const KEEP_MS = 60 * 60 * 1000, RETRY_MS = 10 * 60 * 1000;
-export const GRACE_MS = 10 * 60 * 1000;   // the extension updates itself within minutes (extension/store-update.js): nothing is said before that
+export const GRACE_MS = 3 * 60 * 1000;   // the extension updates itself within a minute or two (extension/store-update.js): nothing is said before that. Counted from each start of the app, so it stays short
 
 /** The published version in the store's answer, '' when it names none. */
 export const storeVersionIn = xml => /<updatecheck\b[^>]*\sversion="([\d.]+)"/.exec(String(xml))?.[1] || '';
@@ -44,10 +44,11 @@ export function updateOf({seen, latest, store}) {
 }
 
 /** The window's question, answered from the last check-in. newest: the store's version, '' when it did not answer; the card names it in every state (owner, 13 Dec 2026), so the store is asked whatever copy runs. */
-export function createExtensionUpdate({seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
+export function createExtensionUpdate({tell = server.noteStoreNewest, seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
   let first = {key: '', at: 0};
   return async () => {
     const copy = seen(), ships = latest(), newest = await readStore(now());
+    tell(newest);   // an old store copy is asked to load it (lib/old-store-reload.js)
     const found = {...updateOf({seen: copy, latest: ships, store: newest}), newest};
     const key = found.target && `${found.version} ${found.target}`;
     if (key !== first.key) first = {key, at: now()};

@@ -6,7 +6,7 @@
 // Why (7 Nov 2026, owner: "we should combine all of these 3 steps into one. One step does all 3 of them" · "I think it stays stable for the whole period of the job posting being active" · "the store" decides where it is kept).
 import * as engine from './store/engine.js';
 import {matchReads} from './triage-match.js';
-import {readsQuestions} from '../renderer/apply-triage-mode.js';
+import {needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 
 export const VERSION = 1;
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
@@ -116,5 +116,17 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     return found || {};
   }
 
-  return {storedCheck, applyReadiness, settle, cancel: () => { cancels += 1; waiting.clear(); }};
+  /** One job from start to verdict: applyReadiness, then its own questions matched and stored. For a job checked alone; a check of several matches them in one call (settle). → applyReadiness's answer, `check` with its match. */
+  async function checkOne(job, options) {
+    const done = await applyReadiness(job, options);
+    if (done.stored || !needsMatch(done.check)) return done;
+    const matched = (await match([{url: job.url, questions: done.check.questions}]).catch(() => ({})))?.[job.url];
+    waiting.delete(job.url);   // only this job's: another check's forms keep waiting for their own match
+    if (!matched) return done;
+    const check = {...done.check, match: matched};
+    if (storable(check)) await save(job, check);
+    return {...done, check};
+  }
+
+  return {storedCheck, applyReadiness, checkOne, settle, cancel: () => { cancels += 1; waiting.clear(); }};
 }

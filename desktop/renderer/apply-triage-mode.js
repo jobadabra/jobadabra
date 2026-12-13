@@ -6,6 +6,8 @@
  * the drawer never said which answers were missing. The one test every reader of the match uses (lib/triage-read.js, lib/apply-readiness.js, lib/apply-check-first.js, pages/jobs-triage.js). Pure.
  */
 export const readsQuestions = read => read?.simple === true || (read?.simple === false && read.why === 'check');
+/** Whether a read still has to be matched: it has required questions and nobody compared them with the saved details yet. The one rule of every check (one job, a held batch, the Jobs check). Pure. */
+export const needsMatch = read => readsQuestions(read) && read.questions?.length > 0 && !read.match;
 
 /**
  * The highest apply mode a read form allows, with the reason the chip shows.

@@ -305,7 +305,7 @@ test('moving the e2e clock after a quit starts the owned scheduler and records i
     const controller = createBackgroundApplyController({}, {started: readyAt, store: {read: async () => state, interrupted: async () => (state = {...state, state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true})},
       terminals: {list: () => [record], record: () => record, report: () => {}}, browser: {start: async () => { starts++; return {owner: 'owner'}; }},
       config: () => ({mode: 'auto', auto: {waitMin: 1}}), token: () => 'fictional', port: 1, notify: () => {}, log: () => {},
-      reader: {takeEnded: () => []}});
+      reader: {take: () => null, takeEnded: () => []}});
     const moved = await moveBackgroundWaitClock(readyAt + 60001);
     assert.equal(starts, 1, 'the browser the quit closed is restarted without waiting for an alarm');
     assert.equal(record.background.waitDecision, undefined, 'the app clock wake cannot stand in for an extension request');
@@ -356,7 +356,7 @@ test('ordinary sessions never cache an e2e wait decision', async t => {
   const record = {id: 'bg', url: 'https://jobs.example.test/ordinary', background: {}};
   const controller = createBackgroundApplyController({}, {store: {read: async () => state}, browser: {start: async () => ({owner: 'o1'})},
     terminals: {list: () => [record], record: () => record, report: () => {}}, config: () => ({auto: {waitMin: 1}}), token: () => 'fictional', port: 1,
-    reader: {takeEnded: () => []}});
+    reader: {take: () => null, takeEnded: () => []}});
   await controller.handle({action: 'poll', owner: 'o1'});
   assert.equal(Object.hasOwn(record.background, 'waitDecision'), false);
   assert.equal(Object.hasOwn(record.background, 'waitClockOffset'), false);

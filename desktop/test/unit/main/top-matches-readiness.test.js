@@ -11,7 +11,7 @@ function rig(jobs) {
   const handlers = new Map(), storage = {settings: () => ({})}, asked = [];
   let finished;
   const done = new Promise(resolve => { finished = resolve; });
-  keepReadiness(storage, {applyReadiness: async (job, options) => { asked.push([job.code, options]); if (asked.length === 3) finished(); return {kit: {ok: true}, check: null}; }});
+  keepReadiness(storage, {checkOne: async (job, options) => { asked.push([job.code, options]); if (asked.length === 3) finished(); return {kit: {ok: true}, check: null}; }});
   registerJobActionsHandlers({DEMO: false, allowanceBlock: async () => null, cloud: () => false, dispatchCloud: () => { throw new Error('this Mac only'); }, ipcMain: {handle: (name, fn) => handlers.set(name, fn)},
     log: () => {}, needsNotion: () => null, storage, jobsList: async () => ({jobs})});
   return {press: () => handlers.get('command')({}, 'kits'), asked, done};

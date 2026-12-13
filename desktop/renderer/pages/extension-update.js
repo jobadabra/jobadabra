@@ -1,15 +1,23 @@
-// The Chrome extension is older than the app: the notice in Settings → Connections → Chrome extension, the Jobs bar's item (renderer/jobs-notices.js) and the ⌘K command, all drawn from one answer
+// The Chrome extension is older than the app: the notice in Settings → Connections → Chrome extension, the Jobs bar's item (renderer/jobs-notices.js), one pop-up and the ⌘K command, all drawn from one answer
 // (lib/extension-update.js through renderer/extension-update-view.js), asked every minute, on focus and when the extension's card is read. It goes as soon as the version matches.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {inBrowser} from '../browser-words.js';
-import {updateView} from '../extension-update-view.js';
+import {popUpDue, updateView} from '../extension-update-view.js';
 import {setExtensionNotice} from '../jobs-notices.js';
 import {$, show} from './core.js';
 
 let view = null, browserApp = 'Google Chrome';
 let toastMessage = () => {};   // startup.js's, handed in by app.js: importing it here makes a cycle through settings.js
 const words = text => inBrowser(text, browserApp);   // Edge's name and address when the extension is there
+
+// The pop-up, on any page (owner, 13 Dec 2026: "It should detect and it should popup saying to update"): its click opens the browser's extensions page. Remembered until the app closes (sessionStorage outlives ⌘R).
+const SHOWN = 'extensionUpdatePopUp';
+function popUp() {
+  if (!popUpDue(view, sessionStorage.getItem(SHOWN))) return;
+  sessionStorage.setItem(SHOWN, view.key);
+  toastMessage({title: words(view.title), body: words(view.step), action: {label: view.button, run: openExtensionUpdate}, target: {card: 'extension'}, tone: 'warn'});
+}
 
 function paint() {
   show($('ext-update'), !!view);
@@ -21,6 +29,7 @@ function paint() {
   $('ext-update-still').textContent = words(view.still);
   $('ext-update-open').textContent = view.button;
   show($('ext-update-open'), !!view.button);
+  popUp();
 }
 
 /** Asks the app again and redraws every place; an answer that cannot be read leaves what is shown. browser: the app name of the browser the extension is in, when the caller knows it. */
