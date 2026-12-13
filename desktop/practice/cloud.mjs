@@ -26,6 +26,17 @@ async function caught(site, folder) {
   if (twice.length) throw new Error(`PRESSED TWICE: ${twice.map(([job]) => job).join(', ')}`);
 }
 
+// Why (14 Dec 2026, #4702): our servers take only a job that already has its tailored CV and its letter. Both are the made-up person's fixture PDF, written at every start, so an earlier test person gets them too and no AI is asked.
+async function giveFiles(page, folder, urls) {
+  const read = async () => (await page.evaluate(() => window.pilot.jobs())).jobs.filter(job => urls.includes(job.url));
+  for (const {code} of await read()) for (const dir of [path.join(folder, 'cv', 'tailored'), path.join(folder, 'cover-letter', 'jobs')]) {
+    fs.mkdirSync(dir, {recursive: true});
+    fs.copyFileSync(path.join(folder, 'cv.pdf'), path.join(dir, `${code.replace(/[^a-z0-9]/gi, '')}.pdf`));
+  }
+  const ready = (await read()).filter(job => job.tailored && job.letter).length;
+  if (ready !== urls.length) throw new Error(`${ready} of ${urls.length} jobs have a tailored CV and a letter`);
+}
+
 async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FOLDER)) {
   if (!Object.hasOwn(TEST_SITES, name) || !['', 'new', 'caught', 'offline'].includes(action)) throw new Error('usage: npm run practice:cloud -- <staging|real> [new|caught|offline]');
   const refusal = practiceRefusal(folder, {name: TEST_FOLDER});
@@ -54,6 +65,7 @@ async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FO
   const held = await launch({profile: folder, env, args: [DESKTOP, '--use-mock-keychain']});   // the app's own sealing key is a stand-in too: this run asks the real Keychain nothing
   const ended = new Promise(resolve => held.app.process().once('exit', resolve));   // not the window's close: a quit hands a run over first, and must not be cut short
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => held.close().finally(() => process.exit(0)));
+  const jobs = testJobs(site, fresh ? id : fs.readFileSync(path.join(folder, 'install-id.txt'), 'utf8').trim());
   if (fresh) {
     await held.page.evaluate(async ({strategy, engine}) => {
       const saved = await window.pilot.saveStrategy(strategy);
@@ -62,14 +74,15 @@ async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FO
       await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', cvName: 'cv.pdf'});
     }, {strategy: applicantDraft(), engine: action !== 'offline'});
     const ctx = {data: (entity, method, kwargs) => storeCall({profile: folder, store: 'sqlite'}, entity, method, kwargs)};
-    for (const job of testJobs(site, id)) {
+    for (const job of jobs) {
       if (!isCatchingForm(job.url, site)) throw new Error('a test job is not our catching form');
       await addKitJob(ctx, {...job, fit: 90, kit: {answers: [], cover_letter: 'I would like to work at Practice Co.', check_before_sending: [], eligible: true}, description: 'Practice Co in Zurich looks for an office assistant. This job is made up.'});
     }
+    await giveFiles(held.page, folder, jobs.map(job => job.url));
     await held.page.reload();
     await held.page.waitForSelector('.view:not([hidden])', {timeout: 30000});
     say(`a made-up person with 6 jobs is ready. Its install id is in ${path.join(folder, 'install-id.txt')}; its e-mail for Always on: ${EMAIL}`);
-  }
+  } else await giveFiles(held.page, folder, jobs.map(job => job.url));
   await held.shot('cloud-test-start');
   say(action === 'offline' ? 'offline: this app reaches no site' : `this app talks to ${site} and can send its own form only. Quit it (⌘Q) to hand a run over`);
   await ended;
