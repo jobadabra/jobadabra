@@ -15,7 +15,7 @@ before(() => {
     await kit.go('settings');
     await kit.until(() => document.getElementById('hosted-turn-on'), 'the card of our servers');
     const {shared} = await import('./pages/shared.js'), {READ} = await import('./pages/always-on-state.js');
-    await kit.until(() => shared.hosted, 'the first read');
+    await kit.until(() => shared.hosted && document.querySelector('[data-run-mode].is-active'), 'the first read, and Settings drawn from it');
     const press = mode => document.querySelector(`[data-run-mode="${mode}"]`).click();
     const see = () => ({mode: document.querySelector('[data-run-mode].is-active')?.dataset.runMode, text: document.getElementById('run-mode-text').textContent,
       picked: document.querySelector('#aon-choices [aria-checked="true"]')?.dataset.choice, oursShown: !document.getElementById('setting-hosted').hidden, line: document.getElementById('hosted-status').textContent});
