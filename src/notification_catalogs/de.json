@@ -112,6 +112,28 @@
   "weekly.title": "Suchanalyse",
   "weekly.period": "Letzte 7 Tage",
   "weekly.fullReport": "Vollständiger Bericht in Notion",
+  "try.lead": "Das hast du noch nicht ausprobiert",
+  "try.open": "Öffnen",
+  "try.prep": "Vorbereitung aufs Gespräch: wahrscheinliche Fragen mit Antworten aus deinem Lebenslauf.",
+  "try.review": "Auswertung des Gesprächs: was gut lief und was du üben solltest.",
+  "try.record": "Ein Gespräch aufnehmen: du bekommst Abschrift und Auswertung. Alle müssen vorher zustimmen.",
+  "try.calendar": "Der Gesprächskalender: was ansteht, mit Tag und Uhrzeit.",
+  "try.tailor": "Lebenslauf anpassen: deine eigene Erfahrung, für eine Stelle neu formuliert. Das kann den Treffer verbessern.",
+  "try.batch": "Auf mehrere Stellen auf einmal bewerben: wähle deine starken Treffer, Jobadabra füllt alle Formulare aus.",
+  "try.match": "Lebenslauf prüfen: sieh, was eine Ausschreibung verlangt und dein Lebenslauf nicht nennt.",
+  "try.import": "Eine Stelle importieren: füge einen Link ein, und sie bekommt Bewertung und Lebenslauf wie die anderen.",
+  "try.fact.nationality": "Gib deine Staatsangehörigkeit einmal an",
+  "try.fact.zone_eu": "Gib einmal an, ob du in der EU und der Schweiz arbeiten darfst",
+  "try.fact.zone_uk": "Gib einmal an, ob du in Großbritannien arbeiten darfst",
+  "try.fact.zone_us": "Gib einmal an, ob du in den USA arbeiten darfst",
+  "try.fact.notice": "Gib deine Kündigungsfrist einmal an",
+  "try.fact.start": "Gib dein frühestes Startdatum einmal an",
+  "try.fact.salary": "Gib deine Gehaltsvorstellung einmal an",
+  "try.fact.languages": "Gib deine Sprachen einmal an",
+  "try.factText": {
+    "one": "{count} Formular hat danach gefragt. Jedes spätere nutzt deine Antwort.",
+    "other": "{count} Formulare haben danach gefragt. Jedes spätere nutzt deine Antwort."
+  },
   "insight.basedApplications": {
     "one": "Auf Basis von Bewerbungsdaten, {count} Bewerbung.",
     "other": "Auf Basis von Bewerbungsdaten, {count} Bewerbungen."

@@ -109,6 +109,28 @@
   "weekly.title": "Analisi della ricerca",
   "weekly.period": "Ultimi 7 giorni",
   "weekly.fullReport": "Rapporto completo in Notion",
+  "try.lead": "Da provare",
+  "try.open": "Apri",
+  "try.prep": "La preparazione al colloquio: domande probabili, con risposte tratte dal tuo CV.",
+  "try.review": "L’analisi del colloquio: che cosa ha funzionato e che cosa allenare.",
+  "try.record": "Registrare un colloquio: ottieni trascrizione e analisi. Prima tutti devono essere d’accordo.",
+  "try.calendar": "Il calendario dei colloqui: che cosa ti aspetta, con giorno e ora.",
+  "try.tailor": "Adattare il CV: la tua esperienza, riscritta per un’offerta. Il punteggio può salire.",
+  "try.batch": "Candidarsi a più offerte insieme: scegli le migliori e Jobadabra compila tutti i moduli.",
+  "try.match": "Controllare il CV: vedi che cosa chiede un annuncio e il tuo CV non dice.",
+  "try.import": "Importare un’offerta: incolla un link e avrà un punteggio e un CV come le altre.",
+  "try.fact.nationality": "Indica la tua nazionalità una volta",
+  "try.fact.zone_eu": "Indica una volta se puoi lavorare nell’UE e in Svizzera",
+  "try.fact.zone_uk": "Indica una volta se puoi lavorare nel Regno Unito",
+  "try.fact.zone_us": "Indica una volta se puoi lavorare negli Stati Uniti",
+  "try.fact.notice": "Indica il tuo preavviso una volta",
+  "try.fact.start": "Indica una volta quando puoi iniziare",
+  "try.fact.salary": "Indica lo stipendio desiderato una volta",
+  "try.fact.languages": "Indica le tue lingue una volta",
+  "try.factText": {
+    "one": "{count} modulo l’ha chiesto. I prossimi useranno la tua risposta.",
+    "other": "{count} moduli l’hanno chiesto. I prossimi useranno la tua risposta."
+  },
   "insight.basedApplications": {
     "one": "Sulla base dei dati delle candidature, {count} candidatura.",
     "other": "Sulla base dei dati delle candidature, {count} candidature."

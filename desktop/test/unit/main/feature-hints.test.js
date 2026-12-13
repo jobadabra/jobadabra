@@ -168,3 +168,19 @@ test('a fresh install: nothing is new to it, also once setup is done', t => {
   me.setupDone = true; me.now += DAY;
   assert.deepEqual([me.hints.news(), me.start().news()], [[], []]);
 });
+
+test('the Monday line: the first feature not tried, at most twice with its hint; then the top missing fact, never both', async t => {
+  const me = person(t, {jobs: [...STRONG, lacking(4), lacking(5)]}), read = [];
+  const held = async () => { read.push(1); return []; };
+  assert.deepEqual(await me.hints.weekly(held), {name: 'tailor', env: 'tailor'});
+  assert.deepEqual(read, [], 'a feature to name: Your details are not read');
+  me.hints.weeklySent('tailor');
+  assert.equal(me.hints.free(), true, 'a line in a message does not take the day');
+  assert.equal(me.ask('job', GAIN), 'tailor', '[Open] lands where its button is');
+  me.hints.answer('tailor', 'not-now'); me.now += 8 * DAY;
+  assert.equal(me.ask('job', GAIN), null, 'the line and the hint: shown twice, never again');
+  assert.deepEqual(await me.hints.weekly(held), {name: 'fact nationality', env: 'fact:nationality:2'});
+  assert.equal(await me.hints.weekly(async () => null), null, 'Your details could not be read');
+  me.hints.weeklySent('fact nationality');
+  assert.deepEqual(me.sent.map(each => each.props), [{feature: 'tailor', where: 'weekly', answer: 'shown'}, {feature: 'tailor', where: 'app', answer: 'not-now'}, {feature: 'fact', where: 'weekly', answer: 'shown'}]);
+});

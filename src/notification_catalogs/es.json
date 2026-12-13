@@ -109,6 +109,28 @@
   "weekly.title": "Análisis de la búsqueda",
   "weekly.period": "Últimos 7 días",
   "weekly.fullReport": "Informe completo en Notion",
+  "try.lead": "Algo que no has probado",
+  "try.open": "Abrir",
+  "try.prep": "La preparación de la entrevista: preguntas probables, con respuestas sacadas de tu CV.",
+  "try.review": "El análisis de la entrevista: qué funcionó y qué practicar.",
+  "try.record": "Grabar una entrevista: obtienes una transcripción y un análisis. Antes, todos deben aceptar.",
+  "try.calendar": "El calendario de entrevistas: lo que viene, con el día y la hora.",
+  "try.tailor": "Adaptar el CV: tu propia experiencia, reescrita para un empleo. La puntuación puede subir.",
+  "try.batch": "Solicitar varios empleos a la vez: elige los mejores y Jobadabra rellena todos los formularios.",
+  "try.match": "Comprobar el CV: mira lo que pide una oferta y tu CV no dice.",
+  "try.import": "Importar un empleo: pega un enlace y tendrá puntuación y CV como los demás.",
+  "try.fact.nationality": "Indica tu nacionalidad una vez",
+  "try.fact.zone_eu": "Di una vez si puedes trabajar en la UE y Suiza",
+  "try.fact.zone_uk": "Di una vez si puedes trabajar en el Reino Unido",
+  "try.fact.zone_us": "Di una vez si puedes trabajar en Estados Unidos",
+  "try.fact.notice": "Indica tu preaviso una vez",
+  "try.fact.start": "Indica una vez cuándo puedes empezar",
+  "try.fact.salary": "Indica tu salario deseado una vez",
+  "try.fact.languages": "Indica tus idiomas una vez",
+  "try.factText": {
+    "one": "{count} formulario lo ha pedido. Los siguientes usarán tu respuesta.",
+    "other": "{count} formularios lo han pedido. Los siguientes usarán tu respuesta."
+  },
   "insight.basedApplications": {
     "one": "Basado en datos de candidaturas, {count} candidatura.",
     "other": "Basado en datos de candidaturas, {count} candidaturas."

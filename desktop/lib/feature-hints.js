@@ -35,6 +35,7 @@ const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: stora
 /**
  * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses})` -> what the words and the button need, or a falsy value.
  * `many`: one hint for several things (a Profile fact each), so no one use ends it; `when` then gives the `key` the limits count by.
+ * `weekly`: its moment for the Monday report, which has no open job (else `when` says it).
  * Not here on purpose: what already has its own notice at the right moment (Re-score, Ready to send, Gmail, LinkedIn, Telegram, Always on, the extension).
  */
 export const HINTS = {
@@ -44,13 +45,13 @@ export const HINTS = {
   }},
   review: {at: 'interviews', when: ({storage}) => { const draft = interviews.drafts(storage).find(one => one.status === 'ready'); return draft && {draft: draft.id}; }},
   record: {at: 'interviews', when: ({storage, now}) => { const job = coming(storage, now, 2)[0]; return job?.company && {company: job.company}; }},
-  tailor: {at: 'job', when: ({storage, ctx}) => {
+  tailor: {at: 'job', weekly: ({storage}) => { const left = strongLeft(storage); return left.length >= 3 && left.some(one => one.code && !one.tailored); }, when: ({storage, ctx}) => {
     const job = strongLeft(storage).find(one => one.url === ctx.url), {from, to} = ctx;
     return job?.code && !job.tailored && Number.isInteger(from) && Number.isInteger(to) && to > from && strongLeft(storage).length >= 3 && {from, to};
   }},
   fact: {at: 'jobs', many: true, when: ({storage, ctx}) => { const fact = stillMissing(factsAsked(storage), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url}; }},
   batch: {at: 'jobs', when: ({storage, uses}) => { const count = Math.min(uses('apply'), jobsOf(storage).filter(applied).length); return count >= 3 && strongLeft(storage).length >= 3 && {count}; }},
-  match: {at: 'job', when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
+  match: {at: 'job', weekly: ({seen}) => seen.panels.length >= PANELS, when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
   calendar: {at: 'interviews', when: ({storage, now}) => coming(storage, now, 60).length >= 2 && {}},
 };
@@ -133,7 +134,20 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     save();
     return fresh;
   }
+  /** The Monday report's line, in the list's order: {name, env} with env 'record', or without a feature to name the top missing fact, 'fact:notice:4'. `held()`: Your details, read only then. */
+  async function weekly(held) {
+    if (!storage.settings().setupDone) return null;
+    for (const [name, hint] of Object.entries(hints)) {
+      if (hint.many || steps.isUsed(name) || !mayShow(name)) continue;
+      if (quietly(() => (hint.weekly || hint.when)({storage, now: now(), ctx: {}, seen: state, uses: steps.uses}))) return {name, env: name};
+    }
+    const open = factsAsked(storage).filter(each => mayShow(`fact ${each.id}`)), fact = open.length ? stillMissing(open, await held()) : null;
+    return fact && {name: `fact ${fact.id}`, env: `fact:${fact.id}:${Math.min(fact.count, 999)}`};
+  }
   return {
+    weekly: held => weekly(held).catch(() => null),
+    /** The report went out with it: it counts as one of the times it was shown. It takes no day and starts no pause, so [Open] lands where the hint with its button can show. */
+    weeklySent(key) { state.shown[key] = {times: (state.shown[key]?.times || 0) + 1, day: state.shown[key]?.day || ''}; tell(key.split(' ')[0], 'shown', 'weekly'); save(); },
     tour: place => quietly(() => tour(place)) || false,
     toured,
     news: () => quietly(news) || [],

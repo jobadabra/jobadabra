@@ -4,6 +4,7 @@
 import * as claudeCode from './claude-code.js';
 import {dailyArgs, SEARCH_BUDGET_S, triggerEnv} from './pipeline-args.js';
 import {run} from './pipeline-run.js';
+import {weeklyLine} from './weekly-line.js';
 import {APP_STEPS} from './press-stages.js';
 import {watchGuest} from './linkedin-guest-on.js';
 import {cadence} from './cadence.js';
@@ -90,7 +91,11 @@ export async function searchSteps(storage, onLine, mode, trigger = 'you', exec =
     // SEARCH WITH SEARCHING ON GOOGLE!"; src/sources/boards_first.py, boards_ahead.py) and discovers the fixed boards' employers beside them.
     onLine('Searching job boards…');   // the same two lines as before: the live log, its chips and the pill read them (renderer/find-card-model.js, run-status.js)
     onLine('Checking employer career pages' + (ai ? ', then reading and scoring new jobs…' : '…'));
-    ({code, result} = await step(dailyArgs(storage, {mode, budget, discoverBeside: true}), SEARCH.what, SEARCH.counts));
+    const args = dailyArgs(storage, {mode, budget, discoverBeside: true}), monday = await weeklyLine(args);
+    Object.assign(env, monday.env);
+    const done = await step(args, SEARCH.what, SEARCH.counts);
+    ({code, result} = done);
+    monday.after(done.stdout);
   }
   if (scout && left() < STEP_MIN_S) timeUp(SCOUT.what, SCOUT.counts);   // still due: the next press runs it
   else if (scout) {

@@ -30,7 +30,7 @@ from .. import digest, store, notification_cards as cards
 from ..notion.ledger import REPLY
 from . import cost, engine, enrich, score
 from . import insights_data as data_of
-from . import learning, quality
+from . import learning, quality, try_line
 from .writing_rules import RULES as WRITING_RULES
 from .insights_text import (  # noqa: F401 — moved; kept importable from here
     HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural,
@@ -244,8 +244,11 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
         **door_field(report.get('next_action'))}})
     learning.publish(stores, report['issues'], now, model)
     if send:
-        send(cards.with_buttons(weekly_message(report, stores.link(row['id']) or ''), keyboard(row['id']),
+        tried = try_line.chosen()
+        send(cards.with_buttons(weekly_message(report, stores.link(row['id']) or '', tried), keyboard(row['id']),
                                 [['insight.useful', 'insight.notUseful', 'insight.act']]), keyboard(row['id']))
+        if tried:
+            print(f'{try_line.SENT}{tried[1]}')
     return f"Weekly report sent: {report['headline']} ({usd:.3f} USD)"
 
 

@@ -8,7 +8,7 @@ Owner, 13 Dec 2026: "Yes, as drawn" (the blue line, the 8 features, the limits, 
 - [x] 1/4 Site: "Used after a hint" on App usage, the privacy line, /open for Interviews (web #719) (proof: none: merged in the private site repo as 6d53560)
 - [x] 2/4 App: the list, the daily limit, the 8 hints, the events; the tip line removed (#4672) (proof: desktop/test/unit/main/feature-hints.test.js)
 - [x] 3/4 App: 4 mini-tours, New in this version, the 8-stop first tour, the missing Profile fact (proof: desktop/integration/app/screen-mini-tours.test.js)
-- [ ] 4/4 App: the Monday line, or the top missing fact
+- [x] 4/4 App: the Monday line, or the top missing fact (proof: tests/unit/ai/test_try_line.py, desktop/test/unit/main/weekly-line.test.js)
 
 ## In short
 The app keeps one list of features. Each has a condition read from what the person has done. When one is true and the feature was never used,
@@ -80,7 +80,8 @@ One line at the end of the weekly report: "One thing you haven't tried: {feature
 - [Open] uses the site's /open page. Today it opens Jobs or Applying only, so it needs Interviews and one feature name. It only shows the place, never starts work.
 - A report made on GitHub (the older Always on) has no marks, so it has no line.
 - It uses the same list and the same "at most twice".
-- No feature to name: the top missing fact instead ("Add X: N jobs asked for it this week"). Never both.
+- No feature to name: the top missing fact instead ("Add your notice period once. 4 forms asked for it."). Never both.
+- It starts no 7-day pause: [Open] lands where the hint with its button can show. The line and the hint together are shown at most twice.
 
 ## 6. Measuring
 - New event `feature_hint` {feature, where: app | tour | weekly, answer: shown | opened | not-now}, once each per person. Same switch as the other reports.
