@@ -88,9 +88,13 @@ else
 fi
 restage() {   # only a checkout that has the copy: one that never ran the app has nothing to keep fresh
   [ -d desktop/shared/app-core ] && [ -f desktop/scripts/stage-current.mjs ] && command -v node >/dev/null 2>&1 || return 1
-  node desktop/scripts/stage-current.mjs >>"$LOG" 2>&1 && return 1
-  node desktop/scripts/stage.mjs --files-only >>"$LOG" 2>&1 && log "restaged desktop/shared" && return 0
-  log "restage of desktop/shared failed"; notify "desktop/shared could not be re-copied: run npm start once"; return 1
+  node --input-type=module -e "import {copiesCurrent} from './desktop/scripts/stage-current.mjs'; process.exit(copiesCurrent('.', 'desktop/shared') ? 0 : 1)" >>"$LOG" 2>&1 && return 1
+  node desktop/scripts/stage.mjs --files-only >>"$LOG" 2>&1 && { rm -f "$STATE.restage"; log "restaged desktop/shared"; return 0; }
+  log "restage of desktop/shared failed"
+  # said at most once an hour, as in skip(): this runs every 2 minutes
+  now="$(now_s)" last="$(cat "$STATE.restage" 2>/dev/null)"
+  if [ $((now - ${last:-0})) -ge 3600 ]; then echo "$now" > "$STATE.restage"; notify "desktop/shared could not be re-copied: run npm start once"; fi
+  return 1
 }
 old="$(git rev-parse HEAD)" new="$(git rev-parse origin/main)"
 [ "$old" = "$new" ] && { clear_state; restage && notify "The app's copy of the bot code was old and is renewed: restart the app"; exit 0; }

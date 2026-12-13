@@ -1,6 +1,7 @@
 // Guard: release — without it the app, restarted from source after an update, answers Telegram with the old bot code while Python already sends the new buttons.
 // Why (owner, 13 Dec 2026: "Dismiss · …" answered "Unknown button"): the app's own restart does not run npm start, so shared/ stayed at the morning's copy.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,7 +44,13 @@ test('a copy is current only while every source file is in it, unchanged', () =>
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
-test('every start from source looks, before main.js reads shared/', () => {
+test('every start from source looks, before main.js reads shared/, and an error in the look never stops the start', () => {
   const start = fs.readFileSync(path.join(desktop, 'start.js'), 'utf8');
-  assert.ok(start.indexOf('isCurrent(') > 0 && start.indexOf('isCurrent(') < start.indexOf("import('./main.js')"));
+  assert.match(start, /\ntry \{[^}]*await outdated\(\)[\s\S]*\} catch \(error\) \{ console\.error\(`Building shared[\s\S]*import\('\.\/main\.js'\)/);
+});
+
+// Why (13 Dec 2026, "the app starts" red on #4670): the module read process.argv[1] as a path; Electron puts a flag there, so the import threw and no window opened.
+test('the check loads whatever the app was started with', () => {
+  const script = `process.argv[1] = '--remote-debugging-port=0'; await import(${JSON.stringify(new URL('../../../scripts/stage-current.mjs', import.meta.url).href)});`;
+  execFileSync(process.execPath, ['--input-type=module', '-e', script], {stdio: 'pipe'});
 });

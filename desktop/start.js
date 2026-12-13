@@ -12,13 +12,11 @@ const stage = path.join(here, 'scripts', 'stage.mjs');
 const testRun = Object.keys(process.env).some(name => name.startsWith('JOBADABRA_SMOKE') || name === 'JOBADABRA_PTY_SMOKE');
 const missing = !fs.existsSync(path.join(here, 'shared', 'app-core', 'extension.js'));
 // Why (owner, 13 Dec 2026: a Telegram button answered "Unknown button"): a pull by hand, then the app's own restart, staged nothing, so the bot kept its old copy while Python, read from
-// the checkout, already sent the new buttons. A test run never re-stages: other tests read the same folder.
-const outdated = async () => !testRun && !(await import('./scripts/stage-current.mjs')).isCurrent(path.resolve(here, '..'), path.join(here, 'shared'));
-if (fs.existsSync(stage) && (missing || await outdated())) {
-  try {
-    execFileSync(process.execPath, [stage], {cwd: here, stdio: 'inherit', env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}});
-  } catch (error) { console.error(`Building shared/ failed: ${error.message}`); }
-}
+// the checkout, already sent the new buttons. A test run never looks: suites side by side read the same folder.
+const outdated = async () => !testRun && !process.env.JOBADABRA_E2E && !(await import('./scripts/stage-current.mjs')).isCurrent(path.resolve(here, '..'), path.join(here, 'shared'));
+try {
+  if (fs.existsSync(stage) && (missing || await outdated())) execFileSync(process.execPath, [stage], {cwd: here, stdio: 'inherit', env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}});
+} catch (error) { console.error(`Building shared/ failed: ${error.message}`); }
 try {
   await import('./main.js');
 } catch (error) {

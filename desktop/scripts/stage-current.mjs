@@ -25,14 +25,9 @@ const newest = file => (fs.statSync(file).isDirectory() ? Math.max(0, ...fs.read
 // leaves this file old; a full staging writes it last. So it is current when it is not older than the copies it is built from.
 const bundled = shared => { const bundle = path.join(shared, 'bot-worker.js'); return fs.existsSync(bundle) && fs.statSync(bundle).mtimeMs >= newest(path.join(shared, 'app-core')); };
 
-/** True while every source file of `repo` is in `shared`, unchanged. A few hundred small reads, so cheap enough for each start and each auto-pull. */
+/** True while every source file of `repo` is in `shared`, unchanged. A few hundred small reads, so cheap enough for each start.
+ *  tools/auto-pull.sh asks this one at every run: its --files-only staging never renews the bundle. */
 export const copiesCurrent = (repo, shared) => COPIES.every(([from, to]) => same(path.join(repo, from), path.join(shared, to)));
 
 /** The same, and the bot bundle was built from those copies: what a start from source needs. */
 export const isCurrent = (repo, shared) => copiesCurrent(repo, shared) && bundled(shared);
-
-// `node desktop/scripts/stage-current.mjs`: exit 1 when the copies are old. tools/auto-pull.sh asks at every run; only the copies, as its --files-only staging never renews the bundle.
-if (process.argv[1] && import.meta.filename === fs.realpathSync(process.argv[1])) {
-  const desktop = path.resolve(import.meta.dirname, '..');
-  process.exit(copiesCurrent(path.resolve(desktop, '..'), path.join(desktop, 'shared')) ? 0 : 1);
-}
