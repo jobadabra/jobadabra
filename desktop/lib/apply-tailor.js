@@ -18,6 +18,16 @@ export async function tailorChosen(jobs, tailor, report = () => {}) {
   return {ready: jobs.filter(job => !out.has(job.url)), left};
 }
 
+/** One job's CV and letter for the schedule: a job whose tailored CV is there (`kept()`, its CV) gets only the letter, so a letter that failed never pays for the CV again. -> {ok, letter, error?}. */
+export async function finishJob(job, {kept, posting, letter, both}) {
+  const cv = job.tailored && !job.letter ? kept() : null;
+  if (!cv) return both();
+  const read = await posting();
+  if (!read.ok) return {ok: false, error: read.error};
+  const made = await letter({...read, code: job.code}, cv);
+  return {ok: true, letter: made.ok, ...(made.ok ? {} : {error: made.error})};
+}
+
 /** The batch's step: `tailor` null = the box is not ticked, nothing changes. -> {chosen: the jobs that may start, outcomes: with the left-out jobs last, each with its reason}. */
 export async function tailorFirst({chosen, outcomes}, tailor, report) {
   if (!tailor) return {chosen, outcomes};

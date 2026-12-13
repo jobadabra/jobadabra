@@ -74,7 +74,7 @@ const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silen
 export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
 
 export function registerApplyHandlers(ctx) {
-  const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, aiNeeded = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, tailorCv = null, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
+  const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, aiNeeded = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, tailorCv = null, finishJob = null, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
   // Why (7 Nov 2026, owner's 0.9.13 retest): old extension code filled the forms and nothing said so; a press that opens Chrome says it ('' when the copy is current or unknown). Not for the hidden browser: it carries its own copy.
   const withNote = result => (result?.ok ? {...result, extensionNote: staleNote()} : result);
   const needExtension = () => (DEMO ? null : extensionGate());   // a Chrome form with no extension to fill it: install it first (lib/extension-gate.js)
@@ -396,7 +396,7 @@ export function registerApplyHandlers(ctx) {
   /** One job's tailored CV and cover letter for the schedule (lib/scheduled-apply.js). -> {ok, letter} or {ok: false, error, refused?}; `refused`: no AI, no credit or the trial is over, so no other job would do better. */
   const tailorFor = async job => {
     const blocked = aiNeeded() || await allowanceBlock();
-    return blocked ? {...blocked, ok: false, refused: true} : tailorCv(job.code, named(job), {show: false, quiet: true});
+    return blocked ? {...blocked, ok: false, refused: true} : finishJob(job, named(job));
   };
   return {showForm, applyBatch, tailorFor};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
 }

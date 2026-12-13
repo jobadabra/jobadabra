@@ -117,7 +117,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   // One job's check with its questions matched, or null when there is none now. `fresh`: whether a new one may be made (the hidden browser reads no form while it fills or sends one).
   async function checkOf(step, job, fresh) {
     if (!fresh) return {read: await step.storedCheck(job)};
-    const done = await step.checkOne(job, {notices: 'none'});
+    const done = await step.checkOne(job, {notices: 'none', schedule: true});
     if (done.kit?.refused === true || done.cancelled) return {stop: true, read: null};   // no AI, no credit, Stop: no other job would do better
     // Why (13 Dec 2026, seen in the practice app): with no application written (its posting could not be read) the batch cannot start the job, however simple its form is: three of them on top of the list started nothing at every run.
     if (done.kit?.ok === false) return {read: null, made: true};
@@ -133,7 +133,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   }
 
   // One candidate through its check and its tailoring. `spend` counts what was made. -> 'ready' | 'no' (its form is not for this run) | 'later' | 'unread' | 'untailored' | 'refused' (no AI for a CV) | 'enough' (no tailoring left) | 'stop'.
-  async function place(job, {step, fresh, groups, allowIneligible, spend}) {
+  async function place(job, {step, fresh, groups, allowIneligible, spend, until}) {
     const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
     report.step();
     if (stop) return 'stop';
@@ -144,6 +144,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     if (!groups.some(group => split[group].length)) return 'no';
     if (finished(job)) return 'ready';
     if (spend.tailors >= MAX_TAILORS) return 'enough';
+    if (until()) return 'stop';
     spend.tailors++;
     const cv = await tailored(job);
     report.step();
@@ -155,7 +156,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     const step = readiness(), found = {ready: [], later: [], unread: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0}, fresh = canRead();
     for (const job of step ? jobs : []) {
       if (found.ready.length >= n || spend.checks >= MAX_CHECKS || until()) break;
-      const verdict = await place(job, {step, fresh, groups, allowIneligible, spend});
+      const verdict = await place(job, {step, fresh, groups, allowIneligible, spend, until});
       if (verdict === 'stop' || verdict === 'enough') break;
       if (verdict === 'refused') { found.untailored.push(job.url); break; }
       found[verdict]?.push(job.url);
@@ -249,15 +250,19 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   }
   const anyDue = () => Object.keys(MODES).some(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null);
 
-  /** Prepares the next run's jobs (form checked, CV and letter tailored) while nothing else happens; a run that becomes due stops it after the job it is at. Starts no application. */
+  // Why (14 Dec 2026, red journey on #4702): preparing ran beside the person's own "Check apply readiness" and the two took turns on one form reader, so the person's check hung. It waits, and goes on at a later look.
+  const giveWay = () => anyDue() || !!readiness()?.askedNow?.();
+
+  /** Prepares the next run's jobs (form checked, CV and letter tailored) while nothing else happens; a run that becomes due, or a check the person asks for, stops it before its next step. Starts no application. */
   async function ahead() {
-    if (busy || anyDue() || browserMissing() || !canRead()) return;
+    if (busy || giveWay() || browserMissing() || !canRead()) return;
     const next = nextUp(), made = next && madeFor(next.kind, next.slot);
     if (!next || made && (made.full || made.checks >= MAX_CHECKS || made.tailors >= MAX_TAILORS || clock() - made.at < AHEAD_MS)) return;
     busy = true;
+    let stopped = false;   // then the next look goes on at once, not an hour later
     try {
-      const {ready, checks, tailors} = await prepare(next.kind, next.n, {spent: made, until: anyDue});
-      save('ahead', {kind: next.kind, slot: next.slot, at: clock(), checks, tailors, full: ready.size >= next.n});
+      const {ready, checks, tailors} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
+      save('ahead', {kind: next.kind, slot: next.slot, at: stopped ? 0 : clock(), checks, tailors, full: ready.size >= next.n});
       log('apply', 'next scheduled run prepared', {kind: next.kind, ready: ready.size, checks, tailors});
     } catch (error) { log('apply', 'preparing the next scheduled run failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }
   }

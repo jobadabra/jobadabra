@@ -18,6 +18,7 @@ import {registerJobLetterHandlers} from './job-letter-handlers.js';
 import * as pipeline from './pipeline.js';
 import {registerReadyHandlers} from './ready-handlers.js';
 import {readinessOf} from './apply-readiness-registry.js';
+import {finishJob} from './apply-tailor.js';
 import * as strategy from './strategy.js';
 import {log as appLog} from './log.js';
 import {currentDocx} from './cv-docx.js';
@@ -101,6 +102,7 @@ export function registerKitHandlers(ctx) {
     return {ok: exit === 0, ineligible: ineligible || ''};
   };
   const tailorCv = (code, name = 'this job', options = {}) => trackTailoring('tailor', options.quiet ? 'batch' : 'you', flow => tailorOne(flow, code, name, options));   // Flow health
+  const finish = (job, name) => finishJob(job, {kept: () => cvlib.load(storage, job.code)?.cv, posting: () => pipeline.posting(storage, job.code), letter: makeJobLetter, both: () => tailorCv(job.code, name, {show: false, quiet: true})});   // the schedule's
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
   // clean-code-ok: Why (12 Dec 2026): the function is as complex as before (52); only its head changed, to take the person's request (lib/tailor-feedback.js); splitting it is its own refactor.
@@ -240,5 +242,5 @@ export function registerKitHandlers(ctx) {
     }).catch(error => log(`Tailor CVs failed: ${error.message}`));
     return {ok: true, started: true, text: 'Tailoring started.'};
   });
-  return {prepareKitFor, tailorCv};   // the groups that draft a kit or tailor a CV on the way (apply, the CV handlers) use these
+  return {prepareKitFor, tailorCv, finishJob: finish};   // the groups that draft a kit or tailor a CV on the way (apply, the CV handlers) use these
 }

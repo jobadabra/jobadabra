@@ -352,3 +352,14 @@ test('after a saved answer every stored check that lacked something is compared 
   assert.deepEqual(lists, [{stages: ['Saved', 'Kit ready']}]);
   assert.equal(await readiness.compareAgain(), 0, 'c still lacks its answer');
 });
+
+test('the schedule can tell somebody asked for a check: while it runs and a minute after, never because of its own', async () => {
+  let now = 1e12, free = () => {};
+  const readiness = createReadiness({storage: {}, call: async () => null, clock: () => new Date(now), readForm: () => new Promise(resolve => { free = () => resolve(null); }), prepareKit: async () => ({ok: true})});
+  const go = async options => { const done = readiness.applyReadiness({url: 'https://jobs.example.test/k', kit: true}, options); await new Promise(resolve => setImmediate(resolve)); const during = readiness.askedNow(); free(); await done; return during; };
+  assert.equal(await go({schedule: true}), false);
+  assert.equal(readiness.askedNow(), false);
+  assert.equal(await go(), true);
+  now += 59_000; assert.equal(readiness.askedNow(), true);
+  now += 1000; assert.equal(readiness.askedNow(), false);
+});
