@@ -5,7 +5,6 @@
 // Job: run the backbone
 import fs from 'node:fs';
 import path from 'node:path';
-import {linkRuntime} from './background-proof.mjs';
 import {browserAskSeen} from './browser-ask.mjs';
 import {familySecret} from './engine.mjs';
 import {pageText} from './notion.mjs';
@@ -29,7 +28,8 @@ export function setupBackgroundAnswer(body, previous) {
   return previous?.(body) ?? null;
 }
 
-export async function runWizard(ctx) {
+/** The first-run setup, step by step, to a set-up app. `linkBrowser(profile)`: lib/background-proof.mjs linkRuntime, handed in by the suite. Each step reports through ctx.run; a failed one throws. */
+export async function runWizard(ctx, {linkBrowser} = {}) {
   const {page, appKey: KEY} = ctx;
   const previous = ctx.proxy.canned();
   ctx.proxy.setCanned(body => setupBackgroundAnswer(body, previous));
@@ -122,8 +122,8 @@ export async function runWizard(ctx) {
     await saveWizardStrategy(ctx);
   }, {needs: ctx.needs});
   await ctx.run('finishing the setup without Notion opens the Jobs list, with the strategy kept on this Mac', async () => {
-    // Why (13 Dec 2026): finishing with Ready to send on gets Jobadabra's browser (owner: "Yes, start it by itself"); linked here, so no run downloads 200 MB (Windows has no link).
-    linkRuntime(ctx.profile);
+    // Why (13 Dec 2026): finishing with Ready to send on gets Jobadabra's browser (owner: "Yes, start it by itself"); linked here, so no run downloads 200 MB (Windows has no link). Handed in: this file must not reach playwright (a desktop unit test loads it).
+    linkBrowser(ctx.profile);
     await browserAskSeen(page);
     await page.click('#finish');
     await page.waitForFunction(() => !!document.querySelector('.view:not([hidden])'), null, {timeout: 60000});

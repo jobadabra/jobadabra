@@ -7,6 +7,7 @@ import path from 'node:path';
 import {applicantDraft} from './applicant-seed.mjs';
 import {browserAskSeen} from './browser-ask.mjs';
 import {DUMMY_KEY} from './engine.mjs';
+import {linkRuntime} from './background-proof.mjs';
 import {runWizard} from './wizard.mjs';
 import {RECONNECT} from './notion-reuse.mjs';
 
@@ -55,7 +56,7 @@ export async function ensureSetUp(ctx, options = {}) {
     await ctx.run('the app is seeded as a set-up install from the existing workspace', () => fastSeed(ctx, options), {needs: ctx.needs, critical: true});   // every later step needs a set-up app
   } else {
     console.log(`The ${ctx.suite} suite's Notion page has no workspace yet: building it once with the real wizard path.`);
-    await runWizard(ctx);
+    await runWizard(ctx, {linkBrowser: linkRuntime});
   }
 }
 
