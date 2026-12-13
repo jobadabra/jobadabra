@@ -35,6 +35,13 @@ export function pick(way) {
   draw();
 }
 
+// The person's own press on a way: Connections then lists what that way needs (services-list.js ownAccounts). A link that only opens the card calls pick(), which is no choice.
+function choose(way) {
+  shared.alwaysOnWay = way;
+  window.dispatchEvent(new Event('always-on-way'));
+  return pick(way);
+}
+
 // The free key, then the card. A failure leaves the picked way as it was and says why, with Retry. Another pick meanwhile wins: the key is kept, the view does not move.
 async function fetchKey() {
   if (keyStep && !keyStep.error) return;   // already asking
@@ -79,7 +86,7 @@ export function draw() {
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill').replaceChildren(pill(...statePill(now), {dot: true}));
-  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: pick, label: NAME}));
+  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: choose, label: NAME}));
   $('aon-choice-note').textContent = notice({now, picked});
   show($('aon-choice-note'), !!notice({now, picked}));
   show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);

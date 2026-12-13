@@ -22,7 +22,7 @@ import {detailsChanged} from './details-drafts.js';
 import {profileTab, showContact} from './profile.js';
 import {startDefault} from '../tab-choice.js';
 import {byStore} from '../store-words.js';
-import {SERVICES, isRequired} from './services-list.js';
+import {SERVICES, isListed, isRequired} from './services-list.js';
 import {openLinkedinConsent, refreshLinkedin, view as linkedinView} from './linkedin-consent.js';
 import {openEasyApply, refreshEasyApply, view as easyApplyView} from './easy-apply-consent.js';
 import {rowOf as easyApplyRow} from '../easy-apply-words.js';
@@ -116,6 +116,11 @@ function statusFrom({extension, google, gmail}) {
 export const keptExtension = () => lastChecks()?.extension || null;
 // From what's known: the kept answer is shown at once, then the real checks land a moment later.
 const quickStatus = () => { const last = lastChecks(); return statusFrom({extension: extensionFrom(last?.extension), google: last?.google, gmail: last?.gmail}); };
+/** Whether a connection's card (its id without "setting-") belongs in ⌘K: the same rule as the Connections list (services-list.js isListed); a card that is no service always does. */
+export function serviceListed(id) {
+  const service = SERVICES.find(one => one.id === id);
+  return !service || (!!shared.state?.secrets && isListed(service, quickStatus().on));
+}
 async function serviceStatus() {
   const [google, seen, found, gmail, update] = await Promise.all([window.pilot.googleStatus().catch(() => ({})), window.pilot.extensionSeen().catch(() => null),
     window.pilot.extensionInstall().catch(() => null), window.pilot.gmailStatus().catch(() => ({})), window.pilot.extensionUpdate().catch(() => null)]);
@@ -182,7 +187,7 @@ function renderConnections(status) {
   };
   // A service still being checked sits with the connected ones until it answers (it usually is).
   const connected = service => on[service.id] || checking[service.id];
-  const listed = SERVICES.filter(service => !service.shown || service.shown());
+  const listed = SERVICES.filter(service => isListed(service, on));
   $('conn-on').replaceChildren(...listed.filter(connected).map(card));
   $('conn-off').replaceChildren(...listed.filter(service => !connected(service)).map(card));
   show($('conn-off-head'), listed.some(service => !connected(service)));
@@ -212,7 +217,7 @@ export function noteCheck(part) {
   refreshServices();
 }
 // A connection changed in the app (Always on turned on or off): the cards follow at once, from what's known.
-for (const name of ['linkedin-changed', 'easy-apply-changed']) window.addEventListener(name, () => refreshServices());
+for (const name of ['linkedin-changed', 'easy-apply-changed', 'always-on-way']) window.addEventListener(name, () => refreshServices());
 export function refreshServices() {
   if (shared.state?.secrets) renderServices(quickStatus());
 }
