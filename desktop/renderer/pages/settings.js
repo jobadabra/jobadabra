@@ -10,7 +10,8 @@ import {icon} from '../icons.js';
 import {betaText, testText, updateText} from '../update-text.js';
 import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
-import {versionWords} from '../extension-update-view.js';
+import {stateLine} from '../state-line.js';
+import {standingTone, versionWords} from '../extension-update-view.js';
 import {SERVICE_CACHE, aiService, aiSource, extensionFrom, justStarted, lastChecks} from '../service-status.js';
 import {aiProblem} from '../ai-switch-guard.js';
 import {chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
@@ -108,7 +109,7 @@ function statusFrom({extension, google, gmail}) {
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
   const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, ai: ai.words};
   const checking = {google: !google, extension: extension.checking};
-  return {on, detail, words, checking, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
+  return {on, detail, words, checking, tone: {extension: standingTone(extension)}, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
 }
 // The extension's state: renderer/service-status.js extensionFrom (a kept record is judged at the time it was kept).
 // The extension card's first paint reads the same kept record (pages/extension-setup.js), so there is one copy.
@@ -123,18 +124,6 @@ async function serviceStatus() {
   const kept = live.checking ? keptExtension() : record;
   try { localStorage.setItem(SERVICE_CACHE, JSON.stringify({google: {connected: !!google.connected, email: google.email || ''}, gmail: {connected: !!gmail.connected, email: gmail.email || ''}, extension: kept})); } catch {}
   return {...statusFrom({extension: live.checking && kept ? extensionFrom(kept) : live, google, gmail}), folder: found?.folder || ''};
-}
-export function stateLine(on, detail = '', checking = false, words = '') {
-  if (checking) {
-    const line = el('span', 'service-state is-checking');
-    line.append(el('span', 'spinner'), t('pagesCommon.checking'));
-    return line;
-  }
-  const line = el('span', `service-state${on ? ' is-on' : ''}`);
-  const text = on ? `${t('pagesSetup.connected')}${detail ? ` · ${detail}` : ''}` : (words || t('pagesCommon.notConnected'));
-  line.append(icon(on ? 'check-circle' : 'info'), el('span', 'service-state-text', text));  // long details end in "…"
-  line.title = text;
-  return line;
 }
 // An extension that is installed but not talking to the app needs one press (its options page pairs itself on
 // opening), not the install steps: every button that would send the user to those steps connects instead.
@@ -174,7 +163,7 @@ function showAlert(prefix, missing, status) {
   $(`${prefix}-alert-go`).onclick = () => (connect ? connectExtension() : openSetting(missing.id));
 }
 function renderConnections(status) {
-  const {on, detail, words = {}, missing, checking = {}} = status;
+  const {on, detail, words = {}, missing, checking = {}, tone = {}} = status;
   show($('connections-dot'), !!missing);
   showAlert('conn', missing, status);
   const card = service => {
@@ -187,8 +176,8 @@ function renderConnections(status) {
     button.addEventListener('click', () => (service.id === 'linkedin-jobs' ? openLinkedinConsent({mode: needsYou ? 'renew' : on['linkedin-jobs'] ? 'manage' : 'turn-on'})
       : service.id === 'linkedin-easy-apply' ? openEasyApply() : connectsNow(service, status) ? connectExtension() : openSetting(service.id)));
     const actions = el('span', 'service-actions');
-    actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id]), button);  // state, then the way in
-    box.append(tile(service.icon, on[service.id] && !needsYou ? 'good' : 'warn'), text, actions);
+    actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id], tone[service.id]), button);  // state, then the way in
+    box.append(tile(service.icon, on[service.id] && !needsYou && tone[service.id] !== 'warn' ? 'good' : 'warn'), text, actions);
     return box;
   };
   // A service still being checked sits with the connected ones until it answers (it usually is).
@@ -239,7 +228,7 @@ export function showServicesNow() {
   renderKnown();
 }
 function renderServices(status) {
-  const {on, detail, words = {}, missing, checking} = status;
+  const {on, detail, words = {}, missing, checking, tone = {}} = status;
   renderConnections(status);
   renderDiagnostics(status);
   renderUpdate();
@@ -248,8 +237,8 @@ function renderServices(status) {
   $('ov-services').replaceChildren(...SERVICES.filter(isRequired).map(service => {
     const card = Object.assign(document.createElement('button'), {type: 'button', className: 'service-card', title: t('pagesSetup.openService', {service: service.name})});
     const text = el('span', 'service-text');
-    text.append(el('b', '', service.name), stateLine(on[service.id], detail[service.id], checking[service.id], words[service.id]));
-    card.append(tile(service.icon, on[service.id] ? 'good' : 'warn'), text);
+    text.append(el('b', '', service.name), stateLine(on[service.id], detail[service.id], checking[service.id], words[service.id], tone[service.id]));
+    card.append(tile(service.icon, on[service.id] && tone[service.id] !== 'warn' ? 'good' : 'warn'), text);
     card.addEventListener('click', () => openSetting(service.id));
     return card;
   }));
@@ -289,11 +278,11 @@ export function showRunMode() {
   $('run-mode-more').textContent = repo ? t('pagesSetup.manageAlways') : t('pagesSetup.learnAlways');
   $('tz-note').textContent = t('pagesSetup.timeZone', {zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
 }
-function renderDiagnostics({on, detail, checking}) {
+function renderDiagnostics({on, detail, checking, tone}) {
   const version = document.querySelector('[data-version]')?.textContent?.trim();
   $('diag-app').replaceChildren(stateLine(true, version));
   $('diag-app').firstChild.lastChild.textContent = t('pagesShortSettings.m338', {"value1": version ? ` · ${version}` : ''});
-  $('diag-ext').replaceChildren(stateLine(on.extension, detail.extension, checking?.extension));
+  $('diag-ext').replaceChildren(stateLine(on.extension, detail.extension, checking?.extension, '', tone?.extension));
   $('diag-search').textContent = $('last-search').textContent;
 }
 // Updates: this version, and whether it's the latest (the app checks at start and every 10 minutes; Check now asks GitHub).

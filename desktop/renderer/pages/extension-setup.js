@@ -7,12 +7,13 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, message, osPick, show} from './core.js';
 import {extensionFrom, extensionState, justStarted} from '../service-status.js';
-import {newestWords, versionWords} from '../extension-update-view.js';
+import {newestWords, standingTone, versionWords} from '../extension-update-view.js';
 import {foldFollows} from '../fold-follows.js';
 import {lookedText} from '../extension-looked.js';
 import {inBrowser, retarget} from '../browser-words.js';
 import {refreshExtensionUpdate} from './extension-update.js';
-import {keptExtension, noteCheck, stateLine} from './settings.js';
+import {keptExtension, noteCheck} from './settings.js';
+import {stateLine} from '../state-line.js';
 import {toastMessage} from './startup.js';
 
 function showStray(entry) {
@@ -37,7 +38,7 @@ let browserApp = 'Google Chrome';  // the browser the extension is (or will be) 
 
 // One state drawn: the pill, its sentence, Connect, and the install steps (opened or closed only when the state changes: foldFollows).
 function drawCard(state) {
-  const pill = stateLine(state.on, state.on ? versionWords(state.version, state.standing) : '', state.checking, state.words);
+  const pill = stateLine(state.on, state.on ? versionWords(state.version, state.standing) : '', state.checking, state.words, standingTone(state));
   pill.id = 'ext-status';
   $('ext-status').replaceWith(pill);
   retarget($('setting-extension'), browserApp, '#ext-stray, #ext-looked, #ext-path');  // Chrome's words become Edge's when that is where it is
