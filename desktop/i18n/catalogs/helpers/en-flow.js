@@ -287,6 +287,7 @@ export const messages = {
   "onDemand": "Runs on demand",
   "runsDaily": "runs daily",
   "runsEvery": "runs every {hours} h",
+  "runsTimesDaily": "runs {count} times a day",
   "scheduleNext": "{every} · next {day} {clock}",
   "emailNames": "The email names {company} but doesn't specify the role.",
   "invitationNames": "The invitation names {company} but doesn't specify the role.",

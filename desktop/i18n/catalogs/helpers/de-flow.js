@@ -284,6 +284,7 @@ export const messages = {
   "onDemand": "Läuft auf Abruf",
   "runsDaily": "läuft täglich",
   "runsEvery": "läuft alle {hours} Std.",
+  "runsTimesDaily": "läuft {count}-mal täglich",
   "scheduleNext": "{every} · nächster Lauf {day} {clock}",
   "emailNames": "Die E-Mail nennt {company}, aber keine Stelle.",
   "invitationNames": "Die Einladung nennt {company}, aber keine Stelle.",

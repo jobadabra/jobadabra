@@ -285,6 +285,7 @@ export const messages = {
   "onDemand": "Rulează la cerere",
   "runsDaily": "rulează zilnic",
   "runsEvery": "rulează la fiecare {hours} h",
+  "runsTimesDaily": "rulează de {count} ori pe zi",
   "scheduleNext": "{every} · următorul {day} {clock}",
   "emailNames": "E-mailul numește {company}, dar nu precizează rolul.",
   "invitationNames": "Invitația numește {company}, dar nu precizează rolul.",

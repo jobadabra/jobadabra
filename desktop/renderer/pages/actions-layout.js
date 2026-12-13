@@ -13,7 +13,7 @@ function showSchedules() {
   const next = shared.nextRuns || {};
   document.querySelectorAll('[data-task-schedule]').forEach(node => {
     const kind = node.dataset.taskSchedule;
-    node.textContent = scheduleLine(schedule[kind], next[kind]);
+    node.textContent = scheduleLine(schedule[kind], next[kind], new Date(), kind);
   });
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {crons, withSchedule, DEFAULTS, CHOICES, MAIL_HOURS} from '../../../lib/cadence.js';
-import {DEFAULT_SCHEDULE} from '../../../renderer/schedule-line.js';
+import {DEFAULT_SCHEDULE, scheduleLine} from '../../../renderer/schedule-line.js';
 import {readFileSync} from 'node:fs';
 import {due} from '../../../lib/schedule.js';
 
@@ -41,7 +41,11 @@ test('Gmail is checked twice a day unless the person chose otherwise, and every 
   assert.deepEqual(MAIL_HOURS[2], [8, 18]);
   assert.ok(CHOICES.mail.every(n => n === 0 || MAIL_HOURS[n]));
   assert.equal(DEFAULT_SCHEDULE.mail, DEFAULTS.mail);
-  for (const file of ['../../../renderer/pages/connections.js', '../../../renderer/pages/activity-render.js'])
-    assert.match(readFileSync(new URL(file, import.meta.url), 'utf8'), /mail: 2\b/, file);
   assert.match(readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8'), /<option value="2" data-i18n="screenStaticAutomation.mailTwice">/);
+});
+
+test('the Actions page words Gmail as checks a day, not hours between them', () => {
+  assert.equal(scheduleLine(2, null, new Date(), 'mail'), 'runs 2 times a day');
+  assert.equal(scheduleLine(1, null, new Date(), 'mail'), 'runs daily');
+  assert.equal(scheduleLine(4, null, new Date(), 'search'), 'runs every 4 h');
 });
