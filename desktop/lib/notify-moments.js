@@ -2,7 +2,7 @@
 // (owner, 13 Dec 2026: "I've seen many users forget to confirm their email" · "If they dismiss.. We come again with a popup in some time"; it was day 3 and day 10), and one when the site stopped the mail on day 14; with 2/2 also an application that waited over an hour (waited) and Full automation with nobody who can be told (lost). The moments the window itself
 // detects (match, reply, recruiter: renderer/notify-detect.js) are recorded here too. Each opens once for the address; a new address starts over. The window asks (pages/notify-moment.js) and shows what it is told.
 // State: `settings.notifyOffer = {emailAt, confirms, moments: {confirm, stopped, waited, lost, match, reply, recruiter: ISO}}`, written only here. Guard: test/unit/main/notify-moments.test.js.
-import {workingChannel} from '../renderer/notify-words.js';
+import {toConfirm, workingChannel} from '../renderer/notify-words.js';
 
 export const CONFIRM_TIMES = 6, CONFIRM_GAP = 20 * 60 * 60 * 1000;   // the pop-up right after the address is saved, then at most once a day, 5 more times
 
@@ -20,6 +20,8 @@ export function createNotifyMoments(storage) {
   function reminder(state, now, done) {
     if (!(state.email || state.join) || state.serviceOff) return null;
     if (state.unconfirmedStopped) return done.stopped ? null : {moment: 'stopped', days: 14, email: state.email};
+    // Why (Gitar on #4676): the pop-up's own rule. A state it has nothing to say for (e-mails not switched on at the site yet) took the day's one pop-up slot and showed nothing.
+    if (!toConfirm(state)) return null;
     const last = Date.parse(done.confirm) || 0;
     return (mine().confirms || 0) < CONFIRM_TIMES && now - last >= CONFIRM_GAP ? {moment: 'confirm', email: state.join || state.email} : null;
   }

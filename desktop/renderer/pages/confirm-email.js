@@ -38,7 +38,7 @@ function draw(wait) {
 function otherRow({id, profile, computer, lastSeen}, ticks) {
   const words = el('span', '', ''), day = shortDay(lastSeen);
   words.append(el('b', '', profile || t('helperState.otherProfile')), el('span', 'muted small', [computer && t('helperState.otherOn', {computer}), day && t('helperState.otherSeen', {day})].filter(Boolean).join(' · ')));
-  const row = el(ticks ? 'label' : 'div', 'check-row');
+  const row = ticks ? el('label', 'check-row') : el('div', 'check-row');
   if (ticks) { const box = el('input', ''); box.type = 'checkbox'; box.value = id; box.addEventListener('change', drawStop); row.append(box); }
   row.append(words);
   return row;

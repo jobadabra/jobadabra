@@ -17,6 +17,15 @@ test('a part that is missing or cannot be read is left out', async () => {
   assert.equal((await installNames({readText: () => { throw new Error('no file'); }}, {details: async () => { throw new Error('offline'); }, computer})).profile, '');
 });
 
+test('a slow profile (Notion) does not hold the save: what is known goes now, and the name goes with the next one', async () => {
+  const person = storage(); let answer;
+  const details = () => new Promise(resolve => { answer = resolve; });
+  assert.equal((await installNames(person, {details, computer, waitMs: 1})).profile, 'DevOps Engineer');
+  answer({full_name: 'Alex Example'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await installNames(person, {details, computer})).profile, 'Alex Example · DevOps Engineer');
+});
+
 test('the profile is read once an hour, not for every e-mail', async () => {
   const person = storage(); let reads = 0;
   const details = async () => { reads++; return {full_name: `Alex ${reads}`}; };

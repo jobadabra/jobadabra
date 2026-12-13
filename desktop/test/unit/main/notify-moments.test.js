@@ -36,6 +36,7 @@ test('a working channel (confirmed, or a connected bot), an unsubscribed address
   assert.equal(moments.next(pending({telegram: true, by: ['email', 'telegram', 'app']}), later), null, 'the bot is a channel');
   assert.equal(moments.next(pending({serviceOff: true}), later), null);
   assert.equal(moments.next(pending({email: ''}), later), null);
+  assert.equal(moments.next(pending({sending: false}), later), null, 'the site sends no mail yet: the pop-up would show nothing');
   assert.equal(moments.next(pending(), later)?.moment, 'confirm', 'positive control');
 });
 
