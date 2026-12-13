@@ -1,6 +1,6 @@
 // Usage signals for the PostHog funnel: seconds spent on a screen (with input vs idle) and which named control was clicked, where. Numbers and fixed words only, never text. Guarded by test/unit/renderer/usage-signals.test.js.
 export const IDLE_AFTER_S = 60;   // no input for this long: the screen is open but nobody is using it
-const CONTROL = /^[a-z][a-z0-9_-]{0,29}$/;
+export const CONTROL = /^[a-z][a-z0-9_-]{0,29}$/;
 const NAME_ATTRS = ['data-command', 'data-palette', 'data-view', 'data-settings-go'];
 const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 
@@ -31,6 +31,8 @@ export function createUsage({send, now = Date.now, idleAfterS = IDLE_AFTER_S, mi
       send({kind: 'ui_click', page: view, control, x: Math.max(0, Math.min(100, Math.round(x / width * 100))), y: Math.max(0, Math.min(100, Math.round(y / height * 100)))});
       return true;
     },
+    stuck(story) { if (view) send({kind: 'ui_stuck', page: view, ...story}); },   // renderer/stuck-signals.js
+    paletteEmpty() { if (view) send({kind: 'palette_empty', page: view}); },   // a ⌘K search that found nothing; what was typed never leaves the window
   };
 }
 
