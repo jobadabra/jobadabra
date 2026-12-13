@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {COPIES, isCurrent} from '../../../scripts/stage-current.mjs';
+import {COPIES, copiesCurrent, isCurrent} from '../../../scripts/stage-current.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -29,6 +29,7 @@ test('a copy is current only while every source file is in it, unchanged', () =>
     assert.equal(isCurrent(repo, shared), true);
     fs.utimesSync(bundle, at(-1), at(-1));
     assert.equal(isCurrent(repo, shared), false, 'the copies are newer than the bundle: a files-only staging (tools/auto-pull.sh) ran last');
+    assert.equal(copiesCurrent(repo, shared), true, 'auto-pull must not copy again every 2 minutes for a bundle it never renews');
     fs.utimesSync(bundle, at(1), at(1));
     const deep = path.join(repo, 'app-core', 'src', 'bot-copy', 'en.js');
     fs.writeFileSync(deep, 'new!');   // the same length: the words are compared, not the size

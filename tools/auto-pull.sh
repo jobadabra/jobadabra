@@ -2,9 +2,10 @@
 # Keeps the owner's checkout (~/jobadabra) on origin/main by itself (owner, 14 Oct 2026: a hand `git pull` found the checkout a day behind).
 # A macOS launch agent runs it every 2 minutes. It only fast-forwards a clean `main`: a modified tracked file, another branch, a detached HEAD or a
 # diverged history is skipped (never a stash, reset or overwrite) and said after 10 minutes, hourly. A detached HEAD already on origin/main with no edited tracked file heals itself. After an update it says whether the app needs a
-# restart (main process, lib, preload, engine, extension) or only ⌘R (window). When the update touches what desktop/scripts/stage.mjs copies into
-# desktop/shared/ (app-core/src, the recipe/alias schemas, the ladder files), it re-copies them (--files-only: overwrite, never delete or swap) so a
-# running app that lazily imports a new lib file never hits a missing shared file (17 Oct 2026: ERR_MODULE_NOT_FOUND writing-rules.js). Guard: tests/test_auto_pull.py.
+# restart (main process, lib, preload, engine, extension) or only ⌘R (window). At every run, also one with nothing to pull, it compares desktop/shared/ with what
+# desktop/scripts/stage.mjs copies into it (app-core/src, the recipe/alias schemas, the ladder files) and re-copies it when old (--files-only: overwrite, never delete or swap), so a
+# running app that lazily imports a new lib file never hits a missing shared file (17 Oct 2026: ERR_MODULE_NOT_FOUND writing-rules.js).
+# Why (13 Dec 2026, owner: a Telegram button said "Unknown button"): it re-copied only after its own pull; a pull by hand left the copy old for good.
 #   tools/auto-pull.sh               one check (what the launch agent runs)
 #   tools/auto-pull.sh --install     write and load the launch agent (~/Library/LaunchAgents/com.jobpilotto.autopull.plist)
 #   tools/auto-pull.sh --uninstall   unload and remove it
@@ -85,18 +86,21 @@ else
   log "healed: detached HEAD at $at, back on main"
   notify "Back on main (was detached at $at)"
 fi
+restage() {   # only a checkout that has the copy: one that never ran the app has nothing to keep fresh
+  [ -d desktop/shared/app-core ] && [ -f desktop/scripts/stage-current.mjs ] && command -v node >/dev/null 2>&1 || return 1
+  node desktop/scripts/stage-current.mjs >>"$LOG" 2>&1 && return 1
+  node desktop/scripts/stage.mjs --files-only >>"$LOG" 2>&1 && log "restaged desktop/shared" && return 0
+  log "restage of desktop/shared failed"; notify "desktop/shared could not be re-copied: run npm start once"; return 1
+}
 old="$(git rev-parse HEAD)" new="$(git rev-parse origin/main)"
-[ "$old" = "$new" ] && { clear_state; exit 0; }
+[ "$old" = "$new" ] && { clear_state; restage && notify "The app's copy of the bot code was old and is renewed: restart the app"; exit 0; }
 git merge-base --is-ancestor HEAD origin/main || skip "local main has commits origin/main lacks (not a fast-forward)" "git -C $REPO log origin/main..main, then rebase or move them to a branch"
 dirty="$(git status --porcelain --untracked-files=no | head -3 | cut -c4- | tr '\n' ' ')"
 [ -z "$dirty" ] || skip "modified tracked files: ${dirty% }" "git -C $REPO status, then commit them in a worktree branch or discard"
 git merge --ff-only --quiet origin/main 2>>"$LOG" || skip "fast-forward refused (see $LOG)" "read $LOG"
 clear_state
 changed="$(git diff --name-only "$old" "$new")"
-if echo "$changed" | grep -q -E '^(app-core/src/|extension/(recipe-schema\.js|alias-schema\.js|ladder/)|desktop/scripts/stage\.mjs)'; then
-  command -v node >/dev/null 2>&1 && node desktop/scripts/stage.mjs --files-only >>"$LOG" 2>&1 \
-    && log "restaged desktop/shared" || { log "restage of desktop/shared failed"; notify "Updated, but desktop/shared could not be re-copied: run npm start once"; }
-fi
+restage || true
 if echo "$changed" | grep -q -E '^(desktop/main\.js|desktop/lib/|desktop/preload\.cjs|desktop/shared/|src/|app-core/src/|extension/)'; then
   what='restart the app'
 elif echo "$changed" | grep -q '^desktop/renderer/'; then
