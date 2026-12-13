@@ -27,7 +27,7 @@ import {writePrivate} from './private-file.js';
 import * as letterStyle from './letter-style.js';
 
 export function registerCvAndLettersHandlers(ctx) {
-  const {BrowserWindow, DEMO, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring} = ctx;
+  const {BrowserWindow, DEMO, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, aiGate = async () => null} = ctx;
   // CV match (Jobs ⋯ and the session card): this job's posting against the CV, on request. The last answer is kept per job for the CV it was made with.
   ipcMain.handle('matchSaved', (_, code) => { if (DEMO) return demo.matchSaved; const cv = cvlib.baseCv(storage); return cv ? matchCheck.saved(storage, String(code), cv) : null; });
   ipcMain.handle('matchCheck', async (_, code) => {
@@ -65,15 +65,17 @@ export function registerCvAndLettersHandlers(ctx) {
   });
   // Every "Tailor my CV" in the window (the session page, where the form panel's "Tailor in Jobadabra" sends the person; Jobs; the job drawer): while it runs the form's panel says
   // "Tailoring in Jobadabra…" (cvOf → the review poll); when it is done, the job's open form starts again so the tailored CV is attached from the start (lib/tailored-restart.js).
-  // Why (27 Oct 2026, owner; 12 Dec 2026): tailoring starts in the window, never in the form's panel ("the extension is not that smart to adapt on the fly and replace the general CV
+  // Why (27 Oct 2026, owner; 12 Dec 2026; 13 Dec 2026: "Tailor and apply" asks for it without the review window, `show` false): tailoring starts in the window, never in the form's panel ("the extension is not that smart to adapt on the fly and replace the general CV
   // with the tailored one"); the job drawer's call also carries what the person asked of the CV and the facts they confirmed (lib/tailor-request.js).
-  ipcMain.handle('tailorCv', async (_, code, name, url, {ask = '', use = [], skip = []} = {}) => {
+  ipcMain.handle('tailorCv', async (_, code, name, url, {ask = '', use = [], skip = [], show = true} = {}) => {
+    const blocked = await aiGate();   // our AI's credit or free line is used up: said before anything starts, with what to do (renderer/refusal.js)
+    if (blocked) return blocked;
     const keys = [...new Set([].concat(url || []).filter(Boolean).map(server.pageKey))];   // the job's posting and its form session's address (cvOf is asked by either)
     for (const key of keys) { tailoring.add(key); tailorErrors.delete(key); }
     try {
       const main = use.length ? cvlib.baseCv(storage) : null;
       if (main) { tailorRequest.saveFacts(storage, main, use); appLog('experience', 'facts confirmed while tailoring', {count: use.length}); }   // before the run: they are the person's facts whatever becomes of this CV
-      const result = await tailorCv(code, name, {request: {ask, use, skip}});
+      const result = await tailorCv(code, name, {show, request: {ask, use, skip}});   // show false: "Tailor and apply", an application follows
       if (!result?.ok && result?.error) for (const key of keys) tailorErrors.set(key, result.error);
       if (result?.ok) featureUsed('tailor');
       const restarted = result?.ok ? restartFormsOf(storage, code) : [];

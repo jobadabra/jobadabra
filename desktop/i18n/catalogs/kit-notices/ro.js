@@ -25,5 +25,7 @@ export const messages = {
     "one": ", de verificat: {count}",
     "few": ", de verificat: {count}",
     "other": ", de verificat: {count}"
-  }
+  },
+  "batchTailoring": "Se adaptează CV-ul {at} din {total}: {job} (1–2 minute fiecare)…",
+  "batchNotTailored": "CV-ul nu a putut fi adaptat, așa că aplicația nu a fost trimisă: {reason}"
 };

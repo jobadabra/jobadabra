@@ -34,11 +34,11 @@ test('every Tailor in the window marks the job as being tailored (the panel says
   const handlers = read('desktop/lib/cv-handlers.js');
   assert.match(handlers, /ipcMain\.handle\('tailorCv', async \(_, code, name, url(?:, [^)]*)?\)[\s\S]*?tailoring\.add\(key\)[\s\S]*?restartFormsOf\(storage, code\)[\s\S]*?tailoring\.delete\(key\)/);
   assert.doesNotMatch(read('desktop/lib/kit-handlers.js'), /ipcMain\.handle\('tailorCv'/, 'one handler only');
-  const callers = ['desktop/renderer/pages/session-form-card.js', 'desktop/renderer/pages/jobs-render.js', 'desktop/renderer/job-drawer/tab-documents.js'];
+  const callers = ['desktop/renderer/pages/session-form-card.js', 'desktop/renderer/tailor-run.js'];   // tailor-run.js: the one run behind the row's pill, the panel, the ⋯ menu and "Tailor and apply"
   const found = fs.readdirSync(new URL('../../../renderer/', import.meta.url), {recursive: true}).filter(name => name.endsWith('.js'))
     .filter(name => fs.readFileSync(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8').includes('pilot.tailorCv(')).map(name => `desktop/renderer/${name.replaceAll('\\', '/')}`).sort();
   assert.deepEqual(found, [...callers].sort(), 'a new Tailor caller joins this list and passes the job\'s address');
-  for (const path of callers) assert.match(read(path), /pilot\.tailorCv\(job\.code, `\$\{job\.title\} · \$\{job\.company\}`, (job\.url|\[job\.url, item\.url\])(, request)?\)/, path);
+  for (const path of callers) assert.match(read(path), /pilot\.tailorCv\(job\.code, `\$\{job\.title\} · \$\{job\.company\}`, (job\.url|\[job\.url, item\.url\])(, show \? request : \{\.\.\.request, show: false\})?\)/, path);
 });
 
 // From the old tailor-status test (1da1158, 19 Oct 2026): a panel control that asks the app says its progress and failure on the panel.

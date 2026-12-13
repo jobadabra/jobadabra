@@ -302,8 +302,8 @@ function handlers() {
   registerAppMetaHandlers({DEMO, FROM_SOURCE, FROM_STORE, restartAfterQuitGuard: reason => restarter.restart(reason), app, betaOn, checkForUpdate, cloud, dialog, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track,
     getLicense: () => license, getPlan, aiCaps, shell, getTelemetry: () => telemetry, getUpdateOffer, setUpdateOffer,
     getUpdateCheckedAt, getWindow: () => window, channels});   // lib/app-meta-handlers.js
-  const {showForm, ...applyCalls} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track}); ({applyBatch} = applyCalls);   // lib/apply-handlers.js
-  registerCvAndLettersHandlers({BrowserWindow, DEMO, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, toWindow});   // lib/cv-handlers.js
+  const {showForm, ...applyCalls} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, tailorCv, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track}); ({applyBatch} = applyCalls);   // lib/apply-handlers.js
+  registerCvAndLettersHandlers({BrowserWindow, DEMO, aiGate, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, toWindow});   // lib/cv-handlers.js
   registerPortraitHandlers({DEMO, ipcMain, storage});   // lib/portrait-handlers.js
   registerCvBuildHandlers({dialog, getWindow: () => window, ipcMain, printPdf, shell, storage, syncCv});   // lib/cv-build-handlers.js
   registerExperienceHandlers({DEMO, dialog, getWindow: () => window, ipcMain, shell, storage});   // lib/experience-handlers.js

@@ -9,6 +9,8 @@ import {choiceCards} from '../components.js';
 import {ANSWERS_TEXT, MODES, applyOf, modeBuilt, needsBrowser} from '../apply-settings-model.js';
 import {saveApply} from '../apply-save.js';
 import {saveSetting, settingRefused} from '../setting-save.js';
+import {offerOn} from '../tailor-offer.js';
+import {shared} from './shared.js';
 import {offerBrowser} from './browser-progress.js';
 import {openSetting} from './settings.js';
 import {prepareChannel} from './auto-confirm-channel.js';
@@ -114,6 +116,15 @@ export async function init() {
   const box = $('apply-auto-checks');
   box.replaceChildren(...CHECKS.map(checkRow));
   $('allow-ineligible')?.addEventListener('change', event => save({allowIneligible: event.currentTarget.checked}));
+  // "Offer to tailor my CV before applying" (owner, 13 Dec 2026): its own setting, so nothing about how applying works changes with it.
+  const offer = $('tailor-offer');
+  if (offer) offer.checked = offerOn(current);
+  document.addEventListener('tailor-offer', event => { if (offer) offer.checked = offerOn(event.detail); });   // "Apply as is" twice turned it off (pages/jobs-apply-row.js)
+  offer?.addEventListener('change', async () => {
+    const on = offer.checked, patch = {tailorOffer: {off: !on, asIs: 0}};
+    const saved = await saveSetting(() => window.pilot.saveSettings(patch), {target: {card: 'apply-tailor'}, back: () => { offer.checked = !on; }});
+    if (saved && shared.state) shared.state.settings = {...shared.state.settings, ...patch};
+  });
   document.querySelectorAll('[data-apply-answers]').forEach(button => button.addEventListener('click', () => save({answers: button.dataset.applyAnswers})));
   $('apply-confirm-go').addEventListener('click', async () => { await save({}, {chosen: true}); closeBar(true); });
   $('apply-confirm-cancel').addEventListener('click', () => closeBar(false));

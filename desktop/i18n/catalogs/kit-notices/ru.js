@@ -27,5 +27,7 @@ export const messages = {
     "few": ", проверить: {count}",
     "many": ", проверить: {count}",
     "other": ", проверить: {count}"
-  }
+  },
+  "batchTailoring": "Адаптация CV {at} из {total}: {job} (по 1–2 минуты)…",
+  "batchNotTailored": "Не удалось адаптировать CV, поэтому отклик не отправлен: {reason}"
 };

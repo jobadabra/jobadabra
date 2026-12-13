@@ -15,6 +15,7 @@ import {messages as readyTab} from './catalogs/pages/ready-tab.js';
 import {messages as scheduleApply} from './catalogs/pages/schedule-apply.js';
 import {messages as checkBrowser} from './catalogs/pages/check-browser.js';
 import {messages as featureHints} from './catalogs/pages/feature-hints.js';
+import {messages as tailorFirst} from './catalogs/pages/tailor-first.js';
 import {messages as discoveryTours} from './catalogs/pages/discovery-tours.js';
 import {messages as alwaysOnConfirm} from './catalogs/pages/always-on-confirm.js';
 import {messages as cloudConsent} from './catalogs/pages/cloud-consent.js';
@@ -86,6 +87,7 @@ for (const [locale, messages] of Object.entries(readyTab)) registerMessages(loca
 for (const [locale, messages] of Object.entries(scheduleApply)) registerMessages(locale, 'pagesScheduleApply', messages);
 for (const [locale, messages] of Object.entries(checkBrowser)) registerMessages(locale, 'pagesCheckBrowser', messages);
 for (const [locale, messages] of Object.entries(featureHints)) registerMessages(locale, 'pagesFeatureHints', messages);
+for (const [locale, messages] of Object.entries(tailorFirst)) registerMessages(locale, 'pagesTailorFirst', messages);
 for (const [locale, messages] of Object.entries(discoveryTours)) registerMessages(locale, 'pagesDiscoveryTours', messages);
 for (const [locale, messages] of Object.entries(alwaysOnConfirm)) registerMessages(locale, 'pagesAlwaysOnConfirm', messages);
 for (const [locale, messages] of Object.entries(cloudConsent)) registerMessages(locale, 'pagesCloudConsent', messages);

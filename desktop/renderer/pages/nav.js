@@ -22,6 +22,7 @@ import {queueRuns} from './score-queue.js';
 import {stopShown} from '../session-state.js';
 import {knownOutdated, rescoring, rescoringJob} from './rescore-run.js';
 import {canRescore} from '../job-row-model.js';
+import {canTailor, tailoringNow} from '../tailor-run.js';
 import {noticeTitle, pressLabel} from '../rescore-words.js';
 import {showRunsTab} from './runs-tab.js';
 import {showCvChanged} from './cv-change.js';
@@ -168,6 +169,7 @@ function addScoreFoundCommand(add) {
 function addOldScoresCommand(add) {
   const open = shared.panelJob?.();   // one job's drawer is open: its own Re-score
   if (open && canRescore(open) && !rescoringJob(open)) add('Jobs', t('pagesJobsHelp.oneCommand', {title: open.title}), t('pagesJobsHelp.oneTip'), 're-score rescore score this job again', () => shared.rescoreJob(open));
+  if (open && canTailor(open) && !tailoringNow(open)) add('Jobs', `${t('helpers.tailor')}: ${open.title}`, t('pagesJobsHelp.tailorHelp'), 'tailor cv resume cover letter this job adapt', () => shared.tailorPanelJob());
   const count = knownOutdated().count;
   if (!(count > 0) || rescoring()) return;
   add('Jobs', pressLabel(count), noticeTitle(count), 're-score rescore scores stale previous strategy search settings outdated old',

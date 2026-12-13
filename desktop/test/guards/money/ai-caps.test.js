@@ -80,7 +80,7 @@ test('the API engine stops a call on a known line before it goes out, and hears 
 test('every start handler awaits the gate, and main passes allowanceGate / aiGate to them', () => {
   const read = file => fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
   let handlers = 0;
-  const starts = ['jobs', 'job-actions', 'kit', 'apply'];
+  const starts = ['jobs', 'job-actions', 'kit', 'apply', 'cv'];
   const gated = fs.readdirSync(new URL('../../../lib/', import.meta.url)).filter(name => name.endsWith('-handlers.js') && /\ballowanceBlock\(\)|\baiGate\(\)/.test(read(`lib/${name}`)));
   assert.deepEqual(gated.filter(name => !starts.includes(name.replace('-handlers.js', ''))), ['visits-handlers.js'], 'a new file that refuses starts: add it to starts and pass it allowanceGate in main');
   for (const file of starts.map(name => `lib/${name}-handlers.js`)) {
@@ -94,6 +94,7 @@ test('every start handler awaits the gate, and main passes allowanceGate / aiGat
     assert.match(main.split(`${register}({`)[1].split('\n')[0], /allowanceBlock: allowanceGate/, `${register} gets the asking gate`);
   }
   assert.match(main, /registerJobsHandlers\(\{[^\n]*\baiGate\b/);
+  assert.match(main, /registerCvAndLettersHandlers\(\{[^\n]*\baiGate\b/);
   assert.match(main, /watchAiCaps\(\)/, 'main listens for runs and refused calls');
   assert.match(read('lib/jobs-handlers.js'), /'checkMail', async \(\) => \(await aiGate\(\)\)/);
 });

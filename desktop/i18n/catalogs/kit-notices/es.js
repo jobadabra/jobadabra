@@ -17,5 +17,7 @@ export const messages = {
   "onlyPC": " Solo en este PC: guarda la oferta (☆) para conservarlo con la oferta.",
   "cvFailedTitle": "CV no adaptado",
   "changesCount": {"one":"{count} cambio","other":"{count} cambios","many":"{count} cambios"},
-  "warningsSuffix": {"one":", {count} por revisar","other":", {count} por revisar","many":", {count} por revisar"}
+  "warningsSuffix": {"one":", {count} por revisar","other":", {count} por revisar","many":", {count} por revisar"},
+  "batchTailoring": "Adaptando el CV {at} de {total}: {job} (1–2 minutos cada uno)…",
+  "batchNotTailored": "No se pudo adaptar el CV, así que no se envió la candidatura: {reason}"
 };

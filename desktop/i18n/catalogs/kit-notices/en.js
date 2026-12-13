@@ -23,5 +23,7 @@ export const messages = {
   "warningsSuffix": {
     "one": ", {count} to check",
     "other": ", {count} to check"
-  }
+  },
+  "batchTailoring": "Tailoring CV {at} of {total}: {job} (1–2 minutes each)…",
+  "batchNotTailored": "Its CV could not be tailored, so it was not sent: {reason}"
 };

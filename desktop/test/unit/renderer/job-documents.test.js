@@ -37,5 +37,5 @@ test('the Documents cards are label → value rows with at most one primary butt
 test('the Documents tab says "not drafted yet" through the state card, with the action that drafts it', () => {
   const source = read('job-drawer/tab-documents.js');
   assert.match(source, /stateCard\(\{icon: 'file', title: t\('helpers\.notDrafted'\)/);
-  assert.match(source, /tailorCv\(job\.code/);
+  assert.match(source, /tailorRun\(job, \{request\}\)/);
 });

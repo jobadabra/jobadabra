@@ -197,6 +197,12 @@ A new Reports tab or detail screen starts from the app's own widgets: `summaryTi
 - **Questions are our own pop-up** ("let's convert all the system popups to our own app/custom popups"): a page calls `await confirmPopup(question, yes, {danger})` (`renderer/own-popup.js`), never `confirm()`; the app calls `await dialog.showMessageBox(window, options)` with the `dialog` main.js hands out (`lib/own-popup-handlers.js` draws it). What deletes is `danger`: red outline, and Enter is Cancel. System boxes stay for file pickers, for questions before a window exists or at quit, and as the backup when the window does not draw ours.
 - Guards: `desktop/test/guards/safety/own-popup.test.js`, `desktop/test/unit/main/notice-places.test.js`, `desktop/integration/extension/own-popup-keys.test.mjs`.
 
+## Tailor CV is always in sight (owner, 13 Dec 2026) [approved]
+- The owner's words: Tailor CV is "a very looked after feature. we should make sure it's very visible to the users". A job with points to win and no tailored CV shows them as a button ("+8 · Tailor CV", `gain-pill.js` `gainButton`) on its row and in its panel; the panel's bar has "Tailor CV + cover letter" on every tab but Documents, then "Open tailored CV". Points already won stay a plain pill. No hint repeats it there.
+- **Before applying:** Apply on such a job asks "Tailor your CV first?" (`tailor-offer.js`); "Apply as is" twice in a row stops the question; Settings → Apply → Tailored CV turns it on again and decides whether "Tailor each CV first" opens ticked in Apply to jobs.
+- **A tailoring that failed sends nothing:** the job is not applied to with the main CV, and the app says why (`jobs-apply-row.js`, `lib/apply-tailor.js`). Every press goes through `tailor-run.js`: one run per job.
+- Guards: `desktop/test/unit/renderer/tailor-first.test.js`, `desktop/test/unit/main/apply-tailor.test.js`, `desktop/integration/app/screen-feature-hints.test.js`.
+
 ## Toasts: no button; the click is the one thing (owner, 27 Oct 2026) [approved]
 - "On clicking on any notification, it should forward/redirect us and highlight a specific section/screen/card" and "The toast notifications shouldn't really have a button, but just clicking them, should produce an action".
 - `toastMessage` (`renderer/pages/startup.js`) takes `target` (a job's row, a session's card, `{card: '<id>'}`, a page, Recent activity: `renderer/targets.js`) or `action` (`{label, run}`: the click runs it; the label shows as a small "<label> ›" line). Neither: `NO_PLACE.<reason>`.

@@ -1,6 +1,6 @@
 /* Apply to jobs → the result of a batch (renderer/pages/apply-result.js, [ad] try 3): a counts line, then one row per job: title | one status chip in a fixed column. Tokens only, so both themes follow. */
 /* Why (8 Nov 2026, owner: "bad UI", twice): one state at a time: while the results show, the form (count, modes, Apply) is hidden. */
-#apply-dialog.apply-result #apply-form > :is(.inline-field, fieldset, p.muted),
+#apply-dialog.apply-result #apply-form > :is(.inline-field, .check-row, fieldset, p.muted),
 #apply-dialog.apply-result #apply-go { display: none; }
 .apply-summary { display: grid; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-1); }
 .apply-summary p { margin: 0; }

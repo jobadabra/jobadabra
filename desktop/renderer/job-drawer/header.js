@@ -5,10 +5,11 @@ import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {stageText} from '../jobs-board-rules.js';
 import {el, pill} from '../components.js';
-import {gainPill} from '../gain-pill.js';
+import {gainButton, gainPill} from '../gain-pill.js';
 import {icon} from '../icons.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
 import {ringGain} from '../score-gain.js';
+import {canTailor, tailoringNow} from '../tailor-run.js';
 import {staleTip} from '../rescore-words.js';
 import {band} from '../jobs-view.js';
 import {appliedLine, nextInterview, notSeen} from '../job-page-view.js';
@@ -49,7 +50,7 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null, pr
   const stage = page?.app?.stage || job.stage;
   if (stage) chips.append(pill(stageText(stage), 'info'));
   if (job.work_mode) chips.append(pill(job.work_mode, 'neutral'));
-  if (gain) chips.append(gainPill(gain));
+  if (gain) chips.append(gain.possible && canTailor(job) && on.tailor ? gainButton(gain, {run: on.tailor, busy: tailoringNow(job)}) : gainPill(gain));
   if (notSeen(page)) chips.append(pill(t('helpers.notSeen'), 'warn', {title: t('helpers.notSeenHint')}));
   const account = accountChip(read || page?.check, job.apply_route);   // this window's latest check, else the stored one (lib/job-page-handlers.js jobCore)
   if (account) chips.append(account);

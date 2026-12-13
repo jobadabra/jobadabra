@@ -18,14 +18,14 @@ export function closeToast(toast) {
   return node;
 }
 
-/** One pop-up: {title, text, buttons, defaultId, cancelId, type, danger, glyph}. -> {answer: a promise of the pressed button's number, close()}. */
-export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, type = '', danger = false, glyph = ''}) {
+/** One pop-up: {title, text, buttons, defaultId, cancelId, closeId, type, danger, glyph}; closeId: what × and Escape answer when that is none of the buttons (else the cancel button). -> {answer: a promise of the pressed button's number, close()}. */
+export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = ''}) {
   const dialog = el('dialog', 'save-dialog panel-dialog own-popup'), name = el('h2', '', title), shut = el('button', 'icon-button');
   name.id = `own-popup-${++count}`; dialog.setAttribute('aria-labelledby', name.id);
   let settle;
   const answer = new Promise(resolve => { settle = resolve; });
   const end = said => { if (dialog.open) dialog.close(); dialog.remove(); settle(said); };
-  Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.addEventListener('click', () => end(cancelId));
+  Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.addEventListener('click', () => end(closeId));
   const head = el('div', 'dialog-head'), mark = el('span', 'dialog-icon'), foot = el('div', 'dialog-foot');
   mark.append(icon(glyph || GLYPHS[type] || 'info')); head.append(mark, name, shut);
   const main = defaultId === cancelId && buttons.length > 1 ? buttons.findIndex((_, i) => i !== cancelId) : defaultId;   // the action, also when Enter is Cancel
@@ -37,11 +37,11 @@ export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = 
   }));
   foot.append(...nodes.values());
   dialog.append(head, ...text.split(/\n+/).filter(Boolean).map(line => el('p', 'dialog-lead', line)), foot);
-  dialog.addEventListener('cancel', event => { event.preventDefault(); end(cancelId); });
+  dialog.addEventListener('cancel', event => { event.preventDefault(); end(closeId); });
   document.body.append(dialog);
   dialog.showModal();
   nodes.get(defaultId)?.focus();
-  return {answer, close: () => end(cancelId)};
+  return {answer, close: () => end(closeId)};
 }
 
 /** A page's yes/no question, what confirm() was. `yes` names the action; danger (it deletes): red, and Enter is Cancel. -> true when the person pressed it. */

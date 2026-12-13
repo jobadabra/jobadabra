@@ -23,11 +23,15 @@ import {readOf} from './jobs-triage.js';
 import {canRescore} from '../job-row-model.js';
 import {ringPress} from './rescore-run.js';
 import {jobHint, lookAtJob} from './feature-hints.js';
+import {canTailor, tailoringNow, tailorRun} from '../tailor-run.js';
+import {wand} from '../magic.js';
+import {jobPlace} from '../targets.js';
 
 const state = {url: '', job: null, page: null, stage: 'none', restError: '', tab: 'overview', tabs: new Map(), expanded: false, asked: 0, back: null};
 export const panelUrl = () => state.url;
 const pressOf = job => (canRescore(job) && shared.rescoreJob ? ringPress(job, shared.rescoreJob) : null);   // this job's own Re-score
 shared.panelJob = () => (state.url ? state.job : null);   // ⌘K's commands about the open job (pages/nav.js)
+shared.tailorPanelJob = () => tailorHere(state.job);
 
 // The jobs on screen, in order (the list's rows or the board's cards): what previous / next walk through.
 const shownUrls = () => [...document.querySelectorAll(`${$('jobs-board').hidden ? '#jobs-body .job-row' : '#jobs-board .board-card'}[data-url]`)]
@@ -44,7 +48,23 @@ function footer(job, page) {
   bar.append(button(t('pagesJobs.openPosting'), () => window.pilot.openExternal(job.url)));
   const press = pressOf(job);
   if (press) bar.append(Object.assign(button(press.label, press.run), {disabled: press.busy, title: press.tip}));
+  const cv = state.tab === 'documents' ? null : cvButton(job);   // the Documents tab has its own, with the letter and "Tailor again"
+  if (cv) bar.append(cv);
   return bar;
+}
+
+// Tailor CV on every tab (owner, 13 Dec 2026: "very visible"): the bar's one main button until the job has its tailored CV, then the way to open it.
+function cvButton(job) {
+  if (job.tailored && job.code) return button(t('pagesTailorFirst.openCv'), () => window.pilot.openTailoredCv(job.code));
+  if (!canTailor(job)) return null;
+  const busy = tailoringNow(job), node = Object.assign(button(busy ? t('helpers.tailoring') : t('helpers.tailor'), () => tailorHere(job), 'primary'), {disabled: busy});
+  node.dataset.feature = 'tailor';   // feature-signals.js
+  return wand(node);
+}
+/** The pill's and the bar's press: the job's one run; a refusal says why, with the way out (no AI credit: the top-up dialog). */
+async function tailorHere(job) {
+  const result = await tailorRun(job);
+  if (!result.ok && !result.needsAi) shared.sayRefused(t('pagesJobs.tailorFailed'), {...result, error: result.error || t('pagesCommon.tryAgain')}, {place: jobPlace(job), retry: () => tailorHere(job)});
 }
 
 // The next-interview bar's Prepare: the interview prep dialog (pages/prep.js, as Focus opens it) for this job's application. Loaded when asked: prep.js opens this panel.
@@ -70,14 +90,16 @@ function pick(key) {
   draw();
 }
 
-function draw() {
-  const {job, page} = state, panel = $('job-panel');
-  const urls = shownUrls(), index = urls.indexOf(state.url);
-  const head = drawerHeader(job, page, {
+const header = () => {
+  const {job, page} = state, urls = shownUrls(), index = urls.indexOf(state.url);
+  return drawerHeader(job, page, {
     at: index < 0 ? null : {index, total: urls.length}, expanded: state.expanded, read: readOf(state.url), press: pressOf(job),
     back: state.back && {label: state.back.label, run: goBack},
-    on: {prev: () => go(-1), next: () => go(1), interviews: () => pick('interviews'), prepare: prepare, expand: () => { state.expanded = !state.expanded; draw(); }, close: closeJobPanel},
+    on: {prev: () => go(-1), next: () => go(1), interviews: () => pick('interviews'), prepare: prepare, expand: () => { state.expanded = !state.expanded; draw(); }, close: closeJobPanel, tailor: () => tailorHere(job)},
   });
+};
+function draw() {
+  const {job, page} = state, panel = $('job-panel');
   panel.classList.toggle('is-expanded', state.expanded);
   const tabs = tabStrip(TABS, state.tab, pick);
   const body = el('div', 'jd-body');
@@ -93,7 +115,7 @@ function draw() {
     else body.append(...skeleton());
   } else body.append(...BODIES[state.tab]({job, page, parts: pageParts(page), press: pressOf(job), close: closeJobPanel, pick, reload: () => load(job)}, draw));
   body.prepend(...jobHint(job, {tailor, check: checkCv}));
-  panel.replaceChildren(head, tabs, body, footer(job, page));
+  panel.replaceChildren(header(), tabs, body, footer(job, page));
   panel.setAttribute('aria-label', t('pagesDynamicJobs.m214', {"title": job.title}));
 }
 
@@ -171,6 +193,15 @@ document.addEventListener('rescore-state', event => {
   state.job = (shared.allJobs || []).find(job => job.url === state.url) || state.job;
   if (canRescore(state.job) && ringPress(state.job).busy) draw();
   else void load(state.job);   // the tabs' parts and reasons are the new score's too
+});
+// The open job's CV is being tailored, or is done: the header's pill and the bar follow. The body is drawn again only with a new CV, so words typed in it are kept.
+document.addEventListener('tailor-state', event => {
+  const {url, result} = event.detail || {};
+  if (!state.url || url !== state.url) return;
+  if (result?.ok) { state.job = (shared.allJobs || []).find(job => job.url === state.url) || state.job; draw(); return; }
+  const panel = $('job-panel');
+  panel.querySelector('.jd-head')?.replaceWith(header());
+  panel.querySelector('.jd-foot')?.replaceWith(footer(state.job, state.page));
 });
 $('job-drawer-backdrop').addEventListener('click', closeJobPanel);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.url && !event.defaultPrevented) closeJobPanel(); });
