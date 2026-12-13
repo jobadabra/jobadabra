@@ -45,7 +45,6 @@ test('each reason a switch does nothing is said in words, and a save error survi
   const base = {by: ['app'], telegram: false, email: '', confirmed: false, reached: true, sending: true};
   assert.match(notes(base).email, /Add your address/);
   assert.match(notes(base).telegram, /Connect/);
-  assert.equal(notes(base, 'Enter your email address to be told by email.').message, 'Enter your email address to be told by email.');
   assert.match(notes({...base, email: 'a@b.co', sending: false}).email, /not switched on/i);
   assert.match(notes({...base, email: 'a@b.co', confirmed: true, serviceOff: true}).email, /stopped these emails/);
   assert.match(notes({...base, email: 'a@b.co', confirmed: false, unconfirmedStopped: true}).email, /stopped.*confirm/i, 'mail stopped after 14 unconfirmed days: said, with the way back');

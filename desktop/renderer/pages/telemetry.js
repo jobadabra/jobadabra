@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
+import {bindSwitch} from '../setting-save.js';
 
 let reported = 0;  // at most a few per session: a broken loop must not flood the queue
 function report(fields) {
@@ -25,9 +26,9 @@ export async function init() {
     stack: event.error?.stack || `${event.filename}:${event.lineno}`}));
   window.addEventListener('unhandledrejection', event => report({type: event.reason?.name || 'Rejection',
     message: event.reason?.message || String(event.reason), stack: event.reason?.stack}));
-  $('telemetry-on').addEventListener('change', async event => { await window.pilot.telemetrySet(event.target.checked); show(); });
+  bindSwitch($('telemetry-on'), on => window.pilot.telemetrySet(on), {target: {card: 'telemetry'}, done: show});
   $('welcome-telemetry').addEventListener('change', async event => { await window.pilot.telemetrySet(event.target.checked); show(); });
-  $('tester-logs-on').addEventListener('change', async event => { await window.pilot.testerLogsSet(event.target.checked); });
+  bindSwitch($('tester-logs-on'), on => window.pilot.testerLogsSet(on), {target: {card: 'telemetry'}});
   document.querySelector('.telemetry-shown').addEventListener('toggle', show);
   show();
 }

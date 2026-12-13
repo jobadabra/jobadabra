@@ -7,8 +7,8 @@ import {date} from '../i18n/format.js';
 import {SETTINGS_LINE} from './email-consent-words.js';
 const NAMES = {email: 'Email', telegram: 'Telegram'};
 
-// The notes under the Email and Telegram switches and the card's message line. `error` is the last save's refusal: it stays until the next save (it was wiped by the refresh).
-export function notes(state, error = '') {
+// The notes under the Email and Telegram switches and the card's message line.
+export function notes(state) {
   const email = !state.email ? `${SETTINGS_LINE} ${t('helperState.notifyAddRest')}`
     : state.sending === false ? t('helperState.notifySendingOff', {email: state.email})
       : state.serviceOff ? t('helperState.notifyUnsubscribed')
@@ -17,7 +17,7 @@ export function notes(state, error = '') {
             : t('helperState.notifyConfirm', {email: state.email});
   const telegram = state.telegram ? t('helperState.botDigests') : t('helperState.botConnect');
   const lostBot = (state.chosen || []).includes('telegram') && !state.telegram;   // chosen, then the bot was lost: said, never dropped in silence
-  const message = error || (lostBot ? t('helperState.botLost') : '')
+  const message = (lostBot ? t('helperState.botLost') : '')
     || (state.reached ? '' : t('helperState.notifyOffline'));
   return {email, telegram, message, join: state.join ? t('helperState.notifyJoin', {email: state.join}) : ''};   // join: the address whose e-mailed code is awaited (lib/email-join.js)
 }

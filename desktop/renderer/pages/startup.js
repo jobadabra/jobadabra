@@ -23,7 +23,17 @@ import {icon} from '../icons.js';
 import {goStep} from './wizard.js';
 import {bindOpenSetting, bindToast} from './linkedin-consent.js';
 import {plainError} from '../run-warnings.js';
+import {bindSettingToast, saveSetting} from '../setting-save.js';
 import {firstWizardStep} from '../language-change.js';
+
+// Why (13 Dec 2026): a modal dialog covers the rest of the window, pop-ups too, so a refusal in a dialog (Always on's Test borrows the Notifications card) was never seen. While one is open the pop-ups live in it; they
+// return to the window when it closes.
+function overDialog(toasts) {
+  const dialog = [...document.querySelectorAll('dialog:modal')].at(-1);
+  if ((dialog || document.body) === toasts.parentElement) return;
+  (dialog || document.body).append(toasts);
+  dialog?.addEventListener('close', () => { if (toasts.parentElement === dialog) document.body.append(toasts); }, {once: true});
+}
 
 // toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint}). target: where a click leads (renderer/targets.js),
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
@@ -48,10 +58,12 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   else if (place) toast.title = settingsText('toastClickOpen');
   if (action || place) toast.classList.add('toast-link');
   toast.addEventListener('click', () => { toast.remove(); if (action) action.run(); else if (place) openTarget(place); });
+  overDialog($('toasts'));
   $('toasts').append(toast);
   setTimeout(() => toast.remove(), hint || action ? 20000 : 8000);   // a step to take stays long enough to take it
   return toast;
 }
+bindSettingToast(toastMessage);   // every Settings save (setting-save.js)
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)
 bindEngineToast(toastMessage);   // the AI switch's "Switched to <name> · Undo" (pages/ai-engine.js)
 bindOpenSetting(openSetting);   // its Chrome way's "connect the extension first" (owner, 3 Dec 2026: Chrome-first)
@@ -108,8 +120,15 @@ window.pilot.onToast(toast => {
 
   // Help improve Jobadabra (opt-in anonymous form reports).
   // How much Jobadabra does (renderer/assistant-mode.js): "Do it for me" (the default) or "Let me check each step".
-  wireMode(async patch => (shared.state.settings = await window.pilot.saveSettings(patch)));
+  // The setup shows the mode too (before setupDone): no pop-up there. A refusal answers the settings as they were, so the saved choice is drawn again.
+  const save = async (patch, target) => {
+    const write = () => window.pilot.saveSettings(patch);
+    const saved = shared.state?.settings?.setupDone ? await saveSetting(write, {target}) : await write();
+    if (saved) shared.state.settings = saved;
+    return shared.state.settings;
+  };
+  wireMode(patch => save(patch, {card: 'claude'}));
   showMode(shared.state?.settings || {});   // Settings shows the saved choice; nothing saved yet is "Do it for me"
-  wireClaudeAuto(async patch => (shared.state.settings = await window.pilot.saveSettings(patch)));   // "Always let Claude finish when I'm stuck" (claude-auto.js)
+  wireClaudeAuto(patch => save(patch, {card: 'claude'}));   // "Always let Claude finish when I'm stuck" (claude-auto.js)
   refreshClaudeHelp();   // is Claude ready (installed, signed in)? every Claude entry point follows (claude-help.js)
 }

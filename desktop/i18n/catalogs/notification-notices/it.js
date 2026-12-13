@@ -22,7 +22,6 @@ export default {
   "notSent": "Al momento non è stato possibile inviare l’e-mail. Riprova tra un minuto.",
   "notSaved": "Al momento non è stato possibile salvare. L’interruttore è tornato allo stato precedente; riprova tra un minuto.",
   "appOnly": "Solo questa app può modificarlo.",
-  "needAddress": "Aggiungi prima il tuo indirizzo e-mail in Impostazioni → Notifiche, poi attiva l’opzione.",
   "whereMac": "Dal tuo Mac: solo mentre il Mac è attivo e l’app è aperta. Altrimenti non viene inviata alcuna e-mail.",
   "wherePc": "Dal tuo PC: solo mentre il PC è attivo e l’app è aperta. Altrimenti non viene inviata alcuna e-mail.",
   "whereAlwaysMac": "Da Always on: secondo la pianificazione, anche con il Mac spento.",

@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {counted} from './page-counts.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
+import {bindSwitch} from '../setting-save.js';
 
 const plural = (n, word) => counted(word, n);
 
@@ -21,7 +22,7 @@ export async function init() {
   $('report-form-on').checked = state.on;
   $('welcome-trace').checked = state.on;   // the wizard's one checkbox (on by default) is the same switch
   $('welcome-trace').addEventListener('change', async event => { const {on} = await window.pilot.reportFormSet(event.target.checked); $('report-form-on').checked = on; });
-  $('report-form-on').addEventListener('change', async event => { const {on} = await window.pilot.reportFormSet(event.target.checked); $('welcome-trace').checked = on; show(on, true); });
+  bindSwitch($('report-form-on'), on => window.pilot.reportFormSet(on), {target: {card: 'report-form'}, done: ({on}) => { $('welcome-trace').checked = on; show(on, true); }});
   $('report-delete').addEventListener('click', async () => { $('report-delete').disabled = true; await window.pilot.reportFormDeleteAll().catch(() => null); $('report-delete').disabled = false; sent(); });
   sent();
 }

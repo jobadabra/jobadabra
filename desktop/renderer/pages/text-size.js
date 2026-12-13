@@ -3,6 +3,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {number} from '../../i18n/format.js';
 import {$} from './core.js';
+import {saveSetting} from '../setting-save.js';
 import {floorTokens} from '../zoom-view.js';
 
 const known = new Set();   // the token overrides set now
@@ -17,7 +18,7 @@ function paint(state) {
 }
 
 export async function init() {
-  document.querySelectorAll('[data-size-choice]').forEach(button => button.addEventListener('click', async () => paint(await window.pilot.setTextSize(button.dataset.sizeChoice))));
+  document.querySelectorAll('[data-size-choice]').forEach(button => button.addEventListener('click', async () => paint(await saveSetting(() => window.pilot.setTextSize(button.dataset.sizeChoice), {target: {card: 'text-size'}}))));
   window.pilot.onZoomChanged?.(paint);   // ⌘+ ⌘- ⌘0 from the View menu
   paint(await window.pilot.textSize?.().catch(() => null));
 }

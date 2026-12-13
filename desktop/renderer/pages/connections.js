@@ -18,6 +18,7 @@ import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
 import {toastMessage} from './startup.js';
+import {bindSwitch, saveSetting, settingSaved} from '../setting-save.js';
 import {NO_PLACE} from '../targets.js';
 import '../../i18n/ai-switch.js';
 import {goStep} from './wizard.js';
@@ -73,12 +74,7 @@ export function showScheduleState(next = shared.nextRuns || {}) {
 // repository is brought up to date once, a moment after the last change (several changes → one update).
 const REPO_DELAY = 1500;
 let repoTimer = null;
-let lastToast = null;
-function savedToast(title, body = '', section = 'automation') {   // section: the tab the pop-up opens (Notifications saves too, owner 3 Nov 2026)
-  lastToast?.remove();
-  const toast = lastToast = toastMessage(title, body, {view: 'settings', section}, 'good');
-  setTimeout(() => toast.remove(), 3000);
-}
+const AUTOMATION = {view: 'settings', section: 'automation'};   // the tab a pop-up of this page opens
 // Both tabs that save at once (Automation, Notifications) show the line; updateRepo is shared, so the tab the person is on says "Updating…".
 const saveState = text => { for (const id of ['automation-state', 'notifications-state']) $(id).textContent = text || t('pagesLettersData.autoSave'); };
 function updateRepo() {
@@ -88,19 +84,19 @@ function updateRepo() {
     saveState(t('pagesShortActivity.m83', {"repo": shared.state.settings.cloud.repo}));
     const result = await window.pilot.cloudConnect();
     saveState('');
-    if (result.ok) savedToast(t('pagesConnections.githubUpdated'), t('pagesDynamicSetup.m81', {"repo": result.repo}));
+    if (result.ok) settingSaved({title: t('pagesConnections.githubUpdated'), body: t('pagesDynamicSetup.m81', {"repo": result.repo}), target: AUTOMATION});
     else toastMessage(t('pagesConnections.githubNotUpdated'), t('pagesDynamicSetup.m82', {"error": result.error}), {card: 'cloud'}, 'bad');
   }, REPO_DELAY);
 }
 async function saveSchedule(select) {
   const kind = select.dataset.schedule, value = select.value;   // read before the question: Settings loading behind it draws the saved rows again
+  const chosen = select.selectedOptions[0]?.textContent, task = select.closest('.task-row')?.querySelector('b')?.textContent || t('pagesFinalLabels.schedule');
   if (!await allowSchedule(kind, value)) { showSchedule(); return; }   // "Not now": the row goes back to what is saved
   const schedule = scheduleWith(shared.state.settings.schedule, kind, /^\d+$/.test(value) ? Number(value) : value);
-  await window.pilot.saveSettings({schedule});
+  const saved = await saveSetting(() => window.pilot.saveSettings({schedule}), {body: `${task}: ${chosen}`, target: AUTOMATION});
   shared.state = await window.pilot.state();
-  showSchedule();
-  const task = select.closest('.task-row')?.querySelector('b')?.textContent || t('pagesFinalLabels.schedule');
-  savedToast(t('pagesCommon.saved'), `${task}: ${select.selectedOptions[0]?.textContent}`);
+  showSchedule();   // what is saved now, also after a refusal
+  if (!saved) return;
   if (kind === 'search' || kind === 'mail') updateRepo();   // the other two never run on GitHub
   showScheduleState(shared.nextRuns = nextRunsOf(await window.pilot.runs().catch(() => ({}))));
 }
@@ -114,16 +110,16 @@ async function cloudTurnedOn() {
 /** The next time of every schedule, from the app's activity answer. */
 export const nextRunsOf = data => ({search: data.nextSearchAt, mail: data.nextMailAt, ready: data.nextReadyAt, apply: data.nextApplyAt});
 async function saveReminders() {
-  await window.pilot.saveSettings({focusReminders: $('set-remind').checked});
+  const box = $('set-remind');
+  await saveSetting(() => window.pilot.saveSettings({focusReminders: box.checked}), {body: t('pagesDynamicSetup.m83', {"value1": box.checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}), target: AUTOMATION, back: () => { box.checked = !box.checked; }});
   $('focus-remind').checked = $('set-remind').checked;
   shared.state = await window.pilot.state();
-  savedToast(t('pagesCommon.saved'), t('pagesDynamicSetup.m83', {"value1": $('set-remind').checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}));
 }
 // Settings → Focus & reminders → Prepare interviews automatically (settings.autoPrep, on by default; lib/auto-prep.js builds the kits).
 async function saveAutoPrep() {
-  await window.pilot.saveSettings({autoPrep: $('set-autoprep').checked});
+  const box = $('set-autoprep');
+  await saveSetting(() => window.pilot.saveSettings({autoPrep: box.checked}), {body: t('pagesDynamicSetup.m83prep', {"value1": box.checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}), target: AUTOMATION, back: () => { box.checked = !box.checked; }});
   shared.state = await window.pilot.state();
-  savedToast(t('pagesCommon.saved'), t('pagesDynamicSetup.m83prep', {"value1": $('set-autoprep').checked ? t('pagesDynamicSetup.on') : t('pagesDynamicSetup.off')}));
 }
 // The target lives in Notion's ⚙️ Search settings: written only when it really changed (it's a slow round trip).
 async function saveTarget() {
@@ -134,7 +130,7 @@ async function saveTarget() {
   saveState('');
   if (!ok) { input.value = input.dataset.saved || ''; return; }
   input.dataset.saved = input.value;
-  savedToast(t('pagesCommon.saved'), t('pagesDynamicSetup.m85', {"value": input.value}));
+  settingSaved({body: t('pagesDynamicSetup.m85', {"value": input.value}), target: AUTOMATION});
   updateRepo();
 }
 
@@ -273,7 +269,7 @@ export async function init() {
     shared.state = await window.pilot.state();
     showRunMode();
     showCloud();
-    savedToast(t('pagesConnections.localRuns'), t('pagesAuditFirst.a47'));
+    settingSaved({title: t('pagesConnections.localRuns'), body: t('pagesAuditFirst.a47'), target: AUTOMATION});
   }));
   $('run-mode-more').addEventListener('click', () => openSetting('cloud'));
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
@@ -283,7 +279,7 @@ export async function init() {
   $('set-remind').addEventListener('change', saveReminders);
   $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
   $('set-autoprep').addEventListener('change', saveAutoPrep);
-  bindNotify({savedToast, updateRepo});
+  bindNotify({updateRepo});
   $('set-target').addEventListener('change', saveTarget);
   $('tg-cloud-setup').addEventListener('click', () => {
     const form = $('tg-cloud-form');
@@ -371,8 +367,8 @@ export async function init() {
     message('telegram-message', t('pagesDynamicSetup.m96', {"username": username}));
     window.pilot.openExternal(`https://t.me/${username}`);
   });
-  $('auto-search').addEventListener('change', () => window.pilot.setAutomation({autoSearch: $('auto-search').checked}));
-  $('open-login').addEventListener('change', () => window.pilot.setAutomation({openAtLogin: $('open-login').checked}));
+  bindSwitch($('auto-search'), on => window.pilot.setAutomation({autoSearch: on}), {target: AUTOMATION});
+  bindSwitch($('open-login'), on => window.pilot.setAutomation({openAtLogin: on}), {target: AUTOMATION});
   // While a sign-in waits (Google's page closed, "Back to safety"), the same button is Cancel sign-in: never stuck, never a second sign-in.
   const waitGoogle = signInWait($('google-connect'), () => window.pilot.googleConnectCancel());
   const waitNotion = signInWait($('set-notion-oauth'), () => window.pilot.notionOAuthCancel());

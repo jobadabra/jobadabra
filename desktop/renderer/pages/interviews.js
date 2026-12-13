@@ -16,6 +16,7 @@ import {showReview} from '../interview-review-view.js';
 import {openJobPanel, showJobsIn} from './jobs.js';
 import {openView} from './nav.js';
 import {shared} from './shared.js';
+import {bindSwitch} from '../setting-save.js';
 import {$, aiReady, message, show} from './core.js';
 import {showPermission, startRecording, isRecording, stopRecording, onLevel, openPrivacySettings} from './interview-recorder.js';
 import {agoText, endPractice, showMoments, skeletonRows, startPractice} from './interview-practice.js';
@@ -442,7 +443,7 @@ export async function init() {
   searchSelect($('iv-job'));
   const remind = await iv.remindGet().catch(() => ({on: true}));
   $('iv-remind').checked = remind.on;
-  $('iv-remind').addEventListener('change', event => iv.remindSet(event.target.checked));
+  bindSwitch($('iv-remind'), on => iv.remindSet(on), {target: {card: 'notify'}});
   window.pilot.onOpenInterviews(() => document.querySelector('.nav[data-view="interviews"]').click());
   $('iv-permission-open').addEventListener('click', () => openPrivacySettings());
   $('iv-permission-restart').addEventListener('click', () => { if (!isRecording()) iv.relaunch(); });

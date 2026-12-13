@@ -5,9 +5,9 @@ import {createMailState} from '../../../renderer/mail-switch-state.js';
 
 const rows = () => ({ok: true, mode: 'mac', where: 'From your Mac', rows: [{id: 'app-matches', name: 'New matches', on: false}, {id: 'app-needs-you', name: 'An application needs you', on: true}]});
 const setup = ({set = async () => ({ok: true}), read = async () => rows()} = {}) => {
-  const drawn = [], saved = [];
-  const mail = createMailState({mailChoices: read, mailChoiceSet: async (id, on) => { saved.push([id, on]); return set(id, on); }}, () => drawn.push(mail.state()?.rows?.map(row => row.on)));
-  return {mail, drawn, saved};
+  const drawn = [], saved = [], refusals = [];
+  const mail = createMailState({mailChoices: read, mailChoiceSet: async (id, on) => { saved.push([id, on]); return set(id, on); }}, () => drawn.push(mail.state()?.rows?.map(row => row.on)), {refused: result => refusals.push(result)});
+  return {mail, drawn, saved, refusals};
 };
 
 test('a press shows at once, then saves the one choice for that row', async () => {
@@ -18,17 +18,16 @@ test('a press shows at once, then saves the one choice for that row', async () =
   await press;
   assert.deepEqual(saved, [['app-matches', true]]);
   assert.deepEqual(drawn.at(-1), [true, true]);
-  assert.equal(mail.note('app-matches'), '');
 });
 
-test('a refused save puts the switch back and keeps the website\'s words beside it until the next press', async () => {
-  const {mail, drawn} = setup({set: async () => ({ok: false, error: 'Could not save it just now. The switch is back where it was; try again in a minute.'})});
+test('a refused save puts the switch back and hands on the website\'s words once', async () => {
+  const {mail, drawn, refusals} = setup({set: async () => ({ok: false, error: 'Could not save it just now. The switch is back where it was; try again in a minute.'})});
   await mail.read();
   await mail.press('app-needs-you', false);
   assert.equal(mail.state().rows[1].on, true);
-  assert.match(mail.note('app-needs-you'), /switch is back where it was/);
+  assert.equal(refusals.length, 1);
+  assert.match(refusals[0].error, /switch is back where it was/);
   assert.deepEqual(drawn.at(-1), [false, true]);
-  assert.equal(mail.note('app-matches'), '', 'only the pressed row carries the words');
 });
 
 test('a bridge that throws is a refusal too, and an unknown row or an unread state saves nothing', async () => {
@@ -36,7 +35,7 @@ test('a bridge that throws is a refusal too, and an unknown row or an unread sta
   await thrown.mail.read();
   await thrown.mail.press('app-matches', true);
   assert.equal(thrown.mail.state().rows[0].on, false);
-  assert.equal(thrown.mail.note('app-matches'), 'offline');
+  assert.equal(thrown.refusals[0].error, 'offline');
   const unread = setup({read: async () => { throw new Error('x'); }});
   await unread.mail.read();
   assert.equal(unread.mail.state(), null);
@@ -80,6 +79,15 @@ test('a news switch is pressed like a row: at once, saved by its id, and put bac
   await refused.mail.read();
   await refused.mail.press('tips', false);
   assert.equal(refused.mail.state().news[1].on, true, 'back where it was');
-  assert.equal(refused.mail.note('tips'), 'Add your e-mail address first.');
-  assert.equal(refused.mail.note('releases'), '', 'only the pressed switch carries the words');
+  assert.deepEqual(refused.refusals.map(result => result.error), ['Add your e-mail address first.']);
+});
+
+// Why (13 Dec 2026, owner: "I don't like this in-line messages.. Use toast notifications instead"): the row keeps no words; each refusal is handed on once, whole, so the pop-up knows its next step.
+test('a refusal is handed on with what it waits for, and always has words', async () => {
+  const given = [{ok: false, error: 'Add your e-mail address first.', need: 'address'}, {ok: false, error: 'We sent it a code.', join: 'me@example.com'}, {ok: false}], answers = [...given];
+  const {mail, refusals} = setup({set: async () => answers.shift()});
+  await mail.read();
+  for (let i = 0; i < 3; i++) await mail.press('app-matches', true);
+  assert.deepEqual(refusals.slice(0, 2), given.slice(0, 2));
+  assert.match(refusals[2].error, /\w/);
 });

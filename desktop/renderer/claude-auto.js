@@ -10,6 +10,6 @@ export function showClaudeAuto() {
   $('claude-auto').checked = !!shared.state?.settings?.claudeAuto;
 }
 export function wireClaudeAuto(save) {
-  $('claude-auto').addEventListener('change', () => save({claudeAuto: $('claude-auto').checked}));
+  $('claude-auto').addEventListener('change', async () => { await save({claudeAuto: $('claude-auto').checked}); showClaudeAuto(); });
   window.addEventListener('claude-help', showClaudeAuto);
 }

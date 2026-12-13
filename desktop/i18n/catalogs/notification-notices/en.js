@@ -22,7 +22,6 @@ export default {
   "notSent": null,
   "notSaved": null,
   "appOnly": null,
-  "needAddress": null,
   "whereMac": null,
   "wherePc": null,
   "whereAlwaysMac": null,

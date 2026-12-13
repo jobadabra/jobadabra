@@ -22,7 +22,6 @@ export default {
   "notSent": "No se pudo enviar el correo en este momento. Inténtalo de nuevo en un minuto.",
   "notSaved": "No se pudo guardar en este momento. El interruptor volvió a su estado anterior; inténtalo de nuevo en un minuto.",
   "appOnly": "Solo esta app puede cambiarlo.",
-  "needAddress": "Primero añade tu dirección de correo en Ajustes → Notificaciones y después actívalo.",
   "whereMac": "Desde tu Mac: solo mientras esté activo y la app esté abierta. Si no, no se envía ningún correo.",
   "wherePc": "Desde tu PC: solo mientras esté activo y la app esté abierta. Si no, no se envía ningún correo.",
   "whereAlwaysMac": "Desde Always on: según el horario, incluso con tu Mac apagado.",

@@ -7,7 +7,7 @@ import {ROWS} from '../../../lib/mail-choices.js';
 import {rows as labels} from '../../../i18n/catalogs/mail-labels.js';
 
 const html = readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
-const table = html.slice(html.indexOf('<div class="task-table">'), html.indexOf('id="schedule-mail-note"'));
+const table = html.slice(html.indexOf('<div class="task-table">'), html.indexOf('id="setting-focus"'));
 const taskRows = table.split(/<(?:div|label) class="task-row/).slice(1).filter(row => !row.startsWith(' is-head'));
 const nameOf = row => /<b[^>]*>([^<]+)<\/b>/.exec(row)?.[1].replace(/&amp;/g, '&');
 
