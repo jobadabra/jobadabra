@@ -9,6 +9,7 @@ import {after, test} from 'node:test';
 import {NOWHERE, SITE, TEST_FOLDER, TEST_SITES, cloudTest, formTag, handOverRefusal, hostRule, isCatchingForm, siteBase} from '../../../lib/cloud-test.js';
 import {isolated} from '../../../lib/keychain.js';
 import {formUrl} from '../../../lib/form-address.js';
+import {folder as backupFolder} from '../../../lib/backup.js';
 import {testEnv, testJobs} from '../../../practice/cloud-person.js';
 
 const desktop = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -32,7 +33,10 @@ test('the launcher\'s own environment is a test; each part missing or changed ma
   assert.equal(on({JOBADABRA_USER_DATA: link}, {tmp: path.dirname(link)}), null, 'a link to another folder is not the test folder');
   assert.equal(on({}, {here: '/Applications/Jobadabra.app/Contents/Resources/app.asar/lib'}), null, 'never in an installed app');
   assert.equal(siteBase({}), SITE);
+  // The browser reaches two addresses: that site, and this computer, where the extension asks the app for work (13 Dec 2026: without it no form was ever read).
+  for (const site of Object.values(TEST_SITES)) assert.equal(hostRule(site), `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(site).host} , EXCLUDE 127.0.0.1`);
   assert.equal(isolated(testEnv('staging', folder)), true, 'its secrets are a file in its folder, never the Keychain');
+  assert.equal(backupFolder('/home/x', () => true, {env: testEnv('staging', folder)}), path.join(folder, 'backups'), 'its backups never reach the real backup folder');
 });
 
 test('only our own catching form on that very site is handed over, whatever the list of jobs holds', () => {
