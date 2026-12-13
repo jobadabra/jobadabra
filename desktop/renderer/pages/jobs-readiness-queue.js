@@ -5,9 +5,10 @@
 import {keyOf} from '../question-filter.js';
 import {nextPart} from '../job-drawer/drawer-actions.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
-import {openQuestionReview} from './question-review.js';
+import {openDetailsTab, openQuestionReview} from './question-review.js';
 import {openJobPanel} from './job-panel.js';
 import {setRead} from './jobs-triage.js';
+import {shared} from './shared.js';
 
 /** The queue row (of drawer `queue`) that holds `label`: a Your details item by its fact, a question by its words or one of its other wordings. -> its key or ''. */
 export function keyFor(now, queue, label) {
@@ -45,4 +46,14 @@ export async function openReadinessQueue(job, {queue, labels, others = []}) {
   // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): open nothing and read the check again, so the drawer shows what is still missing; never the whole queue.
   if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await back(job, {away: false}); return; }
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
+}
+
+/** The hint's "Add it" (pages/feature-hints.js): Fill your details opened on this one fact. `url`: a job whose form lacked it, so it is in the queue first; not there after all (set aside meanwhile): the Profile's own tab. */
+export async function openFact({label, url}) {
+  const job = url && (shared.allJobs || []).find(each => each.url === url);
+  if (job) await Promise.resolve().then(() => window.pilot.queueJobMissing(job)).catch(() => null);
+  await loadQuestions({force: true});
+  const key = keyFor(questionsNow(), 'details', label);
+  if (key) await openQuestionReview({queue: 'details', start: key, jobKeys: [key]});
+  else await openDetailsTab();
 }

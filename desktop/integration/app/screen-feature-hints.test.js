@@ -14,7 +14,7 @@ let screen;
 before(() => {
   if (needsElectron.skip) return;
   const jobs = JSON.parse(fs.readFileSync(new URL('../../demo/jobs.json', import.meta.url), 'utf8'));
-  screen = probeWindow({env: {JOBADABRA_DEMO_HINTS: '1'}, timeout: 180000, files: {'sessions.json': [], 'feature-hints.json': {days: ['2026-01-01']},
+  screen = probeWindow({env: {JOBADABRA_DEMO_HINTS: '1'}, timeout: 180000, files: {'sessions.json': [], 'feature-hints.json': {days: ['2026-01-01'], toured: ['job', 'interviews', 'sessions', 'profile'], news: ['applyForMe', 'readyTab']},
     'view-cache/jobs.json': {at: '2026-01-01T00:00:00Z', workspace: 'demo', result: jobs}}, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])') && window.__jp?.shared?.allJobs?.length, 'the menu and the jobs');
     await kit.go('jobs');

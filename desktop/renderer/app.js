@@ -21,7 +21,7 @@ import {init as textSize} from './pages/text-size.js';
 import {init as nav, paletteCommands, openView} from './pages/nav.js';
 import {showTour} from './pages/menu.js';
 import {drawerActions} from './job-drawer/drawer-actions.js';
-import {openReadinessQueue} from './pages/jobs-readiness-queue.js';
+import {openFact, openReadinessQueue} from './pages/jobs-readiness-queue.js';
 import {init as sidebarRail} from './sidebar-rail.js';
 import {init as jobs, showJobsIn} from './pages/jobs.js';
 import {init as strategy} from './pages/strategy.js';
@@ -71,7 +71,8 @@ import {init as whyStop} from './pages/why-stop.js';
 import {init as notionConnect} from './pages/notion-connect.js';
 import {init as extensionNeeded} from './pages/extension-needed.js';
 import {init as hostedMoment} from './pages/hosted-moment.js';
-import {drawHint, init as featureHints} from './pages/feature-hints.js';
+import {drawHint, drawNews, init as featureHints} from './pages/feature-hints.js';
+import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
 import {init as employers} from './pages/employers.js';
 import {startListening as saveProgress} from './save-progress.js';
@@ -148,10 +149,10 @@ sessionCancelAll();
 await sessionLog();
 await runsPage();
 employers();
-featureHints({filling: fillingNow, openDraft});
+featureHints({filling: fillingNow, openDraft, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
-window.__jp = {showTour, drawHint, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
+window.__jp = {showTour, drawHint, drawNews, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
   terminal: () => { const term = shared.xterm; if (!term) return null; const buffer = term.buffer.active;
     return {rows: term.rows, cols: term.cols, screen: buffer.type, mouse: term.modes.mouseTrackingMode, viewportY: buffer.viewportY,
       lines: Array.from({length: term.rows}, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) || '')}; }};

@@ -87,9 +87,9 @@ test('the palette does not list the More rows as pages (they are not .nav button
   assert.doesNotMatch(read('pages/menu.js'), /className: 'nav[ '"]/);
 });
 
-test('the tour: fifteen stops in order, only those on screen, shown once', () => {
-  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'more', 'feedback', 'look', 'palette', 'sessions', 'activity']);
-  assert.deepEqual(stopsFor(selector => !selector.includes('more')).map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'feedback', 'look', 'palette', 'sessions', 'activity']);
+test('the tour: eight stops in order, only those on screen, shown once', () => {
+  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'notify', 'palette', 'feedback']);
+  assert.deepEqual(stopsFor(selector => !selector.includes('palette')).map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'notify', 'feedback']);
   const store = new Map(), storage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
   assert.equal(seen(storage), false);
   markSeen(storage);
@@ -98,17 +98,12 @@ test('the tour: fifteen stops in order, only those on screen, shown once', () =>
   for (const stop of STOPS.filter(each => !each.view)) assert.ok(read('index.html').includes(stop.target.startsWith('#') ? `id="${stop.target.slice(1)}"` : `data-view="${stop.target.match(/data-view="([a-z]+)"/)[1]}"`), stop.id);
 });
 
-// Why (owner, 12 Dec 2026): the tour shows Gmail, notifications and Always on in their own place; what is set up already is left out. The job stop is a sample, so it always shows.
+// Why (owner, 12 Dec 2026): notifications are shown in their own place and left out once set up. The job stops are a sample, so they always show.
 test('the tour leaves out what is set up already', () => {
-  const asked = ['more-on-job', 'job', 'gmail', 'notify', 'always'];
-  const shown = now => stopsFor(() => true, setUp(now)).map(stop => stop.id).filter(id => asked.includes(id));
-  assert.deepEqual(shown({}), asked, 'a first launch: nothing connected, no job');
-  assert.deepEqual(shown({checks: {gmail: {connected: true}}}), ['more-on-job', 'job', 'notify', 'always']);
-  assert.deepEqual(shown({checks: {google: {connected: true}}}), ['more-on-job', 'job', 'notify', 'always'], 'Gmail through the Google sign-in');
-  assert.deepEqual(shown({state: {notifyBy: ['telegram']}}), ['more-on-job', 'job', 'gmail', 'always']);
-  assert.deepEqual(shown({state: {notifyBy: ['app']}}), asked, 'only notifications on this computer: email and Telegram are still worth showing');
-  assert.deepEqual(shown({hosted: {on: true}}), ['more-on-job', 'job', 'gmail', 'notify']);
-  assert.deepEqual(shown({state: {settings: {cloud: {repo: 'me/jobs'}}}}), ['more-on-job', 'job', 'gmail', 'notify']);
+  const shown = now => stopsFor(() => true, setUp(now)).some(stop => stop.id === 'notify');
+  assert.equal(shown({}), true, 'a first launch');
+  assert.equal(shown({state: {notifyBy: ['telegram']}}), false);
+  assert.equal(shown({state: {notifyBy: ['app']}}), true, 'only notifications on this computer: email and Telegram are still worth showing');
   const html = read('index.html');
   for (const stop of STOPS.filter(each => each.section)) assert.ok(html.includes(`data-settings-page="${stop.section}"`), `${stop.id}: its section exists`);
 });
@@ -120,13 +115,14 @@ test('the tour never shows in a screenshot run (owner, 17 Oct 2026: it covered t
   assert.match(read('pages/menu.js'), /if \(seen\(window\.localStorage\) \|\| captureRun\(window\.location\.search\)/);
 });
 
-// Why (fb 6/7, 5 Nov 2026): the Send feedback stop is at the foot of the sidebar, and the two bars at the foot of the window run its whole width; a card level with them ran past the window's edge.
-test('the tour card stays inside the window: beside a menu button, or above a wide bar, never off an edge', () => {
+// Why (fb 6/7, 5 Nov 2026; the mini-tours, 13 Dec 2026): the Send feedback stop is at the foot of the sidebar, and a mini-tour's last tab is near the window's right edge; a card level with either ran past the edge.
+test('the tour card stays inside the window: beside a menu button, or under a tab, never off an edge', () => {
   const window900 = {width: 1400, height: 900}, card = {cardWidth: 250, cardHeight: 120, viewport: window900, sidebarRight: 214};
   assert.deepEqual(cardSpot({...card, rect: {top: 300, height: 40}}), {top: 280, left: 226}, 'a stop in the middle: level with it, beside the menu');
   assert.equal(cardSpot({...card, rect: {top: 2, height: 20}}).top, 8, 'a stop at the very top');
   assert.equal(cardSpot({...card, rect: {top: 850, height: 36}}).top, 772, 'a menu button at the foot: lifted so the whole card shows (900 - 120 - 8)');
-  assert.deepEqual(cardSpot({...card, rect: {top: 850, height: 50}, above: true}), {top: 718, left: 226}, 'a bar at the foot: the card sits above it');
+  assert.deepEqual(cardSpot({...card, rect: {top: 80, bottom: 110, left: 600, right: 660, height: 30}, under: true}), {top: 122, left: 600}, 'a tab: right under it, level with its left edge');
+  assert.deepEqual(cardSpot({...card, rect: {top: 80, bottom: 110, left: 1380, right: 1400, height: 30}, under: true}).left, 1142, 'the last tab: pulled in from the right edge');
   assert.deepEqual(cardSpot({...card, rect: {top: 0, bottom: 800, right: 1400, height: 800}, inside: true}), {top: 656, left: 1126}, 'a panel: the card sits in its lower right corner');
   assert.equal(cardSpot({...card, rect: {top: 300, bottom: 360, right: 1400, height: 60}, beside: true}).top, 372, 'a Settings card: under it, so its button stays free');
   assert.equal(cardSpot({...card, rect: {top: 600, bottom: 860, right: 1400, height: 260}, beside: true}).top, 468, 'no room under it: above it');

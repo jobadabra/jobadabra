@@ -7,3 +7,9 @@
 /* The preparation's hint opens the same thing as the Prep button under it: the button steps aside meanwhile. */
 .feature-hint[data-hint="prep"] + .iv-glance #iv-glance-prep { display: none; }
 @media (max-width: 720px) { .feature-hint { flex-wrap: wrap; } .feature-hint-actions { width: 100%; justify-content: flex-end; } }
+/* "New in this version" on Focus (pages/whats-new.js): one row per new thing. */
+.news-card { margin-bottom: var(--sp-4); }
+.news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.news-row { display: flex; align-items: center; gap: var(--sp-3); }
+.news-row p { margin: 0; }
+.news-row > .icon { flex: none; color: var(--ink-2); }

@@ -8,8 +8,11 @@ import {icon} from '../icons.js';
 import {scoreGain} from '../score-gain.js';
 import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
+import {stopsNow} from './mini-tours.js';
+import {onSettingsPage} from './open-hooks.js';
+import {newsCard} from './whats-new.js';
 
-const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar'};
+const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
 const OPENS = new Set(['prep', 'calendar']);   // "Open it": it is there already; the others start something
 /** What the button does. `job`: the open job and the drawer's own doors {job, tailor(), check()}; `draft(id)`: opens a recording. */
 const RUN = {
@@ -21,7 +24,10 @@ const RUN = {
   batch: () => $('apply-open').click(),
   import: () => $('import-open').click(),
   calendar: () => showIvTab('calendar'),
+  fact: (hint, doors) => doors.addFact?.(hint),
 };
+const titleOf = hint => t(`pagesFeatureHints.${hint.feature}Title${hint.fact ? `_${hint.fact}` : ''}`, hint);
+const label = hint => t(OPENS.has(hint.feature) ? 'pagesFeatureHints.openIt' : hint.feature === 'fact' ? 'pagesFeatureHints.addIt' : 'pagesFeatureHints.tryIt');
 const ask = request => Promise.resolve(window.pilot.discovery?.(request)).catch(() => null);
 
 /** The line for a hint ({feature, ...what its words need}); `done()` after either button. */
@@ -29,13 +35,13 @@ export function hintLine(hint, doors = {}, done = () => {}) {
   const {feature} = hint, line = el('section', 'alert tone-info feature-hint');
   line.dataset.hint = feature;
   const words = el('div', 'feature-hint-words');
-  words.append(el('b', '', t(`pagesFeatureHints.${feature}Title`, hint)), el('p', '', t(`pagesFeatureHints.${feature}Text`, hint)));
-  const press = (className, label, answer, run) => {
-    const button = Object.assign(el('button', className, label), {type: 'button'});
+  words.append(el('b', '', titleOf(hint)), el('p', '', t(`pagesFeatureHints.${feature}Text`, hint)));
+  const press = (className, text, answer, run) => {
+    const button = Object.assign(el('button', className, text), {type: 'button'});
     button.addEventListener('click', () => { void ask({ask: 'answer', feature, answer}); line.remove(); done(); run?.(); });
     return button;
   };
-  const go = press('secondary', t(OPENS.has(feature) ? 'pagesFeatureHints.openIt' : 'pagesFeatureHints.tryIt'), 'opened', () => RUN[feature](hint, doors));
+  const go = press('secondary', label(hint), 'opened', () => RUN[feature](hint, doors));
   go.dataset.feature = feature;   // feature-signals.js
   const actions = el('div', 'feature-hint-actions');
   actions.append(press('link', t('pagesFeatureHints.notNow'), 'not-now'), go);
@@ -43,8 +49,8 @@ export function hintLine(hint, doors = {}, done = () => {}) {
   return line;
 }
 
-let busy = () => false, draft = () => {};
-const quiet = () => document.hidden || !!document.querySelector('dialog[open]') || $('app').hidden || !$('wizard').hidden || busy();
+let busy = () => false, draft = () => {}, doors = {};
+const quiet = () => document.hidden || !!document.querySelector('dialog[open]') || $('app').hidden || !$('wizard').hidden || !!document.querySelector('.menu-tour') || busy();
 
 /** The hint for a place now, or null. */
 export const hintAt = async (place, context = {}) => (quiet() ? null : ask({ask: 'hint', place, ...context}));
@@ -56,17 +62,38 @@ export function drawHint(place, hint) {
   if (place === 'job') { open.hint = hint; open.redraw?.(); return; }
   const before = SPOTS[place]();
   before.parentNode.querySelector(':scope > .feature-hint')?.remove();
-  if (hint) SPOTS[place]().before(hintLine(hint, {draft}));
+  if (hint) SPOTS[place]().before(hintLine(hint, {draft, addFact: doors.addFact}));
 }
 // The place in front of the person: the page's name, or Interviews' open tab (its overview is 'interviews').
 function placeNow() {
   const page = document.querySelector('.view:not([hidden])')?.dataset.view || '';
+  if (page === 'settings') return document.querySelector('[data-settings-page]:not([hidden])')?.dataset.settingsPage === 'profile' ? 'profile' : page;
   const tab = page === 'interviews' ? document.querySelector('[data-iv-panel]:not([hidden])')?.dataset.ivPanel : '';
   return tab && tab !== 'overview' ? tab : page;
 }
+const SETTLE_MS = 600;   // Why (13 Dec 2026): a page fills in after it opens; a stop is looked for once its parts are there
+/** Walks the place's mini-tour when it is due. `still()`: the person is still there. -> true when it started. */
+async function tourAt(place, still) {
+  await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+  const stops = still() && !quiet() ? stopsNow(place) : [];
+  if (!stops.length || !await ask({ask: 'tour', place}) || !still()) return false;
+  void ask({ask: 'toured', place, answer: 'shown'});
+  doors.tour({own: stops, ended: answer => void ask({ask: 'toured', place, answer})});
+  return true;
+}
+/** Draws "New in this version" on Focus, or takes away yesterday's. `ids`: for a picture or a test; else the app is asked. */
+export async function drawNews(ids = null) {
+  const now = ids || (quiet() ? [] : await ask({ask: 'news'})) || [], grid = document.querySelector('.view[data-view="focus"] .focus-grid');
+  grid.parentNode.querySelector(':scope > .news-card')?.remove();
+  const card = newsCard(now, doors.open, () => void ask({ask: 'news-done'}));
+  if (card) grid.before(card);
+}
 let turn = 0;
 async function look(place) {
-  const mine = ++turn, hint = await hintAt(place);
+  const mine = ++turn;
+  if (place === 'focus') { await drawNews(); return; }
+  if (await tourAt(place, () => mine === turn)) return;
+  const hint = mine === turn ? await hintAt(place) : null;
   if (mine === turn && Object.hasOwn(SPOTS, place)) drawHint(place, hint);
 }
 
@@ -75,6 +102,7 @@ const open = {url: '', hint: null, redraw: null};
 /** Asks for the opened job's hint and redraws the panel when there is one. */
 export async function lookAtJob(job, redraw) {
   Object.assign(open, {url: job.url, hint: null, redraw});
+  if (await tourAt('job', () => open.url === job.url && !$('job-drawer-layer').hidden)) return;
   const gain = scoreGain(job);
   const hint = await hintAt('job', {url: job.url, ...(gain?.possible ? {from: job.fit, to: gain.to} : {})});
   if (hint && open.url === job.url) drawHint('job', hint);
@@ -82,11 +110,12 @@ export async function lookAtJob(job, redraw) {
 /** The opened job's hint as a line for the top of the panel, or nothing: [] or [line]. */
 export const jobHint = (job, doors) => (open.hint && open.url === job.url ? [hintLine(open.hint, doors, () => { open.hint = null; })] : []);
 
-/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor. */
-export function init({filling, openDraft}) {
-  busy = filling; draft = openDraft;
+/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {tour (menu.js showTour), addFact(hint), open: {view, applying}}. */
+export function init({filling, openDraft, ...rest}) {
+  busy = filling; draft = openDraft; doors = rest;
   const now = () => void look(placeNow());
   document.addEventListener('page-opened', now);
   document.addEventListener('iv-tab-shown', now);
+  onSettingsPage.profile = () => setTimeout(now, 0);   // the section is shown first
   now();   // the page the app started on
 }

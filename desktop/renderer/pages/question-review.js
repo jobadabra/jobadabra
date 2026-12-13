@@ -359,6 +359,13 @@ export async function manageAnswers(query = '', view = 'confirmed') {
   profileTab('answers');
 }
 
+/** Profile → Your details. */
+export async function openDetailsTab() {
+  const [{openView}, {profileTab}] = await Promise.all([import('./nav.js'), import('./profile.js')]);
+  openView('settings', {section: 'profile'});
+  profileTab('details');
+}
+
 registerOverlay('review', {close: () => closeQuestionReview({away: true}), open: () => openQuestionReview({queue: state.kind, ...(parked || {})})});   // back to the drawer it was
 $('review-drawer-backdrop')?.addEventListener('click', closeQuestionReview);
 $('questions-review')?.addEventListener('click', () => openQuestionReview({queue: 'details'}));
