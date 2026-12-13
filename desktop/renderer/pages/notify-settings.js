@@ -70,9 +70,16 @@ export function bindNotify({savedToast, updateRepo}) {
   window.addEventListener('notify-refresh', () => showNotify());   // the Test pop-up borrows this card and asks it to read the state again
 }
 
+const say = text => { $('notify-message').textContent = plainError(text); };
+
+/** "Send a new code" (the card's button and ⌘K): asks for another code to the awaited address and says the result, or the refusal's words, at the foot of the card. */
+export async function codeAgain() {
+  const sent = await window.pilot.notifyJoinAgain().catch(error => ({ok: false, error: error.message}));
+  say(sent.ok ? t('pagesStrategy.sentCode') : sent.error);
+}
+
 // The code e-mailed to an address another install already uses (lib/email-join.js): entering it saves the choice the person had made; a refusal stays beside the field.
 function bindCode(savedToast, updateRepo) {
-  const say = text => { $('notify-message').textContent = plainError(text); };
   const enter = async () => {
     if (busy) return;
     busy = true;
@@ -88,8 +95,5 @@ function bindCode(savedToast, updateRepo) {
   };
   $('notify-code-go').addEventListener('click', enter);
   $('notify-code').addEventListener('keydown', event => { if (event.key === 'Enter') enter(); });
-  $('notify-code-again').addEventListener('click', async () => {
-    const sent = await window.pilot.notifyJoinAgain().catch(error => ({ok: false, error: error.message}));
-    say(sent.ok ? t('pagesStrategy.sentCode') : sent.error);
-  });
+  $('notify-code-again').addEventListener('click', codeAgain);
 }
