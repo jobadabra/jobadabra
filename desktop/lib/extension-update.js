@@ -44,10 +44,11 @@ export function updateOf({seen, latest, store}) {
 }
 
 /** The window's question, answered from the last check-in. newest: the store's version, '' when it did not answer; the card names it in every state (owner, 13 Dec 2026), so the store is asked whatever copy runs. */
-export function createExtensionUpdate({seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
+export function createExtensionUpdate({tell = server.noteStoreNewest, seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
   let first = {key: '', at: 0};
   return async () => {
     const copy = seen(), ships = latest(), newest = await readStore(now());
+    tell(newest);   // an old store copy is asked to load it (lib/old-store-reload.js)
     const found = {...updateOf({seen: copy, latest: ships, store: newest}), newest};
     const key = found.target && `${found.version} ${found.target}`;
     if (key !== first.key) first = {key, at: now()};
