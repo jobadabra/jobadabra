@@ -29,7 +29,7 @@ function waitingCard(background, linkOff, cancelling) {
   return {...base, title: t('helperFlow.waitingTurn'), pill: pillOf(background, cancelling), tone: 'neutral', note: t('helperFlow.waitingTen')};
 }
 
-/** The card of an application our servers have or gave back (lib/cloud-runs.js), or null: no page here to draw or press. Stop while they have it, Open in my browser once they gave it back. Pure. */
+/** The card of an application our servers have or gave back (lib/cloud-runs.js), or null: no page here to draw or press. Stop while they have it (pages/session-live.js draws it for every 'waiting' card), Open in my browser once they gave it back. Pure. */
 function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
   if (background.state === 'cloud') return {...base, kind: 'waiting', title: t('pagesCloudConsent.cloudTitle'), tone: 'info', note: t('pagesCloudConsent.cloudNote')};

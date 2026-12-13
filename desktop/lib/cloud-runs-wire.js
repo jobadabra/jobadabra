@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {ownKeyFor} from './ready-batch.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {cloudAutoOf} from './cloud-auto.js';
+import {owesNo, repeatNo} from './cloud-consent-site.js';
 import {maySendApplications, realInstall} from './cloud-on.js';
 import {createCloudRuns, keepCloudRuns} from './cloud-runs.js';
 import {keysOf} from './ai/index.js';
@@ -27,7 +28,8 @@ export function wireCloudRuns({storage, app = null, powerMonitor = null, build, 
   keepCloudRuns(storage, runs);
   if (app && realInstall()) {
     let locked = false;
-    const timer = setInterval(() => runs.back(), LOOK_MS), first = setTimeout(() => runs.back({all: true}), FIRST_MS);
+    const look = options => lookOnce(storage, runs, options).catch(error => log('scheduled run: the look failed', {error: String(error?.message || error).slice(0, 120)}));
+    const timer = setInterval(() => look(), LOOK_MS), first = setTimeout(() => look({all: true}), FIRST_MS);
     timer.unref?.(); first.unref?.();
     powerMonitor?.on('lock-screen', () => { locked = true; });
     powerMonitor?.on('unlock-screen', () => { locked = false; runs.back({all: true}); });
@@ -35,6 +37,9 @@ export function wireCloudRuns({storage, app = null, powerMonitor = null, build, 
   }
   return runs;
 }
+
+/** One look: what is out comes back; while the site has not confirmed the person's no, the no is told again instead, with the results collected before its deletion. `tell`: the site call (tests). */
+export const lookOnce = (storage, runs, options, {tell = () => repeatNo(storage), auto = cloudAutoOf(storage)} = {}) => (owesNo(storage) ? eraseKeepingResults(storage, runs, tell, auto) : runs.back(options));
 
 /**
  * Deletes what our servers hold, without losing what they did: the results first, then the deletion (`erase` -> {ok, ...}), then the presses the site still tells after it. -> erase's own answer with `unchecked`: how many applications

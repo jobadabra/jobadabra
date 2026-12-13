@@ -1,8 +1,9 @@
 // Guard: privacy — the yes to sending applications to our servers is asked only when it can be used, kept on the site before this computer counts it, and a no is never asked again (lib/cloud-consent-site.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {answer, askFirst, consentState} from '../../../lib/cloud-consent-site.js';
+import {answer, askFirst, consentState, repeatNo} from '../../../lib/cloud-consent-site.js';
 import {CONSENT_VERSION, cloudYes} from '../../../lib/cloud-consent.js';
+import {lookOnce} from '../../../lib/cloud-runs-wire.js';
 
 const AT = '2026-12-13T10:00:00.000Z';
 function rig(settings = {}, answers = {}) {
@@ -50,4 +51,23 @@ test('a no is kept, is never asked again, and takes an earlier yes back even whe
   const back = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {DELETE: 'offline'});
   assert.equal((await answer(back.storage, false, back.options)).ok, false, 'the person hears that the site was not reached');
   assert.equal(cloudYes(back.storage), false, 'and still nothing more is sent');
+  assert.equal((await repeatNo(back.storage, back.options)).ok, false);
+  const online = {fetcher: async (url, {method}) => { back.calls.push(`${method} again`); return Response.json({ok: true}); }};
+  assert.equal((await repeatNo(back.storage, online)).ok, true, 'told again until the site confirms: its yes never outlives the person\'s');
+  await repeatNo(back.storage, online);
+  assert.deepEqual(back.calls, ['DELETE /api/ready/consent', 'DELETE /api/ready/consent', 'DELETE again'], 'and not after that');
+  assert.equal(typeof back.now().cloudConsent.no, 'string');
+  const changed = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {DELETE: 'offline'});
+  await answer(changed.storage, false, changed.options);
+  await answer(changed.storage, true, changed.options);
+  await repeatNo(changed.storage, changed.options);
+  assert.deepEqual(changed.calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT'], 'a new yes ends the repeating');
+});
+
+test('the minute look tells an unconfirmed no again, and collects the results before the site deletes its copies', async () => {
+  const steps = [], runs = {back: async () => steps.push('back'), beforeDelete: async () => steps.push('results'), afterDelete: async () => { steps.push('after'); return 0; }};
+  const {storage, options} = rig({cloudConsent: {version: CONSENT_VERSION, no: AT, owed: true}}), tell = () => { steps.push('no'); return repeatNo(storage, options); };
+  await lookOnce(storage, runs, {}, {tell, auto: null});
+  await lookOnce(storage, runs, {}, {tell, auto: null});
+  assert.deepEqual(steps, ['results', 'no', 'after', 'back'], 'confirmed once, then the usual look');
 });
