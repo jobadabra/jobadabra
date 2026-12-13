@@ -5,12 +5,12 @@
 import {t} from '../../i18n/index.js';
 import {kitThroughStep} from '../apply-readiness-read.js';
 import {applyDialogOutcome, applyDialogPick} from '../apply-dialog-model.js';
-import {applyOf, MODES, modeBuilt, modeRunner} from '../apply-settings-model.js';
+import {applyOf, MODES, modeBuilt} from '../apply-settings-model.js';
 import {jobPlace} from '../targets.js';
 import {openPopup} from '../own-popup.js';
 import {offerAfter, offerFor, offerOn} from '../tailor-offer.js';
 import {tailorRun} from '../tailor-run.js';
-import {browserNow} from './browser-progress.js';
+import {browserForApply} from './apply-browser.js';
 import {pageKey} from './jobs-state.js';
 import {shared} from './shared.js';
 
@@ -62,7 +62,7 @@ export function createRowApply(job, {rerender}) {
   const sayChecking = () => wired.toastMessage(t('pagesJobs.checkingReadiness'), [job.title, job.company].filter(Boolean).join(' · '), jobPlace(job), 'info');
   const queuedInBackground = result => {
     const outcome = applyDialogOutcome(result);
-    if (!outcome.close) { wired.toastMessage('Apply did not start', outcome.error || result.error || outcome.outcomes?.[0]?.reason || '', jobPlace(job), 'warn'); return; }
+    if (!outcome.close) { wired.toastMessage('Apply did not start', outcome.error || result.error || outcome.outcomes?.[0]?.reason || t('helperFlow.applyStartFallback'), jobPlace(job), 'warn'); return; }
     wired.startedApplying(job); rerender();
     wired.toastMessage(outcome.toast.title, outcome.toast.body, outcome.toast.target, outcome.toast.tone);
   };
@@ -83,15 +83,13 @@ export function createRowApply(job, {rerender}) {
   // Why (#3638, 12 Nov 2026): the kitless row's press used to run readiness (which drafts the kit) before taking this lock, so a ⋯ pick still running drafted it a second time; it now comes in here with `track`.
   const start = async (button, {pick = null, ready = false, track = null} = {}) => {
     if (STARTING.has(job.url)) { sayChecking(); return; }
-    if (lacksBrowser(pick)) {
-      wired.toastMessage({title: t('pagesControlStatus.applyNotStarted'), body: `${t('pagesCheckBrowser.needs')} · ${t('pagesCheckBrowser.once')}`, tone: 'warn', action: {label: t('pagesDownloads.download'), run: () => window.pilot.backgroundBrowserStart()}});
-      return;
-    }
     STARTING.add(job.url);
-    try { if (await tailoredFirst(job)) await startNow(button?.isConnected === false ? rowButton(job) : button, {pick, ready, track}); } finally { STARTING.delete(job.url); }
+    try {
+      // Why (13 Dec 2026): a hidden-browser mode with no browser drafted the kit first (about 40 s, AI credit) and was then refused; the browser comes first, before the tailoring too, then this same press goes on (14 Dec 2026).
+      if (!await browserForApply(pick?.mode || applyOf(shared.state?.settings).mode) || !await tailoredFirst(job)) return;
+      await startNow(button?.isConnected === false ? rowButton(job) : button, {pick, ready, track});
+    } finally { STARTING.delete(job.url); }
   };
-  // Why (13 Dec 2026): a hidden-browser mode with no browser drafted the kit first (about 40 s, AI credit) and was then refused; it is asked before the tailoring too. An unknown state (main has not answered yet) goes on: main refuses it.
-  const lacksBrowser = pick => modeRunner(pick?.mode || applyOf(shared.state?.settings).mode) === 'background' && browserNow() !== null && browserNow().step !== 'ready';
   const startNow = async (button, {pick, ready, track}) => {
     if (!ready && !(await getReady(button, track))) return;
     const result = await window.pilot.applyOne(job.url, details, pick);

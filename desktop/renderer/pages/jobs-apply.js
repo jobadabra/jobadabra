@@ -4,6 +4,7 @@
 // Guard: test/unit/renderer/apply-dialog-mode.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
+import {browserForApply} from './apply-browser.js';
 import {offerBrowser} from './browser-progress.js';
 import {el} from '../components.js';
 import {$, message} from './core.js';
@@ -93,6 +94,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
     if (!ready.ok) return;
     ({autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt} = ready);
     await gate.run(async () => {
+      if (!await browserForApply(picked)) return;   // the missing browser is downloaded in its pop-up, then this batch starts by itself (14 Dec 2026)
       // Feedback at once: picking the jobs reads Notion and checks each posting is still open (a few seconds). This window is the batch's only question:
       // its pick goes with Start, so the first-Apply dialog never opens over it (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW).
       Object.assign(go, {disabled: true, textContent: t('pagesCommon.starting')});

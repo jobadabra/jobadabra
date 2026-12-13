@@ -40,7 +40,7 @@ export function shortView(event = {}, options = {}) {
   const view = browserView(event.step === 'none' ? {step: 'checking'} : event, options);   // asked for and not answered yet: never an empty dialog
   if (view.hidden) return view;
   const stopped = event.step === 'failed' || event.step === 'cancelled';
-  return {...view, title: stopped ? view.title : t('pagesCheckBrowser.getting'), steps: [], bar: !stopped, footer: true, fine: stopped ? `${event.step === 'failed' && event.error ? `${event.error} ` : ''}${t('pagesCheckBrowser.retryFine')}` : t('pagesCheckBrowser.gettingFine')};
+  return {...view, title: stopped ? view.title : t('pagesCheckBrowser.getting'), steps: [], bar: !stopped, footer: true, fine: stopped ? `${event.step === 'failed' && event.error ? `${event.error} ` : ''}${t(`pagesCheckBrowser.${options.forApply ? 'applyRetryFine' : 'retryFine'}`)}` : t(`pagesCheckBrowser.${options.forApply ? 'applyFine' : 'gettingFine'}`)};
 }
 
 let last = {step: 'none'}, known = false;   // known: main told this window about the browser at least once
@@ -70,7 +70,7 @@ export function showBrowserProgress(event = last) {
   last = event;
   for (const box of document.querySelectorAll('[data-browser-progress]')) {
     box.classList.add('progress', 'office-progress'); box.setAttribute('role', 'status');
-    drawProgress(box, (box.dataset.browserProgress === 'short' ? shortView : browserView)(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform}),
+    drawProgress(box, (box.dataset.browserProgress === 'short' ? shortView : browserView)(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform, forApply: box.id === 'apply-needs-browser'}),
       {start: () => window.pilot.backgroundBrowserStart().then(showBrowserProgress), cancel: () => window.pilot.backgroundBrowserCancel()});
   }
   document.dispatchEvent(new Event('browser-progress'));   // Settings' schedule rows (pages/schedule-browser.js)

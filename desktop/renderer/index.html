@@ -2452,6 +2452,13 @@
     <div class="dialog-foot"><button class="secondary" value="no" data-i18n="screenCommon.notNow">Not now</button><button class="primary" value="yes" data-i18n="pagesAlwaysOnConfirm.confirm">Confirm</button></div>
   </form>
 </dialog>
+<dialog id="apply-needs-dialog" class="save-dialog panel-dialog apply-needs-dialog">   <!-- an Apply press whose mode needs Jobadabra's browser (pages/apply-browser.js) -->
+  <form method="dialog">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="send"></i></span><h2 data-i18n="pagesCheckBrowser.applyTitle">Apply needs Jobadabra's browser</h2></div>
+    <div id="apply-needs-browser" hidden></div>
+    <div class="dialog-foot"><button type="button" class="secondary" id="apply-needs-no" data-i18n="pagesCommon.cancel">Cancel</button><button type="button" class="primary" id="apply-needs-again" data-i18n="pagesCommon.tryAgainShort" hidden>Try again</button></div>
+  </form>
+</dialog>
 <dialog id="triage-dialog" class="panel-dialog triage-dialog">
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="zap"></i></span><h2 data-i18n="screenStaticMain.text43">Check apply readiness</h2></div>
