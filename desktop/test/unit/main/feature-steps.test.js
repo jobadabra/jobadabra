@@ -69,6 +69,7 @@ test('opening the Calendar uses it; a press counts only where pressing is using;
   for (const bad of [undefined, {}, {kind: 'feature', feature: '__proto__', act: 'seen'}, {kind: 'feature', feature: 'Müller AG', act: 'seen'}, {kind: 'feature', feature: ['record'], act: 'seen'}, {kind: 'feature', feature: 'record', act: 'x'}]) featureSignal(bad);
   assert.deepEqual(p.told(), []);
   featureUsed('record'); assert.deepEqual(p.told(), ['record used']);
+  startFeatureSteps({...p.deps, track: undefined}); featureUsed('review'); assert.deepEqual(p.told(), [], 'an app with no PostHog keeps and tells nothing');
 });
 
 test('only the feature and the step leave, as words PostHog\'s list lets through and the crash trail does not', t => {

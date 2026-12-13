@@ -63,8 +63,8 @@ export function createFeatureSteps({storage, track, enabled = () => true, featur
 
 // The one tracker of this app (started by lib/telemetry-handlers.js once reporting is on); without it every call is a no-op, as in demo mode and in tests.
 let tracker = null;
-/** Starts this app's tracker with createFeatureSteps' deps; null stops it. */
-export const startFeatureSteps = deps => { tracker = deps ? quietly(() => createFeatureSteps(deps)) || null : null; };
+/** Starts this app's tracker with createFeatureSteps' deps; null stops it, and so does an app with no PostHog (no `track`). */
+export const startFeatureSteps = deps => { tracker = deps?.track ? quietly(() => createFeatureSteps(deps)) || null : null; };
 /** Looks again at who is ready and tells the steps reached since the last look; asked a minute after the start and every 10 minutes. */
 export const tellFeatureSteps = () => tracker?.tell();
 /** The person used this feature just now (called by its handler once it began). Never throws; an unknown name does nothing. */
