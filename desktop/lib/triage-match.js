@@ -92,16 +92,20 @@ export async function compareReads(storage, reads, parts = {}) {
   const {facts: factsNow, answered, saved} = await heldBy(storage, parts), facts = factsNow || [], known = verdicts.cached(storage), labels = [...new Set(reads.flatMap(read => read.questions))];
   const contactOf = await contactsOf(storage, labels, parts.contactKeys), waits = label => reads.filter(read => read.questions.includes(label)).length;
   const asks = labels.filter(label => settledBy(known[keyOf(label)], {facts, detail: contactOf(label), saved: saved.has(keyOf(label))})).sort((a, b) => waits(b) - waits(a)).slice(0, MOST_ASKED);
-  const {verdicts: judged} = asks.length ? await verdicts.ensure(storage, asks, {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
+  // The open questions judged with today's details go along: ensure asks them again only when the saved answers changed, at most 20 in one call. Those of older details stay out: ensure would ask them all.
+  const sig = facts.map(fact => fact.label).sort().join('|'), open = labels.filter(label => factsNow && isOpen(known[keyOf(label)], saved.has(keyOf(label))) && known[keyOf(label)].sig === sig);
+  const {verdicts: judged} = asks.length || open.length ? await verdicts.ensure(storage, [...new Set([...asks, ...open])], {answered, facts: factsNow, ai: parts.ai || claudeAi(storage)}).catch(() => ({verdicts: known})) : {verdicts: known};
   return Object.fromEntries(reads.map(read => [read.url, missingOf(read.questions, judged, facts, contactOf, saved)]));
 }
 
 // Whether a question still open may be settled by a fact saved since it was judged (`sig`: the facts of then): a contact detail settles only the questions that ask for it; any other fact, or a changed right to work, may settle any of them. Pure.
 function settledBy(entry, {facts, detail, saved}) {
   if (!entry?.reuse) return true;   // never judged
-  if (entry.reuse !== 'reusable' || entry.covered_by || entry.sensitive || entry.person_only || saved) return false;
+  if (!isOpen(entry, saved)) return false;
   const then = new Set(String(entry.sig || '').split('|')), filled = facts.filter(fact => String(fact.value ?? '').trim());
   const row = entry.asks && filled.find(fact => fact.label === (entry.row || entry.fact));
   return filled.some(fact => !then.has(fact.label) && (fact.label === detail || !CONTACTS.has(fact.label))) || !!row && String(row.value) !== String(entry.from || '');
 }
+// A judged question that still waits for an answer the AI could recognise. Pure.
+const isOpen = (entry, saved) => entry?.reuse === 'reusable' && !entry.covered_by && !entry.sensitive && !entry.person_only && !saved;
 const CONTACTS = new Set(Object.values(LABELS));

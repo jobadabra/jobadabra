@@ -59,6 +59,19 @@ test('an answer typed in the queue covers the same question of every stored job,
   assert.deepEqual(reads.map(({url}) => after[url].missing.map(item => item.label)), [[], [], ['Can you work nights?']]);
 });
 
+// The same question in other words (lib/question-verdicts.js ensure asks the open ones again when the saved answers changed): the comparison has to hand it those questions.
+test('a new saved answer sends the open questions to the AI once more, with their details unchanged, and only once', async () => {
+  const s = fresh(), {calls, client} = ai(), parts = {ai: {client}, facts: [CITY], contactKeys: KEYS};
+  const reads = [{url: 'a', questions: ['When can you start?', 'Why us?']}, {url: 'b', questions: ['Can you work nights?']}];
+  await matchReads(s, reads, {...parts, answered: []});
+  calls.length = 0;
+  const answered = [{question: 'Notice period', answer: 'Two months'}];
+  await compareReads(s, reads, {...parts, answered});
+  assert.deepEqual(calls.map(labels => [...labels].sort()), [['Can you work nights?', 'When can you start?']]);
+  await compareReads(s, reads, {...parts, answered});
+  assert.equal(calls.length, 1, 'the next comparison asks nothing again');
+});
+
 // Coordinator, 13 Dec 2026: the saved words settle a reusable question only; an answer given to another employer never settles this one's.
 test('the same words on the answers page settle a reusable question only: one employer\'s, unjudged, private, person-only and still open ones stay as they were', async () => {
   const s = fresh(), parts = {ai: {}, facts: [CITY], contactKeys: KEYS}, one = async (question, verdict, saved = true) => {
