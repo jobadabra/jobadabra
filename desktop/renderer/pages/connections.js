@@ -10,7 +10,7 @@ import {signInWait} from '../sign-in-wait.js';
 import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {pill} from '../components.js';
-import {hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
+import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
 import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
@@ -36,9 +36,8 @@ const wayOut = (label, run) => { const button = document.createElement('button')
 
 
 // ---------- how often each job runs ----------
-const SCHEDULE_DEFAULTS = {search: 4, mail: 3};   // what the two rows show before a choice is saved (lib/cadence.js DEFAULTS)
 export function showSchedule() {
-  const schedule = {...SCHEDULE_DEFAULTS, ...(shared.state.settings.schedule || {})};
+  const schedule = {...DEFAULT_SCHEDULE, ...(shared.state.settings.schedule || {})};
   document.querySelectorAll('[data-schedule]').forEach(select => { select.value = String(schedule[select.dataset.schedule]); });
   showScheduleState();
 }

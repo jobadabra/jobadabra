@@ -286,6 +286,12 @@ export const messages = {
   "onDemand": "Запускается по запросу",
   "runsDaily": "запускается ежедневно",
   "runsEvery": "запускается каждые {hours} ч",
+  "runsTimesDaily": {
+    "one": "запускается {count} раз в день",
+    "few": "запускается {count} раза в день",
+    "many": "запускается {count} раз в день",
+    "other": "запускается {count} раза в день"
+  },
   "scheduleNext": "{every} · следующий {day} {clock}",
   "emailNames": "В письме указана компания {company}, но не должность.",
   "invitationNames": "В приглашении указана компания {company}, но не должность.",

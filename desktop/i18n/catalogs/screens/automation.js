@@ -24,6 +24,7 @@ export default {namespace: "screenStaticAutomation", messages: {
   "text329": ["Only when I ask", "Nur auf Anfrage", "Seulement à ma demande", "Solo quando lo chiedo", "Solo cuando lo pida", "Doar când cer eu", "Только по запросу"],
   "text330": ["Replies, interviews, reminders; needs Google connected", "Antworten, Gespräche und Erinnerungen; Google-Verbindung nötig", "Réponses, entretiens et rappels ; connexion Google requise", "Risposte, colloqui e promemoria; richiede Google collegato", "Respuestas, entrevistas y recordatorios; requiere Google conectado", "Răspunsuri, interviuri și mementouri; necesită Google conectat", "Ответы, собеседования и напоминания; нужен Google"],
   "text331": ["Once daily (08:00)", "Einmal täglich (08:00)", "Une fois par jour (08:00)", "Una volta al giorno (08:00)", "Una vez al día (08:00)", "O dată pe zi (08:00)", "Раз в день (08:00)"],
+  "mailTwice": ["Twice daily (08:00, 18:00)", "Zweimal täglich (08:00, 18:00)", "Deux fois par jour (08:00, 18:00)", "Due volte al giorno (08:00, 18:00)", "Dos veces al día (08:00, 18:00)", "De 2 ori pe zi (08:00, 18:00)", "Два раза в день (08:00, 18:00)"],
   "text332": ["3 times daily", "3-mal täglich", "3 fois par jour", "3 volte al giorno", "3 veces al día", "De 3 ori pe zi", "3 раза в день"],
   "text333": ["6 times daily", "6-mal täglich", "6 fois par jour", "6 volte al giorno", "6 veces al día", "De 6 ori pe zi", "6 раз в день"],
   "text334": ["Ready to send", "Bereit zum Senden", "Prêt à envoyer", "Pronto da inviare", "Listo para enviar", "Gata de trimis", "Готово к отправке"],

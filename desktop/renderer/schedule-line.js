@@ -2,7 +2,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {date as formatDate} from '../i18n/format.js';
-export const DEFAULT_SCHEDULE = {search: 4, mail: 3};
+export const DEFAULT_SCHEDULE = {search: 4, mail: 2};   // lib/cadence.js DEFAULTS (test/unit/main/cadence.test.js ties them)
 
 // The saved schedule with ONE choice changed. Why (5 Nov 2026, owner: the person sees Find jobs and Gmail only): the old
 // save wrote this screen's defaults for every task, and its scout default (daily) differs from the app's (lib/cadence.js: off for new
@@ -37,10 +37,13 @@ const dayWord = (date, now) => {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return date.toDateString() === tomorrow.toDateString() ? t('helperMore.hostedTomorrow') : formatDate(date, {weekday: 'short'});
 };
-export function scheduleLine(value, nextAt, now = new Date()) {
+// `kind` 'mail': the value counts checks a day (lib/cadence.js MAIL_HOURS), not hours between runs.
+export function scheduleLine(value, nextAt, now = new Date(), kind = '') {
   if (value === undefined || value === null || value === '') return '';
   if (String(value) === '0' || value === 'off') return t('helperFlow.onDemand');
-  const every = value === 'daily' ? t('helperFlow.runsDaily') : t('helperFlow.runsEvery', {hours: value});
+  const every = value === 'daily' || (kind === 'mail' && Number(value) === 1) ? t('helperFlow.runsDaily')
+    : kind === 'mail' ? t('helperFlow.runsTimesDaily', {count: value})
+      : t('helperFlow.runsEvery', {hours: value});
   const date = nextAt ? new Date(nextAt) : null;
   if (!date || Number.isNaN(date.getTime())) return every;
   return t('helperFlow.scheduleNext', {every, day: dayWord(date, now), clock: date.toTimeString().slice(0, 5)});

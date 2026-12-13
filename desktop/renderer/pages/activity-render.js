@@ -2,6 +2,7 @@
 // Split out of activity.js as a pure move. Guarded by the tests that read the activity-*.js sources (desktop/test/activity-source.js) and the e2e activity suites.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
+import {DEFAULT_SCHEDULE} from '../schedule-line.js';
 import {number as displayNumber} from '../../i18n/format.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
@@ -208,7 +209,7 @@ export function renderActivity(fresh) {
   // How often: from Settings → How often (GitHub does it when Always on is on).
   const cloud = !!shared.state?.settings?.cloud?.repo;
   // A card per scheduled task: what, which day, and the time in large type (or why there's none).
-  const plan = {search: 4, mail: 3, ...(shared.state?.settings?.schedule || {})};
+  const plan = {...DEFAULT_SCHEDULE, ...(shared.state?.settings?.schedule || {})};
   // No time: "Off" only when Settings → Automation says so; else the app just doesn't know it yet (it was started
   // before an update: a restart fixes it), so it names where it runs.
   const unknown = cloud ? t('pagesExtraCommon.onGithub') : t('pagesExtraCommon.onMac');
