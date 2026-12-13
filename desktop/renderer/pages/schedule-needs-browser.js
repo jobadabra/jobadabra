@@ -8,11 +8,10 @@ import {slot} from '../popup-slot.js';
 import {browserNow} from './browser-progress.js';
 import {$, show} from './core.js';
 import {ask} from './schedule-apply.js';
-import {askDue, moveOf, runsHere} from './schedule-browser.js';
+import {askDue, dayOf, moveOf, runsHere} from './schedule-browser.js';
 import {shared} from './shared.js';
 
 const DAY = 'jp.browser.asked';   // the day of the last pop-up, kept on this computer: the browser is this computer's too
-const today = () => new Date().toDateString();
 
 /** Draws the row into Focus' own list `box`; `shown`: whether Your move is on the screen. The same action keeps its button, so a press lands while the progress moves. Returns how many rows it is (0 or 1). */
 export function drawMove(box, shown = true) {
@@ -40,14 +39,14 @@ export function drawMove(box, shown = true) {
 /** Opens the pop-up when it is due. Resolves true when it opened: the slot then shows nothing else. */
 export async function openNeedsBrowser() {
   if (!askDue(shared.state?.settings, browserNow(), localStorage.getItem(DAY)) || document.querySelector('dialog[open]') || !$('wizard').hidden) return false;
-  localStorage.setItem(DAY, today());
+  localStorage.setItem(DAY, dayOf());
   ask(runsHere(shared.state.settings)[0] === 'ready' ? 'browser' : 'browserApply').then(answer => { if (answer === 'yes') return window.pilot.backgroundBrowserStart(); }).catch(() => {});   // not awaited: the slot only needs to know that it opened
   return true;
 }
 
 /** Start-up (app.js): now, each time Focus opens, and when main says that a run is about to be skipped. */
 export function init() {
-  const offer = () => { if (runsHere(shared.state?.settings).length && localStorage.getItem(DAY) !== today()) slot.offer({id: 'needs-browser', rank: 2, urgent: true, open: openNeedsBrowser}); };
+  const offer = () => { if (runsHere(shared.state?.settings).length && (localStorage.getItem(DAY) || '') < dayOf()) slot.offer({id: 'needs-browser', rank: 2, urgent: true, open: openNeedsBrowser}); };
   document.addEventListener('page-opened', ({detail}) => { if (detail === 'focus') offer(); });
   window.pilot.onScheduleBrowser(offer);
   offer();

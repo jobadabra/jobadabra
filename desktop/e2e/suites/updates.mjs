@@ -1,6 +1,8 @@
 /* global document, window */
 // The update flow (6 Oct 2026, item 13 of the e2e plan): which release the app offers, on which channel, read through the app's own updater (lib/updater.js) from a fake
 // GitHub release list (lib/releases-fake.mjs). No Notion: the app runs in "trying" mode with a key saved. The install itself (swapping the app) is not run.
+import {browserAskSeen} from '../lib/browser-ask.mjs';
+
 export const name = 'updates';
 export const notion = false;
 export const releases = true;
@@ -17,6 +19,7 @@ export async function run(ctx) {
       await window.pilot.saveSecret('ANTHROPIC_API_KEY', 'sk-ant-api03-e2e-updates-not-a-real-key-000000000000000000000000000000000000000000000000');
       await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', betaChannel: false, readyToldAt: '2026-01-01T00:00:00.000Z'});
     });
+    await browserAskSeen(page);
     await page.reload();
     await page.waitForSelector('.view:not([hidden])', {timeout: 60000});
   }, {critical: true});

@@ -1,7 +1,7 @@
 // A schedule stopped by the missing browser (renderer/pages/schedule-needs-browser.js): when its pop-up is due, and what Focus → Your move says until the browser is there.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {askDue, moveOf, runsHere} from '../../../renderer/pages/schedule-browser.js';
+import {askDue, dayOf, moveOf, runsHere} from '../../../renderer/pages/schedule-browser.js';
 
 const AT = '2026-12-13T08:00:00.000Z', MB = 1048576;
 const READY = {setupDone: true, readyToldAt: AT}, BOTH = {...READY, schedule: {apply: 2}, apply: {mode: 'auto', chosenAt: AT, autoConfirmedAt: AT}};
@@ -17,12 +17,13 @@ test('only a schedule that is on, known to the person and run here is stopped by
 });
 
 test('the pop-up is due once a day, while the browser is missing, also after a failed or cancelled download', () => {
-  for (const step of ['none', 'failed', 'cancelled']) assert.equal(askDue(READY, {step}, '', 'Sun'), true, step);
-  for (const step of ['checking', 'download', 'unpack', 'ready']) assert.equal(askDue(READY, {step}, '', 'Sun'), false, `${step}: "Got it" started it already, or it is there`);
-  assert.equal(askDue(READY, null, '', 'Sun'), false, 'not known yet');
-  assert.equal(askDue(READY, {step: 'none'}, 'Sun', 'Sun'), false);
-  assert.equal(askDue(READY, {step: 'none'}, 'Sat', 'Sun'), true);
-  assert.equal(askDue({...READY, schedule: {ready: 0}}, {step: 'none'}, '', 'Sun'), false);
+  for (const step of ['none', 'failed', 'cancelled']) assert.equal(askDue(READY, {step}, '', '2026-12-13'), true, step);
+  for (const step of ['checking', 'download', 'unpack', 'ready']) assert.equal(askDue(READY, {step}, '', '2026-12-13'), false, `${step}: "Got it" started it already, or it is there`);
+  assert.equal(askDue(READY, null, '', '2026-12-13'), false, 'not known yet');
+  assert.equal(askDue(READY, {step: 'none'}, '2026-12-13', '2026-12-13'), false);
+  assert.equal(askDue(READY, {step: 'none'}, '2026-12-12', '2026-12-13'), true);
+  assert.equal(dayOf(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  assert.equal(askDue({...READY, schedule: {ready: 0}}, {step: 'none'}, '', '2026-12-13'), false);
 });
 
 test('Your move names the schedule and offers the download, then shows its share, and goes when the browser is there', () => {

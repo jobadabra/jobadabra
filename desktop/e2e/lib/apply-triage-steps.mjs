@@ -78,7 +78,8 @@ export async function runTriageSteps(ctx) {
       if (!catalogLine(controlStatus.en.checkedSome).test(told)) throw new Error(`with no form read and no kit the toast should say "${controlStatus.en.checkedSome}", it says "${told}"`);
       if (await page.locator('#triage-progress:visible').count()) throw new Error('the progress bar is still showing after the run');
       await page.click('#triage-close').catch(() => {});
-      const chips = await page.evaluate(selector => [...document.querySelectorAll(selector)].map(chip => chip.textContent.trim()), CHIP_VALUE);
+      // Why (13 Dec 2026, run 49125278035): with the browser linked the check really reads the suite's other fixture jobs among the ten best, and those say "Simple form"; only this step's jobs have no page to read.
+      const chips = await page.evaluate(({selector, own}) => [...document.querySelectorAll('article.job-row')].filter(row => own.includes(row.dataset.url)).flatMap(row => [...row.querySelectorAll(selector)]).map(chip => chip.textContent.trim()), {selector: CHIP_VALUE, own: urls});
       if (!chips.length) throw new Error('no job row shows a triage chip (.role > .chip-tag, renderer/pages/jobs-render.js)');
       const odd = chips.filter(text => text !== CHIP_WORDS.notChecked && text !== CHIP_WORDS.couldntRead);
       if (odd.length) throw new Error(`${odd.length} chip(s) guessed a mode without a read: ${[...new Set(odd)].join(', ')}`);

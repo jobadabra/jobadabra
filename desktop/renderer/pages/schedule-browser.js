@@ -33,8 +33,11 @@ export function runsHere(settings) {
   return [...(settings.readyToldAt && on('ready') ? ['ready'] : []), ...(applyOf(settings).autoConfirmedAt && on('apply') ? ['apply'] : [])];
 }
 
+/** A moment's day on this computer's clock as 2026-12-13, so two days compare as text. Pure. */
+export const dayOf = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+
 /** Whether the pop-up may open now. `event`: the browser's latest state (null = not known yet); `asked`: the day it was last shown. A download that runs needs no question; one that failed or was cancelled does. Pure. */
-export const askDue = (settings, event, asked, day = new Date().toDateString()) => ['none', 'failed', 'cancelled'].includes(event?.step) && asked !== day && runsHere(settings).length > 0;
+export const askDue = (settings, event, asked, day = dayOf()) => ['none', 'failed', 'cancelled'].includes(event?.step) && String(asked || '') < day && runsHere(settings).length > 0;
 
 /** What Focus' row says: null when nothing is blocked, else {headline, detail, action, button}. Pure. */
 export function moveOf(settings, event) {

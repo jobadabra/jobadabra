@@ -8,6 +8,7 @@
 // only under that page, starts from an emptied page (fresh) and empties it again at the end, asserting nothing is left. No AI: a dummy key, nothing scored.
 import fs from 'node:fs';
 import path from 'node:path';
+import {browserAskSeen} from '../lib/browser-ask.mjs';
 import {DUMMY_KEY} from '../lib/engine.mjs';
 import {call, clearRoot, pageBlocks} from '../lib/notion.mjs';
 import {COMPANIES, sameScreens, screens, seedStore, settingsOf, pressMove} from '../lib/storemove-steps.mjs';
@@ -76,6 +77,7 @@ export async function run(ctx) {
         fs.writeFileSync(file, JSON.stringify({...settings, setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', store: 'sqlite', readyToldAt: '2026-01-01T00:00:00.000Z'}));
       });
       await ctx.page.evaluate(key => window.pilot.saveSecret('ANTHROPIC_API_KEY', key), DUMMY_KEY);
+      await browserAskSeen(ctx.page);
       if (settingsOf(ctx.profile).store !== 'sqlite') throw new Error(`the app starts on ${settingsOf(ctx.profile).store}`);
       const seeded = seedStore(ctx.profile);
       if (seeded.applications !== 3) throw new Error(`the seed wrote ${JSON.stringify(seeded)}`);
