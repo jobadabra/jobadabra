@@ -4,6 +4,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {openSetting} from './settings.js';
 import {chip} from '../license-chip.js';
 import {endedLine} from '../plan-line.js';
@@ -76,7 +77,7 @@ export async function init() {
   window.addEventListener('focus', () => refresh().catch(() => {}));
   window.pilot.onAllowanceChanged?.(() => refresh().catch(() => {}));   // the main process saved a fresh trial answer for a thanked report (lib/app-feedback-replies.js)
   document.querySelector('[data-settings-go="license"]').addEventListener('click', refresh);
-  $('license-remove').addEventListener('click', async () => { message('license-message', ''); showLicense(await window.pilot.licenseRemove()); });
+  $('license-remove').addEventListener('click', async () => { message('license-message', ''); const left = await window.pilot.licenseRemove().catch(error => ({error: error.message, failed: true})); if (!left.failed) showLicense(left); settingDone({ok: !left.failed, error: left.error}, {target: {card: 'license'}}); });
   // The allowance ended and something new was started: say so once, kindly, and point to the Plan page.
   window.pilot.onAllowance(state => {
     showLicense(state);

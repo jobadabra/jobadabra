@@ -9,7 +9,7 @@ import {DESKTOP, callArgs, jsFiles} from '../../toast-scan.js';
 
 const body = install();
 const make = (tag, props = {}) => { const node = Object.assign(globalThis.document.createElement(tag), props); body.append(node); return node; };
-const {bindSettingToast, saveSetting, settingRefused, settingSaved} = await import('../../../renderer/setting-save.js');
+const {bindSettingToast, saveSetting, settingDone, settingRefused, settingSaved} = await import('../../../renderer/setting-save.js');
 let toasts = [], gone = 0;
 beforeEach(() => { toasts = []; gone = 0; bindSettingToast(toast => { toasts.push(toast); return {remove: () => { gone++; }}; }); });
 const PLACE = {card: 'apply-mode'};
@@ -70,10 +70,33 @@ test('every Settings save names the card or tab its pop-up opens', () => {
   const missing = [];
   for (const file of jsFiles('renderer').filter(name => !name.endsWith('setting-save.js'))) {
     const source = fs.readFileSync(path.join(DESKTOP, file), 'utf8');
-    for (const call of source.matchAll(/(?<![\w.])(?:settingSaved|settingRefused|settingMailed|saveSetting|bindSwitch)\(/g)) {
+    for (const call of source.matchAll(/(?<![\w.])(?:settingSaved|settingRefused|settingMailed|settingDone|saveSetting|bindSwitch)\(/g)) {
       const args = callArgs(source, call.index + call[0].length);
       if (!/\btarget\b/.test(args)) missing.push(`${file}: ${call[0]}${args.slice(0, 80)}`);
     }
   }
   assert.deepEqual(missing, []);
+});
+
+// Why (13 Dec 2026, owner): "everywhere in setings, or profile... When we change something and there is no a specific "Save" button... we show toast notifications."
+test('a change with no Save button answers with a pop-up, on every Settings and Profile page', () => {
+  const AT_ONCE = {experience: ['experienceRemove', 'experienceRemoveAdded', 'linkedinDisconnect', 'saveContactField'], 'experience-grow': ['experienceAnswer', 'experienceAddSkills'],
+    'experience-profile': ['undoCvGaps'], 'details-facts': ['undoDetailsTidy'], employers: ['employerActive'], settings: ['credentialDelete', 'credentialAssign'],
+    connections: ['telegramDisconnect', 'googleDisconnect', 'telegramCloudOff', 'cloudOff'], 'gmail-imap': ['gmailDisconnect'], hosted: ['hostedOn', 'hostedOff', 'hostedDelete'], license: ['licenseRemove']};
+  const silent = [];
+  for (const [page, calls] of Object.entries(AT_ONCE)) {
+    const lines = fs.readFileSync(path.join(DESKTOP, `renderer/pages/${page}.js`), 'utf8').split('\n');
+    for (const call of calls) lines.forEach((line, i) => {
+      if (line.includes(`pilot.${call}(`) && !/setting(Saved|Refused|Done)\(|saveSetting\(/.test(lines.slice(i, i + 12).join('\n'))) silent.push(`${page}.js:${i + 1} ${call}`);
+    });
+  }
+  assert.deepEqual(silent, []);
+});
+
+test('a longer result (Disconnected …) stays for the pop-up\'s usual time; a failed one says why', () => {
+  settingDone({ok: true}, {done: 'Google disconnected.', target: PLACE});
+  assert.deepEqual([toasts[0].title, toasts[0].tone], ['Google disconnected.', 'good']);
+  settingDone({ok: false, error: 'no connection'}, {done: 'Google disconnected.', target: PLACE});
+  assert.deepEqual([toasts[1].body, toasts[1].tone], ['no connection', 'warn']);
+  assert.doesNotMatch(toasts[1].title, /saved/i, 'a disconnect is no save');
 });

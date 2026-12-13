@@ -18,7 +18,7 @@ import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
 import {noteCheck, openSetting, refreshServices, renderOverview, showRunMode} from './settings.js';
 import {toastMessage} from './startup.js';
-import {bindSwitch, saveSetting, settingSaved} from '../setting-save.js';
+import {bindSwitch, saveSetting, settingDone, settingSaved} from '../setting-save.js';
 import {NO_PLACE} from '../targets.js';
 import '../../i18n/ai-switch.js';
 import {goStep} from './wizard.js';
@@ -226,17 +226,16 @@ export function showTelegram() {
 async function disconnectTelegram() {
   message('telegram-message', t('pagesConnections.disconnecting'), 'waiting');
   const result = await window.pilot.telegramDisconnect().catch(error => ({ok: false, error: error.message}));
-  if (!result.ok) { message('telegram-message', result.error, 'error'); return; }
-  await loadSettings();
-  message('telegram-message', t('pagesDynamicSetup.m91', {"value1": result.github === true ? t('pagesDynamicSetup.fromMacAlways') : ''}) +
-    t('pagesDynamicSetup.m92', {"value1": result.bot ? ` @${result.bot}` : ''}), 'ok');
+  message('telegram-message', '');
+  if (result.ok) await loadSettings();
+  settingDone(result, {done: t('pagesDynamicSetup.m91', {"value1": result.github === true ? t('pagesDynamicSetup.fromMacAlways') : ''}) +
+    t('pagesDynamicSetup.m92', {"value1": result.bot ? ` @${result.bot}` : ''}), target: {card: 'telegram'}});
 }
 async function disconnectGoogle() {
   message('google-message', t('pagesConnections.disconnecting'), 'waiting');
   const result = await window.pilot.googleDisconnect().catch(error => ({ok: false, error: error.message}));
-  message('google-message', result.ok
-    ? t('pagesDynamicSetup.m93', {"value1": result.github === true ? t('pagesDynamicSetup.hereAlways') : '', "value2": result.revoked ? '' : t('pagesDynamicSetup.googleRevokeHelp')})
-    : result.error, result.ok ? 'ok' : 'error');
+  message('google-message', '');
+  settingDone(result, {done: t('pagesDynamicSetup.m93', {"value1": result.github === true ? t('pagesDynamicSetup.hereAlways') : '', "value2": result.revoked ? '' : t('pagesDynamicSetup.googleRevokeHelp')}), target: {card: 'google'}});
   showGoogle();
 }
 function alertLine(name, text) { const line = document.querySelector(`[data-secret="${name}"]`); line.textContent = text; line.classList.remove('on'); line.classList.add('is-plain'); }
@@ -295,9 +294,9 @@ export async function init() {
     message('tg-cloud-message', result.ok ? t('pagesConnections.telegramTry') : result.error, result.ok ? 'ok' : 'error');
   });
   $('tg-cloud-off').addEventListener('click', async () => {
-    await window.pilot.telegramCloudOff();
+    const off = await window.pilot.telegramCloudOff().then(() => ({ok: true}), error => ({ok: false, error: error.message}));
     shared.state = await window.pilot.state(); showTelegramCloud();
-    message('tg-cloud-message', t('pagesConnections.botOff'), 'ok');
+    settingDone(off, {done: t('pagesConnections.botOff'), target: {card: 'telegram'}});
   });
   $('cloud-connect').addEventListener('click', async () => {
     if (cloudMissing().length) { showCloudNeeds(); message('cloud-message', t('pagesConnections.finishSetup'), 'bad'); return; } // about Notion
@@ -358,10 +357,10 @@ export async function init() {
   $('cloud-install').addEventListener('click', () => window.pilot.openExternal(cloudUrls.installUrl));
   $('cloud-open').addEventListener('click', () => window.pilot.openExternal(`https://github.com/${shared.state.settings.cloud.repo}`));
   $('cloud-off').addEventListener('click', async () => {
-    await window.pilot.cloudOff();
+    const off = await window.pilot.cloudOff().then(() => ({ok: true}), error => ({ok: false, error: error.message}));
     shared.state = await window.pilot.state();
     showCloud();
-    message('cloud-message', t('pagesConnections.githubOff'));
+    settingDone(off, {done: t('pagesConnections.githubOff'), target: {card: 'cloud'}});
   });
   window.pilot.onTelegramWaiting(username => {
     message('telegram-message', t('pagesDynamicSetup.m96', {"username": username}));

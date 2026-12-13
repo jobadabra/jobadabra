@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, tile} from '../components.js';
 import {$, message, show} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {NAME, STORED, SUBTITLE, model} from '../hosted-words.js';
@@ -37,7 +38,7 @@ export function mountCard() {
   $('setting-cloud').after(card);
   const turnOn = async () => {
     const done = await window.pilot.hostedOn({});   // main uses the Notifications address and news choice (lib/hosted-email.js)
-    message('hosted-set-message', done.ok ? t('pagesFocusReports.alwaysOn') : done.error || t('pagesPlans.turnOnFailed'), done.ok ? 'ok' : 'bad');
+    settingDone({...done, error: done.error || t('pagesPlans.turnOnFailed')}, {done: t('pagesFocusReports.alwaysOn'), target: {card: 'hosted'}});
     refresh();
     return done.ok;
   };
@@ -48,10 +49,10 @@ export function mountCard() {
   });
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { const done = await window.pilot.hostedOff(); message('hosted-set-message', done.ok ? t('pagesPlans.alwaysOffDeleted') : done.error || t('pagesPlans.turnOffFailed'), done.ok ? 'ok' : 'bad'); refresh(); });
+  $('hosted-turn-off').addEventListener('click', async () => { const done = await window.pilot.hostedOff(); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), target: {card: 'hosted'}}); refresh(); });
   $('hosted-delete').addEventListener('click', async () => {
     const done = await window.pilot.hostedDelete();
-    message('hosted-set-message', done.ok ? (done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted')) : done.error || t('pagesPlans.deleteFailed'), done.ok ? 'ok' : 'bad');
+    settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), target: {card: 'hosted'}});
     refresh();
   });
   $('hosted-download').addEventListener('click', async () => { const done = await window.pilot.hostedExport(); if (!done.cancelled) message('hosted-set-message', done.ok ? t('pagesCommon.saved') : done.error || t('pagesPlans.saveFailed'), done.ok ? 'ok' : 'bad'); });

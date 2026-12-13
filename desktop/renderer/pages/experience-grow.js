@@ -7,7 +7,7 @@ import {t} from '../../i18n/index.js';
 import {aiWriting} from '../ai-writing.js';
 import {chip, el} from '../components.js';
 import {chipsInput} from '../edit-controls.js';
-import {message} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {targetJobs} from '../skill-entries.js';
 import {showOnTab} from './tab-part.js';
 
@@ -103,7 +103,8 @@ export function askedCard(panel, body, asked, {saved}) {
       const answer = mine => async node => {
         node.disabled = true;
         const result = await safely(() => window.pilot.experienceAnswer(item.name, mine));
-        if (!result.ok) { node.disabled = false; message('exp-asked-message', result.error, 'error'); return; }
+        settingDone(result, {target: {card: 'experience-asked'}});
+        if (!result.ok) { node.disabled = false; return; }
         left = left.filter(each => each !== item);
         draw();
         if (mine) saved(result);
@@ -130,7 +131,7 @@ export function techCard(panel, body, view, {saved, remove}) {
     const field = chipsInput([], {ariaLabel: t('pagesGrow.addTechnologies'), split: words, onChange: async typed => {
       if (!typed.length) return;
       const answer = await safely(() => window.pilot.experienceAddSkills(typed));
-      message('exp-tech-message', answer.ok ? '' : answer.error, answer.ok ? '' : 'error');
+      settingDone(answer, {target: {card: 'experience-tech'}});
       if (answer.ok) saved(answer);
     }});
     body.replaceChildren(shown, field.node);

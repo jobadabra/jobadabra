@@ -5,6 +5,7 @@
 // Google's sign-in through Truto in the person's browser, the button becomes Cancel while it waits, and Test and Disconnect show once connected (Test: owner, 12 Dec 2026). The app-password dialog stays, unused.
 import {t} from '../../i18n/index.js';
 import {$, message} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {disconnectWords, failureWords, trutoTestWords} from '../gmail-imap-words.js';
 import {setGmailConnected} from './gmail-offer.js';
 
@@ -108,7 +109,9 @@ async function disconnect() {
   message('gmail-message', t('pagesConnections.disconnecting'), 'waiting');
   const answer = await window.pilot.gmailDisconnect().catch(error => ({ok: false, error: error.message}));
   const words = page.truto ? 'pagesGmailTruto' : 'pagesGmailImap';
-  message('gmail-message', disconnectWords(answer, words, page.truto), answer?.ok ? 'ok' : 'error');
+  message('gmail-message', '');
+  const said = disconnectWords(answer, words, page.truto);
+  settingDone({ok: !!answer?.ok, error: said}, {done: said, target: {card: 'gmail'}});
   showGmail().catch(() => {});
 }
 

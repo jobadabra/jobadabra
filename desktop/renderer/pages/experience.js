@@ -7,10 +7,13 @@ import {plainError} from '../run-warnings.js';
 import {el, pill, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {$, message, runWhen} from './core.js';
+import {settingDone, settingSaved} from '../setting-save.js';
 import {shared} from './shared.js';
 import {loadExperienceProfile} from './experience-profile.js';
 import {swr} from '../swr.js';
 import {askedCard, bestAsks, techCard, tellCard} from './experience-grow.js';
+
+const SOURCES = {card: 'experience-sources'};   // where a click on this page's pop-ups leads
 
 const plural = (n, word) => countedLabel(word, n);
 
@@ -141,14 +144,16 @@ export function showExperience(view) {
       if (!confirm(t('pagesDynamicExperience.m154', {"name": source.name}))) return;
       button.disabled = true;
       const answer = await window.pilot.experienceRemove(source.id).catch(error => ({ok: false, error: error.message}));
-      if (answer.ok) { showExperience(answer); showChanges(answer); } else message('exp-message', answer.error || t('pagesEmployers.removeFailed'), 'error');
+      if (answer.ok) { showExperience(answer); showChanges(answer); } else button.disabled = false;
+      settingDone({...answer, error: answer.error || t('pagesEmployers.removeFailed')}, {target: SOURCES});
     });
     row.append(button);
   }
   $('exp-sources').replaceChildren(...(view.main ? [sourceRow({reference: true, name: t('pagesCommon.mainCv'), roles: view.main.roles})] : [el('li', 'muted', t('pagesEmployers.readMainFirst'))]));
   const removeAdded = async id => {
     const answer = await window.pilot.experienceRemoveAdded(id).catch(error => ({ok: false, error: error.message}));
-    if (answer.ok) showExperience(answer); else message('exp-message', answer.error || t('pagesEmployers.removeFailed'), 'error');
+    if (answer.ok) showExperience(answer);
+    settingDone({...answer, error: answer.error || t('pagesEmployers.removeFailed')}, {target: SOURCES});
   };
   $('exp-versions').replaceChildren(...(view.sources.length ? [versionsBlock(rows, view.sources.length)] : []), ...addedBlock(view.added, removeAdded));
   techCard($('setting-experience-tech'), $('exp-tech'), view, {saved: grown, remove: removeAdded});
@@ -232,9 +237,9 @@ export function showLinkedin(status) {
         if (saved?.ok) filled.push(key.replace('_', ' '));
       }
       node.disabled = false;
-      message('exp-message', filled.length ? t('pagesDynamicExperience.m159', {"value1": filled.join(', ')}) : t('pagesProfile.detailsHave'), filled.length ? 'ok' : '');
+      settingSaved(filled.length ? {body: t('pagesDynamicExperience.m159', {"value1": filled.join(', ')}), target: SOURCES} : {title: t('pagesProfile.detailsHave'), target: SOURCES});
     }),
-    button(t('pagesProfile.disconnect'), 'link', async node => { node.disabled = true; await window.pilot.linkedinDisconnect(); showLinkedin(null); }));
+    button(t('pagesProfile.disconnect'), 'link', async node => { node.disabled = true; const answer = await window.pilot.linkedinDisconnect().catch(error => ({ok: false, error: error.message})); if (answer?.ok) showLinkedin(null); else node.disabled = false; settingDone(answer, {target: SOURCES}); }));
 }
 
 // What the best jobs ask for and Experience lacks (experience-grow.js); read again after something was added, so it is not asked about any more.

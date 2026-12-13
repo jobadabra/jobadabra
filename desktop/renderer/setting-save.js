@@ -20,11 +20,18 @@ export function settingSaved({title = t('pagesCommon.saved'), body = '', target 
 }
 
 /** "Not saved" with the reason (a sentence of ours, or an exception's text without the bridge's prefix; never empty). `action` {label, run}: the next step, run by a click on the pop-up. */
-export function settingRefused(reason, {target = null, action = null} = {}) {
+export function settingRefused(reason, {title = t('pagesCommon.notSaved'), target = null, action = null} = {}) {
   last?.remove();
   last = null;
   const words = plainError(String(reason || '').replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, ''));
-  toastMessage({title: t('pagesCommon.notSaved'), body: words || t('helperFlow.mailNotSaved'), action, target, tone: 'warn'});
+  toastMessage({title, body: words || t('helperFlow.mailNotSaved'), action, target, tone: 'warn'});
+}
+
+/** How a change behind its own button went (Remove, Disconnect, Turn off), from the bridge's answer: `done`, a sentence that stays the pop-up's usual time ('' = "Saved"), or why it did not work. */
+export function settingDone(result, {done = '', target = null} = {}) {
+  if (!result?.ok) settingRefused(result?.error, {title: t('pagesCommon.didNotWork'), target});
+  else if (done) toastMessage({title: done, body: '', target, tone: 'good'});
+  else settingSaved({target});
 }
 
 /** How a mail we were asked to send again went: "Sent again" with where to look, or "Not sent" with the reason. */
