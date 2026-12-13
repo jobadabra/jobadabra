@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
-import {CHAIN, LATE, SCRIPTED, hostRules, startForms} from '../../e2e/lib/forms.mjs';
+import {CHAIN, LATE, OPENS, SCRIPTED, hostRules, startForms} from '../../e2e/lib/forms.mjs';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
 import {OWNED_WORKER} from '../../e2e/lib/own-worker.mjs';
 import {at, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
@@ -31,6 +31,7 @@ const SHAPES = [
   {name: 'Apply opens the form in the same tab', url: LATE.url},
   {name: 'Apply opens a new tab by its link', url: CHAIN.url},
   {name: 'Apply opens the form by script (window.open)', url: SCRIPTED.url},
+  ...Object.keys(OPENS).filter(how => how !== 'plain').map(how => ({name: `Apply opens the form by script (${how})`, url: `${SCRIPTED.url}?open=${how}`})),
 ];
 
 let forms, app, context, worker, dir;
@@ -55,6 +56,7 @@ function startApp() {
       if (route === '/extension/background-apply' && sent.action === 'triage-read') { reports.set(sent.session, sent); waiters.get(sent.session)?.(sent); return json({ok: true}); }
       if (route === '/extension/page-kind') {
         const form = FORM_PATHS.has(pathOf(sent.url));
+        if (!form && sent.fresh === true) return json({role: 'no-form', kind: 'posting', applyButton: 'Continue without an account', applyRoute: 'manual', botCheck: false, by: 'ai'});   // the look after a press that brought no form: the dialog's own way on
         return json(form ? {role: 'form', kind: 'form', botCheck: false, by: 'ai'} : {role: 'no-form', kind: 'posting', applyButton: BUTTONS[pathOf(sent.url)] || '', botCheck: false, by: 'ai'});
       }
       return json({ok: true});
@@ -70,7 +72,7 @@ before(async () => {
   const extension = path.join(dir, 'extension');
   copyForNight(app.port, EXTENSION_DIR, extension, {owned: true});   // the app's own copy for its hidden browser (lib/background-browser.js)
   context = await chromium.launchPersistentContext(path.join(dir, 'profile'), {
-    headless: false, ignoreHTTPSErrors: true, ignoreDefaultArgs: ['--disable-extensions'],
+    headless: false, ignoreHTTPSErrors: true, ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking'],
     args: ['--headless=new', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors', '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
   });
   worker = context.serviceWorkers().find(each => OWNED_WORKER.test(each.url())) || await context.waitForEvent('serviceworker', {predicate: each => OWNED_WORKER.test(each.url()), timeout: 30000});

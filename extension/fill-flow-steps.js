@@ -85,6 +85,7 @@ async function routeAfterApply(step, label) {
   if (chosen.route) decide('fill', chosen.pressed ? 'pressed the start route: manual' : `start route not pressed: ${chosen.route}`, {host, route: chosen.route, label: chosen.pressed});
   if (chosen.pressed) {
     const afterRoute = await formAfterPress(tab.id, tab.url, 8000, counts);
+    if (!afterRoute) decide('fill', 'after the start route: no form came', {host, label: chosen.pressed, ...await clickTrace(tab.id)});   // Why (13 Dec 2026): the log could not say whether this press opened anything
     if (afterRoute === 'navigated') { started.delete(key); return false; }
     if (afterRoute) { role = 'form'; pressed = true; await noteRole(tab.id, tab.url, role); } else noteNoEffect(key, chosen.pressed);
   }

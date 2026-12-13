@@ -275,8 +275,15 @@ export const SIGNUP_PAGES = {
   account: () => page(SIGNUP, `<h2>Create an account</h2><form id="signup_form" method="post" action="${SIGNUP.accountPath}">${field('signup_email', 'Email Address', {type: 'email', required: true})}${field('signup_username', 'Username', {required: true})}<div class="field"><label for="signup_password">Password *</label><input id="signup_password" name="signup_password" type="password" required></div><div class="field"><label><input id="robot" type="checkbox" required> I'm not a robot</label></div><button type="submit" id="create_account">Create account</button></form>`, '', {realSubmit: true}),
   form: () => page(SIGNUP, `<form id="application_form">${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'E-mail', {type: 'email', required: true})}${field('question_3001', 'Years of experience with Kubernetes', {required: true})}<div class="field"><button type="submit" id="submit_app">Submit Application</button></div></form>`),
 };
+// How a posting's script opens the form (its address's ?open=): the window features the page passes, after a request first, or behind a dialog's second button (13 Dec 2026, a job board that sends on to the employer's site).
+export const OPENS = {plain: [], noopener: ['noopener'], both: ['noopener,noreferrer'], fetched: ['', 'fetch'], fetchedNoopener: ['noopener', 'fetch'], dialog: ['', 'dialog'], dialogNoopener: ['noopener', 'dialog']};
+const openScript = ([features = '', step = ''] = []) => {
+  const open = `window.open('${SCRIPTED.formUrl}', '_blank'${features ? `, '${features}'` : ''})`;
+  return step === 'fetch' ? `fetch('/favicon.ico').finally(() => ${open})` : step === 'dialog' ? "document.getElementById('gate').showModal()" : open;
+};
+const gateOf = ([features = '', step = ''] = []) => (step === 'dialog' ? `<dialog id="gate"><h2>How do you want to apply?</h2><button type="button" onclick="${openScript([features])}">Continue without an account</button></dialog>` : '');
 const SCRIPTED_PAGES = {
-  posting: () => page(SCRIPTED, `<p>Join the platform team.</p><button id="apply_now" type="button" onclick="window.open('${SCRIPTED.formUrl}', '_blank')" style="padding:12px 28px;background:#222;color:#fff;font-size:18px;border:0">Apply now</button>`, '', {realSubmit: true}),
+  posting: how => page(SCRIPTED, `<p>Join the platform team.</p><button id="apply_now" type="button" onclick="${openScript(OPENS[how])}" style="padding:12px 28px;background:#222;color:#fff;font-size:18px;border:0">Apply now</button>${gateOf(OPENS[how])}`, '', {realSubmit: true}),
   form: () => page(SCRIPTED, `<form id="application_form">${field('first_name', 'First name', {required: true})}${field('last_name', 'Last name', {required: true})}${field('email', 'E-mail', {type: 'email', required: true})}${field('question_3001', 'Years of experience with Kubernetes', {required: true})}<div class="field"><button type="submit" id="submit_app">Submit Application</button></div></form>`),
 };
 const LATE_PAGES = {
@@ -469,7 +476,7 @@ export async function startForms({vary = null} = {}) {
       : host === CHAIN.stepHost && url.pathname.replace(/(.)\/$/, '$1') === CHAIN.formPath ? 'form' : '';
     const scripted = host === SCRIPTED.host && url.pathname.replace(/(.)\/$/, '$1') === SCRIPTED.path ? 'posting'
       : host === SCRIPTED.formHost && url.pathname.replace(/(.)\/$/, '$1') === SCRIPTED.formPath ? 'form' : '';
-    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(SCRIPTED_PAGES[scripted]()); return; }
+    if (scripted) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(SCRIPTED_PAGES[scripted](url.searchParams.get('open'))); return; }
     const late = host === LATE.host && url.pathname.replace(/(.)\/$/, '$1') === LATE.path ? 'posting' : host === LATE.formHost && url.pathname.replace(/(.)\/$/, '$1') === LATE.formPath ? 'form' : '';
     if (late) { res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(LATE_PAGES[late]()); return; }
     if (chain === 'form') {   // only the step's POST opens the form
