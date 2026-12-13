@@ -100,8 +100,9 @@ const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.em
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
 
-// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens Applying → Ready to send (app.js listens).
+// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens Applying → Ready to send, or the schedules when the run waits for Jobadabra's browser (app.js listens).
 function openRow(run) {
+  if (run.tally?.waits) { openActivity(false); document.dispatchEvent(new Event('open-schedules')); return; }
   if (run.tally) { openActivity(false); document.dispatchEvent(new Event('open-ready-tab')); return; }
   shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
   $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});

@@ -286,12 +286,14 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const state = latest.get(item.id)?.state || item.background?.state;
     return item.background && !item.outcome && !WITH_PERSON.has(state) && (queued || state !== 'queued');
   });
-  /** Whether a form can be read now: the hidden browser is here and no application is being filled or sent in it. */
-  const canRead = () => browserOf().ready() && !working();
-  /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, or null when nothing could be read (no browser, an application at work, a timeout). Takes the job ({url}). */
+  /** Why no form can be read now: 'noBrowser' (not downloaded yet) or 'busy' (an application is being filled or sent in it); '' when one can. The words: renderer/apply-triage-pick.js. */
+  const cannotRead = () => (!browserOf().ready() ? 'noBrowser' : working() ? 'busy' : '');
+  const canRead = () => !cannotRead();
+  /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, {unreadable: true, why} when it could not be read (cannotRead, a timeout), or null after a Cancel. Takes the job ({url}). */
   let triageCancels = 0;   // counts Cancels, so a read that was waiting for the browser can tell one arrived
   async function triageRead(job) {
-    if (!canRead()) return null;
+    const why = cannotRead();
+    if (why) return {unreadable: true, why};
     // Why (30 Oct 2026, g2's G4 step, #2636): `owner` outlives the browser it came from; a read after the hidden browser closed queued for a poll that never came and ended at the 90 s timeout. start() connects to a live browser or launches one, so every read asks.
     const generation = triageCancels;
     ({owner} = await browserOf().start({port, token: token()}));
@@ -479,5 +481,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => progress.sign(id), cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => progress.sign(id), cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

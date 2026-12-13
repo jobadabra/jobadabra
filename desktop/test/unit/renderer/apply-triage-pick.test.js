@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {chipOf, estimateOf, pickForTriage, pickWhenFresh} from '../../../renderer/apply-triage-pick.js';
+import {startable} from '../../../lib/apply.js';
 import {listReady, startListRead} from '../../../renderer/pages/jobs-state.js';
 
 const jobs = [
   {url: 'https://a.example/1', fit: 66}, {url: 'https://a.example/2', fit: 88}, {url: 'https://a.example/3', fit: 79},
   {url: 'https://a.example/4'}, {title: 'no url'},
-];
+].map(job => ({status: 'unreviewed', ...job}));
 
 test('the default picks the best matches by fit, capped at n, and skips jobs without a link', () => {
   assert.deepEqual(pickForTriage(jobs, {n: 2}).map(job => job.fit), [88, 79]);
@@ -17,6 +18,17 @@ test('jobs that were checked before are left out, so the next N are the best new
   const checked = new Set(['https://a.example/2']);
   assert.deepEqual(pickForTriage(jobs, {n: 2, isChecked: job => checked.has(job.url)}).map(job => job.fit), [79, 66]);
   assert.deepEqual(pickForTriage(jobs, {n: 10, isChecked: () => true}), [], 'all checked: nothing to pick');
+});
+
+// Seen live (13 Dec 2026, 10 real jobs): 3 of the 10 picked were applied already; each cost a kit and a form read, and none could ever show under Ready to send.
+test('only jobs that can still start an application are picked: the schedule\'s own rule', () => {
+  const at = (n, more) => ({url: `https://a.example/${n}`, fit: 90, status: 'unreviewed', ...more});
+  const list = [at(1, {status: 'applied', stage: 'Applying'}), at(2, {status: 'applied', stage: 'Confirmation received'}), at(3, {status: 'dismissed'}), at(4, {stage: 'Interview'}), at(5, {ineligible: 'needs a permit'}),
+    at(6), at(7, {status: 'saved', stage: 'Kit ready'})];
+  const urls = options => pickForTriage(list, {n: 10, ...options}).map(job => job.url);
+  assert.deepEqual(urls(), [at(6).url, at(7).url]);
+  assert.deepEqual(urls({allowIneligible: true}), [at(5).url, at(6).url, at(7).url], 'the person allowed jobs marked not eligible');
+  for (const allowIneligible of [false, true]) assert.deepEqual(urls({allowIneligible}), list.filter(job => startable(job, {allowIneligible})).map(job => job.url), 'one rule with lib/apply.js and lib/scheduled-apply.js');
 });
 
 test('the input is not changed, and a missing fit ranks last', () => {
@@ -59,7 +71,7 @@ test('a short check says seconds, nothing to check says nothing, and bad timings
 // saved at fit 90 was still applied at 80, tied with the real-form jobs, so the first of those was read and the saved job's chip never changed.
 test('Start picks from the fresh list, never from the kept copy painted before the fresh read landed', async () => {
   const saved = 'https://e2e.recruitee.com/o/submit-form', other = 'https://e2e.recruitee.com/real/other-9b0bc5b0';
-  const kept = [{url: other, fit: 80}, {url: 'https://e2e.recruitee.com/real/greenhouse-e36f249d', fit: 80}, {url: saved, fit: 80, status: 'applied'}];
+  const kept = [{url: other, fit: 80, status: 'unreviewed'}, {url: 'https://e2e.recruitee.com/real/greenhouse-e36f249d', fit: 80, status: 'unreviewed'}, {url: saved, fit: 80, status: 'applied'}];
   const fresh = [kept[0], kept[1], {url: saved, fit: 90, status: 'saved'}];
   assert.equal(pickForTriage(kept, {n: 1})[0].url, other, 'a pick from the kept copy reads the wrong job');
   let shown = kept, settled = false;
@@ -74,7 +86,7 @@ test('Start picks from the fresh list, never from the kept copy painted before t
 });
 
 test('with no read under way Start picks at once; a later read makes the next Start wait again', async () => {
-  const jobs = [{url: 'https://a.example/1', fit: 70}, {url: 'https://a.example/2', fit: 95}];
+  const jobs = [{url: 'https://a.example/1', fit: 70, status: 'unreviewed'}, {url: 'https://a.example/2', fit: 95, status: 'unreviewed'}];
   const landed = startListRead();
   landed();
   assert.deepEqual((await pickWhenFresh(() => jobs, listReady, {n: 1})).map(job => job.fit), [95]);
@@ -128,11 +140,28 @@ test('a question no saved answer covers says "needs your answer", never "your de
   const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null, simple: true, why: ''};
   assert.equal(chipOf({...look, match: {missing: [{kind: 'answer', label: 'Do you speak French?'}], unjudged: 0}}).detail, 'needs your answer: Do you speak French?');
   assert.equal(chipOf({...look, match: {missing: [{kind: 'answer', label: 'Do you speak French?'}, {kind: 'detail', label: 'Phone'}], unjudged: 0}}).detail, 'needs your details: Phone, Do you speak French?');
-  assert.deepEqual(chipOf({...look, questions: ['Notice period']}), {label: 'Simple form', tone: 'info', detail: 'answers not checked'});
+  assert.deepEqual(chipOf({...look, questions: ['Notice period']}), {label: 'Simple form', tone: 'info', detail: 'we check your answers again soon'}, 'its questions are kept and matched again by the app (lib/pending-match.js)');
   assert.equal(chipOf({...look, questions: null}).detail, 'answers not checked');
 });
 
 test('a box with no question text says so in words, never a raw id', () => {
   const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null, simple: true, why: '', questions: ['field_1'], match: {missing: [], unjudged: 0, unnamed: 1}};
   assert.equal(chipOf(look).detail, 'a required box has no question text');
+});
+
+// Why (13 Dec 2026): "Not checked" with no reason is what the owner saw on every row while Jobadabra's browser was missing.
+test('a form nobody could open stays "Not checked" and says why; a page that was opened and not read stays "Couldn\'t read"', () => {
+  for (const [why, words] of [['noBrowser', /browser is not downloaded yet/], ['busy', /application was being filled/], ['notStarted', /browser did not start/]]) {
+    const {label, detail} = chipOf({unreadable: true, why});
+    assert.equal(label, 'Not checked', why);
+    assert.match(detail, words);
+  }
+  for (const [why, words] of [['timeout', /took too long/], ['kit', /kit could not be prepared/]]) {
+    const {label, detail} = chipOf({unreadable: true, why});
+    assert.equal(label, "Couldn't read", why);
+    assert.match(detail, words);
+  }
+  const gone = chipOf({unreadable: true, why: 'posting_gone'});
+  assert.equal(gone.label, 'Not open any more');
+  assert.match(gone.detail, /no longer online/);
 });

@@ -2,7 +2,7 @@
 // needed, downloaded only on the person's press, its progress with Cancel, and failed / cancelled with "Try again". Drawn with office-progress.js's block.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {browserView} from '../../../renderer/pages/browser-progress.js';
+import {browserView, shortView} from '../../../renderer/pages/browser-progress.js';
 
 const MB = 1048576, start = 1_000_000;
 
@@ -33,4 +33,14 @@ test('failed or cancelled: said, with Try again', () => {
   assert.equal(failed.action, 'Try again');
   assert.match(failed.fine, /The download stopped\./);
   assert.match(browserView({step: 'cancelled'}).title, /cancelled/);
+});
+
+test('inside the form check it is short: one title, the share, the bar and one line; the check goes on by itself', () => {
+  const now = shortView({step: 'download', bytes: 50 * MB, total: 200 * MB, started: start}, {now: start + 10_000});
+  assert.deepEqual([now.title, now.right, now.bar, now.steps, now.action], ["Getting Jobadabra's browser", '25% · 50 of 200 MB', true, [], 'Cancel']);
+  assert.match(now.fine, /About 200 MB, only once\. The check then starts by itself\./);
+  const failed = shortView({step: 'failed', error: 'The download stopped.'});
+  assert.deepEqual([failed.bar, failed.action], [false, 'Try again']);
+  assert.match(failed.fine, /^The download stopped\. The check needs it/);
+  assert.deepEqual(shortView({step: 'ready'}), {hidden: true});
 });

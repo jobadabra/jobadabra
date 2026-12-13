@@ -2,21 +2,22 @@
 // Invariants: this file is the only owner of a job's readiness (its kit and its form check); the check is kept on the job's Applications record through the
 // store layer (engine `applications update`), so the default store keeps it on this Mac and Notion only holds it when the person chose Notion; a stored check is
 // valid while the posting is open (same posting date) and is read again only when the posting changed or a fill found a different form; an unreadable read (but a posting that is gone) and a
-// simple form whose questions were never matched are never stored (not judged = not read on a guess).
+// simple form whose questions were never matched are never stored (not judged = not read on a guess); the latter waits with its questions in lib/pending-match.js and is matched again by the app.
 // Why (7 Nov 2026, owner: "we should combine all of these 3 steps into one. One step does all 3 of them" · "I think it stays stable for the whole period of the job posting being active" · "the store" decides where it is kept).
 import * as engine from './store/engine.js';
+import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {matchReads} from './triage-match.js';
 import {needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
+import {postingGone} from '../renderer/open-to-apply.js';
 
 export const VERSION = 1;
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
 export const MAX_CHARS = 1800;
 const CORE = ['eligible', 'captcha', 'login', 'accountCreation', 'allFactsSaved', 'simple', 'why', 'unreadable'];   // words-ok: the field names of our own read (lib/triage-reader.js), not page words
 
-/** The posting itself is gone (404, 410, or a page the AI calls closed). Why (13 Dec 2026): not kept, every check and scheduled run opened it again. */
-const isGone = read => read?.unreadable === true && read.why === 'posting_gone';
+// Why (13 Dec 2026): a posting that is gone (404, 410, or a page the AI calls closed) was not kept, so every check and scheduled run opened it again.
 /** A read worth keeping: a posting that is gone; else not unreadable, and a simple form either has no question to match or has its match with every question judged (a form the AI never judged is "answers not checked", never stored as done). Pure. */
-export const storable = read => isGone(read) || !!read && read.unreadable !== true && !(readsQuestions(read) && read.questions?.length && (!read.match || read.match.unjudged !== 0));
+export const storable = read => postingGone(read) || !!read && read.unreadable !== true && !(readsQuestions(read) && read.questions?.length && (!read.match || read.match.unjudged !== 0));
 
 /** The compact JSON kept on the record, or '' when it cannot fit (then nothing is stored). Pure. */
 export function pack(read, {posted = '', now = new Date()} = {}) {
@@ -52,11 +53,13 @@ export function rowCheck(job) {
 
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
- * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored.
+ * `cannotRead()` says why no form can be read now ('noBrowser' | 'busy') or '' (lib/background-apply-controller.js);
+ * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored, also a form that waited and has its match now.
  */
-export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}}) {
+export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => ''}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
-  const waiting = new Map();   // url → {job, read}: fresh simple forms whose questions the check's one match has not judged yet
+  let matching = 0;   // matches at work: the app's own retry waits for them
+  const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
 
   /**
@@ -76,6 +79,38 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     return updated;
   }
 
+  /** storedCheck, or the read that still waits for its match (its answers not compared yet). For what a person looks at and for a check's own read: a batch, a schedule or a server reads storedCheck, a finished check. */
+  async function keptCheck(job) {
+    const stored = await storedCheck(job), entry = stored ? null : pending.of(String(job?.url || ''));
+    return stored || (entry && isFresh(entry, job) && clock().getTime() - entry.at < WAIT_MS ? entry.read : null);
+  }
+
+  // One match call; a failure is an empty answer. Each form it judged whole is stored and leaves the wait; the others are asked again later.
+  async function matchForms(asked) {
+    matching += 1;
+    try {
+      const found = (await match(asked).catch(() => ({}))) || {}, missed = [], done = [];
+      for (const {url} of asked) {
+        const entry = pending.of(url), read = entry && {...entry.read, match: found[url]};
+        if (!entry) continue;
+        if (!found[url] || !storable(read)) { missed.push(url); continue; }
+        await save({url, posted_at: entry.posted}, read);
+        pending.drop(url);
+        done.push({url, read});
+      }
+      if (missed.length) pending.missed(missed);
+      return {found, done};
+    } finally { matching -= 1; }
+  }
+
+  /** The app's own next try for the forms that wait and are due: one match for all of them, no browser. Called every minute (lib/apply-handlers.js); does nothing while another match runs. Never throws. */
+  async function retry() {
+    const due = matching ? [] : pending.due();
+    if (!due.length) return;
+    const {done} = await matchForms(due.map(({url, read}) => ({url, questions: read.questions})));
+    log('apply', 'readiness: the kept questions were matched again', {forms: due.length, done: done.length});
+  }
+
   async function save(job, read) {
     const text = pack(read, {posted: job.posted_at, now: clock()});
     const record = text ? await recordOf(job.url) : null;
@@ -88,10 +123,12 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
 
   /**
    * One job: its kit when missing, then its stored check or a fresh read. `notices` says which of the kit's notices show: 'all' for a press on this one job (Apply, Redraft, a top match),
-   * 'failures' for a batch or Ready's night (a job that could not be prepared is said; the rest is the batch's summary), 'none' for the Jobs check (each job's line says it). → {kit, check, stored}.
+   * 'failures' for a batch or Ready's night (a job that could not be prepared is said; the rest is the batch's summary), 'none' for the Jobs check (each job's line says it). `form`: the form check is what was asked for, so while no form can be read nothing is drafted and the check says why. → {kit, check, stored}.
    */
-  async function applyReadiness(job, {notices = 'none'} = {}) {
-    const asked = cancels;
+  async function applyReadiness(job, {notices = 'none', form = false} = {}) {
+    const asked = cancels, why = form ? cannotRead() : '';
+    // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
+    if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
     // Why (14 Nov 2026, #4325, owner: "40s just to get ready?"): the kit draft is its own step with its own seconds, never hidden inside "Getting started".
     if (!job.kit && job.code) onStep({url: job.url, step: 'drafting'});
     const kit = job.kit || !job.code ? {ok: true} : await prepareKit(job.code, job.title || 'this job', {notices}).catch(error => ({ok: false, error: String(error?.message || error)}));
@@ -99,38 +136,25 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
-    const stored = await storedCheck(job);
+    const stored = await keptCheck(job);
     if (stored) return {kit, check: stored, stored: true};
     const read = await readForm(job);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
     if (storable(read)) await save(job, read);
-    else if (read && read.unreadable !== true) waiting.set(job.url, {job, read});
+    else if (read && read.unreadable !== true) pending.keep(job, read);
     return {kit, check: read, stored: false};
   }
 
-  /** The check's one match of the fresh simple forms; each matched form is then stored with its match. → {[url]: {missing, unjudged}}. Never throws. */
-  async function settle(asked) {
-    const found = await match(asked).catch(() => ({}));
-    for (const [url, matched] of Object.entries(found || {})) {
-      const entry = waiting.get(url);
-      const merged = entry && {...entry.read, match: matched};
-      if (merged && storable(merged)) await save(entry.job, merged);   // a match with a question nobody judged is not stored: the next check asks again
-    }
-    waiting.clear();   // a form left unmatched (Stop, a failed match) is not stored
-    return found || {};
-  }
+  /** The check's one match of the fresh simple forms; each form it judged whole is then stored with its match, the others wait for the app's next try. → {[url]: {missing, unjudged}}. Never throws. */
+  const settle = async asked => (await matchForms(asked)).found;
 
   /** One job from start to verdict: applyReadiness, then its own questions matched and stored. For a job checked alone; a check of several matches them in one call (settle). → applyReadiness's answer, `check` with its match. */
   async function checkOne(job, options) {
     const done = await applyReadiness(job, options);
-    if (done.stored || !needsMatch(done.check)) return done;
-    const matched = (await match([{url: job.url, questions: done.check.questions}]).catch(() => ({})))?.[job.url];
-    waiting.delete(job.url);   // only this job's: another check's forms keep waiting for their own match
-    if (!matched) return done;
-    const check = {...done.check, match: matched};
-    if (storable(check)) await save(job, check);
-    return {...done, check};
+    if (!needsMatch(done.check)) return done;
+    const matched = (await matchForms([{url: job.url, questions: done.check.questions}])).found[job.url];
+    return matched ? {...done, check: {...done.check, match: matched}} : done;
   }
 
-  return {storedCheck, applyReadiness, checkOne, settle, cancel: () => { cancels += 1; waiting.clear(); }};
+  return {storedCheck, keptCheck, applyReadiness, checkOne, settle, retry, cancel: () => { cancels += 1; }};
 }

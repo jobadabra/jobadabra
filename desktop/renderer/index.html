@@ -256,7 +256,7 @@
 
     <div class="actions sticky" id="setup-finish" hidden>
       <div class="switch-row" id="setup-ready"><span class="switch"><input type="checkbox" id="setup-ready-on" checked aria-label="Forms filled for you, twice a day" data-i18n-aria-label="pagesScheduleApply.readyTitle"><span></span></span>
-        <span><span data-i18n="pagesScheduleApply.readyTitle">Forms filled for you, twice a day</span><span class="muted small" data-i18n="pagesScheduleApply.readyText">Jobadabra fills the application forms of your best matches at 09:00 and 17:00. This can upload your CV to the employer's form. You check each form and press Submit.</span></span></div>
+        <span><span data-i18n="pagesScheduleApply.readyTitle">Forms filled for you, twice a day</span><span class="muted small" data-i18n="pagesScheduleApply.readyText">Jobadabra fills the application forms of your best matches at 09:00 and 17:00. This can upload your CV to the employer's form. You check each form and press Submit.</span><span class="muted small" id="setup-ready-browser" data-i18n="pagesCheckBrowser.readyNotice" hidden>This first downloads Jobadabra's browser: about 200 MB, only once.</span></span></div>
       <button class="primary" id="finish" data-i18n="screenWelcome.goJobs">Go to my jobs</button></div>
 
   </div>
@@ -411,6 +411,7 @@
             <div class="tabs focus-tabs" role="tablist" aria-label="Up next" data-i18n-aria-label="screenStaticMain.text57" hidden>
               <button type="button" role="tab" class="is-active" aria-selected="true" id="focus-tab-move"></button><button type="button" role="tab" aria-selected="false" id="focus-tab-waiting"></button>
             </div>
+            <ol class="focus-list" id="focus-browser" hidden></ol>
             <ol class="focus-list" id="focus-list"></ol>
             <ol class="focus-list" id="focus-their-turn" hidden></ol>
             <p class="empty" id="focus-empty" hidden data-i18n="screenStaticMain.text59">Nothing waits for you right now.</p>
@@ -2428,6 +2429,7 @@
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="send"></i></span><h2 id="schedule-apply-title"></h2></div>
     <p class="dialog-lead" id="schedule-apply-text"></p>
+    <p class="muted small" id="schedule-apply-browser" hidden></p>
     <p class="muted small" id="schedule-apply-where"></p>
     <div class="dialog-foot"><button class="secondary" id="schedule-apply-no" value="no"></button><button class="primary" id="schedule-apply-yes" value="yes"></button></div>
   </form>
@@ -2446,15 +2448,16 @@
 <dialog id="triage-dialog" class="panel-dialog triage-dialog">
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="zap"></i></span><h2 data-i18n="screenStaticMain.text43">Check apply readiness</h2></div>
-    <p class="dialog-lead" data-i18n="screenStaticDialogsTwo.text795">Each job gets its application kit when missing, then its form is read once in the hidden browser. Nothing is filled or sent.</p>
-    <label class="triage-n inline-label"><span data-i18n="screenStaticDialogsTwo.text796" data-i18n-slot>First</span> <input id="triage-n" type="number" min="1" max="50" step="1" value="10"> <span data-i18n="screenStaticDialogsTwo.text797" data-i18n-slot>best matching jobs</span></label>
+    <p class="muted small" id="triage-lead" data-i18n="pagesCheckBrowser.nothingSent">Nothing is filled or sent.</p>
+    <label class="triage-n inline-label" id="triage-choice"><span data-i18n="screenStaticDialogsTwo.text796" data-i18n-slot>First</span> <input id="triage-n" type="number" min="1" max="50" step="1" value="10"> <span data-i18n="screenStaticDialogsTwo.text797" data-i18n-slot>best matching jobs</span></label>
     <p class="muted small" id="triage-count"></p>
+    <div id="triage-browser" hidden></div>
     <div id="triage-progress" class="triage-progress" hidden>
-      <div class="bar is-sliding" id="triage-track"><span id="triage-bar"></span></div>
-      <p class="triage-now"><span id="triage-progress-text"></span> <span class="muted" id="triage-elapsed"></span></p>
-      <ol class="triage-steps muted small" id="triage-steps"></ol>
-      <ul class="triage-results" id="triage-results"></ul>
+      <div id="triage-progress-text"><div class="triage-bar-row"><span class="muted small" id="triage-seen"></span><div class="bar is-sliding" id="triage-track"><span id="triage-bar"></span></div></div>
+        <p class="triage-now" id="triage-job"></p></div>
+      <p class="muted small" id="triage-elapsed"></p>
     </div>
+    <ul class="triage-results" id="triage-results"></ul>
     <div class="dialog-foot triage-foot"><button type="button" class="secondary" id="triage-close" data-i18n="screenCommon.close">Close</button><button type="button" class="secondary" id="triage-cancel" data-i18n="screenCommon.stop" hidden>Stop</button><button type="button" class="primary" id="triage-start" data-i18n="screenStaticDialogsTwo.text798">Check jobs</button></div>
   </form>
 </dialog>

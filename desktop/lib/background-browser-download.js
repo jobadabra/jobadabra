@@ -59,8 +59,23 @@ export function installBackgroundBrowser(dir, {key = `${process.platform}-${proc
   })();
 }
 
+const addons = new WeakMap(), listeners = new Set();
+/** The store's one download of the browser ({state, path, start, cancel}), or null before lib/setup-handlers.js registered it. */
+export const browserAddonOf = storage => addons.get(storage) || null;
+/** Calls `hear` each time a download has ended with the browser in place (lib/scheduled-apply.js: a run that waited for it starts). -> the function that stops it. */
+export const onBrowserReady = hear => { listeners.add(hear); return () => listeners.delete(hear); };
+
 /** The add-on the window drives ('backgroundBrowserProgress'): find the runtime in <data folder>/background-browser-runtime, or download it on a press. */
 export function backgroundBrowserAddon(storage, {toWindow = () => {}, toast = () => {}, install = installBackgroundBrowser, find = findBackgroundBrowser} = {}) {
-  return optionalAddon({dir: storage.path('background-browser-runtime'), event: 'backgroundBrowserProgress', toWindow, toast, install, find,
+  const addon = optionalAddon({dir: storage.path('background-browser-runtime'), event: 'backgroundBrowserProgress', toWindow, toast, install, find,
     notice: {title: "Getting Jobadabra's browser", body: 'About 200 MB, only once. It fills forms in the background, out of sight.', target: {view: 'sessions'}, tone: 'info'}});
+  let told = null;   // the download whose end the listeners hear: a second start() while it runs is the same one
+  const start = () => {
+    const had = !!addon.path(), running = addon.start();
+    if (!had && running !== told) { told = running; running.then(file => { if (file) for (const hear of listeners) hear(); }); }
+    return running;
+  };
+  const own = {...addon, start};
+  addons.set(storage, own);
+  return own;
 }

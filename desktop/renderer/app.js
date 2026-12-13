@@ -59,6 +59,7 @@ import {init as consentSetting} from './pages/consent-setting.js';
 import {init as fillSettings} from './pages/fill-settings.js';
 import {init as applySettings, save as saveApplyMode} from './pages/apply-settings.js';   // Settings → Apply
 import {useApplySave} from './pages/schedule-apply.js';   // the two Apply schedules' questions
+import {init as needsBrowser} from './pages/schedule-needs-browser.js';   // a schedule stopped by the missing browser
 import {init as applyChoice} from './pages/apply-choice.js';   // the first-Apply dialog
 import {init as find} from './pages/find.js';
 import {init as poolShare} from './pages/pool.js';
@@ -134,6 +135,7 @@ await whyStop();
 await cvChange();
 await data();
 await startup();
+needsBrowser();
 await interviews();
 matchCheck();
 tune();
@@ -152,6 +154,7 @@ readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: 
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 document.addEventListener('readiness-checked', showReady);
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
+document.addEventListener('open-schedules', () => openSetting('schedule'));   // a scheduled run that waits for the browser, in Recent activity (pages/activity-render.js)
 sessionStop();
 sessionCancelAll();
 await sessionLog();

@@ -1,15 +1,18 @@
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 // Apply triage's pure parts (spec 2026-10-30-apply-triage, PR B): which jobs the popup picks (the best N not checked before), and the chip each read shows. No window, no I/O.
-import {modeOfRead} from './apply-triage-mode.js';
+import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
+import {postingGone, startable} from './open-to-apply.js';
 
 /**
  * The jobs the popup checks: the best `n` by fit among the jobs not checked before (owner, 30 Oct 2026: "the one that were not triaged before").
+ * Only jobs that can still start an application (open-to-apply.js startable, with `allowIneligible` from Settings → Apply), so none already applied to.
  * `isChecked(job)` says a job has a read already; jobs with no fit count as -1, so they come last. Returns a new array; the input is not changed.
  */
-export function pickForTriage(jobs = [], {n = 10, isChecked = () => false} = {}) {
+export function pickForTriage(jobs = [], {n = 10, isChecked = () => false, allowIneligible = false} = {}) {
   const fitOf = job => (Number.isFinite(job?.fit) ? job.fit : -1);
-  const ranked = [...jobs].filter(job => job?.url && !isChecked(job)).sort((a, b) => fitOf(b) - fitOf(a));
+  const ranked = [...jobs].filter(job => startable(job, {allowIneligible}) && !isChecked(job)).sort((a, b) => fitOf(b) - fitOf(a));
   return ranked.slice(0, Math.max(0, Math.floor(n)));
 }
 
@@ -29,6 +32,10 @@ export const CHIPS = {
   none: {label: t('helperTail.skipped'), tone: 'neutral'},
 };
 // "Couldn't read" is not a verdict of modeOfRead (a read that gave nothing has no mode), so it stays out of CHIPS.
+// A form nobody tried to open (Apply readiness's own reasons, lib/background-apply-controller.js cannotRead): still "Not checked", with why.
+const NOT_TRIED = {noBrowser: 'whyNoBrowser', busy: 'whyBusy', notStarted: 'whyNotStarted'};
+/** Whether a read says only why the form was never opened: the job is still not checked. Pure. */
+export const notTried = read => read?.unreadable === true && Object.hasOwn(NOT_TRIED, String(read.why));
 const UNREADABLE_CHIP = {label: t('helperTail.couldntRead'), tone: 'neutral'};
 // Why a read could not be made (the reader's `why`): the sub-status of "Couldn't read", never the raw id.
 const UNREAD_REASONS = {unreadable: 'triageNoLoad', frame: 'triageFrame', unknown: 'triageUnknown', timeout: 'triageTimeout', kit: 'triageKit', afterApply: 'triageAfterApply'};   // kit: Apply readiness could not draft the job's kit; afterApply: a read quiet after its Apply press
@@ -39,11 +46,13 @@ const namesOf = missing => { const labels = [...new Set([...missing.filter(item 
 /** The chip for a job's read: {label, tone, detail}. No read yet is "Not checked", never a guess. */
 export function chipOf(read) {
   if (!read) return {label: t('helperTail.notChecked'), tone: 'neutral', detail: ''};
+  if (notTried(read)) return {label: t('helperTail.notChecked'), tone: 'neutral', detail: t(`pagesCheckBrowser.${NOT_TRIED[read.why]}`)};
+  if (postingGone(read)) return {label: t('pagesCheckBrowser.gone'), tone: 'neutral', detail: t('pagesCheckBrowser.whyGone')};
   if (read.unreadable === true) return {...UNREADABLE_CHIP, detail: t(`helperTail.${UNREAD_REASONS[read.why] || 'triageNoLoad'}`)};
   const {mode, reason} = modeOfRead(read);
   // Your details to fill, else (only questions no saved answer covers) an answer to give: the words never send the person to Your details for a question that is not one of its facts.
   if (reason === 'needs your details') return {...CHIPS.fill, detail: t(read.match.missing.some(item => item.kind === 'detail') ? 'helperTail.triageNeedsDetails' : 'helperTail.triageNeedsAnswer', {names: namesOf(read.match.missing)})};
-  if (reason === 'answers not checked') return {...CHIPS.fill, detail: t('helperTail.triageUnchecked')};
+  if (reason === 'answers not checked') return {...CHIPS.fill, detail: t(awaitsMatch(read) ? 'pagesCheckBrowser.answersSoon' : 'helperTail.triageUnchecked')};
   if (reason === 'a box without a question') return {...CHIPS.fill, detail: t('helperTail.triageUnnamed')};
   const reasonKey = {'not eligible': 'triageIneligible', 'login wall': 'triageLogin', 'asks you to create an account': 'triageAccount', 'answers you have not saved': 'triageUnsaved', 'every answer is a saved fact': 'triageFacts', captcha: 'triageCaptcha', check: 'triageCheck', 'a simple form': 'triageSimple', 'no form': 'triageNoForm', 'not a simple form': 'triageNotSimple'}[reason];
   return {...CHIPS[mode], detail: reasonKey ? t(`helperTail.${reasonKey}`) : reason};

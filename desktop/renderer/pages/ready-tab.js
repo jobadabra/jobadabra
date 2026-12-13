@@ -12,7 +12,7 @@ import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
 
-const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
+const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
 let tab = 'apps', deps = {sessions: () => [], open: {}};
 
@@ -23,6 +23,7 @@ function rowsOf(name, entries, lead) {
     if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' && handedWords(session.background) ? {text: handedWords(session.background), tone: 'neutral'} : null,
       actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
         .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session), primary: false})))]};
+    if (name === 'waiting') return {key: job.url, ...whoOf(job), actions: []};   // the app's own work: nothing to press
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
       : missing && !blocked ? action(word('answer'), () => deps.open.answer(job, missing.first), job) : action(word('openForm'), () => deps.open.form(job), job);

@@ -46,6 +46,7 @@ import {jobPlace} from '../targets.js';
 import {wireApplyDialog} from './jobs-apply.js';
 import {readThroughStep} from '../apply-readiness-read.js';
 import {keepStored, wireTriage} from './jobs-triage.js';
+import {browserPress, leaveBrowser, needBrowser} from './browser-progress.js';
 import {plainError} from '../run-warnings.js';
 import {isOutdated} from '../errors.js';
 import {showOutdatedJobs} from './jobs-outdated.js';
@@ -402,6 +403,7 @@ export async function init() {
     fitOf: one => shared.allJobs.find(other => other.url === one.url)?.fit});
   shared.scoreFound = startScoreQueue;   // a row's "Score" press (pages/score-queue-draw.js)
   wireApplyDialog({startedApplying, openJob: openJobPanel});
-  wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn), onStored: fn => window.pilot.onReadinessStored?.(fn)});
+  wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn), onStored: fn => window.pilot.onReadinessStored?.(fn),
+    browser: (box, waits) => needBrowser(box, {waits}), browserPress, leaveBrowser});
 }
 

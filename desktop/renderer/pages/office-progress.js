@@ -44,22 +44,34 @@ export function officeView(event = {}, {platform = 'darwin', now = Date.now()} =
   };
 }
 
-/** Draw a download's view (see officeView) into one box: head, bar, steps, the fine line with its one action. Shared with browser-progress.js. */
+const widthOf = share => (share === null ? '0' : `${Math.min(100, share * 100)}%`);
+/** Draw a download's view (see officeView) into one box: head, bar (`bar`: also with no steps), steps (`footer`: no button here), the fine line with its one action. Shared with browser-progress.js. */
 export function drawProgress(box, view, {start, cancel}) {
   box.hidden = !!view.hidden;
-  if (view.hidden) return;
+  if (view.hidden) { delete box.dataset.shape; return; }
+  // Why (13 Dec 2026): a download reports many times a second and each report made a new Cancel button, so a press whose button was replaced before the release did nothing. The same shape is now changed in place.
+  const shape = `${view.action}|${view.steps.length}`;
+  if (box.dataset.shape === shape && box.childElementCount === 4) {
+    const [head, bar, feed, fine] = box.children;
+    head.querySelector('b').textContent = view.title; head.querySelector('.muted').textContent = view.right;
+    bar.firstElementChild.style.width = widthOf(view.share);
+    view.steps.forEach((step, at) => Object.assign(feed.children[at], {className: step.kind, textContent: step.text}));
+    fine.firstChild.textContent = `${view.fine} `;
+    return;
+  }
+  box.dataset.shape = shape;
   const make = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? {className: cls} : {}, text === undefined ? {} : {textContent: text});
   const head = make('div', 'progress-head'), bar = make('div', 'bar'), fill = make('span'), feed = make('ul', 'draft-feed'), fine = make('p', 'fine', `${view.fine} `);
   head.append(...(view.action === t('pagesCommon.cancel') ? [make('span', 'spinner')] : []), make('b', '', view.title), make('span', 'muted', view.right));
-  fill.style.width = view.share === null ? '0' : `${Math.min(100, view.share * 100)}%`;
+  fill.style.width = widthOf(view.share);
   bar.append(fill);
-  bar.hidden = !view.steps.length;
+  bar.hidden = !view.steps.length && !view.bar;
   feed.append(...view.steps.map(s => make('li', s.kind, s.text)));
   feed.hidden = !view.steps.length;
   // Why (28 Oct 2026, owner 27 Oct "buttons are solid"): the line's one action (Download, Cancel, Try again) is a solid button, never a text link.
   const link = make('button', 'secondary', view.action);
   link.addEventListener('click', event => { event.preventDefault(); if (view.action === t('pagesCommon.cancel')) cancel(); else start(); });
-  fine.append(link);
+  if (!view.footer) fine.append(link);   // footer: the dialog's own footer holds the one button (the form check)
   box.replaceChildren(head, bar, feed, fine);
 }
 

@@ -7,7 +7,7 @@ import {openStore} from './store/index.js';
 import {jobFrom} from './job-line.js';
 import {partialSearch, runWarned} from '../renderer/run-status.js';   // pure (no DOM): the Actions page and this pop-up must call a run "with warnings" by the same rule
 import {asSentence, completionGuide, completionWords, warnedWords} from '../i18n/completion-notices.js';
-import {scheduledWords} from '../i18n/scheduled-words.js';
+import {scheduledTarget, scheduledWords} from '../i18n/scheduled-words.js';
 import {partialWords} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
 
@@ -199,7 +199,7 @@ function rescoreNotice(run, locale) {
 export function notice(run, locale) {
   if (run.rescoreJob) return null;   // one job re-scored on the person's press: the window says its new score (renderer/pages/rescore-run.js rescoreJob)
   if (run.scoreQueue) return null;   // the scoring queue after a Find jobs run (lib/pipeline-tasks.js scoreQueue): the scores land in the list, the run itself already said it ended
-  if (run.tally) return {...scheduledWords(run.tally, locale), target: {view: 'sessions', tab: 'ready'}};   // a scheduled Apply run (lib/scheduled-report.js): its words say it all, and a click opens where the person acts
+  if (run.tally) return {...scheduledWords(run.tally, locale), target: scheduledTarget(run.tally)};   // a scheduled Apply run (lib/scheduled-report.js): its words say it all, and a click opens where the person acts
   const said = run.rescore ? rescoreNotice(run, locale) : noticeText(run, locale);
   return said && (run.id == null ? said : {...said, target: {run: run.id}});   // no id, nothing to open
 }

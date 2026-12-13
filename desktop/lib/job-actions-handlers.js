@@ -6,6 +6,7 @@ import * as applicationOutcomes from './outcomes.js';
 import * as controlEvents from './control-events.js';
 import * as pipeline from './pipeline.js';
 import {keepCloudRead, readinessOf} from './apply-readiness-registry.js';
+import {browserAddonOf} from './background-browser-download.js';
 import {createCloudRead} from './cloud-read.js';
 import {state as hostedSearch} from './hosted-search.js';
 import {classify, resultLine} from './top-matches-line.js';
@@ -27,7 +28,8 @@ async function readyTop(readiness, jobs) {
 }
 
 export function registerJobActionsHandlers(ctx) {
-  const {DEMO, allowanceBlock, cloud, dispatchNote, intelLib, ipcMain, log, needsNotion, getRecipeReporter, storage, jobsList = pipeline.jobs, cloudSite} = ctx;   // jobsList: a test hands in its own list
+  const {DEMO, allowanceBlock, cloud, dispatchNote, intelLib, ipcMain, log, needsNotion, getRecipeReporter, storage, jobsList = pipeline.jobs, cloudSite,
+    needBrowser = async () => DEMO || !browserAddonOf(storage) || !!await browserAddonOf(storage).start()} = ctx;   // jobsList, needBrowser (Jobadabra's browser, downloaded when missing -> false when that was cancelled or failed): a test hands in its own
   // Prepare top matches (Actions), now Apply readiness on the top matches: on this Mac each one goes through the one step (its kit, then its form check). Not a Telegram command.
   // Always on (on our servers or on the person's own GitHub, owner 9 Nov 2026: "it doesn't care"): the forms are read by the cloud browser (lib/cloud-read.js, cloud browser runner 3/4) and go through the same step; the result line is the run's own (lib/top-matches-line.js).
   const prepareTopMatches = async () => {
@@ -50,7 +52,8 @@ export function registerJobActionsHandlers(ctx) {
     } finally { if (!top.length) topRunning = false; }
     if (!top.length) return {text: 'Your top matches are ready to apply: nothing to prepare.'};
     if (alwaysOn) return cloudTop(readiness, top);
-    readyTop(readiness, top).catch(error => log(`Apply readiness on the top matches failed: ${error.message}`)).finally(() => { topRunning = false; });
+    // Why (13 Dec 2026): without the browser three kits were drafted and no form was read. The download shows its own progress and Cancel (pages/browser-progress.js); a cancelled or failed one prepares nothing, and the next press asks again.
+    needBrowser().then(here => (here ? readyTop(readiness, top) : log("Apply readiness on the top matches needs Jobadabra's browser: press it again to download it."))).catch(error => log(`Apply readiness on the top matches failed: ${error.message}`)).finally(() => { topRunning = false; });
     return {text: `Checking apply readiness on your top ${top.length === 1 ? 'match' : `${top.length} matches`}.`};
   };
   // Always on: ONE readiness night for the top matches whose check is not stored yet, in our cloud browser, then each form through the step as it is read. A tracked run, so Stop, the Activity record and the result line work as for any task.

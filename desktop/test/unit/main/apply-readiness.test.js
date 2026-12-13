@@ -8,11 +8,13 @@ const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: fal
 const SIMPLE = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: ['Notice period', 'Phone']};
 const NOW = new Date('2026-11-07T10:00:00Z');
 
-function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}])), onStored} = {}) {
+function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, cannotRead = () => '', onStored, clock = () => NOW, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}]))} = {}) {
   const calls = {kit: [], read: 0, store: []};
-  const readiness = createReadiness({storage: {}, clock: () => NOW,
+  let settings = {};
+  const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }};
+  const readiness = createReadiness({storage, clock,
     prepareKit: async (code, name) => { calls.kit.push([code, name]); return {ok: true}; },
-    readForm: async () => { calls.read += 1; return read; }, match, onStored,
+    readForm: async () => { calls.read += 1; return read; }, match, cannotRead, onStored,
     call: async (_, entity, method, kwargs) => { calls.store.push([entity, method, kwargs]); if (method === 'get') return record; record = {...record, ...kwargs.fields}; return record; }});
   return {readiness, calls, record: () => record};
 }
@@ -200,4 +202,88 @@ test('a posting that is gone is kept on the job, so the next check opens no brow
   const text = pack(gone, {posted: '2026-12-01'});
   assert.deepEqual(rowCheck({apply_readiness: text, posted_at: '2026-12-01'}), {...gone, stored: true});
   assert.equal(rowCheck({apply_readiness: text, posted_at: '2026-12-10'}), null);
+});
+
+// Why (13 Dec 2026, the owner's own app and the twin): without Jobadabra's browser each job of a check drafted its kit for 40 s, read nothing and said "Not checked" with no reason.
+test('a check asked for its form drafts no kit while no form can be read, and says why', async () => {
+  for (const why of ['noBrowser', 'busy']) {
+    const {readiness, calls} = make({cannotRead: () => why});
+    const done = await readiness.applyReadiness(JOB, {form: true});
+    assert.deepEqual([calls.kit, calls.read, done.check, done.stored], [[], 0, {unreadable: true, why}, false], why);
+    assert.equal(calls.store.some(([, method]) => method === 'update'), false, 'nothing is stored');
+  }
+});
+
+test('a stored check needs no browser, and an Apply press still gets its kit without one', async () => {
+  const match = {missing: [], unjudged: 0}, record = {id: 'r1', apply_readiness: pack({...SIMPLE, match}, {posted: JOB.posted_at, now: NOW})};
+  const held = make({record, cannotRead: () => 'noBrowser'});
+  assert.equal((await held.readiness.applyReadiness({...JOB, kit: true}, {form: true})).stored, true);
+  const press = make({cannotRead: () => 'noBrowser'});
+  assert.equal((await press.readiness.applyReadiness(JOB, {notices: 'all'})).kit.ok, true);
+  assert.equal(press.calls.kit.length, 1, 'Standard fills in Chrome: its kit does not wait for the hidden browser');
+});
+
+// Seen live (13 Dec 2026): "the question judgment failed 502 … Free AI could not answer just now" after 10 forms were read; the reads were thrown away and the rows said "answers not checked" for good.
+const BUSY = async asked => Object.fromEntries(asked.map(({url, questions}) => [url, {missing: [], unjudged: questions.length, unnamed: 0}]));
+const GOOD = async asked => Object.fromEntries(asked.map(({url}) => [url, {missing: [], unjudged: 0, unnamed: 0}]));
+test('a failed match keeps the read and its questions: the next check opens no browser, and only the questions are asked again', async () => {
+  let match = BUSY;
+  const {readiness, calls, record} = make({match: asked => match(asked)});
+  await readiness.applyReadiness({...JOB, kit: true});
+  await readiness.settle([{url: JOB.url, questions: SIMPLE.questions}]);
+  assert.equal(await readiness.storedCheck(JOB), null, 'a schedule, a batch or our servers never take it for a finished check');
+  assert.deepEqual((await readiness.keptCheck(JOB)).questions, SIMPLE.questions);
+  match = GOOD;
+  const again = await readiness.checkOne({...JOB, kit: true});
+  assert.deepEqual([calls.read, again.check.match.unjudged], [1, 0]);
+  assert.equal(unpack(record().apply_readiness).read.match.unjudged, 0);
+});
+
+test('a kept form of another posting is read again', async () => {
+  const {readiness} = make({match: BUSY});
+  await readiness.applyReadiness({...JOB, kit: true});
+  assert.equal(await readiness.keptCheck({...JOB, posted_at: '2026-11-05'}), null);
+});
+
+test('the app matches a kept form again by itself, later and later, and tells the window when it is done', async () => {
+  let now = NOW.getTime(), match = BUSY, asks = 0;
+  const told = [], {readiness, record} = make({clock: () => new Date(now), onStored: (url, read) => told.push({url, read}), match: asked => { asks += 1; return match(asked); }});
+  await readiness.applyReadiness({...JOB, kit: true});
+  await readiness.settle([{url: JOB.url, questions: SIMPLE.questions}]);
+  await readiness.retry();
+  assert.equal(asks, 1, 'not at once');
+  now += 15 * 60000;
+  await readiness.retry();
+  assert.equal(asks, 2);
+  now += 10 * 60000;
+  await readiness.retry();
+  assert.equal(asks, 2, 'a second failure waits longer');
+  match = GOOD;
+  now += 60 * 60000;
+  await readiness.retry();
+  assert.deepEqual([asks, told.map(({url, read}) => [url, read.match.unjudged])], [3, [[JOB.url, 0]]]);
+  assert.ok(record().apply_readiness);
+  now += 24 * 3600000;
+  await readiness.retry();
+  assert.equal(asks, 3, 'nothing is left to ask');
+});
+
+test('Stop before the match keeps what was read, and a form is dropped from the wait after two weeks', async () => {
+  let now = NOW.getTime();
+  const {readiness, calls} = make({clock: () => new Date(now), match: BUSY});
+  await readiness.applyReadiness({...JOB, kit: true});
+  readiness.cancel();
+  assert.ok(await readiness.keptCheck(JOB));
+  now += 15 * 24 * 3600000;
+  assert.equal(await readiness.keptCheck(JOB), null);
+  await readiness.applyReadiness({...JOB, kit: true});
+  assert.equal(calls.read, 2);
+});
+
+test('the match has a time limit: an AI that says nothing ends as a failed match', async () => {
+  const {withinLimit} = await import('../../../lib/pending-match.js');
+  const lines = [];
+  assert.deepEqual(await withinLimit(() => new Promise(() => {}), {ms: 5, log: (...line) => lines.push(line)})([]), {});
+  assert.equal(lines.length, 1);
+  assert.deepEqual(await withinLimit(async () => ({a: 1}), {ms: 1000})([]), {a: 1});
 });

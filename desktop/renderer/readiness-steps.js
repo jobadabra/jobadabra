@@ -40,10 +40,7 @@ export function addStep(url, step, ms) {
   kept.set(url, [...(kept.get(url) || []), {step, ms: Math.max(0, ms)}]);
 }
 
-/** One finished step as the person reads it: "✓ Reading the form · 8 s" (the dialog's list; the one place the line's shape lives). */
-export const stepText = (words, seconds) => `✓ ${words} · ${t('helperTail.triageStepSeconds', {count: seconds})}`;
-
-/** A log's finished steps as the lines the person reads: [{words, seconds}] in order; a step this app does not name is left out (the dialog and the drawer both draw from this). */
+/** A log's finished steps as the lines the person reads: [{words, seconds}] in order; a step this app does not name is left out (the drawer's check log). */
 export const linesOf = steps => (Array.isArray(steps) ? steps : []).filter(item => STEP_KEYS[item?.step])
   .map(({step, ms}) => ({words: t(`helperTail.${STEP_KEYS[step]}`), seconds: Math.round(Math.max(0, Number(ms) || 0) / 1000)}));
 
