@@ -17,8 +17,9 @@ doc.getElementById = id => {
   return node;
 };
 const $ = id => doc.getElementById(id), calls = [];
-let tailored = {ok: true}, held = Promise.resolve();
+let tailored = {ok: true}, held = Promise.resolve(), browser = {step: 'ready'};
 globalThis.window.pilot = new Proxy({
+  backgroundBrowserState: async () => browser, backgroundBrowserStart: async () => ({step: 'download', bytes: 0, total: 1}),
   applyReadiness: async () => ({kit: {ok: true}, check: null}),
   applyOne: async url => { calls.push(['apply', url]); return {background: true, ok: true, message: 'Queued.'}; },
   tailorCv: async (code, name, url, options) => { calls.push(['tailor', code, options]); await held; return tailored; },
@@ -75,11 +76,18 @@ test('closed with ×, or the tailoring failed: no application starts, and the fa
   assert.deepEqual(did(), ['tailor']); assert.match($('toasts').textContent, /Not applied[\s\S]*The posting has no text/);
 });
 
-test('a hidden-browser mode without its browser says so before any question or tailoring', async () => {
-  showBrowserProgress({step: 'none'});
-  shared.state = {settings: {apply: {mode: 'fill'}}}; draw(); await apply();
-  assert.deepEqual(calls, []); assert.equal(doc.querySelector('.own-popup'), null); assert.match($('toasts').textContent, /browser/);
-  showBrowserProgress({step: 'ready'});
+test('a hidden-browser mode without its browser gets it before any question or tailoring; then the question, the CV and the application follow', async () => {
+  const dialog = Object.assign($('apply-needs-dialog'), {open: false, showModal() { this.open = true; }, close() { this.open = false; }});
+  browser = {step: 'none'}; showBrowserProgress(browser);
+  shared.state = {settings: {apply: {mode: 'fill'}}}; draw();
+  const done = row().querySelector('button.row-main').listeners.click[0]({});
+  await settle(); await settle();
+  assert.equal(dialog.open, true); assert.deepEqual(calls, []); assert.equal(doc.querySelector('.own-popup'), null);
+  browser = {step: 'ready'}; showBrowserProgress(browser);
+  await settle(); await settle();
+  assert.equal(dialog.open, false);
+  await answerPopup(true); await done;
+  assert.deepEqual(did(), ['tailor', 'apply']);
 });
 
 test('Apply as is twice in a row: asked no more, said once, and the third Apply starts at once', async () => {

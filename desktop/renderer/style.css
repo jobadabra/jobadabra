@@ -2668,7 +2668,7 @@ details.qa-section { margin-top: var(--sp-3); }
 .triage-bar-row { display: flex; align-items: center; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
 .triage-bar-row .bar { flex: 1; }
 #triage-elapsed { margin: 0; font-variant-numeric: tabular-nums; }
-.triage-dialog .office-progress { border-top: 0; padding-top: var(--sp-2); }
+.triage-dialog .office-progress, .apply-needs-dialog .office-progress { border-top: 0; padding-top: var(--sp-2); }
 .triage-results { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); max-height: 9.5rem; overflow-y: auto; font-size: var(--fs-sm); }
 .triage-results:empty { display: none; }
 .triage-results li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }

@@ -77,26 +77,6 @@ test('a hidden-browser refusal says why without changing the job or relabelling 
   assert.doesNotMatch($('toasts').textContent, /No link|Could not open the job/);
 });
 
-// 13 Dec 2026: without Jobadabra's browser the press drafted a kit (about 40 s, AI credit) and then a pop-up said "undefined".
-test('Apply in a hidden mode without the browser asks for nothing, says what it needs, and a click on the pop-up starts the download; Standard is untouched', async () => {
-  const {showBrowserProgress} = await import('../../../renderer/pages/browser-progress.js');
-  const {createRowApply} = await import('../../../renderer/pages/jobs-apply-row.js');
-  const {job} = draw({ok: true}), started = [];
-  globalThis.window.pilot = new Proxy(globalThis.window.pilot, {get: (all, key) => (key === 'backgroundBrowserStart' ? async () => { started.push(1); return {step: 'download'}; } : all[key])});
-  showBrowserProgress({step: 'none'});
-  try {
-    await createRowApply(job, {rerender: () => {}}).start(null, {pick: {mode: 'fill'}});
-    assert.deepEqual(calls, [], 'no kit, no start');
-    const toast = $('toasts').querySelector('.toast');
-    assert.match(toast.textContent, /Apply did not startNeeds Jobadabra's browser · About 200 MB, only once/);
-    assert.deepEqual(started, [], 'nothing downloads before the click');
-    toast.click();
-    assert.deepEqual(started, [1]);
-    await createRowApply(job, {rerender: () => {}}).start(null);
-    assert.deepEqual(calls.map(call => call[0]), ['applyReadiness', job.url]);
-  } finally { showBrowserProgress({step: 'ready'}); }
-});
-
 test('a refusal that comes with the job\'s own row says its reason, never "undefined"', async () => {
   const {button} = draw({background: true, ok: false, error: 'Already open.', outcomes: [{url: 'https://jobs.example.test/one', status: 'not-started', reason: 'Already open.'}]});
   await button.listeners.click[0]({});
