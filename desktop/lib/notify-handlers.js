@@ -10,6 +10,8 @@ import * as consent from './email-consent.js';
 import * as mail from './mail-choices.js';
 import {cvAddress, view as consentView} from './email-from-cv.js';
 import {LINE, FAILED} from '../renderer/email-consent-words.js';
+import {readDetailsWith} from './install-names.js';
+import * as contact from './contact.js';
 
 // Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks the state a preview shows: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), else e-mail on.
 // Fictional rows for demo mode only (the real ones come from the website, never a copy in the app).
@@ -27,13 +29,21 @@ const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
   return {ok: true, mode, where: mail.viewOf(DEMO_ROWS[0], mode).where, macWhere: mail.viewOf(DEMO_ROWS[0], 'mac').where, emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(row, mode, going)).filter(row => row.shown)};
 };
 
-const MOMENTS = ['day3', 'day10', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
+const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
+
+// Preview only: the other profiles on the address (JOBADABRA_DEMO_OTHERS = how many; 3 = the address is full).
+function demoOthers() {
+  const installs = [['Alex Example · SRE · Geneva', 'Alex\'s MacBook', 2], ['Alex Example · Cloud Engineer · Bern', 'OFFICE-PC', 9], ['', '', 40]].slice(0, Number(process.env.JOBADABRA_DEMO_OTHERS) || 1);
+  return {full: installs.length === 3, installs: installs.map(([profile, computer, days], at) => ({id: String(at), profile, computer, lastSeen: new Date(Date.now() - days * 86400000).toISOString()}))};
+}
 
 export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
+  readDetailsWith(contact.read);   // the profile's name for its e-mails
   const moments = createNotifyMoments(storage);
   if (!DEMO) setTimeout(() => mail.settle(storage).then(() => mail.automationOn(storage)).catch(() => {}), 20000).unref?.();   // once, for someone who already has e-mail on: settle (unchosen rows written), then automationOn (the app-written offs of the four automation mails go on; lib/mail-choices.js); after start-up has made the install key
   ipcMain.handle('notifyState', async () => {
     if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'suggested') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true};   // a preview of the first run: e-mail is not on yet, no address on our site
+    if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'pending') return {by: ['email', 'app'], chosen: ['email', 'app'], telegram: false, email: 'alex@example.com', confirmed: process.uptime() > Number(process.env.JOBADABRA_DEMO_CONFIRMS || Infinity), cadence: 'daily', reached: true, sending: true};   // a preview: the link is not pressed yet (JOBADABRA_DEMO_CONFIRMS: pressed after so many seconds)
     if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'join') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true, join: 'alex@example.com'};   // a preview: the code is awaited
     if (DEMO) return {by: ['email', 'app'], chosen: ['email', 'app'], telegram: channel.telegramReady(storage), email: 'alex@example.com', confirmed: true, cadence: 'daily', reached: true};
     return {...await channel.state(storage), join: join.waitingFor(storage)};
@@ -42,7 +52,7 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   // (lib/window-seen.js) and `done` are what the window needs to judge the moments it detects itself (a match or Gmail update while the person was away, a recruiter waiting). Demo mode shows none.
   ipcMain.handle('notifyMoment', async () => {
     if (DEMO) return null;
-    const state = await channel.state(storage).catch(() => null), settings = storage.settings();
+    const read = await channel.state(storage).catch(() => null), state = read && {...read, join: join.waitingFor(storage)}, settings = storage.settings();
     return {allowed: moments.allowed(state), moment: moments.next(state, Date.now(), {waited: waitingMessageFor(storage).waitedFor()}), seenAt: settings.windowSeenAt || '', backAt: settings.windowBackAt || '', done: moments.done(), state};
   });
   ipcMain.handle('notifyMomentShown', async (_, moment) => { if (!DEMO && MOMENTS.includes(moment)) moments.shown(moment); });
@@ -96,7 +106,12 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
     log('notify', result.ok ? 'join code sent again' : 'join code not sent again', {error: result.error || ''});
     return notificationReply(result);
   });
-  ipcMain.handle('notifyJoin', async (_, code) => DEMO ? {ok: true} : saved(await join.enter(storage, code), 'joined with a code'));
+  ipcMain.handle('notifyJoin', async (_, code, {stop = null} = {}) => {
+    if (DEMO) return stop ? {ok: true} : {ok: false, error: '', choose: demoOthers()};
+    const result = await join.enter(storage, code, globalThis.fetch, {stop});
+    if (result.choose) log('notify', 'the address has other installs: the person is asked', {installs: result.choose.installs.length, full: result.choose.full});
+    return result.choose ? result : saved(result, stop?.length ? 'joined with a code, others stopped' : 'joined with a code');
+  });
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
     const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});

@@ -74,6 +74,7 @@ import {init as hostedMoment} from './pages/hosted-moment.js';
 import {drawHint, drawNews, init as featureHints} from './pages/feature-hints.js';
 import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
+import {init as confirmEmail} from './pages/confirm-email.js';   // waits for the link or code after an address is saved
 import {init as employers} from './pages/employers.js';
 import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
@@ -86,6 +87,7 @@ notionConnect();
 extensionNeeded();
 hostedMoment();
 notifyMoment();
+confirmEmail();
 saveProgress();   // Search settings saves say how far they are (save-progress.js)
 await wizard();
 cvBuild();   // Build a CV with the AI: its dialog and buttons (pages/cv-build.js)

@@ -113,3 +113,19 @@ test('scenario: a switch pressed with no address anywhere: nothing is sent, and 
   assert.deepEqual([refused.ok, refused.need, refused.error], [false, 'address', 'Add your e-mail address first.']);
   assert.deepEqual([calls, kept.notifyBy], [[], ['app']]);
 });
+
+// Why (13 Dec 2026, owner): "unsubscribing from the previous email should be secure": the choice goes with the code, and nothing is saved here before it.
+test('scenario: another profile uses the address: the right code names it, and the choice goes back with the same code', async t => {
+  const other = {id: 'aa', profile: 'Alex Example · SRE · Geneva', computer: 'OFFICE-PC', lastSeen: '2026-12-11T10:00:00Z'};
+  const {kept, calls, logs, invoke} = app(t, [{ok: false, error: 'taken'}, {ok: true, minutes: 10}, {ok: false, error: 'choose', full: false, installs: [other]}, {ok: true}, {ok: true}]);
+  await invoke('notifySave', choice);
+  const asked = await invoke('notifyJoin', '123456');
+  assert.deepEqual([asked.ok, asked.choose], [false, {full: false, installs: [other]}]);
+  assert.deepEqual(kept.notifyBy, ['app'], 'nothing is on before the choice');
+  assert.deepEqual(await invoke('notifyJoin', '123456', {stop: ['aa']}), {ok: true});
+  const sent = calls.filter(([, path]) => path.endsWith('/join/verify')).map(([, , body]) => body);
+  assert.deepEqual(sent.map(body => [body.code, body.ask, body.stop]), [['123456', true, undefined], ['123456', true, ['aa']]]);
+  assert.ok(sent.every(body => body.computer), 'the site learns what this install is called');
+  assert.deepEqual(kept.notifyBy, ['email', 'app']);
+  assert.ok(!JSON.stringify(logs).includes('OFFICE-PC') && !JSON.stringify(logs).includes('Alex'), 'no name is logged');
+});

@@ -54,7 +54,7 @@ export const PROBLEMS = new Set([...ORDER, 'questions-error']);
 
 /** What the bar lists: the problems most urgent first, then one "N search suggestions" item for everything else, whose Review opens Focus → Suggestions. */
 export function barEntries(entries) {
-  const problems = byUrgency((entries || []).filter(entry => PROBLEMS.has(entry.kind)));
+  const problems = byUrgency((entries || []).filter(entry => entry.problem || PROBLEMS.has(entry.kind)));   // problem: only some states of a kind wait for the person (an unconfirmed address, notify-suggestion.js)
   const others = (entries || []).length - problems.length;
   if (others > 0) problems.push(row('suggestions', {key: 'jobs:suggestions', blocking: false, count: others, title: t('helperRest.searchSuggestions', {count: others}),
     short: t('pagesDynamicJobs.suggestionsShort', {count: others}), detail: '',

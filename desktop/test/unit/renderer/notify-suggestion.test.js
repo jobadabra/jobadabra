@@ -3,6 +3,7 @@
 import '../../../i18n/screens-helpers.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {barEntries} from '../../../renderer/jobs-notices.js';
 import {jobsEntries} from '../../../renderer/suggestions.js';
 import {KEY, notifyEntries, saveChoice} from '../../../renderer/notify-suggestion.js';
 
@@ -21,14 +22,17 @@ test('no channel yet: one card, on Focus and on Jobs, with an e-mail field\'s bu
   assert.deepEqual(entry.answers, ['Not now'], 'Not now only: it is never "not true"');
 });
 
-test('an address waiting for its link: Resend, and the words say check your inbox', () => {
-  const [entry] = notifyEntries({state: pending});
-  assert.match(entry.title, /Check your inbox/);
-  assert.deepEqual(entry.actions.map(action => action.do), ['resend_confirm', 'open_notifications']);
+test('an address waiting for its link or its code: one row that opens the pop-up, with no Not now, also after one was said before', () => {
+  for (const state of [pending, {...none, join: 'me@example.com'}, {...pending, unconfirmedStopped: true}]) {
+    const [entry] = notifyEntries({state, hidden: new Set([KEY])});
+    assert.deepEqual([entry.actions.map(action => action.do), entry.answers, entry.alsoJobs, entry.problem], [['confirm_email'], [], true, true]);
+    assert.deepEqual(barEntries([entry, {kind: 'tune'}]).map(item => item.short || item.kind), [entry.title, '1 suggestion'], 'its own line in the Jobs bar');
+    assert.match(entry.detail, /me@example\.com/);
+  }
+  assert.match(notifyEntries({state: pending})[0].title, /Confirm your e-mail/);
 });
 
-test('mail stopped: Resend; unsubscribed: no Resend, only the way to Notifications', () => {
-  assert.deepEqual(notifyEntries({state: {...pending, unconfirmedStopped: true}})[0].actions.map(action => action.do), ['resend_confirm', 'open_notifications']);
+test('unsubscribed: only the way to Notifications', () => {
   assert.deepEqual(notifyEntries({state: {...working, serviceOff: true}})[0].actions.map(action => action.do), ['open_notifications']);
 });
 

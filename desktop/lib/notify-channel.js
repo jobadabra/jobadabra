@@ -6,6 +6,7 @@ import {FREE_BASE, TRIAL_KEY} from './ai-free.js';
 import {wordingOf} from '../renderer/email-consent-words.js';
 import * as consent from './email-consent.js';
 import {notificationLanguage} from './notification-language.js';
+import {installNames} from './install-names.js';
 import {log as appLog} from './log.js';
 import {keptToken} from './install-token.js';
 
@@ -49,9 +50,10 @@ export function refreshLanguage(storage, fetcher = globalThis.fetch, {force = fa
   if (!state) { state = {pending: Promise.resolve(), acknowledged: null}; languageRefreshes.set(storage, state); }
   const next = state.pending.then(async () => {
     const language = notificationLanguage(storage);
-    const target = JSON.stringify([installKey(storage), emailOf(storage), language]);
+    const names = emailOf(storage) ? await installNames(storage) : {};   // only an install that gets our mail says what it is called
+    const target = JSON.stringify([installKey(storage), emailOf(storage), language, names]);
     if (!force && state.acknowledged === target) return {ok: true, language};
-    const answer = await call(storage, 'PUT', '/api/account/language', {language}, fetcher);
+    const answer = await call(storage, 'PUT', '/api/account/language', {language, ...names}, fetcher);
     if (answer.ok && answer.language === language) { state.acknowledged = target; return answer; }
     appLog('notify', 'language refresh not acknowledged', {language});
     return {...answer, ok: false};
@@ -75,7 +77,7 @@ export async function call(storage, method, path, body, fetcher) {   // exported
     const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {'x-api-key': key, ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     const answer = await response.json().catch(() => ({}));
     if (answer.ok) return answer;
-    const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {}), ...(answer.error === 'taken' ? {code: 'taken'} : {})};   // code: lib/email-join.js asks for the e-mailed code
+    const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {}), ...(answer.error === 'taken' ? {code: 'taken'} : {}), ...(answer.error === 'choose' ? {choose: {full: !!answer.full, installs: answer.installs || []}} : {})};   // code: lib/email-join.js asks for the e-mailed code
     return Object.hasOwn(WORDS, answer.error) ? notificationFailure(result, answer.error) : answer.error ? result : notificationFailure(result, 'notAccepted');
   } catch { return notificationFailure({ok: false, error: 'The website could not be reached. Try again when you are online.'}, 'unreachable'); } finally { clearTimeout(timer); }
 }
@@ -98,7 +100,7 @@ export async function save(storage, {by, email, cadence, consentVia, consentGive
   if (Array.isArray(by) && by.includes('email') && !clean && !emailOf(storage)) return notificationFailure({ok: false, error: 'Enter your email address to be told by email.'}, 'needEmail');
   const digest = ['daily', 'weekly'].includes(cadence) ? cadence : null;   // how often the digest of everything but new matches comes
   if (clean && (clean !== emailOf(storage) || digest)) {
-    const site = await call(storage, 'PUT', '/api/account/email', {email: clean, language: notificationLanguage(storage), ...(digest ? {cadence: digest} : {})}, fetcher);
+    const site = await call(storage, 'PUT', '/api/account/email', {email: clean, language: notificationLanguage(storage), ...await installNames(storage), ...(digest ? {cadence: digest} : {})}, fetcher);
     if (!site.ok) return site;
     keepAddress(storage, {clean, digest, consentVia, consentGiven, consentWording}, now);
   }

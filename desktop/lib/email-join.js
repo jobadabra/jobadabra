@@ -4,6 +4,7 @@
 import {notificationFailure} from '../i18n/notification-notices.js';
 import {call, save} from './notify-channel.js';
 import {notificationLanguage} from './notification-language.js';
+import {installNames} from './install-names.js';
 
 const CODE_MS = 10 * 60 * 1000;   // how long the site accepts a code (jobadabra-web api/pro-signin.js CODE_MINUTES)
 const WAITS_MS = 24 * 60 * 60 * 1000;   // how long the code field stays when nobody enters a code (a code itself lives 10 minutes; "Send a new code" makes another)
@@ -54,12 +55,17 @@ export async function again(storage, fetcher = globalThis.fetch) {
   return {ok: true};
 }
 
-/** The code from the e-mail: the site adds this install to the address, then the choice the person made is saved. -> {ok} or {ok: false, error: words}. */
-export async function enter(storage, code, fetcher = globalThis.fetch) {
+/**
+ * The code from the e-mail: the site adds this install to the address, then the choice the person made is saved. -> {ok} or {ok: false, error: words}.
+ * When other installs use the address the site answers with them first and changes nothing: {ok: false, choose: {full, installs: [{id, profile, computer, lastSeen}]}}; the same code then goes again with `stop`, the ids
+ * whose e-mails stop ([] = use both). Why (13 Dec 2026, owner): "unsubscribing from the previous email should be secure. The user should prove that he has access": a press alone, without the code, stops nobody.
+ */
+export async function enter(storage, code, fetcher = globalThis.fetch, {stop = null} = {}) {
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits}, fetcher);
+  const answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
+  if (answer.choose) return {ok: false, error: '', choose: answer.choose};
   if (!answer.ok) return said(answer);
   const {at: _at, ...choice} = join;
   return saveOrJoin(storage, choice, fetcher);

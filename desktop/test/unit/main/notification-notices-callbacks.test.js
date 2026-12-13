@@ -7,6 +7,7 @@ const state = globalThis.__notificationNoticesTest = {};
 registerHooks({load(url, context, next) {
   const mocks = {
     'hosted-email.js': 'export const followNotify=async()=>globalThis.__notificationNoticesTest.follow;',
+    'contact.js': 'export const read=async()=>({});',   // the profile's name for its e-mails (install-names.test.js); never the owner's store
     'email-from-cv.js': 'export const cvAddress=async()=>""; export const view=async()=>({address:"",consented:false});',
   };
   for (const [name, source] of Object.entries(mocks)) if (url === new URL(`../../../lib/${name}`, import.meta.url).href) return {format: 'module', shortCircuit: true, source};
@@ -18,6 +19,7 @@ const {registerNotifyHandlers} = await import('../../../lib/notify-handlers.js')
 const {wordingOf} = await import('../../../renderer/email-consent-words.js');
 const NOW = Date.parse('2026-11-07T12:00:00Z');
 const KEY = 'JPF1.fixture.token';
+const noNames = (key, value) => (['computer', 'profile'].includes(key) ? undefined : value);   // what the install is called goes along with an address (its own test: install-names.test.js)
 let kept, handles, calls, logs, trips, responses, writes, storage, secrets;
 const trip = name => {trips.push(name); throw new Error(`Forbidden service: ${name}`);};
 const invoke = (name, ...args) => handles.get(name)(null, ...args);
@@ -33,7 +35,7 @@ beforeEach(t => {
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const path = new URL(url).pathname;
     if (new URL(url).origin !== 'https://www.jobadabra.top' || !['/api/account/email', '/api/account/email/resend', '/api/account/email/join', '/api/mail/choices'].includes(path)) return trip(`network ${url}`);
-    calls.push({url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null});
+    calls.push({url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body, noNames) : null});
     const answer = responses.shift(); if (answer instanceof Error) throw answer;
     if (!answer) return trip('unexpected request');
     return {json: async () => answer};
@@ -165,10 +167,11 @@ test('untagged provider prose identical to an authored message is not interprete
 test('network timeout retains the exact cap and request payload, then projects the owned guidance only', async t => {
   let aborted = false;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    calls.push({url, method: init.method, body: JSON.parse(init.body)});
+    calls.push({url, method: init.method, body: JSON.parse(init.body, noNames)});
     return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => {aborted = true; reject(new Error('original timeout'));}));
   });
   setLocale('ru'); const pending = invoke('notifySave', {by: ['app'], email: ' Original@Example.Test ', cadence: 'weekly'});
+  await new Promise(resolve => setImmediate(resolve));   // the profile's name is read first; then the request is on its way
   t.mock.timers.tick(channel.SLOW_MS);
   assert.deepEqual(await pending, {ok: false, error: 'Не удалось связаться с сайтом. Повторите попытку при подключении к интернету.'});
   assert.equal(aborted, true); assert.equal(calls.length, 1);

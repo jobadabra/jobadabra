@@ -2219,6 +2219,26 @@
     </div>
   </form>
 </dialog>
+<dialog id="confirm-email-dialog" class="save-dialog panel-dialog">   <!-- waits for the link or the code after an address is saved (renderer/pages/confirm-email.js) -->
+  <form method="dialog">
+    <h2 id="confirm-email-title" data-i18n="helperState.confirmTitle">Confirm your e-mail</h2>
+    <p id="confirm-email-text"></p>
+    <div class="confirm-email-others" id="confirm-email-others" hidden></div>
+    <div class="step-field" id="confirm-email-field" hidden>
+      <label for="confirm-email-code"><b data-i18n="screenStaticAutomation.notifyCode">Code from the e-mail</b></label>
+      <input id="confirm-email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456">
+    </div>
+    <p class="confirm-email-wait" id="confirm-email-wait" role="status"><span class="spinner small" aria-hidden="true"></span><span><span data-i18n="helperState.confirmWaiting">Waiting for you to press the link…</span> <span class="muted" data-i18n="helperState.confirmSoon">This closes by itself.</span></span></p>
+    <div class="actions">
+      <button class="secondary" id="confirm-email-later" type="button" data-i18n="screenCommon.notNow">Not now</button>
+      <button class="secondary" id="confirm-email-change" type="button" data-i18n="helperState.changeAddress">Change the address</button>
+      <button class="secondary" id="confirm-email-again" type="button" data-i18n="helperState.sendLinkAgain">Send the link again</button>
+      <button class="primary" id="confirm-email-go" type="button" hidden data-i18n="helperState.confirmOpen">Confirm</button>
+      <button class="secondary" id="confirm-email-stop" type="button" hidden></button>
+      <button class="primary" id="confirm-email-both" type="button" hidden></button>
+    </div>
+  </form>
+</dialog>
 <dialog id="suggestion-ask-dialog" class="save-dialog panel-dialog">   <!-- Focus → Suggestions asks for an address here, never in the row (renderer/suggestion-ask.js) -->
   <form method="dialog">
     <h2 id="suggestion-ask-title"></h2>
