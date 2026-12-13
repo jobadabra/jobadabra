@@ -122,3 +122,13 @@ test('a backup whose list could not be saved still counts as made', async () => 
   assert.equal(storage.settings().lastBackupFile, file);
   assert.equal(said.length, 1);
 });
+
+test('an install with many older backups and no list yet removes none of them, also where the folder can be listed', async () => {
+  const storage = storageIn(), target = temp('backup-older');
+  const older = Array.from({length: 121}, (_, n) => `Job Pilotto backup 2025-${String(1 + n % 12).padStart(2, '0')}-${String(1 + n % 28).padStart(2, '0')} ${String(n % 24).padStart(2, '0')}.${String(n % 60).padStart(2, '0')}.tar.gz`);
+  for (const name of older) fs.writeFileSync(path.join(target, name), 'older');
+  assert.equal(fs.readdirSync(target).length, 121);
+  const {file, removed} = await backup.run(storage, {target, now: day(1)});
+  const left = fs.readdirSync(target);
+  assert.deepEqual([removed, older.filter(name => !left.includes(name)), left.length, left.includes(path.basename(file))], [[], [], 122, true]);
+});
