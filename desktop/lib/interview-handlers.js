@@ -11,6 +11,7 @@ import * as storeEngine from './store/engine.js';
 import {byStore} from './store/words.js';
 import {demoPath} from './demo.js';
 import {prefetchForRun} from './e2e-host.js';
+import {featureUsed} from './feature-steps.js';
 import {REVIEW_WINDOW_MS, mayStart} from './interview-review-window.js';
 
 export function registerInterviewHandlers(ctx) {
@@ -57,7 +58,7 @@ export function registerInterviewHandlers(ctx) {
     // A transcript file is ready at once: it goes to Notion now, like a finished transcription.
     return draft.status === 'ready' ? (await interviews.toNotion(storage, draft.id).catch(() => null)) || draft : draft;
   });
-  ipcMain.handle('ivRecordStart', (_, options) => interviews.startRecording(storage, options));
+  ipcMain.handle('ivRecordStart', (_, options) => { const id = interviews.startRecording(storage, options); featureUsed('record'); return id; });
   ipcMain.handle('ivRecordChunk', (_, id, bytes) => { interviews.appendRecording(storage, id, bytes); return true; });
   ipcMain.handle('ivRecordStop', async (_, id, seconds, extra) => {
     const tap = await calltap.stop(id);
@@ -103,6 +104,7 @@ export function registerInterviewHandlers(ctx) {
       return {ok: true, already: true, summary: validationNotice('alreadyReviewing')};
     }
     reviewingStarted.set(id, Date.now());
+    featureUsed('review');
     if (cloud()) {
       return dispatchCloud(caller, {mode: 'interview', interview: id}).then(started => (started.ok
         ? {ok: true, cloud: true, summary: validationNotice('reviewingCloud')}   // about Notion: Always on needs Notion

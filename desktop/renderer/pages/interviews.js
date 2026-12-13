@@ -382,6 +382,7 @@ function renderSaved() {
     } else {
       main = Object.assign(el('button', 'secondary iv-main', reviewing.has(row.id) ? t('pagesJobs.reviewing') : t('pagesCommon.review')), {disabled: reviewing.has(row.id),
         title: ai(byStore(t('pagesAuditPunct.a28'), t('pagesAuditPunct.a29')))});
+      main.dataset.feature = 'review';   // feature-signals.js
       main.addEventListener('click', () => reviewRow(row.id));
     }
     const menu = [

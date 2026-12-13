@@ -198,6 +198,7 @@ function focusPrepActions(actions, item, prep) {
   });
   if (prep && item.page_id) {
     const main = focusButton(prep.primary.label, prep.primary.tone, prepRun(prep.primary.run));
+    main.dataset.feature = 'prep';   // feature-signals.js
     if (prep.primary.title) main.title = prep.primary.title;
     if (prep.primary.run === 'join') main.prepend(el('span', 'spinner small'));
     actions.append(main);

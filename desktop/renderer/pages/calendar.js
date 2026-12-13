@@ -71,6 +71,7 @@ function prepButton(m) {
   const item = prepOf(m);
   if (!item) return null;
   const button = Object.assign(el('button', 'soft-button with-icon cal-prep'), {type: 'button', title: t('pagesCommon.prepOpenTitle')});
+  button.dataset.feature = 'prep';   // feature-signals.js
   button.append(icon('file-text'), el('span', '', t('pagesCommon.prepShort')));
   button.onclick = event => { event.stopPropagation(); openPrepEvent(item); };
   return button;
