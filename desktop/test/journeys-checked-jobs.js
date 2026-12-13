@@ -1,0 +1,59 @@
+// Journeys of a checked job (13 Dec 2026, seen in the staging app and on 10 real jobs): what one saved answer, or a posting that is gone, does to the jobs already checked. The app's own handlers and the real store on disk; no browser, no AI.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {registerApplyHandlers} from '../lib/apply-handlers.js';
+import {BACKGROUND_SECTION} from '../lib/background-apply-store.js';
+import {pack, unpack} from '../lib/apply-readiness.js';
+import {createStorage} from '../lib/storage.js';
+import * as engine from '../lib/store/engine.js';
+import * as questions from '../lib/questions.js';
+import * as verdicts from '../lib/question-verdicts.js';
+import {queueMissing} from '../lib/queue-job-missing.js';
+import {keyOf} from '../renderer/question-filter.js';
+
+const fresh = () => { const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-checked-')), {encrypt: v => v, decrypt: v => v}); s.saveSettings({store: 'sqlite', telemetry: false}); return s; };
+
+// The app's own handlers over `storage`, with a browser that only reads what `background` says. -> the handlers by name.
+function handlersOf(storage, {toWindow = () => {}, background = {}} = {}) {
+  const handles = new Map();
+  registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: () => null, needsNotion: () => null, claudeConsent: async () => true, staleNote: () => '', background: {handle: () => ({}), cannotRead: () => '', canRead: () => true, ...background}, applyRunner: {},
+    ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log() {}, here: path.resolve(import.meta.dirname, '..'), toWindow, track() {}, prepareKitFor: async () => ({ok: true}), startClaude: () => ({}), getRecipeReporter: () => null, cloud: {}, storage});
+  return handles;
+}
+
+test('scenario: a 404 closes a saved job, and leaves one whose filled form waits in the hidden browser', async () => {
+  for (const [name, held, stage] of [['plain', '', 'Closed'], ['filled', '{"version":1,"state":"ready_for_review"}', 'Kit ready']]) {
+    const s = fresh(), url = `https://jobs.example/${name}`, app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+    if (held) await engine.call(s, 'applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: held});
+    const handles = handlersOf(s, {background: {triageRead: async () => ({unreadable: true, why: 'posting_gone', answered: 404})}});
+    await handles.get('applyReadiness')({}, {url, code: 'ab12', title: 'SRE', kit: true});
+    const after = await engine.call(s, 'applications', 'get', {url});
+    assert.equal(after.stage, stage, name);
+    assert.equal(unpack(after.apply_readiness).read.why, 'posting_gone', name);
+  }
+});
+
+// The wait after a save is the only clock, moved by hand.
+test('scenario: "Answer it" on one checked job, answered in the queue: the other job that asked the same is ready too, and the window hears both', async t => {
+  const s = fresh(), ASKED = 'Do you have a driving licence?', urls = ['https://jobs.example/open', 'https://jobs.example/other'], match = {missing: [{kind: 'answer', label: ASKED, asked: ASKED}], unjudged: 0, unnamed: 0};
+  const read = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: [ASKED]};
+  s.saveSettings({questionVerdicts: {[keyOf(ASKED)]: {reuse: 'reusable', covered_by: '', question: ASKED, v: 8, sig: '', sensitive: false, person_only: false}}});
+  for (const url of urls) {
+    const app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Saved'});
+    await engine.call(s, 'applications', 'update', {app_id: app.id, fields: {apply_readiness: pack({...read, match}, {posted: ''})}});
+  }
+  await queueMissing(s, {url: urls[0], company: 'Acme'}, {check: async () => ({questions: [ASKED], match}), questions, verdicts});
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  const heard = new Map(), both = new Promise(resolve => handlersOf(s, {toWindow: (name, value) => { if (name === 'readinessStored') { heard.set(value.url, value.read.match.missing); if (heard.size === 2) resolve(); } }}));
+  const [open] = await questions.list(s);
+  assert.equal((await questions.answerAll(s, [open.key], 'Yes, category B')).ok, true);
+  t.mock.timers.tick(1200);
+  await both;
+  for (const url of urls) {
+    assert.deepEqual(heard.get(url), []);
+    assert.deepEqual(unpack((await engine.call(s, 'applications', 'get', {url})).apply_readiness).read.match.missing, [], url);
+  }
+});
