@@ -126,16 +126,18 @@ test('both rows at the same time: one report, when the later one ended; a partne
 
 test('both due: the schedule says so before the first batch and ends it after the last', async () => {
   const calls = [], at = new Date(2026, 11, 14, 9, 3).getTime(), since = new Date(2026, 11, 14, 8).toISOString();
-  const go = async schedule => {
+  const go = async (schedule, readyToldAt = since) => {
     calls.length = 0;
-    const own = {setupDone: true, schedule, scheduledApply: {ready: {since}, apply: {since}}};
+    const own = {setupDone: true, readyToldAt, schedule, scheduledApply: {ready: {since}, apply: {since}}};
     await createScheduledApply({settings: () => own, saveSettings: patch => Object.assign(own, patch)}, {applyBatch: async () => ({}), list: async () => { calls.push('list'); return {jobs: []}; }, sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}),
       canRead: () => true, readiness: () => null, clock: () => at, log: () => {}, report: {together: on => calls.push(on), expect: () => 1, began: () => {}, step: () => {}, look: () => {}}}).check();
   };
   await go({ready: 1, apply: 1});
   assert.deepEqual([calls[0], calls.at(-1)], [true, false]);
-  await go({ready: 1});
+  await go({ready: 1, apply: 0});
   assert.deepEqual(calls, [false, 'list', false]);
+  await go({ready: 1, apply: 1}, '');
+  assert.equal(calls[0], false, 'Ready to send does not run before the person was told, so nothing is joined');
 });
 
 test('a quit while the batch was starting: the applications it started are found, the others leave', async () => {
@@ -194,7 +196,7 @@ test('the real controller: a filled form of a schedule says nothing, the person\
 });
 
 test('the schedule marks its run before the batch and closes it after, also when the batch fails', async () => {
-  const calls = [], settings = {setupDone: true, schedule: {ready: 1}, scheduledApply: {ready: {since: new Date(2026, 11, 14, 8).toISOString()}}};
+  const calls = [], settings = {setupDone: true, readyToldAt: '2026-12-13T08:00:00.000Z', schedule: {ready: 1}, scheduledApply: {ready: {since: new Date(2026, 11, 14, 8).toISOString()}}};
   const go = async applyBatch => {
     calls.length = 0;
     const own = {...settings}, storage = {settings: () => own, saveSettings: patch => Object.assign(own, patch)};

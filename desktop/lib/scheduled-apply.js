@@ -127,7 +127,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     if (busy) return;
     busy = true;
     try {
-      report.together(Object.keys(MODES).every(kind => cadence(storage.settings())[kind] && dueSlot(storage.settings(), kind, clock()) !== null));
+      report.together(Object.keys(MODES).every(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null));
       for (const kind of Object.keys(MODES)) {
         const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
         if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
