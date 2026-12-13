@@ -1,9 +1,10 @@
 // What an install calls itself for its e-mails (lib/install-names.js): name · role · city, and the computer's name; a missing part is left out. Stand-in storage.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {installNames} from '../../../lib/install-names.js';
+import {installNames as namesOf, readDetailsWith} from '../../../lib/install-names.js';
 
 const storage = (search = {target_roles: [{title: 'DevOps Engineer'}, {title: 'SRE'}]}) => ({readText: () => JSON.stringify(search)});
+const installNames = (person, {details, ...more}) => { readDetailsWith(details); return namesOf(person, more); };
 const computer = () => 'Alex\'s MacBook';
 
 test('name · first role · city, on this computer', async () => {

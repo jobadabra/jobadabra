@@ -3,7 +3,6 @@
 // (lib/notify-channel.js save and refreshLanguage, lib/email-join.js); the privacy page says so. Guard: test/unit/main/install-names.test.js.
 import {execFileSync} from 'node:child_process';
 import os from 'node:os';
-import * as contact from './contact.js';
 import {titlesOf} from './target-roles.js';
 
 /** This computer's own name ("Alex's MacBook Pro"), as the person named it; the host name without ".local" elsewhere. */
@@ -14,9 +13,13 @@ export function computerName() {
 
 const role = storage => { try { return titlesOf(JSON.parse(storage.readText('config/search.json') || '{}'))[0] || ''; } catch { return ''; } };
 
+let details = async () => ({});
+/** Hands in the reader of the person's contact details (lib/contact.js read), once at start (lib/notify-handlers.js): imported here it would be an import cycle through the store. */
+export const readDetailsWith = reader => { details = reader; };
+
 const HOUR = 60 * 60 * 1000, read = new WeakMap();   // the profile may live in Notion: read at most once an hour, not on every e-mail
 /** {profile, computer} for this install; a part that cannot be read is left out. Never throws. */
-export async function installNames(storage, {details = contact.read, computer = computerName, now = Date.now()} = {}) {
+export async function installNames(storage, {computer = computerName, now = Date.now()} = {}) {
   const known = read.get(storage);
   if (known && now - known.at < HOUR) return known.names;
   const person = await details(storage).catch(() => ({})) || {};

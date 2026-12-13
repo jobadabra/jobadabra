@@ -10,6 +10,8 @@ import * as consent from './email-consent.js';
 import * as mail from './mail-choices.js';
 import {cvAddress, view as consentView} from './email-from-cv.js';
 import {LINE, FAILED} from '../renderer/email-consent-words.js';
+import {readDetailsWith} from './install-names.js';
+import * as contact from './contact.js';
 
 // Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks the state a preview shows: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), else e-mail on.
 // Fictional rows for demo mode only (the real ones come from the website, never a copy in the app).
@@ -36,6 +38,7 @@ function demoOthers() {
 }
 
 export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
+  readDetailsWith(contact.read);   // the profile's name for its e-mails
   const moments = createNotifyMoments(storage);
   if (!DEMO) setTimeout(() => mail.settle(storage).then(() => mail.automationOn(storage)).catch(() => {}), 20000).unref?.();   // once, for someone who already has e-mail on: settle (unchosen rows written), then automationOn (the app-written offs of the four automation mails go on; lib/mail-choices.js); after start-up has made the install key
   ipcMain.handle('notifyState', async () => {
