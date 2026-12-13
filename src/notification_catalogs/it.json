@@ -45,6 +45,7 @@
   "job.signal.recruiter": "Recruiter",
   "job.signal.sponsorshipOffered": "sponsorizzazione del visto offerta",
   "job.signal.sponsorshipNeeded": "sponsorizzazione del visto necessaria",
+  "job.signal.euRights": "serve il diritto di lavorare nell’UE",
   "notification.subjectMore": {
     "one": "{title} e {count} altro",
     "other": "{title} e {count} altri"

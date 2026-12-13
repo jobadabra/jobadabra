@@ -12,6 +12,7 @@ import threading
 from collections import Counter
 from concurrent.futures import Future
 
+from .. import remote_scope
 from ..ai import batch_scope, providers, slots, title_queue
 from ..ai.providers.contract import detail, reason
 
@@ -157,5 +158,11 @@ def names_own_country(where):
     from . import feeds
     known = geo.load()
     words = place_triage.places_words(feeds._SEARCH)
-    names = {geo.country_name((known.get(geo.norm(place)) or {}).get('cc')) for key in ('best_places', 'anywhere_in', 'cities_abroad') for place in words.get(key) or []} - {None}
+    names = {remote_scope.NAMES.get((known.get(geo.norm(place)) or {}).get('cc')) for key in ('best_places', 'anywhere_in', 'cities_abroad') for place in words.get(key) or []} - {None}
     return bool(names) and feeds.mentions(feeds.place_regex(sorted(names)), where)
+
+
+def needs_eu_rights(job):
+    """True when the job takes only people who may work in the EU and you may not (src/ai/place_triage.py ':eu'): listed with that flag, never as a plain match."""
+    from . import feeds
+    return (feeds._verdict(job) or '').endswith(':eu')

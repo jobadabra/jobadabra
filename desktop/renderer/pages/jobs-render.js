@@ -10,7 +10,7 @@ import {chip, el, holdMenu, isInteractiveTarget, moreButton, pill, tag} from '..
 import {resumeOffered} from '../claude-help.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {readinessItem} from './jobs-readiness-menu.js';
-import {accountChip} from '../account-chip.js';
+import {accountChip, euRightsChip} from '../account-chip.js';
 import {columnOf} from '../jobs-board-rules.js';
 import {isInbound} from '../origin.js';
 import {looksLikeLink, matches} from '../filter.js';
@@ -174,6 +174,8 @@ export function renderJobs() {
     const chips = el('div', 'tags');
     const account = parts.triage && accountChip(readOf(job.url), job.apply_route);   // first on the line, so a long skill list never hides it (style.css .job-row .tags cuts the end)
     if (account) chips.append(account);
+    const rights = euRightsChip(job);
+    if (rights) chips.append(rights);
     // Three skill tags, the rest behind "+N".
     const skills = tags(job, 8);
     for (const skill of skills.slice(0, 3)) chips.append(tag(skill, {title: skill}));   // one line: a long phrase is cut with … and read in full on hover (style.css .tags)

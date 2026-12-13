@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 
+from .. import my_places
 from ..notion.search_settings import readable
 
 
@@ -56,8 +57,13 @@ def places(search):
 
 def block(search):
     """The places as sentences for the scoring prompt ('' when none are set)."""
-    found = places(search)
-    lines = []
+    found, lines = places(search), []
+    mode, picks = my_places.remote_mode(search), my_places.remote_from(search)
+    remote = f"open to people living in: {', '.join(picks)}" if picks else 'from anywhere'
+    if mode == 'remote':
+        return f'\n\nWhere the candidate wants to work:\nRemote jobs only, {remote}.'
+    if picks:
+        lines.append(f'Remote jobs also count, {remote}.')
     if found['preferred']:
         lines.append(f"Preferred places: {', '.join(found['preferred'])}.")
     if found['acceptable']:
@@ -72,10 +78,14 @@ def block(search):
 def fingerprint(search):
     """A short hash of what the places MEAN (order, case, regex spelling and storage do not matter); '' when no place is set."""
     found = places(search)
-    if not (found['preferred'] or found['acceptable'] or found['destinations'] or found['relocation'] == 'no'):
+    mode, picks = my_places.remote_mode(search), [] if my_places.older_country(search) else my_places.remote_from(search)   # the older Country: nothing they changed, so no "scored with other places"
+    remote = {'remote_from': sorted(picks), 'remote_only': mode == 'remote'} if picks or mode == 'remote' else {}   # a search without them keeps its fingerprint
+    if not (remote or found['preferred'] or found['acceptable'] or found['destinations'] or found['relocation'] == 'no'):
         return ''
     meaning = {'preferred': sorted(w.lower() for w in found['preferred']), 'acceptable': sorted(w.lower() for w in found['acceptable']),
-               'relocation': found['relocation'], 'destinations': sorted(w.lower() for w in found['destinations'])}
+               'relocation': found['relocation'], 'destinations': sorted(w.lower() for w in found['destinations']), **remote}
+    if mode == 'remote':
+        meaning = remote   # the hidden places mean nothing to a score
     return hashlib.sha256(json.dumps(meaning, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 

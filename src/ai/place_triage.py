@@ -11,7 +11,7 @@ import hashlib
 import json
 import threading
 
-from .. import my_places, work_rights
+from .. import my_places, remote_scope, work_rights
 from ..paths import DATA
 from .models import SMALL_MODEL
 from . import batch_scope, providers, slots
@@ -42,30 +42,44 @@ cities abroad. When they listed no such place, nothing is "inside".
 - "out": everything else, including a location naming only a country or an area wider than their places ("Switzerland" for someone who \
 wants only Geneva), and remote jobs unless they accept remote work and the posting does not limit it to a region outside their places.
 Being in the same country as their places does not make a town "inside". When unsure, answer "out".
-When remote_jobs is "only_their_country", a remote job is "inside" only when it names their country or a region that holds their places; a bare "Remote" or "Worldwide" is "out".
+When remote_jobs is "only_their_country", a remote job is "inside" only when it names their country or a region that holds their places, or is open worldwide or anywhere; a bare "Remote" is "out".
 A location may list several places: it is in their places only when one listed place is theirs, or it says remote with no region at all or a \
 region that holds their places. Other cities, and remote limits to other regions or countries, say where the job is based or who may take it: \
 "out" for someone whose places are elsewhere, even when they accept remote work. Examples with other places: "Lima; Bogota; Quito", \
-"Remote (Brazil)", "Remote - Canada only"; for someone in Canada the last is "inside" if Canada holds their places."""
+"Remote (Brazil)", "Remote - Canada only"; for someone in Canada the last is "inside" if Canada holds their places.
+When remote_jobs is "only_from", remote jobs follow this rule instead of the ones above, wherever their places are: remote_from lists where they work \
+remotely from, and a remote job is "inside" when someone living in one of those may take it: it names that place or a region that holds it. "Europe" in \
+remote_from is anyone living in Europe, inside or outside the EU: Europe, EMEA, the EU, the EEA, any European country (Switzerland and the United Kingdom \
+included). A remote job open worldwide or anywhere counts for every place in remote_from. A remote job limited to other parts of the world is \
+"out", and so is a bare "Remote". For a remote job limited to the EU or EEA, answer "European Union" as its country.
+When only_remote is true, they take remote jobs only: a job in a town, at an office or partly at an office is "out" wherever it is."""
 VISA_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['visa'],
                'properties': {'visa': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The countries, as given, where they need a visa'}}}
 VISA_SYSTEM = """You get a job seeker's work rights in their own words (a permit, a citizenship, "EU") and a list of countries. Answer the \
-countries where those work rights do not let them work without a visa or sponsorship. When they gave no work rights, answer an empty list."""
+countries where those work rights do not let them work without a visa or sponsorship. "European Union" in the list means jobs open only to people who may work in the EU: answer it \
+unless their work rights let them work in an EU country. When they gave no work rights, answer an empty list."""
 
 
-# Why (#3808, 11 Nov 2026): "None", "Nein" or "never" was No for Find jobs but "yes" here; both now read src/my_places.py.
-_TO_AI = {'no': 'no', 'country': 'only_their_country', 'yes': 'yes'}
+# Why (#3808, 11 Nov 2026): "None", "Nein" or "never" was No for Find jobs but "yes" here; both now read src/my_places.py, and so do the picked places ("from", 14 Dec 2026).
+_TO_AI = {'no': 'no', 'country': 'only_their_country', 'from': 'only_from', 'yes': 'yes'}
+
+
+def _skipped(search):
+    """The regions whose remote jobs are skipped: not read once the person picked where from, which says itself what counts (the app hides the list then)."""
+    return [] if my_places.remote_from(search) else search.get('remote_excluded_regions') or []
 
 
 def places_words(search, preferences=None):
     """The places as the user wrote them (readable words, not patterns)."""
     from ..notion.search_settings import terms
     from ..places import plain_words
-    places = my_places.lists(search)
+    places, picks = my_places.lists(search), my_places.remote_from(search)
     return {'best_places': plain_words(places['top_tier'])[:20], 'anywhere_in': plain_words(places['country_wide'])[:20],
             'cities_abroad': plain_words(places['abroad'])[:20], 'remote_jobs': _TO_AI[my_places.remote_word(search)],
-            'remote_limited_to_regions_they_cannot_work_from': terms(search.get('remote_excluded_regions'))[:20],
-            'work_rights': work_rights.words(preferences or {}, plain_words(places['top_tier']) + plain_words(places['country_wide']))}
+            'remote_limited_to_regions_they_cannot_work_from': terms(_skipped(search))[:20],
+            'work_rights': work_rights.words(preferences or {}, plain_words(places['top_tier']) + plain_words(places['country_wide']) or plain_words(my_places.home(search))),
+            # Only when chosen: a search without them keeps its words, so its kept answers stay (_key)
+            **({'remote_from': picks} if picks else {}), **({'only_remote': True} if my_places.remote_mode(search) == 'remote' else {})}
 
 
 def _preferences():
@@ -120,6 +134,41 @@ def _keep(key, decided):
         STORE.write_text(json.dumps(data, ensure_ascii=False))
     if batch_scope.active():   # this reader's own answers, for its next call
         batch_scope.view('places_store', _load).setdefault(key, {}).update(decided)
+
+
+def _needs_visa(client, rights, countries):
+    """The countries (lower case) of these where the work rights do not let the person work, asked of the AI."""
+    from . import cost, engine
+    response = client.messages.create(model=MODEL, max_tokens=1500, system=[{'type': 'text', 'text': VISA_SYSTEM}],
+                                      messages=[{'role': 'user', 'content': f'Their work rights: {json.dumps(rights, ensure_ascii=False)}\n'
+                                                                            f'Countries: {json.dumps(sorted(set(countries)), ensure_ascii=False)}'}],
+                                      output_config=engine.structured(VISA_SCHEMA, MODEL, 'low'))
+    cost.side(MODEL, response.usage)
+    return {str(c).strip().lower() for c in json.loads(next(b.text for b in response.content if b.type == 'text')).get('visa') or []}
+
+
+def _flag(country):
+    """The mark a place answer carries: ':eu' for a job open only to people who may work in the EU (its own words in the app), ':visa' for a country."""
+    return ':eu' if country.strip().lower() == remote_scope.EU.lower() else ':visa'
+
+
+def _flag_rights(client, search, words, countries, decided):
+    """Marks in `decided` the kept locations whose country ({location: country}) the person has no right to work in: asked of the AI from their work rights,
+    else told from their home. A failed question is said and marks nothing: it is asked again with the next new places."""
+    rights = words.get('work_rights') or []
+    if countries and rights:
+        try:
+            needs = _needs_visa(client, rights, countries.values())
+            for location, country in countries.items():
+                if country.lower() in needs:
+                    decided[location] += _flag(country)
+        except Exception as error:  # noqa: BLE001 — placed without the visa answer; asked with the next new places
+            print(f'Warning: visa needs were not checked ({reason(error)}); they are asked again with the next new places', flush=True)
+            detail('visa needs', error)
+    elif words.get('remote_from') and remote_scope.home_outside_eu(search):   # no rights given: the home says it (a search from Moldova)
+        for location, country in countries.items():
+            if country not in words['remote_from'] and remote_scope.in_eu_free(country) and remote_scope.REMOTE.search(location):   # a country they picked themselves is theirs to know
+                decided[location] += ':eu'
 
 
 def decide(locations, search, client=None, land=None):
@@ -190,21 +239,7 @@ def decide(locations, search, client=None, land=None):
     began = budget.now()
     with ThreadPoolExecutor(max_workers=max(1, min(len(batches), engine.at_once()))) as pool:
         list(pool.map(slots.carry(one), batches))   # the caller's slot level (src/ai/slots.py)
-    rights = words.get('work_rights') or []
-    if countries and rights:
-        try:
-            response = client.messages.create(model=MODEL, max_tokens=1500, system=[{'type': 'text', 'text': VISA_SYSTEM}],
-                                              messages=[{'role': 'user', 'content': f'Their work rights: {json.dumps(rights, ensure_ascii=False)}\n'
-                                                                                    f'Countries: {json.dumps(sorted(set(countries.values())), ensure_ascii=False)}'}],
-                                              output_config=engine.structured(VISA_SCHEMA, MODEL, 'low'))
-            cost.side(MODEL, response.usage)
-            needs = {str(c).strip().lower() for c in json.loads(next(b.text for b in response.content if b.type == 'text')).get('visa') or []}
-            for location, country in countries.items():
-                if country.lower() in needs:
-                    decided[location] += ':visa'
-        except Exception as error:  # noqa: BLE001 — placed without the visa answer; asked with the next new places
-            print(f'Warning: visa needs were not checked ({reason(error)}); they are asked again with the next new places', flush=True)
-            detail('visa needs', error)
+    _flag_rights(client, search, words, countries, decided)
     budget.record('place_rounds', budget.now() - began, -(-sorted_[0] // (BATCH * max(1, engine.at_once()))))
     _keep(key, decided)
     asked = [loc for loc in ask if loc in decided]
@@ -225,7 +260,9 @@ of their own: only a country ("Switzerland", "CH"), a large region or area ("Rom
 without one town ("Several locations"), or nothing usable. A location naming a town, a city district or an address is not one of them, \
 even with its country ("Zug, Switzerland"); neither is a plain "Remote". You also get the job seeker's places: a country or region that \
 cannot contain any of their places ("USA - Remote", "Canada" or "Poland" for someone who picked only a town in Moldova) is never one of them, \
-however little else it says: it is a real place outside."""
+however little else it says: it is a real place outside.
+When remote_from is given, a plain "Remote" (in any language) that names no region is one of them, and so is a country or region that holds or lies in \
+one of remote_from: the posting says who may take it."""
 
 
 def cannot_hold_places(location, search):
@@ -240,7 +277,7 @@ def excluded_remote(location, search):
     from ..paths import place_regex
     from ..sources.feeds import _REMOTE_SYNONYMS
     import re
-    regions = [r for r in search.get('remote_excluded_regions') or [] if str(r).strip()]
+    regions = [r for r in _skipped(search) if str(r).strip()]
     return bool(regions and re.search(_REMOTE_SYNONYMS, location or '', re.I) and place_regex(regions).search(location or ''))
 
 
@@ -261,7 +298,7 @@ def vague(locations, search, client=None):
     if not ask:
         return decided
     client = client or engine.client(action='place_vague')
-    places = {k: v for k, v in places_words(search).items() if k in ('best_places', 'anywhere_in', 'cities_abroad')}
+    places = {k: v for k, v in places_words(search).items() if k in ('best_places', 'anywhere_in', 'cities_abroad') or k in ('remote_from', 'only_remote')}
     batches = [ask[start:start + VAGUE_BATCH] for start in range(0, len(ask), VAGUE_BATCH)]
     lock, done = threading.Lock(), [0]
 
@@ -310,7 +347,11 @@ headquarters is not where the job is. For each posting say where it is, which of
 then answer "best" (in one of their best places, or a suburb really part of that city's area: it touches the city; a separate town 15 km or \
 more away is not), "inside" (inside a place where anywhere is fine for them, or one of their cities abroad; when they listed none, nothing \
 is "inside"), "out" (elsewhere), or "unclear" (the text does not say where). Being in the same country does not make a job "inside". \
-A posting open as remote from anywhere inside a place where anywhere is fine for them is "inside"; the text's own words ("work from anywhere in <that place>") count."""
+A posting open as remote from anywhere inside a place where anywhere is fine for them is "inside"; the text's own words ("work from anywhere in <that place>") count. \
+When remote_from is given, a fully remote job that someone living in one of remote_from may take is "inside" wherever their places are ("Europe" there is \
+anyone living in Europe, inside or outside the EU: Europe, EMEA, the EU or a European country count), and one open worldwide or anywhere counts for every place in remote_from; one limited to other parts of the world is \
+"out"; one that does not say from where is "unclear". When such a job takes only people who live in the EU or may already work there, answer \
+"European Union" as where. When only_remote is true, a job done at an office, or partly at one, is "out"."""
 
 
 def _text_hash(job):
@@ -333,6 +374,24 @@ def read_verdict(job, known):
     """The answer for this job from its own words, or None when it has not been read (or its text changed since)."""
     entry = known.get(job.get('url') or '')
     return entry['place'] if entry and entry.get('hash') == _text_hash(job) else None
+
+
+def _flag_eu_only(urls, found, search, client):
+    """Marks ':eu' on the postings just read that take only people who may work in the EU, when the person may not: their work rights say it (the AI), else their home."""
+    only = [url for url in urls if found.get(url, {}).get('place') in ('best', 'in') and found[url].get('where', '').strip().lower() == remote_scope.EU.lower()]
+    if not only or not my_places.remote_from(search):
+        return
+    from ..press import stage
+    needs = False
+    with stage.guard('places: EU work rights') as caught:
+        rights = places_words(search, _preferences())['work_rights']
+        needs = bool(_needs_visa(client, rights, [remote_scope.EU])) if rights else remote_scope.home_outside_eu(search)
+    if caught:   # listed without the flag, said
+        print(f'Warning: EU work rights were not checked ({reason(caught.error)}); {len(only)} job(s) are listed without that flag', flush=True)
+        detail('visa needs', caught.error)
+    if needs:
+        for url in only:
+            found[url]['place'] += ':eu'
 
 
 def read(jobs, search, client=None):
@@ -373,6 +432,7 @@ def read(jobs, search, client=None):
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=max(1, min(len(batches), engine.at_once()))) as pool:
         list(pool.map(slots.carry(one), batches))   # the caller's slot level (src/ai/slots.py)
+    _flag_eu_only([job['url'] for job in todo], found, search, client)
     budget.record('place_reading', budget.now() - began, -(-done[0] // (READ_BATCH * max(1, engine.at_once()))))
     with LOCK:
         data = _load_read()

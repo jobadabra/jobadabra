@@ -45,6 +45,7 @@
   "job.signal.recruiter": "Recruiter",
   "job.signal.sponsorshipOffered": "sponsorship offered",
   "job.signal.sponsorshipNeeded": "visa sponsorship needed",
+  "job.signal.euRights": "needs EU work rights",
   "notification.subjectMore": {
     "one": "{title} and {count} more",
     "other": "{title} and {count} more"

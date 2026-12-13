@@ -22,3 +22,12 @@ export function accountChip(read, route = '') {
   node.prepend(icon(linkedin ? 'linkedin' : 'key', 'icon ui-tag-icon'));
   return node;
 }
+
+/** "Needs EU work rights": the job is remote, takes only people who may work in the EU, and the person's rights or home say they may not (row `eu_rights`, src/desktop_jobs.py). Null otherwise. */
+export function euRightsChip(job) {
+  if (!job?.eu_rights) return null;
+  const node = tag(t('helperTail.euRights'), {title: t('helperTail.euRightsTip')});
+  node.classList.add('is-account');
+  node.prepend(icon('globe', 'icon ui-tag-icon'));
+  return node;
+}

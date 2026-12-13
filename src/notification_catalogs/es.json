@@ -45,6 +45,7 @@
   "job.signal.recruiter": "Reclutador",
   "job.signal.sponsorshipOffered": "patrocinio de visado ofrecido",
   "job.signal.sponsorshipNeeded": "patrocinio de visado necesario",
+  "job.signal.euRights": "requiere permiso de trabajo en la UE",
   "notification.subjectMore": {
     "one": "{title} y {count} más",
     "other": "{title} y {count} más"

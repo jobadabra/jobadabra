@@ -49,6 +49,7 @@
   "job.signal.recruiter": "Рекрутер",
   "job.signal.sponsorshipOffered": "предлагается визовая поддержка",
   "job.signal.sponsorshipNeeded": "нужна визовая поддержка",
+  "job.signal.euRights": "нужно право на работу в ЕС",
   "notification.subjectMore": {
     "one": "{title} и ещё {count}",
     "few": "{title} и ещё {count}",

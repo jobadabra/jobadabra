@@ -8,23 +8,23 @@ import {withDerived} from '../../../lib/target-roles.js';
 
 test('the draft schema carries remote_jobs next to the locations, as a list of words', () => {
   const search = DRAFT_SCHEMA.properties.search.properties;
-  assert.deepEqual(search.remote_jobs, {type: 'array', items: {type: 'string', enum: ['No', 'Country', 'Yes']}}, 'the three words only: a country\'s name reads as Yes in the engine (#3792)');
+  assert.deepEqual(search.remote_jobs, {type: 'array', items: {type: 'string'}}, 'a country\'s own name is an answer since 14 Dec 2026 (renderer/remote-word.js)');
   assert.ok(DRAFT_SCHEMA.properties.search.required.includes('remote_jobs'), 'every draft answers it');
 });
 
-test('the prompt no longer fills the whole country for every role, and names the three Remote jobs words', () => {
+test('the prompt no longer fills the whole country for every role, and names the Remote jobs words', () => {
   assert.ok(!/country_wide the rest of that country,/.test(INSTRUCTIONS), 'the old sentence filled the whole country for every draft (16 of 18 on 10 Nov 2026)');
-  for (const word of ['["No"]', '["Country"]', '["Yes"]']) assert.ok(INSTRUCTIONS.includes(word), word);
+  for (const word of ['["No"]', '["Portugal"]', '["Europe"]', '["Anywhere"]', '["Remote only", "Europe"]']) assert.ok(INSTRUCTIONS.includes(word), word);
 });
 
 // rj 1/2 (#3792; night 42927975750, 11 Nov 2026): after #3687 the draft still gave the whole country to an HR generalist in Cluj, a software engineer in Amsterdam,
 // a data analyst in Lisbon (Claude, by hand, same day) and a welder in Leipzig (Codex): the goals line still said "then the rest of that country", and the search rule let
 // "office" roles have it, though an office in another city is a move. The country alone is the person's own choice (Settings → Locations, Notion) or the CV's or note's words.
-test('the draft leaves the rest of the country out unless the CV or note says they would work anywhere in it; remote in the country is Remote jobs "Country"', () => {
+test('the draft leaves the rest of the country out unless the CV or note says they would work anywhere in it; remote in the country is Remote jobs with its name', () => {
   assert.ok(!/then the rest of that country/.test(INSTRUCTIONS), 'the goals line proposed the whole country for every person');
   assert.ok(!/office, remote-friendly or nationwide roles/.test(INSTRUCTIONS), 'an office job in another city is not one they can take without moving');
   assert.match(INSTRUCTIONS, /country_wide stays \[\] unless the CV or note says they would work anywhere in that country/);
-  assert.match(INSTRUCTIONS, /remote work in their country is remote_jobs \["Country"\] \(that word itself, never the country's name\), never country_wide/);
+  assert.match(INSTRUCTIONS, /remote work in their country is remote_jobs with that country's English name, never country_wide/);
 });
 
 // Retro review of #3687 (Gitar, 10 Nov 2026; owner 11 Nov 2026, asked via AskUserQuestion: "Show 'Yes → Country' (Recommended)"): a rebuild's draft always carries Remote jobs, and keeping the saved value
@@ -36,18 +36,15 @@ test('the draft no longer asks where the person may work: work rights live only 
   assert.ok(!/work_rights/.test(INSTRUCTIONS));
 });
 
-test('a rebuild lists "Remote work: Yes → My country" in Search criteria; an older strategy with no word counts as Yes; nothing is listed when the word is the same', () => {
-  const lines = (current, draft) => rebuildGroups({search: current}, {search: draft}).find(group => group.id === 'search')?.changes || [];
-  assert.ok(forWindow(lines({remote_jobs: ['Yes']}, {remote_jobs: ['Country']})).includes('Remote work: Yes → My country'));
-  assert.ok(forWindow(lines({}, {remote_jobs: ['Country']})).includes('Remote work: Yes → My country'), 'missing = Yes (an old strategy)');
-  assert.ok(forWindow(lines({remote_jobs: ['No']}, {remote_jobs: ['Yes']})).includes('Remote work: No → Yes'));
-  assert.deepEqual(lines({remote_jobs: ['Country']}, {remote_jobs: ['Country']}).filter(line => /Remote work/.test(line)), []);
-  // Code review: the engine reads none/never/off/false/non/nein as No (src/sources/feeds.py remote_wanted); one reader, renderer/remote-word.js, serves this review and the Strategy cards.
-  assert.ok(forWindow(lines({remote_jobs: ['none']}, {remote_jobs: ['Country']})).includes('Remote work: No → My country'), 'a saved "none" is No, as the engine reads it');
-  assert.doesNotThrow(() => lines({remote_jobs: 'No'}, {remote_jobs: ['Country']}), 'a saved value that is not a list does not break the review');
-  assert.ok(forWindow(lines({remote_jobs: 'No'}, {remote_jobs: ['Country']})).includes('Remote work: Yes → My country'), 'the engine iterates a bare string by letters and finds no word: Yes (src/sources/feeds.py remote_wanted)');
-  assert.deepEqual(lines({remote_jobs: ['No']}, {remote_jobs: ['None']}).filter(line => /Remote work/.test(line)), [], 'the same word in another spelling is no change');
-  assert.deepEqual(lines({remote_jobs: ['Yes']}, {remote_jobs: []}).filter(line => /Remote work/.test(line)), [], 'a draft that says nothing changes nothing');
+test('a rebuild lists the change of Remote jobs in Search criteria; an older strategy with no word counts as both, from anywhere; nothing is listed when it is the same', () => {
+  const lines = (current, draft) => (rebuildGroups({search: current}, {search: draft}).find(group => group.id === 'search')?.changes || []);
+  const said = (current, draft) => forWindow(lines(current, draft)).filter(line => /Remote work/.test(line));
+  const anywhere = 'Both, remote from anywhere', portugal = 'Both, remote from Portugal';
+  assert.deepEqual(said({remote_jobs: ['Yes']}, {remote_jobs: ['Portugal']}), [`Remote work: ${anywhere} → ${portugal}`]);
+  assert.deepEqual(said({}, {remote_jobs: ['Portugal']}), [`Remote work: ${anywhere} → ${portugal}`], 'missing = anywhere (an old strategy)');
+  assert.deepEqual(said({remote_jobs: ['none']}, {remote_jobs: ['Remote only', 'Europe']}), ['Remote work: On-site or hybrid → Remote only, remote from Europe'], 'a saved "none" is No, as the engine reads it');
+  assert.deepEqual(said({remote_jobs: 'No'}, {remote_jobs: ['Portugal']}), [`Remote work: ${anywhere} → ${portugal}`], 'a saved value that is not a list says nothing');
+  for (const [before, after] of [[['Portugal'], ['Portugal']], [['No'], ['None']], [['Yes'], ['Anywhere']], [['Yes'], []], [['Yes'], ['Elsewhere']]]) assert.deepEqual(said({remote_jobs: before}, {remote_jobs: after}), [], `${before} → ${after}`);
 });
 
 test('a rebuild takes the draft\'s Remote jobs when Search criteria is accepted (the person saw the line), keeps theirs when the draft says none, and a first setup takes the draft\'s', () => {
@@ -61,15 +58,14 @@ test('a rebuild takes the draft\'s Remote jobs when Search criteria is accepted 
   assert.deepEqual(first.search.remote_jobs, ['Country'], 'nothing chosen yet: the draft decides');
 });
 
-// lj 3/4 (owner 10 Nov 2026: "Small: add a third Remote work button"): the page's Remote work edit may say Country, nothing else new.
-test('a Remote work edit may say Yes, No or Country, and is written and read back as such', () => {
-  for (const set of ['Yes', 'No', 'Country']) assert.deepEqual(cleanEdits({remote: {set}}), {remote: {set}}, set);
-  assert.deepEqual(cleanEdits({remote: {set: 'Worldwide'}}), {}, 'an unknown word is dropped');
-  const files = {search: {remote_jobs: ['No'], locations: {top_tier: ['dublin']}}, preferences: {}};
-  const next = applyEdits(files, {remote: {set: 'Country'}});
-  assert.deepEqual(next.search.remote_jobs, ['Country']);
-  assert.ok(edited(next, {remote: {set: 'Country'}}));
-  assert.ok(!edited(files, {remote: {set: 'Country'}}));
+test('a Remote jobs edit is saved in its one spelling and read back as such; unknown words are dropped', () => {
+  for (const [set, kept] of [[['No'], ['No']], [['Yes'], ['Anywhere']], [['Remote only', 'EMEA', 'Canada'], ['Remote only', 'Europe', 'Canada']]]) assert.deepEqual(cleanEdits({remote: {set}}), {remote: {set: kept}}, String(set));
+  assert.deepEqual(cleanEdits({remote: {set: ['Elsewhere']}}), {});
+  const files = {search: {remote_jobs: ['No'], locations: {top_tier: ['dublin']}}, preferences: {}}, edit = {remote: {set: ['Remote only', 'Europe']}};
+  const next = applyEdits(files, edit);
+  assert.deepEqual(next.search.remote_jobs, ['Remote only', 'Europe']);
+  assert.deepEqual(next.search.locations.top_tier, ['dublin'], 'the hidden places are kept');
+  assert.ok(edited(next, edit) && !edited(files, edit));
 });
 
 // pp (#3953 follow-up; benchmark run 43328194035, p10 Lisbon): the draft wrote places ["lisb(on|oa)"] because this prompt called locations "regex fragments";

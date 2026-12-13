@@ -16,7 +16,7 @@ updated: 2026-11-10
 - First jobs in seconds: a small slice of fast feeds is scored three at a time, so a new list has its first job while the crawl runs (`src/first_jobs.py`); the free ranking spends AI on the best candidates first (`src/job_rank.py`).
 - Never past a login wall or captcha; no disguised browser; a 401, 403 or 429 is not retried (one slower retry of a 403 right after our own burst). LinkedIn jobs and refused public sites are the two opt-in exceptions (CLAUDE.md "Safety").
 - robots.txt and site terms are not consulted for public listings; `Sitemap:` lines help.
-- A place counts jobs located there; remote only if the AI placed it. Remote jobs No/Country/Yes: bare Remote only under Yes.
+- A place counts jobs located there; remote only if the AI placed it. Where remote is from: `src/remote_scope.py`.
 - The AI decides what a title or place means (`src/ai/decide.py`, `src/places.py`); a capped AI leaves leftovers unknown, never a default such as "other". Nothing from the network becomes prompt text.
 - No job texts are stored centrally: only counts, place names and key facts, k of at least 3.
 - The Search check runs once a night, report only: 18 fictional personas in a row (one role family and one city each; ~80-85 minutes, SEARCH_SLOT in app-core/src/scheduler.js), scored by right role and place, red when a press takes over 180 s (`tools/persona-search/`). A search PR relies on its unit and integration tests and the live same-minute pair. `search-reference.yml` (by hand) counts the right jobs EURES lists per persona, outside the app.

@@ -94,6 +94,19 @@ def needs_sponsorship(job):
     return bool(my_places.lists(_SEARCH)['abroad']) and _mentions(PREFERRED_ABROAD, where)
 
 
+def needs_eu_rights(job):
+    """True when the job takes only people who may work in the EU and the person may not (remote from Europe, with a home outside the EU)."""
+    from .sources import feed_places
+    return feed_places.needs_eu_rights(job)
+
+
+def _place_badges(job):
+    """The one badge the job's place gives: "needs EU work rights", else the visa one, else none."""
+    if needs_eu_rights(job):
+        return (('🔴 ', 'job.signal.euRights', ()),)
+    return (('🔴 ', 'job.signal.sponsorshipNeeded', ()),) if needs_sponsorship(job) else ()
+
+
 def location_points(job):
     """Your top-tier place (config/search.json) most preferred; country-wide, listed abroad or remote fine."""
     where = f"{job.get('location') or ''} {job.get('city') or ''}"
@@ -103,7 +116,7 @@ def location_points(job):
     if rank == 'best':
         return 5
     if rank == 'in':
-        return 4
+        return 3 if needs_eu_rights(job) else 4   # flagged, not a plain match (owner's coordinator, 14 Dec 2026)
     if _mentions(PREFERRED_ABROAD, where) or remote:
         return 3
     return 0
@@ -198,8 +211,10 @@ def _badge_facts(ai, job=None):
     sponsorship = ai.get('visa_sponsorship', {}).get('value')
     if sponsorship == 'offered':
         badges.append(('🛂 ', 'job.signal.sponsorshipOffered', ()))
-    elif sponsorship == 'not_offered' or (job and needs_sponsorship(job)):
+    elif sponsorship == 'not_offered' and not (job and needs_eu_rights(job)):
         badges.append(('🔴 ', 'job.signal.sponsorshipNeeded', ()))
+    elif job:
+        badges.extend(_place_badges(job))
     return tuple(badges)
 
 
@@ -243,7 +258,7 @@ def _job_facts(index, job):
     # Only the formatter's finite authored badge constants are mapped; raw employer wording is never searched or replaced.
     modes = {MODE_LABELS['onsite']: 'onsite', MODE_LABELS['hybrid']: 'hybrid', MODE_LABELS['remote']: 'remote',
              WORK_MODE_BADGES['Hybrid']: 'hybrid', WORK_MODE_BADGES['Remote mentioned']: 'remoteMaybe'}
-    badges = _badge_facts(ai, job) if ai else (('🔴 ', 'job.signal.sponsorshipNeeded', ()),) if needs_sponsorship(job) else ()
+    badges = _badge_facts(ai, job) if ai else _place_badges(job)
     return (index, short_title(job['title']), job.get('url') or '', short_company(job['company']), job.get('location') or '',
             seniority, modes.get(mode, ''), bool(job.get('saved')), (fit['score'], (fit.get('reason') or '')[:110]) if fit else (), badges)
 

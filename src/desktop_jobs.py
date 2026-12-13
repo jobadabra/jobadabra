@@ -73,6 +73,15 @@ def _neighbours():
 STRONG_FIT = 70   # a Strong match (desktop/renderer/jobs-view.js STRONG_FIT, matchLabel): never cut from the list
 
 
+def eu_only(job):
+    """True when the job takes only people who may work in the EU and the person may not (src/sources/feed_places.py needs_eu_rights); False for a list read without the search."""
+    try:
+        return digest.needs_eu_rights(job)
+    except Exception as error:  # noqa: BLE001 — the list never fails on a place answer it cannot read
+        print(f'Jobs: the EU work rights flag could not be read ({type(error).__name__}); this list is shown without it', file=sys.stderr, flush=True)
+        return False
+
+
 def _waits(job, fit, held):
     """True for a job held out of the list until its score is in (not counted: owner, 9 Dec 2026, "drop the pill"): held back (`held`: every unscored one, or a close neighbour of the person's work), not scored yet,
     never looked at by the person and not imported by them. One rule for both list modes."""
@@ -156,6 +165,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
                 'posted_at': job.get('posted_at') or '', 'first_seen_at': job.get('first_seen_at') or '',
                 # Why (14 Nov 2026, owner, asked via AskUserQuestion: "LinkedIn Easy Apply"): 'linkedin' draws the "LinkedIn Easy Apply" chip (desktop/renderer/account-chip.js).
                 'apply_route': job.get('apply_route') or '',
+                'eu_rights': eu_only(local.get(url_key(job.get('url'))) or job),   # the "Needs EU work rights" chip: from this computer's place answers, never a stored fact
                 'status': status, 'fit': fit, 'reason': reason or '', 'skills': skills_of(extra.pop('technologies', '') or (facts.get(job.get('id')) or {}).get('technologies')), 'rank': digest.rank_score(job) if job.get('id') else 0,
                 'notion_url': page or '',  # the job's Applications page: kit, verdict, notes
                 'stage': stage or '',  # the Applications Stage (Applied, Interviewing, Rejected…): the app's application counters

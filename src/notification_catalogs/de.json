@@ -45,6 +45,7 @@
   "job.signal.recruiter": "Personalvermittlung",
   "job.signal.sponsorshipOffered": "Visa-Unterstützung angeboten",
   "job.signal.sponsorshipNeeded": "Visa-Unterstützung erforderlich",
+  "job.signal.euRights": "EU-Arbeitserlaubnis nötig",
   "notification.subjectMore": {
     "one": "{title} und {count} weitere",
     "other": "{title} und {count} weitere"
