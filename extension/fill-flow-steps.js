@@ -72,7 +72,7 @@ async function rememberPressedForm(step) {
 // Why (13 Dec 2026, live: "Continue without an account" on a job board opens "Just making sure you're human"): only the numbered digest was asked after this press, and it cannot name a check, so the person read "no form". We never pass the check or wait for it: it is handed over.
 async function checkInFront(step, kind) {
   const seen = await step.flow.askKind(step.tab, {fresh: true});
-  if (seen?.botCheck !== true || seen.role !== 'no-form') return kind;
+  if (seen?.botCheck !== true || laterLookIsForm(kind, seen)) return kind;   // a form with a check in it is filled as ever
   decide('fill', 'after the start route: a check in front of the page', {host: step.host});
   return seen;
 }

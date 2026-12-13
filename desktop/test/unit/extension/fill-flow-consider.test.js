@@ -37,7 +37,7 @@ async function rig(t, options = {}) {
     formCame: (before, after) => after.fields > before.fields,
     applyPhrases: asyncRecord('phrases', []), applyPressed: new Map(),
     pressApply: asyncRecord('press', options.attempt || {pressed: '', buttons: ['Apply']}), notePressed: record('notePressed'),
-    startRoute: async (key, parts) => { calls.push(['route', key]); await parts.ask(); return options.route || {}; },
+    startRoute: async (key, parts) => { calls.push(['route', key]); const look = await parts.ask(); if (!options.route) return {}; return {route: 'manual', pressed: (await parts.press([{key: 'apply_button', phrase: look.applyButton}])).pressed}; },
     laterLookIsForm: (first, later) => first?.role !== 'form' && later?.role === 'form', noteNoEffect: record('noEffect'), clickTrace: asyncRecord('clickTrace', {}),
     confirmedBody: record('confirmed', null), verifiedBody: record('verified', null),
     brokenOf: counts => counts?.status === 503 ? 'unavailable' : null, onBrokenPage: asyncRecord('broken'),
@@ -198,22 +198,25 @@ test('no form: press refused, digest asked, state and dead end reported', async 
   assert.deepEqual(named(r.calls, 'applyState'), [['applyState', 7, 'done']], '#2800 try 2: ONE verdict per read (it said your-turn, then done a few ms later)');
 });
 
-// #2800 try 2 (CI run 41276590786: working -> your-turn -> done 67 ms later, 731 ms into the form's document): the posting's read, still the tab's current read because the form's read had not begun,
-// found the tab showing another page and said its verdict to it.
 // Why (13 Dec 2026, live: a job board's "Continue without an account" opens a "make sure you're human" step): the look that can name a check was not asked again after the second press, so the run ended as "no form".
 test('a start route that brings no form: the page is looked at once more, and a check in front of it is the reason', async t => {
   const posting = {role: 'no-form', kind: 'posting', by: 'ai', applyButton: 'Apply'}, check = {...posting, kind: 'other', applyButton: '', botCheck: true};
-  const ends = async (t2, answers, route = {route: 'manual', pressed: 'Continue without an account'}) => {
+  const start = {...posting, applyButton: 'Continue without an account', applyRoute: 'manual'};
+  const ends = async (t2, answers, route = true) => {
     const r = await rig(t2, {answers, counts: [{...shape, fields: 0}], attempt: {pressed: 'Apply', buttons: []}, route, clockTick: 500});
     await r.run();
-    return {asks: named(r.calls, 'api').filter(call => call[3] === '/extension/page-kind').length, seen: named(r.calls, 'backgroundPage').at(-1).slice(2), dead: named(r.calls, 'deadEnd').length, stalls: named(r.calls, 'stall').length};
+    const order = r.calls.filter(call => call[0] === 'press' || call[3] === '/extension/page-kind').map(call => (call[0] === 'press' ? `press ${call[3] || 'Apply'}` : 'look'));
+    return {order: order.join(', '), seen: named(r.calls, 'backgroundPage').at(-1).slice(2), dead: named(r.calls, 'deadEnd').length, stalls: named(r.calls, 'stall').length};
   };
-  await t.test('a check', async t2 => assert.deepEqual(await ends(t2, [posting, posting, check]), {asks: 3, seen: ['no-form', true], dead: 1, stalls: 0}));
-  await t.test('no check: as before, one look more', async t2 => assert.deepEqual(await ends(t2, [posting, posting, posting]), {asks: 3, seen: ['no-form', false], dead: 1, stalls: 1}));
-  await t.test('no answer in time: as before', async t2 => assert.deepEqual(await ends(t2, [posting, posting, null]), {asks: 3, seen: ['no-form', false], dead: 1, stalls: 1}));
-  await t.test('no route pressed: not one look more', async t2 => assert.deepEqual(await ends(t2, [posting, posting, check], {}), {asks: 2, seen: ['no-form', false], dead: 1, stalls: 1}));
+  const ROUTE = 'look, press Apply, look, press Continue without an account, look';
+  await t.test('a check', async t2 => assert.deepEqual(await ends(t2, [posting, start, check]), {order: ROUTE, seen: ['no-form', true], dead: 1, stalls: 0}));
+  await t.test('no check: as before, one look more', async t2 => assert.deepEqual(await ends(t2, [posting, start, posting]), {order: ROUTE, seen: ['no-form', false], dead: 1, stalls: 1}));
+  await t.test('no answer in time: as before', async t2 => assert.deepEqual(await ends(t2, [posting, start, null]), {order: ROUTE, seen: ['no-form', false], dead: 1, stalls: 1}));
+  await t.test('no route pressed: not one look more', async t2 => assert.deepEqual(await ends(t2, [posting, start, check], false), {order: 'look, press Apply, look', seen: ['no-form', false], dead: 1, stalls: 1}));
 });
 
+// #2800 try 2 (CI run 41276590786: working -> your-turn -> done 67 ms later, 731 ms into the form's document): the posting's read, still the tab's current read because the form's read had not begun,
+// found the tab showing another page and said its verdict to it.
 test('watchPage: a read says no verdict to a tab that already shows another page (#2800 try 2)', async t => {
   const kind = {role: 'no-form', kind: 'posting', by: 'ai'};
   const r = await rig(t, {answers: [kind], counts: [{...shape, fields: 1}], ruled: 'no-form', tabs: [tab, {...tab, url: 'https://jobs.example.test/form'}]});

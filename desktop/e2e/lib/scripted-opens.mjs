@@ -1,4 +1,5 @@
 // How the scripted posting of forms.mjs opens its form (its address's ?open=): the window features the page passes, after a request first, or behind a dialog's second button.
+// Its part in the harness (one of the fixed names tools/e2e-reliability-check.mjs accepts): pages served from here, never a live site.
 // Job: serve stored answers
 // Why (13 Dec 2026, live): a job board that sends on to the employer's site stopped as "no form"; no fixture opened a tab with noopener or put a dialog or a check before it.
 export const OPENS = {plain: {}, noopener: {features: 'noopener'}, both: {features: 'noopener,noreferrer'}, fetched: {step: 'fetch'}, fetchedNoopener: {features: 'noopener', step: 'fetch'},
