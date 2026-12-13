@@ -20,7 +20,8 @@ import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {queueRuns} from './score-queue.js';
 import {stopShown} from '../session-state.js';
-import {knownOutdated, rescoring} from './rescore-run.js';
+import {knownOutdated, rescoring, rescoringJob} from './rescore-run.js';
+import {canRescore} from '../job-row-model.js';
 import {noticeTitle, pressLabel} from '../rescore-words.js';
 import {showRunsTab} from './runs-tab.js';
 import {showCvChanged} from './cv-change.js';
@@ -162,6 +163,8 @@ function addScoreFoundCommand(add) {
   add('Jobs', t('pagesJobsHelp.queuePalette'), t('pagesJobsHelp.scoreTip'), 'score found jobs unscored fit queue scoring not scored', () => document.dispatchEvent(new Event('score-found-ask')));
 }
 function addOldScoresCommand(add) {
+  const open = shared.panelJob?.();   // one job's drawer is open: its own Re-score
+  if (open && canRescore(open) && !rescoringJob(open)) add('Jobs', t('pagesJobsHelp.oneCommand', {title: open.title}), t('pagesJobsHelp.oneTip'), 're-score rescore score this job again', () => shared.rescoreJob(open));
   const count = knownOutdated().count;
   if (!(count > 0) || rescoring()) return;
   add('Jobs', pressLabel(count), noticeTitle(count), 're-score rescore scores stale previous strategy search settings outdated old',

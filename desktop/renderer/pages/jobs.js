@@ -24,7 +24,7 @@ import {jobsState, MORE, fullKey, startListRead} from './jobs-state.js';
 import {openJobPanel} from './job-panel.js';
 import {applySaved, renderJobs, renderStuck, showLoading} from './jobs-render.js';
 import {scoreFirst} from './score-first.js';
-import {noteOutdated} from './rescore-run.js';
+import {noteOutdated, rescoreJob} from './rescore-run.js';
 import {paintJobsSuggestionsFirst} from './focus-suggestions.js';
 export {renderJobs} from './jobs-render.js';
 document.addEventListener('apply-saved', event => applySaved(event.detail));   // Settings → Apply saved a mode: the rows' Apply button names it (apply-settings.js dispatches)
@@ -397,6 +397,9 @@ export async function init() {
   document.addEventListener('rescore-state', () => renderJobs());   // the call, the card and the muted rows follow the one state
   document.addEventListener('score-queue-state', () => { renderJobs(); renderFindCard(); });   // the Find card's lead says the check runs (jobs-find.js)
   document.addEventListener('score-found-ask', () => startScoreQueue());   // ⌘K "Score found jobs" (pages/nav.js)
+  // One job's Re-score, from its ring, its menu, its drawer and ⌘K.
+  shared.rescoreJob = job => rescoreJob(job, {reload: loadJobs, toast: toastMessage, refuse: (title, result) => sayRefused(title, result, {place: {view: 'jobs'}}),
+    fitOf: one => shared.allJobs.find(other => other.url === one.url)?.fit});
   shared.scoreFound = startScoreQueue;   // a row's "Score" press (pages/score-queue-draw.js)
   wireApplyDialog({startedApplying, openJob: openJobPanel});
   wireTriage({read: job => readThroughStep(window.pilot, job), match: reads => window.pilot.applyReadinessMatch(reads), cancel: () => window.pilot.triageCancel(), rerender: () => renderJobs(), toast: toastMessage, onStep: fn => window.pilot.onTriageStep?.(fn)});

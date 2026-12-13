@@ -10,8 +10,8 @@ import {tailorAction} from './tab-documents.js';
 import {button, group, skeleton, stateCard} from './parts.js';
 import {plainError} from '../run-warnings.js';
 
-/** The Match tab's nodes for a job ({job: its list row, page: the store's answer}): how the score is made, then the analysis; a state card when it has no score. redraw: after Tailor CV. */
-export function matchTab({job, page}, redraw = () => {}) {
+/** The Match tab's nodes for a job ({job: its list row, page: the store's answer}): how the score is made, then the analysis; a state card when it has no score. redraw: after Tailor CV; press: the job's own Re-score (pages/rescore-run.js ringPress), or null. */
+export function matchTab({job, page, press = null}, redraw = () => {}) {
   const match = matchView(job, page);
   if (!match) {
     // A check is running: this job is waiting its turn (the Recent activity bar knows). Else it waits for the next one; "Check now" starts it, as on the Jobs page.
@@ -22,9 +22,9 @@ export function matchTab({job, page}, redraw = () => {}) {
       actions: [button(t('helpers.checkNow'), () => document.getElementById('refresh').click(), 'primary')]})];
   }
   const nodes = [];
-  if (match.older_places) nodes.push(olderPlacesCard(job));
+  if (match.older_places) nodes.push(olderPlacesCard(job, press));
   if (match.scoring_method === 'Previous') {
-    nodes.push(stateCard({title: t('helpers.oldProfile'), text: t('helpers.oldProfileText')}));
+    nodes.push(stateCard({title: t('helpers.oldProfile'), text: t('helpers.oldProfileText'), actions: press ? [rescoreButton(press)] : []}));
   }
   nodes.push(...scoreMade(match, job.code ? tailorAction(job, redraw) : null));
   if (match.fit_detail) nodes.push(fitDetail(match));
@@ -32,8 +32,12 @@ export function matchTab({job, page}, redraw = () => {}) {
   return nodes;
 }
 
-// Scored with other places than today's (owner, 17 Oct 2026): said on this job, with a Refresh for this one job. Nothing re-scores by itself.
-function olderPlacesCard(job) {
+const rescoreButton = press => Object.assign(button(press.label, press.run), {disabled: press.busy, title: press.tip});
+
+// Scored with other places than today's (owner, 17 Oct 2026): said on this job, with this one job's Re-score. Nothing re-scores by itself. A job the engine no longer scores
+// by itself (no press: applied, dismissed) keeps the mark for the next full re-score.
+function olderPlacesCard(job, press) {
+  if (press) return stateCard({title: t('helpers.oldPlaces'), text: t('helpers.oldPlacesText'), actions: [rescoreButton(press)]});
   const refresh = button(t('helpers.refreshScore'), async event => {
     const control = event.currentTarget;
     control.disabled = true;

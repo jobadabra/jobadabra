@@ -60,7 +60,8 @@ test('every window call of a start channel reads its refusal (the class: Find jo
 
 test('every Find jobs press goes through startSearch, which says a refusal on the card or in a pop-up', () => {
   const callers = walk('renderer/').filter(file => /window\.pilot\.refresh\(/.test(read(file)));
-  assert.deepEqual(callers, ['renderer/pages/jobs.js'], 'Find jobs, Refresh, Re-score, Find employers all call startSearch');
+  assert.deepEqual(callers, ['renderer/pages/jobs.js', 'renderer/pages/rescore-run.js'], 'Find jobs, Refresh, Re-score, Find employers all call startSearch; one job\'s Re-score is no search');
+  assert.match(read('renderer/pages/rescore-run.js'), /if \(refusal\(result\)\) \{ refuse\(/, 'one job\'s Re-score says its refusal in a pop-up');
   const jobs = read('renderer/pages/jobs.js');
   const body = jobs.slice(jobs.indexOf('export async function startSearch'), jobs.indexOf('export async function init'));
   assert.match(body, /showFindRefused\(refused\)/);

@@ -6,6 +6,8 @@ screens need the list of those jobs: this one function, read by Strategy's notic
 A score is old when its posting text changed, the scoring part of the Profile was edited, or the person asked for it again (input_hash ''); NOT when
 only the facts read from the posting arrived after the score (the reading step runs after scoring: counting it would mark every job old after
 every search). Guarded by tests/test_score_old.py."""
+from contextlib import contextmanager
+
 from . import score
 
 
@@ -40,3 +42,24 @@ def rescore_queue(db, candidates, profile):
     """The jobs the Re-score run scores, best places first: the old scores among the candidates (old_ids) in the order the score queue gives. -> list of jobs."""
     old = old_ids(db, candidates, profile)
     return [job for job in score.queue(db, candidates, profile, scope='old') if job['id'] in old]
+
+
+def one_job(db, candidates, wanted):
+    """The one job a person asked to re-score (its code or its link), as a list: [] when it is not a candidate any more, has no posting text or has no score yet."""
+    from ..notion.client import job_code
+    scored = {row['job_id'] for row in db.execute('SELECT job_id FROM scores')}
+    return [job for job in candidates if job['id'] in scored and job.get('description') and wanted in (job_code(job['url']), job['url'].strip())][:1]
+
+
+@contextmanager
+def asked_again(db, jobs):
+    """While it is open, these jobs' scores count as asked for again (input_hash ''), so the scorer takes them even when their score is current. A job the AI gave
+    no new score gets its mark back: a failed try never turns a current score into an old one."""
+    before = {job['id']: row['input_hash'] for job in jobs for row in db.execute('SELECT input_hash FROM scores WHERE job_id=?', (job['id'],))}
+    db.executemany("UPDATE scores SET input_hash='' WHERE job_id=?", [(job_id,) for job_id in before])
+    db.commit()
+    try:
+        yield
+    finally:
+        db.executemany("UPDATE scores SET input_hash=? WHERE job_id=? AND input_hash=''", [(mark, job_id) for job_id, mark in before.items()])
+        db.commit()

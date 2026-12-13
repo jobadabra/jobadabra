@@ -20,9 +20,13 @@ import {$} from './core.js';
 import {shared} from './shared.js';
 import {plainError} from '../run-warnings.js';
 import {readOf} from './jobs-triage.js';
+import {canRescore} from '../job-row-model.js';
+import {ringPress} from './rescore-run.js';
 
 const state = {url: '', job: null, page: null, stage: 'none', restError: '', tab: 'overview', tabs: new Map(), expanded: false, asked: 0, back: null};
 export const panelUrl = () => state.url;
+const pressOf = job => (canRescore(job) && shared.rescoreJob ? ringPress(job, shared.rescoreJob) : null);   // this job's own Re-score
+shared.panelJob = () => (state.url ? state.job : null);   // ⌘K's commands about the open job (pages/nav.js)
 
 // The jobs on screen, in order (the list's rows or the board's cards): what previous / next walk through.
 const shownUrls = () => [...document.querySelectorAll(`${$('jobs-board').hidden ? '#jobs-body .job-row' : '#jobs-board .board-card'}[data-url]`)]
@@ -37,6 +41,8 @@ function neighbour(step) {
 function footer(job, page) {
   const bar = el('footer', 'jd-foot');
   bar.append(button(t('pagesJobs.openPosting'), () => window.pilot.openExternal(job.url)));
+  const press = pressOf(job);
+  if (press) bar.append(Object.assign(button(press.label, press.run), {disabled: press.busy, title: press.tip}));
   return bar;
 }
 
@@ -57,7 +63,7 @@ function draw() {
   const {job, page} = state, panel = $('job-panel');
   const urls = shownUrls(), index = urls.indexOf(state.url);
   const head = drawerHeader(job, page, {
-    at: index < 0 ? null : {index, total: urls.length}, expanded: state.expanded, read: readOf(state.url),
+    at: index < 0 ? null : {index, total: urls.length}, expanded: state.expanded, read: readOf(state.url), press: pressOf(job),
     back: state.back && {label: state.back.label, run: goBack},
     on: {prev: () => go(-1), next: () => go(1), interviews: () => pick('interviews'), prepare: prepare, expand: () => { state.expanded = !state.expanded; draw(); }, close: closeJobPanel},
   });
@@ -74,7 +80,7 @@ function draw() {
   } else if (state.stage !== 'full') {
     if (failed) body.append(stateCard({icon: 'alert', tone: 'bad', title: t('pagesJobs.readFailed'), text: state.restError, actions: [button(t('pagesCommon.retry'), () => load(job))]}));
     else body.append(...skeleton());
-  } else body.append(...BODIES[state.tab]({job, page, parts: pageParts(page), close: closeJobPanel, pick, reload: () => load(job)}, draw));
+  } else body.append(...BODIES[state.tab]({job, page, parts: pageParts(page), press: pressOf(job), close: closeJobPanel, pick, reload: () => load(job)}, draw));
   panel.replaceChildren(head, tabs, body, footer(job, page));
   panel.setAttribute('aria-label', t('pagesDynamicJobs.m214', {"title": job.title}));
 }
@@ -146,5 +152,12 @@ function goBack() {
 }
 
 registerOverlay('job', {close: closeJobPanel, open: () => state.job && openJobPanel(state.job)});
+// The open job's own Re-score started or ended: its ring turns, then shows the number the list now holds. Only that job's, so nothing typed in the drawer is redrawn for another one's.
+document.addEventListener('rescore-state', event => {
+  if (!state.url || event.detail?.job !== state.url) return;
+  state.job = (shared.allJobs || []).find(job => job.url === state.url) || state.job;
+  if (canRescore(state.job) && ringPress(state.job).busy) draw();
+  else void load(state.job);   // the tabs' parts and reasons are the new score's too
+});
 $('job-drawer-backdrop').addEventListener('click', closeJobPanel);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.url && !event.defaultPrevented) closeJobPanel(); });
