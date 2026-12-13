@@ -20,17 +20,17 @@ const savedOf = storage => viewCache.recall(storage, 'interviews')?.result?.inte
 const hasInterview = storage => savedOf(storage).length > 0 || interviews.drafts(storage).length > 0
   || jobsOf(storage).some(job => job.next_interview || (APPLIED.has(job.stage) && HAD_INTERVIEW.has(job.stage)));
 
-/** feature -> when a person could use it, and whether they did before this was told (from the lists and files already here). `page`: opening that page is using it; `press`: so is pressing its button. */
+/** feature -> when a person could use it, and whether they did before this was told (from the lists and files already here). `press`: pressing its button, or opening its screen, is using it. */
 export const FEATURES = {
   record: {ready: hasInterview, before: storage => interviews.drafts(storage).some(draft => draft.file === 'recording.webm') || savedOf(storage).some(row => row.input === 'Recording')},
   review: {ready: storage => savedOf(storage).length > 0 || interviews.drafts(storage).some(draft => draft.status === 'ready'), before: storage => savedOf(storage).some(row => row.overall)},
   prep: {ready: hasInterview, before: () => false, press: true},   // a kit is also built with no press (lib/auto-prep.js), so one that exists says nothing about the person
-  calendar: {ready: hasInterview, before: () => false, page: 'calendar'},
+  calendar: {ready: hasInterview, before: () => false, press: true},
 };
 
 const quietly = work => { try { return work(); } catch { return undefined; } };
 
-/** The tracker of one app. `track(name, props)` is PostHog's (lib/analytics.js) and answers false when nothing was sent. -> {seen(feature), used(feature), opened(page), tell()}; none ever throws. */
+/** The tracker of one app. `track(name, props)` is PostHog's (lib/analytics.js) and answers false when nothing was sent. -> {seen(feature), used(feature), pressed(feature), tell()}; none ever throws. */
 export function createFeatureSteps({storage, track, enabled = () => true, features = FEATURES}) {
   const kept = quietly(() => JSON.parse(storage.readText(FILE))) || {}, marks = {seen: {...kept.seen}, used: {...kept.used}, told: {...kept.told}};
   const save = () => quietly(() => storage.writeText(FILE, JSON.stringify(marks)));
@@ -57,7 +57,6 @@ export function createFeatureSteps({storage, track, enabled = () => true, featur
   return {
     tell, used: name => mark('used', name), seen: name => mark('seen', name),
     pressed: name => { if (Object.hasOwn(features, name) && features[name].press) mark('used', name); },
-    opened: page => { for (const name of Object.keys(features)) if (features[name].page === page) mark('used', name); },
   };
 }
 
@@ -69,8 +68,6 @@ export const startFeatureSteps = deps => { tracker = deps?.track ? quietly(() =>
 export const tellFeatureSteps = () => tracker?.tell();
 /** The person used this feature just now (called by its handler once it began). Never throws; an unknown name does nothing. */
 export const featureUsed = name => tracker?.used(name);
-/** The person opened this page: use of the feature that is the page itself (the Calendar). Any other page does nothing. */
-export const pageOpened = page => tracker?.opened(page);
 /** What the window saw of a feature (renderer/feature-signals.js): {kind: 'feature', feature, act: 'seen' | 'pressed'}. Anything else is dropped. */
 export function featureSignal({kind, feature, act} = {}) {
   if (kind !== 'feature' || typeof feature !== 'string') return;
