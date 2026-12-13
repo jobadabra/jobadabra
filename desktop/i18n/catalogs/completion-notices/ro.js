@@ -59,6 +59,8 @@ export default {
   "whyEmployers": {"one":"{shown} angajator nu a putut fi verificat.","other":"{shown} de angajatori nu au putut fi verificați.","few":"{shown} angajatori nu au putut fi verificați."},
   "whySteps": {"one":"{shown} pas nu s-a încheiat.","other":"{shown} de pași nu s-au încheiat.","few":"{shown} pași nu s-au încheiat."},
   "runReady": {"one": "{shown} formular este gata să îl trimiți", "few": "{shown} formulare sunt gata să le trimiți", "other": "{shown} de formulare sunt gata să le trimiți"},
+  "untailoredTitle": "Nicio candidatură trimisă: CV-ul nu a putut fi adaptat",
+  "untailoredBody": "Joburile rămân în lista ta, iar următoarea rulare încearcă din nou. Poți și să deschizi un job și să adaptezi CV-ul de acolo.",
   "waitsBrowserLine": "Necesită browserul Jobadabra",
   "waitsBrowserTitle": "Candidaturile programate așteaptă",
   "waitsBrowserBody": "Mai întâi e nevoie de browserul Jobadabra: circa 200 MB, o singură dată. Descarcă-l în Setări, Automatizare; apoi pornește singur.",

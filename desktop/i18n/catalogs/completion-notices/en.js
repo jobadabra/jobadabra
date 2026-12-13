@@ -56,6 +56,8 @@ export default {
   "whyEmployers": {"one":"{shown} employer could not be checked.","other":"{shown} employers could not be checked."},
   "whySteps": {"one":"{shown} step did not finish.","other":"{shown} steps did not finish."},
   "runReady": {"one": "{shown} form is ready for you to submit", "other": "{shown} forms are ready for you to submit"},
+  "untailoredTitle": "No application sent: the CV could not be tailored",
+  "untailoredBody": "The jobs stay in your list and the next run tries again. You can also open a job and press Tailor CV.",
   "waitsBrowserLine": "Needs Jobadabra's browser",
   "waitsBrowserTitle": "Scheduled applications are waiting",
   "waitsBrowserBody": "They need Jobadabra's browser first: about 200 MB, only once. Download it in Settings, Automation; the run then starts by itself.",

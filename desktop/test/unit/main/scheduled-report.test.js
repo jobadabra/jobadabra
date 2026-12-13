@@ -224,7 +224,7 @@ test('the schedule marks its run before the batch and closes it after, also when
   const go = async applyBatch => {
     calls.length = 0;
     const own = {...settings}, storage = {settings: () => own, saveSettings: patch => Object.assign(own, patch)};
-    await createScheduledApply(storage, {browserMissing: () => false, applyBatch, list: async () => ({jobs: [{...job(1), kit: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
+    await createScheduledApply(storage, {browserMissing: () => false, applyBatch, list: async () => ({jobs: [{...job(1), kit: true, tailored: true, letter: true, stage: 'Kit ready'}]}), sessions: {list: () => [], byUrl: () => null}, canQueue: () => ({ok: true}), canRead: () => true,
       readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READ})}), clock: () => new Date(2026, 11, 14, 9, 3).getTime(), log: () => {},
       report: {expect: (kind, jobs) => { calls.push([kind, jobs.map(each => each.code)]); return 7; }, began: (run, urls) => calls.push([run, urls]), together: () => {}, step: () => {}, look: () => {}}}).check();
   };
@@ -283,4 +283,13 @@ test('a run that waits for Jobadabra\'s browser says so in every language, and i
   }
   assert.deepEqual(scheduledTarget({waits: 1}), {view: 'settings', section: 'automation'});
   assert.deepEqual(scheduledTarget({ready: 1}), {view: 'sessions', tab: 'ready'});
+});
+
+test('a run that could tailor no CV says that nothing was sent, and leads to the jobs', () => {
+  for (const locale of ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru']) {
+    const {title, body} = scheduledWords({untailored: 2}, locale);
+    assert.ok(title && body && !/[{}]/.test(title + body), locale);
+    assert.equal(scheduledLine({untailored: 2}, locale), title);
+  }
+  assert.deepEqual(scheduledTarget({untailored: 2}), {view: 'jobs'});
 });

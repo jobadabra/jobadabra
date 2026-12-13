@@ -59,6 +59,8 @@ export default {
   "whyEmployers": {"one":"{shown} employeur n’a pas pu être vérifié.","other":"{shown} employeurs n’ont pas pu être vérifiés.","many":"{shown} employeurs n’ont pas pu être vérifiés."},
   "whySteps": {"one":"{shown} étape ne s’est pas terminée.","other":"{shown} étapes ne se sont pas terminées.","many":"{shown} étapes ne se sont pas terminées."},
   "runReady": {"one": "{shown} formulaire est prêt à être envoyé par vous", "other": "{shown} formulaires sont prêts à être envoyés par vous", "many": "{shown} formulaires sont prêts à être envoyés par vous"},
+  "untailoredTitle": "Aucune candidature envoyée : le CV n’a pas pu être adapté",
+  "untailoredBody": "Les offres restent dans votre liste et le prochain passage réessaiera. Vous pouvez aussi ouvrir une offre et adapter le CV vous-même.",
   "waitsBrowserLine": "Nécessite le navigateur Jobadabra",
   "waitsBrowserTitle": "Les candidatures planifiées attendent",
   "waitsBrowserBody": "Il faut d’abord le navigateur Jobadabra : environ 200 Mo, une seule fois. Téléchargez-le dans Réglages, Automatisation ; le passage démarre ensuite tout seul.",

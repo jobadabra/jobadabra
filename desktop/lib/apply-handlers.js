@@ -393,5 +393,10 @@ export function registerApplyHandlers(ctx) {
     .catch(error => ({ok: false, error: `Notion: ${error.message}`})));
   // Saved keys as dots plus their last 4 characters, so Settings can show which key is stored (never the key).
   ipcMain.handle('secretHints', () => ownSecretHints(storage));   // not Free AI's token in the same slot (lib/secrets.js; review of #3014)
-  return {showForm, applyBatch};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
+  /** One job's tailored CV and cover letter for the schedule (lib/scheduled-apply.js). -> {ok, letter} or {ok: false, error, refused?}; `refused`: no AI, no credit or the trial is over, so no other job would do better. */
+  const tailorFor = async job => {
+    const blocked = aiNeeded() || await allowanceBlock();
+    return blocked ? {...blocked, ok: false, refused: true} : tailorCv(job.code, named(job), {show: false, quiet: true});
+  };
+  return {showForm, applyBatch, tailorFor};   // showForm: the browser handlers (lib/browser-handlers.js) show a job's form tab through it; applyBatch: the schedule (lib/background-handlers.js)
 }
