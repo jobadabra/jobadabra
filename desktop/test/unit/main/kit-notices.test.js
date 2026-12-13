@@ -27,6 +27,7 @@ const modules={
   'github.js':{syncDatabase:forbidden('cloud')},
   'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);return true;}},
   'notion-gate.js':{notionInUse:()=>root().notion},
+  'feature-steps.js':{featureUsed:record('feature-used')},
   'ai-needed.js':{aiNeed:()=>null},   // the AI switch's question (lib/ai-needed.js): these tests read the words a quiet run prints
   'job-letter-handlers.js':{registerJobLetterHandlers:()=>({makeFor:async()=>root().letter})},
   'ready-handlers.js':{registerReadyHandlers:ctx=>{root().ready=ctx;}},
@@ -123,6 +124,7 @@ test('UI-only AI and missing-CV errors resolve at invocation while quiet error c
   assert.deepEqual(await p.tailorCv('J1','name'),{ok:false,error:noticeText('kitNotice.addCV')});
   assert.deepEqual(await p.tailorCv('J1','name',{quiet:true}),{ok:false,error:'Add your CV (PDF or Word) in Settings first.'});
   assert.equal(p.state.calls.some(call=>call[0]==='fake-engine'||call[0]==='fake-tailor'),false);
+  assert.equal(p.state.calls.some(call=>call[0]==='feature-used'),false,'a tailoring that did not run is no use of it');
 });
 test('all real tailoring notice paths retain external provider/name values and Notion/show flags',async t=>{
   const external='供給者 this Mac {count} <keep>',name='工程師 · Müller this Mac {location}';
@@ -158,7 +160,7 @@ test('real batch callback keeps all tee/marker/record text canonical and suppres
     '<<<message','✂️ Tailored CVs + cover letters ready','1 of 1 tailored · check each before you apply','',
     '工程師 {count} (https://fictional.test)','Müller this Mac <keep>','message>>>'
   ]);
-  const options=p.state.calls.find(call=>call[0]==='fake-tailor')[1];assert.equal(options.feedback,'');
+  const options=p.state.calls.find(call=>call[0]==='fake-tailor')[1];assert.equal(options.feedback,'');assert.ok(p.state.calls.some(call=>call[0]==='feature-used'&&call[1]==='tailor'));
   assert.deepEqual(p.state.calls.filter(call=>call[0]==='diagnostic').map(call=>call[2]),['tailor top matches','tailor top matches picked','tailored CV from the template','tailored CV kept on the job','tailor top matches done']);
 });
 test('real overflow retry preserves prompt feedback and stored warning prose',async t=>{
