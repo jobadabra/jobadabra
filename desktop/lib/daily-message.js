@@ -82,7 +82,6 @@ export function createDailyMessage(storage, {gather, channels, site, bot, allowe
   }
 
   async function telegram() {
-    if (!joins(storage, 'telegram')) write(storage, {joins: {...bookOf(storage).joins, telegram: true}});
     const book = bookOf(storage), at = now();
     if (!botDue({now: at, cameAt: book.cameAt, botAt: book.botAt, cadence: storage.settings().notifyCadence})) return;
     const all = await list(Date.parse(book.botAt) || 0), isNew = part => part.keys.some(key => !book.botKeys.includes(key));
@@ -90,7 +89,8 @@ export function createDailyMessage(storage, {gather, channels, site, bot, allowe
     if (!parts.some(isNew)) return;
     const {text, reply_markup} = botMessage(parts, notificationLanguage(storage));
     if (!await bot(text, {parse_mode: 'HTML', disable_web_page_preview: true, reply_markup})) { log('daily', 'Telegram did not take the message'); return; }
-    write(storage, {botAt: new Date(at).toISOString(), botKeys: [...new Set(all.flatMap(part => part.keys))]});
+    // Why (Gitar on #4701): joined only once Telegram took a message, or the older ones would stop while nothing arrives.
+    write(storage, {joins: {...bookOf(storage).joins, telegram: true}, botAt: new Date(at).toISOString(), botKeys: [...new Set(all.flatMap(part => part.keys))]});
     log('daily', 'sent by Telegram', {parts: parts.map(part => `${part.id}:${part.n}`).join(',')});
   }
 

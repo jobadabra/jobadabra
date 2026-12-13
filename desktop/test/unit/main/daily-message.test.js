@@ -102,10 +102,12 @@ test('a message Telegram did not take is tried again; a computer that was off sa
   assert.equal(w.bots.length, 0);
   await w.tick(15, 14);
   assert.equal(bookOf(w.storage).botAt, '');
+  assert.equal(joins(w.storage, 'telegram'), false, 'nothing was delivered yet: the older messages still go');
   w.botWorks = true;
   await w.tick(15, 14, 5);
   assert.equal(w.bots.length, 2);
   assert.ok(bookOf(w.storage).botAt);
+  assert.equal(joins(w.storage, 'telegram'), true);
 });
 
 test('less often the longer the person stays away, as the site does it; weekly means Mondays', () => {
