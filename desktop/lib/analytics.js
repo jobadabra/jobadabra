@@ -18,7 +18,7 @@ export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'inter
 export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty'];
 /** The crash trail's writer, given steps only: a press is no step. */
 export const stepsOnly = note => (event, props) => { if (!USE_SIGNALS.includes(event)) note(event, props); };
-const NAME = /^[a-z][a-z0-9_-]{0,29}$/;
+const NAME = /^[a-z][a-z0-9_-]{0,29}$/;   // its own copy, not the window's (renderer/usage-signals.js CONTROL): this side checks what the window sends
 const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 export function usageEvent(payload) {
   const {kind, page, active, idle, control, x, y, part, presses, changed} = payload || {};

@@ -1,19 +1,18 @@
 // Where a person gets stuck (for PostHog, through usage-signals.js): a button pressed with nothing happening, or pressed again and again. Only the button's fixed name from the
 // page's markup, a count and yes/no, never its text. Guard: test/unit/renderer/stuck-signals.test.js.
-import {controlName, usage} from './usage-signals.js';
+import {CONTROL, controlName, usage} from './usage-signals.js';
 
 // Why our own watch and not PostHog's rage and dead clicks (13 Dec 2026, owner's yes to anonymous signals): those need its SDK with autocapture, which reads the pressed element's text (a company, a job, a mail).
 export const SETTLE_MS = 1000;   // "nothing happened": the page did not change for this long after the press
 const AGAIN = 3, SPOT = 24, MOST = 50;
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [data-command], [data-view], [data-settings-go]';
 const SKIP = 'input, textarea, select, label, [contenteditable=""], [contenteditable="true"], [aria-selected="true"], [aria-current="page"], :disabled';   // a field, or the tab that is already open
-const NAME = /^[a-z][a-z0-9_-]{0,29}$/;
 
 /** The pressed button as {control, part}: the named place it sits in, and its own id or first class. Null when it is not a button or has no name. */
 export function pressed(target) {
   const button = target?.closest?.(PRESSABLE);
   if (!button || target.closest(SKIP) || button.closest(SKIP)) return null;
-  const control = controlName(button), own = [button.id, String(button.getAttribute?.('class') || '').split(/\s+/)[0]].find(name => name && NAME.test(name));
+  const control = controlName(button), own = [button.id, String(button.getAttribute?.('class') || '').split(/\s+/)[0]].find(name => name && CONTROL.test(name));
   return control ? {control, part: own || 'button'} : null;
 }
 
