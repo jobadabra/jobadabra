@@ -6,6 +6,7 @@ import * as critical from './critical.js';
 import {joins, noteFew} from './daily-message.js';
 import * as fewJobs from './few-jobs.js';
 import * as github from './github.js';
+import {keep} from './notice-history.js';
 import * as notifyChannel from './notify-channel.js';
 import * as notifyWatch from './notify-watch.js';
 import * as pipeline from './pipeline.js';
@@ -33,19 +34,25 @@ export function createAppNotify(ctx) {
     const clean = targets.clean(target);
     if (clean) toWindow('openTarget', clean);
   }
+  // The bell's history (lib/notice-history.js). A file that cannot be written loses the history's line, never the notice itself.
+  function remember(notice) {
+    try { if (keep(getStorage(), notice)) toWindow('notices'); } catch (error) { appLog('notify', 'not kept in the history', {error: error.code || error.name}); }
+  }
   /**
    * One notice, said in one place (owner, 13 Dec 2026): the app in front, a toast; behind another app, a system notification; never both.
    * tone: the toast's kind (renderer/toast-tone.js); warn and bad toasts stay until clicked or closed, `stay: true` keeps a good one too. system: always a system notification (an interview in 10 minutes).
+   * kind: a run's kind, for its icon in the history (lib/notice-history.js); place: where that history leads when `target` is a function.
    * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
    * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
    */
-  function notify(title, body, target = null, tone = 'info', {stay = ['warn', 'bad'].includes(toneOf(tone)), system = false, popup = null} = {}) {
+  function notify(title, body, target = null, tone = 'info', {stay = ['warn', 'bad'].includes(toneOf(tone)), system = false, popup = null, kind = '', place = null} = {}) {
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
+    if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
     const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then});
     asked?.answer.then(said => { if (said === 0) popup.run?.(); });
     const close = () => asked?.close();
     const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);
-    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, stay, target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
+    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, kept: true, stay, target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
     if (!system && getWindow()?.isFocused()) { appLog('notify', asked ? 'pop-up in the window' : 'toast in the window', {title}); toast(false); return {close}; }
     if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return {close}; }
     // Why (7 Nov 2026, desktop localization): callers format trusted platform templates before inserting personal values; sinks preserve the finished message.
@@ -101,7 +108,7 @@ export function createAppNotify(ctx) {
       if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', run); continue; }
       const locale = notificationLanguage(getStorage());
       const note = notCheckedNotice(run, locale) || runHistory.notice(run, locale);
-      if (note) notify(note.title, note.body, note.target, runTone(run));   // a click opens that run's result
+      if (note) notify(note.title, note.body, note.target, runTone(run), {kind: run.kind});   // a click opens that run's result
     }
     nudgeFewJobs(runs);
   }

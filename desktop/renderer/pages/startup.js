@@ -22,6 +22,7 @@ import {openTarget} from './open-target.js';
 import {clean} from '../targets.js';
 import {closeToast} from '../own-popup.js';
 import {leadsTo} from '../own-popup-words.js';
+import {keepNotice} from '../notice-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
 import {icon} from '../icons.js';
 import {goStep} from './wizard.js';
@@ -44,10 +45,11 @@ function overDialog(toasts) {
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
-  let hint = false, action = null, notice = false, stay = false;
+  let hint = false, action = null, notice = false, stay = false, kept = false, about = '';
   // action: {label, run}, the next step, run by a click on the pop-up itself (owner, 7 Oct 2026: "Role added" said nothing about what to do next;
   // 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action"). No button in a pop-up.
-  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false} = title);
+  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false, kept = false, kind: about = ''} = title);
+  keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
   for (const old of $('toasts').children) if (old.dataset.key === `${title}\n${body}`) old.remove();
   const kind = toneOf(tone);

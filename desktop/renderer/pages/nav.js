@@ -6,6 +6,7 @@ import {addLinkedinCommands} from './linkedin-consent.js';
 import {addEasyApplyCommand} from './easy-apply-consent.js';
 import {addGmailCommand} from './gmail-offer.js';
 import {addNotifyCommands} from './notify-commands.js';
+import '../../i18n/notice-history.js';
 import {addDesktopAiCommands} from './desktop-ai.js';
 import {openPalette} from '../palette.js';
 import {openBuild} from './cv-build.js';
@@ -333,6 +334,7 @@ export function paletteCommands() {
   addLinkedinCommands(add);   // the switch, and "Renew LinkedIn sign-in" while it is on (pages/linkedin-consent.js; kept out of this long function: clean-code complexity)
   addEasyApplyCommand(add);   // LinkedIn Easy Apply's switch where it is offered (pages/easy-apply-consent.js)
   addGmailCommand(add, openSetting);   // Connect while not connected (owner, 2 Nov 2026); Test once connected (12 Dec 2026)
+  add('Settings', t('noticeHistory.title'), t('noticeHistory.hint'), 'notifications history bell alerts messages toasts missed', () => $('nav-notices').click());   // the menu's bell (pages/notices.js)
   addNotifyCommands(add);   // only while no e-mail or Telegram works (owner, 2 Nov 2026)
   addDesktopAiCommands(add);   // only while the Claude or ChatGPT desktop app is here and What we learned has open questions (owner, 2 Nov 2026)
   const hiddenAt = node => node.closest('[hidden]:not(.view):not([data-settings-page])');

@@ -22,15 +22,15 @@ export function installId(storage) {
 export const MAX_CHARS = 8000;
 
 /** Posts one feedback to the website. Takes the words, an optional contact, and (only when the person left them on) the page name, the window's JPEG data URL, the redacted logs text, this screen's data and the Profile snapshot (both redacted JSON text);
- *  `storage` gives the install id. -> {ok: true, skipped?: [parts the site left out as too big]} | {ok: false, error: <words for the person>}; a 429, a bad status and being offline each have their own error. */
-export async function send({text, contact = '', screen = '', screenshot = '', logs = '', page = '', profile = ''}, {storage, version, platform = platformLine(), fetcher = globalThis.fetch, endpoint = ENDPOINT}) {
+ *  `mailTold`: the dialog said that we see the Settings e-mail even when it is cleared; only then does the site name it beside the feedback (owner, 14 Dec 2026). `storage` gives the install id. -> {ok: true, skipped?: [parts the site left out as too big]} | {ok: false, error: <words for the person>}; a 429, a bad status and being offline each have their own error. */
+export async function send({text, contact = '', screen = '', screenshot = '', logs = '', page = '', profile = '', mailTold = false}, {storage, version, platform = platformLine(), fetcher = globalThis.fetch, endpoint = ENDPOINT}) {
   const words = String(text || '').trim();
   if (!words) return {ok: false, error: feedbackText('feedbackEmpty')};
   if (words.length > MAX_CHARS) return {ok: false, error: feedbackText('feedbackLength', {limit: number(MAX_CHARS)})};
   try {
     const response = await fetcher(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({text: words, contact: String(contact || '').trim().slice(0, 200), install: installId(storage), version, platform,
-        ...(screen ? {screen} : {}), ...(screenshot ? {screenshot} : {}), ...(logs ? {logs} : {}), ...(page ? {page} : {}), ...(profile ? {profile} : {})})});
+        ...(screen ? {screen} : {}), ...(screenshot ? {screenshot} : {}), ...(logs ? {logs} : {}), ...(page ? {page} : {}), ...(profile ? {profile} : {}), ...(mailTold ? {mailTold: true} : {})})});
     if (response.status === 429) return {ok: false, error: feedbackText('feedbackRate')};
     if (!response.ok) return {ok: false, error: feedbackText('feedbackHttp', {status: response.status})};
     const answer = await response.json().catch(() => ({}));

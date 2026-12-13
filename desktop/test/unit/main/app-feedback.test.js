@@ -2,8 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MAX_CHARS, send} from '../../../lib/app-feedback.js';
 import {countLine} from '../../../renderer/feedback-count.js';
+import {SUPPORTED_LOCALES, setLocale, t} from '../../../i18n/index.js';
+import '../../../i18n/screens.js';
 
 const storage = () => { let s = {}; return {settings: () => s, saveSettings: patch => { s = {...s, ...patch}; }}; };
+
+test('only a dialog that said we see the Settings e-mail tells the site so (owner, 14 Dec 2026)', async () => {
+  const sent = [], fetcher = async (_, init) => { sent.push(JSON.parse(init.body)); return Response.json({ok: true}); };
+  for (const mailTold of [true, false]) await send({text: 'hi', mailTold}, {storage: storage(), version: '0.4.0', platform: 'darwin', fetcher});
+  assert.deepEqual(sent.map(body => body.mailTold), [true, undefined]);
+  try {
+    for (const locale of SUPPORTED_LOCALES) { setLocale(locale); assert.doesNotMatch(t('screenStaticDialogsTwo.text830'), /anonym|anonim|anónim|аноним/i, `${locale}: the promise we no longer keep`); }
+  } finally { setLocale('en'); }
+});
 
 test('sends the words, the optional contact, the version and one stable install id', async () => {
   const sent = [];

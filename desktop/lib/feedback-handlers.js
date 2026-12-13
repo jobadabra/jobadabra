@@ -29,7 +29,7 @@ export function supportState({app, storage, getPlan, screen = ''}) {
 }
 
 /** What every feedback carries, shown in "See what's sent": app version, the platform line (OS, version, architecture), the install id and the e-mail the person set for notifications (the dialog puts it in
- *  Contact, where they can clear it). Why (2 Nov 2026, owner: "send the app version, the OS platform, the installation id (the email if user have set it)"). */
+ *  Contact, and says that we see it even when they clear it there). Why (2 Nov 2026, owner: "send the app version, the OS platform, the installation id (the email if user have set it)"). */
 export function identity({app, storage}) {
   return {version: app.getVersion(), platform: appFeedback.platformLine(), install: appFeedback.installId(storage), email: emailOf(storage)};
 }
@@ -71,7 +71,9 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
       if (captures.size > 24) captures.delete(captures.keys().next().value);
     }
     held = keep;
-    return {shot, logs, page, identity: identity({app, storage}), tester: tester()?.source || null, ...(keep.captureId ? {captureId: keep.captureId} : {})};
+    const who = identity({app, storage});
+    keep.mailTold = !!who.email;   // the dialog then says that we see this address, cleared or not
+    return {shot, logs, page, identity: who, tester: tester()?.source || null, ...(keep.captureId ? {captureId: keep.captureId} : {})};
   });
   // The person turned "Include a snapshot of my whole Profile" on: read it now (a Notion store takes a few seconds). -> {profile: {text, bytes, parts, cut} | null}
   ipcMain.handle('feedbackProfile', async () => {
@@ -86,7 +88,7 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
     const keep = held || {};
     const parts = {screenshot: !!(include.screenshot && keep.shot), logs: !!(include.logs && keep.logs), page: !!(include.page && keep.page), profile: !!(include.profile && keep.profile)};
     return appFeedback.send({text, contact, screen: keep.screen, screenshot: parts.screenshot ? keep.shot.dataUrl : '', logs: parts.logs ? keep.logs.text : '', page: parts.page ? keep.page.text : '',
-      profile: parts.profile ? keep.profile.text : ''}, {storage, version: app.getVersion()}).then(result => { if (result?.ok) { held = null; track('feedback_sent', parts); } return result; });
+      profile: parts.profile ? keep.profile.text : '', mailTold: keep.mailTold}, {storage, version: app.getVersion()}).then(result => { if (result?.ok) { held = null; track('feedback_sent', parts); } return result; });
   });  // Tester mode only (lib/tester-mode.js; no analytics event on purpose: AI reports stay out of real counts): files one bug bundle to the tester route. A person's app has no tester mode, so this refuses and nothing leaves; it never calls appFeedback.send (/api/feedback).
   // `input`: {title, journey, expected, seen, severity, steps}; the window picture and the log window are the held copy's moment (feedbackPrepare), so the evidence is of the bug, not of the press.
   ipcMain.handle('sendTesterBug', async (_, input = {}) => {

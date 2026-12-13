@@ -27,6 +27,7 @@ import {t as words} from '../i18n/index.js';
 import {ENGINE, isKeyEngine, isPlanEngine} from '../renderer/ai-engines.js';
 import {trackFlow} from './flow-health.js';
 import {log as appLog} from './log.js';
+import {registerNoticeHistory} from './notice-handlers.js';   // the bell's list
 import {registerNotifyHandlers} from './notify-handlers.js';   // Settings → Notifications
 import {CV_FILES} from '../renderer/cv-files.js';
 import {officeAddon} from './office-addon.js';   // LibreOffice for a Word CV, downloaded on use
@@ -49,6 +50,7 @@ const stopSession = async (storage, id) => {
 export function registerSetupHandlers(ctx) {
   const {DEMO, connectNotion, dialog, handleImportant, ipcMain, needsNotion, shell, storage, syncCv, trackSetup, getWindow, setNotionFrom, keepLook, renderDocx, toWindow} = ctx;
   registerNotifyHandlers({ipcMain, storage, DEMO, log: appLog});
+  registerNoticeHistory({ipcMain, storage, toWindow});
   const office = officeAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
   registerOfficeHandlers({ipcMain, addon: office, DEMO});
   registerBackgroundBrowserHandlers({ipcMain, addon: backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)}), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
