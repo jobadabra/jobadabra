@@ -98,3 +98,21 @@ test('every start handler awaits the gate, and main passes allowanceGate / aiGat
   assert.match(main, /watchAiCaps\(\)/, 'main listens for runs and refused calls');
   assert.match(read('lib/jobs-handlers.js'), /'checkMail', async \(\) => \(await aiGate\(\)\)/);
 });
+
+// Why (14 Dec 2026, owner: "Pro lane, no daily cap"): Pro by a promo code has no credit by design, and the app refused every AI start with "Our AI needs AI credit".
+test('Pro by a promo code starts AI with no credit; a paid Pro with none is still asked to top up; a line tells the window the plan', async () => {
+  const start = source => {
+    const st = storage({aiFree: true, plan: {at: Date.now(), status: {plan: 'pro', mode: 'promo', hasCredit: false, creditPercent: 0, ...source}}}), sent = [];
+    const out = createAppAllowance({DEMO: false, getLicense: () => ({state: () => ({licensed: false, used: 3, limit: 20, daysLeft: 40, ended: false})}), log() {}, getStorage: () => st, getTelemetry: () => null, toWindow: (...args) => sent.push(args)});
+    return {out, sent};
+  };
+  const code = start({source: 'promo'}), paid = start({});
+  assert.equal(code.out.allowanceBlock(), null);
+  assert.equal(paid.out.allowanceBlock().credit, true);
+  assert.equal(paid.out.allowanceBlock().cap, undefined);
+  code.out.getPlan().caps = async () => DAY_LINE;   // an older site: still the Free line
+  assert.equal((await code.out.allowanceGate()).pro, true);
+  code.out.aiCaps.forget();
+  await code.out.aiCaps.check();
+  assert.deepEqual([code.sent[0][0], code.sent[0][1].pro], ['aiCap', true]);
+});

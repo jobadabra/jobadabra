@@ -172,6 +172,8 @@ export const messages = {
   "codeAlreadyAdded": "Этот код уже добавлен на этом компьютере.",
   "creditAdded": "Добавлено {amount} кредитов ИИ{buys}.",
   "proAlreadyOn": "Pro уже включён.",
+  "aiIncluded": "Включён, без дневного лимита",
+  "aiIncludedNote": "Встроенный ИИ входит в ваш код Pro. Свой ИИ тоже работает.",
   "proThankYou": "Pro включён. Спасибо.",
   "upgradePro": "Перейти на Pro",
   "topUp": "Пополнить",

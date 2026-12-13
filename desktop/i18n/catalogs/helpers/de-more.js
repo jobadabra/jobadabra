@@ -172,6 +172,8 @@ export const messages = {
   "codeAlreadyAdded": "Dieser Code wurde auf diesem Computer bereits hinzugefügt.",
   "creditAdded": "{amount} KI-Guthaben hinzugefügt{buys}.",
   "proAlreadyOn": "Pro ist bereits aktiv.",
+  "aiIncluded": "Enthalten, ohne Tageslimit",
+  "aiIncludedNote": "Die integrierte KI gehört zu deinem Pro-Code. Deine eigene KI geht auch.",
   "proThankYou": "Pro ist aktiv. Vielen Dank.",
   "upgradePro": "Zu Pro wechseln",
   "topUp": "Aufladen",

@@ -40,7 +40,7 @@ test('every refusal for AI credit or a Free AI line opens the dialog: the pop-up
   assert.match(read('renderer/pages/jobs-find.js'), /refused\?\.credit \? openTopupDialog\(refused, \{action: 'Find jobs', retry/, 'the card\'s button');
   assert.match(read('renderer/pages/jobs.js'), /\(!showFindRefused\(refused\) \|\| refused\.credit\)/, 'on the card AND the dialog for credit');
   assert.match(read('preload.cjs'), /onAiCap: callback => ipcRenderer\.on\('aiCap'/);
-  assert.match(read('lib/app-allowance.js'), /toWindow\('aiCap', cap\)/);
+  assert.match(read('lib/app-allowance.js'), /tellCap = cap => toWindow\('aiCap', \{\.\.\.cap, pro: isPro\(\)\}\)[\s\S]*onCapped: cap => tellCap\(cap\)/);
   // No other page opens Settings → Plan for a credit refusal on its own (it would skip the dialog).
   // (startup.js is checked above: its Settings → Plan toast is the trial's end, after the credit case returned with the dialog.)
   for (const file of fs.readdirSync(new URL('../../../renderer/pages/', import.meta.url)).filter(name => name.endsWith('.js') && name !== 'startup.js')) {
@@ -63,12 +63,14 @@ test('the dialog is built from the shared parts, offers a promo code to Pro and 
 test('a Pro by a promo code while paying is off still gets its Plan card: both plans (Free greyed, Pro selected), the credit and a promo code link', async () => {
   const {CODE_CREDIT_NOTE, PLAN_CHOICES, planView} = await import('../../../renderer/plan-view.js');
   const none = planView({mode: 'promo', plan: 'pro', source: 'promo', hasCredit: false, creditPercent: 0});
-  assert.deepEqual([none.kind, none.promo, none.hasCredit, none.label, none.note, none.topups], ['pro', true, false, 'AI credit: none yet', CODE_CREDIT_NOTE, []]);
+  // Why-changed: behavior — our AI comes with a Pro promo code, with no daily line and no credit to buy (owner, 14 Dec 2026: "Pro lane, no daily cap"); the credit card stays for a Pro whose source is not a code.
+  assert.deepEqual([none.kind, none.promo, none.hasCredit, none.label, none.note, none.topups], ['pro', undefined, false, 'Included, no daily limit', 'Built-in AI comes with your Pro code. Your own AI works too.', []]);
+  assert.equal(planView({mode: 'promo', plan: 'pro', hasCredit: false}).note, CODE_CREDIT_NOTE);
   assert.equal(planView({mode: 'promo', plan: 'pro', hasCredit: true, creditPercent: 40, warn: null}).label, 'AI credit: 40% left');
   assert.equal(planView({mode: 'promo', plan: 'free'}), null, 'the free tier in promo mode: unchanged (the license card shows it)');
   assert.deepEqual(PLAN_CHOICES.map(choice => [choice.id, !!choice.disabled]), [['free', true], ['pro', false]]);
   const page = read('renderer/pages/plan.js');
-  assert.match(page, /choiceCards\(PLAN_CHOICES, \{selected: 'pro'/);
+  assert.match(page, /choiceCards\(choicesFor\(view\), \{selected: 'pro'/);
   assert.match(page, /'Top up with a promo code'[\s\S]{0,120}openPromoDialog\(/);
 });
 
@@ -82,8 +84,31 @@ test('the sidebar bar is the AI credit left on our AI, also at none; on an own k
 
 test('a Pro\'s allowance card shows its AI credit on our AI, or a full bar and why on its own AI (owner, 27 Oct 2026)', () => {
   const page = read('renderer/pages/license.js');
-  assert.match(page, /pro \? 'AI credit' :/);
+  assert.match(page, /pro \? pro\.label :/);
+  assert.match(page, /label = 'AI credit'/);
+  assert.match(page, /if \(pro\.included\) return/);   // Pro by a promo code: no credit to count (owner, 14 Dec 2026)
   assert.match(page, /'Unlimited · your own AI'/);
   assert.match(page, /'Unlimited: you use your own AI key, so nothing is counted\.'/);
   assert.match(page, /\$\('license-days-bar'\)\.hidden = licensed && !pro;/);
+});
+
+// Why (14 Dec 2026, the owner's own app, Pro by a promo code, after a restart): the dialog said "Free · today's use reached … Upgrade to Pro". The words follow the plan, then the line.
+test('a Pro never reads "Free" or "Upgrade to Pro", at any line; with credit gone it still tops up', () => {
+  for (const cap of ['day', 'month', 'trial', 'busy', 'busy-month', 'off']) {
+    const words = topupWords({cap, pro: true, text: 'Free AI is busy right now.', resetsAt: '2026-10-28T00:00:00.000Z'}, 'Find jobs', NOW), said = JSON.stringify(words);
+    assert.doesNotMatch(said, /Free|Upgrade/, cap);
+    assert.deepEqual([words.own, words.primary, words.pro], [true, 'Use my own key', false], cap);
+  }
+  assert.match(topupWords({cap: 'day', pro: true}, '', NOW).body, /resets tomorrow/);
+  assert.equal(topupWords({pro: true}, 'Find jobs', NOW).primary, TOP_UP);
+  assert.equal(topupWords({cap: 'credit', pro: true}, 'Find jobs', NOW).primary, TOP_UP);
+});
+
+test('both code boxes forget the old answer when the person types, and empty after a code that worked', () => {
+  for (const file of ['renderer/pages/topup-dialog.js', 'renderer/pages/plan-promo.js']) {
+    const box = read(file);
+    assert.match(box, /addEventListener\('input', \(\) => \{ answer\.textContent = ''; \}\)/, file);
+    assert.match(box, /if \(result\.ok\) \{ field\.value = '';/, file);
+  }
+  assert.equal(redeemWords({ok: true, already: true}), 'Pro is already on.');
 });

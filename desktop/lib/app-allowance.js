@@ -29,18 +29,21 @@ export function createAppAllowance(ctx) {
   const licenseState = () => {
     const base = DEMO ? {licensed: false, license: null, keyProblem: '', used: 12, limit: 20, daysLeft: 41, ended: false} : getLicense().state();
     const plan = getPlan().state(), proMode = ['test', 'live'].includes(plan.mode) ? plan.mode : undefined;
-    if (!base.licensed && plan.plan === 'pro') return {...base, licensed: true, license: {id: 'pro', name: 'Pro', kind: 'pro', until: null}, ended: false, proMode, pro: {creditPercent: plan.hasCredit === false ? null : plan.creditPercent, warn: plan.warn, hasCredit: plan.hasCredit !== false, package: plan.package || null, ourAi: aiFree.isOn(getStorage().settings())}};   // ourAi: the sidebar bar is the credit left (renderer/license-chip.js)
+    if (!base.licensed && plan.plan === 'pro') return {...base, licensed: true, license: {id: 'pro', name: 'Pro', kind: 'pro', until: null}, ended: false, proMode, pro: {creditPercent: plan.hasCredit === false ? null : plan.creditPercent, warn: plan.warn, hasCredit: plan.hasCredit !== false, package: plan.package || null, included: plan.source === 'promo', ourAi: aiFree.isOn(getStorage().settings())}};   // ourAi: the sidebar bar is the credit left (renderer/license-chip.js)
     return {...base, proMode, offer: plan.offer};
   };
   // Free AI's lines for this install (lib/ai-caps.js): a line reached refuses new AI starts below; found after a run or a refused call, the window opens the top-up dialog.
-  const aiCaps = createAiCaps({getStorage, getPlan, onCapped: cap => toWindow('aiCap', cap), log: line => appLog('allowance', line)});
+  // pro: the dialog's words follow the plan, never "Free … Upgrade to Pro" to someone who is Pro (owner, 14 Dec 2026, his own app after a restart).
+  const isPro = () => licenseState().license?.kind === 'pro';
+  const tellCap = cap => toWindow('aiCap', {...cap, pro: isPro()});
+  const aiCaps = createAiCaps({getStorage, getPlan, onCapped: cap => tellCap(cap), log: line => appLog('allowance', line)});
   // Main calls it once: every run's end and every refused AI call ask the site which line was reached.
   // An AI call on a known line is stopped before it goes out, and says so (the window opens the dialog, at most once in a while for steps nobody pressed).
   const watchAiCaps = () => {
     if (DEMO) return;
     pipeline.onRunEnd(() => { aiCaps.check({force: true}).catch(() => {}); });
     setGate(() => aiCaps.known());
-    onRefused(({cap}) => (cap ? toWindow('aiCap', cap) : aiCaps.heard()));
+    onRefused(({cap}) => (cap ? tellCap(cap) : aiCaps.heard()));
     watchKeyHealth(getStorage, {onRejected: engine => { appLog('ai', `the ${engine} key was refused (401)`); toWindow('aiKeyRejected', {engine}); }});   // one rejected call tells Connections and the window
     watchPlanHealth(getStorage, {onSignedOut: family => appLog('ai', `a task said the ${family} plan is signed out`)});   // Settings' plan card and the AI question read it
   };
@@ -55,10 +58,12 @@ export function createAppAllowance(ctx) {
   // Our AI cannot take a new step: Pro's credit gone, or a Free AI line reached (also for what the trial never stops, e.g. Check mail). -> the refusal or null.
   function aiBlock(state = licenseState()) {
     // Pro's credit is gone and our AI is the engine: no free fallback, top-up or own key (an application in progress finishes; this guards what starts new).
-    if (!DEMO && state.pro?.hasCredit === false && aiFree.isOn(getStorage().settings())) return refuse('no AI credit', {ok: false, credit: true, error: t('helperMore.noCreditBlock')});
-    if (!DEMO && state.pro?.warn === 0 && aiFree.isOn(getStorage().settings())) return refuse('AI credit used up', {ok: false, credit: true, error: t('helperMore.creditUsed')});
+    // included: Pro by a promo code has our AI with no credit and no daily line (owner, 14 Dec 2026: "Pro lane, no daily cap"), so no credit is asked for.
+    const needsCredit = !DEMO && !state.pro?.included && aiFree.isOn(getStorage().settings());
+    if (needsCredit && state.pro?.hasCredit === false) return refuse('no AI credit', {ok: false, credit: true, error: t('helperMore.noCreditBlock')});
+    if (needsCredit && state.pro?.warn === 0) return refuse('AI credit used up', {ok: false, credit: true, error: t('helperMore.creditUsed')});
     const cap = DEMO ? null : aiCaps.known();
-    if (cap) return refuse(`Free AI ${cap.capped} line reached`, {ok: false, credit: true, cap: cap.capped, resetsAt: cap.resetsAt, error: cap.message || t('allowanceNotice.unavailable')});
+    if (cap) return refuse(`Free AI ${cap.capped} line reached`, {ok: false, credit: true, cap: cap.capped, resetsAt: cap.resetsAt, pro: state.license?.kind === 'pro', error: cap.message || t('allowanceNotice.unavailable')});
     return null;
   }
   function allowanceBlock() {

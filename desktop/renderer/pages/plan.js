@@ -13,6 +13,9 @@ import {BADGE} from '../pro-promise.js';
 
 const REFRESH_MS = 10 * 60 * 1000;
 
+/** The two plan cards; for Pro by a promo code the Pro card itself says the AI is included (the allowance card above says the rest). */
+const choicesFor = view => PLAN_CHOICES.map(choice => (view.included && choice.id === 'pro' ? {...choice, text: view.note} : choice));
+
 function render(view) {
   show($('setting-plan'), !!view);
   if (!view) return;
@@ -41,9 +44,14 @@ function render(view) {
     return;
   }
   // A Pro sees both plans, Free greyed and Pro selected (owner, 27 Oct 2026), then the AI credit below.
-  const plans = choiceCards(PLAN_CHOICES, {selected: 'pro', label: t('pagesPlans.yourPlan')});
+  const plans = choiceCards(choicesFor(view), {selected: 'pro', label: t('pagesPlans.yourPlan')});
   plans.classList.add('is-pair', 'plan-choices');
   body.append(plans);
+  if (!view.included) creditPart(body, view);
+}
+
+/** A Pro's AI credit under the plans: what is left, and the ways to add more. */
+function creditPart(body, view) {
   if (view.hasCredit) {
     const bar = el('div', 'bar license-bar', ''), fill = el('span', '', '');
     fill.style.width = `${Math.max(2, view.percent)}%`;

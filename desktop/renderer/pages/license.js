@@ -27,6 +27,14 @@ function showChip(state) {
   $('allowance-chip-fill').style.width = `${shown.percent}%`;
 }
 
+/** A Pro's second number: on our AI the credit left (or "included" with a promo code, which has no credit to count), on its own AI a full bar and why. `shown`: the sidebar's chip. */
+function proWords(pro, shown) {
+  const label = t('pagesPlans.aiCredit'), full = {percent: 100, tone: 'good'};
+  if (!pro?.ourAi) return {...full, label, left: t('pagesPlans.unlimitedOwn'), note: t('pagesPlans.ownAiNotCounted')};
+  if (pro.included) return {...full, label: t('helperMore.builtInAi'), left: t('helperMore.aiIncluded'), note: t('helperMore.aiIncludedNote')};
+  return {percent: shown.percent, tone: shown.tone, label, left: shown.text.replace(/^AI credit /, '') + t('pagesFinalCopy.left'), note: pro.hasCredit === false || !pro.creditPercent ? t('pagesPlans.noCredit') : t('pagesPlans.noEnd')};
+}
+
 export function showLicense(state) {
   showChip(state);
   const {licensed, ended} = state;
@@ -39,15 +47,14 @@ export function showLicense(state) {
   $('license-used-label').textContent = licensed ? t('pagesPlans.applicationsSent') : t('pagesPlans.applicationsUsed');
   $('license-used').textContent = licensed ? t('pagesDynamicProfileReady.m253', {"used": state.used}) : t('pagesShortJobs.m211', {"used": shown.used, "limit": state.limit});
   // A Pro's second number is its AI credit (owner, 27 Oct 2026): on our AI the credit left, a bar like the sidebar's; on its own AI a full bar, unlimited, and why.
-  const pro = state.license?.kind === 'pro', ourAi = pro && !!state.pro?.ourAi;
-  const noCredit = state.pro?.hasCredit === false || !state.pro?.creditPercent;
-  $('license-days-label').textContent = pro ? t('pagesPlans.aiCredit') : licensed ? t('pagesPlans.licensedTo') : t('pagesPlans.daysLeft');
-  $('license-days').textContent = pro ? (ourAi ? shown.text.replace(/^AI credit /, '') + t('pagesFinalCopy.left') : t('pagesPlans.unlimitedOwn')) : licensed ? state.license.name : t('pagesShortJobs.m212', {"daysLeft": state.daysLeft});
+  const pro = state.license?.kind === 'pro' ? proWords(state.pro, shown) : null;
+  $('license-days-label').textContent = pro ? pro.label : licensed ? t('pagesPlans.licensedTo') : t('pagesPlans.daysLeft');
+  $('license-days').textContent = pro ? pro.left : licensed ? state.license.name : t('pagesShortJobs.m212', {"daysLeft": state.daysLeft});
   $('license-bar').hidden = licensed;
   $('license-days-bar').hidden = licensed && !pro;
   if (pro) {
-    $('license-days-bar').firstElementChild.style.width = `${ourAi ? shown.percent : 100}%`;
-    $('license-days-bar').dataset.tone = ourAi ? shown.tone : 'good';
+    $('license-days-bar').firstElementChild.style.width = `${pro.percent}%`;
+    $('license-days-bar').dataset.tone = pro.tone;
   } else if (shown) {
     $('license-bar').firstElementChild.style.width = `${shown.percent}%`;
     $('license-bar').dataset.tone = shown.tone;
@@ -56,7 +63,7 @@ export function showLicense(state) {
     $('license-days-bar').firstElementChild.style.width = `${Math.max(2, Math.round(daysUsed / 60 * 100))}%`;
     $('license-days-bar').dataset.tone = (state.daysLeft ?? 60) <= 5 ? 'bad' : 'info';
   }
-  $('license-note').textContent = pro ? (!ourAi ? t('pagesPlans.ownAiNotCounted') : noCredit ? t('pagesPlans.noCredit') : t('pagesPlans.noEnd'))
+  $('license-note').textContent = pro ? pro.note
     : licensed ? (state.license.until ? t('pagesDynamicProfileReady.m254', {"until": state.license.until}) : t('pagesPlans.noEnd'))
     : ended ? t('pagesDynamicProfileReady.m255', {"byStore": byStore(t('pagesPlans.trackingNotion'), t('pagesPlans.trackingLocal'))})
       : '';   // the rule is the page's subtitle; the one line about Pro is below

@@ -99,7 +99,7 @@ export async function init() {
   guardLeave('settings', aiLeaveGuard);   // leaving Settings while the AI chosen there cannot run asks first (owner, 8 Dec 2026); here, not at load: nav.js may still be loading (an import cycle)
   applyAiNames();   // the static texts name the AI the user chose (renderer/ai-name.js)
   // A Free AI line found after a run or a refused AI step (lib/ai-caps.js): the top-up dialog, at most once per half hour for steps nobody pressed.
-  window.pilot.onAiCap?.(cap => openTopupDialog({cap: cap.capped, resetsAt: cap.resetsAt, text: plainError(cap.message)}));
+  window.pilot.onAiCap?.(cap => openTopupDialog({cap: cap.capped, resetsAt: cap.resetsAt, pro: cap.pro, text: plainError(cap.message)}));
   // The provider refused the saved AI key: every AI step fails the same way, so one pop-up says why and opens the card that fixes it (lib/ai-key-health.js).
   window.pilot.onAiKeyRejected?.(async () => {
     shared.state = await window.pilot.state();
