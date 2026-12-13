@@ -43,7 +43,7 @@
     // operators (page/controls.js) get the same answers, act only on a control an answer was matched to, and verify each.
     const operated = await window.__jobadabraControls.fill(answers, {skip: question => LEGAL.test(question)}).catch(() => []);
     for (const result of operated) {
-      if (result.unmatched) continue;   // a control no answer fit: only counted for learning (page/controls.js), no row to the person
+      if (result.unmatched || result.kept) continue;   // a control no answer fit: only counted for learning (page/controls.js), no row to the person; kept: it already holds the site's or the person's choice
       if (result.ok) filled += 1; else todo.push(`Pick "${result.value}" for: ${result.question}${result.why ? ` (${result.why})` : ''}`);
     }
     // Which kind of control and fingerprint worked or not: no question, no answer.

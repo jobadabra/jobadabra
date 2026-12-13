@@ -155,7 +155,7 @@
       if (!el.id && !el.name) el.id = `jp-field-${++unnamed}`;
       const options = window.__jobadabraReadBack.choicesOf(el);
       fields.push({field: el.id || el.name, label: labelOf(el), type: 'select', custom: true, required: el.getAttribute('aria-required') === 'true' || window.__jobadabraRequired.marked(el),
-        ...(options.length ? {options} : {}), filled: window.__jobadabraReadBack.holds(el), legal: LEGAL.test(labelOf(el))});
+        ...(options.length ? {options} : {}), filled: window.__jobadabraReadBack.answered(el), legal: LEGAL.test(labelOf(el))});
     }
     return fields.filter(f => f.field);
   };

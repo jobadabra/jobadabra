@@ -121,10 +121,17 @@
     }
     const pick = options.find(option => norm(option.textContent) === wanted) || options.find(option => norm(option.textContent).startsWith(wanted));
     if (pick && refuses(pick)) return REFUSED;
+    const back = globalThis.window?.__jobadabraReadBack;
+    if (!(pick && norm(pick.textContent) === norm(trigger.textContent)) && back?.choiceThere(trigger, options)) {   // the site's or the person's own choice: closed again, never changed
+      (globalThis.__jobadabraPress?.(opener) || opener.click());
+      return {ok: false, kept: true, why: 'it holds another choice'};
+    }
     if (!pick) { (globalThis.__jobadabraPress?.(opener) || opener.click()); return {ok: false, why: options.length ? `no option "${clean(value)}"` : 'the list did not open'}; }
     (globalThis.__jobadabraPress?.(pick) || pick.click());
     await wait(150);
-    return norm(trigger.textContent || trigger.value).includes(norm(pick.textContent)) ? {ok: true} : {ok: false, why: 'the choice did not show'};
+    if (!norm(trigger.textContent || trigger.value).includes(norm(pick.textContent))) return {ok: false, why: 'the choice did not show'};
+    back?.notePick(trigger);   // our own pick: the only sign the check before an automatic send takes from a menu that is no input
+    return {ok: true};
   }
 
   // The operator a recipe may configure for each kind of control found here.

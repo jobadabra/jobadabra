@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600} [role=combobox]{min-width:220px;min-height:30px;text-align:left} [role=listbox]{border:1px solid #888;position:absolute;background:#fff} [role=option]{padding:6px}</style></head><body>
+<h1>Your application</h1>
+<!-- Menus drawn as buttons, as a design library draws them: no input, the star only in the label, a placeholder and a choice that differ by a class name only. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="field"><label for="city">Location<span> * (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" id="city" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="hint">Select your city</span></button><svg aria-hidden="true" width="8" height="8"></svg></div></div></div>
+<div class="field"><label for="visa">Do you need a visa<span> * (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" id="visa" role="combobox" aria-haspopup="listbox" aria-expanded="false"></button><svg aria-hidden="true" width="8" height="8"></svg></div></div></div>
+<div class="field"><label for="lang">Application language<span> * (required)</span></label><div class="sel" tabindex="-1"><div role="group"><button type="button" id="lang" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="text">English</span></button><svg aria-hidden="true" width="8" height="8"></svg></div></div></div>
+<button type="submit">Send application</button>
+</form>
+<script>
+const choices = {city: ['Geneva', 'Zurich'], visa: ['Yes', 'No'], lang: ['English', 'German']};
+document.addEventListener('click', event => {
+  const option = event.target.closest('[role=option]'), trigger = event.target.closest('[role=combobox]'), open = document.querySelector('[role=listbox]');
+  if (option) {
+    const own = document.getElementById(option.parentElement.dataset.of), text = document.createElement('span');
+    text.className = 'text'; text.textContent = option.textContent; own.replaceChildren(text); own.dataset.value = option.textContent;
+  }
+  if (open) { document.getElementById(open.dataset.of).setAttribute('aria-expanded', 'false'); open.remove(); if (option || open.dataset.of === trigger?.id) return; }
+  if (!trigger) return;
+  trigger.setAttribute('aria-expanded', 'true');
+  trigger.insertAdjacentHTML('afterend', `<div role="listbox" data-of="${trigger.id}">${choices[trigger.id].map(text => `<div role="option" aria-selected="false">${text}</div>`).join('')}</div>`);
+});
+</script></body></html>

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {submissionPage} from '../../../../extension/background-submit.js';
 
-globalThis.__jobadabraAsked = {open: () => []};   // the page reader (extension/page/asked-fields.js): nothing open on this fake page
+globalThis.__jobadabraAsked = {open: () => [], unproven: () => []};   // the page reader (extension/page/asked-fields.js): nothing open on this fake page
 
 function fakePage({top = 464, viewport = 413, coveredBy = null} = {}) {
   let scrolled = 0;

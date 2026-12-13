@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {submissionPage} from '../../extension/background-submit.js';
 
 const missing = [];   // what the page reader (extension/page/asked-fields.js) says is still open on the fake page
-globalThis.__jobadabraAsked = {open: () => missing};
+globalThis.__jobadabraAsked = {open: () => missing, unproven: () => []};
 
 test('final click requires one visible named control, valid fields, unchanged seal and no password/unfinished draft', async () => {
   let clicks = 0;

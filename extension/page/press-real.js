@@ -53,7 +53,8 @@
     const control = controlOf(field), answer = answerOf(field);
     if (control?.kind !== 'menu' || !norm(answer)) return null;
     const list = (id => (id ? document.getElementById(id) : null))(control.el.getAttribute('aria-controls'));
-    const option = optionFor([...(list || document).querySelectorAll('[role=option]')].filter(shown), answer);
+    const options = [...(list || document).querySelectorAll('[role=option]')].filter(shown), option = optionFor(options, answer);
+    if (!holds(control, answer) && window.__jobadabraReadBack?.choiceThere(control.el, options)) { window.__jobadabraForgetNotTaken?.(field); return spotOf(control.el); }   // the site's or the person's choice: the same press closes the list
     return option ? spotOf(option) : null;
   };
   // After the press: written in the control's attempt log, and whether it holds the answer now; one that does is no longer "not taken".
@@ -62,7 +63,7 @@
     if (!control) return false;
     const taken = holds(control, answer);
     window.__jobadabraAttempts?.note(control.el, 'press_real', before.get(field), taken);
-    if (taken) window.__jobadabraForgetNotTaken?.(field);
+    if (taken) { window.__jobadabraForgetNotTaken?.(field); if (control.kind === 'menu') window.__jobadabraReadBack?.notePick(control.el); }
     return taken;
   };
 })();
