@@ -9,6 +9,7 @@ import {$, show} from './core.js';
 import {loadJobs} from './jobs.js';
 import {guardLeave, openView, remembered} from './nav.js';
 import {aiLeaveGuard, bindEngineToast} from './ai-engine.js';
+import {bindConsentToast} from './cloud-consent.js';
 import {listenForAiNeed} from './ai-needed-ask.js';
 import {restoreView} from '../view-memory.js';
 import {PANEL_KEY, openActivity} from './activity.js';
@@ -68,6 +69,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   return toast;
 }
 bindSettingToast(toastMessage);   // every Settings save (setting-save.js)
+bindConsentToast(toastMessage);   // a scheduled run our servers refused (pages/cloud-consent.js)
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)
 bindEngineToast(toastMessage);   // the AI switch's "Switched to <name> · Undo" (pages/ai-engine.js)
 bindOpenSetting(openSetting);   // its Chrome way's "connect the extension first" (owner, 3 Dec 2026: Chrome-first)

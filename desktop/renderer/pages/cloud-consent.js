@@ -10,7 +10,10 @@ import {$, show} from './core.js';
 import {settingDone} from '../setting-save.js';
 import {shared} from './shared.js';
 import {refusedWords} from '../schedule-line.js';
-import {toastMessage} from './startup.js';
+
+let toastMessage = () => null;
+/** Takes startup.js toastMessage, once at start: startup.js reaches this page, so importing it here would be a cycle. */
+export const bindConsentToast = toast => { toastMessage = toast; };
 
 const word = key => t(`pagesCloudConsent.${key}`);
 
