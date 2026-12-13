@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createMoments, missedCheck, MISSED_GRACE_MS} from '../../../lib/always-on-moments.js';
-import {missedWords} from '../../../renderer/hosted-words.js';
+import {firstWords, missedWords} from '../../../renderer/hosted-words.js';
 
 const HOUR = 3600 * 1000;
 const at = (h, m = 0) => new Date(2026, 10, 2, h, m).getTime();
@@ -75,4 +75,45 @@ test('the words: the due time in the person\'s own clock, honest about asleep or
   assert.match(words.body, /asleep or off/);
   assert.ok(words.body.includes(`even when your ${process.platform === 'win32' ? 'PC' : 'Mac'} is off`));
   assert.equal(missedWords(new Date(at(14, 5)).toISOString()).title, 'Your 14:05 check didn\'t run');
+});
+
+test('the first search that ended is asked about once, also after a restart; a stopped first search and any later one are not', () => {
+  const settings = {setupDone: true}, again = () => createMoments(fake(settings));
+  const moments = again();
+  moments.searched({trigger: 'first', stopped: true});
+  assert.equal(moments.next(), null, 'stopped: nothing was found yet');
+  moments.searched({trigger: 'you'});
+  assert.equal(moments.next(), null, 'somebody who searched before this version is not a new user');
+  settings.lastSearchAt = '2026-12-14T08:00:00.000Z';
+  moments.searched({trigger: 'first'});
+  assert.deepEqual(moments.next(), {moment: 'first', latest: true});
+  assert.equal(again().next()?.moment, 'first', 'the app closed before it could show');
+  settings.lastSearchAt = '2026-12-15T08:00:00.000Z';
+  assert.deepEqual(again().next(), {moment: 'first', latest: false}, 'a later search changed the list: no number is said for the first one');
+  again().shown('first');
+  assert.equal(again().next(), null);
+  again().searched({trigger: 'first'});
+  assert.equal(again().next(), null, 'asked once for the install');
+});
+
+test('the first question is never asked while Always on is on or cannot run, and it goes before a missed check', () => {
+  const settings = base({hostedSearch: {on: true}});
+  const moments = createMoments(fake(settings));
+  moments.note(at(9));
+  moments.searched({trigger: 'first'});
+  assert.equal(moments.next(), null);
+  settings.hostedSearch = {...settings.hostedSearch, on: false};
+  assert.equal(moments.next().moment, 'first');
+  assert.equal(createMoments(fake(settings), {available: () => false}).next(), null);
+});
+
+test('the first question says what the plan gives, and promises no form filling on our servers', () => {
+  const free = firstWords({count: 24, latest: true, pro: false}), pro = firstWords({count: 24, latest: true, pro: true});
+  assert.match(free.body, /found 24 jobs/);
+  assert.equal(free.lines[0], 'Free plan: one search a day, paid from your free AI credit.');
+  assert.equal(pro.lines[0], 'Pro: each search uses your AI credit.');
+  assert.match(free.lines[1], /encrypted on our servers.*deleted/);
+  assert.match(firstWords({count: 1, latest: true}).body, /found 1 job\./);
+  assert.doesNotMatch(firstWords({count: 24, latest: false}).body, /\d/);
+  for (const words of [free, pro]) assert.doesNotMatch(JSON.stringify(words), /form|submit|appl(y|ies|ication)/i);
 });

@@ -8,7 +8,8 @@ import {emailOf} from './notify-channel.js';
 import {consented} from './email-consent.js';
 import {turnOnShared} from './hosted-email.js';
 import * as mail from './mail-choices.js';
-import {createMoments} from './always-on-moments.js';
+import {MOMENTS, createMoments} from './always-on-moments.js';
+import {onSearchDone} from './search-report.js';
 import {isTwin} from './twin.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {eraseKeepingResults} from './cloud-runs-wire.js';
@@ -26,13 +27,16 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   if (!DEMO && !isTwin()) {   // a twin runs no schedule (lib/twin.js), so its due time is always in the past
     moments.note();
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
+    onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
   const erased = work => eraseKeepingResults(storage, cloudRunsOf(storage), work);   // what our servers sent is collected before and after their copies go
-  ipcMain.handle('hostedMoment', async () => (DEMO ? null : moments.next()));
-  ipcMain.handle('hostedMomentShown', async (_, name) => { if (!DEMO && name === 'missed') moments.shown(name); return {ok: true}; });
+  const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
+  let demoShown = false;
+  ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
+  ipcMain.handle('hostedMomentShown', async (_, name) => { if (DEMO) demoShown = true; else if (MOMENTS.includes(name)) moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
     const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
-    return {...hosted.state(storage), canRun: !DEMO && hosted.canRun(storage), canGetKey: !DEMO && hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+    return {...hosted.state(storage), canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
   // Picking "On our servers" with no key here: the free key, then whether our servers take a schedule (the site can only say so to an install with a key).
   ipcMain.handle('hostedKey', async () => {
