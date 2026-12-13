@@ -9,6 +9,8 @@ If it was found by the AI SCREENSHOT REVIEW, look at the picture (.heal/screensh
 - a guess about how the app works inside ("it cannot know X without Y"): check where the data really comes from before agreeing.
 It is right, and important, when the page shows a false status, a wrong number, or technical text (an API error, JSON, a stack trace) to a person.
 
+For a finding about a generated CV draft, compare the draft with the answers actually supplied and the code that maps them to fields before judging missing content or labels. The two #0 profile findings, "Draft CV fields mislabeled and mostly empty" and "AI-built CV draft has empty Summary/Skills and an unlabeled", had the same cause: "Engineer · Acme Corp" was the job-specific heading for a role box, and empty Skills and bullets reflected sparse answers. That heading alone is not a mislabeled field, and an empty Summary, Skills or role box alone does not prove failed generation. Do not assume the answers were sparse: verify them. Supplied content that is lost, content mapped to the wrong field, or a demonstrated generation failure is still a real problem; use `needs-human` when the evidence cannot establish which happened.
+
 If it was found by the AI CODE REVIEW (it read the changes, it ran nothing), open the file at the line, follow the scenario through the code, and say `real` only if it can happen.
 
 If it was found by the LAYOUT CHECK, read what the text in the element IS: an overflow of technical text means the real bug is the text (say so: `real`).
