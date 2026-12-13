@@ -12,6 +12,7 @@ import {readinessOf} from './apply-readiness-registry.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {APPLY_HOURS, cadence} from './cadence.js';
 import {log as appLog} from './log.js';
+import {isTwin} from './twin.js';
 import {linkedinAddress, readableAddress} from './submit-proof.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {splitBatch} from '../renderer/apply-split.js';
@@ -130,8 +131,9 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
   return {check};
 }
 
-/** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes. -> {stop()}. */
+/** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes; never in a twin, which runs nothing on a schedule (lib/twin.js). -> {stop()}. */
 export function startScheduledApply(storage, {applyBatch, powerMonitor}) {
+  if (isTwin()) return {stop: () => {}};
   const {check} = createScheduledApply(storage, {applyBatch});
   const timer = setInterval(check, TICK_MS), first = setTimeout(check, 60 * 1000);
   powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000));

@@ -13,16 +13,18 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 
 - Checking and Ready to send are two things: a check reads a form and fills nothing; Ready to send fills it and holds it for the person. The check is a step of every run, not a row of its own.
 - Times: Off, once (09:00) or twice a day (09:00, 17:00). 3 jobs a run. Ready to send keeps at most 3 forms waiting. A missed time of today gives one run when the app opens.
-- Both start Off. Apply for me needs Full automation on and confirmed in Settings, read again at every run. Never LinkedIn. The Submit gate is unchanged, so a captcha that shows up only later still stops the job.
+- Ready to send is On for everyone (09:00 and 17:00), installs that already exist included; Apply for me is Off (owner, 13 Dec 2026, through the coordinator). A fresh install reads it in one line at the end of setup; an existing one gets one notice after the update: what it does, that it never submits, and the switch that turns it off. No run starts before that line or notice was shown. PR 1 ships both Off: the default changes with the rows (5/8). Apply for me needs Full automation on and confirmed in Settings, read again at every run. Never LinkedIn. The Submit gate is unchanged, so a captcha that shows up only later still stops the job.
 - State: `settings.schedule.{ready,apply}` (times a day) and `settings.scheduledApply` (`since` per row, `taken`, `unread`), written only by `lib/scheduled-apply.js`.
-- Messages: one per run, only when the person can act (the rule of #4617: one path per event).
-- Known limit until 2/7: the hidden browser reads no form while an application is open in it, so with forms waiting a run uses stored checks only.
+- Report: one per run (the rule of #4617: one path per event): forms filled, how many jobs can be applied automatically, how many need the person's answers, with one action to where they answer. Nothing when the result did not change.
+- Jobs list: a badge on jobs whose stored check is fully ready, by the same test Apply for me uses.
+- Known limit until 2/8: the hidden browser reads no form while an application is open in it, so with forms waiting a run uses stored checks only.
 
 ## Progress
-- [x] 1/7 The scheduled run: pool, limits, times; nothing in the app turns it on yet (proof: desktop/test/guards/safety/scheduled-apply.test.js)
-- [ ] 2/7 Checks can run while finished forms wait in the hidden browser
-- [ ] 3/7 One message per run: macOS or pop-up, Telegram, e-mail
-- [ ] 4/7 Both rows live, the CLAUDE.md safety line, practice app proof
-- [ ] 5/7 The popup after Always on is enabled
-- [ ] 6/7 Site: the cloud fill opens beyond the owner's install, with limits
-- [ ] 7/7 The computer hands its next run to the cloud when it leaves
+- [x] 1/8 The scheduled run: pool, limits, times; nothing in the app turns it on yet (proof: desktop/test/guards/safety/scheduled-apply.test.js)
+- [ ] 2/8 Checks can run while finished forms wait in the hidden browser
+- [ ] 3/8 Jobs list: the "fully ready" badge, and its filter if cheap
+- [ ] 4/8 One report per run: macOS or pop-up, Telegram, e-mail
+- [ ] 5/8 Both rows live with their start states, the CLAUDE.md safety line, practice app proof
+- [ ] 6/8 The popup after Always on is enabled
+- [ ] 7/8 Site: the cloud fill opens beyond the owner's install, with limits
+- [ ] 8/8 The computer hands its next run to the cloud when it leaves
