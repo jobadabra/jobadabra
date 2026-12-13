@@ -48,6 +48,7 @@ export function registerSystemHandlers(ctx) {
   // What lives only on this Mac: the weekly automatic backup (lib/backup.js), or now.
   ipcMain.handle('showFile', (_, file) => { if (typeof file === 'string' && path.isAbsolute(file) && fs.existsSync(file)) shell.showItemInFolder(file); });
   ipcMain.handle('dataCancel', () => dataJob.cancel());
+  const backupsFolder = () => backup.folder(undefined, undefined, {dir: storage.dir});
   ipcMain.handle('backupNow', () => backupNow('button'));
   // Clear my job list (src/clear_jobs.py): the counts first; the clear itself after a backup, and only if the backup was made.
   ipcMain.handle('clearJobsPlan', (_, options) => DEMO ? {ok: true, clear: 84, keep: 12, dismissed: 3} : pipeline.clearJobs(storage, {...options, dryRun: true}).catch(error => ({ok: false, error: error.message})));
@@ -61,9 +62,9 @@ export function registerSystemHandlers(ctx) {
     if (result?.ok) viewCache.jobsCleared(storage);
     return result;
   });
-  ipcMain.handle('showBackups', () => { fs.mkdirSync(backup.folder(), {recursive: true}); return shell.openPath(backup.folder()); });
+  ipcMain.handle('showBackups', () => { const dir = backupsFolder(); fs.mkdirSync(dir, {recursive: true}); return shell.openPath(dir); });
   ipcMain.handle('backupStatus', () => ({at: storage.settings().lastBackupAt || null, file: storage.settings().lastBackupFile || null,
-    folder: backup.folder(), place: backup.place(backup.folder())}));
+    folder: backupsFolder(), place: backup.place(backupsFolder())}));
   // Export: one file with this computer's Jobadabra data (keys only when asked: they're in plain text there).
   // notion: also a read-only copy of the whole Notion workspace (notion.json), to keep or move elsewhere.
   handleImportant('exportProfile', 'Exporting your data', async (_, {keys = false, accounts = false} = {}) => {
