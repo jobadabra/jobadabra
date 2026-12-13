@@ -1,4 +1,4 @@
-/* global document, window, KeyboardEvent */
+/* global MutationObserver, document, window, KeyboardEvent */
 // Focus, layer 2 (1 Nov 2026, owner: "I'd like the beta to have only the critical e2e/user journeys"): moved from the e2e `focus` suite. A real SQLite store in a temp folder
 // is seeded with the suite's dummy search; the engine (`python -m src.focus`) hands Focus its payload exactly as the app does; the app's own window, in demo mode with that
 // payload, is read as a person reads it. Writes (Done, Skip, the daily target) go through the engine's own commands, and the next payload shows their effect.
@@ -68,9 +68,11 @@ before(() => {
       box.value = '3'; box.dispatchEvent(new Event('input', {bubbles: true}));
       await kit.refresh();
       out.typed = box.value;
+      // Why (13 Dec 2026): a save closes the box, then reads Focus again, and this window's Focus file still says 5. Looking every few ms saw 3 or 5, whichever came first (5 of 6 runs red);
+      // the observer runs in the moment the box closes.
+      new MutationObserver(() => { out.savedBox ??= box.value; }).observe(document.querySelector('#focus-target-row'), {attributeFilter: ['hidden']});
       box.dispatchEvent(new Event('change', {bubbles: true}));
-      await kit.until(() => document.querySelector('#focus-target-row').hidden, 'the saved target to close its box');
-      out.savedBox = box.value;
+      await kit.until(() => out.savedBox !== undefined, 'the saved target to close its box');
       // Done on the recruiter, Skip on the unknown employer.
       kit.showAll();
       const beforeDone = kit.upNext().length;
