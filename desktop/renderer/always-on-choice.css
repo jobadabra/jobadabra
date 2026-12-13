@@ -17,6 +17,9 @@
 /* The privacy line and its button (PR 7, 5 Nov 2026): one row, the sentence then the button; the button wraps under it when the card is narrow. */
 .aon-privacy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
 .aon-privacy[hidden], #aon-protect-open[hidden] { display: none; }
+.aon-key-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
+.aon-key-step[hidden], #aon-key-retry[hidden] { display: none; }
+.aon-key-step > p { margin: 0; min-height: 0; }
 .aon-privacy > p { flex: 1 1 18rem; margin: 0; }
 
 /* The popup: each measure is a title with its chip on one line and its sentence under it. A tone bar on the left says protection (green), to know (blue) or what it is not (amber). */

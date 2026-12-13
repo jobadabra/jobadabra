@@ -8,5 +8,7 @@ export default {
   "freeNotRegular": "Questa non è un’installazione standard, quindi l’IA integrata non viene contattata.",
   "notionTimeout": "Notion non ha risposto entro 5 minuti. Riprova oppure usa «Problemi? Usa un token» qui sotto.",
   "notionMissingToken": "Notion non ha inviato un token. Riprova.",
-  "browserOpenFailed": "Non è stato possibile aprire il browser."
+  "browserOpenFailed": "Non è stato possibile aprire il browser.",
+  "hostedKeyFailed": "Non è stato possibile ottenere la tua chiave gratuita. Controlla la connessione e riprova.",
+  "hostedKeyTomorrow": "Per oggi i nostri server non danno altre chiavi gratuite alla tua rete. Riprova domani."
 };

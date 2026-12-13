@@ -8,5 +8,7 @@ export default {
   "freeNotRegular": "Aceasta nu este o instalare obișnuită, așa că AI integrată nu este contactată.",
   "notionTimeout": "Notion nu a răspuns în 5 minute. Încearcă din nou sau folosește „Ai probleme? Folosește un token” de mai jos.",
   "notionMissingToken": "Notion nu a trimis un token. Încearcă din nou.",
-  "browserOpenFailed": "Browserul nu a putut fi deschis."
+  "browserOpenFailed": "Browserul nu a putut fi deschis.",
+  "hostedKeyFailed": "Cheia ta gratuită nu a putut fi obținută acum. Verifică conexiunea și încearcă din nou.",
+  "hostedKeyTomorrow": "Serverele noastre nu mai dau azi chei gratuite rețelei tale. Încearcă din nou mâine."
 };

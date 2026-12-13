@@ -211,6 +211,7 @@ export const messages = {
   "easiest": "Easiest",
   "notOpenYet": "Not open yet",
   "needsFreePro": "Needs Built-in AI or a Pro plan",
+  "gettingKey": "Getting your free key…",
   "oursMorning": "Nothing to set up. New matches by e-mail every morning, using your Built-in AI.",
   "onOwnAccounts": "On your own accounts",
   "advanced": "Advanced",

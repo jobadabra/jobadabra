@@ -1,5 +1,6 @@
 // The hosted Always on IPC (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §4): turn it on or off, read its state, download my data, push the profile again after a change.
 // main.js passes in the services they share. Guard: test/unit/main/hosted-search.test.js and test/guards/rules/ipc.test.js.
+import {displayText} from '../i18n/display-values.js';
 import * as hosted from './hosted-search.js';
 import * as pipeline from './pipeline.js';
 import {emailOf} from './notify-channel.js';
@@ -16,7 +17,7 @@ import {isTwin} from './twin.js';
 export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerMonitor, storage, toWindow}) {
   const engine = args => pipeline.run(storage, args);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
-  const moments = createMoments(storage, {available: () => hosted.canRun(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
+  const moments = createMoments(storage, {available: () => hosted.canRun(storage) || hosted.canGetKey(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
   if (!DEMO && !isTwin()) {   // a twin runs no schedule (lib/twin.js), so its due time is always in the past
     moments.note();
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
@@ -25,7 +26,13 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   ipcMain.handle('hostedMomentShown', async (_, name) => { if (!DEMO && name === 'missed') moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
     const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
-    return {...hosted.state(storage), canRun: !DEMO && hosted.canRun(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+    return {...hosted.state(storage), canRun: !DEMO && hosted.canRun(storage), canGetKey: !DEMO && hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+  });
+  // Picking "On our servers" with no key here: the free key, then whether our servers take a schedule (the site can only say so to an install with a key).
+  ipcMain.handle('hostedKey', async () => {
+    if (DEMO) return {ok: true, open: true};
+    const got = await hosted.ensureKey(storage);
+    return got.ok ? {ok: true, open: await hosted.isOpen(storage)} : {...got, error: displayText(got, got.error)};
   });
   ipcMain.handle('hostedOn', async (_, given) => {
     if (DEMO) return {ok: true};
@@ -33,7 +40,7 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
     if (done.ok && was !== 'always') mail.alwaysOnTurnedOn(storage).catch(() => {});   // every mail switch turns on (lib/mail-choices.js); never holds the setup up
     if (done.ok) hosted.pullInbox(storage, engine).then(pulled => { if (pulled.added) toWindow('hostedArrived', pulled); }).catch(() => {});
-    return done;
+    return done.error ? {...done, error: displayText(done, done.error)} : done;
   });
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : hosted.turnOff(storage)));
   ipcMain.handle('hostedDelete', async () => (DEMO ? {ok: true} : hosted.deleteData(storage)));   // at any time, also while off (owner, 27 Oct 2026)

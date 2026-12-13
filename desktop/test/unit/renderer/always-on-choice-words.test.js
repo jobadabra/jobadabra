@@ -22,7 +22,10 @@ test('our servers is not pickable and says why while the site is not open; the o
   assert.deepEqual([ours.id, ours.disabled, ours.note], ['ours', true, 'Not open yet']);
   assert.deepEqual([own.id, own.disabled], ['own', false]);
   assert.equal(choices({open: true})[0].disabled, false);
-  const noKey = choices({open: true, canRun: false})[0];   // a person with only their own key cannot use our servers
+  const keyless = choices({open: true, canRun: false, canGetKey: true})[0];   // picking it gets the free key (owner, 13 Dec 2026)
+  assert.deepEqual([keyless.disabled, keyless.note], [false, '']);
+  assert.deepEqual([choices({open: false, canRun: false, canGetKey: true})[0].disabled], [true], 'a closed site stays closed');
+  const noKey = choices({open: true, canRun: false})[0];   // the site is switched off for this run: no key to get
   assert.deepEqual([noKey.disabled, noKey.note], [true, 'Needs Built-in AI or a Pro plan']);
 });
 

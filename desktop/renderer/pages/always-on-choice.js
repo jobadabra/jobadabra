@@ -1,5 +1,7 @@
 // Settings: the one Always on card where the person picks a way (owner, 4 Nov 2026). It sits above the GitHub card (connections.js) and the "our servers" card (hosted.js)
 // and shows only the picked way's card under it, so Settings reads as one card. Nothing turns off by itself: the card says what is running and where to turn it off.
+import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
 import {el, pill, choiceCards} from '../components.js';
 import {icon} from '../icons.js';
 import {$, show} from './core.js';
@@ -12,18 +14,37 @@ import {NAME, LEAD, choices, oursPickable, pill as statePill, running, startWay,
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
 let picked = '', lastNow;
+let keyStep = null;   // getting the free key for "on our servers": {error: ''} while it runs, {error} after a failure, else null
 
 const nowRunning = () => running({hostedOn: !!shared.hosted?.on, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
-// Our servers can take it: the site is open and this install holds the in-house key (Free AI or Pro). Unknown (not loaded yet) counts as yes, so the card is not wrong for a moment.
+// This install holds the in-house key our servers need. Unknown (not loaded yet) counts as yes, so the card is not wrong for a moment.
 const canRun = () => shared.hosted?.canRun !== false || shared.hosted?.available === false;   // available:false is the demo, which pretends
-const isOpen = () => shared.hosted?.open !== false && canRun();
+const canGetKey = () => !canRun() && !!shared.hosted?.canGetKey;
+const siteOpen = () => shared.hosted?.open !== false;
 // The way that runs now stays pickable whatever open/canRun say (#3158).
-const oursReachable = () => oursPickable({open: isOpen(), now: nowRunning()});
+const oursReachable = () => oursPickable({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now: nowRunning()});
 
-/** Show one way: its card under the choice, the other hidden. A way that is not open yet cannot be picked, unless it is what runs now (#3158: it is where Always on is turned off). */
+/** Show one way: its card under the choice, the other hidden. A way that is not open yet cannot be picked, unless it is what runs now (#3158: it is where Always on is turned off).
+ *  "Ours" with no key here gets the free key first, then shows the card (owner, 13 Dec 2026: one click, no pop-up); the returned promise ends when that is done. */
 export function pick(way) {
   if (way === 'ours' && !oursReachable()) way = 'own';
+  if (way === 'ours' && !['ours', 'both'].includes(nowRunning()) && canGetKey()) return fetchKey();
+  keyStep = null;
   picked = way;
+  draw();
+}
+
+// The free key, then the card. A failure leaves the picked way as it was and says why, with Retry. Another pick meanwhile wins: the key is kept, the view does not move.
+async function fetchKey() {
+  if (keyStep && !keyStep.error) return;   // already asking
+  const step = keyStep = {error: ''};
+  draw();
+  const got = await window.pilot.hostedKey().catch(() => null);
+  if (got?.ok) shared.hosted = {...shared.hosted, canRun: true, canGetKey: false, open: got.open};
+  if (keyStep === step) {
+    keyStep = got?.ok ? null : {error: got?.error || t('helperMore.hostedFailed')};
+    if (got?.ok) picked = 'ours';   // draw() goes back to their own accounts when our servers turn out not to be open yet
+  }
   draw();
 }
 
@@ -35,11 +56,14 @@ export function mountChoice() {
   head.append(icon('refresh'), el('h3', '', NAME), state);
   const group = el('div'); group.id = 'aon-choices';
   const note = el('p', 'muted small'); note.id = 'aon-choice-note';
+  const keyRow = el('div', 'aon-key-step'), keyText = el('p', 'message'), retry = el('button', 'secondary', t('pagesCommon.retry'));
+  keyRow.id = 'aon-key-step'; keyText.setAttribute('role', 'status'); retry.id = 'aon-key-retry'; retry.type = 'button'; retry.addEventListener('click', () => pick('ours'));
+  keyRow.append(keyText, retry);
   // The privacy line shows while "on our servers" is the picked way; its button only while that way is running (owner, 5 Nov 2026: the popup opens "when the user activates this option").
   const privacy = el('div', 'aon-privacy'), line = el('p', 'muted small', PRIVACY), more = el('button', 'secondary with-icon', icon('shield'));
   privacy.id = 'aon-privacy'; more.id = 'aon-protect-open'; more.type = 'button'; more.append(PRIVACY_LINK); more.addEventListener('click', openProtect);
   privacy.append(line, more);
-  card.append(head, el('p', 'muted panel-lead', LEAD), group, note, privacy);
+  card.append(head, el('p', 'muted panel-lead', LEAD), group, keyRow, note, privacy);
   $('setting-cloud').before(card);
   beforeOpen.cloud = () => pick('own');
   beforeOpen.hosted = () => pick('ours');
@@ -51,16 +75,20 @@ export function mountChoice() {
 export function draw() {
   if (!$('setting-always-on')) return;
   const now = nowRunning();
-  if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: isOpen()});
+  if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill').replaceChildren(pill(...statePill(now), {dot: true}));
-  $('aon-choices').replaceChildren(choiceCards(choices({open: shared.hosted?.open !== false, canRun: canRun(), now}), {selected: picked, onPick: pick, label: NAME}));
+  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: pick, label: NAME}));
   $('aon-choice-note').textContent = notice({now, picked});
   show($('aon-choice-note'), !!notice({now, picked}));
+  show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
+  const keyText = $('aon-key-step').querySelector('.message');
+  keyText.className = keyStep?.error ? 'message error' : 'message';
+  keyText.textContent = keyStep ? keyStep.error || t('helperMore.gettingKey') : '';
   show($('aon-privacy'), picked === 'ours');
   show($('aon-protect-open'), now === 'ours' || now === 'both');   // hostedSearch.on: the way that runs on our servers
   const alt = $('aon-key-alt');
-  if (alt) alt.hidden = alt.dataset.need !== '1' || !isOpen();   // "no key? use our servers" only while our servers can take it
+  if (alt) alt.hidden = alt.dataset.need !== '1' || !oursReachable();   // "no key? use our servers" only while our servers can take it
   for (const [way, id] of Object.entries(CARDS)) {
     const node = $(id);
     if (!node) continue;

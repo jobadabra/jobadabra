@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
 import {NO_PLACE} from '../targets.js';
-import {bindHostedOffer, turnedOnText} from '../hosted-suggestion.js';
+import {bindHostedOffer, canOffer, turnedOnText} from '../hosted-suggestion.js';
 import {emailField} from '../hosted-step-parts.js';
 import {missedWords} from '../hosted-words.js';
 import {slot} from '../popup-slot.js';
@@ -12,7 +12,7 @@ import {toastMessage} from './startup.js';
 
 const RETRY_MS = 20 * 1000, RETRIES = 5, FIRST_MS = 3000;
 
-/** Binds the dialog once at start: asks the main process for a moment 3 s after load and again on wake; shows it only when Always on can run and is off. Returns nothing; a failed read shows nothing. */
+/** Binds the dialog once at start: asks the main process for a moment 3 s after load and again on wake; shows it only when Always on can be offered (canOffer) and is off. Returns nothing; a failed read shows nothing. */
 export function init() {
   const dialog = $('hosted-moment-dialog');
   if (!dialog) return;
@@ -21,7 +21,7 @@ export function init() {
   async function ask(tries = RETRIES) {
     if (dialog.open) return;
     const [moment, hosted] = await Promise.all([window.pilot.hostedMoment(), window.pilot.hostedState()]).catch(() => []);
-    if (!moment || !hosted?.canRun || hosted.on) return;
+    if (!moment || !hosted || !canOffer(hosted) || hosted.on) return;
     if (document.querySelector('dialog[open]')) { if (tries > 0) setTimeout(() => ask(tries - 1), RETRY_MS); return; }
     // One connection pop-up per app open (renderer/popup-slot.js): this one waits its turn; "shown once" is written only when it really opens.
     slot.offer({id: 'always-on-missed', rank: 1, open: async () => {

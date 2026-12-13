@@ -8,5 +8,7 @@ export default {
   "freeStartFailed": null,
   "freeNotRegular": null,
   "notionTimeout": null,
-  "notionMissingToken": null
+  "notionMissingToken": null,
+  "hostedKeyFailed": null,
+  "hostedKeyTomorrow": null
 };
