@@ -27,7 +27,7 @@ const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 50
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
 
 const saved = settings => settings.scheduledApply || {};
-/** Whether `kind` is on: a time is chosen, and for Ready to send (on by default) the person was told what it does (`readyToldAt`: the setup's last step, the one notice after the update, or the row itself). Pure. */
+/** Whether `kind` is on: a time is chosen, and for Ready to send (on by default) the person was told what it does (`readyToldAt`: the setup's last step, or the one notice: after the update, or before the row saves a time). Pure. */
 export const isOn = (settings, kind) => !!cadence(settings)[kind] && (kind !== 'ready' || !!settings.readyToldAt);
 const slotsOf = (settings, kind, day) => (APPLY_HOURS[cadence(settings)[kind]] || []).map(hour => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).getTime());
 

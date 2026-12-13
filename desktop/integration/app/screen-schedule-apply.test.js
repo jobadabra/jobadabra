@@ -14,7 +14,7 @@ before(() => {
   if (needsElectron.skip) return;
   screen = probeWindow({settings: {schedule: {search: 4, mail: 3}, apply: {mode: 'check', chosenAt: '2026-01-01T00:00:00.000Z'}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
-    const [{openSetting}, questions] = await Promise.all([import('./pages/settings.js'), import('./pages/schedule-apply.js')]);
+    const {openSetting} = await import('./pages/settings.js');
     openSetting('schedule');
     const row = kind => document.querySelector(`[data-schedule="${kind}"]`), state = kind => kit.text(`[data-schedule-state="${kind}"]`);
     const saved = async () => (await window.pilot.state()).settings;
@@ -50,16 +50,17 @@ before(() => {
     await kit.until(() => !full.open, 'the confirmation to close');
     const both = {apply: (await saved()).schedule.apply, mode: (await saved()).apply.mode, row: row('apply').value};
 
-    const noticed = questions.openReadyNotice();
+    choose('ready', '1');   // never told: the notice's words come before any time is saved
     await kit.until(() => dialog.open, 'the notice');
-    const notice = dialog.innerText;
+    const notice = dialog.innerText, untold = (await saved()).readyToldAt || null;
     document.getElementById('schedule-apply-no').click();
-    await noticed;
+    await kit.until(async () => (await saved()).readyToldAt, 'the answer to be saved');
+    await kit.until(() => row('ready').value === '0', 'the row to show off');
     const off = await saved();
     choose('ready', '1');
     await kit.until(async () => (await saved()).schedule.ready === 1, 'the new time to be saved');
     await kit.until(() => /\d\d:\d\d/.test(state('ready')), 'the next run beside the row');
-    return {start, asked, whileAsked, declined, both, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next: state('ready')};
+    return {start, asked, whileAsked, declined, both, half: {apply: half.schedule.apply ?? null, mode: half.apply.mode}, notice, untold, off: {ready: off.schedule.ready, told: !!off.readyToldAt, search: off.schedule.search}, next: state('ready')};
   }});
 });
 
@@ -81,6 +82,7 @@ test('a yes to both questions saves the time the person chose', live, () => {
 
 test('the notice says it never presses Submit, and "Turn off" switches Ready to send off and nothing else', live, () => {
   assert.match(screen.result.notice, /upload your CV[\s\S]*never presses Submit/);
+  assert.equal(screen.result.untold, null, 'picking a time is not knowing what it does');
   assert.deepEqual(screen.result.off, {ready: 0, told: true, search: 4});
   assert.match(screen.result.next, /while open · \w+ 09:00/);
 });

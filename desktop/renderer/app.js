@@ -56,7 +56,8 @@ import {init as extensionUpdate} from './pages/extension-update.js';
 import {init as telemetry} from './pages/telemetry.js';
 import {init as consentSetting} from './pages/consent-setting.js';
 import {init as fillSettings} from './pages/fill-settings.js';
-import {init as applySettings} from './pages/apply-settings.js';   // Settings → Apply
+import {init as applySettings, save as saveApplyMode} from './pages/apply-settings.js';   // Settings → Apply
+import {useApplySave} from './pages/schedule-apply.js';   // the two Apply schedules' questions
 import {init as applyChoice} from './pages/apply-choice.js';   // the first-Apply dialog
 import {init as find} from './pages/find.js';
 import {init as poolShare} from './pages/pool.js';
@@ -110,7 +111,7 @@ extensionUpdate({toast: toastMessage});   // the extension is older than the app
 await telemetry();
 consentSetting();
 fillSettings();   // Settings → Apply → Filling: the extension's fill switches (pages/fill-settings.js)
-applySettings(); applyChoice();
+applySettings(); useApplySave(saveApplyMode); applyChoice();
 await find();
 await poolShare();
 await reportForm();

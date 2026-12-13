@@ -11,7 +11,7 @@ import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {pill} from '../components.js';
 import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
-import {allowSchedule, init as initScheduleApply, toldPatch} from './schedule-apply.js';
+import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
@@ -95,7 +95,7 @@ async function saveSchedule(select) {
   const kind = select.dataset.schedule, value = select.value;   // read before the question: Settings loading behind it draws the saved rows again
   if (!await allowSchedule(kind, value)) { showSchedule(); return; }   // "Not now": the row goes back to what is saved
   const schedule = scheduleWith(shared.state.settings.schedule, kind, /^\d+$/.test(value) ? Number(value) : value);
-  await window.pilot.saveSettings({schedule, ...(kind === 'ready' ? toldPatch() : {})});   // choosing a time here is knowing what it does
+  await window.pilot.saveSettings({schedule});
   shared.state = await window.pilot.state();
   showSchedule();
   const task = select.closest('.task-row')?.querySelector('b')?.textContent || t('pagesFinalLabels.schedule');

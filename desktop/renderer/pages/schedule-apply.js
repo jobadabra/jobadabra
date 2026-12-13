@@ -5,9 +5,13 @@ import {t} from '../../i18n/index.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {slot} from '../popup-slot.js';
 import {readyNoticeDue, scheduleWith} from '../schedule-line.js';
-import {save as saveApplyMode} from './apply-settings.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
+
+// Settings → Apply's own save, which asks Full automation's confirmation (pages/apply-settings.js `save`). app.js hands it over: an import would be a circle through settings.js. Without it Apply for me stays off.
+let saveApplyMode = async () => null;
+/** app.js, at start-up: the save that asks Full automation's confirmation. */
+export const useApplySave = save => { saveApplyMode = save; };
 
 const word = key => t(`pagesScheduleApply.${key}`);
 
@@ -26,8 +30,10 @@ function ask(name) {
   });
 }
 
-/** Whether a schedule row may be saved with `value`. Turning Apply for me on asks first, and Full automation's own confirmation follows when Settings has none; a "Not now" at either saves nothing. */
+/** Whether a schedule row may be saved with `value`. A time for Ready to send shows the notice's words first when the person never saw them. Turning Apply for me on asks first, and Full automation's own confirmation follows when Settings has none; a "Not now" at either saves nothing. */
 export async function allowSchedule(kind, value) {
+  // Why (13 Dec 2026, Gitar on #4660): picking another time marked the person as told without the words (it uploads the CV, it never presses Submit).
+  if (kind === 'ready' && Number(value) && !shared.state.settings.readyToldAt) return await openReadyNotice() !== 'no';
   if (kind !== 'apply' || !Number(value) || Number(shared.state.settings.schedule?.apply)) return true;   // off, or only another time: already answered
   if (await ask('apply') !== 'yes') return false;
   return autoConfirmed(shared.state.settings) || !!await saveApplyMode({mode: 'auto'}, {chosen: true});
@@ -36,12 +42,13 @@ export async function allowSchedule(kind, value) {
 /** The patch that says "the person was told about Ready to send", with their choice when they switched it off. */
 export const toldPatch = ({off = false} = {}) => ({readyToldAt: new Date().toISOString(), ...(off ? {schedule: scheduleWith(shared.state.settings.schedule, 'ready', 0)} : {})});
 
-/** Shows the one-time notice. Escape counts as read: the words were on the screen, and the switch stays in Settings. `changed` redraws the rows. */
+/** Shows the one-time notice. Escape counts as read: the words were on the screen, and the switch stays in Settings. `changed` redraws the rows. Returns the answer: 'yes', 'no' (switched off) or ''. */
 export async function openReadyNotice(changed = () => {}) {
   const answer = await ask('ready');
   await window.pilot.saveSettings(toldPatch({off: answer === 'no'}));
   shared.state = await window.pilot.state();
   changed();
+  return answer;
 }
 
 /** Start-up: an install that was set up before Ready to send existed sees the notice once, through the app's one pop-up slot. Never in the demo. */
