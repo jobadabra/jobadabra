@@ -602,6 +602,20 @@
    "kind": "app"
   },
   {
+   "path": "/api/mail/presses",
+   "methods": [
+    "GET"
+   ],
+   "kind": "app"
+  },
+  {
+   "path": "/api/mail/presses/applied",
+   "methods": [
+    "POST"
+   ],
+   "kind": "app"
+  },
+  {
    "path": "/api/feedback/replies",
    "methods": [
     "GET"

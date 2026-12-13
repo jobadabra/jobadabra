@@ -255,18 +255,22 @@ async function handleFocusPress(env, query, press, answer) {
     await editButtons(env, query, focusAsked(markup, page, env));
     return answer(botText(env, 'focusAsk'));
   }
-  const feedback = FEEDBACK[what];
-  if (feedback) {
-    await (env.store ? env.store.feedback(page, feedback.action) : recordFeedback(env, page, feedback));
-    await editButtons(env, query, focusPressed(markup, press, env));
-    return answer(botText(env, what === 'skip' ? 'focusDismissed' : 'focusFeedbackSaved'));
-  }
-  if (what === 'done') await (env.store ? env.store.replied(page, REPLIED_NOTE) : recordEvent(env, page, 'Replied', { note: REPLIED_NOTE }));
-  else await (env.store ? env.store.recordOutcome(page, 'Withdrawn') : recordOutcome(env, page, 'Withdrawn'));
+  await writeFocusPress(env, press);
   await editButtons(env, query, focusPressed(markup, press, env));
-  return answer(botText(env, what === 'done' ? 'focusDoneSaved' : 'focusDismissed'));
+  return answer(botText(env, { done: 'focusDoneSaved', req: 'focusFeedbackSaved', rev: 'focusFeedbackSaved' }[what] || 'focusDismissed'));
 }
-const REPLIED_NOTE = 'You answered (marked done in Telegram)';
+
+/** The presses that write something ('ask' only asks). */
+export const BUTTONS = ['done', 'drop', ...Object.keys(FEEDBACK)];
+
+/** What a Focus button saves, the same from Telegram and from an e-mail (desktop/lib/mail-presses.js, which sets env.PRESSED_IN: where the event says it came from). */
+export async function writeFocusPress(env, { what, page }) {
+  const where = env.PRESSED_IN === 'E-mail' ? 'an e-mail' : 'Telegram', feedback = FEEDBACK[what];
+  if (feedback) return env.store ? env.store.feedback(page, feedback.action) : recordFeedback(env, page, { ...feedback, note: feedback.note.replace('Telegram', where) });
+  if (what === 'drop') return env.store ? env.store.recordOutcome(page, 'Withdrawn', env.PRESSED_IN) : recordOutcome(env, page, 'Withdrawn');
+  const note = `You answered (marked done in ${where})`;
+  return env.store ? env.store.replied(page, note, env.PRESSED_IN) : recordEvent(env, page, 'Replied', { note });
+}
 
 async function handleButton(env, query) {
   if (String(query.message?.chat?.id) !== String(env.OWNER_CHAT_ID)) return;

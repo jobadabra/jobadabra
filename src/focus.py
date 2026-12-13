@@ -316,8 +316,8 @@ def reminder(focus, now=None):
     return '\n'.join(parts)
 
 
-def reminder_card(focus, now=None):
-    """The reminder as a Telegram card: "Your focus", one block per thing that needs you, then "Today"."""
+def reminder_card(focus, now=None, mail=False):
+    """The reminder as a Telegram card: "Your focus", one block per thing that needs you, then "Today". mail: its e-mail form, with a mark where each person's buttons go (focus_cards.mail_mark)."""
     now = now or datetime.now(timezone.utc)
     today, items = focus['today'], focus['items']
     waiting = _waiting(items)
@@ -326,12 +326,13 @@ def reminder_card(focus, now=None):
     hour = now.astimezone(TZ).hour + now.astimezone(TZ).minute / 60
     behind = today['applied'] < today['target'] * min(max((hour - 8) / 12, 0), 1)
     blocks = []
-    for item in waiting[:3]:
-        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), focus_cards.waiting(item)))
+    mark = focus_cards.mail_mark if mail else lambda _: ''
+    for number, item in enumerate(waiting[:3]):
+        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), focus_cards.waiting(item), mark(number)))
     for item in soon[:2]:
         blocks.append(cards.block(escape(_who(item)), cards.words('focus.soon')))
-    for item in learning[:3]:
-        blocks.append(cards.block(escape(_who(item)), cards.words('focus.askFeedback' if item['kind'] == 'feedback' else 'focus.learning'), focus_cards.age(item)))
+    for number, item in enumerate(learning[:3], len(waiting[:3])):   # the order of _answerable
+        blocks.append(cards.block(escape(_who(item)), cards.words('focus.askFeedback' if item['kind'] == 'feedback' else 'focus.learning'), focus_cards.age(item), mark(number)))
     if behind or not blocks:
         blocks.append(cards.block(cards.words('focus.today'), cards.safe(cards.words('focus.progress', {'applied': today['applied'], 'target': today['target']}))))
     counts = [cards.words('focus.waitingCount', count=len(waiting)) if waiting else '',
@@ -363,8 +364,8 @@ def history(stores, days=90):
     apps = {app['id']: app for app in stores.applications.list()}
     items = []
     for event in stores.events.list():
-        # An answer, or feedback, marked Done under the Telegram message is the same Done as the app's.
-        if not (is_app_source(event['source']) or (event['source'] == 'Telegram' and event['kind'] in ANSWERED_THERE)) or (event['at'] or '')[:10] < since:
+        # An answer, or feedback, marked Done under the Telegram message or in its e-mail is the same Done as the app's.
+        if not (is_app_source(event['source']) or (event['source'] in ('Telegram', 'E-mail') and event['kind'] in ANSWERED_THERE)) or (event['at'] or '')[:10] < since:
             continue
         kind, app = event['kind'] or '', apps.get(event['app_id']) or {}
         company = app.get('company') or app.get('title') or text('focusCards.build.m047', 'an employer')
@@ -458,9 +459,11 @@ def main(argv=None):
             from .features import disabled
             if not disabled('telegram'):
                 token, chat_id = telegram.credentials()   # (None, None) = e-mail only
-                message, keyboard = focus_cards.buttons(reminder_card(focus), [(item, _who(item)) for item in _answerable(focus['items'])])
+                people = [(item, _who(item)) for item in _answerable(focus['items'])]
+                message, keyboard = focus_cards.buttons(reminder_card(focus), people)
+                email = (cards.shown(reminder_card(focus, mail=True)), focus_cards.mail_presses(people))
                 if not already_sent_today(message):
-                    if telegram.deliver(message, token, chat_id, keyboard, **cards.delivery(message, keyboard)) is not None:
+                    if telegram.deliver(message, token, chat_id, keyboard, email=email, **cards.delivery(message, keyboard)) is not None:
                         remember_sent(message)
         print(json.dumps({'text': text}))
         return 0

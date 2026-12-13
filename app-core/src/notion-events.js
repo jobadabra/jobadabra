@@ -41,7 +41,7 @@ export async function recordEvent(env, page, kind, { stage = '', note = '', feed
       Kind: { select: { name: kind } },
       ...(note ? { Note: { rich_text: [{ text: { content: note } }] } } : {}),
       At: { date: { start: new Date().toISOString() } },
-      Source: { select: { name: 'Telegram' } },
+      Source: { select: { name: env.PRESSED_IN || 'Telegram' } },
       ...(props['Job URL']?.url ? { 'Job URL': { url: props['Job URL'].url } } : {}),
     },
   });

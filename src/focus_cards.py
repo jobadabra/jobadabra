@@ -51,3 +51,18 @@ def buttons(message, people):
         return message, None
     markup = {'inline_keyboard': rows}
     return cards.with_buttons(message, markup, captions), markup
+
+
+def mail_mark(number):
+    """Where the website puts the buttons of person `number` in the e-mail (jobadabra-web api/mail-press.js); it draws nothing for a person without buttons."""
+    return f'[[press:{number}]]'
+
+
+def mail_presses(people):
+    """The e-mail's buttons for the same `people` as buttons(): [{page, who, kinds}], None for one without an application id. The website makes the links; the app writes a press (desktop/lib/mail-presses.js)."""
+    found = []
+    for item, who in people:
+        page = re.sub('-', '', str(item.get('page_id') or ''))
+        kinds = [press[1:] for press in PRESSES.get(item['kind'], ('fdone', 'fdrop')) if press]
+        found.append({'page': page, 'who': who or cards.shown(cards.words('focus.recruiter')), 'kinds': kinds} if re.fullmatch('[0-9a-f]{32}', page) else None)
+    return found

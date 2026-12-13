@@ -136,6 +136,11 @@ class DeliveryTests(unittest.TestCase):
         run_with(EMAIL, site, lambda: (telegram.send(CARD, None, None, markup), notify.flush()))
         self.assertEqual(site.sent[0]['body']['buttons'], [{'text': '🔗 Open', 'url': 'https://x.example/app'}])
 
+    def test_the_presses_of_one_mail_are_one_list_and_its_marks_follow(self):
+        site, env = Site(), {'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok'}
+        self.assertTrue(notify._post([('a[[press:0]]', None, [{'page': '1'}, None]), ('b', None), ('c[[press:0]]', None, [{'page': '3'}])], urlopen=site, env=env))
+        self.assertEqual((site.sent[0]['body']['presses'], site.sent[0]['body']['html'].split(notify.SEPARATOR)), ([{'page': '1'}, None, {'page': '3'}], ['a[[press:0]]', 'b', 'c[[press:2]]']))
+
     def test_both_channels_send_to_telegram_and_queue_the_email(self):
         site, posted = Site(), []
         env = {**EMAIL, 'JOBADABRA_NOTIFY': 'email,telegram'}
