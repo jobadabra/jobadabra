@@ -61,7 +61,7 @@ export async function openReadinessQueue(job, {queue, labels, others = []}) {
   const other = queue === 'details' ? 'learned' : 'details';
   const mine = labels.map(label => keyFor(questionsNow(), queue, label)).filter(Boolean);
   const keys = [...mine, ...others.map(label => keyFor(questionsNow(), other, label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
-  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): open nothing and read the check again, so the drawer shows what is still missing; never the whole queue.
+  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): never the whole queue; the check is read again and what is still missing is named (elsewhere(), 13 Dec 2026: a silent return looked broken).
   if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await elsewhere(job, queue, labels); return; }
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }

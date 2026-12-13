@@ -153,7 +153,7 @@ export function showCloud() {
   showCloudNeeds();
   $('auto-search').disabled = !!cloud?.repo;
   showTelegramCloud();
-  drawAlwaysOn();   // Why (5 Nov 2026, review): the place and time under Find jobs follow GitHub being turned on or off
+  drawAlwaysOn();   // Why (5 Nov 2026, review): Run mode, the choice and the place and time under Find jobs all follow GitHub being turned on or off (13 Dec 2026: one draw for them)
 }
 // Every part outside the two cards that says whether Always on runs, and where: Run mode, the choice and Schedules. Drawn after a change on GitHub (above) and after each read of our servers' state.
 function drawAlwaysOn() {
