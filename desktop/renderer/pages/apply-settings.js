@@ -61,9 +61,9 @@ export function draw(settings = current) {
 /** Saves a change of settings.apply and redraws; -> the saved settings, or null when the save failed (the last saved ones stay drawn). */
 export async function save(change = {}, {chosen = false, said = !chosen} = {}) {
   await ready;
-  // Why (2026-10-29, owner: "go ahead" with the switch; Gitar on #2471; 7 Nov 2026, #3363): every route that SAVES Full automation (Settings, the first-Apply choice) comes through saveApply, which asks the one confirmation and writes nothing on "Not now". The Jobs Apply dialog does not save: its pick is that batch's own mode and it asks the same confirmation again in that call (apply-dialog-model.js applyDialogPick, owner: "We don't want to change the settings from the Apply to jobs").
   // `said` false (the first-Apply dialog): the application starts, which says enough; a refusal is always said. "Not now" calls no write, so it says nothing.
   const write = patch => (said ? saveSetting(() => window.pilot.saveSettings(patch), {target: {card: 'apply-mode'}}) : window.pilot.saveSettings(patch).catch(error => { settingRefused(error.message, {target: {card: 'apply-mode'}}); return null; }));
+  // Why (2026-10-29, owner: "go ahead" with the switch; Gitar on #2471; 7 Nov 2026, #3363; 13 Dec 2026: the write also says "Saved" or why not): every route that SAVES Full automation (Settings, the first-Apply choice) comes through saveApply, which asks the one confirmation and writes nothing on "Not now". The Jobs Apply dialog does not save: its pick is that batch's own mode and it asks the same confirmation again in that call (apply-dialog-model.js applyDialogPick, owner: "We don't want to change the settings from the Apply to jobs").
   const saved = await saveApply({change, chosen, current, confirm: askFullAutomation, write});
   if (saved) { current = saved; document.dispatchEvent(new CustomEvent('apply-saved', {detail: saved})); }   // an event, not an import of the Jobs page (a cycle): pages/jobs.js listens, so its rows say the saved mode
   draw();

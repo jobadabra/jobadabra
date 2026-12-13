@@ -43,6 +43,7 @@ export async function showNotify() {
   showMailSwitches();   // the per-mail switches follow the same state (Notifications and the automations)
 }
 
+/** Binds the Notifications card once: each change saves at once and says so in a pop-up (setting-save.js). `updateRepo` (pages/connections.js) brings the Always on repository up to date after a save. Returns nothing. */
 export function bindNotify({updateRepo}) {
   const save = async () => {
     if (busy) return;
