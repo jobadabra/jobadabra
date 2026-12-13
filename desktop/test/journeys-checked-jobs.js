@@ -13,7 +13,11 @@ import * as engine from '../lib/store/engine.js';
 import * as questions from '../lib/questions.js';
 import * as verdicts from '../lib/question-verdicts.js';
 import {queueMissing} from '../lib/queue-job-missing.js';
+import {localEnv} from '../lib/server-env.js';
+import {setWindowSignal} from '../lib/server-hooks.js';
+import {jobWrites} from '../renderer/job-writes.js';
 import {keyOf} from '../renderer/question-filter.js';
+import {readyGroups} from '../renderer/ready-groups.js';
 
 const fresh = () => { const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-checked-')), {encrypt: v => v, decrypt: v => v}); s.saveSettings({store: 'sqlite', telemetry: false}); return s; };
 
@@ -82,4 +86,20 @@ test('scenario: a job handed over at a bot check and cancelled after a restart i
   assert.equal((await store.queue(url, 'second', 'fill', config)).session, 'second');
   const job = {url, code: 'J1', status: 'saved', stage: 'Kit ready', kit: true, fit: 90};
   assert.deepEqual([mayTake([job]).length, mayTake([job], {taken: s.settings().scheduledApply.taken}).length], [1, 0]);
+});
+
+// Why (14 Dec 2026, live test): three applications our servers had sent stood in Ready to send with an Apply button, because nothing told the window's list; a person could apply twice.
+test('scenario: a job the app applied to by itself leaves the window\'s "Can be applied automatically" without a restart', async t => {
+  const s = fresh(), url = 'https://jobs.example/sent', read = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: [], match: {missing: [], unjudged: 0}};
+  const app = await engine.call(s, 'applications', 'create', {job: {url, title: 'SRE', company: 'Acme'}, stage: 'Kit ready'});
+  const rows = async () => { const {stage} = await engine.call(s, 'applications', 'get', {url}); return {jobs: [{url, title: 'SRE', company: 'Acme', fit: 90, stage, status: stage === 'Applied' ? 'applied' : 'saved'}]}; };
+  let shown = (await rows()).jobs;
+  const offered = () => readyGroups(shown, [], () => read).auto.length, writes = jobWrites({read: rows, paint: fresh => { shown = fresh.jobs; }});
+  setWindowSignal((channel, steps) => { if (channel === 'moved' && steps.includes('applied')) writes.changed(); });   // as renderer/pages/jobs.js hearMoves
+  t.after(() => setWindowSignal(() => {}));
+  assert.equal(offered(), 1);
+  const env = localEnv(s, () => {}, {find: async () => shown[0], setStatus: async () => { await engine.call(s, 'applications', 'update', {app_id: app.id, fields: {stage: 'Applied'}}); return {ok: true}; }, runs: {receiptRun: async () => ({ok: true})}});
+  assert.equal((await env.markApplied(url, 'our servers')).ok, true);
+  await writes.settled();
+  assert.equal(offered(), 0);
 });

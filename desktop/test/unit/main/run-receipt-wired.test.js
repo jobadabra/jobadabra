@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as server from '../../../lib/server.js';
+import {setWindowSignal} from '../../../lib/server-hooks.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const URL_ = 'https://jobs.example.test/acme/1';
@@ -41,4 +42,15 @@ test('a stamp that fails or finds no row never undoes Applied', async () => {
     assert.equal(result.ok, true, 'Applied stands');
     assert.equal(stamps.length, 1);
   }
+});
+
+// Why (14 Dec 2026, live test of a run on our servers): the jobs were Applied in the store, but the window kept its old list and offered them with an Apply button.
+test('the window hears that a job became Applied, and hears nothing when it did not', async t => {
+  const told = [];
+  setWindowSignal((channel, payload) => told.push([channel, payload]));
+  t.after(() => setWindowSignal(() => {}));
+  await envOf({stamps: [], statusOk: false}).markApplied(URL_, 'a confirmation page');
+  assert.deepEqual(told.filter(([channel]) => channel === 'moved'), []);
+  await envOf({stamps: []}).markApplied(URL_, 'a confirmation page');
+  assert.deepEqual(told.filter(([channel]) => channel === 'moved'), [['moved', ['applied']]]);
 });

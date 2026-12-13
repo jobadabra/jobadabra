@@ -147,6 +147,8 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       // form is over too, not left in Application sessions as if Claude were still on it. The "I submitted it"
       // button's own end, without pressing anything.
       submitted(job.url);
+      // Why (14 Dec 2026, live test): nothing pressed in the window did this, so nothing there read the list again: three jobs our servers had sent stood under "Can be applied automatically" with an Apply button.
+      tellWindow('moved', ['applied']);
       // The fill's row says it was submitted (what the recap reads): the same row in every Apply mode. A row that cannot be stamped never undoes Applied.
       if (runs) await runs.receiptRun(job.url, new Date().toISOString()).then(stamped => { if (!stamped.ok) appLog('extension', `no fill row to stamp as submitted: ${job.url}`); }, error => appLog('extension', `run row not stamped as submitted: ${error.message}`));
       appliedHook({how: 'extension'});
