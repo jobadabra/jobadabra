@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, choiceCards} from '../components.js';
 import {icon} from '../icons.js';
+import {plainError} from '../run-warnings.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {beforeOpen} from './open-hooks.js';
@@ -84,7 +85,7 @@ export function draw() {
   show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
   const keyText = $('aon-key-step').querySelector('.message');
   keyText.className = keyStep?.error ? 'message error' : 'message';
-  keyText.textContent = keyStep ? keyStep.error || t('helperMore.gettingKey') : '';
+  keyText.textContent = keyStep ? plainError(keyStep.error) || t('helperMore.gettingKey') : '';
   show($('aon-privacy'), picked === 'ours');
   show($('aon-protect-open'), now === 'ours' || now === 'both');   // hostedSearch.on: the way that runs on our servers
   const alt = $('aon-key-alt');
