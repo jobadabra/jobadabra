@@ -35,7 +35,8 @@ import {showStop} from '../stop-task.js';
 import {clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
 import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
-import {barLabel, PANEL_KEY, panelMemory} from './activity-panel.js';
+import {openTarget} from './open-target.js';
+import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
 import {anyFilter, filterBy, listFilter} from '../run-filters.js';
 import {idOf, pickRun, queueWords} from '../run-pick.js';
 import {actionsShown, drawFilters, drawQueueNote, rowPicked} from './runs-tab.js';
@@ -191,6 +192,7 @@ export function renderActivity(fresh) {
     // A queued task can be taken out of the queue before it starts (owner, 7 Oct 2026): the same inline link as "GitHub ↗", not a button in a button.
     if (run.waiting && run.id) when.replaceChildren(removeLink(run));
     button.append(el('span', 'run-icon', icon(kind.line)), words, when, pill(...runPill(run)));
+    if (run.tally) { button.addEventListener('click', () => { openActivity(false); openTarget({view: 'sessions', tab: 'ready'}); }); return button; }   // a scheduled run's report has no log to show: it opens where the person acts
     button.addEventListener('click', () => { shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
       $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true}); });   // a click on a row (focused by the browser, then redrawn) keeps it too
     return button;

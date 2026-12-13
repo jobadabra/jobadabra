@@ -29,6 +29,7 @@ export function openTarget(target) {
     if (kind === 'run') { shared.selectedRun = Number(value); openActivity(true); if (lastActivity) renderActivity(lastActivity); $('activity-card')?.scrollIntoView({block: 'nearest'}); }
     else if (kind === 'activity') openActivity(true);
     else if (kind === 'view') openView(value);
+    else if (kind === 'tab') document.dispatchEvent(new Event('open-ready-tab'));   // Applying's Ready to send tab, as the command palette opens it (app.js)
     else if (kind === 'section') settingsPage(value);
     else if (kind === 'job') focusJob(value);
     else if (kind === 'session') openSession(value);

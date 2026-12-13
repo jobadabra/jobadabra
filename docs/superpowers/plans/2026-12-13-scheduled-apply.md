@@ -26,7 +26,7 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 - [x] 3/10 The old Actions "Ready to send" card's code removed (nothing shows it since #4521) (proof: desktop/test/unit/ready-fill/ready-site.test.js)
 - [ ] 4/10 Jobs list: own words for "fully ready", and its filter if cheap
 - [x] 5/10 Applying → Ready to send, the tab with the three groups (proof: desktop/integration/app/screen-ready-tab.test.js)
-- [ ] 6/10 One report per run, with its Recent activity row
+- [x] 6/10 One report per run, with its Recent activity row (proof: desktop/test/unit/main/scheduled-report.test.js)
 - [ ] 7/10 Both rows live with their start states and notice, the CLAUDE.md safety line, practice app proof
 - [ ] 8/10 The popup after Always on is enabled
 - [ ] 9/10 Site: the cloud fill opens beyond the owner's install, with limits

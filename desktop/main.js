@@ -105,7 +105,7 @@ import {registerDraftEditHandlers} from './lib/draft-edit-handlers.js';
 import {aiNeed, planTrouble, registerSetupHandlers} from './lib/setup-handlers.js';   // aiNeed: Apply's "Your AI isn't working yet"; planTrouble: Settings' AI row (lib/ai-needed.js)
 import {registerExtServerHandlers} from './lib/ext-server-handlers.js';
 import {registerBackgroundHandlers} from './lib/background-handlers.js';
-import {createAppNotify} from './lib/app-notify.js';
+import {createAppNotify} from './lib/app-notify.js'; import {quietNotifier} from './lib/scheduled-sessions.js';
 import {retrySave, watchSaves} from './lib/save-notice.js';
 import {createAppUpdates} from './lib/app-updates.js'; import {createZoom} from './lib/zoom-handlers.js';
 import {createMainWindow} from './lib/main-window.js';
@@ -445,7 +445,7 @@ startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(),
       .catch(() => answer({}));
   });
   if (!DEMO) {
-    server.setNotifier(notify);
+    server.setNotifier(quietNotifier(storage, notify));   // silent about what a schedule started: its run's report says it
     server.setWindowSignal(toWindow);
   // The engine's pages that need their scripts run, in this app's own Chromium (lib/page-render.js): the address reaches engine runs (lib/pipeline.js).
   server.setRenderer((url, userAgent) => pageRender.renderPage(url, {BrowserWindow, userAgent}));

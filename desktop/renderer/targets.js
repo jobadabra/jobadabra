@@ -6,6 +6,7 @@
 //   {activity: true}                    Recent activity, as it is
 //   {view: 'jobs', job: 'abc123'}       a job's row on a page (its code, else its address), scrolled to and flashed
 //   {view: 'sessions', session: 'a094bc8f'}   an application session's card, selected (owner, 8 Oct 2026: "Filling the application…" opened the list only)
+//   {view: 'sessions', tab: 'ready'}    the Applying page's Ready to send tab (a scheduled run's report)
 //   {card: 'license'}                   a card by its id (setting-<id> or <id>, on any page): its page opens, it scrolls into view and glows (pages/settings.js openSetting)
 // Every pop-up names its target, or one of NO_PLACE below (owner, 27 Oct 2026: "on clicking on any notification, it should forward/redirect us and
 // highlight a specific section/screen/card"). test/unit/renderer/toast-targets.test.js fails on a call with neither.
@@ -30,6 +31,7 @@ export function clean(target) {
   const out = {};
   if (VIEWS.includes(target.view)) out.view = target.view;
   if (out.view === 'settings' && SECTIONS.includes(target.section)) out.section = target.section;
+  if (out.view === 'sessions' && target.tab === 'ready') out.tab = 'ready';
   if (Number.isFinite(Number(target.run)) && target.run !== null && target.run !== '') out.run = Number(target.run);
   if (target.activity === true) out.activity = true;
   if (typeof target.job === 'string' && target.job.trim()) out.job = target.job.trim().slice(0, 300);
@@ -43,6 +45,6 @@ export function plan(target) {
   const t = clean(target);
   if (!t) return [];
   return [...(t.run !== undefined ? [`run:${t.run}`] : t.activity ? ['activity'] : []), ...(t.view ? [`view:${t.view}`] : []),
-    ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.session ? [`session:${t.session}`] : []),
+    ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.session ? [`session:${t.session}`] : []),
     ...(t.card ? [`card:${t.card}`] : [])];
 }

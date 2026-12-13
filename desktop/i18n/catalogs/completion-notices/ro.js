@@ -57,5 +57,11 @@ export default {
   "whyLists": {"one":"{shown} listă de angajatori nu a putut fi citită.","other":"{shown} de liste de angajatori nu au putut fi citite.","few":"{shown} liste de angajatori nu au putut fi citite."},
   "whySearches": {"one":"{shown} căutare de angajatori nu s-a încheiat.","other":"{shown} de căutări de angajatori nu s-au încheiat.","few":"{shown} căutări de angajatori nu s-au încheiat."},
   "whyEmployers": {"one":"{shown} angajator nu a putut fi verificat.","other":"{shown} de angajatori nu au putut fi verificați.","few":"{shown} angajatori nu au putut fi verificați."},
-  "whySteps": {"one":"{shown} pas nu s-a încheiat.","other":"{shown} de pași nu s-au încheiat.","few":"{shown} pași nu s-au încheiat."}
+  "whySteps": {"one":"{shown} pas nu s-a încheiat.","other":"{shown} de pași nu s-au încheiat.","few":"{shown} pași nu s-au încheiat."},
+  "runReady": {"one": "{shown} formular este gata să îl trimiți", "few": "{shown} formulare sunt gata să le trimiți", "other": "{shown} de formulare sunt gata să le trimiți"},
+  "runSent": {"one": "{shown} candidatură trimisă", "few": "{shown} candidaturi trimise", "other": "{shown} de candidaturi trimise"},
+  "runAuto": {"one": "La {shown} job se poate aplica automat", "few": "La {shown} joburi se poate aplica automat", "other": "La {shown} de joburi se poate aplica automat"},
+  "runAutoMore": {"one": "La încă {shown} job se poate aplica automat", "few": "La încă {shown} joburi se poate aplica automat", "other": "La încă {shown} de joburi se poate aplica automat"},
+  "runNeeds": {"one": "{shown} job are nevoie de ceva de la tine", "few": "{shown} joburi au nevoie de ceva de la tine", "other": "{shown} de joburi au nevoie de ceva de la tine"},
+  "runNeedsMore": {"one": "{shown} are nevoie de ceva de la tine", "few": "{shown} au nevoie de ceva de la tine", "other": "{shown} au nevoie de ceva de la tine"}
 };

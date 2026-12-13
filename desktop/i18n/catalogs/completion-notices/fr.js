@@ -57,5 +57,11 @@ export default {
   "whyLists": {"one":"{shown} liste d’employeurs n’a pas pu être lue.","other":"{shown} listes d’employeurs n’ont pas pu être lues.","many":"{shown} listes d’employeurs n’ont pas pu être lues."},
   "whySearches": {"one":"{shown} recherche d’employeurs n’a pas abouti.","other":"{shown} recherches d’employeurs n’ont pas abouti.","many":"{shown} recherches d’employeurs n’ont pas abouti."},
   "whyEmployers": {"one":"{shown} employeur n’a pas pu être vérifié.","other":"{shown} employeurs n’ont pas pu être vérifiés.","many":"{shown} employeurs n’ont pas pu être vérifiés."},
-  "whySteps": {"one":"{shown} étape ne s’est pas terminée.","other":"{shown} étapes ne se sont pas terminées.","many":"{shown} étapes ne se sont pas terminées."}
+  "whySteps": {"one":"{shown} étape ne s’est pas terminée.","other":"{shown} étapes ne se sont pas terminées.","many":"{shown} étapes ne se sont pas terminées."},
+  "runReady": {"one": "{shown} formulaire est prêt à être envoyé par vous", "other": "{shown} formulaires sont prêts à être envoyés par vous", "many": "{shown} formulaires sont prêts à être envoyés par vous"},
+  "runSent": {"one": "{shown} candidature envoyée", "other": "{shown} candidatures envoyées", "many": "{shown} candidatures envoyées"},
+  "runAuto": {"one": "{shown} offre permet une candidature automatique", "other": "{shown} offres permettent une candidature automatique", "many": "{shown} offres permettent une candidature automatique"},
+  "runAutoMore": {"one": "{shown} autre offre permet une candidature automatique", "other": "{shown} autres offres permettent une candidature automatique", "many": "{shown} autres offres permettent une candidature automatique"},
+  "runNeeds": {"one": "{shown} offre attend quelque chose de vous", "other": "{shown} offres attendent quelque chose de vous", "many": "{shown} offres attendent quelque chose de vous"},
+  "runNeedsMore": {"one": "{shown} attend quelque chose de vous", "other": "{shown} attendent quelque chose de vous", "many": "{shown} attendent quelque chose de vous"}
 };

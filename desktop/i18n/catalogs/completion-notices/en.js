@@ -54,5 +54,11 @@ export default {
   "whyLists": {"one":"{shown} employer list could not be read.","other":"{shown} employer lists could not be read."},
   "whySearches": {"one":"{shown} employer search did not finish.","other":"{shown} employer searches did not finish."},
   "whyEmployers": {"one":"{shown} employer could not be checked.","other":"{shown} employers could not be checked."},
-  "whySteps": {"one":"{shown} step did not finish.","other":"{shown} steps did not finish."}
+  "whySteps": {"one":"{shown} step did not finish.","other":"{shown} steps did not finish."},
+  "runReady": {"one": "{shown} form is ready for you to submit", "other": "{shown} forms are ready for you to submit"},
+  "runSent": {"one": "{shown} application sent", "other": "{shown} applications sent"},
+  "runAuto": {"one": "{shown} job can be applied automatically", "other": "{shown} jobs can be applied automatically"},
+  "runAutoMore": {"one": "{shown} more job can be applied automatically", "other": "{shown} more jobs can be applied automatically"},
+  "runNeeds": {"one": "{shown} job needs something from you", "other": "{shown} jobs need something from you"},
+  "runNeedsMore": {"one": "{shown} needs something from you", "other": "{shown} need something from you"}
 };

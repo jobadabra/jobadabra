@@ -6,6 +6,7 @@ import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import {allowed} from './mail-choices.js';
 import {log as appLog} from './log.js';
+import {isScheduled} from './scheduled-sessions.js';
 import {createBatchWindow, defaultTimer, perStorage} from './mail-batch.js';
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -40,7 +41,8 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
   // Why (#3008, Gitar, 2 Nov 2026): while a send is in flight `waitingMessageAt` is not yet saved; the window (lib/mail-batch.js) re-arms only after it ends, with the fresh time.
   const batch = createBatchWindow({delay: () => Math.max(WINDOW_MS, lastAt() ? lastAt() + HOUR_MS - now() : 0), send, log, setTimer});
   return {
-    add(item) { if (!handed.has(item.id)) handed.set(item.id, {...item, at: now()}); batch.add(item); },
+    // Why (13 Dec 2026, owner approved one notification per scheduled run): a form a schedule started is in its run's report (lib/scheduled-report.js), so it sends nothing here; the pop-up "waited N hours" still knows it.
+    add(item) { if (!handed.has(item.id)) handed.set(item.id, {...item, at: now()}); if (!isScheduled(storage, item.id)) batch.add(item); },
     /** -> {hours, count, title, company} of the applications still waiting for over an hour (the oldest named), or null. Only an application whose `open()` says yes counts; in memory, so after a restart the hours start again. */
     waitedFor() {
       const waiting = [...handed.entries()].filter(([, item]) => typeof item.open === 'function' && item.open() === true && now() - item.at >= HOUR_MS).map(([, item]) => item);
@@ -57,7 +59,8 @@ export function createWaitingMessage(storage, {now = Date.now, setTimer = defaul
 let botApi = null;
 /** Registers the Telegram sender (`telegram.api`: token, method, body -> a promise); null clears it. Takes effect at the next send; without one a send to Telegram is skipped, never thrown. */
 export const useBotApi = fn => { botApi = fn; };
-async function sendBot(storage, text) {
+/** Sends one text to the person's own bot; false with no bot or no sender. Shared with lib/scheduled-report.js. */
+export async function sendBot(storage, text) {
   const token = storage.secret('TELEGRAM_BOT_TOKEN'), chat = storage.settings().telegramChatId;
   if (!token || !chat || !botApi) return false;
   await botApi(token, 'sendMessage', {chat_id: chat, text});

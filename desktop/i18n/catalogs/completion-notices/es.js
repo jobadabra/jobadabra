@@ -57,5 +57,11 @@ export default {
   "whyLists": {"one":"No se pudo leer {shown} lista de empresas.","other":"No se pudieron leer {shown} listas de empresas.","many":"No se pudieron leer {shown} listas de empresas."},
   "whySearches": {"one":"{shown} búsqueda de empresas no terminó.","other":"{shown} búsquedas de empresas no terminaron.","many":"{shown} búsquedas de empresas no terminaron."},
   "whyEmployers": {"one":"No se pudo comprobar {shown} empresa.","other":"No se pudieron comprobar {shown} empresas.","many":"No se pudieron comprobar {shown} empresas."},
-  "whySteps": {"one":"{shown} paso no terminó.","other":"{shown} pasos no terminaron.","many":"{shown} pasos no terminaron."}
+  "whySteps": {"one":"{shown} paso no terminó.","other":"{shown} pasos no terminaron.","many":"{shown} pasos no terminaron."},
+  "runReady": {"one": "{shown} formulario está listo para que lo envíes", "other": "{shown} formularios están listos para que los envíes", "many": "{shown} formularios están listos para que los envíes"},
+  "runSent": {"one": "{shown} solicitud enviada", "other": "{shown} solicitudes enviadas", "many": "{shown} solicitudes enviadas"},
+  "runAuto": {"one": "{shown} empleo admite solicitud automática", "other": "{shown} empleos admiten solicitud automática", "many": "{shown} empleos admiten solicitud automática"},
+  "runAutoMore": {"one": "{shown} empleo más admite solicitud automática", "other": "{shown} empleos más admiten solicitud automática", "many": "{shown} empleos más admiten solicitud automática"},
+  "runNeeds": {"one": "{shown} empleo necesita algo de ti", "other": "{shown} empleos necesitan algo de ti", "many": "{shown} empleos necesitan algo de ti"},
+  "runNeedsMore": {"one": "{shown} necesita algo de ti", "other": "{shown} necesitan algo de ti", "many": "{shown} necesitan algo de ti"}
 };

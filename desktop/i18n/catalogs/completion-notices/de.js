@@ -54,5 +54,11 @@ export default {
   "whyLists": {"one":"{shown} Arbeitgeberliste konnte nicht gelesen werden.","other":"{shown} Arbeitgeberlisten konnten nicht gelesen werden."},
   "whySearches": {"one":"{shown} Arbeitgebersuche wurde nicht abgeschlossen.","other":"{shown} Arbeitgebersuchen wurden nicht abgeschlossen."},
   "whyEmployers": {"one":"{shown} Arbeitgeber konnte nicht geprüft werden.","other":"{shown} Arbeitgeber konnten nicht geprüft werden."},
-  "whySteps": {"one":"{shown} Schritt wurde nicht abgeschlossen.","other":"{shown} Schritte wurden nicht abgeschlossen."}
+  "whySteps": {"one":"{shown} Schritt wurde nicht abgeschlossen.","other":"{shown} Schritte wurden nicht abgeschlossen."},
+  "runReady": {"one": "{shown} Formular ist bereit zum Absenden durch dich", "other": "{shown} Formulare sind bereit zum Absenden durch dich"},
+  "runSent": {"one": "{shown} Bewerbung gesendet", "other": "{shown} Bewerbungen gesendet"},
+  "runAuto": {"one": "Bei {shown} Stelle ist eine automatische Bewerbung möglich", "other": "Bei {shown} Stellen ist eine automatische Bewerbung möglich"},
+  "runAutoMore": {"one": "Bei {shown} weiteren Stelle ist eine automatische Bewerbung möglich", "other": "Bei {shown} weiteren Stellen ist eine automatische Bewerbung möglich"},
+  "runNeeds": {"one": "{shown} Stelle braucht noch etwas von dir", "other": "{shown} Stellen brauchen noch etwas von dir"},
+  "runNeedsMore": {"one": "{shown} braucht noch etwas von dir", "other": "{shown} brauchen noch etwas von dir"}
 };

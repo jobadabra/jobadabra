@@ -1,0 +1,118 @@
+// The one report of a scheduled run (Ready to send, Apply for me; plan docs/superpowers/plans/2026-12-13-scheduled-apply.md): when its forms are done, one record in this Mac's run history, which
+// lib/app-notify.js announceRuns says once like any finished run (#4617), and the same words by the person's e-mail and Telegram.
+// Invariants: a run ends when every application it started is filled and held, handed to the person, sent or gone, read from the applications themselves, never after a fixed wait; the numbers are the
+// Ready to send tab's own groups (renderer/ready-groups.js), and "sent" is only a press the site confirmed; nothing new since the last report = nothing at all; a run is struck off before its report goes, so a
+// crash loses a report and never repeats one; two runs due at the same time are one report, sent when the later one ended; a form an earlier run of the app held is never called ready. Guard: test/unit/main/scheduled-report.test.js.
+import {createHash} from 'node:crypto';
+import {scheduledWords} from '../i18n/scheduled-words.js';
+import {notificationText} from '../i18n/user-notifications.js';
+import {readyGroups} from '../renderer/ready-groups.js';
+import {rowCheck} from './apply-readiness.js';
+import {log as appLog} from './log.js';
+import {allowed} from './mail-choices.js';
+import {notificationLanguage} from './notification-language.js';
+import * as notifyChannel from './notify-channel.js';
+import * as pipeline from './pipeline.js';
+import {began, bookOf, expect, writeBook} from './scheduled-sessions.js';
+import * as terminals from './terminals.js';
+import {sendBot} from './waiting-message.js';
+
+const ENDED = new Set(['needs_user_handoff', 'manual_submit_required', 'receipt_confirmed']);
+const WIDE_READ = 5000, TRIES = 3;
+// Why (13 Dec 2026, owner: both 09:00 messages joined into one): how long a finished run waits for the other while nothing at all moves there. A form that hangs while it is filled has no limit of its own; the longest
+// one the app puts on any other step is 5 minutes (lib/cloud-auto.js GIVE_UP_MS), so twice that without one step is a run that will not end by itself.
+export const STILL_MS = 10 * 60 * 1000;
+const APP_STARTED = Date.now() - process.uptime() * 1000;
+
+const stale = (session, started) => Date.parse(session.startedAt) < started;   // an earlier run of the app held it: its window is gone, and the start-up sweep is about to hand it over
+
+/** Whether nothing more will happen to an application by itself. `session`: its Applying record, null when it left the list. Pure. */
+export function settled(session, started = 0) {
+  if (!session || session.outcome) return true;
+  const state = session.background?.state;
+  return ENDED.has(state) || (state === 'ready_for_review' && !stale(session, started));
+}
+
+// The tab's groups a report speaks of: s = filled and waiting, a = can be sent automatically, n = needs the person. With Apply for me in it, 'a' is left out: its next runs send those jobs. Pure.
+const saidBy = kinds => [...(kinds.includes('ready') ? ['s'] : []), ...(kinds.includes('apply') ? [] : ['a']), 'n'];
+
+/** The numbers a report says, from the tab's groups. `kinds`: 'ready', 'apply', or both when they ran together. Pure. */
+export const tallyOf = (kinds, groups, sent = 0) => {
+  const said = saidBy(kinds);
+  return {ready: said.includes('s') ? groups.submit.length : 0, sent, auto: said.includes('a') ? groups.auto.length : 0, needs: groups.needs.length};
+};
+
+const keyOf = (group, url) => `${group}:${createHash('sha1').update(String(url)).digest('hex').slice(0, 10)}`;
+/** One short key per job and group, so two reports compare without keeping addresses. A refilled place is another session, so a new key. Pure. */
+export const keysOf = (kinds, groups) => {
+  const all = {s: groups.submit.map(({session}) => `s:${session.id}`), a: groups.auto.map(({job}) => keyOf('a', job.url)), n: groups.needs.map(({session, job}) => keyOf('n', (session || job).url))};
+  return saidBy(kinds).flatMap(group => all[group]);
+};
+
+/** -> {expect(kind, jobs), began(run, urls), together(on), step(), look()}; `look` is called every few seconds and reads only memory and settings until a run ended. Everything else is injectable for tests. */
+export function createScheduledReport(storage, {list = pipeline.jobs, sessions = terminals, started = APP_STARTED, clock = Date.now, log = appLog,
+  addRun = run => pipeline.saveRuns(storage, [run, ...pipeline.runs(storage)]), channels = () => notifyChannel.channelsOf(storage),
+  sendEmail = mail => allowed(storage, mail.mail) && notifyChannel.sendEmail(storage, mail), sendTelegram = text => sendBot(storage, text)} = {}) {
+  let busy = false, open = null, steps = 0;   // open: the time both rows are running for now
+  const seen = new Map(), failed = new Map();   // run id -> how often its jobs could not be read
+
+  async function tell(tally, kinds) {
+    const by = channels(), locale = notificationLanguage(storage), {title, body} = scheduledWords(tally, locale);
+    const rows = [tally.sent && 'app-applied', tally.ready && 'app-ready', !tally.sent && !tally.ready && 'app-needs-you'].filter(Boolean);
+    const mail = rows.find(row => allowed(storage, row)) || rows[0];   // the row whose switch the person holds it by (lib/mail-choices.js): a joined report goes when either one is on
+    const buttons = [{text: notificationText(locale, 'open'), url: 'https://www.jobadabra.top/open?view=sessions'}];
+    const done = await Promise.all([by.includes('email') && (() => sendEmail({subject: title, text: body || title, buttons, urgent: true, mail})), by.includes('telegram') && (() => sendTelegram([title, body].filter(Boolean).join('\n')))]
+      .map(send => Promise.resolve().then(() => send && send()).catch(() => false)));
+    log('apply', 'scheduled run reported', {kind: kinds.join('+'), ...tally, email: !!done[0], telegram: !!done[1]});
+  }
+
+  // `runs`: one run, or both of the same time.
+  async function finish(runs) {
+    const ids = runs.map(run => run.id), kinds = runs.map(run => run.kind), key = ids.join();
+    let jobs = [], unread = false;
+    try { ({jobs} = await list(storage, WIDE_READ)); } catch (error) {
+      const times = (failed.get(key) || 0) + 1;
+      failed.set(key, times);
+      log('apply', 'scheduled report: the jobs were not read', {kind: kinds.join('+'), times, error: String(error?.message || error).slice(0, 200)});
+      if (times < TRIES) return;
+      unread = true;   // the forms held and the applications sent are the app's own facts: still said, without the jobs only checked
+    }
+    const strike = patch => writeBook(storage, {runs: bookOf(storage).runs.filter(each => !ids.includes(each.id)), ...patch});
+    const held = sessions.list().filter(session => !(session.background?.state === 'ready_for_review' && stale(session, started)));
+    const groups = readyGroups(jobs, held, url => rowCheck(jobs.find(job => job.url === url)));
+    const sent = bookOf(storage).items.filter(item => ids.includes(item.run) && item.sent).length;
+    const tally = tallyOf(kinds, groups, sent), keys = keysOf(kinds, groups), {last} = bookOf(storage);
+    if (!sent && keys.every(each => last.includes(each))) { strike({}); log('apply', 'scheduled run: nothing new to report', {kind: kinds.join('+')}); return; }
+    const kept = unread ? last : last.filter(each => !saidBy(kinds).includes(each[0]));   // the groups this report did not say stay as the last one said them
+    strike({last: [...new Set([...kept, ...keys])]});
+    const at = new Date(clock());
+    addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally});
+    await tell(tally, kinds);
+  }
+
+  const ended = run => !run.starting && bookOf(storage).items.filter(item => item.run === run.id).every(item => item.sent || settled(sessions.get(item.id), started));
+  // Whether the other run of the same time still moves: its applications' states and the schedule's own steps, compared with the last look.
+  function moving(slot, runs) {
+    const ids = new Set(runs.map(run => run.id)), sign = JSON.stringify([steps, runs, bookOf(storage).items.filter(item => ids.has(item.run)).map(item => [item.sent, sessions.get(item.id)?.background?.state])]);
+    if (seen.get(slot)?.sign !== sign) seen.set(slot, {sign, at: clock()});
+    return clock() - seen.get(slot).at < STILL_MS;
+  }
+
+  async function look() {
+    if (busy) return;
+    busy = true;
+    try {
+      // A quit while the batch was starting: the applications it did start are found by their address.
+      for (const run of bookOf(storage).runs) if (run.starting && run.id < started) began(storage, run.id, bookOf(storage).items.filter(item => item.run === run.id && Date.parse(sessions.byUrl(item.url)?.startedAt) >= run.id).map(item => item.url), sessions);
+      const {runs} = bookOf(storage);
+      for (const slot of new Set(runs.map(run => run.slot || run.id))) {
+        const together = runs.filter(run => (run.slot || run.id) === slot), done = together.filter(ended);
+        if (!done.length || ((done.length < together.length || open === slot) && moving(slot, together))) continue;
+        seen.delete(slot);
+        await finish(done);   // one that stopped moving is left: it reports itself if it ever ends
+      }
+    } catch (error) { log('apply', 'scheduled report failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }
+  }
+  return {expect: (kind, jobs) => expect(storage, kind, jobs, clock(), open), began: (run, urls) => began(storage, run, urls, sessions), look,
+    /** Both rows are due now: until `together(false)` their runs are one report. */ together: on => { open = on ? clock() : null; }, /** The schedule did one more step (a job checked). */ step: () => { steps++; }};
+}
