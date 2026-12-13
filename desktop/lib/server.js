@@ -15,7 +15,7 @@ import {listen, portFrom, DEFAULT_PORT, testWithoutOwnPort} from './server-liste
 import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {reportedVersion} from './extension-version.js';
-import {localEnv, latestExtension, developmentCopy, extensionChangedNote, newestExtensionFile, noteExtensionId, STORE_EXTENSION_ID} from './server-env.js';
+import {localEnv, latestExtension, developmentCopy, extensionChangedNote, newestExtensionFile, noteExtensionId} from './server-env.js';
 import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
 import {extensionConnected} from './everyday-flows.js';
@@ -88,7 +88,7 @@ function recordTabs(req, report) {
   const id = ownOrigin(req.headers.origin).slice('chrome-extension://'.length) || previous?.seen.id || '';
   // Why (13 Dec 2026, owner's card said "v0.9.795 · up to date" while Chrome ran 0.9.786): an app run from a checkout counted the Chrome Web Store copy's reload too, though that reload brings the same
   // files back. A store copy is never the development copy: it counts at its own version.
-  const version = reportedVersion({version: report.version, reloadedFor: report.reloadedFor}, developmentCopy() && id !== STORE_EXTENSION_ID);
+  const version = reportedVersion({version: report.version, reloadedFor: report.reloadedFor}, developmentCopy() && id !== EXTENSION_IDS[1]);
   if (report.resting === true) return {reread: [], version};   // another copy works in that Chrome (extension/one-copy.js): this one's tabs, version and ID never stand for the person's extension
   if (!tabRuns.has(run) && tabRuns.size) appLog('extension', 'another browser run reports its tabs', {runs: tabRuns.size + 1, tabs: (report.urls || []).length});
   tabRuns.set(run, {urls: new Set((report.urls || []).map(pageKey)), at: Date.now()});

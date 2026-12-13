@@ -43,8 +43,8 @@ test('the store is asked once an hour, and again after 10 minutes when it did no
 });
 
 test('nothing is said while the extension may still update itself, and it goes when the version matches', async () => {
-  let now = 0, seen = store('0.9.700'), asked = 0;
-  const ask = createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => { asked++; return '0.9.786'; }, now: () => now});
+  let now = 0, seen = store('0.9.700');
+  const ask = createExtensionUpdate({seen: () => seen, latest: () => '0.9.786', readStore: async () => '0.9.786', now: () => now});
   assert.equal((await ask()).state, '');
   now = GRACE_MS;
   assert.equal((await ask()).state, 'update');
