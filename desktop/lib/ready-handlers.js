@@ -36,11 +36,16 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   const tonightOf = (all, mine) => ({tonight: pickToSend(all, mine).map(job => ({code: job.code, title: job.title, company: job.company, fit: job.fit})), names: Object.fromEntries(all.map(job => [job.code, `${job.title} · ${job.company}`]))});
   const build = async list => buildBatch(list, {store: extensionStore(storage), me: url => me(storage, url), facts: () => facts(storage), ...deps});
   // A form you marked "I submitted it" on the page: your word, so the job becomes Applied here and its data is deleted from the server.
+  // Why (13 Dec 2026, Gitar on #4651): two reads close together both see the same submitted form; each form is settled once, and again only when the server did not take the delete.
+  const settled = new Set();
   const settleSubmitted = async (rows, all) => {
     for (const row of (rows.jobs || []).filter(each => each.submitted_at && !each.cleared_at)) {
+      const key = `${row.job} ${row.submitted_at}`;
+      if (settled.has(key)) { row.cleared_at = row.submitted_at; continue; }
+      settled.add(key);
       const job = all.find(each => each.code === row.job);
       if (job && job.status !== 'applied') await pipeline.setStatus(storage, job.url, 'applied').catch(() => null);
-      await site.done(storage, row.job);
+      if (!(await site.done(storage, row.job)).ok) settled.delete(key);
       row.cleared_at = row.submitted_at;
     }
   };
@@ -51,10 +56,10 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     storage.saveSettings({ready: {...settings(), told: night}});
     notify(activityText('overnightTitle'), activityText('overnight', {count: waiting.ready, left: waiting.left ? activityText('overnightLeft', {count: waiting.left}) : ''}), {view: 'actions'}, 'good');
   };
-  // What every read of the night's rows does: a form you submitted is settled (only then the job list is read), then the morning line.
+  // What every read of the night's rows does: the morning line (first, so a failed job read cannot skip it), then a form you submitted is settled (only then the job list is read).
   const nightRead = async rows => {
-    if ((rows.jobs || []).some(each => each.submitted_at && !each.cleared_at)) await settleSubmitted(rows, await jobs());
     tellMorning(rows);
+    if ((rows.jobs || []).some(each => each.submitted_at && !each.cleared_at)) await settleSubmitted(rows, await jobs());
   };
   // Which jobs the night filled and left ready to submit (ready-rows.js readyToSubmit): the Jobs list marks them. Light, no job read unless a form was submitted; a kept answer for 30 s.
   // Why (13 Dec 2026): the hidden card on Actions was the only caller of readyState, so with its code gone the Jobs list's read settles the night, without waiting for it.

@@ -46,14 +46,15 @@ test('the window\'s handlers: not the owner = a closed card; the two numbers are
 // The Jobs list's read is the one the window always makes (13 Dec 2026: the hidden Actions card, the only caller of readyState, is gone).
 test('the Jobs list\'s read settles the night: a submitted form is deleted from the server, and the morning line is said once', async () => {
   const handlers = {}, asked = [], said = [], kept = {};
+  let deleted; const deletion = new Promise(resolve => { deleted = resolve; });
   const jobs = [{job: 'JOB-A', state: 'prepared', submitted_at: '2026-10-19T06:00:00Z'}, {job: 'JOB-B', state: 'prepared'}];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { asked.push([new URL(url).pathname, init?.body ? JSON.parse(init.body).job : '']); return new Response(JSON.stringify({ok: true, batch: {night: '2026-10-18', state: 'finished'}, jobs}), {status: 200}); };
+  globalThis.fetch = async (url, init) => { asked.push([new URL(url).pathname, init?.body ? JSON.parse(init.body).job : '']); if (asked.at(-1)[0] === '/api/ready/done') deleted(); return new Response(JSON.stringify({ok: true, batch: {night: '2026-10-18', state: 'finished'}, jobs}), {status: 200}); };
   try {
     registerReadyHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, notify: (...words) => said.push(words), storage: {...storage(kept), secret: name => (name === 'READY_OWNER_SECRET' ? 'owner-secret' : 'JPF1.install.token')}, deps: {jobs: () => [{code: 'JOB-A', status: 'applied', url: 'https://example.com/a'}]}});
     assert.deepEqual(await handlers.readyCodes(), {ok: true, codes: ['JOB-B']});
-    await new Promise(resolve => setTimeout(resolve, 20));
-    await handlers.readyCodes();   // the kept answer: nothing is asked or said again
+    await deletion;   // the list does not wait for the settle: the test waits for its request, never for a time
+    await Promise.all([handlers.readyState(), handlers.readyState()]);   // each waits for its own settle; the form is not settled again
   } finally { globalThis.fetch = realFetch; }
   assert.deepEqual(asked.filter(([route]) => route === '/api/ready/done'), [['/api/ready/done', 'JOB-A']]);
   assert.equal(said.length, 1);
@@ -237,4 +238,18 @@ test('code review (cs 4/4): the /reads listeners all start at once, so a slow on
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(heard, true, 'the second listener ran while the first still waited');
   release(); await pending; offSlow(); offFast();
+});
+
+test('two reads at once settle a submitted form once; a delete the server did not take is tried again', async () => {
+  const handlers = {}, kept = {}; let deletes = 0, refuse = true;
+  const jobs = [{job: 'JOB-A', state: 'prepared', submitted_at: '2026-10-19T06:00:00Z'}];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => { const done = new URL(url).pathname === '/api/ready/done'; if (done) deletes += 1; return new Response(JSON.stringify({ok: true, batch: {night: '2026-10-18', state: 'finished'}, jobs}), {status: done && refuse ? 500 : 200}); };
+  try {
+    registerReadyHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage: {...storage(kept), secret: name => (name === 'READY_OWNER_SECRET' ? 'owner-secret' : 'JPF1.install.token')}, deps: {jobs: () => [{code: 'JOB-A', status: 'applied'}]}});
+    await handlers.readyState(); assert.equal(deletes, 1);
+    refuse = false;
+    await Promise.all([handlers.readyState(), handlers.readyState()]); assert.equal(deletes, 2, 'tried again once, not once per read');
+    await handlers.readyState(); assert.equal(deletes, 2);
+  } finally { globalThis.fetch = realFetch; }
 });
