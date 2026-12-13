@@ -17,6 +17,13 @@ export function pressed(target) {
   return control ? {control, part: own || 'button'} : null;
 }
 
+/** Where on the screen a press landed. A keyboard press (Enter or Space: detail 0) has no pointer place, so the button's own place stands in: rows of one list stay apart. */
+export function spotOf(event) {
+  if (event.detail !== 0) return {x: event.clientX, y: event.clientY};
+  const box = event.target.getBoundingClientRect();
+  return {x: box.left + box.width / 2, y: box.top + box.height / 2};
+}
+
 /** Presses on one spot are one story, told once when it ends: nothing changed after them, or three or more in a row. */
 export function createStuck({send, later = setTimeout, cancel = clearTimeout}) {
   let story = null, timer = null;
@@ -50,7 +57,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && typeof M
     watch.observe(document, {subtree: true, childList: true, attributes: true, characterData: true});
     clearTimeout(off);
     off = setTimeout(() => watch.disconnect(), SETTLE_MS + 100);
-    stuck.press({...button, x: event.clientX, y: event.clientY});
+    stuck.press({...button, ...spotOf(event)});
   }, {capture: true, passive: true});
   document.addEventListener('scroll', changed, {capture: true, passive: true});
   window.addEventListener('blur', changed);   // it opened another window or app

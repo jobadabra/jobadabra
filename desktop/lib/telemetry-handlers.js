@@ -63,7 +63,7 @@ export function registerTelemetryHandlers(ctx) {
       ...(sentryOnly ? {environment: 'e2e', tags: sentryLib.e2eTags(), enabled: (kind, fields = {}) => !causedByPlant({kind, source: fields.source, stack: fields.stack, message: fields.message ?? fields.error ?? fields.warning ?? fields.action ?? ''})} : {enabled: telemetry.enabled})});
     if (sentryClient.active) {
       const record = telemetry.record.bind(telemetry);
-      trail = (event, props) => { if (!analyticsLib.USE_SIGNALS.includes(event)) sentryClient.note(event, props); };   // steps only: a click is no step
+      trail = analyticsLib.stepsOnly(sentryClient.note);
       sentryCapture = sentryClient.capture;
       setTrail(trail);
       // Testers only (beta on), and only for one who switched it on (Settings → Technical reports): the scrubbed tail of the run log

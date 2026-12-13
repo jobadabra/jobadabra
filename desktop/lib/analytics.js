@@ -16,6 +16,8 @@ export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'inter
 // (whole percents). Anything else is dropped; no label, text or content ever travels.
 /** Signals of use, not steps: they stay out of the crash trail (lib/telemetry-handlers.js). */
 export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty'];
+/** The crash trail's writer, given steps only: a press is no step. */
+export const stepsOnly = note => (event, props) => { if (!USE_SIGNALS.includes(event)) note(event, props); };
 const NAME = /^[a-z][a-z0-9_-]{0,29}$/;
 const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 export function usageEvent(payload) {
