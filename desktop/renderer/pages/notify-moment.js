@@ -25,7 +25,7 @@ export function init() {
   let current = null, answer = null, recruiter = null;
   const field = $('notify-moment-field'), email = $('notify-moment-email'), go = $('notify-moment-go'), telegram = $('notify-moment-telegram');
 
-  const offer = moment => slot.offer({id: `notify-${moment.moment}`, rank: RANK[moment.moment], open: async () => {
+  const offer = moment => slot.offer({id: `notify-${moment.moment}`, rank: RANK[moment.moment], urgent: moment.moment === 'waited', open: async () => {
     if (dialog.open || document.querySelector('dialog[open]')) return false;
     const words = momentWords(moment, answer.state);
     current = {moment, ask: words.ask};

@@ -22,7 +22,6 @@ import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextSt
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
-import {syncTips} from '../tips.js';
 import {storeName} from '../store-words.js';
 import {NO_PLACE} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
@@ -76,7 +75,6 @@ export function renderSessionPage() {
   show($('ss-empty'), panels.empty);
   show($('ss-grid'), panels.grid);
   show($('ss-refreshing'), panels.refreshing);
-  syncTips({active: panels.grid, url: item?.url});
   paintCancelAll($('ss-cancel-all'), sessionList);
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet

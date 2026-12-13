@@ -61,6 +61,7 @@ export function probeWindow({script, after = null, use = [], files = {}, setting
     for (const file of fs.readdirSync(path.join(desktop, 'demo'))) fs.copyFileSync(path.join(desktop, 'demo', file), path.join(folder, file));
     const settingsFile = path.join(folder, 'settings.json');
     fs.writeFileSync(settingsFile, JSON.stringify({...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), ...settings}, null, 1));
+    for (const name of Object.keys(files)) fs.mkdirSync(path.dirname(path.join(folder, name)), {recursive: true});
     for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), typeof content === 'string' ? content : JSON.stringify(content, null, 1));
     const out = path.join(folder, 'probe.png');
     const keep = Boolean(picture && process.env.E2E_SHOTS_DIR && !after);   // a picture is taken only for a plain script (an `after` run reloads first)

@@ -28,6 +28,7 @@ export const FEATURES = {
   prep: {ready: hasInterview, before: no, press: true},   // a kit is also built with no press (lib/auto-prep.js), so one that exists says nothing about the person
   calendar: {ready: hasInterview, before: no, press: true},
   tailor: {ready: hasJobs, before: storage => tailoredCvs(storage).length > 0, once: true},   // it makes the job's cover letter too
+  match: {ready: hasJobs, before: no},
   apply: {ready: hasJobs, before: storage => (storage.settings().formsFilled || 0) > 0},
   batch: {ready: hasJobs, before: no},
   import: {ready: always, before: storage => runs(storage).some(run => run.kind === 'import' && run.ok !== false)},

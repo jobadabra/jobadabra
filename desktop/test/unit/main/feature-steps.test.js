@@ -7,7 +7,7 @@ import path from 'node:path';
 import {afterEach, test} from 'node:test';
 import {EVENTS, USE_SIGNALS, cleanProps} from '../../../lib/analytics.js';
 import {FEATURES} from '../../../lib/feature-rules.js';
-import {STEPS, createFeatureSteps, featureSignal, featureUsed, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
+import {STEPS, createFeatureSteps, featureSignal, featureUsed, featureUsedEver, featureUses, startFeatureSteps, tellFeatureSteps} from '../../../lib/feature-steps.js';
 
 // One person's app: its settings, its saved lists (what the Jobs and Interviews screens keep), its files, and what was sent.
 function person(t, {jobs = [], saved = [], setupDone = true, settings = {}, runs = []} = {}) {
@@ -94,7 +94,9 @@ test('opening the Calendar uses it; a press counts only where pressing is using;
   for (const bad of [undefined, {}, {kind: 'feature', feature: '__proto__', act: 'seen'}, {kind: 'feature', feature: 'Müller AG', act: 'seen'}, {kind: 'feature', feature: ['record'], act: 'seen'}, {kind: 'feature', feature: 'record', act: 'x'}]) featureSignal(bad);
   assert.deepEqual(p.told(), []);
   featureUsed('record'); assert.deepEqual(p.told(), ['record used']);
-  startFeatureSteps({...p.deps, track: undefined}); featureUsed('review'); assert.deepEqual(p.told(), [], 'an app with no PostHog keeps and tells nothing');
+  startFeatureSteps({...p.deps, track: undefined}); featureUsed('review'); assert.deepEqual(p.told(), [], 'an app with no PostHog tells nothing');
+  assert.ok(featureUsedEver('review') && featureUses('review') === 1, 'and keeps it for the hints');
+  startFeatureSteps(null); assert.ok(featureUsedEver('batch'), 'no tracker: counts as used, so nothing is hinted');
 });
 
 test('only the feature and the step leave, as words PostHog\'s list lets through and the crash trail does not', t => {
@@ -105,6 +107,13 @@ test('only the feature and the step leave, as words PostHog\'s list lets through
     assert.deepEqual(Object.keys(props), ['feature', 'step']); assert.ok(Object.hasOwn(FEATURES, props.feature) && STEPS.includes(props.step));
     assert.deepEqual(cleanProps(props), props);
   }
+});
+
+test('used after a hint says so; used without one does not', t => {
+  const p = person(t), steps = createFeatureSteps({...p.deps, hinted: name => name === 'record'});
+  steps.used('record'); steps.used('review');
+  const used = p.sent.filter(({props}) => props.step === 'used').map(({props}) => props);
+  assert.deepEqual(used, [{feature: 'record', step: 'used', hint: true}, {feature: 'review', step: 'used'}]);
 });
 
 test('a broken list or a full disk never reaches the feature', t => {

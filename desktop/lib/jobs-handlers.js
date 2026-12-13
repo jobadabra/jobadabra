@@ -17,6 +17,7 @@ import {demoPath} from './demo.js';
 import {hideJobsUntilSearched} from './demo-search.js';
 import {searchTrigger} from './search-steps.js';
 import {rowCheck} from './apply-readiness.js';
+import {registerDiscoveryHandlers} from './discovery-handlers.js';
 import {featureSignal} from './feature-steps.js';
 
 /** Each row's stored apply check as `check` (lib/apply-readiness.js rowCheck), read here so the window never parses the record's format (renderer/pages/jobs-triage.js keepStored); the raw text is not sent. Returns `result`. */
@@ -46,6 +47,7 @@ export function registerJobsHandlers(ctx) {
   ipcMain.handle('pageView', (_, name) => { if (analyticsLib.PAGES.includes(String(name))) track('page_view', {page: String(name)}); return true; });
   // Seconds on a screen (active vs idle) and clicks on named controls with their place in the window: fixed shapes, validated in lib/analytics.js usageEvent.
   ipcMain.handle('usage', (_, payload) => { const event = analyticsLib.usageEvent(payload); if (event) track(event.name, event.props); else featureSignal(payload || {}); return true; });
+  registerDiscoveryHandlers({DEMO, ipcMain, storage, track: (name, props) => track(name, props)});
   ipcMain.handle('runs', () => activity());
   // Pages are logged by their LAST 8 characters: the first 8 are the workspace's, the same on every page (6 Oct 2026: a log of reads could not tell them apart).
   ipcMain.handle('runDetail', async (_, pageId) => {

@@ -1,0 +1,9 @@
+/* The line that points at a feature not tried yet (pages/feature-hints.js): components.css .alert, with its words and two buttons on one row. */
+.feature-hint { align-items: center; margin: 0 0 var(--sp-4); --tone: var(--info); --tone-soft: var(--info-soft); border-color: var(--info-line); }
+.feature-hint-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.feature-hint-words b { font-size: var(--fs-md); }
+.feature-hint-actions { flex: none; display: flex; align-items: center; gap: var(--sp-3); }
+.feature-hint-actions .link { margin: 0; }
+/* The preparation's hint opens the same thing as the Prep button under it: the button steps aside meanwhile. */
+.feature-hint[data-hint="prep"] + .iv-glance #iv-glance-prep { display: none; }
+@media (max-width: 720px) { .feature-hint { flex-wrap: wrap; } .feature-hint-actions { width: 100%; justify-content: flex-end; } }

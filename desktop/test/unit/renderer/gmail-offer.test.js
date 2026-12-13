@@ -30,6 +30,13 @@ test('the first Submit offers Gmail; one later Submit offers it again; then neve
   assert.equal(state(storage).asked, MAX_ASKS);
 });
 
+test('a day that had its one unasked thing (a feature hint): not told, not counted, and the next application asks', () => {
+  const storage = store(), told = [], tell = (...args) => told.push(args);
+  assert.equal(afterApply({storage, tell, connected: off, free: () => false}), false);
+  assert.deepEqual([told, state(storage).asked], [[], 0]);
+  assert.equal(afterApply({storage, tell, connected: off, free: () => true}), true);
+});
+
 test('connected: no offer after a Submit and nothing is counted', () => {
   const storage = store(), told = [];
   assert.equal(afterApply({storage, tell: (...args) => told.push(args), connected: on}), false);

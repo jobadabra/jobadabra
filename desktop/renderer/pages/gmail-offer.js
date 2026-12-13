@@ -52,7 +52,7 @@ export async function openGmailOffer(offer) {
 export function initGmailOffer() {
   // One connection pop-up per app open (renderer/popup-slot.js): the e-mailed code outranks the first Submit's ask (the job waits on it).
   window.pilot.onGmailOffer?.(offer => {
-    slot.offer({id: `gmail-${offer.why}`, rank: offer.why === 'code' ? 2 : 1, open: async () => {
+    slot.offer({id: `gmail-${offer.why}`, rank: offer.why === 'code' ? 2 : 1, urgent: offer.why === 'code', open: async () => {
       if ($('gmail-offer-dialog').open || (await refreshGmail()).connected) return false;
       openGmailOffer(offer).catch(() => {});
       return true;

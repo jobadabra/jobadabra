@@ -76,7 +76,8 @@ function renderDrafts(drafts) {
   renderDraftList(drafts, {openId: () => ivOpen, openDraft, openReview: id => openReview(id), closeEditor: () => { ivOpen = null; show($('iv-editor'), false); }});
 }
 const renderSpeakers = () => renderSpeakerFields(saveOpenDraft);
-async function openDraft(id, {stay = false} = {}) {
+/** Opens a recording's editor by its id, on Recordings (`stay`: on the tab the person is on). An id that is gone does nothing. */
+export async function openDraft(id, {stay = false} = {}) {
   const draft = (await iv.drafts()).find(d => d.id === id);
   if (!draft) return;
   if (!stay) showIvTab('recordings');   // the editor is on Recordings; a refresh of the open draft leaves you on your tab
@@ -102,7 +103,6 @@ async function openDraft(id, {stay = false} = {}) {
   renderDrafts(await iv.drafts());
   $('iv-editor').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-
 
 let draftTimer;
 function saveOpenDraft() {

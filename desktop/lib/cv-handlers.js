@@ -40,6 +40,7 @@ export function registerCvAndLettersHandlers(ctx) {
       if (!job.ok) return {ok: false, error: job.error};
       const {profile} = await strategy.profileTexts(storage).catch(() => ({profile: ''}));
       const result = await matchCheck.check(storage, key, {job, cv, profile, client: ai, bank: knownText(storage, cv)});
+      featureUsed('match');
       appLog('cv', 'match check', {grade: result.grade, musts: result.musts.length, knockouts: result.knockouts.length, usd: result.usd});
       return {ok: true, ...matchCheck.save(storage, String(code), cv, job, {...result, usd: Math.round((result.usd + cost) * 100) / 100})};
     } catch (error) { return {ok: false, error: error.message}; }
