@@ -56,7 +56,8 @@ function prune(storage, target, name, {remove, log}) {
   let refused = '';
   for (const each of old) try { remove(path.join(target, each)); removed.push(each); } catch (error) { refused = error.code || 'error'; }   // the code only: the message holds the person's path
   if (refused && !made.told) log('data', 'old backups stay: this computer does not let the app remove them', {left: old.length - removed.length, error: refused});
-  storage.writeText(MADE_FILE, JSON.stringify({names: names.filter(each => !removed.includes(each)), told: !!refused}));
+  const list = JSON.stringify({names: names.filter(each => !removed.includes(each)), told: !!refused});   // told goes back to false once removing works: a later refusal is a new problem
+  try { storage.writeText(MADE_FILE, list); } catch (error) { log('data', 'the list of backups was not saved', {error: error.code || 'error'}); }   // the backup itself is there
   return removed;
 }
 

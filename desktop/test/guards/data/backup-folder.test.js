@@ -104,3 +104,21 @@ test('an old backup that cannot be removed is said once, and tried again the nex
   await backup.run(storage, {target, now: day(8)});
   assert.equal(fs.readdirSync(target).length, backup.KEEP);
 });
+
+test('a whole copied folder, the list of files included, keeps its own backups apart and removes none of the first install\'s', async () => {
+  const storage = storageIn(), target = temp('backup-first'), own = temp('backup-copy');
+  for (let n = 1; n <= 4; n++) await backup.run(storage, {target, now: day(n)});
+  const copy = storageIn();
+  copy.saveSettings(storage.settings());
+  copy.writeText(backup.MADE_FILE, storage.readText(backup.MADE_FILE));
+  for (let n = 5; n <= 10; n++) await backup.run(copy, {target: own, now: day(n)});
+  assert.deepEqual([fs.readdirSync(target).length, fs.readdirSync(own).length], [4, backup.KEEP]);
+});
+
+test('a backup whose list could not be saved still counts as made', async () => {
+  const storage = storageIn(), said = [];
+  storage.writeText = () => { throw Object.assign(new Error('ENOSPC: no space left'), {code: 'ENOSPC'}); };
+  const {file} = await backup.run(storage, {target: temp('backup-full'), now: day(1), log: (...line) => said.push(line)});
+  assert.equal(storage.settings().lastBackupFile, file);
+  assert.equal(said.length, 1);
+});
