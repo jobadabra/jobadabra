@@ -114,11 +114,18 @@
     return !chip ? state : pickedOther(el, chip.textContent || chip.getAttribute('aria-label')) ? 'mismatch' : 'committed';
   };
 
+  // A menu drawn as a button or a box, no input in it (<button role=combobox>, <div aria-haspopup=listbox>): its words are its choice or its placeholder, and nothing in the page's structure says which.
+  const MENU = ':is([role=combobox], [aria-haspopup=listbox]):not(input, select, textarea):not(:has(input:not([type=hidden]), select, textarea))';
+  // The fill's operators (page/controls.js, page/press-real.js) saw their option shown in such a menu: what it shows now is our pick.
+  const notePick = el => { if (el.matches(MENU)) el.setAttribute('data-jobadabra-picked', alnum(el.textContent).slice(0, 160)); };
   // Our own fill's choice in a custom menu, still shown there: the one answer the check before an automatic send (background-submit.js requiredComplete) takes from a menu whose search box is empty.
   // Why (13 Dec 2026, owner: "Only our own answer (Recommended)", "Keep handing it back (Recommended)"): a finished form with such a menu always went back to the person. Invariants: the option we
   // marked when the pick took, read again from the page, one shown choice, the menu closed; a placeholder, another choice, two choices, or one made by the site or by hand is never ours.
   const ownPick = el => {
-    if (el.getAttribute('role') !== 'combobox' || !el.getAttribute('data-jobadabra-picked') || el.getAttribute('aria-expanded') === 'true') return false;
+    const picked = el.getAttribute('data-jobadabra-picked');
+    if (!picked || el.getAttribute('aria-expanded') === 'true') return false;
+    if (el.matches(MENU)) return visible(el) && alnum(el.textContent).slice(0, 160) === picked;   // a menu that is no input: its own words are what it shows
+    if (el.getAttribute('role') !== 'combobox') return false;
     const value = comboValue(el), beside = value?.parentElement?.querySelectorAll(CHIP) || [];
     return !!value && visible(value) && [...beside].filter(chip => !value.contains(chip)).length === 0 && stateOf(el) === 'committed';
   };
@@ -171,5 +178,5 @@
     const list = (el.getAttribute('aria-controls') && document.getElementById(el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
     return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
   };
-  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
+  window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};
 })();

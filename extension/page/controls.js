@@ -124,7 +124,9 @@
     if (!pick) { (globalThis.__jobadabraPress?.(opener) || opener.click()); return {ok: false, why: options.length ? `no option "${clean(value)}"` : 'the list did not open'}; }
     (globalThis.__jobadabraPress?.(pick) || pick.click());
     await wait(150);
-    return norm(trigger.textContent || trigger.value).includes(norm(pick.textContent)) ? {ok: true} : {ok: false, why: 'the choice did not show'};
+    if (!norm(trigger.textContent || trigger.value).includes(norm(pick.textContent))) return {ok: false, why: 'the choice did not show'};
+    globalThis.window?.__jobadabraReadBack?.notePick(trigger);   // our own pick: the only sign the check before an automatic send takes from a menu that is no input
+    return {ok: true};
   }
 
   // The operator a recipe may configure for each kind of control found here.

@@ -62,7 +62,7 @@
     if (!control) return false;
     const taken = holds(control, answer);
     window.__jobadabraAttempts?.note(control.el, 'press_real', before.get(field), taken);
-    if (taken) window.__jobadabraForgetNotTaken?.(field);
+    if (taken) { window.__jobadabraForgetNotTaken?.(field); if (control.kind === 'menu') window.__jobadabraReadBack?.notePick(control.el); }
     return taken;
   };
 })();

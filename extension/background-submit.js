@@ -7,7 +7,7 @@ export async function submissionPage(action, {control = '', seal = ''} = {}) {
   const fields = [...document.querySelectorAll('input, textarea, select, [role=combobox], [aria-required=true]')].filter(el => visible(el) && !el.disabled && el.type !== 'hidden');
   // Why (13 Dec 2026, owner: "Yes, in the same PR"): an unanswered Yes/No pair and an unticked "… *" consent passed this check, so the AI judge was the only thing between them and a send. The
   // starred questions known to be empty (page/asked-fields.js, loaded with the judge's sketch) now stop it; no reader, no proof. It only ever stops more.
-  const nothingOpen = globalThis.__jobadabraAsked?.open().length === 0;
+  const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;   // unproven: required menus that are no input, not answered by our own fill
   const requiredComplete = nothingOpen && fields.length > 0 && fields.every(el => typeof el.checkValidity !== 'function' || el.checkValidity()) &&
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && fields.some(other => other.name === el.name && other.checked);

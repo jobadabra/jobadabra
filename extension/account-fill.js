@@ -146,6 +146,8 @@ export function accountSketch() {
     else if (!inner.length) controls.push({match: '', ...row});
   }
   for (const slot of window.__jobadabraAsked?.uploads() || []) controls.push({type: 'file', label: clean(slot.label, 80), match: '', required: slot.required, state: slot.given ? 'filled' : ''});
+  // A menu that is no input is a question too: unlisted, the judge could not see it was empty (13 Dec 2026). '' : it shows words nobody can vouch for (a placeholder, or a choice that is not ours).
+  for (const menu of window.__jobadabraAsked?.menus() || []) controls.push({type: 'menu', label: clean(menu.label, 80), match: '', required: menu.required, state: menu.state});
   const buttons = [...new Set([...document.querySelectorAll('button, input[type=submit], input[type=button], [role=button], a')].filter(shown).map(el => clean(el.innerText || el.value || el.getAttribute('aria-label'), 60)).filter(Boolean))];
   const seen = new Set(), texts = [];
   for (const el of document.body ? document.body.querySelectorAll('*') : []) {
