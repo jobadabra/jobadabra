@@ -13,7 +13,7 @@ changing it re-scores all open jobs on the next run.
 
 In the app, each section has one editor (the page keeps its title; nothing on it moves):
 **Hard constraints** and **Preferences** → Strategy → Job preferences (deal-breakers apart from what ranks);
-work mode, seniority and **Compensation**'s minimum → Strategy → Goals; **Summary**, **Core skills**,
+seniority and **Compensation**'s minimum → Strategy → Goals; **Summary**, **Core skills**,
 **Education**, **Experience** and any section of your own → Profile → Experience; **Work eligibility**,
 **Availability & compensation**, **Languages** and the voluntary surveys → Profile → Your details (each fact in
 one place; the app adds 📇 Contact details, links included, from your CV).
@@ -27,7 +27,6 @@ Jobs that break these are filtered out before any AI scoring.
 | Countries | ❓ e.g. "My country (anywhere), plus one or two cities abroad, or remote roles" |
 | Home base | ❓ your current city; open to relocating? |
 | Acceptable cities / commute | ❓ |
-| Work mode | ❓ on-site / hybrid / remote acceptable? |
 | Languages that disqualify a job if required | ❓ |
 | Minimum seniority | ❓ e.g. "Senior or higher" |
 | Workload | ❓ 100% only, or a range |

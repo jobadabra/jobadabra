@@ -27,7 +27,6 @@ export function withLine(markdown, index, line) {
 // the value in a "Confirmed during setup" section, so the correction is never lost.
 export const GOAL_ROWS = {
   seniority: {label: 'Minimum seniority', match: /seniority/i},
-  work_mode: {label: 'Work mode', match: /^work mode$/i},
   languages: {label: 'Languages I can work in', match: /languages i can work in/i, line: true},   // a line too: Your details → Languages holds it (17 Oct 2026)
   minimum_salary: {label: 'Minimum acceptable', match: /minimum acceptable|minimum salary/i, line: true},
 };

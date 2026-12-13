@@ -3,7 +3,7 @@ import {finalText, preferenceField, preferenceSide, preferenceOption} from '../f
 // ranking"; was Settings → Profile → Preferences, the owner's mockup of 16 Oct 2026). Two sides, each the fields it owns (chips, selects, workload
 // min/max) and its other rules folded under a one-line summary ("No on-call · Exclude recruitment agencies · 2 more"), plus "Add a deal-breaker" /
 // "Add a preference". Each control writes back only its own cell or line of the Profile (renderer/preferences-model.js), on every store, through
-// pages/outline-tab.js, on Strategy's one save bar. Work mode, seniority and the minimum salary are Main goals' (above); permit, languages and the salary
+// pages/outline-tab.js, on Strategy's one save bar. Seniority and the minimum salary are Main goals' (above), remote or on-site is Locations'; permit, languages and the salary
 // expectation are Your details'. On Strategy (owner, 18 Oct 2026, mockup 03) the card reads as label/value rows per side with a quiet Edit; Edit opens the
 // controls and "Review your preferences" (strategy-cards.js: one editor at a time). Guarded by test/unit/renderer/job-preferences.test.js and test/unit/renderer/profile-tabs-render.test.js.
 import '../../i18n/screens-pages.js';

@@ -107,7 +107,6 @@ export const messages = {
   "checked": "Проверено",
   "kind": "Тип",
   "targetLevel": "Желаемый уровень",
-  "workMode": "Формат работы",
   "minimumSalary": "Минимальная зарплата",
   "workLanguages": "Рабочие языки",
   "editYourDetails": "Изменить в ваших данных",

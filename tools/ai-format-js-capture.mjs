@@ -10,7 +10,7 @@ const ALLOWED = new Set([
   'desktop/lib/contact-review.js', 'desktop/lib/contact.js', 'desktop/lib/queue-wording.js',
   'desktop/lib/missing-facts.js', 'desktop/lib/fact-catalog.js', 'desktop/lib/question-reuse.js',
   'desktop/lib/question-formats.js', 'desktop/lib/contact-from-cv.js', 'desktop/lib/cv-queue.js',
-  'desktop/lib/cv-check.js', 'desktop/lib/list-meanings.js', 'desktop/lib/preferences-parse.js', 'desktop/renderer/fragment-words.js', 'desktop/lib/in-flight.js', 'desktop/lib/ai/models.js', 'desktop/lib/ai/names.js',
+  'desktop/lib/cv-check.js', 'desktop/lib/cv-read-key.js', 'desktop/lib/list-meanings.js', 'desktop/lib/preferences-parse.js', 'desktop/renderer/fragment-words.js', 'desktop/lib/in-flight.js', 'desktop/lib/ai/models.js', 'desktop/lib/ai/names.js',
   'desktop/lib/learnings.js', 'desktop/lib/open-wording.js', 'desktop/renderer/question-sense.js', 'extension/alias-schema.js', 'desktop/renderer/preferences-model.js',
   'desktop/renderer/profile-model.js', 'desktop/renderer/answers-model.js',
   'desktop/renderer/question-kind.js', 'desktop/renderer/question-filter.js',
@@ -40,7 +40,8 @@ function loader(root, cv) {
       if (bindings.startsWith('* as ')) return `const ${bindings.slice(5)} = dependency(${spec});`;
       if (bindings.startsWith('{')) return `const ${bindings.replace(/\bas\b/g, ':')} = dependency(${spec});`;
       return `const ${bindings} = dependency(${spec});`;
-    }).replace(/^export\s*\{([^}]+)\};?/gm, (_all, list) => {
+    }).replace(/^import\s+['"][^'"]+['"];[^\n]*/gm, '')   // a screens catalog loaded for its side effect: the window's words, never in a request
+      .replace(/^export\s*\{([^}]+)\};?/gm, (_all, list) => {
       for (const name of list.split(',').map(name => name.trim())) names.add(name);
       return '';
     }).replace(/^export\s+(?=(?:async\s+)?function\s+(\w+)|(?:const|let|var)\s+(\w+))/gm, (_all, fn, value) => {

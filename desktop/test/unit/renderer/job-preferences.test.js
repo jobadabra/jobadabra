@@ -39,7 +39,7 @@ test('every Preferences field is drawn on a side or edited elsewhere: Goals edit
     assert.ok(['goals', 'details', 'locations'].includes(field.editedIn), `${field.key}: no side and no home`);
   }
   // The Profile template's own labels for what Goals edits (docs/notion-profile-template.md).
-  for (const label of ['Work mode', 'Minimum seniority', 'Minimum acceptable']) {
+  for (const label of ['Minimum seniority', 'Minimum acceptable']) {
     const field = FIELDS.find(each => each.match.test(label));
     assert.equal(field.editedIn, 'goals', label);
     assert.ok(Object.values(GOAL_ROWS).some(goal => goal.match.test(label)), `Goals edits ${label}`);
@@ -82,6 +82,17 @@ test('"Add a deal-breaker" writes a sentence under Deal-breakers, else a labelle
   // Read back: each lands on its own side.
   const back = readProfile([...TEMPLATE.slice(0, 3), {id: 'n1', type: 'paragraph', text: 'Deal-breaker: No on-call'}, ...TEMPLATE.slice(3, 5), {id: 'n2', type: 'paragraph', text: 'Preference: Remote-first teams'}]);
   assert.deepEqual(back.other.filter(item => /Deal-breaker|Preference/.test(item.label)).map(item => item.side), ['must', 'rank']);
+});
+
+test('a Work mode that says more than its modes is its own line under the deal-breakers, word for word; a plain one is the Locations card\'s', async () => {
+  const said = text => [{...TEMPLATE[0]}, {id: 'wm', type: 'table', header: true, rows: [{id: 'w0', cells: ['Constraint', 'Value']}, {id: 'w1', cells: ['Work mode', text]}]}];
+  const rule = readProfile(said('Hybrid, at most 2 office days')).other;
+  assert.deepEqual(rule.map(item => [item.label, item.value, item.side]), [['Work mode', 'Hybrid, at most 2 office days', 'must']]);
+  assert.match(sideOf(await open(said('Hybrid, at most 2 office days')), 'must').textContent, /Work mode/);
+  assert.deepEqual(readProfile(said('On-site, Hybrid')).other, []);
+  assert.deepEqual(readProfile(said('❓ on-site / hybrid / remote acceptable?')).other, []);
+  const setup = readProfile([{id: 's0', type: 'heading_2', text: 'Confirmed during setup'}, {id: 's1', type: 'bulleted_list_item', text: 'Work mode: Remote, but not from home'}]);
+  assert.deepEqual([setup.other.map(item => [item.value, item.side]), setup.rest.map(item => item.text).filter(Boolean)], [[['Remote, but not from home', 'must']], []], 'under any heading');
 });
 
 test('the AI review offers only the fields the card draws, even when it read work mode, seniority and languages', async () => {

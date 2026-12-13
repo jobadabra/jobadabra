@@ -251,10 +251,7 @@ const VIEWS = {
     const places = labelsOf('places'), regions = labelsOf('country'), abroad = draftEntries('abroad');
     const mode = relocationNow(strategyState.lastStrategy, drafts().targetEdits);
     const none = words => el('span', 'muted', words);
-    // The goal "Work mode" (what you accept) and this answer (what is searched) can read as a contradiction (owner, 7 Oct 2026):
-    // said on the row's hover, never as a footnote under the card (owner, 18 Oct 2026: no floating footnotes).
     const choice = choiceNow(), remote = el('span', '', modeWords(choice));
-    remote.title = t('pagesStrategyMore.modeHelp');
     const first = [{icon: 'building', label: t('pagesCommon.remoteQuestion'), value: remote}, ...(choice.mode === 'onsite' ? [] : [{icon: 'globe', label: t('pagesCommon.remoteFrom'), value: chipsOf(fromWords(choice), false)}])];
     if (!showsPlaces(choice)) return [readRows(first, {lined: true})];
     const preferred = places.length ? withHints('places', chipsOf) : none(t('pagesCommon.none'));

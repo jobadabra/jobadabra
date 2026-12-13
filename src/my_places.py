@@ -18,6 +18,7 @@ GROUPS = ('top_tier', 'country_wide', 'abroad')
 # The words that say No (#3808): the app's desktop/renderer/remote-word.js says the same (tests/unit/sources/test_places_one_home.py).
 NO_WORDS = ('no', 'non', 'nein', 'none', 'never', 'off', 'false', 'no remote')
 COUNTRY_WORDS = ('country', 'my country')   # their own country, the older word (before 14 Dec 2026)
+ANYWHERE_WORDS = ('yes', 'anywhere', 'worldwide')
 ONLY_WORDS = ('remote only', 'only remote')   # beside the picks: remote jobs only, the places are hidden and not matched
 
 
@@ -44,6 +45,21 @@ def home(search):
     """The person's own place words (preferred, else the wider region), read whatever the remote mode."""
     places = (search or {}).get('locations') or {}
     return list(places.get('top_tier') or places.get('country_wide') or [])
+
+
+def board_codes(search):
+    """The country codes whose job sites are read because the person works "Remote only" from there (the Remote-from picks); [] when the places choose: any other mode, or remote from anywhere,
+    which names no market.
+    Why (14 Dec 2026, owner: "Yes, all 3"): the places are hidden under Remote only, yet someone in Zurich who picked the US still had Swiss boards read, whose jobs the search then dropped."""
+    return remote_scope.codes_of(remote_from(search)) if remote_mode(search) == 'remote' else []
+
+
+def board_places(search):
+    """The place lists that choose WHICH sites are read (job boards, national services, portals, shared employer lists): the person's own, or the board_codes picks as whole countries.
+    A choice of sites only: which jobs are kept is lists()' answer."""
+    if board_codes(search):
+        return {'top_tier': [], 'country_wide': sorted(remote_from(search), key=lambda pick: pick == remote_scope.EUROPE), 'abroad': []}
+    return (search or {}).get('locations') or {}
 
 
 def _remote_words(search):
@@ -75,6 +91,12 @@ def remote_from(search):
         return []
     own = remote_scope.home_countries(search) if older_country(search) else []
     return list(dict.fromkeys([*own, *(pick for pick in map(remote_scope.pick_of, said) if pick)]))
+
+
+def remote_answered(search):
+    """True when Remote jobs holds an answer: a mode, a place, or anywhere. False while nothing was said (the search then counts both, from anywhere)."""
+    known = (*NO_WORDS, *COUNTRY_WORDS, *ONLY_WORDS, *ANYWHERE_WORDS)
+    return any(value in known or remote_scope.pick_of(value) for value in _remote_words(search))
 
 
 def remote_mode(search):

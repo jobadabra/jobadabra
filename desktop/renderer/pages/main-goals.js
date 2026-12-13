@@ -1,5 +1,5 @@
-// Strategy → Main goals (owner, 18 Oct 2026, UI redesign B, mockup 03 + decisions 1, 2 and 4): four tiles, Target roles · Target level · Work mode ·
-// Minimum salary (page-parts.js summaryTiles: one column, a fact per row, owner 25 Oct 2026; the salary with its currency and period said), a "From Your details" row with
+// Strategy → Main goals (owner, 18 Oct 2026, UI redesign B, mockup 03 + decisions 1, 2 and 4): three tiles, Target roles · Target level · Minimum salary
+// (Work mode was one until 14 Dec 2026: the Locations card's first question is where it is asked; page-parts.js summaryTiles: one column, a fact per row, owner 25 Oct 2026; the salary with its currency and period said), a "From Your details" row with
 // Languages and Work eligibility as recorded there (page-parts.js referenceRow: read-only, never goals), and one editor behind Edit: the roles list, then each
 // goal with its kind's control (goal-kinds.js). Saved by Strategy's page bar (strategy-cards.js): roles to Search settings, goals to the Profile
 // (lib/goals.js; Target level also sets the search's level, lib/goal-level.js). Guarded by test/unit/renderer/main-goals.test.js.
@@ -20,8 +20,8 @@ import {strategyState} from './strategy-state.js';
 import {GOAL_LABELS, cardHeader, changed, drafts, isOpen} from './strategy-cards.js';
 import {draftEntries, listChips} from './strategy-targets.js';
 
-const TILES = [['roles', 'briefcase', t('pagesStrategy.targetRoles')], ['seniority', 'user', t('pagesExtraLabels.targetLevel')], ['work_mode', 'building', t('pagesExtraLabels.workMode')], ['minimum_salary', 'coins', t('pagesExtraLabels.minimumSalary')]];
-const TONES = {roles: 'violet', seniority: 'info', work_mode: 'good', minimum_salary: 'warn'};
+const TILES = [['roles', 'briefcase', t('pagesStrategy.targetRoles')], ['seniority', 'user', t('pagesExtraLabels.targetLevel')], ['minimum_salary', 'coins', t('pagesExtraLabels.minimumSalary')]];
+const TONES = {roles: 'violet', seniority: 'info', minimum_salary: 'warn'};
 
 // The saved goals, a Profile written before the goals rows standing in with its Compensation line and the search's level.
 function savedGoals() {

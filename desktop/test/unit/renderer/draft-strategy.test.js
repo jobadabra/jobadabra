@@ -7,7 +7,7 @@ const draft = {
   search: {target_roles: [{title: 'Nurse', also: []}, 'Ward Nurse'], locations: {top_tier: ['\\bbrno\\b'], country_wide: ['czechia'], abroad: [], relocation: ['yes']}, level: ['junior'],
     remote_jobs: ['no'], quality_stack_keywords: ['icu'], google_jobs: {queries: ['nurse brno'], locations: [{location: 'Brno', language: 'cs'}]}},
   preferences: {work_rights: ['\\beu\\b'], disqualifying_languages: ['German'], excluded_companies: ['Acme'], digest_min_score: 60},
-  goals: {seniority: 'Junior', work_mode: 'On-site', minimum_salary: '30,000 CZK/year (estimate)'},
+  goals: {seniority: 'Junior', minimum_salary: '30,000 CZK/year (estimate)'},
 };
 
 test('lists carry the fragment and its words, roles the first five as searched', () => {
@@ -25,7 +25,7 @@ test('values: relocation, remote, level, minimum score, goals', () => {
   assert.equal(data.remote_jobs, false);
   assert.equal(data.level, 'junior');
   assert.equal(data.digest_min_score, 60);
-  assert.equal(data.goals.work_mode, 'On-site');
+  assert.equal(data.goals.seniority, 'Junior');
   assert.equal(data.compensation, '30,000 CZK/year (estimate)');
 });
 

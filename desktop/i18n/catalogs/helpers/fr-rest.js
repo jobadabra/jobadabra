@@ -107,7 +107,6 @@ export const messages = {
   "checked": "Vérifié",
   "kind": "Type",
   "targetLevel": "Niveau visé",
-  "workMode": "Mode de travail",
   "minimumSalary": "Salaire minimum",
   "workLanguages": "Langues de travail",
   "editYourDetails": "Modifier dans Vos coordonnées",

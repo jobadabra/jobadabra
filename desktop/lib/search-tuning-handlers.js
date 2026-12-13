@@ -9,6 +9,7 @@ import * as pipeline from './pipeline.js';
 import * as strategy from './strategy.js';
 import * as goals from './goals.js';
 import {levelFollowsGoal} from './goal-level.js';
+import {moveWorkMode} from './work-mode-move.js';
 import * as benchmarkLib from './benchmarks.js';
 import {settingsDepsFor} from './settings-deps.js';
 import {registerListMeaningsHandlers} from './list-meanings-handlers.js';
@@ -196,6 +197,10 @@ export function registerSearchTuningHandlers(ctx) {
         .catch(error => { appLog('strategy', 'search level not synced', {error: error.message}); return {changed: false}; });
       if (level.changed) { appLog('strategy', 'search level follows the target level', {level: level.level}); read.level = level.level; }
     }
+    // A Work mode saved before the Locations card asked it (14 Dec 2026) becomes the card's answer, once and only when it has none.
+    const moved = DEMO ? null : await moveWorkMode(storage, read.older_work_mode, {editLists: async (...args) => markSearchChanged(await strategy.editLists(...args)), deps: settingsDeps()})
+      .catch(error => { appLog('strategy', 'work mode not moved', {error: error.message}); return null; });
+    if (moved) { appLog('strategy', 'work mode moved to the Locations card', {mode: moved.mode}); read.remote = {...read.remote, ...moved}; read.remote_jobs = moved.mode !== 'onsite'; }
     return viewCache.remember(storage, 'strategy', {ok: true, ...read});
   }, {log: appLog}));
 }

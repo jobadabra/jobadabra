@@ -36,3 +36,13 @@ export function regionPick(place) {
 }
 /** The choice once a region word leaves the places: on-site becomes both; a region joins the picked places, worldwide clears them. */
 export const withRegion = (now, pick) => ({mode: now.mode === 'onsite' ? 'both' : now.mode, from: pick ? [...new Set([...now.from, pick])] : []});
+
+const WORK_MODES = [['onsite', /\bon-?\s?site\b|\bin[- ]office\b|\bhybrid\b/gi], ['remote', /\b(?:fully )?remote\b/gi]];
+const JOINING = /\b(?:only|or|and)\b|[\s,;/&.+-]/gi;
+/** The Profile's older "Work mode" text: {modes: ['onsite', 'remote'] it names, plain: true when it says nothing else}. A plain one belongs to this question; "Hybrid, at most 2 office days"
+ *  says more, so its row stays a rule of the person's own (preferences-model.js). src/ai/locations.py plain_mode reads the same words (tests/unit/ai/test_score_places_apart.py). */
+export function workModeText(text) {
+  let rest = String(text || '');
+  const modes = WORK_MODES.filter(([, words]) => { const left = rest.replace(words, ' '), found = left !== rest; rest = left; return found; }).map(([mode]) => mode);
+  return {modes, plain: !!modes.length && !rest.replace(JOINING, '')};
+}

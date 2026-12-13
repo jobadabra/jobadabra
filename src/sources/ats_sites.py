@@ -158,13 +158,15 @@ MAX_ROLES, MAX_PLACES = 4, 6   # each role x place is one request to a site that
 
 def _strategy_terms():
     from ..notion.search_settings import terms
-    from ..places import plain_words
+    from ..my_places import board_codes
+    from ..places import countries, plain_words
     from ..paths import load_search_config
     config = load_search_config()
+    picked = countries(config, limit=MAX_PLACES) if board_codes(config) else []
     places = config.get('locations') or {}
     # Places abroad and whole countries first, a city only when there is nothing wider (a country's search covers its cities).
-    where = plain_words([*(places.get('abroad') or []), *(places.get('country_wide') or [])]) or plain_words(places.get('top_tier'))
-    return tuple(terms(config.get('role_keywords')))[:MAX_ROLES], tuple(p.title() for p in where)[:MAX_PLACES]
+    where = picked or plain_words([*(places.get('abroad') or []), *(places.get('country_wide') or [])]) or plain_words(places.get('top_tier'))
+    return tuple(terms(config.get('role_keywords')))[:MAX_ROLES], tuple(p if picked else p.title() for p in where)[:MAX_PLACES]
 
 
 def search_roles():

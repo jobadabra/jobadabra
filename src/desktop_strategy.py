@@ -144,7 +144,7 @@ def _section(profile, word):
     return ''
 
 
-# The setup goals as the Profile states them (desktop/renderer/markdown-edit.js GOAL_ROWS writes them): a table row "Work mode | …" or a
+# The setup goals as the Profile states them (desktop/renderer/markdown-edit.js GOAL_ROWS writes them): a table row "Minimum seniority | …" or a
 # line "Minimum acceptable: …". The Strategy page shows and corrects them as the setup review does (owner, 7 Oct 2026).
 GOAL_ROWS = (('seniority', r'minimum seniority|seniority'), ('work_mode', r'^work mode$'), ('languages', r'languages i can work in'),
              ('minimum_salary', r'minimum acceptable|minimum salary'))
@@ -270,7 +270,8 @@ def strategy(db, tracker=None, stores=None):
         'remote_jobs': feeds_remote_wanted(search),
         'remote': remote_scope.choice(search),   # the card's first question: the mode, and the places remote work is from
         'relocation': locations.places(search)['relocation'],   # Yes / No / Not specified are all answers (Locations, 17 Oct 2026)
-        'goals': goals,
+        'goals': {key: value for key, value in goals.items() if key != 'work_mode'},
+        'older_work_mode': goals.get('work_mode', ''),   # no goal since 14 Dec 2026: the app moves it into 'remote' once, when the card has no answer (desktop/lib/work-mode-move.js)
         'details': details,   # Your details' facts, shown read-only ("Edit in Your details")
         'level': levels.level_of(search.get('level')),
         'compensation': compensation,

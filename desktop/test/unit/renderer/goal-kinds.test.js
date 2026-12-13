@@ -1,4 +1,4 @@
-// Each setup goal is edited in place with its typed control (owner, 17 Oct 2026): level chips, work mode picks, minimum salary with the salary kind; nothing unreadable is lost.
+// Each setup goal is edited in place with its typed control (owner, 17 Oct 2026): level chips, minimum salary with the salary kind; nothing unreadable is lost.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
@@ -29,16 +29,6 @@ test('level: chips in place of the text, several picks (owner, 18 Oct 2026); a p
   button(box, 'Staff / Principal').click();
   button(box, 'Save').click();
   assert.deepEqual(saved.map(args => args.slice(0, 2)), [['seniority', 'Senior, Staff / Principal']]);
-});
-
-test('work mode: several picks joined; text it cannot read stays visible as written', () => {
-  const saved = [], box = boxes({work_mode: 'On-site, hybrid or remote'}, saved).work_mode;
-  open(box);
-  assert.match(box.textContent, /Saved as: On-site, hybrid or remote/);
-  button(box, 'Hybrid').click();
-  button(box, 'Remote').click();
-  button(box, 'Save').click();
-  assert.deepEqual(saved.map(args => args.slice(0, 2)), [['work_mode', 'On-site, Hybrid, Remote']]);   // the readable part (On-site) is kept, the rest picked
 });
 
 test('minimum salary: amount, currency, period; "(estimate)" text stays as written until changed; Cancel changes nothing', () => {

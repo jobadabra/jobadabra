@@ -252,7 +252,7 @@ test('setup asks no questionnaire: the AI proposes the goals from the CV, the op
   const storage = tempStorage();
   pipeline.ensureConfig(storage);
   storage.writeText('cv.pdf', '%PDF-1.4 fake');
-  assert.deepEqual(strategy.DRAFT_SCHEMA.properties.goals.required, ['seniority', 'work_mode', 'minimum_salary', 'languages']);
+  assert.deepEqual(strategy.DRAFT_SCHEMA.properties.goals.required, ['seniority', 'minimum_salary', 'languages']);
   assert.ok(strategy.DRAFT_SCHEMA.required.includes('goals'));
   const seen = [];
   const client = {messages: {create: async request => { seen.push(request); return {stop_reason: 'end_turn', usage: {}, content: [{type: 'text', text: JSON.stringify({search: SEARCH_LISTS})}]}; }}};
@@ -262,8 +262,8 @@ test('setup asks no questionnaire: the AI proposes the goals from the CV, the op
   assert.match(seen[1].messages[0].content[1].text, /propose everything from the CV/);
   assert.doesNotMatch(seen[1].messages[0].content[1].text, /questionnaire/);
   assert.match(seen[0].system, /propose what they are looking for from the CV/);
-  const text = '{"summary":"x","goals":{"seniority":"Senior","work_mode":"Remote only","minimum_salary":"CHF 130,000 (estimate)","languages":"English"},"profile_markdown":"';
-  assert.ok(strategy.notes(text).includes('Proposed goals: Senior · Remote only · CHF 130,000 (estimate) · English'));
+  const text = '{"summary":"x","goals":{"seniority":"Senior","minimum_salary":"CHF 130,000 (estimate)","languages":"English"},"profile_markdown":"';
+  assert.ok(strategy.notes(text).includes('Proposed goals: Senior · CHF 130,000 (estimate) · English'));
   assert.equal(strategy.progress(text).part, 'Writing your Profile');
 });
 
@@ -288,9 +288,7 @@ test('the note to the AI is kept in the drafted Profile (What I told the AI), re
 test('a goal corrected in the review lands in the drafted Profile (its row, else a Confirmed during setup section)', async () => {
   const {applyGoal} = await import('../../../renderer/markdown-edit.js');
   const md = '# Hard constraints\n\n| Constraint | Value |\n|---|---|\n| Work mode | Hybrid |\n| Minimum seniority | Senior |\n\n# Compensation\n\n- Target: x\n- Minimum acceptable: CHF 1 (estimate)\n';
-  let out = applyGoal(md, 'work_mode', 'Remote only');
-  assert.match(out, /\| Work mode \| Remote only \|/);
-  out = applyGoal(out, 'seniority', 'Staff');
+  let out = applyGoal(md, 'seniority', 'Staff');
   assert.match(out, /\| Minimum seniority \| Staff \|/);
   out = applyGoal(out, 'minimum_salary', 'CHF 150,000');
   assert.match(out, /- Minimum acceptable: CHF 150,000\n/);

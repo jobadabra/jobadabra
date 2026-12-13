@@ -61,7 +61,7 @@ test('Esc and Done close the editor; the draft stays; Done hides while the open 
 
 test('the one bar is "Save strategy changes" and saves each card to its own home, goals included', async () => {
   assert.equal(host.querySelector('.primary').textContent, 'Save strategy changes');
-  drafts().goalEdits.work_mode = 'Hybrid';
+  drafts().goalEdits.minimum_salary = 'CHF 120,000';
   drafts().typed.stack = 'Kubernetes';
   changed();
   assert.equal(cardCount('goals'), 1);
@@ -70,7 +70,7 @@ test('the one bar is "Save strategy changes" and saves each card to its own home
   assert.equal(result.ok, true);
   assert.deepEqual(calls.filter(([kind]) => kind === 'lists').map(([, lists]) => Object.keys(lists)).sort(), [['places'], ['stack']]);
   assert.deepEqual(calls.find(([, lists]) => lists.stack)[1].stack.add, ['kubernetes'], 'a word still typed is saved too');
-  assert.deepEqual(calls.filter(([kind]) => kind === 'goal'), [['goal', 'work_mode', 'Hybrid']]);
+  assert.deepEqual(calls.filter(([kind]) => kind === 'goal'), [['goal', 'minimum_salary', 'CHF 120,000']]);
   assert.equal(bar.count(), 0);
   await new Promise(resolve => setTimeout(resolve, 80));
   assert.equal(reloads, 1, 'one read after the saves, not one per card');

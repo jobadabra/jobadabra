@@ -13,6 +13,7 @@ import os
 import re
 import urllib.request
 
+from .my_places import board_places
 from .paths import DATA, load_search_config
 from . import contribute_candidates, contribute_yield, finder_reads, pool_served
 from .sources import ats
@@ -160,7 +161,7 @@ def fine_tags(search=None):
     from . import pool_tags
     # The user's own words, not the place words the crawl adds for matching (7 Oct 2026, the pool e2e: "Suisse" became all ten Swiss metros).
     search = search or load_search_config(matching=False)
-    places = search.get('locations', {})
+    places = board_places(search)
     own = lambda groups: [_plain(p) for group in groups for p in places.get(group, [])]  # noqa: E731
     from .together import together   # Why (#2913, 2 Nov 2026): independent AI lookups, one after another they held the employer pick for tens of seconds
     # The metros of the first places are asked AFTER the others: they are a subset of the all-places ask, so they are cache reads and the AI is asked
@@ -177,7 +178,7 @@ def tags(search=None):
     from .ai import meanings
     from .role_kinds import UNKNOWN, of_search
     from .together import together
-    places = [_plain(p) for group in ('top_tier', 'country_wide', 'abroad') for p in search.get('locations', {}).get(group, [])]
+    places = [_plain(p) for group in ('top_tier', 'country_wide', 'abroad') for p in board_places(search).get(group, [])]
     # Why (#2913, 2 Nov 2026): the three lookups are independent, so they run side by side
     roles, kinds, regions = together(
         lambda: set(meanings.labels('pool-role', [_plain(k) for k in search.get('role_keywords', [])], ROLES, 'A role a job seeker looks for. Answer its tech area.')),

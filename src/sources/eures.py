@@ -247,6 +247,7 @@ def eures(search, get=None, client=None):
     with a failed page keeps what it read with CUT set, so the source waits for the next search instead of being marked read (a read that reached MOST is complete and is
     marked read); one that read nothing raises its first failure that was not a timeout, so the source is reported as failed, never a silent 0."""
     from . import aggregators
+    from ..my_places import board_codes
     from ..places import place_words
     get = get or aggregators._get
     began = time.monotonic()
@@ -256,7 +257,11 @@ def eures(search, get=None, client=None):
         CUT[0] = True
         return []
     places = place_words(search, per_group=6)   # the one reading of the place fragments (src/places.py): a letter choice (krak[oó]w) is its spellings, not dropped (#2920)
-    wanted = regions(places, client)
+    picked = [code for code in board_codes(search) if code in COUNTRIES]
+    if picked:   # Remote only: whole countries, from a fixed table, so no place is asked about
+        places, wanted = picked, {code: [code] for code in picked}
+    else:
+        wanted = regions(places, client)
     areas = _areas(wanted, places)
     # Why (5 Nov 2026, #2918): the clock counts pages, not the AI wait. Two queued AI answers took 36 s of an 18.75 s share (135 s press), so a read asked no page and listed 0 jobs;
     # stop_at still ends it before the AI steps' share, so the press keeps its deadline.

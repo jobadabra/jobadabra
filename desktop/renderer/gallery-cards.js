@@ -92,7 +92,6 @@ export function roomyCards() {
   box.append(
     card(cardHead({glyph: 'target', tone: 'signal', title: 'Main goals', lead: 'What every job is scored against.', action: edit('main goals')}),
       summaryTiles([{key: 'roles', icon: 'briefcase', tone: 'violet', label: 'Target roles', value: 'Store Manager · Area Manager', more: '+1 more'},
-        {key: 'mode', icon: 'building', tone: 'good', label: 'Work mode', value: 'On-site'},
         {key: 'salary', icon: 'coins', tone: 'warn', label: 'Minimum salary', value: 'EUR 48,000 a year', badge: {text: 'As written', tone: 'neutral', title: 'Edit to pick its currency'}}], {divided: true})),
     pair);
   // A Profile card (mockup 05): .setting.panel.roomy, the same header (teal tile), facts as columns: icon · label over value, the note on hover.

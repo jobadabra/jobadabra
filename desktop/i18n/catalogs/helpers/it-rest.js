@@ -107,7 +107,6 @@ export const messages = {
   "checked": "Controllato",
   "kind": "Tipo",
   "targetLevel": "Livello desiderato",
-  "workMode": "Modalità di lavoro",
   "minimumSalary": "Stipendio minimo",
   "workLanguages": "Lingue di lavoro",
   "editYourDetails": "Modifica nei tuoi dati",

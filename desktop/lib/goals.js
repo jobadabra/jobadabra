@@ -1,5 +1,5 @@
-// The setup goals (level, work mode, minimum salary, languages), corrected on the Strategy page as the setup review does (owner, 7 Oct 2026:
-// the page lacked them). Each one is its own place in the Profile: a table row ("Work mode | …") or a line ("Minimum acceptable: …"), the
+// The setup goals (level, minimum salary, languages), corrected on the Strategy page as the setup review does (owner, 7 Oct 2026:
+// the page lacked them). Each one is its own place in the Profile: a table row ("Minimum seniority | …") or a line ("Minimum acceptable: …"), the
 // rows renderer/markdown-edit.js GOAL_ROWS names. Only that block is written; a Profile without it gets the value under "Confirmed during
 // setup", as the review does. When Notion isn't the store (trying, or the data on this Mac: lib/store), the Profile is profile.md on
 // this Mac, the store's own file there (lib/store/text-files.js).

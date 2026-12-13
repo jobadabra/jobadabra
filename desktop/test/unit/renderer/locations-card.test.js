@@ -12,12 +12,14 @@ const lists = [...card.matchAll(/\['(places|country|abroad)', '([^']+)', '[^']+'
 
 // The Profile row each Locations list or choice replaced: Countries → acceptable, Preferred cities → preferred, Relocation → the Yes / No / Not specified choice.
 const OWNER = {countries: 'country', cities: 'places', relocation: 'abroad'};
+const ASKED_FIRST = ['mode'];   // Work mode (14 Dec 2026): the card's first question, no list
 
 test('every Profile location row that left Job preferences is owned by a Locations list or choice', () => {
   const moved = FIELDS.filter(field => field.editedIn === 'locations');
-  assert.deepEqual(moved.map(field => field.key).sort(), Object.keys(OWNER).sort(), 'a new moved row needs its owner here');
-  for (const field of moved) assert.ok(lists.some(([name]) => name === OWNER[field.key]), `${field.key} → ${OWNER[field.key]}`);
+  assert.deepEqual(moved.map(field => field.key).sort(), [...Object.keys(OWNER), ...ASKED_FIRST].sort(), 'a new moved row needs its owner here');
+  for (const field of moved.filter(each => !ASKED_FIRST.includes(each.key))) assert.ok(lists.some(([name]) => name === OWNER[field.key]), `${field.key} → ${OWNER[field.key]}`);
   assert.match(card, /relocationChoice\(renderTargets\)/);
+  assert.match(card, /modeChoice\(renderTargets\)/);
 });
 
 test('the card says Preferred / Acceptable, asks remote or on-site first, and no longer the old words', () => {
