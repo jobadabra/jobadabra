@@ -117,6 +117,14 @@ function openRow(run) {
 const applySchedules = ({nextReadyAt, nextApplyAt}) => [...(nextReadyAt ? [[t('screenStaticAutomation.text334'), 'ready', nextReadyAt]] : []),
   ...(nextApplyAt && autoConfirmed(shared.state?.settings || {}) ? [[t('screenStaticAutomation.text337'), 'apply', nextApplyAt]] : [])];
 
+const noteOf = run => (run.rescoreJob ? '' : run.note);   // the title of one job's re-score says "1 job" already
+// Whether the card's box names what happened in full (a limit, a stop, a wait, a failure with its reason), so the header does not say it again.
+const boxTells = run => !!(aiLimitHead(run) || stoppedHead(run) || waitedHead(run) || failureHead(run)?.problem);
+// Plain text under the top only when it adds something (owner, 14 Dec 2026: "Re-scored 1 job" and "Insight failed" stood twice): the top's own title, or a bare "<name> failed", is said already.
+function hideRepeated(run) {
+  const bare = $('activity-result').textContent.trim();
+  if (bare === $('activity-warnings-title').textContent.trim() || (!run?.ok && / failed$/.test(bare) && !bare.includes('\n'))) show($('activity-result'), false);
+}
 export function renderActivity(fresh) {
   if (!$('activity-panel').hidden) remembered(PANEL_KEY, panelMemory(true, shared.selectedRun));   // another run picked in the open panel
   const data = withKept(fresh);
@@ -305,7 +313,7 @@ export function renderActivity(fresh) {
   // A stopped run's box says why in full: the header doesn't repeat it.
   // A box that names what happened in full (stopped, couldn't start, stopped unexpectedly): the header doesn't repeat it.
   // Any failure the top names says its reason there: the header never repeats it (owner, 25 Oct 2026: one fact, said once).
-  const boxSaysIt = run && (!!aiLimitHead({...run, kind: kindOf(run)}) || stoppedHead({...run, kind: kindOf(run)}) || waitedHead({...run, kind: kindOf(run)}) || !!failureHead({...run, kind: kindOf(run)})?.problem);
+  const boxSaysIt = run && boxTells({...run, kind: kindOf(run)});
   const said = run && !run.live && !hasCard && !boxSaysIt ? capital(String(outcome(run)).replace(new RegExp(`^${kind?.name || ''}:\\s*`, 'i'), '')) : '';
   const seconds = run?.endedAt && run.startedAt ? Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000) : null;
   // A run that used no AI shows no cost: "$0" on every row was noise.
@@ -314,9 +322,8 @@ export function renderActivity(fresh) {
   show($('activity-unqueue'), !!run?.waiting && !!run.id);
   $('activity-unqueue').dataset.id = run?.waiting ? idOf(run) : '';
   // The run's result in one line goes in its card's top when that top is drawn (subLine(false)): the header says it only when no top does.
-  const note = run?.rescoreJob ? '' : run?.note;   // its title says "1 job" already
   const subLine = withSaid => (!run ? '' : run.waiting ? [run.note, queued.waiting, queued.place].filter(Boolean).join(' · ') : [
-    note,
+    noteOf(run),
     run.live ? (run.startedAt ? t('pagesShortActivity.m43', {"hhmm": hhmm(Date.parse(run.startedAt))}) : '') : withSaid && said,   // the step is the card's top (one fact, once)
     !run.live && t('pagesShortActivity.m44', {"hhmm": hhmm(Date.parse(run.endedAt || run.startedAt))}),
     !run.live && seconds > 0 && (seconds < 90 ? `${seconds} s` : t('pagesShortActivity.m45', {"value1": Math.round(seconds / 60)})),
@@ -396,9 +403,7 @@ export function renderActivity(fresh) {
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
   if (top.clean) $('activity-sub').textContent = subLine(false);
   if (headline) headline.hidden = top.clean;
-  // Plain text under the top only when it adds something (owner, 14 Dec 2026: "Re-scored 1 job" and "Insight failed" stood twice): the top's own title, or a bare "<name> failed", is said already.
-  const bare = $('activity-result').textContent.trim();
-  if (bare === $('activity-warnings-title').textContent.trim() || (!run?.ok && / failed$/.test(bare) && !bare.includes('\n'))) show($('activity-result'), false);
+  hideRepeated(run);
   // The top's Run again is the one way to run it again: the header's Check Gmail now would be a second button for the same thing.
   if (!$('activity-warnings-again').hidden || (!$('activity-warnings-fix').hidden && $('activity-warnings-fix').dataset.rerun)) show($('check-mail'), false);
   if (top.next) show($('activity-go'), false);   // the card's top offers it: the header does not repeat it

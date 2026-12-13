@@ -174,7 +174,7 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
       clearInterval(beat);
       const notionUrl = result?.notion_url || log.map(line => line.match(/^Cronjob run logged: (\S+)/)?.[1]).filter(Boolean).pop() || null;
       Object.assign(record, {endedAt: new Date().toISOString(), ok, notionUrl, runId: result?.run_id || null,
-        log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log)});
+        log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log, {ok: !!ok && !ticket.stopped, stopped: !!ticket.stopped})});   // the outcome is handed over: the record does not hold it yet (Claude review of #4713)
       if (ticket.stopped) {   // the app's own work can return normally after Stop: still not a success
         ok = false;
         Object.assign(record, {ok: false, stopped: 'you', summary: 'Stopped by you. What it saved is kept; the next run continues from there.'});

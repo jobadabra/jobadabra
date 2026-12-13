@@ -1,7 +1,12 @@
 // A busy AI on the day's insight is asked again by itself, later each time and at most 3 times a day; our own daily limit never is (owner, 14 Dec 2026).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
 import {nextTry, retryDue} from '../../../lib/ai-retry.js';
+import * as pipeline from '../../../lib/pipeline.js';
+import {insightEnded} from '../../../lib/pipeline-tasks.js';
 import {insightDue} from '../../../lib/schedule.js';
 import {notice} from '../../../lib/run-history.js';
 import {aiLimitHead, runPill} from '../../../renderer/run-status.js';
@@ -50,4 +55,26 @@ test('our Built-in AI daily limit says its own words and the way on, never "wait
   }
   assert.equal(aiLimitHead({kind: 'search', ok: true, log: capped}), null, 'a search that still found jobs is not "could not finish"');
   assert.match(notice({id: 1, kind: 'insight', ok: true, warned: true, result: 'Insight paused', log: capped}).body, /Built-in AI limit/);
+});
+
+// Why (14 Dec 2026, Claude review of #4713): the decision read ok and stopped from the record before the queue had set them, so a run that worked after one busy answer, or one the person stopped, was started again.
+test('the real queue hands over the outcome: a failed busy insight is asked again, one that worked or was stopped is not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-retry-')), files = {};
+  let settings = {};
+  const storage = {files, settings: () => settings, secret: () => '', saveSettings: patch => { settings = {...settings, ...patch}; }, path: (...parts) => path.join(dir, ...parts),
+    readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
+  const insight = (code, onLine = () => {}) => { settings = {}; return pipeline.task(storage, 'insight', ['timeit', '-n', '1', '-r', '1', code], onLine, 'schedule', {ended: insightEnded(storage)}); };
+  const says = "print('anthropic.RateLimitError: Error code: 429 - busy', flush=True)";
+
+  const failed = await insight(`${says}; raise SystemExit(1)`);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.run.retryAt, settings.insightRetry.at);
+
+  const worked = await insight(says);
+  assert.equal(worked.ok, true);
+  assert.deepEqual([worked.run.retryAt, settings.insightRetry], [undefined, null]);
+
+  const stopped = await insight(`${says}; import time; time.sleep(30)`, line => { if (line.includes('429')) setImmediate(() => pipeline.stopTask()); });
+  assert.equal(stopped.run.stopped, 'you');
+  assert.deepEqual([stopped.run.retryAt, settings.insightRetry], [undefined, null]);
 });

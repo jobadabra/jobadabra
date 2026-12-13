@@ -116,12 +116,16 @@ export function createAppNotify(ctx) {
       if (run.kind === 'prepare' && run.where === 'mac') continue;  // prepareKit gives its own ("Press Apply…")
       const more = few?.found.runId === run.id;   // few new jobs: said in this run's own notice, never a second one beside it
       if (more) few.said = true;
-      if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', more ? {...run, fewJobs: true} : run); continue; }
-      const locale = notificationLanguage(getStorage());
-      const note = notCheckedNotice(run, locale) || runHistory.notice(run, locale);
-      if (note) notify(note.title, more ? fewJobs.joined(note.body, locale) : note.body, note.target, runTone(run), {kind: run.kind, slot: slotOf(run)});   // a click opens that run's result
+      announce(run, more);
     }
     if (few) nudgeFewJobs(few);
+  }
+  // One ended run, said once: handed to the window in front (it draws the toast), else a notification. more: its words also say there were few new jobs.
+  function announce(run, more) {
+    if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', more ? {...run, fewJobs: true} : run); return; }
+    const locale = notificationLanguage(getStorage());
+    const note = notCheckedNotice(run, locale) || runHistory.notice(run, locale);
+    if (note) notify(note.title, more ? fewJobs.joined(note.body, locale) : note.body, note.target, runTone(run), {kind: run.kind, slot: slotOf(run)});   // a click opens that run's result
   }
 
   // Two jobs checks in a row with few new jobs (lib/few-jobs.js): once per streak, open that run's "Few new jobs" box; a dot on Strategy;

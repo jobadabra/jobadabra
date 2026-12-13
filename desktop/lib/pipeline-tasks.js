@@ -151,12 +151,16 @@ export function scout(storage, onLine, trigger = 'you', {paste = ''} = {}) {
 export function insight(storage, onLine, trigger = 'schedule') {
   if (!aiReadyOf(storage)) return Promise.resolve({ok: true, skipped: true});   // no AI set up: nothing to ask (a scheduled search's --insight has the same gate); asked again next tick
   storage.saveSettings({lastInsightAt: new Date().toISOString()});
+  return task(storage, 'insight', insightArgs(storage), onLine, trigger, {ended: insightEnded(storage)});
+}
+/** What an ended insight leaves behind, for task()'s `ended`: a busy AI is asked again by itself and the run says when (`retryAt`); a run that worked or was stopped is not. Keeps the time and the day's count in settings. */
+export function insightEnded(storage) {
   const before = storage.settings().insightRetry || null;
-  return task(storage, 'insight', insightArgs(storage), onLine, trigger, {ended: (record, log) => {
-    const retry = nextTry(record, log, before);   // a busy AI: asked again by itself, and the run says when (lib/ai-retry.js)
+  return (outcome, log) => {
+    const retry = nextTry(outcome, log, before);
     storage.saveSettings({insightRetry: retry || (before ? {...before, at: null} : null)});   // the day's count stays; only the time goes
     return retry ? {retryAt: retry.at} : {};
-  }});
+  };
 }
 // A tracked task whose work is the app's own code, not an engine command (Tailor CVs): the same banner, live log, history row and result line. Not resumed after a restart.
 // Stop (owner, 7 Oct 2026: "I miss a Stop button"): doWork gets an AbortSignal and ends at its next step; the engine commands it runs are ended as for any task.
@@ -172,14 +176,14 @@ export function work(storage, kind, onLine, doWork, trigger = 'you') {
   }, null, (record, log) => ({summary: taskSummary(kind, log), message: appMessage(log), ...(made === null ? {} : {made}), ...(record.ok ? {} : {problem: failedLine(log)})}));
 }
 /** One engine command as one row of the run history: `args` is the command, `kind` names the row, `onLine` gets its log lines as they come. Resolves to the finished run record; a command
- *  that fails gives a record with ok false, never a throw. `ended(record, log)` returns extra fields for that record once the command is over (Insight's next try, lib/ai-retry.js). */
+ *  that fails gives a record with ok false, never a throw. `ended({ok, stopped}, log)` returns extra fields for that record once the command is over (Insight's next try, lib/ai-retry.js). */
 export function task(storage, kind, args, onLine, trigger = 'you', {note = '', ended = () => ({})} = {}) {
   return tracked(storage, kind, trigger, onLine, async tee => {
     const monday = await weeklyLine(args);
     const {code, result, stdout} = await run(storage, args, tee, {...triggerEnv(trigger), ...monday.env});
     monday.after(stdout);
     return {ok: code === 0, result};
-  }, {args}, (record, log) => ({summary: taskSummary(kind, log), message: appMessage(log), ...ended(record, log)}), {note});
+  }, {args}, (record, log, outcome) => ({summary: taskSummary(kind, log), message: appMessage(log), ...ended(outcome, log)}), {note});
 }
 function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, signal = null, note = ''} = {}) {
   return (async () => {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {logTo} from '../../../lib/log.js';
+import {logText} from '../../log-text.mjs';
 
 test('an undecryptable secret reads as empty, shows as not set, is named, and a new value clears it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-secrets-'));
@@ -32,6 +33,6 @@ test('a settings save that changes the AI writes one log line, from and to; any 
   storage.saveSettings({aiEngine: 'cli'});
   storage.saveSettings({aiFallback: true});
   storage.saveSettings({aiFree: true, aiEngine: 'api'});
-  const lines = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').split('\n').filter(line => line.includes('the AI changed'));
+  const lines = logText(path.join(dir, 'app.log')).split('\n').filter(line => line.includes('the AI changed'));
   assert.deepEqual(lines.map(line => line.slice(line.indexOf('{'))), ['{"from":"none","to":"cli"}', '{"from":"cli","to":"built-in"}']);
 });
