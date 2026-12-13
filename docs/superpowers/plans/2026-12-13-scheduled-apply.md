@@ -55,8 +55,9 @@ Each run, in this order:
 | Run | Stage | What | Submits caught | Counted cost | Total so far |
 |---|---|---|---|---|---|
 | 1 | A | Ready to send: fills, never submits (3 forms filled in 1 min 51 s, app closed; one report row after the app opened; staging `ready_batches` run `2026-12-13T17:01`, `fill_at` to `finished_at`) | 0 (must be 0) | $0.0027 (its `cost_micro` 2680) | $0.0027 |
-| 2 | A | Apply for me: one Submit a job | must be 1 a job | | |
-| 3 | A | the app opened again during the run (takes it back) | at most 1 a job | | |
+| 2, first try | A | Apply for me, app closed: 3 forms filled, none sent, because an AI answer to an optional question stopped the send (fixed in #4710) | 0 (must be 1 a job): failed | $0.0033 | $0.0060 |
+| 2 | A | Apply for me with that fix, app closed (run `2026-12-14T09:03`): all 3 Applied in the app, one notice | 1 a job, 3 jobs | $0.0038 | $0.0098 |
+| 3 | A | the app opened again 8 s after the first Submit (run `2026-12-14T09:04`): the server finished, the app collected all 3 | 1 a job, 3 jobs | $0.0038 | $0.0136 |
 | 4 | B | Ready to send | must be 0 | | |
 | 5 | B | Apply for me | must be 1 a job | | |
 
@@ -69,4 +70,5 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] A form that drew late was filled, but its run had already ended as "no form": the app was told while the extension still watched the page (`extension/fill-flow-steps.js` leavePage).
 - [x] Compared the check with a real fill on two forms with menus, by hand in the twin ([live-test.md](../../live-test.md)), one look each, no rate claimed. Replayed by `triage-look.test.js`, `triage-match.test.js` and `journeys-checked-jobs.js`.
 - [x] The app's own handler dropped which questions are menus (`desktop/lib/apply-handlers.js` askedOf), so a form with an unanswered consent menu still read as automatic.
-- [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measure how often before changing it.
+- [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measured on 178 recordings of 42 sites (Oct 2026, our made-up person, jobs from many countries, so likely too high for real use): 21 of 42 forms require such a question; of the 20 forms with no other stop, 8 (40%) are handed over only because of one. No change decided yet.
+- [x] A job the app marked Applied by itself stayed in the window's list, so Ready to send still offered it with Apply (found by run 2): `markApplied` tells the window now.
