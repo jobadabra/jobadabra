@@ -12,7 +12,7 @@ import {partialSearch, runPill, stepCount} from './run-status.js';
 // Every kind's run has this top once it ended (owner, 25 Oct 2026: "Every action run result, should have its status in a consistent way").
 // Kept as the list of kinds the top was built for: test/unit/renderer/run-result-card.test.js fails on a new kind until it is drawn and checked.
 export const CLEAN_TOP = new Set(['search', 'visits', 'mail', 'scout', 'today', 'insight', 'weekly', 'interview', 'interviewInsight', 'kits', 'tailor', 'prepare',
-  'add', 'import', 'action', 'rejection', 'prep']);
+  'add', 'import', 'action', 'rejection', 'prep', 'rescore']);
 // The one number a kind's result is about, as words: the jobs a search added (the Jobs card's words). Other kinds say theirs from their own card (WORDS).
 export const NUMBER = {search: added => addedWords(added), visits: added => addedWords(added)};
 // A kind's result line from the card its run drew (pages/activity-result-bottom.js), so the top and the card never say it twice.

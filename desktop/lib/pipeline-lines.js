@@ -28,7 +28,9 @@ export const TASKS = {
   // The older wording, and the card's second line: "7 checked · 7 new to the search · 2 new sources" (counts between the two may come and go; 3c45aa3 added one).
   scout: {name: 'More employers', result: /Source scout(<\/b>)? · checked|^Source scout is off|^\d+ checked · (?:.* · )?\d+ new sources?\b/},
 };
-export const taskName = kind => TASKS[kind]?.name || (kind === 'mail' ? 'Gmail check' : 'Find jobs');
+const NAMES = {mail: 'Gmail check', rescore: 'Re-score'};   // tracked tasks that are not one of the Actions' TASKS
+/** A tracked task's kind -> its English name, for log lines, stored rows and the quit question; a kind with no name of its own reads as Find jobs. */
+export const taskName = kind => TASKS[kind]?.name || NAMES[kind] || 'Find jobs';
 export function failedLine(log) {
   const line = (log || []).map(String).find(entry => /^\s*✗ \S/.test(entry));
   return line ? line.replace(/^\s*✗\s*/, '').replace(/: skipped, you can close its tab$/, '').slice(0, 240) : undefined;

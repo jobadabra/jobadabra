@@ -18,8 +18,8 @@ import {cleanTop, liveTop, titleWithNumber, topTone, TOP_TONES} from '../run-res
 // `warnings`: the run's warning lines not said elsewhere; `partial`: the sources that did not answer (pages/activity-partial.js); `folded`: its box is folded away;
 // `added`: the jobs the run added (its one number); `title`: its result in one line (pages/activity-result-bottom.js); `asks`: the questions it left you;
 // `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines to open; `summary`: a line under the title; `step` / `count`: a running run's
-// step in words and its count (the sites a browser run read), for its running top. Returns {next, clean}: whether the top offers the run's next step (the header then does not repeat it) and says the result.
-export function drawResultTop({run, warnings, partial, folded, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null}) {
+// step in words and its count (the sites a browser run read), for its running top; `quiet`: since when a run of another copy is silent. Returns {next, clean}: whether the top offers the run's next step (the header then does not repeat it) and says the result.
+export function drawResultTop({run, warnings, partial, folded, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null, quiet = ''}) {
   // Warnings (Notion busy, a step skipped…) shown plainly above the log, not buried in it. A run whose row says
   // Warnings — its own verdict — still says so when neither its log nor its report has a line about it: the list's
   // pill and this card never contradict each other.
@@ -59,7 +59,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   if (live) {
     $('activity-warnings').querySelector('.ap-warn-icon').replaceChildren(Object.assign(el('span', 'spinner'), {ariaHidden: 'true'}));
     $('activity-warnings-title').textContent = live.title;
-    $('activity-warnings-summary').textContent = '';
+    $('activity-warnings-summary').textContent = quiet || '';   // another copy's run that went silent says since when (renderer/live-log.js quietNews)
     for (const id of ['activity-warnings-hint', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list', 'activity-warnings-fix', 'activity-warnings-log']) show($(id), false);
     $('activity-warnings').classList.remove('is-folded');
     return {next: false, clean: false, live: true};

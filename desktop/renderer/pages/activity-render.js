@@ -23,7 +23,7 @@ import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns, runTime} from '../run-list.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
-import {seeded} from '../live-log.js';
+import {logOf, quietNews, seeded} from '../live-log.js';
 import {nextRunsOf, showScheduleState} from './connections.js';
 import {$, show} from './core.js';
 import {lastQuestions} from './focus.js';
@@ -271,7 +271,7 @@ export function renderActivity(fresh) {
   // A GitHub run has no local lines: the sidebar link opens the job. A local run streams shared.logLines.
   const githubLive = !!run?.live && run?.where === 'github';
   // The window's own buffer is empty after a reload (⌘R): then the app's copy of the running job's log (run.log) is what to show.
-  const lines = githubLive ? (run?.log || []) : (shown || run?.waiting ? run?.log || [] : (liveLines?.length ? liveLines : run?.log) || []);
+  const lines = shown || run?.waiting ? run?.log || [] : logOf(run, liveLines);
   const kind = run ? KIND[kindOf(run)] : null;
   const detailWarnings = runWarningLines(run);
   // A result with only a few sources that did not answer keeps its card first: one small line under it, no box (pages/activity-partial.js); the step list does not say it again.
@@ -379,7 +379,7 @@ export function renderActivity(fresh) {
   // Warnings (Notion busy, a step skipped…) and a failed run's reason: the top of the run's result (pages/activity-result-top.js).
   const warnings = partial || onStep ? split.rest : detailWarnings;
   const added = kindOf(run) === 'visits' ? Number(run?.new) || 0 : found;
-  const top = drawResultTop({run, warnings, partial, folded: foldedWarnings === String(run?.id), added, asks, summary: summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '), links: jobLinks, hasLog: lines.length > 0,
+  const top = drawResultTop({run, warnings, partial, folded: foldedWarnings === String(run?.id), added, asks, quiet: quietNews(run) && t('pagesActivity.quietNews', {when: hhmm(Date.parse(quietNews(run)))}), summary: summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '), links: jobLinks, hasLog: lines.length > 0,
     step: kindOf(run) === 'search' ? searchPhase(run?.step) : run?.step, count: tabs ? {done: shownTabs.done, total: shownTabs.total, percent: shownTabs.percent} : null,
     title: title || resultWords(outcome(run || {}), kind?.name)});
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
