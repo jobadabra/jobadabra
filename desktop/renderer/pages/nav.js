@@ -34,6 +34,7 @@ import {onSettingsPage} from './open-hooks.js';
 import {closeJobPanel, openJobPanel} from './job-panel.js';
 import {leaveView} from './view-leave.js';
 import {usage} from '../usage-signals.js';
+import '../stuck-signals.js';
 import {REPORT_TABS, loadReports} from './reports.js';
 import {applyViewGate} from './notion-connect.js';
 import {fillFromCv} from './profile-menu.js';

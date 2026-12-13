@@ -121,7 +121,7 @@ const cloud = () => demo.cloudRuns(storage?.settings(), DEMO);   // never in the
 let telemetry = null;  // technical reports (lib/telemetry.js), made once storage exists
 let analytics = null;  // usage events (lib/analytics.js, PostHog); crash reports (lib/sentry.js) have the same gate and switch as telemetry
 let trail = null;  // lib/sentry.js note(): the last steps, attached to the next crash report
-const track = (event, props) => { analytics?.track(event, props); if (event !== 'screen_time' && event !== 'ui_click') trail?.(event, props); };   // usage signals stay out of the crash trail
+const track = (event, props) => { analytics?.track(event, props); trail?.(event, props); };   // signals of use stay out of the crash trail (lib/telemetry-handlers.js)
 let recipeReporterRef = null;  // the batched, anonymous product counts (lib/recipes.js), made when the app is ready
 let license = null;  // the free allowance and license keys (lib/license.js), made once storage exists
 const zoom = createZoom({screen, getWindow: () => window, getStorage: () => storage, toWindow});   // the window's size, remembered (lib/zoom-handlers.js)

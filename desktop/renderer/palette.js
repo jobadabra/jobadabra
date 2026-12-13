@@ -1,4 +1,5 @@
 import {paletteGroup} from './final-pages-copy.js';
+import {usage} from './usage-signals.js';
 // ⌘K (Ctrl+K on Windows): a command palette. Type a few words ("check gmail", "record", "settings"), then
 // Enter. Every command is a button the app already has (clicked as if by hand) or a page to open.
 
@@ -70,7 +71,7 @@ export function openPalette(commands) {
   dialog.append(input, list, empty, foot);
   document.body.append(dialog);
 
-  let shown = [], active = 0;
+  let shown = [], active = 0, missed = false;   // missed: the last real search of this opening found nothing
   const close = () => { dialog.close(); dialog.remove(); };
   const run = command => { close(); command.run(); };
   const highlight = index => {
@@ -94,6 +95,7 @@ export function openPalette(commands) {
       return item;
     }));
     empty.hidden = shown.length > 0;
+    if (input.value.trim()) missed = !shown.length && input.value.trim().length > 1;   // cleared before closing: still missed
     highlight(0);
   };
   input.addEventListener('input', render);
@@ -102,7 +104,7 @@ export function openPalette(commands) {
     else if (event.key === 'ArrowUp') { event.preventDefault(); highlight(active - 1); }
     else if (event.key === 'Enter' && shown[active]) { event.preventDefault(); run(shown[active]); }
   });
-  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('close', () => { dialog.remove(); if (missed) usage.paletteEmpty(); }, {once: true});
   dialog.addEventListener('click', event => { if (event.target === dialog) close(); });  // a click on the backdrop
   render();
   dialog.showModal();

@@ -8,17 +8,23 @@ import {scrub} from './telemetry.js';
 
 export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'first_search_done', 'kit_prepared', 'apply_started', 'applied',
   'feedback_sent', 'update_installed', 'screen_time', 'ui_click',
+  'ui_stuck', 'palette_empty',   // a button pressed with nothing happening or again and again, a ⌘K search that found nothing (owner, 13 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
   'ai_setup_state'];   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
 export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'interviews', 'strategy', 'settings', 'reports'];
 // What the window may report about use (renderer/usage-signals.js): seconds on a screen, split active/idle, and a click as a control's own name plus its place in the window
 // (whole percents). Anything else is dropped; no label, text or content ever travels.
+/** Signals of use, not steps: they stay out of the crash trail (lib/telemetry-handlers.js). */
+export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty'];
+const NAME = /^[a-z][a-z0-9_-]{0,29}$/;
 const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 export function usageEvent(payload) {
-  const {kind, page, active, idle, control, x, y} = payload || {};
+  const {kind, page, active, idle, control, x, y, part, presses, changed} = payload || {};
   if (!PAGES.includes(page)) return null;
   if (kind === 'screen_time' && whole(active, 3600) && whole(idle, 3600)) return {name: 'screen_time', props: {page, active, idle}};
-  if (kind === 'ui_click' && typeof control === 'string' && /^[a-z][a-z0-9_-]{0,29}$/.test(control) && whole(x, 100) && whole(y, 100)) return {name: 'ui_click', props: {page, control, x, y}};
+  if (kind === 'ui_click' && typeof control === 'string' && NAME.test(control) && whole(x, 100) && whole(y, 100)) return {name: 'ui_click', props: {page, control, x, y}};
+  if (kind === 'ui_stuck' && [control, part].every(name => typeof name === 'string' && NAME.test(name)) && whole(presses, 50) && presses > 0 && typeof changed === 'boolean') return {name: 'ui_stuck', props: {page, control, part, presses, changed}};
+  if (kind === 'palette_empty') return {name: 'palette_empty', props: {page}};
   return null;
 }
 // The start after an update: the version this copy ran last time and the one it runs now (a fixed-shape version, nothing else). The first start ever, the same

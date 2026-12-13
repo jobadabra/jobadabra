@@ -31,6 +31,8 @@ export function createUsage({send, now = Date.now, idleAfterS = IDLE_AFTER_S, mi
       send({kind: 'ui_click', page: view, control, x: Math.max(0, Math.min(100, Math.round(x / width * 100))), y: Math.max(0, Math.min(100, Math.round(y / height * 100)))});
       return true;
     },
+    stuck(story) { if (view) send({kind: 'ui_stuck', page: view, ...story}); },   // renderer/stuck-signals.js
+    paletteEmpty() { if (view) send({kind: 'palette_empty', page: view}); },   // a ⌘K search that found nothing; what was typed never leaves the window
   };
 }
 
