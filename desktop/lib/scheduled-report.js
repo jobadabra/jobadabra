@@ -8,6 +8,7 @@ import {scheduledWords} from '../i18n/scheduled-words.js';
 import {notificationText} from '../i18n/user-notifications.js';
 import {readyGroups} from '../renderer/ready-groups.js';
 import {rowCheck} from './apply-readiness.js';
+import {joins} from './daily-message.js';
 import {log as appLog} from './log.js';
 import {allowed} from './mail-choices.js';
 import {notificationLanguage} from './notification-language.js';
@@ -18,7 +19,7 @@ import * as terminals from './terminals.js';
 import {sendBot} from './waiting-message.js';
 
 const ENDED = new Set(['needs_user_handoff', 'manual_submit_required', 'receipt_confirmed']);
-const WIDE_READ = 5000, TRIES = 3;
+const WIDE_READ = 5000, TRIES = 3, HOUR_MS = 3600 * 1000;
 // Why (13 Dec 2026, owner: both 09:00 messages joined into one): how long a finished run waits for the other while nothing at all moves there. A form that hangs while it is filled has no limit of its own; the longest
 // one the app puts on any other step is 5 minutes (lib/cloud-auto.js GIVE_UP_MS), so twice that without one step is a run that will not end by itself.
 export const STILL_MS = 10 * 60 * 1000;
@@ -56,8 +57,17 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
   let busy = false, open = null, steps = 0;   // open: the time both rows are running for now
   const seen = new Map(), failed = new Map();   // run id -> how often its jobs could not be read
 
-  async function tell(tally, kinds) {
-    const by = channels(), locale = notificationLanguage(storage), {title, body} = scheduledWords(tally, locale);
+  // Why (13 Dec 2026, owner: "One a day, joined"; 14 Dec, asked via AskUserQuestion, a Submit the site did not confirm: "At once (Recommended)"): where a channel has the daily message, only a new unconfirmed Submit still goes at once,
+  // at most one an hour; the rest of the run waits for 10:00. `unsure`: how many are new since the last report.
+  async function tell(tally, kinds, unsure) {
+    const daily = channels().filter(name => joins(storage, name)), old = channels().filter(name => !daily.includes(name));
+    await say(old, tally, kinds);
+    if (!unsure || !daily.length || clock() - (Date.parse(storage.settings().unsureMessageAt) || 0) < HOUR_MS) return;
+    storage.saveSettings({unsureMessageAt: new Date(clock()).toISOString()});
+    await say(daily, {unsure}, kinds);
+  }
+  async function say(by, tally, kinds) {
+    const locale = notificationLanguage(storage), {title, body} = scheduledWords(tally, locale);
     const rows = [tally.sent && 'app-applied', tally.ready && 'app-ready', !tally.sent && !tally.ready && 'app-needs-you'].filter(Boolean);
     const mail = rows.find(row => allowed(storage, row)) || rows[0];   // the row whose switch the person holds it by (lib/mail-choices.js): a joined report goes when either one is on
     const buttons = [{text: notificationText(locale, 'open'), url: 'https://www.jobadabra.top/open?view=sessions'}];
@@ -89,7 +99,7 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     strike({last: [...new Set([...kept, ...keys])]});
     const at = new Date(clock());
     addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: ours ? 'cloud' : 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally});
-    await tell(tally, kinds);
+    await tell(tally, kinds, keys.filter(each => each.startsWith('u:') && !last.includes(each)).length);
   }
 
   const ended = run => !run.starting && bookOf(storage).items.filter(item => item.run === run.id).every(item => item.sent || settled(sessions.get(item.id), started));

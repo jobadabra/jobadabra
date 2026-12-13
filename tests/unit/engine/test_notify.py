@@ -154,6 +154,26 @@ class DeliveryTests(unittest.TestCase):
         self.assertIn('/bottok/sendMessage', posted[0])
         self.assertEqual(len(site.sent), 1)
 
+    def test_new_matches_wait_for_the_daily_message_where_the_app_joined_the_channel(self):
+        """JOBADABRA_DAILY (desktop/lib/daily-message.js): e-mail always leaves new matches to it, Telegram only in a scheduled run; everything else goes as before."""
+        both = {**EMAIL, 'JOBADABRA_NOTIFY': 'email,telegram'}
+
+        def went(env, **kind):
+            site, posted = Site(), []
+
+            def work():
+                with mock.patch('src.telegram.urllib.request.urlopen', lambda request, timeout=0: (posted.append(1), io.BytesIO(b'{"ok": true}'))[1]):
+                    telegram.send(CARD, 'tok', '1', **kind)
+                return notify.flush()
+            self.assertTrue(run_with({**both, **env}, site, work))
+            return len(site.sent), len(posted)
+        joined = {'JOBADABRA_DAILY': 'email,telegram'}
+        self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='matches'), (0, 0))
+        self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac (you)'}, kind='matches'), (0, 1))
+        self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac schedule'}), (1, 1))
+        self.assertEqual(went({'JOBADABRA_DAILY': 'email', 'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='matches'), (0, 1))
+        self.assertEqual(went({'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='matches'), (1, 1))
+
     def test_nothing_held_sends_nothing(self):
         site = Site()
         self.assertTrue(run_with(EMAIL, site, notify.flush))

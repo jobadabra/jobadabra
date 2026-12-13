@@ -1,0 +1,151 @@
+// The one daily message (lib/daily-message.js; owner, 13 Dec 2026: "One a day, joined"): handed to the site for e-mail, sent by the app for Telegram, and the older messages quiet only once their channel joined.
+// Fictional people, fake site and bot: nothing here reaches a person.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createAppliedMessage, WINDOW_MS} from '../../../lib/applied-message.js';
+import {bookOf, botDue, botMessage, cameBack, createDailyMessage, dailyEnv, joins, noteFew, noteSent} from '../../../lib/daily-message.js';
+import {gatherParts, matchesSince, startDailyMessage} from '../../../lib/daily-wire.js';
+
+const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();   // December 2026, the person's own clock; the 14th is a Monday
+const FORMS = {id: 'forms', row: 'app-ready', n: 1, short: '1 form to send', title: 'Form filled, ready to send', lines: ['Nurse · <Demo>'], button: {text: 'Review the form', url: 'https://www.jobadabra.top/open?view=sessions'}, keys: ['s:1']};
+const REPLY = {id: 'reply', row: '', n: 1, short: '1 reply', title: 'Person waits for your answer', lines: [{text: 'Anna', press: {page: 'a'.repeat(32), who: 'Anna', kinds: ['done', 'drop']}}], button: {text: 'Open Focus', url: 'https://www.jobadabra.top/open?view=jobs'}, keys: ['r:1']};
+const SENT = {id: 'sent', row: 'app-applied', n: 0, short: '', title: 'Done for you: 1 application sent.', lines: [], button: null, keys: ['a:1'], quiet: true, once: true};
+
+function world({by = ['email', 'telegram', 'app'], parts = [FORMS, REPLY, SENT], start = at(14, 8), off = []} = {}) {
+  const w = {now: start, settings: {}, by, parts, calls: [], bots: [], asked: [], answer: {ok: true, sentAt: ''}, botWorks: true};
+  w.storage = {settings: () => w.settings, saveSettings: patch => { w.settings = {...w.settings, ...JSON.parse(JSON.stringify(patch))}; }, secret: () => ''};
+  w.daily = createDailyMessage(w.storage, {channels: () => w.by, now: () => w.now, log: () => {}, allowed: row => !off.includes(row), gather: async given => { w.asked.push(given); return w.parts; },
+    site: async (method, body) => { w.calls.push({method, body}); return w.answer; }, bot: async (text, extra) => { w.bots.push({text, ...extra}); return w.botWorks; }});
+  w.tick = (day, hour, minute) => { w.now = at(day, hour, minute); return w.daily.tick(); };
+  return w;
+}
+
+test('e-mail: the list goes to the site, again only when it changed, and always made anew shortly before 10:00', async () => {
+  const w = world({by: ['email', 'app']});
+  await w.tick(14, 8);
+  assert.deepEqual(w.calls.map(call => call.method), ['PUT']);
+  assert.deepEqual(w.calls[0].body.parts.map(part => part.id), ['forms', 'reply', 'sent']);
+  assert.ok(w.calls[0].body.tz && w.calls[0].body.cameAt);
+  assert.equal(joins(w.storage, 'email'), true);
+  cameBack(w.storage, at(14, 8));
+  await w.tick(14, 8, 30);
+  assert.equal(w.asked.length, 1, 'the store is not read again within the hour');
+  w.parts = [REPLY];
+  await w.tick(14, 9, 2);
+  await w.tick(14, 9, 46);
+  assert.equal(w.asked.length, 3, '09:45 asks anew though the last look was 44 minutes ago');
+  await w.tick(14, 11);
+  assert.equal(w.calls.length, 2, 'the same list is not sent twice');
+  assert.equal(w.bots.length, 0);
+});
+
+test('the older messages stop only once their channel joined: a site that refuses changes nothing', async () => {
+  const w = world({by: ['email', 'app']}), mails = [], timers = [];
+  const applied = createAppliedMessage(w.storage, {now: () => w.now, setTimer: fn => { timers.push(fn); }, channels: () => w.by, sendEmail: async mail => { mails.push(mail); return true; }, log: () => {}});
+  const fire = async () => { while (timers.length) await timers.shift()(); };
+  w.answer = {ok: false, error: 'unreachable'};
+  await w.tick(14, 8);
+  assert.equal(joins(w.storage, 'email'), false);
+  assert.deepEqual(dailyEnv(w.storage), {});
+  applied.add({id: 'one', title: 'Nurse', company: 'Demo'}); await fire();
+  assert.equal(mails.length, 1, `the mail of its own still goes after ${WINDOW_MS} ms`);
+  w.answer = {ok: true, sentAt: ''};
+  await w.tick(14, 9, 1);
+  assert.deepEqual(dailyEnv(w.storage), {JOBADABRA_DAILY: 'email'});
+  applied.add({id: 'two', title: 'Nurse', company: 'Demo'}); await fire();
+  assert.equal(mails.length, 1);
+  assert.deepEqual(bookOf(w.storage).sent.map(each => each.id), ['one', 'two']);
+});
+
+test('e-mail off: the site is asked to forget the list, and asked again until it did', async () => {
+  const w = world({by: ['email', 'app']});
+  await w.tick(14, 8);
+  w.by = ['app']; w.answer = {ok: false};
+  await w.daily.leave();
+  assert.equal(w.calls.at(-1).method, 'DELETE');
+  assert.equal(joins(w.storage, 'email'), true);
+  w.answer = {ok: true};
+  await w.tick(14, 8, 5);
+  assert.equal(joins(w.storage, 'email'), false);
+  const count = w.calls.length;
+  await w.tick(14, 12);
+  assert.equal(w.calls.length, count);
+});
+
+test('Telegram only: one message at 10:00 from the app, and the list never goes to our site', async () => {
+  const w = world({by: ['telegram', 'app']});
+  await w.tick(14, 9, 55);
+  assert.equal(w.bots.length, 0);
+  await w.tick(14, 10, 1); await w.tick(14, 10, 6); await w.tick(14, 18);
+  assert.equal(w.bots.length, 1);
+  assert.equal(w.calls.length, 0);
+  const [{text, parse_mode, reply_markup}] = w.bots;
+  assert.equal(parse_mode, 'HTML');
+  assert.match(text, /^<b>1 form to send, 1 reply<\/b>/);
+  assert.ok(text.includes('Nurse · &lt;Demo&gt;'));
+  assert.deepEqual(reply_markup.inline_keyboard, [[FORMS.button], [{text: 'Done · Anna', callback_data: `fdone:${'a'.repeat(32)}`}, {text: 'Dismiss · Anna', callback_data: `fdrop:${'a'.repeat(32)}`}]]);
+  await w.tick(15, 10, 1);
+  assert.equal(w.bots.length, 1, 'nothing new: nothing sent');
+  w.parts = [{...FORMS, keys: ['s:1', 's:2']}, SENT];
+  await w.tick(16, 10, 1);
+  assert.equal(w.bots.length, 2);
+  assert.ok(!w.bots[1].text.includes('Done for you'), 'what was sent once is not said twice');
+  w.parts = [{...FORMS, keys: ['s:3']}, SENT];
+  await w.tick(17, 10, 1);
+  assert.ok(!w.bots[2].text.includes('Done for you'), 'nor two messages later');
+});
+
+test('a message Telegram did not take is tried again; a computer that was off says it at its next start that day, not at night', async () => {
+  const w = world({by: ['telegram']});
+  w.botWorks = false;
+  await w.tick(14, 22);
+  assert.equal(w.bots.length, 0);
+  await w.tick(15, 14);
+  assert.equal(bookOf(w.storage).botAt, '');
+  assert.equal(joins(w.storage, 'telegram'), false, 'nothing was delivered yet: the older messages still go');
+  w.botWorks = true;
+  await w.tick(15, 14, 5);
+  assert.equal(w.bots.length, 2);
+  assert.ok(bookOf(w.storage).botAt);
+  assert.equal(joins(w.storage, 'telegram'), true);
+});
+
+test('less often the longer the person stays away, as the site does it; weekly means Mondays', () => {
+  const due = (day, extra) => botDue({now: at(day, 10, 5), ...extra}), iso = (day, hour = 10) => new Date(at(day, hour)).toISOString();
+  assert.equal(due(15, {cameAt: iso(14), botAt: iso(14)}), true);
+  assert.equal(due(15, {cameAt: iso(11), botAt: iso(14)}), false);
+  assert.equal(due(16, {cameAt: iso(12), botAt: iso(14)}), true);
+  assert.equal(due(20, {cameAt: iso(7), botAt: iso(14)}), false);
+  assert.equal(due(21, {cameAt: iso(7), botAt: iso(14)}), true);
+  assert.equal(due(15, {cameAt: iso(15, 9), botAt: '', cadence: 'weekly'}), false);
+  assert.equal(due(21, {cameAt: iso(20), botAt: iso(14), cadence: 'weekly'}), true);
+});
+
+test('a switch turned off leaves its line out; only news since the last message is asked for', async () => {
+  const w = world({by: ['telegram'], off: ['app-ready']});
+  noteSent(w.storage, 'x', at(14, 7)); noteSent(w.storage, 'x', at(14, 8)); noteFew(w.storage, {runId: 'r', counts: [1]}, at(14, 7));
+  await w.tick(14, 10, 1);
+  assert.ok(!w.bots[0].text.includes('form'));
+  assert.deepEqual([w.asked[0].sent, w.asked[0].few.run], [['x'], 'r']);
+  noteSent(w.storage, 'y', at(14, 12));
+  await w.tick(15, 10, 1);
+  assert.deepEqual([w.asked[1].sent, w.asked[1].few], [['y'], null]);
+});
+
+test('the parts come from the job list, the forms held and Focus; a list that cannot be read says nothing', async () => {
+  const job = (n, extra) => ({url: `https://jobs.example.test/${n}`, title: `Role ${n}`, company: 'Demo', status: 'unreviewed', first_seen_at: '2026-12-14T08:00:00+00:00', ...extra});
+  const rows = [job(1), job(2, {status: 'dismissed'}), job(3, {first_seen_at: '2026-12-10T08:00:00+00:00'}), job(4, {first_seen_at: '2026-12-13'})], since = Date.parse('2026-12-13T09:00:00Z');
+  assert.deepEqual(matchesSince(rows, since).map(each => each.title), ['Role 1', 'Role 4']);
+  const storage = world().storage, deps = {jobs: async () => ({jobs: rows}), sessions: {list: () => []}, tracking: () => true, focus: async () => ({ok: true, focus: {items: [{kind: 'reply', page_id: 'x', company: 'Demo'}]}})};
+  assert.deepEqual((await gatherParts(storage, {since, sent: [], few: null}, deps)).map(part => [part.id, part.n]), [['reply', 1], ['matches', 2]]);
+  await assert.rejects(gatherParts(storage, {since, sent: [], few: null}, {...deps, focus: async () => ({ok: false})}));
+});
+
+test('never from the demo, a twin, a test or CI', () => {
+  assert.equal(startDailyMessage(world().storage, {real: false, after: () => assert.fail('no timer'), every: () => assert.fail('no timer')}), null);
+});
+
+test('a long name never breaks a button, and a message of only a quiet line has no keyboard row', () => {
+  assert.ok(botMessage([{...REPLY, lines: [{text: 'N', press: {page: 'b'.repeat(32), who: 'N'.repeat(60), kinds: ['done', 'ask']}}]}]).reply_markup.inline_keyboard[1].every(button => button.text.length <= 50));
+  assert.deepEqual(botMessage([SENT]), {text: SENT.title, reply_markup: {inline_keyboard: []}});
+});

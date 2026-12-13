@@ -1,7 +1,9 @@
 // The app's reminders and what needs the user (moved out of main.js, 8 Oct 2026): the Focus reminders at 11:00, 15:00 and 19:00, resuming the queue after a start,
 // waiting on Notion before a loop runs, and the notification when a session needs an answer. main.js passes in the services they share (the window, storage
 // and telemetry as getters). Guards: the focus-reminder, queue-resume and session-notice tests in desktop/test.
+import {joins} from './daily-message.js';
 import * as notionGate from './notion-gate.js';
+import {channelsOf} from './notify-channel.js';
 import * as pipeline from './pipeline.js';
 import {taskLabel} from '../i18n/quit-labels.js';
 import * as runHistory from './run-history.js';
@@ -26,7 +28,9 @@ export function createAppReminders(ctx) {
     const key = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}-${slot}`;  // local day
     if (settings.lastFocusReminder === key) return;
     getStorage().saveSettings({lastFocusReminder: key});
-    const text = await pipeline.focusReminder(getStorage(), true);
+    // Why (13 Dec 2026, owner: "One a day, joined"): who waits is in the daily message; the notice on this computer stays at 11:00, 15:00 and 19:00.
+    const outside = channelsOf(getStorage()).filter(name => name !== 'app');
+    const text = await pipeline.focusReminder(getStorage(), !outside.length || !outside.every(name => joins(getStorage(), name)));
     appLog('focus', `reminder ${key}: ${text ? 'sent' : 'nothing worth saying'}`, {chars: text.length});
     if (text) notify(focusReminderTitle(), text, {view: 'focus'}, 'info');
   }

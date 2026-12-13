@@ -67,6 +67,29 @@ test('the row says where the run was: our servers only when they did every job o
   assert.deepEqual([await whereOf([1, 2]), await whereOf([1]), await whereOf([])], [['cloud'], ['mac'], ['mac']]);
 });
 
+test('with the daily message a run sends nothing by itself, but a Submit the site did not confirm goes at once, at most one an hour', async () => {
+  const w = world();
+  w.at.settings.dailyMessage = {joins: {email: true, telegram: true}};
+  begin(w, 'ready', [1]); w.move(1, 'ready_for_review'); await w.report.look();
+  assert.deepEqual([w.at.runs.length, w.at.mails.length, w.at.bots.length], [1, 0, 0], 'the record and its notice on this computer stay');
+  const unsure = n => { begin(w, 'apply', [n]); w.move(n, 'needs_user_handoff', 'submission_outcome_unknown'); return w.report.look(); };
+  w.at.now += 3600e3; await unsure(2);
+  assert.deepEqual(w.at.mails.map(mail => [mail.subject, mail.text, mail.mail]), [['1 application may have been sent: check it', '1 application may have been sent: check it', 'app-needs-you']]);
+  assert.equal(w.at.bots.length, 1);
+  w.at.now += 600e3; await unsure(3);
+  assert.equal(w.at.mails.length, 1, 'ten minutes later: the daily message has it');
+  w.at.now += 3600e3; await unsure(4);
+  assert.deepEqual([w.at.mails.length, w.at.bots.length], [2, 2]);
+  assert.match(w.at.mails[1].subject, /^1 application/, 'only what is new');
+});
+
+test('one channel joined, the other not: only the other still gets the run', async () => {
+  const w = world();
+  w.at.settings.dailyMessage = {joins: {email: true}};
+  begin(w, 'ready', [1]); w.move(1, 'ready_for_review'); await w.report.look();
+  assert.deepEqual([w.at.mails.length, w.at.bots.length], [0, 1]);
+});
+
 test('nothing new since the last report: no report; a refilled place is new', async () => {
   const w = world({jobs: [job(4, NEEDS)]});
   begin(w, 'ready', [1]); w.move(1, 'ready_for_review'); await w.report.look();

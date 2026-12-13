@@ -3,6 +3,7 @@
 // Guards: the notify-watch, run-history, few-jobs and activity tests in desktop/test.
 import {notificationLanguage} from './notification-language.js';
 import * as critical from './critical.js';
+import {joins, noteFew} from './daily-message.js';
 import * as fewJobs from './few-jobs.js';
 import * as github from './github.js';
 import * as notifyChannel from './notify-channel.js';
@@ -118,8 +119,9 @@ export function createAppNotify(ctx) {
     notify(said.title, said.body, {run: found.runId}, 'warn');
     toWindow('few-jobs', {runId: found.runId});
     const token = getStorage().secret('TELEGRAM_BOT_TOKEN'), chat = getStorage().settings().telegramChatId;
-    if (what.telegram && !DEMO) notifyChannel.sendEmail(getStorage(), {subject: said.title, text: said.telegram}).catch(() => {});   // the e-mail form, when e-mail is chosen
-    if (what.telegram && token && chat && !DEMO && notifyChannel.channelsOf(getStorage()).includes('telegram')) {
+    if (what.telegram) noteFew(getStorage(), found);   // the daily message says it where a channel has joined
+    if (what.telegram && !DEMO && !joins(getStorage(), 'email')) notifyChannel.sendEmail(getStorage(), {subject: said.title, text: said.telegram}).catch(() => {});   // the e-mail form, when e-mail is chosen
+    if (what.telegram && token && chat && !DEMO && !joins(getStorage(), 'telegram') && notifyChannel.channelsOf(getStorage()).includes('telegram')) {
       telegram.api(token, 'sendMessage', {chat_id: chat, text: said.telegram})
         .catch(error => appLog('advice', 'few new jobs Telegram line not sent', {error: error.message}));
     }
