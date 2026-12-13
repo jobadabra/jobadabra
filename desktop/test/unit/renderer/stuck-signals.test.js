@@ -56,13 +56,13 @@ test('⌘K: closing after a search that found nothing is told once; a found comm
   let told = 0; t.mock.method(windowUsage, 'paletteEmpty', () => { told += 1; });
   const search = (...typed) => {
     openPalette([{group: 'Actions', label: 'Find jobs', hint: '', keywords: '', run: () => {}}]);
-    const dialog = document.body.children.at(-1), input = dialog.children[0], before = told;
+    const dialog = globalThis.document.body.children.at(-1), input = dialog.children[0], before = told;
     for (const value of typed) { input.value = value; input.dispatch('input'); }
     dialog.dispatch('close');
     return told - before;
   };
-  const create = document.createElement.bind(document);
-  document.createElement = tag => Object.assign(create(tag), {showModal() {}, close() {}, focus() {}, scrollIntoView() {}});
+  const create = globalThis.document.createElement.bind(document);
+  globalThis.document.createElement = tag => Object.assign(create(tag), {showModal() {}, close() {}, focus() {}, scrollIntoView() {}});
   assert.equal(search('zzqx'), 1);
   assert.equal(search('zzqx', ''), 1, 'cleared before closing');
   assert.equal(search('zzqx', 'find'), 0, 'found in the end');
