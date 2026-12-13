@@ -23,7 +23,7 @@ const groupsOf = select => [...select.children].reduce((out, node) => {
 
 let counter = 0;
 /** Enhance an existing select with a localized search prompt; ignore missing or previously enhanced controls. */
-export function searchSelect(select, {placeholder = t('helpers.searchCompany')} = {}) {
+export function searchSelect(select, {placeholder = t('helpers.searchCompany'), empty = t('helpers.noMatchingJobs')} = {}) {
   if (!select || select.dataset.searchSelect) return;
   select.dataset.searchSelect = '1';
   const id = `search-select-${++counter}`;
@@ -75,7 +75,7 @@ export function searchSelect(select, {placeholder = t('helpers.searchCompany')} 
         button.addEventListener('click', () => choose(o.value));
         buttons.push(button);
         return button;
-      })]) : [Object.assign(document.createElement('div'), {className: 'lead-job-empty', textContent: t('helpers.noMatchingJobs')})]));
+      })]) : [Object.assign(document.createElement('div'), {className: 'lead-job-empty', textContent: empty})]));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     highlight(all ? Math.max(0, buttons.findIndex(b => b.getAttribute('aria-selected') === 'true')) : (buttons.length ? 0 : -1));

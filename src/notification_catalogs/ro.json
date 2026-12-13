@@ -47,6 +47,7 @@
   "job.signal.recruiter": "Recrutor",
   "job.signal.sponsorshipOffered": "sprijin pentru viză oferit",
   "job.signal.sponsorshipNeeded": "sprijin pentru viză necesar",
+  "job.signal.euRights": "necesită drept de muncă în UE",
   "notification.subjectMore": {
     "one": "{title} și încă {count}",
     "other": "{title} și încă {count}"

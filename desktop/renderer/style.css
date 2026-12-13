@@ -2365,6 +2365,7 @@ button.is-busy { cursor: progress; opacity: .7; }
 .reassign-note + .message:empty { display: none; }
 /* Strategy → the setup review's cards with live settings: the Remote jobs switch keeps its own width (a .review card's grid stretches it). */
 .strategy-live .segmented { justify-self: start; }
+.strategy-live .remote-add { max-width: 280px; position: relative; }   /* Locations: "Add a country" under the remote picks */
 .strategy-live > .actions { display: flex; align-items: center; gap: var(--sp-3); justify-content: flex-end; }
 
 /* ---------- Strategy (owner mockup, 7 Oct 2026): your strategy, then suggestions, then scoring. Built on .card, .review, .tabs, .chip,

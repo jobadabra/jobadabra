@@ -13,7 +13,7 @@ import {canTailor, tailoringNow} from '../tailor-run.js';
 import {staleTip} from '../rescore-words.js';
 import {band} from '../jobs-view.js';
 import {appliedLine, nextInterview, notSeen} from '../job-page-view.js';
-import {accountChip} from '../account-chip.js';
+import {accountChip, euRightsChip} from '../account-chip.js';
 
 function control(name, title, run, disabled = false) {
   const node = Object.assign(el('button', 'ghost icon-btn jd-control'), {type: 'button', title, disabled});
@@ -54,6 +54,7 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null, pr
   if (notSeen(page)) chips.append(pill(t('helpers.notSeen'), 'warn', {title: t('helpers.notSeenHint')}));
   const account = accountChip(read || page?.check, job.apply_route);   // this window's latest check, else the stored one (lib/job-page-handlers.js jobCore)
   if (account) chips.append(account);
+  chips.append(...[euRightsChip(job)].filter(Boolean));
   const applied = appliedLine(job, page?.app);
   if (applied) chips.append(el('span', 'muted small', applied));
   if (chips.childNodes.length) words.append(chips);

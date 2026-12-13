@@ -45,6 +45,7 @@
   "job.signal.recruiter": "Recruteur",
   "job.signal.sponsorshipOffered": "parrainage de visa proposé",
   "job.signal.sponsorshipNeeded": "parrainage de visa nécessaire",
+  "job.signal.euRights": "droit de travailler dans l’UE requis",
   "notification.subjectMore": {
     "one": "{title} et {count} autre",
     "other": "{title} et {count} autres"

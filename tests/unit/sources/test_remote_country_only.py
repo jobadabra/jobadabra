@@ -1,4 +1,5 @@
-"""Remote jobs: "Country" (lj 2/4, owner 10 Nov 2026: a bare "Remote" or "Worldwide" counts only under Any remote). The setting's third word keeps the Yes/No
+"""Remote jobs: the older "Country" while the person's country is not known yet (known, it is that country picked: tests/unit/sources/test_remote_from.py). A bare "Remote" never counts
+(owner, 10 Nov 2026); one open worldwide does (owner, 14 Dec 2026: "Yes, count it"). The setting's third word keeps the Yes/No
 meaning of old strategies (missing = Yes) and tells the place question to let a remote job in only when it names the person's country; without AI the words
 let in a remote job only when it names one of their places. Mac proof of #3676: Dublin, Budapest and Zagreb were left with bare "Remote" jobs placed as in your places."""
 import json
@@ -28,14 +29,15 @@ class RemoteCountryOnlyTest(unittest.TestCase):
             got = place_triage.places_words({'locations': {'top_tier': ['dublin']}, 'remote_jobs': words})['remote_jobs']
             self.assertEqual(got, said, words)
         self.assertIn('only_their_country', place_triage.SYSTEM)
-        self.assertIn('bare "Remote" or "Worldwide" is "out"', place_triage.SYSTEM)
+        self.assertIn('open worldwide or anywhere; a bare "Remote" is "out"', place_triage.SYSTEM)
 
     def test_without_ai_a_bare_remote_job_is_out_and_a_named_place_stays_in(self):
         with mock.patch.object(feeds, 'PLACE', DUBLIN), mock.patch.object(feeds, 'REMOTE_WANTED', True), mock.patch.object(feeds, 'REMOTE_COUNTRY_ONLY', True), \
                 mock.patch.object(feeds, 'placing', return_value=False), mock.patch.object(feeds, 'place_of', return_value=None):
-            for where in ('Remote', 'Worldwide', 'Remote; Europe', 'Remote, Poland', 'Anywhere'):
+            for where in ('Remote', 'Remote; Europe', 'Remote, Poland', 'Anywhere in Poland'):
                 self.assertFalse(feeds.wanted_location({'location': where, 'remote': True}), where)
-            self.assertTrue(feeds.wanted_location({'location': 'Remote, Ireland', 'remote': True}), 'it names your country')
+            for where in ('Remote, Ireland', 'Worldwide', 'Anywhere'):
+                self.assertTrue(feeds.wanted_location({'location': where, 'remote': True}), where)
             self.assertTrue(feeds.wanted_location({'location': 'Dublin'}))
 
     def test_a_person_with_only_cities_gets_the_remote_jobs_that_name_their_country(self):
@@ -48,7 +50,7 @@ class RemoteCountryOnlyTest(unittest.TestCase):
                 mock.patch.object(feeds, 'REMOTE_COUNTRY_ONLY', True), mock.patch.object(feeds, 'placing', return_value=False), mock.patch.object(feeds, 'place_of', return_value=None), \
                 mock.patch.object(geo, 'STORE', folder / 'geo.json'), mock.patch.object(feeds, '_SEARCH', search):
             self.assertTrue(feeds.wanted_location({'location': 'Remote, Ireland', 'remote': True}), 'names their country')
-            for where in ('Remote', 'Worldwide', 'Remote, Poland', 'Cork, Ireland'):
+            for where in ('Remote', 'Remote, Poland', 'Cork, Ireland'):
                 self.assertFalse(feeds.wanted_location({'location': where, 'remote': True}), where)
             (folder / 'geo.json').write_text('{}')   # the map does not know the place yet: the floor is as it was
             self.assertFalse(feeds.wanted_location({'location': 'Remote, Ireland', 'remote': True}))

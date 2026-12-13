@@ -2,6 +2,7 @@
 // Re-exported by strategy.js. Guarded by desktop/test/unit/renderer/strategy-edit-loading.test.js and strategy-targets.test.js.
 import {ADD_ROLES_ATTEMPTS, escapeRegex, saveSettings} from './strategy-settings.js';
 import {editTitles, titlesOf} from './target-roles.js';
+import {remoteChoiceOf, remoteWordsOf} from '../renderer/remote-word.js';
 
 // The Strategy page's "What you're targeting", edited in the app (owner, 7 Oct 2026: "Edit preferences" opened the Profile page, where
 // the places shown on the card are not, and he wants to edit here, not in Notion). A fixed set of lists; the window sends, per list,
@@ -36,11 +37,11 @@ const listAt = (data, path) => (path.length === 1 ? data[path[0]] : data[path[0]
 const textsAt = (data, name) => name === 'roles' ? titlesOf(data) : listAt(data, EDITABLE_LISTS[name][1]).map(EDITABLE_LISTS[name][3] === 'place' ? placeText : String);
 const stored = (name, list) => (EDITABLE_LISTS[name][3] === 'place' ? list.map(placeOf) : list);
 const lowerSet = list => new Set(list.map(item => String(item).toLowerCase()));
-// edits: {list: {add, remove}}, and remote: {set: 'Yes' | 'No' | 'Country'} (the search settings' "Remote jobs").
+// edits: {list: {add, remove}}, and remote: {set: [words]} (the search settings' "Remote jobs": the mode and where from, renderer/remote-word.js), saved in its one spelling.
 export function cleanEdits(edits) {
   const out = {};
   for (const [name, edit] of Object.entries(edits && typeof edits === 'object' ? edits : {})) {
-    if (name === 'remote') { if (['Yes', 'No', 'Country'].includes(edit?.set)) out.remote = {set: edit.set}; continue; }
+    if (name === 'remote') { const choice = remoteChoiceOf([edit?.set].flat()); if (choice) out.remote = {set: remoteWordsOf(choice)}; continue; }
     if (SCALARS[name]) { if (edit && SCALARS[name].valid(edit.set)) out[name] = {set: edit.set}; continue; }
     if (!EDITABLE_LISTS[name] || !edit || typeof edit !== 'object') continue;
     const plain = EDITABLE_LISTS[name][2];
@@ -60,7 +61,7 @@ export function applyEdits(files, edits) {
   const google = files.search?.google_jobs || edits.gqueries || edits.gplaces ? {google_jobs: {...files.search?.google_jobs}} : {};   // never an empty one added
   const next = {search: {...files.search, locations: {...files.search?.locations}, ...google}, preferences: {...files.preferences}};
   for (const [name, edit] of Object.entries(edits)) {
-    if (name === 'remote') { next.search.remote_jobs = [edit.set]; continue; }
+    if (name === 'remote') { next.search.remote_jobs = [...edit.set]; continue; }
     if (SCALARS[name]) { SCALARS[name].apply(next, edit.set); continue; }
     if (name === 'roles') { next.search = editTitles(next.search, edit); continue; }
     const [file, path] = EDITABLE_LISTS[name], gone = lowerSet(edit.remove), data = next[file];
@@ -72,7 +73,7 @@ export function applyEdits(files, edits) {
   return next;
 }
 export const edited = (files, edits) => Object.entries(edits).every(([name, edit]) => {
-  if (name === 'remote') return (files.search?.remote_jobs || [])[0] === edit.set;
+  if (name === 'remote') return JSON.stringify(files.search?.remote_jobs || []) === JSON.stringify(edit.set);
   if (SCALARS[name]) return SCALARS[name].read(files) === edit.set;
   const [file] = EDITABLE_LISTS[name], have = lowerSet(textsAt(files[file] || {}, name));
   return edit.add.every(item => have.has(item.toLowerCase())) && edit.remove.every(item => !have.has(item.toLowerCase()));

@@ -24,8 +24,9 @@ import {strategyState} from './strategy-state.js';
 import {PLAIN, cardHeader, changed, dirty, drafts, isOpen, cardOf, openCard, redrawCards} from './strategy-cards.js';
 import {renderMainGoals} from './main-goals.js';
 import {redrawPreferences} from './job-preferences.js';
-import {coverageLine, relocationChoice} from './locations-card.js';
-import {coverage, relocationNow, relocationWords, remoteWords} from '../locations-model.js';
+import {coverageLine, fromChoice, fromWords, modeChoice, modeWords, relocationChoice} from './locations-card.js';
+import {coverage, relocationNow, relocationWords, remoteNow, showsPlaces, showsRegionSkip} from '../locations-model.js';
+import {EUROPE, regionPick, remoteWordsOf, withRegion} from '../remote-word.js';
 import {loadStrategy} from './strategy.js';
 import {drawImprove, refreshAction} from './strategy-suggestions.js';
 import {drawOutdated} from './strategy-rescore.js';
@@ -128,28 +129,6 @@ function helpDot(text) {
 const labelWithHelp = (label, text) => { const line = el('p', 'sub', label); line.append(helpDot(text)); return line; };
 const LOCATION_LISTS = new Set(['places', 'country', 'abroad']);
 const wholeWords = {};   // the "Whole word only" box per list while editing
-// Remote jobs (Search settings "Remote jobs"): No, My country (only remote that names your country), Yes (any; a bare "Remote" lists only here). lj 3/4, owner 10 Nov 2026:
-// "Small: add a third Remote work button"; the whole-country part is the Acceptable places row (empty = only your area).
-const REMOTE_WORDS = [['No', () => t('pagesStatus.no')], ['Country', () => t('pagesCommon.remoteCountry')], ['Yes', () => t('pagesCommon.yes')]];
-function remoteChoice() {
-  const last = strategyState.lastStrategy, now = last?.remote_word === 'country' ? 'Country' : last?.remote_jobs === false ? 'No' : 'Yes';
-  const draft = drafts().targetEdits.remote, chosen = draft ? draft.set : now;
-  if (!isOpen('places')) return el('span', '', chosen === 'Country' ? t('pagesCommon.remoteCountry') : remoteWords(chosen === 'Yes', labelsOf('country').slice(0, 1).map(titleCase)));
-  const group = el('div', 'segmented');
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', t('pagesCommon.remoteWork'));
-  for (const [label, words] of REMOTE_WORDS) {
-    const button = el('button', label === chosen ? 'is-active' : '', words());
-    button.type = 'button';
-    button.setAttribute('aria-pressed', String(label === chosen));
-    button.addEventListener('click', () => {
-      if (label === now) delete drafts().targetEdits.remote; else drafts().targetEdits.remote = {set: label};
-      renderTargets();
-    });
-    group.append(button);
-  }
-  return group;
-}
 // Your level (Search settings "Your level"): postings whose title plainly names another level are skipped; Any keeps them all. Its one home is Goals → Target
 // level (owner, 18 Oct 2026: "Goals only"; lib/goal-level.js writes it): shown here read-only, in both modes, with "Change in Goals" (opens Main goals' editor).
 const LEVELS = [['', t('pagesCommon.any')], ['junior', t('pagesFinalLabels.junior')], ['mid', t('pagesFinalLabels.mid')], ['senior', t('pagesFinalLabels.senior')], ['lead', t('pagesFinalLabels.lead')]];
@@ -179,14 +158,21 @@ function minScoreInput() {
 }
 const LEADS = {places: t('pagesAuditThird.a217'), stack: t('pagesAuditThird.a214'),
   languages: t('pagesAuditThird.a218')};
+// Remote or on-site first (owner, 14 Dec 2026), then where remote work is from unless the answer is on-site.
+const remoteFields = choice => [el('p', 'sub', t('pagesCommon.remoteQuestion')), modeChoice(renderTargets),
+  ...(choice.mode === 'onsite' ? [] : [el('p', 'sub', t('pagesCommon.remoteFrom')), fromChoice(renderTargets)])];
+// The lists a card asks for while editing: remote only hides every place list (the saved places stay), and the regions to skip are asked only for remote from anywhere.
+const askedLists = (key, lists, choice) => (key === 'places' && !showsPlaces(choice) ? [] : shownLists(lists).filter(([name]) => name !== 'remoteSkip' || showsRegionSkip(choice)));
 function targetCard([key, glyph, title, lists]) {
   const open = isOpen(key), card = el('section', `card${open ? ' is-editing' : ''}`);
   card.dataset.list = key;
   card.dataset.card = key;
   card.append(cardHeader(key, glyph, CARD_TONE[key] || 'neutral', title, LEADS[key] || '', card));
-  if (key === 'places') card.append(...[coverageLine(reloadTargets)].filter(Boolean));   // visible in both modes, Advanced or not
+  const choice = choiceNow();
+  if (key === 'places' && showsPlaces(choice)) card.append(...[coverageLine(reloadTargets)].filter(Boolean));   // visible in both modes, Advanced or not
   if (!open) { const read = el('div', 'card-read'); read.append(...VIEWS[key]()); card.append(read); return card; }
-  for (const [name, label, placeholder] of shownLists(lists)) {
+  if (key === 'places') card.append(...remoteFields(choice));
+  for (const [name, label, placeholder] of askedLists(key, lists, choice)) {
     // Relocation is a value (Yes / No / Not specified); its places are asked only for Yes, and kept whatever the mode.
     if (name === 'abroad') { card.append(el('p', 'sub', t('pagesCommon.relocation')), relocationChoice(renderTargets)); if (relocationNow(strategyState.lastStrategy, drafts().targetEdits) !== 'yes') continue; }
     const box = listChips(name, placeholder);
@@ -196,7 +182,6 @@ function targetCard([key, glyph, title, lists]) {
     if (label) card.append(hint ? labelWithHelp(label, hint) : el('p', 'sub', label));
     card.append(box);
   }
-  if (key === 'places') card.append(el('p', 'sub', t('pagesCommon.remoteWork')), remoteChoice());
   if (key === 'search') card.append(el('p', 'sub', t('pagesStrategyMore.yourLevel')), levelChoice(), el('p', 'sub', t('pagesStrategyMore.minimumScore')), minScoreInput());
   return card;
 }
@@ -218,12 +203,32 @@ const shownOf = name => meaningLabels(name, savedLabels(name));
 function withHints(name, draw) {
   if (dirty().has(name)) return draw(labelsOf(name));
   const parts = shownGroups(entriesOf(strategyState.lastStrategy, name), shownOf(name));
-  const hints = typoHints(name, {fix: (entry, suggestion, button) => fixTypo(name, entry, suggestion, button), keep: keepTypo});
+  const hints = [...regionHints(name), ...typoHints(name, {fix: (entry, suggestion, button) => fixTypo(name, entry, suggestion, button), keep: keepTypo})];
   if (parts.length === 1 && !hints.length) return draw(parts[0].labels);
   const box = el('div', 'setting-body');   // the row's own grid: groups and lines sit under each other at its gap
   for (const part of parts) box.append(...(part.title ? [el('span', 'muted small', part.title)] : []), draw(part.labels));
   box.append(...hints);
   return box;
+}
+// "Emea" typed as a place matches only a posting that writes that word (owner's second picture, 14 Dec 2026): offered as the remote pick it means, in one click.
+const choiceNow = () => remoteNow(strategyState.lastStrategy, drafts().targetEdits);
+function regionHints(name) {
+  if (!LOCATION_LISTS.has(name)) return [];
+  return entriesOf(strategyState.lastStrategy, name).filter(entry => regionPick(entry.label) !== null).map(entry => {
+    const pick = regionPick(entry.label), line = el('span', 'muted small', t('pagesDynamicStrategy.regionNotPlace', {entry: titleCase(entry.label)}) + ' ');
+    const use = Object.assign(el('button', 'secondary small', t(pick === EUROPE ? 'pagesStrategyMore.useRemoteEurope' : 'pagesStrategyMore.useRemoteAnywhere')), {type: 'button'});
+    use.addEventListener('click', () => { use.disabled = true; moveRegion(name, entry, pick, use); });
+    line.append(use);
+    return line;
+  });
+}
+async function moveRegion(name, entry, pick, button) {
+  const edits = {[name]: {add: [], remove: [entry.fragment]}, remote: {set: remoteWordsOf(withRegion(choiceNow(), pick))}};
+  const result = await withSaveProgress(words => { button.textContent = words; }, () => sink.editTargets(edits)).catch(error => ({ok: false, error: error.message}));
+  if (!result.ok) { toastMessage(t('pagesStrategyMore.notFixed'), result.error || t('pagesCommon.tryAgain'), {card: 'strategy-locations'}, 'bad'); renderTargets(); return; }
+  toastMessage({title: t(pick === EUROPE ? 'pagesStrategyMore.remoteEuropeSet' : 'pagesStrategyMore.remoteAnywhereSet'), body: t('pagesAuditThird.a219'), action: refreshAction, target: {card: 'strategy-locations'}, tone: 'good'});
+  delete drafts().targetEdits.remote;
+  await reloadTargets();
 }
 // Fix: the misspelt entry out, the suggestion in, saved like an edit (lib/strategy.js editLists). Keep: never flagged again.
 async function fixTypo(name, entry, suggestion, button) {
@@ -246,17 +251,18 @@ const VIEWS = {
     const places = labelsOf('places'), regions = labelsOf('country'), abroad = draftEntries('abroad');
     const mode = relocationNow(strategyState.lastStrategy, drafts().targetEdits);
     const none = words => el('span', 'muted', words);
-    // The goal "Work mode" (what you accept) and Remote work (where remote jobs are searched) read as a contradiction side by side (owner, 7 Oct 2026):
+    // The goal "Work mode" (what you accept) and this answer (what is searched) can read as a contradiction (owner, 7 Oct 2026):
     // said on the row's hover, never as a footnote under the card (owner, 18 Oct 2026: no floating footnotes).
-    const remote = remoteChoice();
+    const choice = choiceNow(), remote = el('span', '', modeWords(choice));
     remote.title = t('pagesStrategyMore.modeHelp');
+    const first = [{icon: 'building', label: t('pagesCommon.remoteQuestion'), value: remote}, ...(choice.mode === 'onsite' ? [] : [{icon: 'globe', label: t('pagesCommon.remoteFrom'), value: chipsOf(fromWords(choice), false)}])];
+    if (!showsPlaces(choice)) return [readRows(first, {lined: true})];
     const preferred = places.length ? withHints('places', chipsOf) : none(t('pagesCommon.none'));
     preferred.title = t('pagesStrategyMore.rankedFirst');
-    return [readRows([{icon: 'pin', label: t('pagesCommon.preferredPlaces'), value: preferred},
+    return [readRows([...first, {icon: 'pin', label: t('pagesCommon.preferredPlaces'), value: preferred},
       {icon: 'globe', label: t('pagesCommon.acceptablePlaces'), value: regions.length ? withHints('country', labels => folded(labels, 10, t('pagesCommon.showAll'))) : none(t('pagesCommon.onlyYourArea'))},
       mode === 'yes' && abroad.length ? {icon: 'send', label: t('pagesStrategyMore.relocatePlaces'), value: folded(abroad.map(entry => entry.label), 10, t('pagesCommon.showAll'))}
-        : {icon: 'send', label: t('pagesCommon.relocation'), value: relocationWords(mode, abroad)},
-      {icon: 'building', label: t('pagesCommon.remoteWork'), value: remote}],
+        : {icon: 'send', label: t('pagesCommon.relocation'), value: relocationWords(mode, abroad)}],
     {lined: true})];
   },
   stack() {
@@ -270,7 +276,7 @@ const VIEWS = {
       return {icon: glyph, label, value};
     };
     return [readRows([{icon: 'user', label: t('pagesStrategyMore.yourLevel'), value: levelChoice()}, {icon: 'target', label: t('pagesStrategyMore.minimumScore'), value: minScoreInput()},
-      row('close', t('pagesFinalLabels.skipTitles'), 'titleSkip', t('pagesCommon.none')), row('building', t('pagesFinalLabels.skipCompanies'), 'skip', t('pagesCommon.none')), row('globe', t('pagesFinalLabels.remoteSkip'), 'remoteSkip', t('pagesCommon.none')),
+      row('close', t('pagesFinalLabels.skipTitles'), 'titleSkip', t('pagesCommon.none')), row('building', t('pagesFinalLabels.skipCompanies'), 'skip', t('pagesCommon.none')), ...(showsRegionSkip(choiceNow()) ? [row('globe', t('pagesFinalLabels.remoteSkip'), 'remoteSkip', t('pagesCommon.none'))] : []),
       row('sparkle', t('pagesFinalLabels.finders'), 'finders', t('pagesCommon.none')),
       ...(offered('serpapi') ? [row('search', t('pagesFinalLabels.googleSearches'), 'gqueries', t('pagesFinalLabels.noGoogle')), row('pin', t('pagesFinalLabels.googlePlaces'), 'gplaces', t('pagesCommon.none'))] : [])], {lined: true})];
   },

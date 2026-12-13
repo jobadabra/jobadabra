@@ -50,10 +50,10 @@ def load(file, names, **bindings):
         assigned = {part.id for target in node.targets for part in ast.walk(target)
                     if isinstance(part, ast.Name)} if isinstance(node, ast.Assign) else set()
         declared = {node.name} if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else assigned
-        if declared & set(names):
+        if declared & set(names) if names else declared:   # None: every definition of a file that reads no settings
             selected.append(node)
             found |= declared
-    if set(names) - found:
+    if set(names or ()) - found:
         raise RuntimeError(f'{file}: definitions disappeared: {set(names) - found}')
     safe_builtins = {**vars(builtins), '__import__': safe_import}
     # Why (30 Oct 2026, ap): no paths.py/engine/provider imports may read .env, login state or the owner's data.
@@ -62,7 +62,7 @@ def load(file, names, **bindings):
                      os=NS(getenv=lambda name, default=None: default), sys=NS(modules={}), print=lambda *a, **k: None,
                      **bindings)
     exec(compile(ast.Module(body=selected, type_ignores=[]), file, 'exec'), namespace)
-    return NS(**{name: namespace[name] for name in names})
+    return NS(**{name: namespace[name] for name in names or found})
 
 def locate(file, marker, *, after=None):
     """Locate a live sender/parser marker without freezing a stale line number."""
@@ -304,9 +304,9 @@ def capture_engine(prompts=False):
         scope = NS(view=lambda *a: {}, active=lambda: False)
         bindings = dict(SMALL_MODEL=models.SMALL_MODEL, slots=slots, batch_scope=scope, threading=threading, time=time, resume=NS(ran=lambda stage: None),
                         title_queue=NS(serve=lambda batches, ask, land, parallel, rank=None: [land(titles, ask(titles)) for _, titles in batches]), LOCK=threading.Lock(), providers=NS(who=lambda: 'offline capture'),
-                        press_budget=NS(value={row['name']: row['value'] for row in json.loads(read('src/press/budget.json'))}.get), my_places=load('src/my_places.py', ['GROUPS', 'NO_WORDS', 'lists', 'remote_word']), work_rights=load('src/work_rights.py', ['words']))   # Why (#3850): places_words reads the rights through src/work_rights.py
+                        press_budget=NS(value={row['name']: row['value'] for row in json.loads(read('src/press/budget.json'))}.get), my_places=load('src/my_places.py', ['GROUPS', 'NO_WORDS', 'COUNTRY_WORDS', 'ONLY_WORDS', 'lists', 'home', '_remote_words', 'remote_word', 'older_country', 'remote_from', 'remote_mode'], remote_scope=(remote := load('src/remote_scope.py', None, NAMES=load('src/country_codes.py', ['NAMES']).NAMES))), remote_scope=remote, work_rights=load('src/work_rights.py', ['words']))   # Why (#3850; 14 Dec 2026): places_words reads the rights through src/work_rights.py and the remote picks through src/remote_scope.py
         place_search = {'locations': {'top_tier': ['zurich'], 'country_wide': ['switzerland']}, 'remote_jobs': ['yes']}
-        place_names = ['MODEL', 'BATCH', 'VERSION', 'SCHEMA', 'SYSTEM', 'VISA_SCHEMA', 'VISA_SYSTEM', '_TO_AI', 'places_words', '_key', 'norm', '_load', 'known', '_keep', 'decide']
+        place_names = ['MODEL', 'BATCH', 'VERSION', 'SCHEMA', 'SYSTEM', 'VISA_SCHEMA', 'VISA_SYSTEM', '_TO_AI', '_skipped', 'places_words', '_key', 'norm', '_load', 'known', '_keep', '_needs_visa', '_flag', '_flag_rights', 'decide']
         location_reply = {'locations': [{'n': 1, 'where': 'Zurich', 'country': 'Switzerland', 'nearest': 'zurich', 'km': 0, 'answer': 'best'}]}
         triage = load('src/ai/place_triage.py', place_names, **bindings, STORE=temporary / 'locations.json', _preferences=lambda: {})
         client = Client(location_reply)
@@ -328,11 +328,11 @@ def capture_engine(prompts=False):
         keep('app.visa', client, {'subrequest': 'visa', 'rights': rights, 'countries': ['Switzerland'],
                                 'search': place_search, 'locations': ['zurich'], 'prerequisite_reply': location_reply},
              'src/ai/place_triage.py', 'response = client.messages.create(model=MODEL, max_tokens=1500, system=',
-             'src/ai/place_triage.py', 'needs = {str(c).strip().lower()', action='place_triage')
+             'src/ai/place_triage.py', 'return {str(c).strip().lower()', action='place_triage')
 
         # Why (30 Oct 2026, ap): jobs 5/5 declares app.placeVague rows, so the manifest needs the real vague() sender; its decided-places store is a one-word fixture, and its geo stand-in carries norm now that place_triage.norm reads geo's one key width (nb, #4293).
         IMPORTS['geo'] = NS(verdicts=lambda *a, **k: {}, cannot_hold=lambda *a: False, norm=lambda text: geo.norm(text))
-        vague_names = ['MODEL', 'VERSION', 'VAGUE_BATCH', 'VAGUE_SCHEMA', 'VAGUE_SYSTEM', '_TO_AI', 'places_words', '_key', 'norm', 'vague']
+        vague_names = ['MODEL', 'VERSION', 'VAGUE_BATCH', 'VAGUE_SCHEMA', 'VAGUE_SYSTEM', '_TO_AI', '_skipped', 'places_words', '_key', 'norm', 'vague']
         vague_places = load('src/ai/place_triage.py', vague_names, **{k: v for k, v in bindings.items()}, known=lambda search: {'bern': 'out'}, _preferences=lambda: {},
                             _save=lambda key, decided: None, excluded_remote=lambda *a: False)
         client = Client({'vague': [1]})
@@ -361,7 +361,7 @@ def capture_engine(prompts=False):
             client = Client({'keep': [1, 2]})
             visits.relevant(sites, visit_search, client=client, unsure='leave')
             entries.append(dict(kind='app.visit', variant='leave', action='visit_relevant', request=client.request))
-            reading = load('src/ai/place_triage.py', ['MODEL', 'READ_BATCH', 'READ_SCHEMA', 'READ_SYSTEM', '_TO_AI', 'places_words', 'read'],
+            reading = load('src/ai/place_triage.py', ['MODEL', 'READ_BATCH', 'READ_SCHEMA', 'READ_SYSTEM', '_TO_AI', '_skipped', 'places_words', '_flag_eu_only', 'read'],
                            **bindings, _key=lambda search: 'fixture', read_known=lambda search: {}, read_verdict=lambda *a: None,
                            _preferences=lambda: {}, _load_read=lambda: {}, READ_STORE=temporary / 'read.json')
             client = Client({'jobs': []})

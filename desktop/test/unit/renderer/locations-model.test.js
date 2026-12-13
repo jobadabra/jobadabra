@@ -1,8 +1,8 @@
-// Strategy → Locations card, its words and edits as a pure model (owner, 17 Oct 2026): relocation is Yes / No / Not specified, remote work says what it means
-// in plain words, an active search-only list is shown with a reset, and the reset is one edit that empties it. Screen wiring: test/unit/renderer/locations-card.test.js.
+// Strategy → Locations card, its words and edits as a pure model (owner, 17 Oct 2026): relocation is Yes / No / Not specified, remote only hides the
+// places, an active search-only list is shown with a reset, and the reset is one edit that empties it. Screen wiring: test/unit/renderer/locations-card.test.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {RELOCATION, coverage, relocationNow, relocationWords, remoteWords, resetCoverage} from '../../../renderer/locations-model.js';
+import {RELOCATION, coverage, relocationNow, relocationWords, remoteNow, resetCoverage, showsPlaces, showsRegionSkip} from '../../../renderer/locations-model.js';
 
 const data = extra => ({lists: {places: [{fragment: 'zurich', label: 'zurich'}], country: [{fragment: 'switzerland', label: 'switzerland'}], abroad: [], searchOverride: []}, relocation: 'unspecified', ...extra});
 
@@ -21,11 +21,11 @@ test('relocation says its mode and the places only for Yes', () => {
   assert.equal(relocationWords('unspecified', []), 'Not specified');
 });
 
-test('remote work reads as what it means, not as a list of regions', () => {
-  assert.equal(remoteWords(true, ['Switzerland']), 'Jobs that allow working from Switzerland');
-  assert.equal(remoteWords(true, []), 'Remote jobs count as one of your locations');
-  assert.equal(remoteWords(false, ['Switzerland']), 'Only jobs based in your locations');
-  for (const words of [remoteWords(true, ['Switzerland']), remoteWords(false, [])]) assert.doesNotMatch(words, /Counts|not from|eligib/i);
+test('remote only hides the places; the regions to skip are asked only for remote work from anywhere', () => {
+  const now = (edit, remote = {mode: 'both', from: []}) => remoteNow({remote}, edit ? {remote: {set: edit}} : {});
+  assert.deepEqual(now(null, {mode: 'both', from: ['Moldova']}), {mode: 'both', from: ['Moldova']});
+  assert.deepEqual(now(['Remote only', 'Europe']), {mode: 'remote', from: ['Europe']}, 'the draft wins while editing');
+  assert.deepEqual([['Remote only', 'Europe'], ['No'], ['Europe'], ['Anywhere']].map(edit => [showsPlaces(now(edit)), showsRegionSkip(now(edit))]), [[false, false], [true, false], [true, false], [true, true]]);
 });
 
 test('custom search coverage shows while Advanced is collapsed, and Reset to preferences empties it in one edit', () => {

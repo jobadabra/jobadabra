@@ -3,6 +3,7 @@ export const messages = {
   en: {
     m384: "\"{value1}…\" is too long for one entry (80 characters at most)",
     m385: "\"{entry}\": did you mean \"{suggestion}\"? ",
+    regionNotPlace: "\"{entry}\" is a region: few jobs name it as their place.",
     m386: "{reasonsText}. Each job is counted once. Updating is optional.",
     m387: "✦ AI draft · {dollars}",
     m388: "{error} Your strategy is kept on this computer: try again.",
@@ -46,6 +47,7 @@ export const messages = {
   de: {
     m384: "„{value1}…“ ist zu lang für einen Eintrag (höchstens 80 Zeichen)",
     m385: "„{entry}“: Meintest du „{suggestion}“? ",
+    regionNotPlace: "„{entry}“ ist eine Region: Kaum eine Stelle nennt sie als Ort.",
     m386: "{reasonsText}. Jede Stelle wird einmal gezählt. Aktualisieren ist optional.",
     m387: "✦ KI-Entwurf · {dollars}",
     m388: "{error} Deine Strategie bleibt auf diesem Computer: Versuche es erneut.",
@@ -89,6 +91,7 @@ export const messages = {
   fr: {
     m384: "« {value1}… » est trop long pour une entrée (80 caractères maximum)",
     m385: "« {entry} » : vouliez-vous dire « {suggestion} » ? ",
+    regionNotPlace: "« {entry} » est une région : peu d’offres l’indiquent comme lieu.",
     m386: "{reasonsText}. Chaque poste est compté une fois. La mise à jour est facultative.",
     m387: "✦ Brouillon IA · {dollars}",
     m388: "{error} Votre stratégie reste sur cet ordinateur : réessayez.",
@@ -132,6 +135,7 @@ export const messages = {
   it: {
     m384: "«{value1}…» è troppo lungo per una voce (massimo 80 caratteri)",
     m385: "«{entry}»: intendevi «{suggestion}»? ",
+    regionNotPlace: "«{entry}» è una regione: poche offerte la indicano come luogo.",
     m386: "{reasonsText}. Ogni lavoro è contato una volta. L’aggiornamento è facoltativo.",
     m387: "✦ Bozza IA · {dollars}",
     m388: "{error} La strategia resta su questo computer: riprova.",
@@ -175,6 +179,7 @@ export const messages = {
   es: {
     m384: "«{value1}…» es demasiado largo (máximo 80 caracteres)",
     m385: "«{entry}»: ¿quisiste decir «{suggestion}»? ",
+    regionNotPlace: "«{entry}» es una región: pocas ofertas la indican como lugar.",
     m386: "{reasonsText}. Cada empleo se cuenta una vez. Actualizar es opcional.",
     m387: "✦ Borrador de IA · {dollars}",
     m388: "{error} Tu estrategia sigue en este ordenador: reintenta.",
@@ -218,6 +223,7 @@ export const messages = {
   ro: {
     m384: "„{value1}…” este prea lung pentru o intrare (cel mult 80 de caractere)",
     m385: "„{entry}”: ai vrut să spui „{suggestion}”? ",
+    regionNotPlace: "„{entry}” este o regiune: puține joburi o scriu ca loc.",
     m386: "{reasonsText}. Fiecare job este numărat o dată. Actualizarea este opțională.",
     m387: "✦ Ciornă IA · {dollars}",
     m388: "{error} Strategia rămâne pe acest calculator: reîncearcă.",
@@ -261,6 +267,7 @@ export const messages = {
   ru: {
     m384: "«{value1}…» слишком длинно для записи (не более 80 символов)",
     m385: "«{entry}»: вы имели в виду «{suggestion}»? ",
+    regionNotPlace: "«{entry}» — это регион: мало вакансий указывают его как место.",
     m386: "{reasonsText}. Каждая вакансия учтена один раз. Обновление необязательно.",
     m387: "✦ Черновик ИИ · {dollars}",
     m388: "{error} Стратегия сохранена на этом компьютере: повторите.",

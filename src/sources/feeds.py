@@ -15,7 +15,7 @@ import urllib.request
 
 from . import ats, posting_text
 from .. import country_codes, coverage, run_counts
-from .. import my_places
+from .. import my_places, remote_scope
 from ..paths import CONFIG, DATA, REPORTS, keyword_regex, load_search_config, place_regex
 from ..ai import batch_scope, providers
 from ..ai.providers.contract import detail, reason
@@ -184,12 +184,13 @@ def remote_wanted(search=None):
 
 
 def remote_country_only(search=None):
-    """True when "Remote jobs" says "Country": only remote that names your country counts, a bare "Remote" or "Worldwide" never (lj, 10 Nov 2026, owner: bare Remote only under Any remote)."""
+    """True when "Remote jobs" says the older "Country" and your country is not known yet: remote that names your country or is open worldwide counts, a bare "Remote" never (owner, 10 Nov and 14 Dec 2026)."""
     return my_places.remote_word(search or _SEARCH) == 'country'
 
 
 REMOTE_WANTED = remote_wanted()
 REMOTE_COUNTRY_ONLY = remote_country_only()
+REMOTE_FROM = my_places.remote_from(_SEARCH)   # Europe and countries (src/remote_scope.py); [] = anywhere, or no pick
 
 
 PLACED = None   # {location: 'best' | 'in' | 'out'} decided by Claude for these places (src/ai/place_triage.py), read once a run
@@ -259,7 +260,7 @@ def place_of(job):
 def needs_visa(job):
     """Claude's answer: True when your work rights do not cover this job's place, False when they do, None when it has not placed it."""
     verdict = _verdict(job)
-    return None if verdict in (None, 'vague') else verdict.endswith(':visa')
+    return None if verdict in (None, 'vague') else verdict.endswith((':visa', ':eu'))
 
 
 def triage_places(jobs):
@@ -321,7 +322,7 @@ def wanted_location(job):
 
 def could_be_in_places(job):
     """Which SITES to read, nothing else: never what is recorded, listed or scored (wanted_location decides that). The AI's 'out' says no; unplaced is the words' guess, remote included."""
-    return _words_say(job, False) if place_of(job) is None else place_of(job) != 'out'
+    return place_of(job) != 'out' if place_of(job) is not None else _words_say(job, False) or bool(REMOTE_FROM and remote_scope.could_be(country_codes.name(job.get('location') or ''), REMOTE_FROM))   # a bare "Remote" too
 
 
 def _words_say(job, remote_unknown):
@@ -329,9 +330,11 @@ def _words_say(job, remote_unknown):
     where = country_codes.name(job.get("location") or "")   # a field that is only a country code ("MD") is that country, whichever reader gave it
     if mentions(PLACE, where):
         return True
-    if not REMOTE_WANTED or REMOTE_COUNTRY_ONLY:   # "Country": the words let in only a remote job that names your place or your country; the AI judges the rest
+    if not REMOTE_WANTED or REMOTE_COUNTRY_ONLY:   # "Country": the words let in only a remote job that names your place or your country, or is open worldwide; the AI judges the rest
         from . import feed_places   # read at call time
-        return bool(REMOTE_WANTED and re.search(_REMOTE_SYNONYMS, where, re.I) and feed_places.names_own_country(where))
+        return bool(REMOTE_WANTED and re.search(_REMOTE_SYNONYMS, where, re.I) and (remote_scope.worldwide(where) or feed_places.names_own_country(where)))
+    if REMOTE_FROM:
+        return not (remote_unknown and where.strip()) and remote_scope.says(where, REMOTE_FROM)
     said = re.search(_REMOTE_SYNONYMS, where, re.I)
     # A posting whose place is only a city elsewhere is based there, even when its feed flags it remote (7 Oct 2026: "London" and "Singapore"
     # account executive jobs reached a Geneva search). One that says remote in its place ("Remote, Germany") is judged by the regions you skip.

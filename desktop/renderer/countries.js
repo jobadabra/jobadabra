@@ -6,3 +6,7 @@ export function countryNames(locale = 'en') {
   try { names = new Intl.DisplayNames([locale, 'en'], {type: 'region'}); } catch { names = new Intl.DisplayNames(['en'], {type: 'region'}); }
   return CODES.map(code => names.of(code)).filter(Boolean).sort((a, b) => a.localeCompare(b, locale));
 }
+const named = (locale, code) => { try { return new Intl.DisplayNames([locale, 'en'], {type: 'region'}).of(code); } catch { return ''; } };
+/** [{value: the English name (what is saved), text: its name in the person's language}] sorted by text, for a "pick a country" list. */
+export const countryOptions = (locale = 'en') => CODES.map(code => ({value: named('en', code), text: named(locale, code) || named('en', code)})).filter(option => option.value)
+  .sort((a, b) => a.text.localeCompare(b.text, locale));

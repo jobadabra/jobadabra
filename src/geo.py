@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from .ai import batch_scope, slots
+from . import remote_scope
 from .paths import DATA
 
 BATCH = 40
@@ -252,6 +253,8 @@ def verdicts(locations, words, client=None, ask=True):
     listed = {key: _parts(key) for key in keys}
     asked = [key for key in keys if not listed[key][0]] + [part for parts, _ in listed.values() for part in parts]
     found = {**resolve([w for _, ws in groups for w in ws], client, ask), **resolve(asked, client, ask, share=True)}
+    if words.get('only_remote'):   # remote only: a town with no remote word is an office (owner, 14 Dec 2026); the rest is the model's
+        return {key: 'out' for key in keys if not listed[key][0] and (found.get(key) or {}).get('kind') == 'city' and not remote_scope.REMOTE.search(key)}
     places = [(answer, found.get(norm(w))) for answer, ws in groups for w in ws]
     if not places or any(entry is None for _, entry in places):
         return {}   # a place the map cannot place: the model decides, as before
@@ -259,6 +262,8 @@ def verdicts(locations, words, client=None, ask=True):
     for key in keys:
         parts, cut = listed[key]
         verdict = _list_verdict([_verdict_of(found.get(norm(part)), places) for part in parts], cut) if parts else _verdict_of(found.get(key), places)
+        if verdict == 'out' and words.get('remote_from') and remote_scope.REMOTE.search(key):
+            continue   # "Remote, Germany" is on the map, outside the person's places: whether it is open to their remote picks is the place AI's answer (owner, 14 Dec 2026)
         if verdict and not (verdict != 'out' and words.get('work_rights')):
             out[key] = verdict
     return out
@@ -270,12 +275,14 @@ def cannot_hold(location, words):
     False when the map lacks the location or any of the places, or when the user accepts remote jobs anywhere (their setting: a remote job in a country
     may be open to them, so it stays until its posting is read, as before): the model or the posting decides then. Under "Country" (only_their_country) only a
     remote job that names their own country counts, so another bare country is outside as under "no" (retro review of #3687, Gitar, 10 Nov 2026)."""
-    if words.get('remote_jobs') not in ('no', 'only_their_country'):
+    if words.get('remote_jobs') not in ('no', 'only_their_country', 'only_from'):
         return False
     data = load()
     entry = data.get(norm(location))
     places = [w for key in ('best_places', 'anywhere_in', 'cities_abroad') for w in words.get(key) or []]
-    if not entry or entry.get('kind') != 'country' or not places:
+    if not entry or entry.get('kind') != 'country' or not (places or words.get('remote_from')):
         return False
+    if remote_scope.holds(words.get('remote_from') or [], entry['cc']):
+        return False   # a remote job in a country they picked may be theirs: its posting says
     codes = [(data.get(norm(w)) or {}).get('cc') for w in places]
     return all(codes) and entry['cc'] not in codes

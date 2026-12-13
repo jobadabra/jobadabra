@@ -12,7 +12,7 @@ export const SCORES_PER_SEARCH = 60;  // the app's --score-max
 const FORM_ONLY = /contact|\blinks?\b|application form answers|📎/i;
 import {fragmentWords} from '../renderer/fragment-words.js';
 import {titlesOf} from './target-roles.js';
-import {remoteWordOf} from '../renderer/remote-word.js';
+import {HOME, remoteChoiceOf, remoteWordsOf} from '../renderer/remote-word.js';
 export const wordsOf = fragmentWords;   // a crawl pattern as words (one rule for every screen)
 function sections(markdown, skipFormOnly = false) {
   const found = new Map();
@@ -75,12 +75,15 @@ function listChanges(label, before = [], after = [], displayKey) {
   if (added.length || removed.length) displayNote(changes, `${label}: ${values}`, () => words('changeList', {label: words(displayKey), values}));
   return changes;
 }
-const REMOTE_WORDS = {yes: 'remoteYes', no: 'remoteNo', country: 'remoteCountry'};
-/** "Remote work: Yes → My country": the draft's Remote jobs against the saved one, one line of Search criteria (retro review of #3687, owner 11 Nov 2026), so ticking the group is the person's yes. */
+const REMOTE_MODES = {remote: 'remoteOnly', onsite: 'remoteOnsite', both: 'remoteBoth'};
+const remoteSaid = choice => {
+  const mode = words(REMOTE_MODES[choice.mode]), places = choice.from.map(pick => (pick === HOME ? words('remoteCountry') : pick)).join(', ') || words('remoteAnywhere');
+  return choice.mode === 'onsite' ? mode : words('remoteFrom', {mode, places});
+};
+/** "Remote work: Both, remote from anywhere → Both, remote from Portugal": the draft's Remote jobs against the saved one, one line of Search criteria (retro review of #3687, owner 11 Nov 2026), so ticking the group is the person's yes. */
 function remoteChange(before, after) {
-  const from = remoteWordOf(before, 'yes'), to = remoteWordOf(after);
-  const changes = [];
-  if (to && to !== from) displayNote(changes, `Remote work: ${from} → ${to}`, () => words('changeRemote', {label: words('labelRemoteWork'), from: words(REMOTE_WORDS[from]), to: words(REMOTE_WORDS[to])}));
+  const from = remoteChoiceOf(before) || {mode: 'both', from: []}, to = remoteChoiceOf(after), changes = [];
+  if (to && JSON.stringify(to) !== JSON.stringify(from)) displayNote(changes, `Remote work: ${remoteWordsOf(from).join(', ')} → ${remoteWordsOf(to).join(', ')}`, () => words('changeRemote', {label: words('labelRemoteWork'), from: remoteSaid(from), to: remoteSaid(to)}));
   return changes;
 }
 export function rebuildGroups({search = {}, preferences = {}, profile = '', answers = ''}, draft, {scored = 0, kits = 0} = {}) {

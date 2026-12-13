@@ -20,15 +20,15 @@ test('every Profile location row that left Job preferences is owned by a Locatio
   assert.match(card, /relocationChoice\(renderTargets\)/);
 });
 
-test('the card says Preferred / Acceptable / Remote work, and no longer the old words', () => {
+test('the card says Preferred / Acceptable, asks remote or on-site first, and no longer the old words', () => {
   assert.deepEqual(lists.map(([, label]) => label).slice(0, 2), ['Preferred locations', 'Acceptable locations']);
   for (const old of ['Priority locations', 'Additional regions', 'Locations & eligibility']) assert.ok(!card.includes(old), old);
-  assert.match(card, /'Remote work'/);
+  assert.ok(card.indexOf('modeChoice(renderTargets)') < card.indexOf('relocationChoice(renderTargets)'), 'owner, 14 Dec 2026: "Location should start with Remote"');
   assert.doesNotMatch(card, /'Remote jobs'\)/);
 });
 
 test('the custom search coverage line is drawn for both modes, before the lists', () => {
-  assert.match(card, /if \(key === 'places'\) card\.append\(\.\.\.\[coverageLine\(reloadTargets\)\]\.filter\(Boolean\)\);/);
+  assert.match(card, /if \(key === 'places' && showsPlaces\(choice\)\) card\.append\(\.\.\.\[coverageLine\(reloadTargets\)\]\.filter\(Boolean\)\);/);
   assert.ok(card.indexOf('coverageLine(reloadTargets)') < card.indexOf('VIEWS[key]()'));
   assert.match(read('renderer/pages/locations-card.js'), /Custom search coverage active ·/);
   assert.match(read('renderer/pages/locations-card.js'), /Reset to preferences/);
@@ -42,10 +42,10 @@ test('⌘K reaches Locations; Reset search coverage only while it is active; Job
 });
 
 // lj 3/4 (owner, 10 Nov 2026: "What is the difference between Acceptable and Preferred? ... tooltips with question mark"; "Why 'Add as a whole word only'? It's confusing").
-test('Preferred and Acceptable carry a "?" tooltip, Locations lists have no whole-word box, Remote work has three buttons', () => {
+test('Preferred and Acceptable carry a "?" tooltip, Locations lists have no whole-word box, the first question has three answers', () => {
   assert.match(card, /hint = \{places: 'The cities or areas where you most want to work\. Jobs there match best\.', country: 'A wider region or country where any town is fine/);
   assert.match(card, /helpDot\(hint\)/);
   assert.match(card, /const LOCATION_LISTS = new Set\(\['places', 'country', 'abroad'\]\)/);
   assert.match(card, /const whole = PLAIN\.has\(name\) \|\| LOCATION_LISTS\.has\(name\) \? null/);
-  assert.match(card, /const REMOTE_WORDS = \[\['No'.*\['Country', \(\) => 'My country'\].*\['Yes'/);
+  assert.match(read('renderer/pages/locations-card.js'), /REMOTE_MODES = \[\['remote'.*\['onsite'.*\['both'/);
 });

@@ -13,7 +13,7 @@ import {openJobPanel} from './job-panel.js';
 import {toastMessage} from './startup.js';
 import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
-import {accountChip} from '../account-chip.js';
+import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
 import {jobPlace} from '../targets.js';
 
@@ -49,6 +49,8 @@ function card(job) {
     chips.append(triageChip(job, {detail: false}));
     const account = accountChip(readOf(job.url), job.apply_route);
     if (account) chips.append(account);
+    const rights = euRightsChip(job);
+    if (rights) chips.append(rights);
     body.append(chips);
   }
   const moves = STAGES.filter(stage => stage !== columnOf(job) && takesDrop(stage))
