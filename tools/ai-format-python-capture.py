@@ -276,7 +276,7 @@ def capture_engine(prompts=False):
     engine.PARALLEL, engine.at_once, engine.queued = 1, (lambda: 1), (lambda: False)   # one call at a time here, no slot queue (src/ai/engine.py at_once, queued)
     slots = NS(carry=lambda function, *level: function, priority=lambda level: __import__("contextlib").nullcontext(), NORMAL=1, TITLES=0)
     IMPORTS.update(ThreadPoolExecutor=ThreadPoolExecutor, Ticker=lambda *a, **k: NS(tick=lambda *a: None),
-                   time_budget=NS(in_calls=lambda label, count, *a, **k: count, over=lambda *a, **k: False, record=lambda *a: None, now=time.monotonic, scored_beside=lambda: False),
+                   time_budget=NS(in_calls=lambda label, count, *a, **k: count, over=lambda *a, **k: False, record=lambda *a: None, now=time.monotonic, scored_beside=lambda: False, listing_due=lambda key: False),
                    keyword_regex=paths.keyword_regex, geo=NS(verdicts=lambda *a, **k: {}, norm=lambda text: geo.norm(text)))   # norm: place_triage.norm reads geo's one key width (#4293)
     geo = load('src/geo.py', ['BATCH', 'KINDS', 'MAX_RADIUS', 'SCHEMA', 'SYSTEM', 'KEY_WIDTH', 'norm', 'valid', '_ask'], slots=slots)
     strings = ['zurich, switzerland', 'remote']
