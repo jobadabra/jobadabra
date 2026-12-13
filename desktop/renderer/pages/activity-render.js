@@ -24,7 +24,7 @@ import {groupRuns, runTime} from '../run-list.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
 import {seeded} from '../live-log.js';
-import {showScheduleState} from './connections.js';
+import {nextRunsOf, showScheduleState} from './connections.js';
 import {$, show} from './core.js';
 import {lastQuestions} from './focus.js';
 import {remembered} from './nav.js';
@@ -114,7 +114,7 @@ export function renderActivity(fresh) {
   showQueuedBanner(data);
   lastActivity = data;
   // Settings → Automation shows the same next times beside each schedule.
-  shared.nextRuns = {search: data.nextSearchAt, mail: data.nextMailAt};
+  shared.nextRuns = nextRunsOf(data);
   showScheduleState(shared.nextRuns);
   window.dispatchEvent(new Event('activity-updated'));   // Focus → Get started ticks the steps a finished run completed
   showAwaitedResult(data.runs);

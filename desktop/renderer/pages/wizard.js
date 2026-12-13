@@ -8,6 +8,7 @@ import {init as hostedInit} from './hosted.js';
 import {loadJobs} from './jobs.js';
 import {toDraft} from './strategy-review.js';
 import {hideCards} from './setup-strategy.js';
+import {showSetupLine} from './schedule-apply.js';
 import {aiStepGuard, mountEngine} from './ai-engine.js';
 import {canContinue, ownKeys, withOwnKey} from '../ai-engine-view.js';
 import {initMagic, initWandBurst} from '../magic.js';
@@ -80,6 +81,7 @@ export function showSetupFinish() {
   // Why (31 Oct 2026, owner): setup ends after strategy; optional services are configured in Settings.
   document.querySelector('.step[data-step="draft"]').append($('setup-finish'));
   show($('draft-actions'), false);
+  showSetupLine();
   show($('setup-finish'));
 }
 

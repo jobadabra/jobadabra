@@ -56,11 +56,12 @@ export function showApplyingTab(name) {
   show($('ss-ready'), name === 'ready');
   paintReady();
 }
-/** `sessions()` -> the Applying list; `open` = {session, apply, answer, form, check}: what each button starts, handed in so this page imports no other page. */
+/** `sessions()` -> the Applying list; `open` = {session, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
 export function init(given) {
   deps = given;
   document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));
   $('ready-check').addEventListener('click', () => deps.open.check());
+  $('ready-schedule').addEventListener('click', () => deps.open.schedule());
   document.addEventListener('session-opened', () => showApplyingTab('apps'));   // an application opened from anywhere is on the Applications tab
   document.addEventListener('sessions-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);

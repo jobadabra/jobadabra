@@ -253,7 +253,10 @@
       <p class="message" id="draft-save-message"></p>
     </div>
 
-    <div class="actions sticky" id="setup-finish" hidden><button class="primary" id="finish" data-i18n="screenWelcome.goJobs">Go to my jobs</button></div>
+    <div class="actions sticky" id="setup-finish" hidden>
+      <div class="switch-row" id="setup-ready"><span class="switch"><input type="checkbox" id="setup-ready-on" checked aria-label="Forms filled for you, twice a day" data-i18n-aria-label="pagesScheduleApply.readyTitle"><span></span></span>
+        <span><span data-i18n="pagesScheduleApply.readyTitle">Forms filled for you, twice a day</span><span class="muted small" data-i18n="pagesScheduleApply.readyText">Jobadabra fills the application forms of your best matches at 09:00 and 17:00. This can upload your CV to the employer's form. You check each form and press Submit.</span></span></div>
+      <button class="primary" id="finish" data-i18n="screenWelcome.goJobs">Go to my jobs</button></div>
 
   </div>
 </section>
@@ -458,7 +461,7 @@
       <div id="ss-ready" hidden>
         <header class="view-head">
           <div><h1 data-i18n="pagesReadyTab.title">Ready to send</h1><p class="muted subtitle" data-i18n="pagesReadyTab.lead">Forms filled for you, and jobs you can send next</p></div>
-          <div class="head-actions"><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
+          <div class="head-actions"><button class="secondary with-icon" id="ready-schedule"><i data-icon="clock"></i><span data-i18n="pagesScheduleApply.changeSchedule">Change schedule</span></button><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
         </header>
         <div id="ready-groups"></div>
       </div>
@@ -1166,11 +1169,12 @@
                 <select data-schedule="mail">
                   <option value="1" data-i18n="screenStaticAutomation.text331">Once daily (08:00)</option><option value="2" data-i18n="screenStaticAutomation.mailTwice">Twice daily (08:00, 18:00)</option><option value="3" data-i18n="screenStaticAutomation.text332">3 times daily</option>
                   <option value="6" data-i18n="screenStaticAutomation.text333">6 times daily</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-reminder"></span><span class="task-state" data-schedule-state="mail"></span></label>
-              <!-- Visible, not usable until proven (owner, 5 Nov 2026: "show it as coming soon, but still being present"): no control, no word on where it runs. -->
-              <div class="task-row is-soon"><span><b data-i18n="screenStaticAutomation.text334">Ready to send</b><small data-i18n="screenStaticAutomation.text335">Forms filled ahead of time; you check them and press Submit</small></span>
-                <span></span><span class="mail-cell" data-mail-slot="app-ready"></span><span><span class="ui-pill tone-neutral" title="Coming once it is fully tested" data-i18n-title="screenStaticAutomation.text426" data-i18n="screenStaticAutomation.text336">Coming soon</span></span></div>
-              <div class="task-row is-soon"><span><b data-i18n="screenStaticAutomation.text337">Apply for me</b><small data-i18n="screenStaticAutomation.text338">Applies on a schedule, using Full automation</small></span>
-                <span></span><span class="mail-cell" data-mail-slot="app-applied"></span><span><span class="ui-pill tone-neutral" title="Coming once it is fully tested" data-i18n-title="screenStaticAutomation.text426" data-i18n="screenStaticAutomation.text336">Coming soon</span></span></div>
+              <div class="task-row"><span><b data-i18n="screenStaticAutomation.text334">Ready to send</b><small data-i18n="screenStaticAutomation.text335">Forms filled ahead of time; you check them and press Submit</small></span>
+                <select data-schedule="ready" aria-label="Ready to send" data-i18n-aria-label="screenStaticAutomation.text334">
+                  <option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-ready"></span><span class="task-state" data-schedule-state="ready"></span></div>
+              <div class="task-row"><span><b data-i18n="screenStaticAutomation.text337">Apply for me</b><small data-i18n="screenStaticAutomation.text338">Applies on a schedule, using Full automation</small></span>
+                <select data-schedule="apply" aria-label="Apply for me" data-i18n-aria-label="screenStaticAutomation.text337">
+                  <option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-applied"></span><span class="task-state" data-schedule-state="apply"></span></div>
             </div>
             <p class="message mail-note" id="schedule-mail-note" hidden></p>
           </div>
@@ -2396,6 +2400,14 @@
       <p class="message" id="auto-confirm-channel-note" role="status"></p>
     </div>
     <div class="panel-actions"><button type="button" class="secondary" id="auto-confirm-cancel" value="cancel" data-i18n="screenCommon.notNow">Not now</button><button type="button" class="primary" id="auto-confirm-go" value="yes" data-i18n="screenStaticDialogsTwo.text794">Turn on Full automation</button></div>
+  </form>
+</dialog>
+<dialog id="schedule-apply-dialog" class="save-dialog panel-dialog">
+  <form method="dialog">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="send"></i></span><h2 id="schedule-apply-title"></h2></div>
+    <p class="dialog-lead" id="schedule-apply-text"></p>
+    <p class="muted small" id="schedule-apply-where"></p>
+    <div class="dialog-foot"><button class="secondary" id="schedule-apply-no" value="no"></button><button class="primary" id="schedule-apply-yes" value="yes"></button></div>
   </form>
 </dialog>
 <dialog id="triage-dialog" class="panel-dialog triage-dialog">

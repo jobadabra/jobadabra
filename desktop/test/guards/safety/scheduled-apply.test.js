@@ -15,26 +15,39 @@ const READY = {eligible: true, captcha: false, login: false, accountCreation: fa
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, gate = {ok: true}, refuse = false, canRead = true} = {}) {
-  const state = {now: at(8, 30), settings: {setupDone: true, ...settings}, batches: [], checked: []};
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, told = true} = {}) {
+  const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
     const read = await list(storage);
     state.batches.push({...options, offered: read.jobs.map(each => each.url)});
     if (answer) return answer();
-    return {ok: true, outcomes: read.jobs.slice(0, options.n).map(each => ({url: each.url, status: 'started'}))};
+    return {ok: true, outcomes: read.jobs.slice(0, options.n).map(each => ({url: each.url, status: unstarted.includes(each.code) ? 'failed' : 'started'}))};
   };
   const readOf = url => (url in reads ? reads[url] : READY);
   const step = {storedCheck: async each => stored[each.url] || null,
     checkOne: async each => { if (refuse) return {kit: {ok: false, refused: true}, check: null, stored: false};
-      if (stored[each.url]) return {kit: {ok: true}, check: stored[each.url], stored: true};
-      state.checked.push(each.code); return {kit: {ok: true}, check: readOf(each.url), stored: false}; }};
+      const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
+      if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
+      state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
   const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, go: async ms => { state.now = ms; await check(); }};
 }
 
-test('both schedules start off, and neither ever becomes a GitHub schedule', async () => {
-  assert.deepEqual([DEFAULTS.ready, DEFAULTS.apply], [0, 0]);
+test('Ready to send is on by default, and nothing runs before the person was told about it', async () => {
+  const {state, check, go} = setup({apply: AUTO}, {told: false});   // an install that never chose anything
+  await check();
+  for (const hour of [9, 12, 17]) await go(at(hour, 5));
+  assert.deepEqual([state.batches.length, state.checked, state.settings.scheduledApply], [0, [], undefined], 'no check, no form, no mark');
+  state.settings = {...state.settings, readyToldAt: iso(at(17, 10))};   // the notice was shown at 17:10
+  await go(at(17, 15)); await go(at(18, 0));
+  assert.equal(state.batches.length, 0, 'the time that passed before they knew is not made up');
+  await go(at(9, 5, 15));
+  assert.deepEqual(state.batches.map(batch => batch.pick), ['fill'], 'the next morning it fills, and never submits');
+});
+
+test('Apply for me starts off, and neither schedule ever becomes a GitHub schedule', async () => {
+  assert.deepEqual([DEFAULTS.ready, DEFAULTS.apply], [2, 0]);
   assert.deepEqual(CHOICES.apply, [0, 1, 2]);
   assert.deepEqual(APPLY_HOURS, {1: [9], 2: [9, 17]});
   assert.deepEqual(crons({schedule: {ready: 2, apply: 2}}, 0), crons({}, 0));
@@ -80,7 +93,7 @@ test('at most 3 a run and 2 runs a day, and the second run never offers the firs
 });
 
 test('an app opened late catches up once; yesterday\'s missed time is not run today', async () => {
-  const settings = {setupDone: true, schedule: {ready: 2}, scheduledApply: {ready: {since: iso(at(17, 5, 12))}}};
+  const settings = {setupDone: true, schedule: {ready: 2}, readyToldAt: iso(at(7)), scheduledApply: {ready: {since: iso(at(17, 5, 12))}}};
   assert.equal(dueSlot(settings, 'ready', at(8, 0)), null);
   assert.equal(nextApplyAt(settings, 'ready', at(8, 0)), at(9));
   const {state, go} = setup(settings);
@@ -158,6 +171,15 @@ test('a check that failed is tried again at a later run, after the jobs not trie
   await go(at(17, 3));
   assert.deepEqual(state.checked.slice(MAX_CHECKS), ['J9', 'J10', 'J1'], 'the two not tried come first, then the best that failed');
   assert.equal(state.batches[0].n, 3);
+});
+
+test('a job whose application could not be written, or that did not start, never holds up the others (practice app, 13 Dec 2026)', async () => {
+  const jobs = Array.from({length: 9}, (_, i) => job(i + 1, {fit: 95 - i}));
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, noKit: ['J1', 'J2', 'J3'], stored: {[jobs[0].url]: READY}, unstarted: ['J4']});
+  await check(); await go(at(9, 3));
+  assert.deepEqual(state.batches[0].offered, [jobs[3].url, jobs[4].url, jobs[5].url], 'the first three have no application to send: the run takes the next ones');
+  await go(at(17, 3));
+  assert.deepEqual(state.batches[1].offered, [jobs[6].url, jobs[7].url, jobs[8].url], 'the one that did not start waits behind the jobs not tried yet');
 });
 
 test('while the hidden browser fills or sends a form only stored checks are used, and no form is marked unread for it', async () => {

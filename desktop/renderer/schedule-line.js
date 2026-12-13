@@ -2,7 +2,7 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {date as formatDate} from '../i18n/format.js';
-export const DEFAULT_SCHEDULE = {search: 4, mail: 2};   // lib/cadence.js DEFAULTS (test/unit/main/cadence.test.js ties them)
+export const DEFAULT_SCHEDULE = {search: 4, mail: 2, ready: 2, apply: 0};   // lib/cadence.js DEFAULTS (test/unit/main/cadence.test.js ties them)
 
 // The saved schedule with ONE choice changed. Why (5 Nov 2026, owner: the person sees Find jobs and Gmail only): the old
 // save wrote this screen's defaults for every task, and its scout default (daily) differs from the app's (lib/cadence.js: off for new
@@ -11,16 +11,18 @@ export const scheduleWith = (saved, kind, value) => ({...(saved || {}), [kind]: 
 
 /**
  * Where a scheduled job really runs, in the words Schedules shows (owner, 5 Nov 2026: "Yes, say where"). Find jobs: our servers when that Always on is on,
- * else the person's GitHub when theirs is, else this Mac while the app is open. Gmail is always this Mac, while open.
+ * else the person's GitHub when theirs is, else this Mac while the app is open. Gmail, Ready to send and Apply for me are always this Mac, while open.
  */
 export function whereRuns(kind, {hostedOn = false, cloudRepo = ''} = {}) {
-  if (kind === 'mail') return t('helperFlow.scheduleMac');
+  if (kind !== 'search') return t('helperFlow.scheduleMac');
   if (hostedOn) return t('helperFlow.scheduleOurs');
   if (cloudRepo) return t('helperFlow.scheduleGithub');
   return t('helperFlow.scheduleMac');
 }
 /** True while our servers really run the search: on, and not paused (14 days idle, trial over, budget, guard: renderer/hosted-words.js). Why (5 Nov 2026, review): "on" alone showed "Our servers" for a paused job. */
 export const hostedRuns = hosted => !!hosted?.on && hosted.schedule?.state !== 'paused';
+/** True while the one-time notice about Ready to send is still owed: set up, on (its default), and never told. Pure. */
+export const readyNoticeDue = settings => !!settings?.setupDone && !settings.readyToldAt && Number(settings.schedule?.ready ?? DEFAULT_SCHEDULE.ready) > 0;
 /** "Today 07:00" / "Tomorrow 07:00" / "Mon 07:00" in the person's own time; '' when there is no time or it is not a date (a garbled server answer must not print "Invalid Date"). */
 export function nextWord(at, now = new Date()) {
   const date = at ? new Date(at) : null;

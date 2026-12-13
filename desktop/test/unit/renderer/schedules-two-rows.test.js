@@ -2,15 +2,15 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {cadence, crons} from '../../../lib/cadence.js';
-import {hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../../../renderer/schedule-line.js';
+import {CHOICES, cadence, crons} from '../../../lib/cadence.js';
+import {hostedRuns, nextWord, readyNoticeDue, scheduleWith, searchNextAt, whereRuns} from '../../../renderer/schedule-line.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 
-test('Schedules has two rows, Find jobs and Gmail, and no employer or Insights row', () => {
+test('Schedules has four rows, Find jobs, Gmail, Ready to send and Apply for me, and no employer or Insights row', () => {
   const html = read('index.html');
   const block = html.slice(html.indexOf('id="setting-schedule"'), html.indexOf('id="setting-focus"'));
-  assert.deepEqual([...block.matchAll(/data-schedule="([a-z]+)"/g)].map(m => m[1]), ['search', 'mail']);
+  assert.deepEqual([...block.matchAll(/data-schedule="([a-z]+)"/g)].map(m => m[1]), ['search', 'mail', 'ready', 'apply']);
   assert.doesNotMatch(block, /More employers|Insights/);
 });
 
@@ -44,15 +44,23 @@ test('what people act on does not name the employer search: the few-jobs button,
   assert.match(label('Growing your sources: finding more employers…'), /Wider search:active/, 'a log written before 5 Nov still draws its step');
 });
 
-test('Ready to send and Apply for me are visible rows with a Coming soon chip and no control, and say nothing about where they run (owner, 5 Nov 2026)', () => {
+test('Ready to send and Apply for me are live rows (owner, 13 Dec 2026): a frequency, an e-mail switch slot and a state, never Coming soon', () => {
   const html = read('index.html');
-  const rows = [...html.matchAll(/<div class="task-row is-soon">([\s\S]*?)<\/div>/g)].map(m => m[1]);
-  assert.equal(rows.length, 2);
-  rows.forEach((row, i) => {
-    assert.match(row, new RegExp(`<b>${['Ready to send', 'Apply for me'][i]}</b>`));
-    assert.match(row, />Coming soon</);
-    assert.doesNotMatch(row, /<select|<input|<button|data-schedule|Mac|GitHub|servers/i);
-  });
+  for (const kind of ['ready', 'apply']) {
+    const row = html.slice(html.indexOf(`<select data-schedule="${kind}"`), html.indexOf(`data-schedule-state="${kind}"`));
+    assert.deepEqual([...row.matchAll(/<option value="(\d)"/g)].map(m => Number(m[1])).sort(), CHOICES[kind], 'the choices the app accepts');
+    assert.match(row, /data-mail-slot="app-/);
+    assert.match(whereRuns(kind, {hostedOn: true, cloudRepo: 'me/jobs'}), /while open$/, 'it runs on this computer, whatever Always on does');
+  }
+  assert.doesNotMatch(html, /Coming soon|is-soon/);
+});
+
+test('the notice about Ready to send is owed once, to an install that is set up and has it on (owner, 13 Dec 2026)', () => {
+  assert.equal(readyNoticeDue({setupDone: true}), true, 'an existing install, after the update');
+  assert.equal(readyNoticeDue({setupDone: true, schedule: {ready: 1}}), true);
+  assert.equal(readyNoticeDue({setupDone: true, schedule: {ready: 0}}), false);
+  assert.equal(readyNoticeDue({setupDone: true, readyToldAt: '2026-12-14T08:00:00Z'}), false);
+  assert.equal(readyNoticeDue({}), false, 'in setup: its last step says it');
 });
 
 test('each job says where it really runs: Find jobs by Always on, Gmail always this Mac (owner, 5 Nov 2026: "say where")', () => {
@@ -98,7 +106,7 @@ test('Schedules has an "E-mail me" column (owner, 8 Nov 2026: V1): every row has
   assert.equal([...block.matchAll(/data-mail-slot="app-matches"/g)].length, 1, 'one switch slot, on Find jobs');
   assert.match(block, /<span class="mail-cell" data-mail-slot="app-matches"><\/span>/, 'a slot is never hidden: a hidden cell leaves the grid and shifts Status left');
   assert.doesNotMatch(block, /is-mail/);
-  for (const row of rows.slice(1)) assert.match(row, /class="mail-cell"/, 'every row keeps its cell, empty where it has no mail (Gmail: no new mail kind; Ready to send, Apply for me: Coming soon)');
+  for (const row of rows.slice(1)) assert.match(row, /class="mail-cell"/, 'every row keeps its cell, empty where it has no mail ');
 });
 
 test('every dropdown has the arrow 14 px in from the edge through one shared rule, a row\'s own `background` cannot erase it, and the language select does not get a second arrow (owner, 8 Nov 2026)', () => {

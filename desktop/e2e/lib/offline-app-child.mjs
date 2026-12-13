@@ -42,7 +42,7 @@ const draft = (await import('./applicant-seed.mjs')).applicantDraft();   // JP_A
 const apiKey = process.env.JOBADABRA_E2E_API_KEY || '';
 delete process.env.JOBADABRA_E2E_API_KEY;
 if (apiKey) storage.setSecret('ANTHROPIC_API_KEY', apiKey);
-storage.saveSettings({aiEngine: apiKey ? 'api' : 'cli', ...(apiKey ? {} : {claudeCode: {path: realClaude()}}), store: 'sqlite', setupDone: true, cvName: 'cv.pdf', telemetry: false, shareEmployers: false});
+storage.saveSettings({aiEngine: apiKey ? 'api' : 'cli', ...(apiKey ? {} : {claudeCode: {path: realClaude()}}), store: 'sqlite', setupDone: true, cvName: 'cv.pdf', telemetry: false, shareEmployers: false, readyToldAt: '2026-01-01T00:00:00.000Z'});
 if (process.env.E2E_IMPORT_VIA_UPLOAD) {   // the app's own upload path: setCv on the fake CV, cv.json made by the real import (plan path); npm run cv-facts-cases then reads it
   const uploaded = path.join(dir, 'picked-cv.pdf');
   fs.copyFileSync(path.join(E2E, 'fixtures', 'cv.pdf'), uploaded);
