@@ -34,7 +34,7 @@ test('Strategy draws no Google Jobs searches or places while Google Jobs is park
   const lists = [['finders', 'Words that find new employers'], ['gqueries', 'Google Jobs searches'], ['gplaces', 'Google Jobs places']];
   assert.deepEqual(shownLists(lists).map(([name]) => name), ['finders']);
   const targets = read('renderer/pages/strategy-targets.js'), skeleton = read('renderer/pages/strategy.js');
-  assert.match(targets, /of shownLists\(lists\)/, 'the open editor');
+  assert.match(targets, /const askedLists = .* shownLists\(lists\)/, 'the open editor');
   assert.match(targets, /offered\('serpapi'\) \? \[row\('search', 'Google Jobs searches'/, 'the read view');
   assert.match(skeleton, /of shownLists\(lists\)/, 'the loading skeleton');
   keySources.offered = true;

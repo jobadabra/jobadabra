@@ -361,7 +361,7 @@ def capture_engine(prompts=False):
             client = Client({'keep': [1, 2]})
             visits.relevant(sites, visit_search, client=client, unsure='leave')
             entries.append(dict(kind='app.visit', variant='leave', action='visit_relevant', request=client.request))
-            reading = load('src/ai/place_triage.py', ['MODEL', 'READ_BATCH', 'READ_SCHEMA', 'READ_SYSTEM', '_TO_AI', 'places_words', 'read'],
+            reading = load('src/ai/place_triage.py', ['MODEL', 'READ_BATCH', 'READ_SCHEMA', 'READ_SYSTEM', '_TO_AI', '_skipped', 'places_words', '_flag_eu_only', 'read'],
                            **bindings, _key=lambda search: 'fixture', read_known=lambda search: {}, read_verdict=lambda *a: None,
                            _preferences=lambda: {}, _load_read=lambda: {}, READ_STORE=temporary / 'read.json')
             client = Client({'jobs': []})

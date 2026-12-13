@@ -32,7 +32,7 @@ ALLOWED = {
     ('src/sources/aggregators.py', "sorted(map(str, search.get('jobs_board_search_queries') or []))"): 'a cache key',
     ('src/sources/aggregators.py', "sorted(map(str, places.get(key) or []))"): 'a cache key',
     ('src/sources/aggregators.py', 'sorted(places)'): 'a cache key',
-    ('src/ai/place_triage.py', 'sorted(set(countries.values()))'): 'a request text: the countries listed once, by name',
+    ('src/ai/place_triage.py', 'sorted(set(countries))'): 'a request text: the countries listed once, by name',
     ('src/sources/feeds.py', 'sorted(until for _, until in rows if until and until > now)'): 'display: when the first resting feed returns',
     ('src/sources/feeds.py', 'max(left, key=lambda k: (left[k], -k))'): 'the most common count of runs left, not a read order',
     ('src/sources/boards.py', 'sorted(found, key=lambda u: (bool(urlsplit(u).fragment), len(urlsplit(u).path)))'): 'debt: which URL of a board is its jobs page (a choice of one, not the run order)',

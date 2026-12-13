@@ -54,8 +54,7 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null, pr
   if (notSeen(page)) chips.append(pill(t('helpers.notSeen'), 'warn', {title: t('helpers.notSeenHint')}));
   const account = accountChip(read || page?.check, job.apply_route);   // this window's latest check, else the stored one (lib/job-page-handlers.js jobCore)
   if (account) chips.append(account);
-  const rights = euRightsChip(job);
-  if (rights) chips.append(rights);
+  chips.append(...[euRightsChip(job)].filter(Boolean));
   const applied = appliedLine(job, page?.app);
   if (applied) chips.append(el('span', 'muted small', applied));
   if (chips.childNodes.length) words.append(chips);

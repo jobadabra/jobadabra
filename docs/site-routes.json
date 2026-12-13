@@ -509,6 +509,11 @@
    "kind": "page"
   },
   {
+   "path": "/act/",
+   "prefix": true,
+   "kind": "page"
+  },
+  {
    "path": "/admin/form-filling/lab/video",
    "methods": [
     "GET"

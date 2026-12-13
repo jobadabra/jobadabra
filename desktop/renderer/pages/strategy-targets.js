@@ -158,6 +158,11 @@ function minScoreInput() {
 }
 const LEADS = {places: t('pagesAuditThird.a217'), stack: t('pagesAuditThird.a214'),
   languages: t('pagesAuditThird.a218')};
+// Remote or on-site first (owner, 14 Dec 2026), then where remote work is from unless the answer is on-site.
+const remoteFields = choice => [el('p', 'sub', t('pagesCommon.remoteQuestion')), modeChoice(renderTargets),
+  ...(choice.mode === 'onsite' ? [] : [el('p', 'sub', t('pagesCommon.remoteFrom')), fromChoice(renderTargets)])];
+// The lists a card asks for while editing: remote only hides every place list (the saved places stay), and the regions to skip are asked only for remote from anywhere.
+const askedLists = (key, lists, choice) => (key === 'places' && !showsPlaces(choice) ? [] : shownLists(lists).filter(([name]) => name !== 'remoteSkip' || showsRegionSkip(choice)));
 function targetCard([key, glyph, title, lists]) {
   const open = isOpen(key), card = el('section', `card${open ? ' is-editing' : ''}`);
   card.dataset.list = key;
@@ -166,10 +171,8 @@ function targetCard([key, glyph, title, lists]) {
   const choice = choiceNow();
   if (key === 'places' && showsPlaces(choice)) card.append(...[coverageLine(reloadTargets)].filter(Boolean));   // visible in both modes, Advanced or not
   if (!open) { const read = el('div', 'card-read'); read.append(...VIEWS[key]()); card.append(read); return card; }
-  // Remote or on-site first (owner, 14 Dec 2026): remote only hides every place field, the saved places stay.
-  if (key === 'places') card.append(el('p', 'sub', t('pagesCommon.remoteQuestion')), modeChoice(renderTargets), ...(choice.mode === 'onsite' ? [] : [el('p', 'sub', t('pagesCommon.remoteFrom')), fromChoice(renderTargets)]));
-  for (const [name, label, placeholder] of key === 'places' && !showsPlaces(choice) ? [] : shownLists(lists)) {
-    if (name === 'remoteSkip' && !showsRegionSkip(choice)) continue;
+  if (key === 'places') card.append(...remoteFields(choice));
+  for (const [name, label, placeholder] of askedLists(key, lists, choice)) {
     // Relocation is a value (Yes / No / Not specified); its places are asked only for Yes, and kept whatever the mode.
     if (name === 'abroad') { card.append(el('p', 'sub', t('pagesCommon.relocation')), relocationChoice(renderTargets)); if (relocationNow(strategyState.lastStrategy, drafts().targetEdits) !== 'yes') continue; }
     const box = listChips(name, placeholder);
@@ -213,7 +216,7 @@ function regionHints(name) {
   if (!LOCATION_LISTS.has(name)) return [];
   return entriesOf(strategyState.lastStrategy, name).filter(entry => regionPick(entry.label) !== null).map(entry => {
     const pick = regionPick(entry.label), line = el('span', 'muted small', t('pagesDynamicStrategy.regionNotPlace', {entry: titleCase(entry.label)}) + ' ');
-    const use = Object.assign(el('button', 'link', t(pick === EUROPE ? 'pagesStrategyMore.useRemoteEurope' : 'pagesStrategyMore.useRemoteAnywhere')), {type: 'button'});
+    const use = Object.assign(el('button', 'secondary small', t(pick === EUROPE ? 'pagesStrategyMore.useRemoteEurope' : 'pagesStrategyMore.useRemoteAnywhere')), {type: 'button'});
     use.addEventListener('click', () => { use.disabled = true; moveRegion(name, entry, pick, use); });
     line.append(use);
     return line;
