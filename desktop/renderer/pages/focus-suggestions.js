@@ -107,7 +107,7 @@ export const RUN = {
 };
 
 setDesktopAiSeams({answerEntry: (...given) => answerEntry(...given), answered: key => answered(key), focusIsRead: () => focusIsRead(), toast: (title, text, tone) => toastMessage(title, text, NO_PLACE.itself, tone)});
-setNotifyActions({open: () => RUN.open_notifications(), resend: () => RUN.resend_confirm(), code: async () => { await RUN.open_notifications(); await (await import('./notify-settings.js')).codeAgain(); }});   // ⌘K's commands run the cards' own buttons (pages/notify-commands.js)
+setNotifyActions({open: () => RUN.open_notifications(), resend: () => RUN.resend_confirm(), code: async () => { await RUN.open_notifications(); window.dispatchEvent(new Event('notify-code-again')); }});   // ⌘K's commands run the cards' own buttons (pages/notify-commands.js)
 
 /** Keeps a person's Not now / Not true for one entry; it leaves every place at once, and comes back if the store refuses it. */
 export async function answerEntry(entry, state) {

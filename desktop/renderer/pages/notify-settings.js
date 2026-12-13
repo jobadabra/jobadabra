@@ -73,7 +73,7 @@ export function bindNotify({savedToast, updateRepo}) {
 const say = text => { $('notify-message').textContent = plainError(text); };
 
 /** "Send a new code" (the card's button and ⌘K): asks for another code to the awaited address and says the result, or the refusal's words, at the foot of the card. */
-export async function codeAgain() {
+async function codeAgain() {
   const sent = await window.pilot.notifyJoinAgain().catch(error => ({ok: false, error: error.message}));
   say(sent.ok ? t('pagesStrategy.sentCode') : sent.error);
 }
@@ -96,4 +96,5 @@ function bindCode(savedToast, updateRepo) {
   $('notify-code-go').addEventListener('click', enter);
   $('notify-code').addEventListener('keydown', event => { if (event.key === 'Enter') enter(); });
   $('notify-code-again').addEventListener('click', codeAgain);
+  window.addEventListener('notify-code-again', codeAgain);   // ⌘K (pages/focus-suggestions.js): an event, as importing this page there is an import cycle
 }
