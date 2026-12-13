@@ -55,8 +55,9 @@
     }
     return [...new Set(missing)];
   };
-  // Menus drawn with no input of their own: [{el, label, required, state}]. Why (13 Dec 2026, seen live): four such menus, empty, were in nobody's list, so a form missing them read as complete.
-  // Invariant: "filled" only for our own pick, still shown (page/read-back.js ownPick); words we did not put there may be a placeholder, so their state is '' (not known). A trigger beside its one real
+  // Menus drawn with no input of their own: [{el, label, required, proven, state}]. Why (13 Dec 2026, seen live): four such menus, empty, were in nobody's list, so a form missing them read as complete.
+  // Invariants: proven only for our own pick, still shown (page/read-back.js ownPick), the one thing the send check takes; state "filled" also for a choice the page showed among its options, and '' (not
+  // known) for any other words, which may be a placeholder. A trigger beside its one real
   // field (a hidden select, a search box) is read through that field. Required: aria-required, any star in its own label (a label names one control, so a star with a tail is no legend), or a starred
   // title over menus only.
   const ANY_STAR = /[*\u2217\uFF0A\u2731\u2733]/;
@@ -67,13 +68,13 @@
       const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id))].filter(Boolean);
       const title = titled.find(item => item.area.contains(el) && alone(item.area));
       const beside = [...(el.parentElement?.querySelectorAll('input:not([type=hidden]), select, textarea') || [])];
-      const given = back.ownPick(el) || (beside.length === 1 && !el.parentElement.matches('form, fieldset') && back.stateOf(beside[0]) === 'committed');
+      const proven = back.ownPick(el) || (beside.length === 1 && !el.parentElement.matches('form, fieldset') && back.stateOf(beside[0]) === 'committed');
       return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title,
-        state: given ? 'filled' : String(el.textContent || '').trim() ? '' : 'empty'};
+        proven, state: proven || back.answered(el) ? 'filled' : String(el.textContent || '').trim() ? '' : 'empty'};
     });
   };
   // The required menus not proven answered, by their words. Apart from open(): that one names only what is known to be empty, and this may stop a menu the person or the site answered.
-  const unproven = () => menus().filter(menu => menu.required && menu.state !== 'filled').map(menu => menu.label);
+  const unproven = () => menus().filter(menu => menu.required && !menu.proven).map(menu => menu.label);
   // filesShown(ms): resolves {waited, shown} once every file we attached shows in its field, or after `ms`. Why (13 Dec 2026, the practice app): a field that shows the CV's name 6 s after the attach was judged
   // in between as "the CV is missing", so a finished form went back to the person. The page's own change ends the wait; `ms` counts once per field, so one that never shows its file is not waited for again.
   const since = new WeakMap();

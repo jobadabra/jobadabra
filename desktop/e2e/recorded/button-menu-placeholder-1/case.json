@@ -1,0 +1,74 @@
+{
+ "shape": "required menus drawn as buttons (button role=combobox, the star only in the label): one shows a placeholder, one is blank, one holds a choice the site made",
+ "origin": "hand-cut",
+ "why": "13 Dec 2026, live test: the fill read the placeholder's words as a choice, called the menu filled and never answered it; a choice the site made must stay as it is",
+ "control": {
+  "build": "0.9",
+  "failed": "the Location menu keeps its placeholder"
+ },
+ "sample": "a hosted application form built with a design library's select (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/button-menus/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "city",
+     "question": "Location",
+     "value": "Geneva",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    },
+    {
+     "field": "visa",
+     "question": "Do you need a visa",
+     "value": "No",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    },
+    {
+     "field": "lang",
+     "question": "Application language",
+     "value": "German",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "asked": [
+   "Location * (required)"
+  ],
+  "present": [
+   "#city[data-value=\"Geneva\"]",
+   "#visa[data-value=\"No\"]",
+   "#lang:not([data-value])"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel"
+}

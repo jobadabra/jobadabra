@@ -1,4 +1,4 @@
-/* global window */
+/* global window, document */
 // Guard: safety — a required menu drawn as a button (<button role=combobox>, no input, the star only in its label) that is still empty or shows its placeholder never passes the check before an
 // automatic send (extension/background-submit.js), and the form judge's sketch (extension/account-fill.js) never calls it filled. Why (13 Dec 2026, seen live): a form with four such menus empty
 // read as complete, because both readers looked only at input, select and textarea. Real Chrome, the fill's own menu step; no network, no AI, nothing is sent.
@@ -66,6 +66,21 @@ timed('changed after our pick, or only proposed by us: not complete', async () =
   const other = async page => { await pick('city', 'Geneva')(page); await page.click('#city'); await page.click('[role=option]:text-is("Zurich")'); };
   assert.equal((await look(menu('city', CITY), other)).complete, false);
   assert.equal((await look(menu('city', CITY, PLACEHOLDER, 'data-jobadabra-suggested="1" data-jobadabra-guess="1"'))).complete, false);
+});
+
+timed('the fill sees a placeholder as still to answer, and never changes a choice the site made', async () => {
+  const filled = page => page.evaluate(async () => (await window.__jobadabraDescribeForm(true)).find(row => row.field === 'city').filled);
+  const text = page => page.evaluate(() => document.getElementById('city').textContent);
+  await look(menu('city', CITY, PLACEHOLDER), async page => {
+    assert.equal(await filled(page), false, 'a placeholder is no answer');
+    await pick('city', 'Geneva')(page);
+    assert.deepEqual([await text(page), await filled(page)], ['Geneva', true]);
+  });
+  const preset = await look(menu('city', CITY, '<span class="text">Zurich</span>'), async page => {
+    const [result] = await pick('city', 'Geneva')(page);
+    assert.deepEqual([result.ok, result.kept, await text(page), await filled(page)], [false, true, 'Zurich', true]);
+  });
+  assert.deepEqual(preset, {complete: false, row: [true, 'filled']}, 'a real choice to the judge, still not ours to the send check');
 });
 
 timed('required by aria-required, or by a starred title the page does not link to it: the same rule', async () => {
