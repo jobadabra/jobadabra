@@ -1,0 +1,40 @@
+// The words and small tables of a background application: what each hand-over reason and state says, and what an Apply batch says about the jobs it did not start.
+// Moved out of background-apply-controller.js (13 Dec 2026, its 500 lines were full); no state, no I/O.
+import {LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES} from './easy-apply-batch.js';
+
+/** The states of a run that was handed to the person. */
+export const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff']);
+const STOPPED = 'Background application stopped. Review and submit this form yourself.';
+export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: STOPPED, no_progress: STOPPED,   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+  submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',
+  app_closed: 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.',
+  app_updated: 'Jobadabra updated and restarted while it held this application, so nothing was sent. Open it again to continue.',
+  posting_gone: 'This posting is gone, so nothing was filled or sent.',
+  no_form: 'Jobadabra could not find this application\'s form, so nothing was filled or sent. Open the job and apply on the site yourself.', ...LINKEDIN_NOTICES, ...LINKEDIN_SEND_NOTICES};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+const STATE_WORDS = {ready_for_review: 'Form filled — review the same background form and Submit', waiting_to_submit: 'Filled — waiting before automatic submission; Stop is available',
+  submitting: 'Submission attempted — waiting for the site receipt', cloud: 'Handed to our cloud browser: it sends this application by itself, even with your computer off'};   // words-ok: our own state words
+/** What the live step log and the card's note say for a background state (a hand-over says its reason's words). */
+export const stateWords = state => (HANDOFF.has(state.state) ? NOTICES[state.reason] || 'This application needs you. Review and submit the same form yourself.' : STATE_WORDS[state.state] || 'Filling in the background');
+
+// What an Apply batch says about the jobs it did not start: not eligible (the store refused), busy (the person already has the job open in Chrome) and live (still queued for Full automation, Gitar on #3409: skipped and said, never a refusal after earlier jobs of the batch were queued).
+export const SKIPS = {NOT_ELIGIBLE: 'skipped', LIVE_AUTO: 'live'};   // the store's error codes that skip one job and keep the batch going
+export const OUTCOME_STATUS = {NOT_ELIGIBLE: 'ineligible', LIVE_AUTO: 'already-queued'};
+const plural = (n, why) => `${n} job${n === 1 ? ' was' : 's were'} skipped: ${why}`;
+// A batch refused before any queue row: every job 'not-started' with the refusal as its reason (the one shape enqueue and canQueue answer with).
+export const refusedFor = (jobs, error, extra = {}) => ({ok: false, ...extra, error, outcomes: jobs.map(job => ({url: job.url, title: job.title || '', company: job.company || '', status: 'not-started', reason: error}))});
+export const HELD = {opened_in_browser: 'Already open in your browser: finish it there.', other: 'This application already needs you in Sessions: finish it there.'};   // words-ok: our own hand-off reason ids
+export const BROWSER_MISSING = "Download Jobadabra's browser first: about 200 MB, only once.";
+/** How many jobs of a batch were left out, as sentences with a leading space; takes the counts {skipped, busy, live}, '' when all are 0. */
+export const skippedWords = ({skipped, busy, live}) => (skipped ? ` ${plural(skipped, 'not eligible to start another application.')}` : '')
+  + (busy ? ` ${plural(busy, busy === 1 ? 'it already has an application session open.' : 'they already have an application session open.')}` : '')
+  + (live ? ` ${plural(live, live === 1 ? 'it is already queued for Full automation (stop or cancel it in Sessions first).' : 'they are already queued for Full automation (stop or cancel them in Sessions first).')}` : '');
+const ONLY = {
+  busy: n => (n === 1 ? 'This job already has an application session. Continue that session first.' : 'These jobs already have an application session. Continue those sessions first.'),
+  skipped: n => `${n === 1 ? 'This job is' : 'These jobs are'} not eligible to start another application. Pick another job in Jobs and try again.`,
+  live: n => `${n === 1 ? 'This job is' : 'These jobs are'} already queued for Full automation. Stop or cancel ${n === 1 ? 'it' : 'them'} in Sessions first.`,
+};
+/** Why a batch started nothing: one kind of refusal as its own sentence with what to do next, several as their counts. Takes the same counts. */
+export const nothingStarted = tally => {
+  const kinds = Object.keys(ONLY).filter(kind => tally[kind]);
+  return kinds.length === 1 ? ONLY[kinds[0]](tally[kinds[0]]) : `Nothing was started.${skippedWords(tally)}`;   // several kinds: say each count
+};

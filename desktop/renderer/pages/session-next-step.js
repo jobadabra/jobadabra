@@ -137,7 +137,7 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), unsure: () => [submittedButton(item, t('pagesReadyTab.wasSent')), sessionButton(t('pagesReadyTab.wasNotSent'), 'secondary', () => removeSession(item))], problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), unsure: () => [submittedButton(item, t('pagesReadyTab.wasSent')), sessionButton(t('pagesReadyTab.wasNotSent'), 'secondary', () => removeSession(item, 'notSent'))], problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: false});

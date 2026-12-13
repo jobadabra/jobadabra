@@ -276,16 +276,17 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Its job is already Applied: the form was submitted, so the session ends (recorded as submitted, then gone).
   checkedSessions.handle('sessionSubmitted', (_, url) => (DEMO ? null : server.sessionSubmitted(String(url))));
   // Removing a session whose job is still Applying: was it submitted? Notion first; the session goes only if that worked.
-  checkedSessions.handle('sessionFinish', async (_, id) => {
+  checkedSessions.handle('sessionFinish', async (_, id, said) => {
     const found = terminals.get(String(id));
-    return found ? finish(found) : {ok: true};
+    return found ? finish(found, said) : {ok: true};
   });
   // The one question "Did you submit the application?" and what its answer does. A hidden application is asked only after a press without a confirmation.
-  async function finish(found) {
+  // `said` 'notSent': the person pressed "It was not sent", so nothing is asked (owner, 13 Dec 2026: "Yes, remove it (Recommended)"). A wrong press is put right on Jobs, in the row's menu: Mark applied; after "It was sent", "This wasn't submitted" and then "Not submitted".
+  async function finish(found, said = '') {
     const id = found.id, unsure = pressedUnsure(found.background);
     if (found.background && !unsure) return {ok: false, error: 'Open the same form to review it. Jobadabra marks it Applied only when the site confirms submission.'};
     const {message, detail, buttons} = (unsure ? quitDialog.wasSent : quitDialog.submitted)(found.company);
-    const {response} = await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
+    const {response} = unsure && said === 'notSent' ? {response: 1} : await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
       {type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
     if (response === 2) return {ok: false, cancelled: true};
     const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied') : await pipeline.unapply(storage, found.url);

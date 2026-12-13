@@ -200,40 +200,40 @@ export const siteLine = (state, name, words) => `  ▸ ${state} · ${plain(name)
 // Which Chrome tab reads which site: the extension's tab report (on every open, change and close, and every 30 s), bound the way Applying binds
 // a form to its tab (review.js noteTabs). A site whose tab is gone from a report was closed by you: said at once, and the next site opens.
 const tabOf = new Map();   // ticket -> tab id
+const browserOf = new Map();   // ticket -> the browser that reported its tab: tab ids are one browser's own
 const marks = new Map();   // ticket -> the mark its tab was opened with (jp-read or jp-read-filter), to hand it back after a restart
-let bootId = '';
-// Returns the tabs to hand back to the extension: [{tab, ticket, mark}] (server.js answers them as `reread`, extension/background.js reads them again).
-let workerId = '';
-export function noteTabs({ids, boot, worker, reading} = {}) {
-  const resume = [];
-  const renumbered = boot && boot !== bootId, restarted = renumbered || (worker && worker !== workerId);
-  if (restarted) {
-    // The extension started again (reloaded, updated, or its worker stopped by Chrome) while sites were read: each reading lived in its memory
-    // and died with it, and the app then waited 30 s per site for nothing (owner's run, 7 Oct 2026 23:47: a reload 7 s in, 3 of 5 sites
-    // "stopped answering"). A tab still open is handed back, to be read again from where it is. After a Chrome restart the tabs were numbered
-    // again, so a tab id is trusted only when it is still open.
-    const open = new Set((Array.isArray(ids) ? ids : []).map(Number));
-    if (bootId || workerId) log('visit', 'the extension started again', {why: renumbered ? 'new browser run' : 'new worker', readTabs: tabOf.size});
-    if (bootId || workerId) for (const [ticket, tab] of tabOf) if (watchers.has(ticket) && marks.has(ticket) && open.has(tab)) resume.push({tab, ticket, mark: marks.get(ticket)});
-    if (boot) bootId = String(boot);
-    if (worker) workerId = String(worker);
-    if (renumbered) tabOf.clear();
-    for (const {tab, ticket} of resume) {
-      tabOf.set(ticket, tab);
-      log('visit', 'read handed back after the extension restarted', {ticket, tab, site: siteNames.get(ticket)?.name || '', why: renumbered ? 'extension reloaded' : 'extension worker restarted'});
-      stepOf({ticket, words: 'the extension restarted in Chrome: reading this tab again'});
-    }
+const runs = new Map();   // browser -> {boot, worker}. Why (13 Dec 2026): one for all made the hidden browser's report close the sites read in the person's Chrome
+const mine = (ticket, browser) => browserOf.get(ticket) === browser;
+// The extension started again (reloaded, updated, or its worker stopped by Chrome): each reading lived in its memory and died with it, and the app then waited 30 s per site for nothing (owner's run,
+// 7 Oct 2026 23:47: 3 of 5 sites "stopped answering"). A tab still open is handed back, to be read again from where it is. After a Chrome restart the tabs were numbered again, so an id counts only when still open.
+function handBack({ids, boot, worker, browser}) {
+  const run = runs.get(browser), renumbered = boot && boot !== run?.boot;
+  if (!renumbered && !(worker && worker !== run?.worker)) return [];
+  runs.set(browser, {...run, ...(boot ? {boot} : {}), ...(worker ? {worker} : {})});
+  if (!run) return [];
+  const open = new Set((Array.isArray(ids) ? ids : []).map(Number)), read = [...tabOf].filter(([ticket]) => mine(ticket, browser));
+  log('visit', 'the extension started again', {why: renumbered ? 'new browser run' : 'new worker', readTabs: read.length});
+  const resume = read.filter(([ticket, tab]) => watchers.has(ticket) && marks.has(ticket) && open.has(tab)).map(([ticket, tab]) => ({tab, ticket, mark: marks.get(ticket)}));
+  if (renumbered) for (const [ticket] of read) tabOf.delete(ticket);
+  for (const {tab, ticket} of resume) {
+    tabOf.set(ticket, tab);
+    log('visit', 'read handed back after the extension restarted', {ticket, tab, site: siteNames.get(ticket)?.name || '', why: renumbered ? 'extension reloaded' : 'extension worker restarted'});
+    stepOf({ticket, words: 'the extension restarted in Chrome: reading this tab again'});
   }
+  return resume;
+}
+// Returns the tabs to hand back to the extension: [{tab, ticket, mark}] (server.js answers them as `reread`, extension/background.js reads them again).
+export function noteTabs({ids, boot, worker, reading, browser = ''} = {}) {
+  const resume = handBack({ids, boot, worker, browser});
   if (!Array.isArray(ids) || !reading || typeof reading !== 'object') return resume;   // an older extension: its report has no read tabs
   const open = new Set(ids.map(Number).filter(Number.isInteger));
   for (const [ticket, tab] of Object.entries(reading)) {
     if (!watchers.has(ticket) || !Number.isInteger(Number(tab))) continue;
     if (tabOf.get(ticket) !== Number(tab)) log('visit', 'read tab reported', {ticket, tab: Number(tab)});   // its id: which tab Open in Chrome shows
-    tabOf.set(ticket, Number(tab));
+    tabOf.set(ticket, Number(tab)); browserOf.set(ticket, browser);
   }
   for (const [ticket, tab] of [...tabOf]) {
-    if (!watchers.has(ticket)) tabOf.delete(ticket);
-    else if (!open.has(tab)) { tabOf.delete(ticket); watchers.get(ticket)({closed: true}); }
+    if (!watchers.has(ticket)) { tabOf.delete(ticket); browserOf.delete(ticket); } else if (mine(ticket, browser) && !open.has(tab)) { tabOf.delete(ticket); watchers.get(ticket)({closed: true}); }
   }
   return resume;
 }

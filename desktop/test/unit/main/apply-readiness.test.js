@@ -2,7 +2,7 @@
 // Fake store call and fake browser: nothing touches the person's data or a real browser.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {MAX_CHARS, createReadiness, isFresh, pack, storable, unpack} from '../../../lib/apply-readiness.js';
+import {MAX_CHARS, createReadiness, isFresh, pack, rowCheck, storable, unpack} from '../../../lib/apply-readiness.js';
 
 const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: false, posted_at: '2026-11-01'};
 const SIMPLE = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: ['Notice period', 'Phone']};
@@ -35,6 +35,7 @@ test('a stored check stays under the Notion text limit: questions go first, then
 
 test('unreadable reads and unmatched simple forms are never stored', () => {
   assert.equal(storable({unreadable: true, why: 'timeout'}), false);
+  assert.equal(storable({unreadable: true, why: 'unreadable', opened: false}), false);
   assert.equal(storable(null), false);
   assert.equal(storable(SIMPLE), false, 'questions not matched yet');
   assert.equal(storable({...SIMPLE, match: {missing: [], unjudged: 0}}), true);
@@ -188,4 +189,15 @@ test('every stored check is told to the window, whoever asked for it; one that w
   const none = make({record: null, onStored: (...args) => told.push(args)});
   await none.readiness.checkOne({...JOB, kit: true});
   assert.equal(told.length, 1);
+});
+
+// Why (13 Dec 2026, live check): every check and every scheduled run opened a posting that answers 404 again.
+test('a posting that is gone is kept on the job, so the next check opens no browser for it; the same job posted again is read again', async () => {
+  const gone = {unreadable: true, why: 'posting_gone'};
+  assert.equal(storable(gone), true);
+  const entry = unpack(pack(gone, {posted: '2026-12-01'}));
+  assert.deepEqual(entry.read, gone);
+  const text = pack(gone, {posted: '2026-12-01'});
+  assert.deepEqual(rowCheck({apply_readiness: text, posted_at: '2026-12-01'}), {...gone, stored: true});
+  assert.equal(rowCheck({apply_readiness: text, posted_at: '2026-12-10'}), null);
 });

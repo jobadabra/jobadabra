@@ -1,7 +1,7 @@
 // Apply readiness: the ONE step that gets a job ready to apply (spec docs/superpowers/specs/2026-11-07-apply-readiness-design.md, R1 of 3).
 // Invariants: this file is the only owner of a job's readiness (its kit and its form check); the check is kept on the job's Applications record through the
 // store layer (engine `applications update`), so the default store keeps it on this Mac and Notion only holds it when the person chose Notion; a stored check is
-// valid while the posting is open (same posting date) and is read again only when the posting changed or a fill found a different form; an unreadable read and a
+// valid while the posting is open (same posting date) and is read again only when the posting changed or a fill found a different form; an unreadable read (but a posting that is gone) and a
 // simple form whose questions were never matched are never stored (not judged = not read on a guess).
 // Why (7 Nov 2026, owner: "we should combine all of these 3 steps into one. One step does all 3 of them" · "I think it stays stable for the whole period of the job posting being active" · "the store" decides where it is kept).
 import * as engine from './store/engine.js';
@@ -11,10 +11,12 @@ import {needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 export const VERSION = 1;
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
 export const MAX_CHARS = 1800;
-const CORE = ['eligible', 'captcha', 'login', 'accountCreation', 'allFactsSaved', 'simple', 'why'];   // words-ok: the field names of our own read (lib/triage-reader.js), not page words
+const CORE = ['eligible', 'captcha', 'login', 'accountCreation', 'allFactsSaved', 'simple', 'why', 'unreadable'];   // words-ok: the field names of our own read (lib/triage-reader.js), not page words
 
-/** A read worth keeping: not unreadable, and a simple form either has no question to match or has its match with every question judged (a form the AI never judged is "answers not checked", never stored as done). Pure. */
-export const storable = read => !!read && read.unreadable !== true && !(readsQuestions(read) && read.questions?.length && (!read.match || read.match.unjudged !== 0));
+/** The posting itself is gone (404, 410, or a page the AI calls closed). Why (13 Dec 2026): not kept, every check and scheduled run opened it again. */
+const isGone = read => read?.unreadable === true && read.why === 'posting_gone';
+/** A read worth keeping: a posting that is gone; else not unreadable, and a simple form either has no question to match or has its match with every question judged (a form the AI never judged is "answers not checked", never stored as done). Pure. */
+export const storable = read => isGone(read) || !!read && read.unreadable !== true && !(readsQuestions(read) && read.questions?.length && (!read.match || read.match.unjudged !== 0));
 
 /** The compact JSON kept on the record, or '' when it cannot fit (then nothing is stored). Pure. */
 export function pack(read, {posted = '', now = new Date()} = {}) {

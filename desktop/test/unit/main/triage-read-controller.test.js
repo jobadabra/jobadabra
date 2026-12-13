@@ -253,3 +253,38 @@ test('a read queued while another is out wakes the browser when that one is repo
     await second;
   }
 });
+
+// Why (13 Dec 2026, live check on a busy Mac): polls took 18-27 s, and a read's news waited behind them past its 30 s.
+test('a read\'s news is taken while a poll is still at work, and a read the app gave up on hears that it is over', async () => {
+  let free; const gate = new Promise(resolve => { free = resolve; }), slowStart = {};
+  const {controller} = make(slowStart), pending = controller.triageRead({url: 'https://jobs.example.test/news'});
+  const {jobs: [{session}]} = await poll(controller);
+  let turnOver = false;
+  const turn = controller.handOver('nobody', () => gate).then(() => { turnOver = true; });   // a turn of the app's own queue
+  assert.deepEqual(await controller.handle({action: 'triage-step', owner: 'o1', session, step: 'opened'}), {ok: true});
+  assert.equal(turnOver, false, 'answered before the turn that was there first');
+  assert.deepEqual(await controller.handle({action: 'triage-step', owner: 'wrong', session, step: 'looking'}), {ok: false}, 'another owner changes nothing');
+  controller.cancelTriage();
+  assert.equal(await pending, null);
+  assert.deepEqual(await controller.handle({action: 'triage-step', owner: 'o1', session, step: 'pressing'}), {ok: false, over: true});
+  free(); await turn;
+});
+
+test('the opened tab and the second try are in app.log, not in the dialog\'s steps', async () => {
+  const lines = [], windowEvents = [];
+  const {setWindowSignal} = await import('../../../lib/server-hooks.js');
+  setWindowSignal((channel, payload) => windowEvents.push(payload.step));
+  try {
+    const controller = createBackgroundApplyController({}, {
+      store: {read: async () => null}, browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: async () => true},
+      terminals: {list: () => [], byUrl: () => null, record: () => null, report: () => {}}, config: () => ({}), log: (...line) => lines.push(line), token: () => 'fictional', port: 1});
+    const pending = controller.triageRead({url: 'https://jobs.example.test/log'});
+    const {jobs: [{session}]} = await poll(controller);
+    await controller.handle({action: 'triage-step', owner: 'o1', session, step: 'opened'});
+    await controller.handle({action: 'triage-read', owner: 'o1', session, unreadable: true, opened: false});
+    controller.cancelTriage();
+    await pending;
+    assert.deepEqual(lines.filter(line => line[1] === 'triage: read step').map(line => line[2].step), ['opening', 'opened', 'again']);
+    assert.deepEqual(windowEvents, ['opening']);
+  } finally { setWindowSignal(() => {}); }
+});

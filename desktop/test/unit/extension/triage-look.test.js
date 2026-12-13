@@ -9,13 +9,13 @@ const FORM = {fields: 4, textareas: 1, files: 1, anyFiles: 1, passwords: 0, choi
 const EMPTY = {fields: 0, textareas: 0, files: 0, anyFiles: 0, passwords: 0, choices: 0, nodes: 40, frames: 0, status: 200};
 
 // A read whose page shows `shapes` one after the other and whose page-kind answer is `kind`; every call is written down.
-function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null}) {
+function run({shapes, kind, kinds = [kind], ms = 0, pressed = true, navigates = false, lateAt = 0, controls = [], sketch = null, over = false}) {
   const calls = [];
   let at = 0, shown = 0, asked = 0, lates = 0;
   const step = {tab: {id: 7, url: 'https://jobs.example.test/apply'}, gen: 3, flow: {askKind: async () => { calls.push('askKind'); return kinds[Math.min(asked++, kinds.length - 1)]; }, late: () => ++lates === lateAt}};
   const parts = {prepare: async () => { calls.push('prepare'); }, shape: async () => { calls.push('shape'); return shapes[Math.min(shown++, shapes.length - 1)]; },
     still: async (_tab, {maxMs}) => { calls.push(`still ${maxMs}`); at += ms; }, now: () => at, wait: async () => { calls.push('wait'); },
-    press: async s => { calls.push('press'); s.pressed = pressed; return !navigates; }, told: step => calls.push(`told ${step}`), labels: async () => {}, sketch: sketch || (async () => ({controls}))};
+    press: async s => { calls.push('press'); s.pressed = pressed; return !navigates; }, told: async step => { calls.push(`told ${step}`); return !over; }, labels: async () => {}, sketch: sketch || (async () => ({controls}))};
   return lookAtForm(step, parts).then(report => ({report, calls}));
 }
 
@@ -127,4 +127,24 @@ test('a form that may need a check (a frame among its fields) still reports its 
 test('a frame pinned to the screen (frames counted, none among the form) leaves the form simple, with its questions', async () => {
   const {report} = await run({shapes: [{...FORM, frames: 1, formFrames: 0}], kind: {role: 'form', botCheck: false}, controls: [{type: 'text', label: 'First name', required: true}]});
   assert.deepEqual([report.simple, report.why, report.questions], [true, '', ['First name']]);
+});
+
+// Why (13 Dec 2026, live check of 10 real jobs): a 404 was said as "Couldn't read", and an Apply button was pressed for a read the app had already given up on.
+test('a posting that is gone is said as gone: a 404 or 410, at once or behind Apply, or a page the AI calls closed', async () => {
+  const gone = {unreadable: true, why: 'posting_gone'}, posting = {role: 'no-form', kind: 'posting'};
+  for (const status of [404, 410]) {
+    const {report, calls} = await run({shapes: [{...EMPTY, status}], kind: posting});
+    assert.deepEqual(report, gone);
+    assert.ok(!calls.includes('askKind') && !calls.includes('press'), 'nothing asked, nothing pressed');
+  }
+  assert.deepEqual((await run({shapes: [EMPTY, EMPTY, {...EMPTY, status: 404}], kind: posting})).report, gone, 'the page Apply brought');
+  assert.deepEqual((await run({shapes: [EMPTY], kind: {role: 'no-form', kind: 'closed'}})).report, gone);
+  assert.deepEqual((await run({shapes: [{...EMPTY, status: 503}], kind: posting})).report, {unreadable: true, why: 'unreadable'}, 'an error of the site is not a posting that is gone');
+  assert.equal((await run({shapes: [{...FORM, status: 404}], kind: {role: 'form', botCheck: false}})).report.simple, true, 'a form is a form, whatever the status');
+});
+
+test('a read the app gave up on presses nothing', async () => {
+  const {report, calls} = await run({shapes: [EMPTY], kind: {role: 'no-form', kind: 'posting'}, over: true});
+  assert.equal(report, null);
+  assert.ok(calls.includes('told pressing') && !calls.includes('press'));
 });

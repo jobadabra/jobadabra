@@ -443,3 +443,25 @@ test('a site the engine searched in a place hands that place to its pages, unles
   await runAll([{name: 'Plain', url: 'https://search.example/jobs'}], {openTab: openTab(), filter: false, waitMs: 500});
   assert.deepEqual(sent, ['Lyon', 'Villeurbanne', '']);
 });
+
+// Why (13 Dec 2026, live check's log): the app's own hidden browser reports its tabs too; its report, which names no site, said every site open in the person's Chrome was closed, and each report looked like a restarted extension.
+test('a second browser\'s tab report neither closes nor hands back a site that is read in the first', async () => {
+  const {noteTabs} = await import('../../../lib/visits.js');
+  const lines = [], handed = [], mine = {browser: 'chrome', boot: 'c1', worker: 'cw1'}, hidden = {browser: 'own', boot: 'o1', worker: 'ow1', ids: [3], reading: {}};
+  let early = null;
+  const openTab = url => {
+    const ticket = /-([a-z0-9]+)$/.exec(url)[1], here = {...mine, ids: [71], reading: {[ticket]: 71}};
+    setTimeout(() => {
+      for (const report of [here, hidden, here, hidden]) handed.push(noteTabs(report));
+      early = lines.some(line => line.startsWith('  ▸ closed'));
+      handed.push(noteTabs({...mine, worker: 'cw2', ids: [71], reading: {}}));   // the person's own extension did restart: its tab is handed back
+      noteTabs({...here, worker: 'cw2'});
+      noteTabs({...mine, worker: 'cw2', ids: [], reading: {}});   // and now the person closes it
+    }, 5);
+    return {ok: true};
+  };
+  const [result] = await runAll([{name: 'Two', url: 'https://two.example'}], {openTab, tee: line => lines.push(line), waitMs: 5000, quietMs: 5000, siteMs: 5000});
+  assert.equal(early, false, 'still open in the person\'s Chrome');
+  assert.deepEqual(handed.map(list => list.map(each => each.tab)), [[], [], [], [], [71]]);
+  assert.equal(result.why, 'You closed the tab');
+});

@@ -8,6 +8,8 @@ import {createTriageReader} from './triage-reader.js';
 import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
+import {answeringNow} from './ext-http-timing.js';
+import {createFillProgress} from './fill-progress.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
@@ -16,43 +18,14 @@ import {createCloudSide} from './background-apply-cloud.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
-import {easyApplyBatch, LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES} from './easy-apply-batch.js';
+import {easyApplyBatch} from './easy-apply-batch.js';
+import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 
 
 const instances = new WeakMap();
-const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff']);
+const READ_NEWS = new Set(['triage-step', 'triage-read']);
 const WITH_PERSON = new Set([...HANDOFF, 'ready_for_review']);   // the app does nothing more to these: the form waits for the person
-const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: 'Background application stopped. Review and submit this form yourself.',   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
-  submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',
-  app_closed: 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.',
-  app_updated: 'Jobadabra updated and restarted while it held this application, so nothing was sent. Open it again to continue.',
-  no_form: 'Jobadabra could not find this application\'s form, so nothing was filled or sent. Open the job and apply on the site yourself.', ...LINKEDIN_NOTICES, ...LINKEDIN_SEND_NOTICES};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
 export const MAX_BACKGROUND_SESSIONS = 10;
-const STATE_WORDS = {ready_for_review: 'Form filled — review the same background form and Submit', waiting_to_submit: 'Filled — waiting before automatic submission; Stop is available',
-  submitting: 'Submission attempted — waiting for the site receipt', cloud: 'Handed to our cloud browser: it sends this application by itself, even with your computer off'};   // words-ok: our own state words
-/** What the live step log and the card's note say for a background state (a hand-over says its reason's words). */
-const stateWords = state => (HANDOFF.has(state.state) ? NOTICES[state.reason] || 'This application needs you. Review and submit the same form yourself.' : STATE_WORDS[state.state] || 'Filling in the background');
-
-// What an Apply batch says about the jobs it did not start: not eligible (the store refused), busy (the person already has the job open in Chrome) and live (still queued for Full automation, Gitar on #3409: skipped and said, never a refusal after earlier jobs of the batch were queued).
-const SKIPS = {NOT_ELIGIBLE: 'skipped', LIVE_AUTO: 'live'};   // the store's error codes that skip one job and keep the batch going
-const OUTCOME_STATUS = {NOT_ELIGIBLE: 'ineligible', LIVE_AUTO: 'already-queued'};
-const plural = (n, why) => `${n} job${n === 1 ? ' was' : 's were'} skipped: ${why}`;
-// A batch refused before any queue row: every job 'not-started' with the refusal as its reason (the one shape enqueue and canQueue answer with).
-const refusedFor = (jobs, error, extra = {}) => ({ok: false, ...extra, error, outcomes: jobs.map(job => ({url: job.url, title: job.title || '', company: job.company || '', status: 'not-started', reason: error}))});
-const HELD = {opened_in_browser: 'Already open in your browser: finish it there.', other: 'This application already needs you in Sessions: finish it there.'};   // words-ok: our own hand-off reason ids
-const BROWSER_MISSING = "Download Jobadabra's browser first: about 200 MB, only once.";
-const skippedWords = ({skipped, busy, live}) => (skipped ? ` ${plural(skipped, 'not eligible to start another application.')}` : '')
-  + (busy ? ` ${plural(busy, busy === 1 ? 'it already has an application session open.' : 'they already have an application session open.')}` : '')
-  + (live ? ` ${plural(live, live === 1 ? 'it is already queued for Full automation (stop or cancel it in Sessions first).' : 'they are already queued for Full automation (stop or cancel them in Sessions first).')}` : '');
-const ONLY = {
-  busy: n => (n === 1 ? 'This job already has an application session. Continue that session first.' : 'These jobs already have an application session. Continue those sessions first.'),
-  skipped: n => `${n === 1 ? 'This job is' : 'These jobs are'} not eligible to start another application. Pick another job in Jobs and try again.`,
-  live: n => `${n === 1 ? 'This job is' : 'These jobs are'} already queued for Full automation. Stop or cancel ${n === 1 ? 'it' : 'them'} in Sessions first.`,
-};
-const nothingStarted = tally => {
-  const kinds = Object.keys(ONLY).filter(kind => tally[kind]);
-  return kinds.length === 1 ? ONLY[kinds[0]](tally[kinds[0]]) : `Nothing was started.${skippedWords(tally)}`;   // several kinds: say each count
-};
 
 /**
  * The mode and confirmation a batch is queued under, or the refusal. With `batch` ({autoConfirmedAt, linkedinConfirmedAt}) they are the call's own; without it, the saved Apply mode and its saved confirmation.
@@ -88,8 +61,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
  waiting = null,   // the waiting-application message sender, injectable for tests (lib/waiting-message.js)
  applied = null,   // the applied-application mail sender, injectable for tests (lib/applied-message.js)
  log = appLog, started = APP_STARTED,   // `started`: when this run of the app began; a job held before it was cut off by a quit
-  // Why (#3519, owner 7 Nov 2026: "it's very slow and doesn't give you live updates"; 8 Nov 2026, "almost no live updates"): each read's step goes to the Jobs window and to its own app.log line as it starts, and where its time went is one line at its end, so the next real run names the step it stopped at.
-  reader = createTriageReader({onStep: step => { tellWindow('triageStep', step); log('apply', 'triage: read step', {url: String(step.url).split(/[?#]/)[0], step: step.step}); }, onDone: summary => log('apply', 'triage: read finished', summary)}),
+  // Why (#3519, owner 7 Nov 2026: "it's very slow and doesn't give you live updates"; 8 Nov 2026, "almost no live updates"): each read's step goes to its own app.log line as it starts, and to the Jobs window unless it is the tab that came or the second try (13 Dec 2026: the window has no words for them); where its time went is one line at its end, so the next real run names the step it stopped at.
+  reader = createTriageReader({answering: answeringNow, onStep: step => { if (!['opened', 'again'].includes(step.step)) tellWindow('triageStep', step); log('apply', 'triage: read step', {url: String(step.url).split(/[?#]/)[0], step: step.step}); }, onDone: summary => log('apply', 'triage: read finished', summary)}),
   port = Number(process.env.JOBADABRA_PORT || 47111), token = () => extensionToken(storage), readSession = undefined} = {}) {   // readSession: a test's LinkedIn sign-in reader, never the Keychain
   store ||= createBackgroundApplyStore(storage, {stopped: stop, now});
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
@@ -107,6 +80,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   onBackgroundWaitMove(() => serial(async () => {
     if (!owner) ({owner} = await browserOf().start({port, token: token()}));
   }));
+  const progress = createFillProgress({now, answering: answeringNow});
   const cache = (item, state, decision = null) => {
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
@@ -117,6 +91,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride};
     const words = stateWords(state);
+    if (state.state !== before) progress.sign(item.id);
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
     terminals.report(item.id, {event: 'note', message: words});
   };
@@ -366,7 +341,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Returns the session ids it handed over.
    */
   async function sweepStalled(afterMs = STALL_MS) {
-    return handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
+    // Why (13 Dec 2026, live check): a fill that stands still keeps the form reads and its place in the queue for ever; after ten minutes without a sign it is the person's, and a late verdict finds a run that was handed over.
+    const opened = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && ['preflight', 'filling'].includes(item.background.state)).map(item => item.id), handed = [];
+    for (const id of progress.still(opened)) if (await handOverIf(id, state => ['preflight', 'filling'].includes(state), 'no_progress')) handed.push(id);
+    const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
+    return [...handed, ...pressed];
   }
   async function judgment(body, answer) {
     const context = body?.background, item = itemFor(context?.session);
@@ -379,15 +358,18 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);
     return {proof, signature};
   }
+  // A form read's step or answer: no application item behind it. `over`: the app gave this read up, so the extension presses nothing more for it.
+  const readNews = ({action, session, step, ...rest}, id = String(session || '')) => (action === 'triage-read' ? {ok: reader.report(id, rest)} : {ok: reader.step(id, String(step || '')), ...(reader.holds(id) ? {} : {over: true})});
   async function handle(payload = {}) {
+    if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {
       if (payload.action === 'poll') return poll(payload.owner, 'extension');
       if (!owner && payload.owner) ({owner} = await browserOf().start({port, token: token()}));
       if (!owner || payload.owner !== owner) return {ok: false};
-      if (payload.action === 'triage-step') return {ok: reader.step(String(payload.session || ''), String(payload.step || ''))};   // which step a form read is on: no application item behind it
-      if (payload.action === 'triage-read') return {ok: reader.report(String(payload.session || ''), payload)};   // a form read's answer: no application item behind it
+      if (READ_NEWS.has(payload.action)) return readNews(payload);
       const item = itemFor(payload.session);
       if (!item) return {ok: false};
+      progress.sign(item.id);
       if (payload.action === 'manual') {
         const state = await markManual(item, String(payload.reason || 'needs_user').slice(0, 80));
         return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
@@ -464,13 +446,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return handed;
   });
   async function stopOne(id) { return handOverIf(id, state => !['submitting', 'receipt_confirmed'].includes(state), 'stopped'); }
-  /** The extension's dead end on a hidden application before its form (the stuck event, lib/session-flow.js stuck) hands the run over as 'no_form'. -> the saved state, or null.
+  /** The extension's dead end on a hidden application before its form (the stuck event, lib/session-flow.js stuck) hands the run over as 'no_form', or 'posting_gone'. -> the saved state, or null.
    * Why (8 Nov 2026, owner: "please debug all the applying sessions, find the bugs"): the twin's Lufthansa run said "can't reach the form" and kept "Filling" with Stop. */
+  const beforeForm = state => ['queued', 'preflight'].includes(state);
   async function deadEnd(event) {
+    // Why (13 Dec 2026, live check): a posting answered 404 came as site_broken (reloads are over then, extension/ladder/site-broken.js), the card said it and the run stood on "Filling" for good.
+    if (event?.session && event.why === 'site_broken') return handOverIf(String(event.session), beforeForm, ['gone', 'closed'].includes(event.broken) ? 'posting_gone' : 'no_form');
     // Only a page with no form and nothing the person must do: an account page is the extension's own hand-off (sign_in_required), and a bot check,
     // an incomplete form or a told outcome keeps its own path (the form judge, extension/background-session.mjs observe) and stays with the person.
     if (!event?.session || event.why !== 'no-form' || event.needs) return null;
-    return handOverIf(String(event.session), state => ['queued', 'preflight'].includes(state), 'no_form');   // filling: a form was reached, its steps stay the person's
+    return handOverIf(String(event.session), beforeForm, 'no_form');   // filling: a form was reached, its steps stay the person's
   }
   async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off.
@@ -494,5 +479,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => progress.sign(id), cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

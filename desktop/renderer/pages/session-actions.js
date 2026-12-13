@@ -15,9 +15,10 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 // Removing a session whose job is still Applying asks whether it was submitted (Applied, or back to Kit ready), so
 // a job never stays stuck as Applying; any other job's session just goes.
 // After each ending (Close, Cancel, Skip) the job list is read again (jobsChanged): its row is patched only when the session's address found it.
-export async function removeSession(item) {
+// `said` 'notSent': the button "It was not sent" of a pressed job is the answer, nothing is asked.
+export async function removeSession(item, said) {
   if (sessionJob(item).stage === 'Applying' || pressedUnsure(item.background)) {
-    const result = await window.pilot.sessionFinish(item.id);
+    const result = await window.pilot.sessionFinish(item.id, said);
     if (result?.cancelled) return;
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read

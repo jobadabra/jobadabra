@@ -18,6 +18,7 @@ export default {
   "appUpdated": "Jobadabra a été mis à jour et a redémarré alors qu’il gardait cette candidature ouverte ; rien n’a donc été envoyé. Rouvrez-la pour continuer.",
   "reviewSelf": "Vérifiez et envoyez vous-même cette candidature.",
   "noForm": "Jobadabra n’a pas trouvé le formulaire de cette candidature : rien n’a été rempli ni envoyé. Ouvrez l’offre et postulez vous-même sur le site.",
+  "postingGone": "Cette offre n’existe plus : rien n’a été rempli ni envoyé.",
   "remembered": {
     "one": "{count} réponse mémorisée",
     "many": "{count} réponses mémorisées",

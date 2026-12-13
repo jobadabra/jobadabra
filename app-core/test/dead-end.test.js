@@ -26,7 +26,7 @@ test('no file reports a give-up but through the door: stuck() is called nowhere,
   assert.equal((flow.match(/useReporter\(stuck\)/g) || []).length, 1, 'fill-flow.js hands stuck to the door once');
 });
 
-test('the door sends today\'s report unchanged, names the ending in the log, and an unknown reason claims nothing (other, never no-form)', async () => {
+test('the door sends the report with what broke, names the ending in the log, and an unknown reason claims nothing (other, never no-form)', async () => {
   const sent = [], logged = [];
   useReporter(async (...args) => { sent.push(args); });
   const decide = (area, what, data) => logged.push({area, what, data});
@@ -34,9 +34,9 @@ test('the door sends today\'s report unchanged, names the ending in the log, and
   await deadEnd({job: 'https://jobs.example/2', host: 'jobs.example', why: 'account', tabId: 3, page: 'https://jobs.example/2', needs: '', accountStep: 'sign_in'}, {reason: 'no way forward on this page'}, decide);
   await deadEnd({job: 'https://jobs.example/3', host: 'jobs.example', why: 'something new', tabId: 3, page: 'https://jobs.example/3'}, {}, decide);
   assert.deepEqual(sent, [
-    ['https://jobs.example/1', 'jobs.example', 'site_broken', 3, 'https://jobs.example/1#m', 'This posting is gone: the site answered 404', ''],
-    ['https://jobs.example/2', 'jobs.example', 'account', 3, 'https://jobs.example/2', '', 'sign_in'],
-    ['https://jobs.example/3', 'jobs.example', 'other', 3, 'https://jobs.example/3', '', '']]);
+    ['https://jobs.example/1', 'jobs.example', 'site_broken', 3, 'https://jobs.example/1#m', 'This posting is gone: the site answered 404', '', 'gone'],
+    ['https://jobs.example/2', 'jobs.example', 'account', 3, 'https://jobs.example/2', '', 'sign_in', ''],
+    ['https://jobs.example/3', 'jobs.example', 'other', 3, 'https://jobs.example/3', '', '', '']]);
   assert.deepEqual(logged.map(line => line.what), ['dead end: site_broken', 'dead end: account', 'dead end: other']);
   assert.deepEqual(logged.map(line => line.data.ending), ['site_broken', 'unresolved', 'unresolved']);
   const {door, ...data} = logged[0].data;

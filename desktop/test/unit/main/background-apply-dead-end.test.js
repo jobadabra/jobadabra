@@ -39,7 +39,7 @@ test('the owner\'s scenario: a hidden application at a dead end before its form 
 test('only a true no-form before any form is a dead end: other reports, a run past its form, one already handed over and an unknown session are left alone', async () => {
   const {controller, handed} = rig({f: job('f', 'filling'), r: job('r', 'ready_for_review'), s: job('s', 'submitting'), h: job('h', 'needs_user_handoff', {manualOverride: true, reason: 'stopped'}), q: job('q', 'queued')});
   for (const id of ['f', 'r', 's', 'h', 'nobody']) assert.equal(await controller.deadEnd({session: id, why: 'no-form'}), null, id);
-  for (const why of ['account', 'incomplete', 'email', 'told', 'other', 'site_broken']) assert.equal(await controller.deadEnd({session: 'q', why}), null, why);
+  for (const why of ['account', 'incomplete', 'email', 'told', 'other']) assert.equal(await controller.deadEnd({session: 'q', why}), null, why);
   assert.equal(await controller.deadEnd({session: 'q', why: 'no-form', needs: "This site wants a quick check: solve it, then I'll continue"}), null, 'a bot check sent as no-form with its need');
   assert.deepEqual(handed, []);
   assert.equal((await controller.deadEnd({session: 'q', why: 'no-form'}))?.reason, 'no_form', 'positive control: the same queued job at a true dead end is handed over');
@@ -47,5 +47,20 @@ test('only a true no-form before any form is a dead end: other reports, a run pa
 
 test('nothing was pressed at a dead end, so applying again starts a new run', () => {
   assert.equal(finishedHandoff({state: 'needs_user_handoff', reason: 'no_form'}), true);
+  assert.equal(finishedHandoff({state: 'needs_user_handoff', reason: 'posting_gone'}), true);
   assert.equal(finishedHandoff({state: 'needs_user_handoff', reason: 'opened_in_browser'}), false, 'a form taken to the person\'s browser stays with them');
+});
+
+// Why (13 Dec 2026, live check): a posting answered 404 was reported as site_broken with its kind, the card said it, and the hidden run stood on "Filling" with nothing to end it.
+test('a broken page before any form ends the run at once: a posting that is gone or closed says so, any other broken page is a form not found', async () => {
+  const {controller, handed, poll} = rig({g: job('g', 'preflight'), c: job('c', 'queued'), e: job('e', 'preflight'), o: job('o', 'preflight'), f: job('f', 'filling')});
+  await poll();
+  await controller.deadEnd({session: 'g', why: 'site_broken', broken: 'gone', needs: 'This posting is gone: the site answered 404'});
+  await controller.deadEnd({session: 'c', why: 'site_broken', broken: 'closed', needs: 'This posting is closed'});
+  await controller.deadEnd({session: 'e', why: 'site_broken', broken: 'error', needs: 'The site answered with an error (503): try again later'});
+  await controller.deadEnd({session: 'o', why: 'site_broken', needs: 'The page could not be loaded or read: try again later'});   // no kind said
+  assert.equal(await controller.deadEnd({session: 'f', why: 'site_broken', broken: 'gone'}), null, 'past its form: its steps stay the person\'s');
+  assert.deepEqual(handed, ['g:posting_gone', 'c:posting_gone', 'e:no_form', 'o:no_form']);
+  const next = await poll();
+  assert.ok(!next.jobs.some(each => ['g', 'c', 'e', 'o'].includes(each.session)), 'they take no place any more');
 });

@@ -8,6 +8,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 export const SLOW_MS = 2000;
+const NEWS = new Set(['/extension/tabs', '/extension/background-apply', '/extension/event']);
 const context = new AsyncLocalStorage();
 let nextId = 0;
 
@@ -41,9 +42,13 @@ export function createConnections() {
     },
     start(id, route) { running.set(id, route); },
     end(id) { running.delete(id); },
+    /** Whether a request the app has to work on is open: the tab report and a background application's own channel are the extension's news, not its questions. */
+    answering() { return [...running.values()].some(route => route.startsWith('/extension/') && !NEWS.has(route)); },
   };
 }
 const shared = createConnections();
+/** Whether the app is working on a question of the extension now (lib/triage-reader.js: a read is not quiet meanwhile). Which tab asked is not known: another tab's question counts too. */
+export const answeringNow = () => shared.answering();
 /** Tell the slow-request line about a connection the moment the server accepts it. */
 export const noteConnection = (socket, at) => shared.opened(socket, at);
 
