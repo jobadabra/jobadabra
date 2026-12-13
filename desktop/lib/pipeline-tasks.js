@@ -10,6 +10,7 @@ import {aiReadyOf, dailyArgs, insightArgs, mailArgs, SCOUT_BUDGET_S, SEARCH_BUDG
 import {appMessage, failedLine, taskSummary} from './pipeline-lines.js';
 import {running, stopTask, tracked} from './pipeline-queue.js';
 import {run} from './pipeline-run.js';
+import {weeklyLine} from './weekly-line.js';
 import {searchSteps} from './search-steps.js';
 import {searchDone} from './search-report.js';
 import {searchFlow} from './search-flow.js';
@@ -166,7 +167,9 @@ export function work(storage, kind, onLine, doWork, trigger = 'you') {
 }
 export function task(storage, kind, args, onLine, trigger = 'you', {note = ''} = {}) {
   return tracked(storage, kind, trigger, onLine, async tee => {
-    const {code, result} = await run(storage, args, tee, triggerEnv(trigger));
+    const monday = await weeklyLine(args);
+    const {code, result, stdout} = await run(storage, args, tee, {...triggerEnv(trigger), ...monday.env});
+    monday.after(stdout);
     return {ok: code === 0, result};
   }, {args}, (record, log) => ({summary: taskSummary(kind, log), message: appMessage(log)}), {note});
 }

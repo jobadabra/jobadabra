@@ -106,6 +106,28 @@
   "weekly.title": "Search analysis",
   "weekly.period": "Last 7 days",
   "weekly.fullReport": "Full report in Notion",
+  "try.lead": "One thing you haven't tried",
+  "try.open": "Open",
+  "try.prep": "Interview preparation: likely questions, with answers drawn from your own CV.",
+  "try.review": "Interview review: what worked, and what to practise before the next one.",
+  "try.record": "Recording an interview: you get a transcript and a review. Everyone on the call must agree first.",
+  "try.calendar": "The interview calendar: what is coming up, with the day and time of each.",
+  "try.tailor": "Tailor CV: your own experience, reworded for one job. It can raise the match.",
+  "try.batch": "Apply to several jobs at once: pick your strong matches and Jobadabra fills all their forms.",
+  "try.match": "Check CV: see what a posting asks that your CV does not say.",
+  "try.import": "Import a job: paste a link from anywhere and it gets a score and a CV like the others.",
+  "try.fact.nationality": "Add your nationality once",
+  "try.fact.zone_eu": "Say once if you may work in the EU and Switzerland",
+  "try.fact.zone_uk": "Say once if you may work in the UK",
+  "try.fact.zone_us": "Say once if you may work in the US",
+  "try.fact.notice": "Add your notice period once",
+  "try.fact.start": "Add your earliest start date once",
+  "try.fact.salary": "Add your salary expectation once",
+  "try.fact.languages": "Add your languages once",
+  "try.factText": {
+    "one": "{count} form asked for it. Every later form uses your answer.",
+    "other": "{count} forms asked for it. Every later form uses your answer."
+  },
   "insight.basedApplications": {
     "one": "Based on applications data, {count} application.",
     "other": "Based on applications data, {count} applications."

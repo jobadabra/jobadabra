@@ -30,8 +30,9 @@ test('macOS open-url and Windows second-instance links restore the app and selec
   let prevented = false;
   w.app.emit('open-url', {preventDefault: () => { prevented = true; }}, 'jobadabra://jobs');
   w.app.emit('second-instance', {}, ['app.exe', 'jobadabra://sessions']);
+  w.app.emit('open-url', {preventDefault() {}}, 'jobadabra://interviews');   // the Monday report's [Open] (src/ai/try_line.py)
   assert.equal(prevented, true);
-  assert.deepEqual(w.sent, [['openTarget', {view: 'jobs'}], ['openTarget', {view: 'sessions'}]]);
+  assert.deepEqual(w.sent, [['openTarget', {view: 'jobs'}], ['openTarget', {view: 'sessions'}], ['openTarget', {view: 'interviews'}]]);
   assert.ok(w.calls.includes('restore') && w.calls.includes('focus'));
 });
 

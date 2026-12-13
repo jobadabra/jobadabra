@@ -3,6 +3,7 @@
 import {factsOf} from './base-facts.js';
 import {createFeatureHints} from './feature-hints.js';
 import {featureUsedEver, featureUses, setDayFree, setHinted} from './feature-steps.js';
+import {setWeekly} from './weekly-line.js';
 
 /** The channel `discovery`: {ask: 'hint', place, url?, from?, to?} -> a hint or null (any other page's name only notes the day of use); {ask: 'answer', feature, answer}; {ask: 'free'} -> boolean or null; {ask: 'take'};
  * {ask: 'tour', place} -> whether the place's mini-tour goes now; {ask: 'toured', place, answer}; {ask: 'news'} -> the ids to show; {ask: 'news-done'}. */
@@ -13,6 +14,7 @@ export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = 
   if (hints) { setHinted(hints.hinted); setDayFree(hints.free); }
   // Your details are read only when a fact hint could show, so a page change costs no store read; a failed read hints at no fact.
   const heldNow = async place => (place === 'jobs' && hints.asksFact() ? (asked ? [] : await facts().catch(() => null)) : null);
+  setWeekly(hints && !asked ? {pick: () => hints.weekly(() => facts().catch(() => null)), sent: hints.weeklySent} : null);
   ipcMain.handle('discovery', async (_, {ask, place, url, from, to, feature, answer} = {}) => {
     if (ask === 'free') return hints ? hints.free() : null;
     if (!hints) return null;
