@@ -43,7 +43,7 @@ export async function showStatusCard() {
 }
 
 // Actions page: the live banner (what runs now), Recent runs, and Telegram's state. Fed by the activity data.
-const TASK_ICON = {search: 'search', mail: 'mail', insight: 'chart', weekly: 'file', today: 'send', scout: 'building', kits: 'file-text', tailor: 'scissors'};
+const TASK_ICON = {search: 'search', mail: 'mail', insight: 'chart', weekly: 'file', today: 'send', scout: 'building', kits: 'file-text', tailor: 'scissors', rescore: 'refresh'};
 const TASK_TITLE = {search: t('pagesCommon.findJobs'), mail: t('pagesExtraLabels.gmailCalendar'), insight: t('pagesActivity.insight'), weekly: t('pagesFieldsStatus.analyzeSearch'), kits: t('pagesActivity.prepareTop'), tailor: t('pagesExtraLabels.tailorTop'),
   today: t('pagesExtraLabels.todayMatches'), scout: t('pagesActivity.moreEmployers')};
 // A task's name as the Actions banners say it (running, queued and finished: one word for one task).

@@ -7,7 +7,7 @@ import {messages as common} from './catalogs/pages/common.js';
 for (const [column, locale] of SUPPORTED_LOCALES.entries()) registerMessages(locale, 'quitLabel', Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[column]])));
 // Why (7 Nov 2026): the registry and quit logs retain canonical identities; only known app-owned labels have a display projection.
 const criticalKeys = new Map(Object.entries(rows).map(([key, values]) => [values[0], key]));
-const taskKeys = {insight: 'insight', weekly: 'searchAnalysis', kits: 'prepareTop', visits: 'browserFind', tailor: 'tailor', today: 'todayList', scout: 'moreEmployers', mail: 'gmailCheck'};
+const taskKeys = {insight: 'insight', weekly: 'searchAnalysis', kits: 'prepareTop', visits: 'browserFind', tailor: 'tailor', today: 'todayList', scout: 'moreEmployers', mail: 'gmailCheck', rescore: 'rescore'};
 
 /** Translate only known app-owned registry labels at display time; unknown labels pass through unchanged. */
 export function criticalLabel(label) {

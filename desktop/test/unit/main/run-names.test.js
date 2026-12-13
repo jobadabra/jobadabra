@@ -75,7 +75,7 @@ test('the owner\'s panel: a Re-score of another copy, silent for 15 minutes, bes
   for (const id of ['activity-warnings', 'activity-warnings-progress']) for (const name of ['ap-warn-icon', 'bar']) {
     const part = doc.createElement('span'); part.className = name; part.firstElementChild = doc.createElement('i'); doc.getElementById(id).append(part);
   }
-  const quarter = Date.now() - 15 * 60000, running = {...fromRow(row('rescore')), live: true, startedAt: new Date(quarter).toISOString(), heardAt: new Date(quarter).toISOString(), step: 'Running'};
+  const quarter = Date.now() - 15 * 60000, running = {...fromRow(row('rescore')), live: true, startedAt: new Date(quarter).toISOString(), heardAt: new Date(quarter).toISOString(), step: 'Running'};   // clock: relative to now, as the panel reads it
   Object.assign(shared, {state: {settings: {}}, allJobs: [], logLines: ['Moved to Notion: runs from this Mac.'], selectedRun: null});
   renderActivity({runs: [], queued: [], running, nextSearchAt: null, nextMailAt: null});
   assert.equal(doc.getElementById('activity-selected').textContent, 'Re-score');
