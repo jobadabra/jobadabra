@@ -164,8 +164,8 @@ function cloudFixture(kind, choice, chosen = 'quit') {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 test('Always on off, e-mail on file: the third button turns it on and quits; Stop and quit and Keep working keep their meaning', async () => {
   const turn = cloudFixture('off', 2); turn.quit(); await settle();
-  assert.deepEqual(turn.calls[1], ['Keep working', 'Stop and quit', 'Turn on Always on and quit']);
-  assert.deepEqual(turn.calls.slice(2), ['choose off', 'quit']);
+  assert.deepEqual(turn.calls.find(Array.isArray), ['Keep working', 'Stop and quit', 'Turn on Always on and quit']);
+  assert.deepEqual(turn.calls.slice(3), ['choose off', 'quit']);
   const stop = cloudFixture('off', 1); stop.quit(); await settle();
   assert.ok(!stop.calls.some(value => String(value).startsWith('choose')), 'no Always on on Stop and quit');
   assert.equal(stop.calls.at(-1), 'quit');
@@ -174,14 +174,14 @@ test('Always on off, e-mail on file: the third button turns it on and quits; Sto
 });
 test('Always on off, no e-mail yet (or it could not be turned on): the app stays open and shows Always on\'s card', async () => {
   const setup = cloudFixture('setup', 2, 'stay'); setup.quit(); await settle();
-  assert.deepEqual(setup.calls[1], ['Keep working', 'Stop and quit', 'Set up Always on…']);
+  assert.deepEqual(setup.calls.find(Array.isArray), ['Keep working', 'Stop and quit', 'Set up Always on…']);
   assert.ok(!setup.calls.includes('quit'));
   assert.deepEqual(setup.calls.filter(value => Array.isArray(value) && value[0] === 'openTarget'), [['openTarget', {card: 'always-on'}]]);
   assert.ok(setup.calls.includes('cancelled') && setup.calls.includes('show'));
 });
 test('Always on on: Hand over and quit quits (the departure hook hands them over); Stop and quit stops them and tells the cloud hand-over not to send', async () => {
   const hand = cloudFixture('on', 2); hand.quit(); await settle();
-  assert.deepEqual(hand.calls[1], ['Keep working', 'Stop and quit', 'Hand over and quit']);
+  assert.deepEqual(hand.calls.find(Array.isArray), ['Keep working', 'Stop and quit', 'Hand over and quit']);
   assert.equal(hand.calls.at(-1), 'quit');
   assert.equal(hand.hand.declined, 0);
   const stop = cloudFixture('on', 1); stop.quit(); await settle();

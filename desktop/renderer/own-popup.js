@@ -19,7 +19,7 @@ export function closeToast(toast) {
 }
 
 /** One pop-up: {title, text, buttons, defaultId, cancelId, closeId, type, danger, glyph}; closeId: what × and Escape answer when that is none of the buttons (else the cancel button). -> {answer: a promise of the pressed button's number, close()}. */
-export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = ''}) {
+export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = '', stay = false}) {
   const dialog = el('dialog', 'save-dialog panel-dialog own-popup'), name = el('h2', '', title), shut = el('button', 'icon-button');
   name.id = `own-popup-${++count}`; dialog.setAttribute('aria-labelledby', name.id);
   let settle;
@@ -28,7 +28,7 @@ export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = 
   Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.addEventListener('click', () => end(closeId));
   const head = el('div', 'dialog-head'), mark = el('span', 'dialog-icon'), foot = el('div', 'dialog-foot');
   mark.append(icon(glyph || GLYPHS[type] || 'info')); head.append(mark, name, shut);
-  const main = defaultId === cancelId && buttons.length > 1 ? buttons.findIndex((_, i) => i !== cancelId) : defaultId;   // the action, also when Enter is Cancel
+  const main = defaultId === cancelId && !stay && buttons.length > 1 ? buttons.findIndex((_, i) => i !== cancelId) : defaultId;   // the action, also when Enter is Cancel; `stay`: staying is what we suggest (a quit), so that button stands out
   const order = [cancelId, ...buttons.keys()].filter((i, at, all) => i !== main && all.indexOf(i) === at).concat(main);
   const nodes = new Map(order.map(i => {
     const node = el('button', i !== main ? 'secondary' : danger ? 'danger-outline' : 'primary', buttons[i]);

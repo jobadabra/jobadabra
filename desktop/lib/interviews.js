@@ -7,6 +7,7 @@
 import {osText} from '../i18n/platform.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as critical from './critical.js';
 import {log as appLog} from './log.js';
 import * as pipeline from './pipeline.js';
 import {byStore} from './store/words.js';
@@ -154,8 +155,11 @@ const running = new Map();
 let setupRun = null;
 export function prefetch(storage, onProgress = () => {}, run = pipeline.run) {
   if (!setupRun) {
+    let named = false;
     setupRun = run(storage, ['src.ai.transcribe', '--download-only'], line => {
       const step = progressOf(line);
+      // A first line of progress means that something is being downloaded: from here the quit question names it (14 Dec 2026, owner: a download must not stop silently); a check that finds it all there says nothing.
+      if (step && !named) { named = true; critical.during('Downloading the transcription add-on', () => setupRun).catch(() => {}); }
       if (step) onProgress({id: 'setup', ...step});
     }).then(({code}) => ({ok: code === 0}), error => ({ok: false, error: error.message})).finally(() => { setupRun = null; });
   }

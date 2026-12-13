@@ -84,7 +84,13 @@ export function showOffice(event) {
   }
 }
 
+let toast = () => {};
+/** startup.js hands its toastMessage over (an import would be a circle). */
+export const bindDownloadToast = given => { toast = given; };
 export async function startOfficeProgress() {
   window.pilot.onOfficeProgress(showOffice);
-  showOffice(await window.pilot.officeState());
+  const state = await window.pilot.officeState();
+  showOffice(state);
+  // A download that a quit had cut off runs again (lib/optional-addon.js resume): said once, with a click to its progress.
+  if (state?.resumed) toast({title: t('pagesCheckBrowser.officeTitle'), body: t('pagesCheckBrowser.resumed'), target: {card: 'cv'}, tone: 'info', notice: true});
 }

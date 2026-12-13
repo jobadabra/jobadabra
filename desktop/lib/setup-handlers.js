@@ -33,6 +33,7 @@ import {CV_FILES} from '../renderer/cv-files.js';
 import {officeAddon} from './office-addon.js';   // LibreOffice for a Word CV, downloaded on use
 import {registerOfficeHandlers} from './office-handlers.js';
 import {backgroundBrowserAddon} from './background-browser-download.js';
+import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
 import * as terminals from './terminals.js';
@@ -53,7 +54,9 @@ export function registerSetupHandlers(ctx) {
   registerNoticeHistory({ipcMain, storage, toWindow});
   const office = officeAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
   registerOfficeHandlers({ipcMain, addon: office, DEMO});
-  registerBackgroundBrowserHandlers({ipcMain, addon: backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)}), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
+  const browser = backgroundBrowserAddon(storage, {toWindow, toast: body => toWindow('toast', body)});
+  if (!DEMO) for (const part of [office, browser]) part.resume();   // a download that a quit cut off starts again; the window says so when it opens
+  registerBackgroundBrowserHandlers({ipcMain, addon: browser, dir: storage.path('background-browser-runtime'), busy: () => terminals.list().some(fillingHidden), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
     submitControl: id => backgroundApplyFor(storage).submitControl(id), stop: id => stopSession(storage, id)});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion

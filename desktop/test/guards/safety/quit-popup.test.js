@@ -8,9 +8,9 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 const FORM = {id: 's1', company: 'Acme', background: {mode: 'fill', state: 'filling'}};
 
 // The real lifecycle and the real channel on fake Electron parts. `native`: the button the system box answers with; `win`: what the window is like.
-function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], offer = null, slowMs} = {}) {
+function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], important = [], drawnMs = 25, runs = [], offer = null, slowMs, box = 0, opens = true} = {}) {
   const calls = [], sent = [], on = {}, power = {}, contents = {isDestroyed: () => false, isCrashed: () => !!win.crashed};
-  const window = {show: () => {}, isDestroyed: () => !!win.destroyed, isVisible: () => !win.hidden, isMinimized: () => !!win.minimized, webContents: contents};
+  const boxes = [], window = {show: () => { win.hidden = false; }, restore: () => { win.minimized = false; }, isDestroyed: () => !!win.destroyed, isVisible: () => !win.hidden, isMinimized: () => !!win.minimized, webContents: contents};
   let handler, idle, working = busy;
   const whenIdle = new Promise(resolve => { idle = () => { working = null; resolve(); }; });
   const app = {on: (name, fn) => { on[name] = fn; }, quit: () => calls.push('quit'), whenReady: () => Promise.resolve()};
@@ -18,14 +18,15 @@ function world({native = 2, win = {}, busy = {kind: 'search'}, sessions = [], im
   const getWindow = () => (win.none ? null : window);
   const popup = createQuitPopup({ipcMain: {handle: (_, fn) => { handler = fn; }}, getWindow, toWindow: (...args) => sent.push(args), storage: () => storage, drawnMs,
     always: {offerNow: async () => ({kind: 'off', hours: 24, days: 3}), asked: () => calls.push('asked'), answered: () => calls.push('answered'), check: async () => ({known: false, on: false})}});
-  const before = installQuitHandling({app, platform: 'darwin', state: () => ({storage, window: getWindow()}), popup, powerMonitor: {on: (name, fn) => { power[name] = fn; }}, slowMs,
+  const before = installQuitHandling({app, platform: 'darwin', state: () => ({storage, window: getWindow()}), popup, createWindow: () => { if (opens) win.none = win.destroyed = false; },
+    askBox: async options => { boxes.push(options.buttons); assert.equal(options.stay, true, 'Keep working stands out'); return {response: box}; }, powerMonitor: {on: (name, fn) => { power[name] = fn; }}, slowMs,
     pipeline: {running: () => working, queued: () => [], taskName: kind => kind, freezeQueue: () => calls.push('freeze'), stopRunning: () => { calls.push('stop'); return Promise.resolve(); }, hasChildren: () => false, whenIdle: () => whenIdle, runs: () => runs},
     terminals: {running: () => [], list: () => sessions, label: () => 'Company', shutdown() {}}, critical: {labels: () => important, whenDone: () => Promise.resolve(), failedSince: () => []}, shouldAskOnQuit: () => false,
     showDialog: () => { calls.push('system box'); return native; }, icon: () => ({}), getWindows: () => [window], toWindow: (...args) => sent.push(args), notify: (...args) => calls.push(`notify ${args[0]}`), onCancel: () => calls.push('stays'),
     ...(offer ? {cloudQuit: {offerFor: () => offer, chooseCloud: async () => 'stay'}} : {})});
   const view = () => sent.filter(([name, given]) => name === 'quitPopup' && given?.rows).at(-1)?.[1];
   const said = (word, {sender = contents, id = view()?.id, ...more} = {}) => handler({sender}, {id, said: word, ...more});
-  return {calls, sent, power, app, idle, said, view, opened: fn => on['browser-window-created'](null, {on: fn}), quit: () => { let held = false; before({preventDefault: () => { held = true; }}); return held; }};
+  return {calls, sent, boxes, power, app, idle, said, view, opened: fn => on['browser-window-created'](null, {on: fn}), quit: () => { let held = false; before({preventDefault: () => { held = true; }}); return held; }};
 }
 const drawn = async given => { const w = world(given); assert.equal(w.quit(), true); await tick(); await w.said('drawn'); return w; };
 
@@ -43,10 +44,21 @@ test('nothing running: no pop-up and no box', () => {
   assert.deepEqual([w.calls, w.sent], [[], []]);
 });
 
-test('a window that is closed, hidden, minimized, crashed or gone: the system box at once', () => {
-  for (const win of [{none: true}, {hidden: true}, {minimized: true}, {crashed: true}, {destroyed: true}]) {
-    const w = world({win}); w.quit();
-    assert.deepEqual(w.calls, ['system box', 'stays'], JSON.stringify(win));
+// Owner, 14 Dec 2026, on the system box: "let's transform this to in app/custom own popup".
+test('a window that is closed, hidden or minimized comes forward and asks in the app\'s own pop-up, never the system box', async () => {
+  for (const win of [{none: true}, {hidden: true}, {minimized: true}, {destroyed: true}]) {
+    const before = JSON.stringify(win), w = await drawn({win});
+    assert.deepEqual([win.none, win.hidden, win.minimized, win.destroyed].some(Boolean), false, `${before}: on the screen`);
+    assert.ok(w.view().rows.length, before);
+    await w.said('keep');
+    assert.deepEqual(w.calls, ['stays'], before);
+  }
+});
+
+test('no window can draw it (its page crashed, or none can be opened): the system box at once', () => {
+  for (const given of [{win: {crashed: true}}, {win: {none: true}, opens: false}]) {
+    const w = world(given); w.quit();
+    assert.deepEqual(w.calls, ['system box', 'stays'], JSON.stringify(given));
   }
 });
 
@@ -60,9 +72,15 @@ test('a window that does not draw the pop-up in time (not responding, or while a
   assert.deepEqual(await w.said('keep', {id}), {ok: false});
 });
 
-test('a second quit while the pop-up is open: the system box', async () => {
-  const w = await drawn({native: 1}); w.quit();
-  assert.deepEqual(w.calls, ['system box', 'freeze', 'stop', 'quit']);
+test('a second quit while the pop-up is open asks afresh in the pop-up; one that hangs gives the system box', async () => {
+  const w = await drawn(), first = w.view().id;
+  w.quit(); await tick();
+  assert.notEqual(w.view().id, first);
+  assert.deepEqual(w.calls, []);
+  await w.said('drawn'); await w.said('quit');
+  assert.deepEqual(w.calls, ['freeze', 'stop', 'quit']);
+  const hung = await drawn({native: 1}); hung.quit(); await tick(40);
+  assert.deepEqual(hung.calls, ['system box', 'freeze', 'stop', 'quit']);
 });
 
 test('shutdown and log-out ask nothing, on macOS and on Windows, and what ran is kept for the next start', async () => {
@@ -114,9 +132,20 @@ test('Quit when done and the work never ends: the pop-up says it takes long, and
   assert.deepEqual(w.calls, ['freeze', 'stop', 'quit']);
 });
 
-test('a quit that hands applications to the cloud keeps the system box: there "this stops" would be untrue', () => {
-  const w = world({busy: null, sessions: [FORM], offer: 'on', native: 0}); w.quit();
-  assert.equal(w.calls[0], 'system box');
+test('a quit that hands applications to the cloud asks in the app\'s own pop-up, with its own three buttons (there "this stops" would be untrue)', async () => {
+  for (const [response, end] of [[0, ['stays']], [1, ['quit']], [2, ['quit']]]) {
+    const w = world({busy: null, sessions: [FORM], offer: 'on', box: response});
+    assert.equal(w.quit(), true); await tick(5);
+    assert.deepEqual(w.boxes, [['Keep working', 'Stop and quit', 'Hand over and quit']]);
+    if (response !== 2) assert.deepEqual(w.calls, end);   // 2: chooseCloud decides (cloud-quit.test.js)
+    assert.ok(!w.calls.includes('system box'));
+  }
+});
+
+test('only lib/lifecycle.js askQuit asks about a quit: main.js hands the system box to nothing else', async () => {
+  const fs = await import('node:fs'), read = name => fs.readFileSync(new URL(`../../../${name}`, import.meta.url), 'utf8');
+  assert.equal(read('lib/lifecycle.js').match(/showDialog\(/g).length, 1);
+  assert.equal(read('main.js').match(/showMessageBoxSync/g).length, 1);
 });
 
 test('work that Always on cannot help with: the pop-up says nothing about Always on; a search beside it brings the offer back', async () => {

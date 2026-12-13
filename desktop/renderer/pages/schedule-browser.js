@@ -15,15 +15,16 @@ export function browserRow(event) {
   return {label: t('pagesCheckBrowser.getting'), detail: browserView(event).right || t('pagesCheckBrowser.once'), action: 'cancel', button: t('pagesCommon.cancel')};
 }
 
-/** Draws that state into a row's state cell. The same action keeps its button, so a press lands while the progress moves. */
-export function drawBrowserRow(node, {label, detail, action, button}) {
-  node.className = 'task-state is-warn has-action';
+const pressBrowser = action => (action === 'cancel' ? window.pilot.backgroundBrowserCancel() : window.pilot.backgroundBrowserStart());
+/** Draws that state into a row's state cell (`tone`: is-warn, is-on or ''). The same action keeps its button, so a press lands while the progress moves. `press(action)`: what the button does. */
+export function drawBrowserRow(node, {label, detail, action, button, tone = 'is-warn'}, press = pressBrowser) {
+  node.className = `task-state ${tone} has-action`;
   const held = node.querySelector('button');
   if (held?.dataset.action === action) { node.firstChild.textContent = label; node.querySelector('small').textContent = detail; held.textContent = button; return; }
-  const press = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary small', textContent: button});
-  press.dataset.action = action;
-  press.addEventListener('click', event => { event.preventDefault(); if (action === 'cancel') window.pilot.backgroundBrowserCancel(); else window.pilot.backgroundBrowserStart(); });
-  node.replaceChildren(label, Object.assign(document.createElement('small'), {textContent: detail}), press);
+  const go = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary small', textContent: button});
+  go.dataset.action = action;
+  go.addEventListener('click', event => { event.preventDefault(); press(action); });
+  node.replaceChildren(label, Object.assign(document.createElement('small'), {textContent: detail}), go);
 }
 
 /** The schedules that run on this computer and are on: 'ready', 'apply'. One whose next run our servers hold is left out. Pure. */

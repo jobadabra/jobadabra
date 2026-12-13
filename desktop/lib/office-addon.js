@@ -6,7 +6,7 @@ import {findOffice, installOffice} from './office.js';
 import {optionalAddon} from './optional-addon.js';
 
 export function officeAddon(storage, {toWindow = () => {}, toast = () => {}, install = installOffice, find = findOffice, now = Date.now} = {}) {
-  const addon = optionalAddon({dir: storage.path('office'), event: 'officeProgress', toWindow, toast, install, find, now,
+  const addon = optionalAddon({dir: storage.path('office'), event: 'officeProgress', label: 'Downloading LibreOffice', toWindow, toast, install, find, now,
     notice: {title: 'Getting LibreOffice for your Word CV', body: 'About 300 MB, only once. Follow it in Profile → CV.', target: {card: 'cv'}, tone: 'info'}});
   return {...addon, soffice: addon.path};
 }
