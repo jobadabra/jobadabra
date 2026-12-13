@@ -8,16 +8,16 @@ import {everyRealDataFolder} from '../lib/app-identity.js';
 export const FOLDER = 'jobadabra-practice';
 
 /**
- * -> '' when practice may start on `folder`, else why not. The folder must sit directly in the temp folder under the practice name, and must not be, or lie inside,
+ * -> '' when practice may start on `folder`, else why not. The folder must sit directly in the temp folder under the practice name (`name`: the cloud test has its own), and must not be, or lie inside,
  * any folder the app keeps a person's data in (either name, either OS).
  */
-export function practiceRefusal(folder, {tmp = os.tmpdir(), real = everyRealDataFolder()} = {}) {
+export function practiceRefusal(folder, {tmp = os.tmpdir(), real = everyRealDataFolder(), name = FOLDER} = {}) {
   if (!folder || !path.isAbsolute(folder)) return 'no folder';
   const here = path.resolve(folder);
   for (const dir of real) {
     const other = path.resolve(dir);
     if (here === other || here.startsWith(other + path.sep)) return 'the practice folder is a real data folder';
   }
-  if (path.dirname(here) !== path.resolve(tmp) || path.basename(here) !== FOLDER) return `the practice folder must be ${path.join(tmp, FOLDER)}`;
+  if (path.dirname(here) !== path.resolve(tmp) || path.basename(here) !== name) return `the practice folder must be ${path.join(tmp, name)}`;
   return '';
 }

@@ -4,11 +4,12 @@
 import '../i18n/setup-notices.js';
 import {withDisplay} from '../i18n/display-values.js';
 import {installId} from './pool-share.js';
+import {siteBase} from './cloud-test.js';
 import {siteOffForUser} from './recipes.js';
 import {installToken} from './install-token.js';
 import {log as appLog} from './log.js';
 
-export const FREE_BASE = 'https://www.jobadabra.top/api/ai';
+export const FREE_BASE = `${siteBase()}/api/ai`;   // the real site, but in the cloud test (lib/cloud-test.js)
 
 // Our own keys: Free AI's JPF1.… and the founder/friend key (JP1.…) older apps used for the $1 credit.
 export const isFreeKey = key => /^JPF?1\./.test(String(key || ''));

@@ -31,3 +31,32 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 - [x] 8/10 The popup after Always on is enabled (proof: desktop/integration/app/screen-always-on-confirm.test.js)
 - [x] 9/10 Site: the cloud fill opens beyond the owner's install, with limits (proof: none: the code and its tests are in the private jobadabra-web, merged there as #720)
 - [x] 10/10 The computer hands its next run to the cloud when it leaves (proof: desktop/test/guards/safety/cloud-runs.test.js)
+
+## The first real test with the computer off
+Owner, 13 Dec 2026, through the coordinator: "Test copy, then one install"; paid test servers for these runs only, at most $4 in total. A made-up person, a made-up CV and our own catching form; no employer and no mail. The coordinator starts every step that deploys or costs.
+
+| | Stage A: the test copy of the site | Stage B: the real site |
+|---|---|---|
+| Open | deploy the staging runner, then the staging site; workflow `ready-test.yml` (jobadabra-web): target staging, action open | the same workflow: target production, action open, `usd` = 4 less what stage A cost |
+| Person | `npm run practice:cloud -- staging new` | `npm run practice:cloud -- real new` (another made-up person) |
+| Close | action close, before stage B opens | action close, the same day |
+
+The id of the made-up person's app is written to `install-id.txt` in its temp folder and goes from there into the GitHub secret `READY_TEST_INSTALL`; never into a commit, a PR or a chat.
+
+Each run, in this order:
+1. In the app: Always on with the made-up e-mail, Schedules on, the yes to running on our servers; the jobs' forms checked (a job can be handed over only after its check).
+2. Quit the app before a scheduled time. The run starts on our servers at that time.
+3. `npm run practice:cloud -- <staging|real> caught`: the Submits per job and **the counted real cost so far**. Write both in the table below after every run. A job pressed twice makes it fail in words: stop the test.
+4. Open the app again: the result comes back, with one report and one Recent activity row.
+
+**The stop at $4 over all runs:** the site refuses a run when what was spent, plus what open runs may still cost, plus one run's cap ($1) would pass the limit; the limit can be lowered, never raised. Each site counts its own runs, so stage B opens with what stage A left. The counted cost is AI only; container minutes come from the Cloudflare bill and are added by hand. Counted and billed together at $4: stop, also when the site would still allow a run.
+
+| Run | Stage | What | Submits caught | Counted cost | Total so far |
+|---|---|---|---|---|---|
+| 1 | A | Ready to send: fills, never submits | must be 0 | | |
+| 2 | A | Apply for me: one Submit a job | must be 1 a job | | |
+| 3 | A | the app opened again during the run (takes it back) | at most 1 a job | | |
+| 4 | B | Ready to send | must be 0 | | |
+| 5 | B | Apply for me | must be 1 a job | | |
+
+What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site. Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.
