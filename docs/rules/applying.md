@@ -68,6 +68,9 @@ One choice (Settings → Profile → Application assistant, `renderer/assistant-
   you type may open on only the start of its list. When no choice shown means the answer, the AI names what to type (the answer's own name, then the list's own catch-all);
   the extension types each for real and the AI picks among what it found. The catch-all ("Other") is picked only after the answer itself was searched and not found.
   Code: `desktop/lib/option-pick.js` (searchable), `extension/page/fill-menus.js` searchFor. Guards: `desktop/test/unit/main/option-pick.test.js`, recorded page `education-menus-first-page-1`.
+- **The check before an automatic Submit takes a menu's answer only from our own fill** (owner, 13 Dec 2026: "Only our own answer (Recommended)", "Keep handing it back (Recommended)"): a required menu that shows its choice beside an empty
+  search box is answered when our fill made that choice and the page still shows it, read again right before the press. A placeholder, another choice, a choice made by the site or by hand, and two choices in one menu go to the person.
+  Code: `extension/page/read-back.js` ownPick, `extension/background-submit.js`. Guard: `desktop/integration/extension/menu-answers-proof.test.mjs`.
 - Changing what a mode does or its default is the owner's call, with a Decision Log entry.
 
 ## A form bug is fixed in the self-improving mechanism, for every install (owner, 8 Oct 2026)

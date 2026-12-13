@@ -12,7 +12,8 @@ export async function submissionPage(action, {control = '', seal = ''} = {}) {
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && fields.some(other => other.name === el.name && other.checked);
       if (el.type === 'file') return !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled');
-      return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent);
+      // A menu that shows its choice beside an empty search box is answered only by our own fill's choice, still shown (page/read-back.js ownPick); no reader, no answer.
+      return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || globalThis.__jobadabraReadBack?.ownPick(el) === true;
     });
   const named = [...document.querySelectorAll('button, a, [role=button], input[type=submit], input[type=button]')].filter(el => visible(el) && clean(el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label')).toLowerCase() === clean(control).toLowerCase());
   const button = named.length === 1 ? named[0] : null;
@@ -30,7 +31,9 @@ export async function submissionPage(action, {control = '', seal = ''} = {}) {
     return !clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || el.getAttribute?.('data-jobadabra-grounding') === 'known';
   });
   // The values never leave the page: their digest detects edits/site replacement during the server round-trip.
-  const bytes = new TextEncoder().encode(JSON.stringify([location?.href || '', fields.map(el => [el.id, el.name, el.type, el.value, !!el.checked, [...(el.files || [])].map(file => [file.name, file.size, file.lastModified])]), named.map(el => clean(el.innerText || el.textContent || el.value))]));
+  // A menu's shown choice is part of it: its own box stays empty whatever is chosen.
+  const shownChoice = el => (el.getAttribute?.('role') === 'combobox' && clean(globalThis.__jobadabraReadBack?.comboValue(el)?.textContent)) || '';
+  const bytes = new TextEncoder().encode(JSON.stringify([location?.href || '', fields.map(el => [el.id, el.name, el.type, el.value, !!el.checked, shownChoice(el), [...(el.files || [])].map(file => [file.name, file.size, file.lastModified])]), named.map(el => clean(el.innerText || el.textContent || el.value))]));
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = [...document.querySelectorAll('h1, h2')].map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
