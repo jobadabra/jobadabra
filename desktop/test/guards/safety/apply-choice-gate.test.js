@@ -69,6 +69,12 @@ test('the class: every handler that starts a fill is gated, or named as not gate
   for (const name of APPLY_ACTIONS) assert.ok(found.includes(name), `${name} is listed but the scan no longer sees it start a fill`);
 });
 
+test('only the gated handler and the schedule call applyBatch, and the schedule always names the mode it starts', () => {
+  const callers = fs.readdirSync(path.join(here, 'lib'), {recursive: true}).map(file => file.replaceAll('\\', '/')).filter(file => file.endsWith('.js') && /\bapplyBatch\(/.test(fs.readFileSync(path.join(here, 'lib', file), 'utf8')));
+  assert.deepEqual(callers.sort(), ['apply-handlers.js', 'scheduled-apply.js'], 'a new caller goes around the window\'s gate: say here why it may');
+  assert.match(fs.readFileSync(path.join(here, 'lib/scheduled-apply.js'), 'utf8'), /applyBatch\(\{mode: 'settings', pick: MODES\[kind\]/);
+});
+
 test('main.js puts the gate on the one ipcMain every handler file registers on', () => {
   const main = readScreenSource(path.join(here, 'main.js'), 'utf8');
   const at = main.indexOf('ipcMain.handle = applyChoiceGuard(');

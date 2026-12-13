@@ -21,6 +21,7 @@ import {log as appLog} from './log.js';
 import {resumeDelay, scheduleResume} from './resume-queue.js';
 import {serversRunSearch} from './one-place.js';
 import {startSchedule} from './schedule.js';
+import {startScheduledApply} from './scheduled-apply.js';
 import {askInstalledTwice} from './two-installs-notice.js';
 import {watchOrphans} from './orphans.js';
 import {watchSleep, startHeartbeat} from './awake.js';
@@ -29,7 +30,7 @@ import {runState} from './run-state.js';
 import {isTwin} from './twin.js';
 
 export function registerBackgroundHandlers(ctx) {
-  const {BrowserWindow, DEMO, announceRuns, app, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
+  const {BrowserWindow, DEMO, announceRuns, app, applyBatch, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
   if (!DEMO) {
     askInstalledTwice({dialog, shell, storage, window: BrowserWindow.getAllWindows()[0], packaged: app.isPackaged});   // the one-time "installed twice" note (Windows, both copies); resolves, never rejects (lib/two-installs-notice.js)
     // User data left on this Mac -> Notion (source of truth), once. It runs while the window loads, so the
@@ -170,6 +171,7 @@ export function registerBackgroundHandlers(ctx) {
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
     }, powerMonitor, {covered: () => serversRunSearch(storage), soon: () => notify(activityText('scheduleTitle'), activityText('scheduleBody'), {activity: true}, 'info')});
+    startScheduledApply(storage, {applyBatch, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin)
     setInterval(announceRuns, 5000);
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
   }

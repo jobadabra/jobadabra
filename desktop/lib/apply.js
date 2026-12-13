@@ -31,6 +31,7 @@ export const FILL_MARK = 'jobpilotto-fill'; // must match extension/background.j
 const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit ?? -1) - (a.fit ?? -1);
 const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url;
 const startable = (job, {allowIneligible = false} = {}) => open(job) && (!job.ineligible || allowIneligible) && canStart(job.stage);   // Why (2026-11-07, owner): the shared setting may include a kit's explicit ineligible verdict; stage proof still applies and unknown eligibility stays distinct.
+export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
 // Only jobs with a drafted kit (their form is already answered), best first.
 export function pick(jobs, n, options = {}) {
