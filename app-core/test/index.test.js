@@ -261,9 +261,11 @@ test('Focus message: a feedback press saves its status and event, keeps the stag
   assert.equal((await pressFeedback(`frev:${OTHER}`, 'Received feedback')).kind, 'Feedback reviewed');
 });
 
-test('Focus message: an old card never overwrites feedback that came since', async () => {
-  const { patched, kind } = await pressFeedback(`freq:${OTHER}`, 'Received feedback');
+test('Focus message: an old card never overwrites feedback that came since, and says it saved nothing', async () => {
+  const { patched, kind, calls } = await pressFeedback(`freq:${OTHER}`, 'Received feedback');
   assert.deepEqual([patched, kind], [[], undefined]);
+  assert.equal(edited(calls), undefined, 'its buttons stay: nothing was marked');
+  assert.match(calls.at(-1).body.text, /⚠️ Feedback was already requested or received/);
 });
 
 test('Focus message: a press that was not saved keeps its buttons and says so', async () => {

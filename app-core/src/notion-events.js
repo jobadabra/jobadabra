@@ -28,8 +28,8 @@ export async function recordEvent(env, page, kind, { stage = '', note = '', feed
   }
   if (feedback) {
     const now = props['Feedback status']?.select?.name;
-    // An old card pressed later: feedback asked for, received or skipped since then is never overwritten (src/feedback.py act refuses it too).
-    if (kind !== 'Feedback reviewed' && now && now !== 'Not asked') return '';
+    // An old card pressed later: feedback asked for, received or skipped since then is never overwritten, and the person is told (src/feedback.py act refuses it too).
+    if (kind !== 'Feedback reviewed' && now && now !== 'Not asked') throw new Error('Feedback was already requested or received.');
     const patched = await notion(env, `pages/${page}`, 'PATCH', { properties: { 'Feedback status': { select: { name: feedback } } } });
     if (!patched.ok) throw new Error(`Notion feedback not saved: ${patched.status}`);
   }
