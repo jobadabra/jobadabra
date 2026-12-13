@@ -117,11 +117,10 @@
   // A menu drawn as a button or a box, no input in it (<button role=combobox>, <div aria-haspopup=listbox>): its words are its choice or its placeholder, and nothing in the page's structure says which.
   const MENU = ':is([role=combobox], [aria-haspopup=listbox]):not(input, select, textarea):not(:has(input:not([type=hidden]), select, textarea))';
   const words = el => alnum(el.textContent).slice(0, 160), oursShown = el => !!words(el) && el.getAttribute('data-jobadabra-picked') === words(el);
-  // Is the question of such a menu answered, as far as the fill can tell? Why (13 Dec 2026): a placeholder's words read as a choice, so the fill called the menu filled and never answered it. Our pick,
-  // words once seen among its own options (choiceThere), or a key beside it are an answer; any other words are still to answer. Every other control: its state.
-  const keyed = el => (keys => keys.length === 1 && !!String(keys[0].value || '').trim())(el.parentElement && !el.parentElement.matches('form, fieldset') ? [...el.parentElement.querySelectorAll('input[type=hidden]')] : []);   // one hidden key of its own, never a form's token
+  // Is the question of such a menu answered, as far as the fill can tell? Why (13 Dec 2026): a placeholder's words read as a choice, so the fill called the menu filled and never answered it. Our pick
+  // and words once seen among its own options (choiceThere) are an answer; any other words are still to answer, and a hidden value beside it proves nothing (it may be a form's token). Every other control: its state.
   const answered = el => (!el.matches(MENU) ? stateOf(el) === 'committed'
-    : oursShown(el) || (!!words(el) && el.getAttribute('data-jobadabra-choice-there') === words(el)) || keyed(el));
+    : oursShown(el) || (!!words(el) && el.getAttribute('data-jobadabra-choice-there') === words(el)));
   // With its list open: do the words it shows name one of its options, not picked by us? Then the site or the person chose it: noted, and the fill never changes it. An option that is disabled or has an
   // empty value is the list's own placeholder.
   const choiceThere = (el, options) => {

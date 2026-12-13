@@ -83,6 +83,15 @@ timed('the fill sees a placeholder as still to answer, and never changes a choic
   assert.deepEqual(preset, {complete: false, row: [true, 'filled']}, 'a real choice to the judge, still not ours to the send check');
 });
 
+timed('a hidden value beside the menu is no answer, and a menu set in a toolbar is not let through by its words', async () => {
+  const token = menu('city', CITY, PLACEHOLDER).replace('<svg', '<input type="hidden" name="token" value="abc"><svg');
+  let filled;
+  const seen = await look(token, async page => { filled = await page.evaluate(async () => (await window.__jobadabraDescribeForm(true)).find(row => row.field === 'city').filled); });
+  assert.deepEqual([seen, filled], [{complete: false, row: [true, '']}, false]);
+  const bar = `<div role="toolbar">${menu('city', 'Location', PLACEHOLDER, 'aria-required="true"')}</div>`;
+  assert.equal((await look(bar)).complete, false);
+});
+
 timed('required by aria-required, or by a starred title the page does not link to it: the same rule', async () => {
   assert.equal((await look(menu('city', 'Location', PLACEHOLDER, 'aria-required="true"'))).complete, false);
   const unlinked = menu('city', 'Location *', PLACEHOLDER).replace('<label for="city">', '<div class="form-label">').replace('</label>', '</div>');

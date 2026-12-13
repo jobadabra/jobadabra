@@ -266,7 +266,7 @@
         filled: window.__jobadabraReadBack.holds(el)}));   // the one reading of a control's state (page/read-back.js): a box holding only a country code is empty, a picklist by its chip
     // Custom dropdowns that are no input (page/read-back.js customSelects): rows like the form reader's, so a required one left unanswered is a row, not only a coverage miss.
     for (const el of window.__jobadabraReadBack?.customSelects?.(visible) || []) rows.push({field: el.id || el.name || label(el), label: label(el), type: 'select', required: el.getAttribute('aria-required') === 'true' || !!window.__jobadabraRequired?.marked?.(el),
-      legal: forbidden.test(label(el)) || el.dataset?.jobadabraCategory === 'legal', filled: window.__jobadabraReadBack.holds(el)});
+      legal: forbidden.test(label(el)) || el.dataset?.jobadabraCategory === 'legal', filled: window.__jobadabraReadBack.answered(el)});
     // The upload slots (page/upload.js, found by structure) are the file rows; where that script is not loaded (the Playwright launchers), the CV heading is guessed.
     const slots = window.__jobadabraUpload?.rows ? window.__jobadabraUpload.rows() : [];
     if (slots.length) return [...rows.filter(r => r.type !== 'file'), ...slots];
