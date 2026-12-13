@@ -57,13 +57,13 @@
   "blocked_kind": "",
   "needs": "Nome",
   "needs_kind": "field",
-  "step": "middle",
-  "next_control": "Registrati",
+  "step": "unsure",
+  "next_control": "",
   "submit_control": "",
   "bot_check": false,
   "login_wall": false,
   "account_to_create": true,
-  "confidence": 0.8
+  "confidence": 0.6
  },
  "answer_path": "app"
 }

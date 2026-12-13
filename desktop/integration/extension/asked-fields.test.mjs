@@ -1,0 +1,98 @@
+/* global window */
+// What the page asks and whether it is given, as the form judge's sketch (extension/account-fill.js accountSketch) and the check before an automatic send (extension/background-submit.js requiredComplete)
+// read it, both through extension/page/asked-fields.js. Why (13 Dec 2026, measured in the practice app): an answered "No" and an unanswered Yes/No pair gave the judge the same sketch, and an upload field
+// that drops its input once the file is in left the list, so finished forms went back to the person at confidence 0.6-0.85; and the send check called the unanswered pair and an unticked "… *" consent complete.
+// Real Chrome on the recorded pages' own HTML; no network, no AI, nothing is sent.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {after, before, test} from 'node:test';
+import {chromium} from '../../e2e/lib/visit-page.mjs';
+import {functionSource} from '../../e2e/ladder-capture.mjs';
+import {PAGE_FILES} from '../../../extension/page-files.js';
+import {submissionPage} from '../../../extension/background-submit.js';
+
+const CV = {data: Buffer.from('%PDF cv').toString('base64'), name: 'cv.pdf', type: 'application/pdf'};
+const SUBMIT = '<button type="submit">Submit application</button>';
+const recorded = name => fs.readFileSync(new URL(`../../e2e/recorded/${name}/form.html`, import.meta.url), 'utf8');
+const YES_NO = recorded('yes-no-pair-counted-once-1'), TWO_SLOTS = recorded('cv-to-required-slot-1'), UPLOAD_GROUP = recorded('upload-widget-counted-once-1').replace('}, 6000)', '}, 50)');
+const withField = (html, field) => html.replace(SUBMIT, `<div class="field">${field}</div>${SUBMIT}`);
+const CONSENT = ticked => `<input id="gdpr" type="checkbox"${ticked ? ' checked' : ''}><label for="gdpr">I have read and accept the privacy policy *</label>`;
+const QUESTION = 'Are you allowed to work in Switzerland without a visa?';
+
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+/** The page after `press` (the person's own click, before the extension's Submit guard is on the page), its text boxes typed in, the CV attached by the extension's own upload step, then `act`. -> {sketch, proof, row(label)}. */
+async function filled(html, {press = '', act = async () => {}} = {}) {
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: html}));   // an https address, as a real form: the check's digest needs a secure page
+  await page.goto('https://jobs.example.com/apply');
+  if (press) await page.click(press);
+  for (const file of PAGE_FILES) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+  for (const [selector, value] of [['#first, #first_name', 'Test'], ['#email', 'test.candidate@example.com']]) if (await page.locator(selector).count()) await page.fill(selector, value);
+  await page.evaluate(file => window.__jobadabraUpload.fill({resume: file}), CV);
+  await page.waitForTimeout(150);   // the upload group draws its file's chip 50 ms after the attach
+  await act(page);
+  const sketch = await page.evaluate(functionSource('account-fill.js', 'export function accountSketch'));
+  const proof = await page.evaluate(`(${submissionPage})('inspect', {control: 'Submit application'})`);
+  await page.close();
+  return {sketch, proof, row: label => sketch.controls.filter(item => item.label === label).map(item => [item.required, item.state])};
+}
+
+test('a Yes/No question drawn as two buttons: "Yes" and "No" read as given, no press reads as empty, and only the unanswered one is incomplete', async () => {
+  const press = option => ({press: `button[data-option=${option}]`});
+  const yes = await filled(YES_NO, press('yes')), no = await filled(YES_NO, press('no')), none = await filled(YES_NO);
+  assert.deepEqual(yes.row(QUESTION), [[true, 'filled']]);
+  assert.deepEqual(no.row(QUESTION), [[true, 'filled']], 'a "No" leaves the hidden checkbox unticked: it is an answer all the same');
+  assert.deepEqual(none.row(QUESTION), [[true, 'empty']]);
+  assert.deepEqual([yes, no, none].map(one => one.proof.requiredComplete), [true, true, false]);
+});
+
+test('an upload field that drops its input once the CV is in stays in the list, as given; the optional one beside it keeps its own name', async () => {
+  const done = await filled(UPLOAD_GROUP);
+  assert.deepEqual(done.row('Resume/CV'), [[true, 'filled']]);
+  assert.deepEqual(done.row('Cover Letter'), [[false, 'empty']]);
+  assert.equal(done.proof.requiredComplete, true, 'the optional cover letter never holds a finished form');
+  const failed = await filled(UPLOAD_GROUP.replace("' + name + '", 'The upload failed.'));
+  assert.deepEqual(failed.row('Resume/CV'), [[true, '']], 'the field no longer shows our file: its state is not known, never "filled"');
+});
+
+test('an upload box with no label of its own is called by its field\'s words, never left nameless', async () => {
+  const {sketch} = await filled(TWO_SLOTS);
+  assert.match(sketch.controls[0].label, /^Autofill from resume/);
+  assert.deepEqual([sketch.controls[0].required, sketch.controls[0].state], [false, 'empty']);
+});
+
+test('a consent marked only by the "*" in its label is incomplete until it is ticked', async () => {
+  assert.equal((await filled(withField(TWO_SLOTS, CONSENT(false)))).proof.requiredComplete, false);
+  assert.equal((await filled(withField(TWO_SLOTS, CONSENT(true)))).proof.requiredComplete, true);
+});
+
+test('a starred question is incomplete while empty whatever its shape, complete once given', async () => {
+  const radios = on => `<fieldset><legend>Notice period *</legend><label><input type="radio" name="np" value="1"${on ? ' checked' : ''}> One month</label><label><input type="radio" name="np" value="3"> Three months</label></fieldset>`;
+  const several = on => `<fieldset><legend>Languages *</legend><label><input type="checkbox" name="lang"${on ? ' checked' : ''}> French</label><label><input type="checkbox" name="lang"> German</label></fieldset>`;
+  const box = value => `<label for="city">City *</label><input id="city" value="${value}">`;
+  for (const [name, empty, given] of [['radios', radios(false), radios(true)], ['checkboxes, one is enough', several(false), several(true)], ['text box', box(''), box('Geneva')]]) {
+    assert.equal((await filled(withField(TWO_SLOTS, empty))).proof.requiredComplete, false, `${name}: empty`);
+    assert.equal((await filled(withField(TWO_SLOTS, given))).proof.requiredComplete, true, `${name}: given`);
+  }
+});
+
+test('the check never holds a finished form: an unmarked question, a newsletter box, an unpressed unmarked pair, a "fields marked with *" legend', async () => {
+  for (const [name, field] of [
+    ['an empty box with no mark', '<label for="web">Website</label><input id="web">'],
+    ['an unticked newsletter', '<input id="news" type="checkbox"><label for="news">Send me job alerts</label>'],
+    ['an unpressed pair with no mark', '<label class="title">Open to relocation?</label><div><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button></div>'],
+    ['a class that says it is NOT required', '<label class="title not-required" for="nick">Nickname</label><input id="nick" class="not-required">'],
+    ['a legend about the star', '<div class="form-label">Fields marked with * are required</div><label for="web">Website</label><input id="web">'],
+    ['a starred field the page hides', '<div style="display:none"><label for="visa">Visa type *</label><input id="visa"></div>'],
+  ]) assert.equal((await filled(withField(TWO_SLOTS, field))).proof.requiredComplete, true, name);
+  assert.equal((await filled(TWO_SLOTS)).proof.requiredComplete, true, 'the plain finished form');
+});
+
+test('without the page reader nothing is called complete: the check only ever stops more', async () => {
+  const gone = await filled(TWO_SLOTS, {act: page => page.evaluate(() => { delete window.__jobadabraAsked; })});
+  assert.equal(gone.proof.requiredComplete, false);
+  assert.equal(gone.sketch.controls.length, 4, 'the sketch is still read');
+});

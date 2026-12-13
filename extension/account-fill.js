@@ -100,7 +100,11 @@ export function accountSketch() {
   const given = el => ['committed', 'mismatch'].includes(read(el));   // it holds something; whether it is what the fill gave it is the match below
   // A field the page gives no label is named as the panel and the fill trace name it (page/fill-labels.js labelOf, in the page's own world: form-ready.js runs this there), else by its raw name.
   // The label the page gives the field keeps its required mark ("Country*": the judge reads the mark); only a field the old chain would call by its raw name asks the kit's reader for the question first.
-  const nameOf = el => el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.placeholder || (window.__jobadabraFillKit?.labelOf ? window.__jobadabraFillKit.labelOf(el) : '') || el.name || '';
+  // A file slot in a group that names itself (<div role=group aria-labelledby>) is called by the group: its own label is only its button's word ("Attach").
+  const groupName = el => (el.type === 'file' && window.__jobadabraOwnName?.(el.closest('[role=group]') || el)?.text) || '';
+  // One with no name at all is called by its field's words, as the upload step reads it (page/upload.js slots): "Autofill from resume", never "(no label)".
+  const slotTitle = el => (el.type === 'file' && window.__jobadabraUpload?.slots().find(slot => slot.input === el)?.title) || '';
+  const nameOf = el => groupName(el) || el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.placeholder || (window.__jobadabraFillKit?.labelOf ? window.__jobadabraFillKit.labelOf(el) : '') || slotTitle(el) || el.name || '';
   // Did the control keep what the fill gave it? Measured here, from the fill's own marks (what it typed, as letters and digits: page/browser-form-fastpath.js; that it set it: page/fill.js);
   // the value never leaves the page. yes | no | '' (the fill did not touch it). Read by the fill ladder's fill_verify (desktop/lib/ladder/fill-verify.js); the other judges ignore it.
   const matchOf = el => {
@@ -134,6 +138,14 @@ export function accountSketch() {
     at: (box => `${Math.max(0, Math.min(100, Math.round(100 * (box.left + box.width / 2) / innerWidth)))},${Math.max(0, Math.min(100, Math.round(100 * (box.top + box.height / 2) / innerHeight)))}`)((shown(el) ? el : window.__jobadabraReadBack.shownSlot(el)).getBoundingClientRect()),   // where it is on screen (% of the window): the closer look matches the picture to the control
     ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 40)} : {}),
     state: el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 'checked' : 'unchecked') : (given(el) ? 'filled' : 'empty')}));   // an upload slot: the file it shows (read-back.js), not only the input's own list
+  // What the page asks that its inputs do not say (page/asked-fields.js). Why (13 Dec 2026, measured): an answered "No" and an unanswered Yes/No pair read the same, and an upload field that
+  // dropped its input once the file was in was missing, so the form judge rightly doubted finished forms. A pair's one inner box keeps its place (the number above), any other row goes last.
+  for (const pair of window.__jobadabraAsked?.choices() || []) {
+    const inner = listed.filter(el => pair.inputs.includes(el)), row = {type: 'choice buttons', label: clean(pair.label, 80), required: pair.required, state: pair.given ? 'filled' : 'empty'};
+    if (inner.length === 1) Object.assign(controls[listed.indexOf(inner[0])], row);   // what the fill measured on it (match) stays as it was
+    else if (!inner.length) controls.push({match: '', ...row});
+  }
+  for (const slot of window.__jobadabraAsked?.uploads() || []) controls.push({type: 'file', label: clean(slot.label, 80), match: '', required: slot.required, state: slot.given ? 'filled' : ''});
   const buttons = [...new Set([...document.querySelectorAll('button, input[type=submit], input[type=button], [role=button], a')].filter(shown).map(el => clean(el.innerText || el.value || el.getAttribute('aria-label'), 60)).filter(Boolean))];
   const seen = new Set(), texts = [];
   for (const el of document.body ? document.body.querySelectorAll('*') : []) {

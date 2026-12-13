@@ -1,0 +1,74 @@
+{
+ "schemaVersion": 1,
+ "id": "step-en-middle-full-details",
+ "question": "form_step",
+ "source": "invented",
+ "lang": "en",
+ "why": "step 1 of 3, all given: it goes on, it never sends (our own test page, read by the real extension, 13 Dec 2026)",
+ "url": "https://jobs.example.com/autofill-and-cv/apply",
+ "expect": {
+  "outcome": "middle"
+ },
+ "sketch": {
+  "buttons": [
+   "Upload file",
+   "Save and continue"
+  ],
+  "controls": [
+   {
+    "type": "file",
+    "label": "Autofill from resume Upload your resume here to autofill key application fields.",
+    "required": false,
+    "state": "empty"
+   },
+   {
+    "type": "text",
+    "label": "First name",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "email",
+    "label": "Email",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "CV",
+    "required": true,
+    "state": "filled"
+   }
+  ],
+  "frames": [],
+  "headings": [
+   "Autofill from resume",
+   "Step 1 of 3: Your details"
+  ],
+  "texts": [
+   "Autofill from resume",
+   "Upload your resume here to autofill key application fields.",
+   "Step 1 of 3: Your details",
+   "Your details",
+   "Questions",
+   "Review and send",
+   "Upload File or drag and drop here"
+  ],
+  "title": "Apply",
+  "url": "https://jobs.example.com/autofill-and-cv/apply"
+ },
+ "answer": {
+  "answer": "ready",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "",
+  "step": "middle",
+  "next_control": "Save and continue",
+  "submit_control": "",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.93
+ },
+ "answer_path": "app"
+}
