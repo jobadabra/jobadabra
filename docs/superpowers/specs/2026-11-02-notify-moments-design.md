@@ -28,7 +28,7 @@ Owner: `lib/notify-moments.js` (state in `settings.notifyOffer`, written only th
 | working channel | `workingChannel(state)` (pure, `renderer/notify-words.js`) from the site's answer and the bot | every offer is gone |
 | card hidden | suggestion answer "Not now" | 14 days |
 | moment shown | the app when the pop-up opens | that moment never opens again |
-| address pending | `emailAt` set, `confirmed` false | card "Check your inbox" + Resend; day 3 and day 10 pop-up (each once) |
+| address pending | `emailAt` set, `confirmed` false | row "Confirm your e-mail" on Focus and Jobs until it is confirmed; the pop-up opens when the address is saved, then at most once a day, 6 times in all (owner, 13 Dec 2026; it replaced day 3 and day 10) |
 | mail stopped | the site's `unconfirmedStopped` (day 14) | card + one pop-up; Resend starts it again |
 | channel lost | Full automation on and no working channel | card + one pop-up; **automation stays on** and says so |
 
@@ -38,7 +38,7 @@ Owner: `lib/notify-moments.js` (state in `settings.notifyOffer`, written only th
 2. **A ≥ 85% match arrived while the app was closed** (rank 1).
 3. **The first employer reply** found by the Gmail check (rank 1).
 4. **A recruiter is waiting** (rank 1).
-5. **Unconfirmed address, day 3 / day 10 / stopped day 14** (rank 2).
+5. **Unconfirmed address: "Confirm your e-mail" (`renderer/pages/confirm-email.js`), and stopped day 14** (rank 2).
 
 ## Words (each true today)
 

@@ -8,7 +8,7 @@ const labelsFor = state => { setNotifyState(state); const labels = []; addNotify
 
 test('no channel: one command to set it up; an address waiting for its link: also Resend; a working channel or an unread state: none', () => {
   assert.deepEqual(labelsFor(base), ['Get a message when something needs you']);
-  assert.deepEqual(labelsFor({...base, by: ['email', 'app'], email: 'me@example.com'}), ['Get a message when something needs you', 'Resend the confirmation e-mail']);
+  assert.deepEqual(labelsFor({...base, by: ['email', 'app'], email: 'me@example.com'}), ['Confirm your e-mail', 'Get a message when something needs you', 'Resend the confirmation e-mail']);
   assert.deepEqual(labelsFor({...base, by: ['email', 'app'], email: 'me@example.com', confirmed: true}), []);
   assert.deepEqual(labelsFor(null), []);
   assert.deepEqual(labelsFor({...base, reached: false}), []);

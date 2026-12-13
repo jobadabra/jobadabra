@@ -1,4 +1,4 @@
-// The connection pop-ups (lib/notify-moments.js; spec docs/superpowers/specs/2026-11-02-notify-moments-design.md): an address that waits for its link (day 3, day 10, the stop), an application that waited,
+// The connection pop-ups (lib/notify-moments.js; spec docs/superpowers/specs/2026-11-02-notify-moments-design.md): an address that waits for its link (the reminder, drawn by pages/confirm-email.js, and the stop), an application that waited,
 // Full automation with nobody to tell, and what the window itself detects (a strong match or Gmail updates while the person was away: renderer/notify-detect.js; a recruiter waiting: Focus).
 // All of them offer themselves to the one pop-up slot (renderer/popup-slot.js): at most one opens per app open, each once (the app records it as it opens). The control follows the state:
 // an e-mail field (no address), "send the link again" (waiting or stopped), or the way to Notifications (unsubscribed); "Use Telegram" opens Settings → Notifications. Guard: test/unit/renderer/notify-moment-words.test.js.
@@ -13,10 +13,11 @@ import {validEmail} from '../hosted-suggestion.js';
 import {slot} from '../popup-slot.js';
 import {openNotifications} from './notify-commands.js';
 import {toastMessage} from './startup.js';
+import {openConfirm} from './confirm-email.js';
 
 const FIRST_MS = 3000;
-// Why (2 Nov 2026, spec): an application that waited is the most urgent; the address is time-limited; a match, an update or a recruiter can wait for a later app open.
-const RANK = {waited: 3, day3: 2, day10: 2, stopped: 2, lost: 2, match: 1, reply: 1, recruiter: 1};
+// Why (2 Nov 2026, spec; 13 Dec 2026, owner: "many users forget to confirm their email", so it returns once a day): an application that waited is the most urgent; the address is time-limited; a match, an update or a recruiter can wait for a later app open.
+const RANK = {waited: 3, confirm: 2, stopped: 2, lost: 2, match: 1, reply: 1, recruiter: 1};
 
 /** Binds the dialog once at start: asks the main process 3 s after load, offers what is due (and what the window detects) to the slot. A failed read shows nothing. */
 export function init() {
@@ -26,6 +27,7 @@ export function init() {
   const field = $('notify-moment-field'), email = $('notify-moment-email'), go = $('notify-moment-go'), telegram = $('notify-moment-telegram');
 
   const offer = moment => slot.offer({id: `notify-${moment.moment}`, rank: RANK[moment.moment], urgent: moment.moment === 'waited', open: async () => {
+    if (moment.moment === 'confirm') return openConfirm(answer.state);
     if (dialog.open || document.querySelector('dialog[open]')) return false;
     const words = momentWords(moment, answer.state);
     current = {moment, ask: words.ask};

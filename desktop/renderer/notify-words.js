@@ -66,10 +66,21 @@ export function workingChannel(state) {
 export function offerCard(state) {
   if (!state?.reached || workingChannel(state)) return null;   // `reached`: the website answered; offline we know nothing about the confirmation and draw nothing on a guess
   const lost = state.automation ? t('helperState.automationLost') : '';   // 2/2: the card says it too (owner, 2 Nov 2026: stays on and says so)
+  if (state.join) return {state: 'code', title: t('helperState.confirmTitle'), detail: t('helperState.confirmCodeItem', {email: state.join}), resend: true, evidence: t('helperState.notifyOfferEvidence')};
   if (!state.email) return {state: 'none', title: t('helperState.getMessage'), detail: t('helperState.offerDetails', {lost}), resend: false, evidence: t('helperState.notifyOfferEvidence')};
   if (state.serviceOff) return {state: 'unsubscribed', title: t('helperState.emailsStopped'), detail: t('helperState.offerUnsubscribed', {lost}), resend: false, evidence: t('helperState.notifyEvidenceUnsubscribed')};
   if (state.unconfirmedStopped) return {state: 'stopped', title: t('helperState.mailConfirmHyphen'), detail: t('helperState.offerStopped', {email: state.email, lost}), resend: true, evidence: t('helperState.notifyEvidenceStopped')};
-  return {state: 'pending', title: t('helperState.checkInbox'), detail: t('helperState.offerPending', {email: state.email, lost}), resend: true, evidence: t('helperState.notifyOfferEvidence')};
+  return {state: 'pending', title: t('helperState.confirmTitle'), detail: t('helperState.offerPending', {email: state.email, lost}), resend: true, evidence: t('helperState.notifyOfferEvidence')};
+}
+
+/**
+ * The address that waits for the person, from notifyState's answer: {email, code} (`code`: a 6-digit code was e-mailed, else a link), or null when there is nothing to confirm or the site did not answer.
+ * One rule for the pop-up (pages/confirm-email.js), so it opens, waits and closes on the same fact. Telegram working does not matter here: the person just typed an address.
+ */
+export function toConfirm(state) {
+  if (!state?.reached) return null;
+  if (state.join) return {email: state.join, code: true};
+  return state.email && !state.confirmed && !state.serviceOff && state.sending !== false ? {email: state.email, code: false} : null;
 }
 
 // Why a person with no working channel can not be reached: the card's state word (the same four as offerCard).
@@ -88,10 +99,8 @@ const GO = {email: 'helperState.sendLink', resend: 'helperState.sendLinkAgain', 
 export function momentWords(moment, state = null) {
   const ask = ASK[stateOf(state || {})];
   const base = {later: t('helperState.notNow'), ask, go: t(GO[ask])};
-  const {moment: name, days = 0, email = ''} = moment;
+  const {moment: name, email = ''} = moment;
   if (name === 'stopped') return {...base, title: t('helperState.mailConfirmHyphen'), body: t('helperState.momentStopped', {email})};
-  if (name === 'day10') return {...base, title: t('helperState.stillUnconfirmed'), body: t('helperState.momentDay10', {email, days})};
-  if (name === 'day3') return {...base, title: t('helperState.pressLink'), body: t('helperState.momentDay3', {email, days})};
   if (name === 'waited') {
     const one = moment.count === 1;
     return {...base, title: one ? t('helperState.waitedOne', {hours: t('helperState.hours', {count: moment.hours})}) : t('helperState.waitedMany', {count: moment.count, hours: t('helperState.hours', {count: moment.hours})}),

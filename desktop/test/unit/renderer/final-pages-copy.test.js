@@ -72,14 +72,15 @@ test('seven final catalogs retain keys, interpolation names and complete plural 
 
 test('notification palette actual callbacks localize their copy and retain action dispatch', async () => {
   const {setNotifyState,setNotifyActions,addNotifyCommands} = await import('../../../renderer/pages/notify-commands.js');
-  const actions = [];setNotifyActions({open: () => actions.push('open'),resend: () => actions.push('resend')});
+  const actions = [];setNotifyActions({open: () => actions.push('open'),resend: () => actions.push('resend'),confirm: () => actions.push('confirm')});
   for (const locale of locales) {
     setLocale(locale); const rows = [];
     setNotifyState({by: [],email:'fictional@example.test',confirmed:false,telegram:false,reached:true});
     addNotifyCommands((...args) => rows.push(args));
     assert.ok(rows.length > 0);
-    if (locale !== 'en') assert.notEqual(rows[0][1], 'Get a message when something needs you');
-    rows[0][4]();assert.equal(actions.at(-1),'open');
+    if (locale !== 'en') assert.ok(!rows.some(row => ['Confirm your e-mail', 'Get a message when something needs you'].includes(row[1])));
+    rows[0][4]();assert.equal(actions.at(-1),'confirm');
+    rows[1][4]();assert.equal(actions.at(-1),'open');
   }
 });
 

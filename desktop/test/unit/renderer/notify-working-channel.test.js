@@ -50,17 +50,15 @@ test('the card has one state per fact: nothing yet, check your inbox, mail stopp
 });
 
 test('every card state says what is true: nothing is sent until the link is pressed', () => {
-  assert.match(offerCard(mail({confirmed: false})).title, /Check your inbox/);
+  assert.match(offerCard(mail({confirmed: false})).title, /Confirm your e-mail/);
   assert.match(offerCard(mail({confirmed: false})).detail, /Nothing is sent until you press/);
   assert.doesNotMatch(JSON.stringify(offerCard(mail({email: '', confirmed: false, by: ['app']}))), /interview/i, 'the first card promises only what is sent today');
 });
 
 test('the reminder pop-ups say the real day count and address, and day 14 is when the site stops', async () => {
   const {momentWords} = await import('../../../renderer/notify-words.js');
-  assert.match(momentWords({moment: 'day3', days: 3, email: 'me@example.com'}, {reached: true, email: 'me@example.com'}).body, /me@example\.com 3 days ago/);
-  assert.match(momentWords({moment: 'day10', days: 11, email: 'me@example.com'}).body, /waited 11 days.*day 14/);
   assert.match(momentWords({moment: 'stopped', days: 14, email: 'me@example.com'}).title, /Mail stopped/);
-  for (const moment of ['day3', 'day10', 'stopped']) assert.doesNotMatch(JSON.stringify(momentWords({moment, days: 5, email: 'a@b.co'})), /interview/i, 'only what is sent today');
+  for (const moment of ['stopped']) assert.doesNotMatch(JSON.stringify(momentWords({moment, days: 5, email: 'a@b.co'})), /interview/i, 'only what is sent today');
 });
 
 test('Full automation asks for a channel only when none was given: an address (even unconfirmed) or a connected bot is enough, an unreadable state asks nothing', async () => {

@@ -5,13 +5,14 @@ import {test} from 'node:test';
 import {channelsOf, deliveryReady, notifyEnv, save, sendEmail, state} from '../../../lib/notify-channel.js';
 import {dailyArgs, mailArgs} from '../../../lib/pipeline-args.js';
 
+const noNames = (key, value) => (['computer', 'profile'].includes(key) ? undefined : value);   // what the install is called goes along with an address (its own test: install-names.test.js)
 const storage = ({settings = {}, secrets = {}} = {}) => {
   const kept = {...settings};
   return {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), secret: name => secrets[name] || ''};
 };
 const BOT = {secrets: {TELEGRAM_BOT_TOKEN: 't'}, settings: {telegramChatId: '1'}};
 const KEY = {JOBADABRA_TRIAL_KEY: 'JPF1.install-0001.tok'};
-const site = (answers, asked = []) => async (url, init) => { asked.push({url, method: init?.method, key: init?.headers['x-api-key'], body: init?.body ? JSON.parse(init.body) : null}); const answer = url.endsWith('/account/language') ? {ok: true, language: JSON.parse(init.body).language} : answers.shift(); if (answer instanceof Error) throw answer; return {json: async () => answer}; };
+const site = (answers, asked = []) => async (url, init) => { asked.push({url, method: init?.method, key: init?.headers['x-api-key'], body: init?.body ? JSON.parse(init.body, noNames) : null}); const answer = url.endsWith('/account/language') ? {ok: true, language: JSON.parse(init.body).language} : answers.shift(); if (answer instanceof Error) throw answer; return {json: async () => answer}; };
 
 test('with nothing chosen the channels follow what is set up: the app always, e-mail with an address, Telegram with a bot', () => {
   assert.deepEqual(channelsOf(storage()), ['app']);

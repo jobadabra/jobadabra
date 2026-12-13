@@ -5,12 +5,12 @@ import {finalText} from '../final-pages-copy.js';
 import '../../i18n/screens-pages.js';
 import '../../i18n/screens.js';
 import {t} from '../../i18n/index.js';
-import {offerCard} from '../notify-words.js';
+import {offerCard, toConfirm} from '../notify-words.js';
 
-let state = null, actions = {open: () => {}, resend: () => {}, code: () => {}};
+let state = null, actions = {open: () => {}, resend: () => {}, code: () => {}, confirm: () => {}};
 /** Remembers notifyState's answer for the palette (called when the card's state is read). */
 export const setNotifyState = value => { state = value; };
-/** The card's own two actions: `open` shows Settings → Notifications, `resend` sends the confirm mail again and says the result, `code` shows Settings → Notifications and e-mails a new code for an address another install uses (lib/email-join.js). */
+/** The card's own two actions: `open` shows Settings → Notifications, `resend` sends the confirm mail again and says the result, `code` shows Settings → Notifications and e-mails a new code for an address another install uses (lib/email-join.js), `confirm` opens the pop-up that waits for the confirmation (pages/confirm-email.js). */
 export const setNotifyActions = value => { actions = value; };
 
 /** Shows Settings → Notifications (the card's own action), for the pop-ups' "Use Telegram" and "Open Notifications". */
@@ -19,6 +19,7 @@ export const openNotifications = () => actions.open();
 /** Adds the palette commands for the current state (none while a channel works or the state is unread). */
 export function addNotifyCommands(add) {
   if (state?.join) add(t('pagesCommon.settings'), t('screenStaticAutomation.notifyCodeAgain'), t('helperState.notifyJoin', {email: state.join}), 'code verify address e-mail email inbox new resend', () => actions.code());
+  if (toConfirm(state)) add(t('pagesCommon.settings'), t('helperState.confirmTitle'), toConfirm(state).email, 'confirm confirmation verify link code e-mail email address', () => actions.confirm());
   const card = offerCard(state);
   if (!card) return;
   add(t('pagesCommon.settings'), finalText('notifyOffer'), t('pagesExtraLabels.emailTelegram'), 'notify notification email e-mail telegram message reminder alert tell me', () => actions.open());
