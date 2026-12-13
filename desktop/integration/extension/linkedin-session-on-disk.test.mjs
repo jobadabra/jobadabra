@@ -25,12 +25,14 @@ import {openCdpSession} from '../../lib/cdp-session.js';
 import {KEPT_FOLDER, READ_FOLDER, linkedinReadBrowser, sweepLinkedinLeftovers} from '../../lib/linkedin-browser.js';
 import {linkedinStep} from '../../lib/linkedin-headless.js';
 
-const TEST_MS = 120000;   // a hang guard: Chrome writes its cookies to disk in batches (about every 30 s), and each read waits for that
+const TEST_MS = 120000;   // a hang guard
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FAKE = {li_at: 'FAKE-LI-AT-disk-0001', JSESSIONID: '"ajax:FAKE-disk"'};
 const YEAR = () => Math.floor(Date.now() / 1000) + 365 * 24 * 3600;   // clock: relative — a real Chromium drops a cookie whose expiry is past by its own clock
 // What LinkedIn itself sets during a signed-in read (seen 10 Nov 2026): the session again on its own hosts, valid for a year.
 const SITE_SETS = () => ['.www.linkedin.com', '.ads.linkedin.com', '.perf.linkedin.com'].flatMap(domain => ['li_at', 'JSESSIONID'].map(name => ({name, value: `FAKE-rotated-${name}`, domain, path: '/', secure: true, expires: YEAR()})));
+// 600 cookies of made-up sites, 100 a site (Chrome keeps at most 180 a site): more waiting changes than the 512 that make Chrome write its cookies to disk at once.
+const FILLERS = () => Array.from({length: 600}, (_, i) => ({name: `filler-${i}`, value: 'x', domain: `.filler-${Math.floor(i / 100)}.example`, path: '/', secure: true, expires: YEAR()}));
 const E2E_ENV = {JOBADABRA_E2E: '1', JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: JSON.stringify(['--no-sandbox'])};
 const EXTRA = ['--use-mock-keychain', '--password-store=basic'];
 
@@ -74,9 +76,10 @@ function stepOn(each, browser, {kill = null} = {}) {
   return linkedinStep({storage: each.storage, browser, readSession: () => FAKE, refresh: null, pause: async () => {}, port: 51998, token: 'stand-in-token', end: () => {},
     searches: async () => [{name: 'LinkedIn: stand-in', url: 'https://www.linkedin.com/jobs/search/?keywords=stand-in'}],
     run: async () => {
-      await browser.send('Storage.setCookies', {cookies: SITE_SETS()});
-      // TODO(AI): this wait and the one in the kill test below poll Chrome's ~30 s cookie batch write under a 60 s cap, the class #3888 fixed for the sweep test; fix the same way if one goes red (#3888)
-      await until(() => rowsOnDisk(each.storage.path(READ_FOLDER)).filter(row => /^li_at@/.test(row)).length >= 4, 'the session reached the read profile on disk during the read', 60000);   // positive control
+      // Why (14 Dec 2026, #4712; foreseen in #3888): the kill test went red twice (runs 49166231103 and 49166953287, Linux) because Chrome's timed write (30-31 s on every green run read) had not come
+      // after 60 s. Chrome also writes at once when 512 cookie changes wait, so the test makes that many: the browser stays alive, as in a real read, and no timer is waited for.
+      await browser.send('Storage.setCookies', {cookies: [...SITE_SETS(), ...FILLERS()]});
+      await until(() => rowsOnDisk(each.storage.path(READ_FOLDER)).filter(row => /^li_at@/.test(row)).length >= 4, 'the session reached the read profile on disk during the read', 60000);   // positive control; 60 s is a hang guard
       if (kill) await kill();
       return [{jobs: 3, ok: true, pages: 1, answered: true}];   // as runAll returns a read the extension answered with a page read (ok, pages: #3710)
     }});

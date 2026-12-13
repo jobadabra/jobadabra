@@ -29,7 +29,7 @@ export function supportState({app, storage, getPlan, screen = ''}) {
 }
 
 /** What every feedback carries, shown in "See what's sent": app version, the platform line (OS, version, architecture), the install id and the e-mail the person set for notifications (the dialog puts it in
- *  Contact, where they can clear it). Why (2 Nov 2026, owner: "send the app version, the OS platform, the installation id (the email if user have set it)"). */
+ *  Contact, and says that we see it even when they clear it there). Why (2 Nov 2026, owner: "send the app version, the OS platform, the installation id (the email if user have set it)"). */
 export function identity({app, storage}) {
   return {version: app.getVersion(), platform: appFeedback.platformLine(), install: appFeedback.installId(storage), email: emailOf(storage)};
 }
