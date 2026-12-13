@@ -30,7 +30,7 @@ test('Always on gets the same answer: an installed app sends the variable, a sou
   const store = {settings: () => ({}), saveSettings: () => {}, readText: () => '', secret: () => '', setSecret: () => {}};
   // Why (10 Nov 2026, run 42827171220: green on the Mac, red on CI): payload() reads the process's own environment, and CI sets CI / GITHUB_ACTIONS, which make an "installed app" read as a test run (lib/telemetry.js reportingOff).
   // The test plays an installed app on a person's Mac, so it removes the test-run variables for its own length and puts them back.
-  const testRunVars = ['CI', 'GITHUB_ACTIONS', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'JOBADABRA_PTY_SMOKE', 'JOBADABRA_TWIN'];
+  const testRunVars = ['CI', 'GITHUB_ACTIONS', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'JOBADABRA_PTY_SMOKE', 'JOBADABRA_TWIN', 'USERNAME'];
   const kept = Object.fromEntries(testRunVars.map(name => [name, process.env[name]]));
   for (const name of testRunVars) delete process.env[name];
   try {

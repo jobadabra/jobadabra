@@ -9,7 +9,7 @@ import os from 'node:os';
 
 // GitHub's Windows PCs always sign in as "runneradmin". Why (12 Dec 2026): the installer opens the app through Windows itself, outside the job, so CI and GITHUB_ACTIONS are not in
 // its environment, and each of our installer tests was counted as a person who started setup.
-const ciWindowsPc = env => env.USERNAME === 'runneradmin' || /[\\/]runneradmin$/.test(env.USERPROFILE || '');
+const ciWindowsPc = env => env.USERNAME === 'runneradmin';
 
 // Why this run must not report anything to the product, or '' when it may (the user's own switch is checked separately). Test runs of every kind
 // are off by construction: CI, the packaged-app smoke tests and the end-to-end journey (JOBADABRA_E2E). 2 Oct 2026: the journey passed
