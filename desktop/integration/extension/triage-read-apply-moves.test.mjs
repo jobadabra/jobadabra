@@ -13,11 +13,12 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
-import {CHAIN, LATE, SCRIPTED, hostRules, startForms} from '../../e2e/lib/forms.mjs';
+import {CHAIN, LATE, SCRIPTED, SIGNUP, hostRules, startForms} from '../../e2e/lib/forms.mjs';
 import {OPENS} from '../../e2e/lib/scripted-opens.mjs';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
 import {OWNED_WORKER} from '../../e2e/lib/own-worker.mjs';
 import {at, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
+import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
 import {copyForNight} from '../../ready-fill/extension-copy.mjs';
 import {setExtensionStorage} from '../../ready-fill/extension-storage.mjs';
 import {POST_CORS} from '../../lib/server-http.js';
@@ -39,7 +40,17 @@ let forms, app, context, worker, dir;
 const asked = [];   // every route the extension asked the stand-in app, in order: the evidence a red prints
 const reports = new Map(), steps = new Map(), waiters = new Map();
 const looks = new Map();   // page -> how often it was asked afresh (a look after a press)
-let pending = [];
+let pending = [], over = [];   // over: reads the app stopped waiting for (a timeout, Cancel)
+
+/** The page-kind answer for one ask, from the fixture's truth. */
+function kindOf(sent) {
+  const form = FORM_PATHS.has(pathOf(sent.url));
+  if (pathOf(sent.url) === SIGNUP.accountPath) return {role: 'account', kind: 'other', accountStep: 'sign_in', botCheck: false, by: 'ai'};
+  const fresh = !form && sent.fresh === true && (looks.set(sent.url, (looks.get(sent.url) || 0) + 1), looks.get(sent.url));
+  if (fresh > 1) return {role: 'no-form', kind: 'other', applyButton: '', botCheck: /dialogCheck/.test(sent.url), by: 'ai'};   // after the dialog's button
+  if (fresh) return {role: 'no-form', kind: 'posting', applyButton: 'Continue without an account', applyRoute: 'manual', botCheck: false, by: 'ai'};   // the look after a press that brought no form: the dialog's own way on
+  return form ? {role: 'form', kind: 'form', botCheck: false, by: 'ai'} : {role: 'no-form', kind: 'posting', applyButton: BUTTONS[pathOf(sent.url)] || '', botCheck: false, by: 'ai'};
+}
 
 /** The stand-in app: hands out each queued read once on a poll, keeps every step and report by session, answers page kind from the fixture's truth. */
 function startApp() {
@@ -53,16 +64,10 @@ function startApp() {
       asked.push(`${route}${sent.action ? ` ${sent.action}` : ''}${sent.step ? ` ${sent.step}` : ''}${sent.url ? ` ${pathOf(sent.url)}` : ''}`);
       const json = value => { res.writeHead(200, {'content-type': 'application/json', ...POST_CORS}); res.end(JSON.stringify(value)); };
       if (req.method === 'OPTIONS') { res.writeHead(204, POST_CORS); res.end(); return; }   // the extension's preflight, answered as the app's server does (lib/server-http.js)
-      if (route === '/extension/background-apply' && sent.action === 'poll') { const jobs = pending; pending = []; return json({ok: true, jobs}); }
+      if (route === '/extension/background-apply' && sent.action === 'poll') { const jobs = pending, closes = over; pending = []; over = []; return json({ok: true, jobs, closes}); }
       if (route === '/extension/background-apply' && sent.action === 'triage-step') { (steps.get(sent.session) || steps.set(sent.session, []).get(sent.session)).push(sent.step); return json({ok: true}); }
       if (route === '/extension/background-apply' && sent.action === 'triage-read') { reports.set(sent.session, sent); waiters.get(sent.session)?.(sent); return json({ok: true}); }
-      if (route === '/extension/page-kind') {
-        const form = FORM_PATHS.has(pathOf(sent.url));
-        const fresh = !form && sent.fresh === true && (looks.set(sent.url, (looks.get(sent.url) || 0) + 1), looks.get(sent.url));
-        if (fresh > 1) return json({role: 'no-form', kind: 'other', applyButton: '', botCheck: /dialogCheck/.test(sent.url), by: 'ai'});   // after the dialog's button
-        if (fresh) return json({role: 'no-form', kind: 'posting', applyButton: 'Continue without an account', applyRoute: 'manual', botCheck: false, by: 'ai'});   // the look after a press that brought no form: the dialog's own way on
-        return json(form ? {role: 'form', kind: 'form', botCheck: false, by: 'ai'} : {role: 'no-form', kind: 'posting', applyButton: BUTTONS[pathOf(sent.url)] || '', botCheck: false, by: 'ai'});
-      }
+      if (route === '/extension/page-kind') { if (!/moved=never/.test(sent.url)) json(kindOf(sent)); return; }   // moved=never: an answer that never comes
       return json({ok: true});
     });
   });
@@ -171,4 +176,60 @@ test('in the person\'s browser every way of opening the form leads this tab to i
     }
     assert.deepEqual(ended, Object.fromEntries(Object.keys(ended).map(how => [how, 'form'])));
   } finally { await own.close(); }
+}));
+
+// Why (13 Dec 2026, live): a posting sent on to an address with its own #part lost the app's mark; the extension never knew the tab, and the read sat 30 s at "opened", twice, without a report.
+for (const [index, [to, expected]] of [['form', {role: 'form'}], ['gone', {unreadable: true, why: 'posting_gone'}], ['signin', {unreadable: undefined, why: 'login'}]].entries()) {
+  test(`a posting the site sends on to an address with its own #part is read (${to})`, {timeout: READ_MS + 30000}, clocked(READ_MS + 15000, async () => {
+    closeOnHang();
+    const session = `tr0000000m${index}`.slice(-10), reported = new Promise(resolve => waiters.set(session, resolve));
+    pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?moved=${to}`, session), mode: 'read'});
+    at('the poll that hands the read over');
+    await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+    at('the read\'s report');
+    const report = await reportOf(reported);
+    assert.ok(report, `no report. Steps told: ${JSON.stringify(steps.get(session) || [])}`);
+    assert.deepEqual(to === 'form' ? {role: report.look?.role} : {unreadable: report.unreadable, why: report.why}, expected, JSON.stringify(report));
+    at('the read\'s tab closed');
+    const landed = page => page.url().includes('#from=');   // the tab's address names no session any more
+    await pollUntil(() => context.pages().filter(landed).map(page => page.url()), open => open.length === 0, {capMs: capOf(10000), tickMs: 100});   // closed right after the report
+    assert.deepEqual(context.pages().filter(landed).map(page => page.url()), [], 'the tab of a read that ended stays open');
+  }));
+}
+
+test('a read the app stopped waiting for closes its tab, also where a redirect took the mark', {timeout: 60000}, clocked(50000, async () => {
+  closeOnHang();
+  const session = 'tr0000000t', landed = page => page.url().includes('moved=never');
+  pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?moved=silent`, session), mode: 'read'});
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  at('the page the redirect leads to');
+  await pollUntil(() => steps.get(session) || [], told => told.includes('looking'), {capMs: capOf(10000), tickMs: 100});
+  const open = context.pages().filter(landed);
+  assert.equal(open.length, 1, 'the read waits on its page');
+  over = [{session}];
+  at('the app gives the read up');
+  const closed = open[0].waitForEvent('close', {timeout: capOf(10000)});   // throws, naming the event, when the tab stays
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  await closed;
+}));
+
+test('a page the person opened is never taken for the app\'s, also when its site redirects the same way', {timeout: READ_MS + 30000}, clocked(READ_MS + 15000, async () => {
+  closeOnHang();
+  const page = await context.newPage(), from = asked.length;
+  at('the person\'s page, sent on by its site');
+  await page.goto(`${SCRIPTED.url}?moved=signin`, {waitUntil: 'load', timeout: capOf(10000)});
+  assert.match(page.url(), /#from=/);
+  const id = await worker.evaluate(async () => (await globalThis.chrome.tabs.query({})).find(tab => /#from=/.test(tab.url))?.id);
+  assert.ok(id);
+  // The app's own read takes the same redirect after it: once that one has reported, a wrong claim of the person's tab would have been made too.
+  const session = 'tr0000000p', reported = new Promise(resolve => waiters.set(session, resolve));
+  pending.push({session, url: sessionTabUrl(`${SCRIPTED.url}?moved=form`, session), mode: 'read'});
+  at('the app\'s own read by the same redirect');
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  assert.equal((await reportOf(reported))?.look?.role, 'form');
+  const kept = await worker.evaluate(() => globalThis.chrome.storage.session.get(null));
+  // The person's page is the sign-in page and the read's is the form, so an ask names whose page was looked at.
+  assert.deepEqual(asked.slice(from).filter(line => line.endsWith(SIGNUP.accountPath)), [], 'the person\'s page was looked at');
+  assert.deepEqual([kept[`armed:${id}`], kept[`session:${id}`], page.isClosed()], [undefined, undefined, false]);
+  await page.close();
 }));

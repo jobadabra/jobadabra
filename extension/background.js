@@ -1,6 +1,6 @@
 // The background worker owns app-opened fill tabs, their next pages/popups, Claude hand-off, panel messages and connection checks.
 // Fill results appear in the page panel and toolbar badge.
-import {displayText,displayStepText} from './display-cache.js';
+import {displayText} from './display-cache.js'; import {stepBox} from './step-box.js';
 import {NO_APP, api, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
 import {plainWhy,plainWhyDisplay} from './ai-reply.js';
@@ -29,7 +29,7 @@ import {tellPanel} from './page-notes.js';
 import {fillWaitsForAllow, resumeFillWaiting, watchUnallowedFillTabs} from './site-allow.js';
 import {createReadyHandoff} from './ready-handoff.js';
 import {startRefusedReads} from './refused-read.js'; import {startLinkedinSession} from './linkedin-session.js';
-import {startEarlyDim} from './early-dim.js'; import {sayApply, forgetApply} from './apply-state.js';
+import {startEarlyDim} from './early-dim.js'; import {watchRedirectedMarks} from './redirect-mark.js'; import {sayApply, forgetApply} from './apply-state.js';
 // The tab we may touch: Chrome reuses a tab id after its tab closes, and the user can navigate the tab elsewhere
 // while a fill is still running, so every injection asks the tab what it shows first (tab-pages.js).
 async function onPage(tabId, url) {
@@ -61,7 +61,7 @@ const started = new Set();
 const armedLogged = new Set();
 const panelRefused = new Set();
 const readyHandoff = createReadyHandoff({chrome, api: (path, init) => settings().then(config => api(config, path, init)), sessionGet, move: moveTab, decide, mark: FILL_MARK});   // Open in my browser (ready-handoff.js)
-chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+const openMarked = async (tabId, info, tab) => {
   if (!tab.url?.includes(`#${FILL_MARK}`)) return;
   // A mark added to a tab already open changes only its address (a hash change: no loading status).
   if (info.status !== 'loading' && info.status !== 'complete' && !info.url?.includes(`#${FILL_MARK}`)) return;
@@ -93,7 +93,14 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   await readyHandoff.restoreHandoff(tabId);   // the night's values first; the normal fill takes over for the rest
   // The job, not this page: a page the extension carried the mark onto (an agency's form) belongs to the posting that led to it.
   await consider(tab, await jobOf(tab));
-});
+};
+chrome.tabs.onUpdated.addListener(openMarked);
+// A redirect took the mark: begun as a marked tab, then read as a later page of an armed one (also when it finished loading before it was armed).
+watchRedirectedMarks({claim: async (tabId, url) => {
+  decide('tab', 'the mark was lost in a redirect: the tab is still the app\'s', {tab: tabId});
+  await openMarked(tabId, {status: 'loading'}, {url});
+  await lookIfLoaded(tabId);
+}});
 
 // The panel is injected only into a tab the desktop app opened, a later page in that tab, or a tab that tab
 // opened. A new document gets the scripts again. Nothing is injected into a tab the user opened themselves.
@@ -198,14 +205,17 @@ chrome.tabs.onCreated.addListener(async tab => {
   try { host = new URL(tab.pendingUrl || tab.url || '').hostname; } catch { /* the address is not ready yet */ }
   decide('panel', 'following a tab this session opened', {host, why: 'child'});
   await closePosting(tab, host);
-  // A page that loads faster than the lines above finish (a local or cached one) completed before this tab was armed, and the load listener above
-  // let it go: nothing looks at it again. Look now, if it is already loaded; `consider` runs a page only once, so a page still loading is not doubled.
-  const live = await chrome.tabs.get(tab.id).catch(() => null);
-  if (live?.status !== 'complete' || !/^https:/.test(live.url || '') || live.url.includes(`#${FILL_MARK}`) || neverForm(live.url)) return;
+  await lookIfLoaded(tab.id);
+});
+// A page that loads faster than a tab is armed (a local or cached one) completed before that, and the load listener above let it go: nothing looks at it again.
+// Look now, if it is already loaded and armed; `consider` runs a page only once, so a page still loading is not doubled.
+async function lookIfLoaded(tabId) {
+  const live = await chrome.tabs.get(tabId).catch(() => null);
+  if (live?.status !== 'complete' || !/^https:/.test(live.url || '') || live.url.includes(`#${FILL_MARK}`) || neverForm(live.url) || !(await sessionGet(`armed:${tabId}`))[`armed:${tabId}`]) return;
   await markPage(live.id, live.url);
   await arm(live.id, 'next page');
   await consider(live, await jobOf(live));
-});
+}
 
 // A progress panel on the page while a tab fills itself (the popup is closed then). `url`: the page being filled —
 // nothing is drawn when that tab has moved on to another site (or its id came back as a different tab).
@@ -223,25 +233,6 @@ async function progress(tabId, text, url = '', verdict = 'done') {
 // The step a fill is on, per tab: a panel that appears after the step was announced (the fill started before the page
 // had one) asks for it, shows it itself, and the floating box goes (2 Oct 2026: both were on screen for the whole wait).
 const stepNow = new Map();
-// The floating step box: drawn, updated, or (with no text) removed. Only for pages whose panel can't show the step.
-function stepBox(tabId, message) {
-  return chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', args: [displayStepText(message)], func: message => {
-    let box = document.getElementById('jobadabra-progress');
-    // The panel (review.js) shows the step itself: never a second copy of it in the corner.
-    if (!message || document.getElementById('jobadabra-review-host')) { box?.remove(); return; }
-    if (!box) {
-      box = Object.assign(document.createElement('div'), {id: 'jobadabra-progress'});
-      box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483647;max-width:320px;background:#132439;color:#fff;' +
-        'border-radius:10px;padding:12px 14px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 6px 24px #0008;display:flex;gap:10px';
-      const spin = document.createElement('span');
-      spin.style.cssText = 'flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;border:2px solid #3b5170;border-top-color:#ffb224';
-      spin.animate([{transform: 'rotate(0)'}, {transform: 'rotate(360deg)'}], {duration: 800, iterations: Infinity});
-      box.append(spin, document.createElement('span'));
-      document.documentElement.append(box);
-    }
-    box.lastChild.textContent = `Jobadabra: ${message}`;
-  }}).catch(() => {});
-}
 
 // "Didn't fill: <reason>" with a Fill anyway button on the page itself.
 async function ineligibleNote(tabId, reason, partly = false) {   // partly: your details were filled before the verdict came (flow.js, owner 11 Oct 2026)
