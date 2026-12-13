@@ -14,6 +14,7 @@ import * as factAsks from './fact-asks.js';
 import {validateAlias} from '../shared/alias-schema.js';
 import {validateRecipe, whyWord} from '../shared/recipe-schema.js';
 import {installId} from './app-feedback.js';
+import {cloudTest, siteBase} from './cloud-test.js';
 import {cleanHost} from './host-clean.js';
 import {RESULT_STATES} from './application-result.js';
 import {addAnswer, mergeAnswers} from './answer-counts.js';
@@ -26,7 +27,7 @@ import {counts as otherCounts, otherStore} from './ladder/other.js';
 import {REPAIRS_SENT, repairDelta} from './ladder/repair-feed.js';
 import {forgetToken, installToken} from './install-token.js';
 
-export const SITE = 'https://www.jobadabra.top';
+export const SITE = siteBase();
 const CACHE = 'recipes-cache.json';
 const TTL_MS = 6 * 3600 * 1000;
 const FLUSH_MS = 5 * 60 * 1000;
@@ -50,7 +51,8 @@ export const siteIsOff = () => !!siteOff;
 export const siteOffReason = () => siteOff;
 // For what a person presses (Free AI, Always on, Ready to send, a report, Pro): refused only when the run is a test, the twin, CI or a smoke run. The owner's app
 // run from source (DEV_BUILD) may use them (21 Oct 2026: "I cannot choose Free AI"). The automatic traffic (packs, learning, analytics) keeps `siteIsOff`/`enabled`.
-export const siteOffForUser = () => !!siteOff && siteOff !== DEV_BUILD;
+// The cloud test (lib/cloud-test.js) is a test run that may ask its one site; the automatic traffic stays off there too.
+export const siteOffForUser = () => !!siteOff && siteOff !== DEV_BUILD && !cloudTest();
 // An install that opted into beta (Settings → Beta) also tests canary learning (site/src/canary-reach.js, owner 9 Oct 2026).
 export const betaHeader = storage => (storage.settings().betaChannel === true ? {'X-Beta': '1'} : {});
 export const enabled = storage => !siteOff && storage.settings().telemetry !== false;

@@ -4,11 +4,12 @@
 // screenshot, the redacted logs, this screen's data and the Profile snapshot (lib/feedback-bundle.js, held by lib/feedback-handlers.js), plus the name of the page it was sent from. The platform is "win32 10.0.19045 x64".
 import os from 'node:os';
 import {feedbackText} from '../i18n/feedback-notices.js';
+import {siteBase} from './cloud-test.js';
 import {number} from '../i18n/format.js';
 
 /** The platform line every feedback carries: "win32 10.0.19045 x64" (platform, OS version, architecture). Why (2 Nov 2026, owner): a tester's OS build is where a setup bug starts. */
 export const platformLine = () => `${process.platform} ${os.release()} ${process.arch}`;
-export const ENDPOINT = 'https://www.jobadabra.top/api/feedback';
+export const ENDPOINT = `${siteBase()}/api/feedback`;
 
 export function installId(storage) {
   let id = storage.settings().telemetryId;  // the same random id as technical reports

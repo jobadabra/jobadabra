@@ -11,6 +11,8 @@ A second, throwaway app (its own window, port and folder in the temp folder) who
 4. Press Apply on a practice job. When it submits: the terminal prints `CAUGHT <host><path>: field=value, …`, and the job's **Application → Practice** lists when, how and every field as sent (a password shows `[hidden]`).
 5. Ctrl-C ends it and removes its lock and certificate files.
 
+The same idea against our servers, with the computer off: `npm run practice:cloud -- <staging|real> [new|caught|offline]`. It works only while the site names its made-up person; steps, cost and stop are in [the plan](superpowers/plans/2026-12-13-scheduled-apply.md#the-first-real-test-with-the-computer-off).
+
 ## What is real and what is not
 | | In practice |
 |---|---|

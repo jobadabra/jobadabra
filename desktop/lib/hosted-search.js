@@ -7,6 +7,7 @@ import path from 'node:path';
 import '../i18n/setup-notices.js';
 import {withDisplay} from '../i18n/display-values.js';
 import {FREE_BASE, TRIAL_KEY, ensureTrialKey, isFreeKey} from './ai-free.js';
+import {handOverRefusal} from './cloud-test.js';
 import {refusedToday} from './install-token.js';
 import {siteOffForUser} from './recipes.js';
 import {cadence} from './cadence.js';
@@ -48,6 +49,8 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
   const key = given || keyOf(storage);   // `key`: one minted for an install that runs on its own engine (lib/ready-site.js)
   if (!key || !isFreeKey(key) || siteOffForUser()) return {ok: false, error: NO_KEY};
   if (twinMayNot(route, method)) return {ok: false, error: TWIN_NO_WRITE};
+  const testNo = handOverRefusal(body);   // the cloud test sends our own form only, looked at here, the last step before the site
+  if (testNo) return {ok: false, error: testNo};
   try {
     const response = await fetcher(`${BASE}${route}`, {method, headers: {'x-api-key': key, 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
     const text = await response.text(), json = (() => { try { return JSON.parse(text); } catch { return {}; } })();
