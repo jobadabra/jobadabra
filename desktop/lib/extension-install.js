@@ -167,10 +167,10 @@ export function openInChrome(url, {exec = openBrowserApp, platform = process.pla
 export const STORE_URL = 'https://chromewebstore.google.com/detail/jobadabra/nmbnjhmpofifgcdalfefddbiihccogoi';
 export const openStorePage = (options = {}) => openInChrome(STORE_URL, options);
 
-// A browser's own extensions page: chrome://extensions, edge://extensions…
-export const extensionsUrl = browser => `${schemeOf(browser)}://extensions`;
+/** A browser's own extensions page: chrome://extensions, edge://extensions…; with `id`, that extension's own page there, which shows its version. */
+export const extensionsUrl = (browser, id = '') => `${schemeOf(browser)}://extensions${id ? `/?id=${id}` : ''}`;
 
 // The two pages the install flow needs: the browser's own extensions list, and the extension's options page, whose
 // "Connect to the Jobadabra app" is what makes it start reporting.
-export const openExtensionsPage = (options = {}) => openInChrome(extensionsUrl(options.browser), options);
+export const openExtensionsPage = (options = {}) => openInChrome(extensionsUrl(options.browser, options.id), options);
 export const openOptionsPage = (folder, options = {}) => openInChrome(`chrome-extension://${extensionId(folder)}/options.html`, options);

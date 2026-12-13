@@ -54,5 +54,11 @@ test('the server counts a check-in at the reported version rule and logs which c
     assert.equal(server.extensionSeen().id, FOLDER);
     await call('/extension/tabs', {urls: [], version: '0.9.756'}, token);
     assert.equal(server.extensionSeen().version, '0.9.756', 'no reload recorded: the manifest');
+    // Why (13 Dec 2026, owner's card said "v0.9.795 · up to date" while Chrome ran 0.9.786): an app run from a checkout counted the STORE copy's reload too, though that reload brought the same files back.
+    const STORE = 'nmbnjhmpofifgcdalfefddbiihccogoi';
+    const fromStore = body => fetch(`http://127.0.0.1:${server.PORT}/extension/tabs`, {method: 'POST', body: JSON.stringify({urls: [], browser: 'store-chrome', ...body}),
+      headers: {Origin: `chrome-extension://${STORE}`, 'Content-Type': 'application/json', Authorization: `Bearer ${token}`}});
+    assert.equal((await fromStore({version: '0.9.786', reloadedFor: '0.9.795'})).status, 200);
+    assert.deepEqual([server.extensionSeen().id, server.extensionSeen().version], [STORE, '0.9.786'], 'a store copy counts at the version it runs');
   } finally { running?.close?.(); }
 });

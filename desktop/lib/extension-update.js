@@ -43,13 +43,12 @@ export function updateOf({seen, latest, store}) {
   return olderThan(version, store) ? is('update', store) : is('on-way');
 }
 
-/** The window's question, answered from the last check-in; the store is asked only for a store copy older than the app. */
+/** The window's question, answered from the last check-in. newest: the store's version, '' when it did not answer; the card names it in every state (owner, 13 Dec 2026), so the store is asked whatever copy runs. */
 export function createExtensionUpdate({seen = server.extensionSeen, latest = server.latestExtension, readStore = storeReader(), now = Date.now} = {}) {
   let first = {key: '', at: 0};
   return async () => {
-    const copy = seen(), ships = latest();
-    const behind = copy?.id === STORE_EXTENSION_ID && !!copy.version && !!ships && olderThan(copy.version, ships);
-    const found = updateOf({seen: copy, latest: ships, store: behind ? await readStore(now()) : ''});
+    const copy = seen(), ships = latest(), newest = await readStore(now());
+    const found = {...updateOf({seen: copy, latest: ships, store: newest}), newest};
     const key = found.target && `${found.version} ${found.target}`;
     if (key !== first.key) first = {key, at: now()};
     return key && now() - first.at < GRACE_MS ? {...found, state: ''} : found;
