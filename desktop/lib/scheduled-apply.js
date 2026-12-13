@@ -43,10 +43,10 @@ export function nextApplyAt(settings, kind, now = Date.now()) {
   return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
 }
 
-/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, no application open, and startable (lib/apply.js). Best score first. Pure. */
-export const mayTake = (jobs, {taken = [], open = () => false, allowIneligible = false} = {}) => {
-  const before = new Set(taken);
-  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !before.has(job.url) && !open(job.url)).sort((a, b) => b.fit - a.fit);
+/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, no application open, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
+export const mayTake = (jobs, {taken = [], later = [], open = () => false, allowIneligible = false} = {}) => {
+  const before = new Set(taken), last = new Set(later);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
 };
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
@@ -58,7 +58,7 @@ export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cade
 
 /** -> {check()}: one look at both schedules, never two at once, never throws. `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
 export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), clock = Date.now, log = appLog}) {
-  const save = (kind, patch) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [kind]: patch}});
+  const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
   let busy = false;
 
@@ -77,7 +77,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
 
   /** The pool: the best candidates whose form check puts them in one of `groups`, at most `n`. -> Set of links. */
   async function pool(jobs, {n, groups, allowIneligible}) {
-    const step = readiness(), ready = new Set(), unread = [];
+    const step = readiness(), ready = new Set(), unread = [], later = [];
     if (!step) return ready;
     const fresh = !sessions.list().some(item => item.background && !item.outcome);   // the controller's own rule for a read (triageRead)
     let checks = 0;
@@ -86,12 +86,14 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
       const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
       if (stop) break;
       if (made) checks++;
-      if (fresh && (!read || read.unreadable)) { unread.push(job.url); continue; }   // it would come first again at every run
+      if (!read) { if (fresh) later.push(job.url); continue; }   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job stays, after the others; it never uses up every run's checks
+      if (read.unreadable) { unread.push(job.url); continue; }   // the page itself could not be read: not opened again at every run
       const split = splitBatch([job], () => read, {allowIneligible});
       if (groups.some(group => split[group].length)) ready.add(job.url);
     }
     remember('unread', unread);
-    log('apply', 'scheduled pool', {candidates: jobs.length, checks, ready: ready.size, unread: unread.length, storedOnly: !fresh});
+    if (fresh) save('later', later);
+    log('apply', 'scheduled pool', {candidates: jobs.length, checks, ready: ready.size, unread: unread.length, failed: later.length, storedOnly: !fresh});
     return ready;
   }
 
@@ -104,10 +106,10 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     const can = canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);
     if (!can.ok) return log('apply', 'scheduled run skipped', {kind, why: can.error});   // before any kit is drafted: a batch that cannot start prepares nothing
     const mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
-    const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], open: url => !!sessions.byUrl(url), allowIneligible});
+    const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible});
     const ready = await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible});
     if (!ready.size) return log('apply', 'scheduled run: no job is ready', {kind});
-    const only = async (store, limit, ...rest) => { const read = await list(store, WIDE_READ, ...rest); return {...read, jobs: read.jobs.filter(job => ready.has(job.url))}; };
+    const only = async store => { const read = await list(store, WIDE_READ); return {...read, jobs: read.jobs.filter(job => ready.has(job.url))}; };
     const result = await applyBatch({mode: 'settings', pick: MODES[kind], n: ready.size}, {list: only});
     const started = (result?.outcomes || []).filter(item => item.status === 'started').map(item => item.url);
     remember('taken', started);

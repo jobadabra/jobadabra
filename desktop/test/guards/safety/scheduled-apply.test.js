@@ -140,13 +140,24 @@ test('with both on, Apply for me sends the ready forms and Ready to send fills t
   assert.deepEqual(state.batches.map(batch => [batch.pick, batch.offered]), [['auto', [jobs[0].url, jobs[2].url, jobs[3].url]], ['fill', [jobs[1].url]]]);
 });
 
-test('a run makes at most 8 new checks, and a form that could not be read is not tried at every run', async () => {
-  const jobs = Array.from({length: 12}, (_, n) => job(n + 1, {fit: 95 - n})), reads = Object.fromEntries(jobs.map(each => [each.url, null]));
+test('a run makes at most 8 new checks, and a page that could not be read is not opened at every run', async () => {
+  const jobs = Array.from({length: 12}, (_, n) => job(n + 1, {fit: 95 - n})), reads = Object.fromEntries(jobs.map(each => [each.url, {unreadable: true}]));
   const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, reads});
   await check(); await go(at(9, 3));
   assert.equal(state.checked.length, MAX_CHECKS);
   await go(at(17, 3));
   assert.deepEqual(state.checked.slice(MAX_CHECKS), ['J9', 'J10', 'J11', 'J12']);
+});
+
+test('a check that failed is tried again at a later run, after the jobs not tried yet, and is taken once it works', async () => {
+  const jobs = Array.from({length: 10}, (_, n) => job(n + 1, {fit: 95 - n})), reads = Object.fromEntries(jobs.map(each => [each.url, null]));
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, reads});
+  await check(); await go(at(9, 3));
+  assert.deepEqual([state.batches.length, state.settings.scheduledApply.unread], [0, undefined]);
+  for (const url of Object.keys(reads)) delete reads[url];
+  await go(at(17, 3));
+  assert.deepEqual(state.checked.slice(MAX_CHECKS), ['J9', 'J10', 'J1'], 'the two not tried come first, then the best that failed');
+  assert.equal(state.batches[0].n, 3);
 });
 
 test('while a form waits in the hidden browser only stored checks are used, and no form is marked unread for it', async () => {
