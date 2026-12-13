@@ -17,6 +17,11 @@ export function gmailState(readItem = keychain) {
   return email && password ? {connected: true, email} : {connected: false};
 }
 
+/** Whether Gmail is connected, by the route that reads it now (Truto's, or the app password while that is switched back on): the one place that answers it for
+ * Settings, the window and the offers. Why (13 Dec 2026): lib/gmail-offer.js read the app password by itself, so a person connected through Truto was asked to
+ * connect again. `truto` is the route switch (tests pass their own). */
+export const gmailNow = (readItem = keychain, truto = GMAIL_THROUGH_TRUTO) => (truto ? trutoState(readItem) : gmailState(readItem));
+
 /** Gmail's address and app password for Always on (the GitHub repo's secrets GMAIL_ADDRESS, GMAIL_APP_PASSWORD; src/sources/gmail_imap.py
  * credentials reads them there): both or nothing. Never logged. */
 export function gmailSecrets(readItem = keychain) {
@@ -55,7 +60,7 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
   // Demo mode: never this computer's store (the reference screenshots). The demo account has Gmail connected, as it had through the Google
   // sign-in, so Focus and Suggestions draw as before; JOBADABRA_DEMO_GMAIL=off shows the card not connected.
   // gmailConnect and gmailDisconnect are answered by demo mode's guard before they get here (lib/demo.js BLOCKED).
-  ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com'} : {connected: false}) : gmailState()));
+  ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com'} : {connected: false}) : gmailNow(keychain, false)));
   ipcMain.handle('gmailConnect', async (_event, given = {}) => {
     const answer = await trackFlow('gmail', 'app-password', attempt => { attempt.step('save'); return gmailConnect(given, run); }).catch(() => null);
     appLog('connections', 'Gmail app password tested', {ok: !!answer?.ok, code: answer?.code || ''});   // never the address's password, never Gmail's text
@@ -80,7 +85,7 @@ export function registerGmailHandlers({DEMO, ipcMain, pipeline, storage, appLog,
 function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openExternal, post, cloud = () => false, github = null}) {
   const run = (args, input = '') => pipeline.run(storage, args, () => {}, {}, {onChild: child => { child.stdin.on('error', () => {}); child.stdin.end(input); }});
   ipcMain.handle('gmailStatus', () => (DEMO ? (process.env.JOBADABRA_DEMO_GMAIL !== 'off' ? {connected: true, email: 'alex.morgan@example.com', via: 'truto'} : {connected: false, via: 'truto'})
-    : trutoState(keychain)));
+    : gmailNow(keychain, true)));
   ipcMain.handle('gmailConnect', async () => {
     const answer = await trackFlow('gmail', 'truto', attempt => connectGmail({run, openExternal, post, step: attempt.step})).catch(() => ({ok: false, code: 'failed'}));
     appLog('connections', 'Gmail connected through Truto', {ok: !!answer.ok, code: answer.code || ''});   // never the address, the tenant or the account id
