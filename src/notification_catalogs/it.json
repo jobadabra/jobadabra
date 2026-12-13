@@ -131,6 +131,16 @@
     "one": "{count} modulo l’ha chiesto. I prossimi useranno la tua risposta.",
     "other": "{count} moduli l’hanno chiesto. I prossimi useranno la tua risposta."
   },
+  "try.languageText": {
+    "one": "{language}: {count} offerta lo chiede. I prossimi moduli useranno la tua risposta.",
+    "other": "{language}: {count} offerte lo chiedono. I prossimi moduli useranno la tua risposta."
+  },
+  "try.language.de": "Tedesco",
+  "try.language.fr": "Francese",
+  "try.language.it": "Italiano",
+  "try.language.es": "Spagnolo",
+  "try.language.pt": "Portoghese",
+  "try.language.nl": "Olandese",
   "insight.basedApplications": {
     "one": "Sulla base dei dati delle candidature, {count} candidatura.",
     "other": "Sulla base dei dati delle candidature, {count} candidature."

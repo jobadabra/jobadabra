@@ -134,6 +134,16 @@
     "one": "{count} Formular hat danach gefragt. Jedes spätere nutzt deine Antwort.",
     "other": "{count} Formulare haben danach gefragt. Jedes spätere nutzt deine Antwort."
   },
+  "try.languageText": {
+    "one": "{language}: {count} Stelle verlangt es. Jedes spätere Formular nutzt deine Antwort.",
+    "other": "{language}: {count} Stellen verlangen es. Jedes spätere Formular nutzt deine Antwort."
+  },
+  "try.language.de": "Deutsch",
+  "try.language.fr": "Französisch",
+  "try.language.it": "Italienisch",
+  "try.language.es": "Spanisch",
+  "try.language.pt": "Portugiesisch",
+  "try.language.nl": "Niederländisch",
   "insight.basedApplications": {
     "one": "Auf Basis von Bewerbungsdaten, {count} Bewerbung.",
     "other": "Auf Basis von Bewerbungsdaten, {count} Bewerbungen."

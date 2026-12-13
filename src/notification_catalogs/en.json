@@ -128,6 +128,16 @@
     "one": "{count} form asked for it. Every later form uses your answer.",
     "other": "{count} forms asked for it. Every later form uses your answer."
   },
+  "try.languageText": {
+    "one": "{language}: {count} job asks for it. Every later form uses your answer.",
+    "other": "{language}: {count} jobs ask for it. Every later form uses your answer."
+  },
+  "try.language.de": "German",
+  "try.language.fr": "French",
+  "try.language.it": "Italian",
+  "try.language.es": "Spanish",
+  "try.language.pt": "Portuguese",
+  "try.language.nl": "Dutch",
   "insight.basedApplications": {
     "one": "Based on applications data, {count} application.",
     "other": "Based on applications data, {count} applications."

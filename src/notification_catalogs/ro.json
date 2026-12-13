@@ -144,6 +144,17 @@
     "other": "{count} de formulare au cerut asta. Următoarele folosesc răspunsul tău.",
     "few": "{count} formulare au cerut asta. Următoarele folosesc răspunsul tău."
   },
+  "try.languageText": {
+    "one": "{language}: {count} job o cere. Următoarele formulare folosesc răspunsul tău.",
+    "other": "{language}: {count} de joburi o cer. Următoarele formulare folosesc răspunsul tău.",
+    "few": "{language}: {count} joburi o cer. Următoarele formulare folosesc răspunsul tău."
+  },
+  "try.language.de": "Germană",
+  "try.language.fr": "Franceză",
+  "try.language.it": "Italiană",
+  "try.language.es": "Spaniolă",
+  "try.language.pt": "Portugheză",
+  "try.language.nl": "Neerlandeză",
   "insight.basedApplications": {
     "one": "Pe baza datelor candidaturilor, {count} candidatură.",
     "other": "Pe baza datelor candidaturilor, {count} de candidaturi.",

@@ -38,3 +38,12 @@ test('"Don\'t keep" is respected, a saved fact is skipped, an unread Profile ask
   assert.equal(stillMissing(asked, []).id, 'nationality', 'a tie keeps the order of the catalogue');
   assert.equal(stillMissing(asked, null), null);
 });
+
+test('languages postings require count too, the most asked one named; a job found by its form and its posting counts once', () => {
+  const jobs = [job(1, ['Languages']), job(2, ['Languages']), job(3, []), job(4, [], {status: 'applied'}), job(5, ['Notice period'])];
+  const link = n => `https://jobs.example/${n}`, languages = {[link(1)]: ['de'], [link(2)]: ['de', 'fr'], [link(3)]: ['fr', 'de'], [link(4)]: ['fr'], [link(9)]: ['fr']};
+  assert.deepEqual(askedFacts({jobs, languages}).map(({id, count, language, url}) => ({id, count, language, url})), [{id: 'languages', count: 3, language: 'de', url: link(1)}]);
+  assert.equal(askedFacts({jobs, languages: {[link(1)]: ['de']}})[0].language, undefined, 'the forms asked more: their count, their words');
+  assert.deepEqual(names(jobs.slice(2, 3), {languages}), [], 'one job is not enough');
+  assert.deepEqual(names(jobs, {languages, never: ['languages']}), []);
+});

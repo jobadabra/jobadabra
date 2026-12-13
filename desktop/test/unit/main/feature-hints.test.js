@@ -14,11 +14,11 @@ const job = (n, extra = {}) => ({url: `https://jobs.example/${n}`, code: `j${n}`
 const STRONG = [job(1), job(2), job(3)], GAIN = {url: 'https://jobs.example/1', from: 80, to: 88};
 
 // One person's app on its second day of use: its saved lists, what was used, what was sent, and a clock to move.
-function person(t, {jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1, newsIds = [], setupDone = true} = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-hints-')), sent = [], me = {jobs, focus, used: new Set(used), now: START, setupDone, sent};
+function person(t, {languages_asked, jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1, newsIds = [], setupDone = true} = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-hints-')), sent = [], me = {languages_asked, jobs, focus, used: new Set(used), now: START, setupDone, sent};
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   for (const draft of drafts) { fs.mkdirSync(path.join(dir, 'interviews', draft.id), {recursive: true}); fs.writeFileSync(path.join(dir, 'interviews', draft.id, 'meta.json'), JSON.stringify(draft)); }
-  const lists = {jobs: () => ({jobs: me.jobs}), focus: () => ({focus: {items: me.focus}})};
+  const lists = {jobs: () => ({jobs: me.jobs, languages_asked: me.languages_asked}), focus: () => ({focus: {items: me.focus}})};
   const storage = {path: name => path.join(dir, name), settings: () => ({setupDone: me.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
     readText: name => { const list = lists[path.basename(name, '.json')]; if (name.startsWith('view-cache/')) return list ? JSON.stringify({at: '', workspace: '', result: list()}) : '';
       return fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : ''; }};
@@ -183,4 +183,12 @@ test('the Monday line: the first feature not tried, at most twice with its hint;
   assert.equal(await me.hints.weekly(async () => null), null, 'Your details could not be read');
   me.hints.weeklySent('fact nationality');
   assert.deepEqual(me.sent.map(each => each.props), [{feature: 'tailor', where: 'weekly', answer: 'shown'}, {feature: 'tailor', where: 'app', answer: 'not-now'}, {feature: 'fact', where: 'weekly', answer: 'shown'}]);
+});
+
+test('languages postings ask for: the hint and the Monday line name the language; never once Your details holds some', async t => {
+  const jobs = [1, 2, 3].map(n => job(n, {fit: 50})), me = person(t, {jobs, languages_asked: Object.fromEntries(jobs.map(one => [one.url, ['de']]))});
+  assert.deepEqual(await me.hints.weekly(async () => []), {name: 'fact languages', env: 'fact:languages:3:de'});
+  assert.equal(await me.hints.weekly(async () => [{label: 'Languages', value: 'French'}]), null);
+  const hint = me.hints.at('jobs', {held: []});
+  assert.deepEqual([hint.fact, hint.count, hint.language, hint.url], ['languages', 3, 'de', '']);
 });

@@ -104,6 +104,23 @@ def origin_events(found, events):
     return [event for key in sorted(leads) for event in events.list(app_id=wanted[key])]
 
 
+# The languages a posting may be counted for, as the extractor names them (src/ai/enrich.py LANGUAGES). Not English, which most postings ask, so it would hide the one worth
+# naming; not 'Other', which has no name. The words for each: desktop/renderer/pages/feature-hints.js and src/ai/try_line.py.
+LANGUAGE_CODES = {'German': 'de', 'French': 'fr', 'Italian': 'it', 'Spanish': 'es', 'Portuguese': 'pt', 'Dutch': 'nl'}
+
+
+def languages_asked(rows, local, facts):
+    """{row's link: [language codes its posting requires]} for the listed jobs this computer's search has read (desktop/lib/asked-facts.js counts them).
+    Why beside the rows, not in them (owner, 13 Dec 2026, "Languages only, free"): a row holds the store's own fields; this is a count of "at least", so a computer without the crawl just counts fewer."""
+    found = {}
+    for row in rows:
+        read = facts.get((local.get(url_key(row['url'])) or {}).get('id')) or {}
+        codes = [LANGUAGE_CODES[each['language']] for each in read.get('languages') or [] if each.get('level') == 'required' and each.get('language') in LANGUAGE_CODES]
+        if codes:
+            found[row['url']] = codes
+    return found
+
+
 def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=None, hide_unscored=False):
     """The Jobs list, best fit first (unscored after scored, then the rule-based rank).
 
@@ -220,7 +237,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     # New this week among the rows not sent: the app adds them to its own count, so a cut list's counts stay whole (7 Oct 2026: "200 new
     # this week" of 1,335). Rows not loaded are unscored or below-strong job matches, never applications.
     week = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
-    return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked),
+    return {'jobs': kept, 'total': len(rows), 'filtered': len(blocked), 'languages_asked': languages_asked(kept, local, facts),
             'review_beyond': sum(1 for r in beyond if r['status'] == 'unreviewed'),   # the Jobs badge counts them too
             # Scored / unscored among the rows not loaded: the app's counts (renderer/jobs-view.js jobCounts, notScored) stay whole on a cut list.
             'scored_beyond': sum(1 for r in beyond if r['fit'] is not None),

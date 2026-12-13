@@ -33,6 +33,8 @@ before(() => {
     // The other lines, drawn from a hint as the picker gives it: where each sits, and what its button starts.
     document.getElementById('job-drawer-layer').hidden = true;
     const {drawHint} = window.__jp;
+    drawHint('jobs', {feature: 'fact', fact: 'languages', count: 3, language: 'de'});
+    const languages = document.querySelector('.view[data-view="jobs"] .feature-hint').innerText;
     drawHint('jobs', {feature: 'batch', count: 4});
     const batch = {text: document.querySelector('.view[data-view="jobs"] .feature-hint').innerText, under: document.querySelector('.view[data-view="jobs"] .feature-hint').previousElementSibling?.id};
     document.querySelector('.view[data-view="jobs"] .feature-hint .secondary').click();
@@ -48,7 +50,7 @@ before(() => {
     prep.back = prepShown();
     drawHint('interviews', {feature: 'record', company: 'Lumen Data'});
     document.querySelector('#iv-tab-overview .feature-hint .secondary').click();
-    return {first, otherTab, again, popup, back, batch, prep, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
+    return {first, otherTab, again, popup, back, languages, batch, prep, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
   }});
 });
 
@@ -63,6 +65,10 @@ test('three strong matches and a job with something to gain: the line offers Tai
 
 test('Not now: gone, and nothing else unasked that day, a pop-up included', live, () => {
   assert.deepEqual([screen.result.again, screen.result.popup, screen.result.back], [null, false, false]);
+});
+
+test('languages postings ask for: the language by its name, and jobs, not forms', live, () => {
+  assert.match(screen.result.languages, /Add your languages once\s+German: 3 jobs ask for it\./);
 });
 
 test('Apply to several: under the notice bar; its button opens Apply to jobs, nothing more', live, () => {

@@ -131,6 +131,16 @@
     "one": "{count} formulario lo ha pedido. Los siguientes usarán tu respuesta.",
     "other": "{count} formularios lo han pedido. Los siguientes usarán tu respuesta."
   },
+  "try.languageText": {
+    "one": "{language}: {count} empleo lo pide. Los próximos formularios usarán tu respuesta.",
+    "other": "{language}: {count} empleos lo piden. Los próximos formularios usarán tu respuesta."
+  },
+  "try.language.de": "Alemán",
+  "try.language.fr": "Francés",
+  "try.language.it": "Italiano",
+  "try.language.es": "Español",
+  "try.language.pt": "Portugués",
+  "try.language.nl": "Neerlandés",
   "insight.basedApplications": {
     "one": "Basado en datos de candidaturas, {count} candidatura.",
     "other": "Basado en datos de candidaturas, {count} candidaturas."

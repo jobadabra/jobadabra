@@ -9,6 +9,7 @@ Owner, 13 Dec 2026: "Yes, as drawn" (the blue line, the 8 features, the limits, 
 - [x] 2/4 App: the list, the daily limit, the 8 hints, the events; the tip line removed (#4672) (proof: desktop/test/unit/main/feature-hints.test.js)
 - [x] 3/4 App: 4 mini-tours, New in this version, the 8-stop first tour, the missing Profile fact (proof: desktop/integration/app/screen-mini-tours.test.js)
 - [x] 4/4 App: the Monday line, or the top missing fact (proof: tests/unit/ai/test_try_line.py, desktop/test/unit/main/weekly-line.test.js)
+- [x] After the plan: languages also counted from what postings require (proof: tests/unit/engine/test_languages_asked.py, desktop/test/unit/main/asked-facts.test.js)
 
 ## In short
 The app keeps one list of features. Each has a condition read from what the person has done. When one is true and the feature was never used,
@@ -71,7 +72,9 @@ Not on the day of the first-launch tour, and it takes that day's slot. Working o
 It is a card at the top of Focus, for the day or until closed.
 
 **The Profile, from real moments (owner, 13 Dec 2026: "Yes, add to fd"):** a line on Jobs names the one fact most forms asked for and the Profile lacks: "Add your notice period once. 4 forms asked for it." [Add it]
-opens Fill your details on that fact. Counted from stored form checks and from what fills met, at least 2 forms, 8 facts (`desktop/lib/asked-facts.js`). Each fact has its own "at most twice". Scorer gaps are left out for now.
+opens Fill your details on that fact. Counted from stored form checks and from what fills met, at least 2 forms, 8 facts (`desktop/lib/asked-facts.js`). Each fact has its own "at most twice". Scorer gaps are left out.
+Languages also count from the open jobs whose posting requires one (owner, 13 Dec 2026: "Languages only, free"): "Add your languages once. German: 3 jobs ask for it." The larger count wins, never the sum.
+English is not counted: most postings ask for it, so it would hide the one worth naming. Read by the search already; no AI call.
 
 ## 5. The Monday message
 One line at the end of the weekly report: "One thing you haven't tried: {feature}. {what it does}. [Open]".

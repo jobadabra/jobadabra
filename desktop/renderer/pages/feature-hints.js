@@ -5,6 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {icon} from '../icons.js';
+import {languageName} from '../match-groups.js';
 import {scoreGain} from '../score-gain.js';
 import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
@@ -27,6 +28,8 @@ const RUN = {
   fact: (hint, doors) => doors.addFact?.(hint),
 };
 const titleOf = hint => t(`pagesFeatureHints.${hint.feature}Title${hint.fact ? `_${hint.fact}` : ''}`, hint);
+const capital = word => word.charAt(0).toLocaleUpperCase() + word.slice(1);   // it starts the line; French or Russian write a language small
+const textOf = hint => (hint.language ? t('pagesFeatureHints.factLanguageText', {...hint, language: capital(languageName(hint.language))}) : t(`pagesFeatureHints.${hint.feature}Text`, hint));
 const label = hint => t(OPENS.has(hint.feature) ? 'pagesFeatureHints.openIt' : hint.feature === 'fact' ? 'pagesFeatureHints.addIt' : 'pagesFeatureHints.tryIt');
 const ask = request => Promise.resolve(window.pilot.discovery?.(request)).catch(() => null);
 
@@ -35,7 +38,7 @@ export function hintLine(hint, doors = {}, done = () => {}) {
   const {feature} = hint, line = el('section', 'alert tone-info feature-hint');
   line.dataset.hint = feature;
   const words = el('div', 'feature-hint-words');
-  words.append(el('b', '', titleOf(hint)), el('p', '', t(`pagesFeatureHints.${feature}Text`, hint)));
+  words.append(el('b', '', titleOf(hint)), el('p', '', textOf(hint)));
   const press = (className, text, answer, run) => {
     const button = Object.assign(el('button', className, text), {type: 'button'});
     button.addEventListener('click', () => { void ask({ask: 'answer', feature, answer}); line.remove(); done(); run?.(); });
