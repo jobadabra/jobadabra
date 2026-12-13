@@ -7,6 +7,7 @@ import {notificationLanguage} from './notification-language.js';
 import * as notifyChannel from './notify-channel.js';
 import {allowed} from './mail-choices.js';
 import {log as appLog} from './log.js';
+import {isScheduled, noteSent} from './scheduled-sessions.js';
 import {createBatchWindow, defaultTimer, perStorage} from './mail-batch.js';
 
 export const ROW = 'app-applied';
@@ -40,6 +41,7 @@ export function createAppliedMessage(storage, {now = Date.now, setTimer = defaul
     add(item) {
       if (!item?.id || seen.has(item.id)) return;
       seen.add(item.id);
+      if (isScheduled(storage, item.id)) { noteSent(storage, item.id); return; }   // Why (13 Dec 2026, owner approved one notification per scheduled run): the run's report counts it and says it (lib/scheduled-report.js)
       batch.add({...item, at: item.at ?? now()});
     },
   };

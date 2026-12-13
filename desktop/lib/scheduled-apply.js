@@ -12,6 +12,7 @@ import {readinessOf} from './apply-readiness-registry.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {APPLY_HOURS, cadence} from './cadence.js';
 import {log as appLog} from './log.js';
+import {createScheduledReport} from './scheduled-report.js';
 import {isTwin} from './twin.js';
 import {linkedinAddress, readableAddress} from './submit-proof.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
@@ -22,7 +23,7 @@ export const PER_RUN = 3, MIN_FIT = 70;
 // Why (13 Dec 2026, owner: "Apply for me should go only for jobs that has apply readiness as 100%"): a new check drafts a kit (AI credit) and opens a form, so a run makes at most this many; a stored check is free.
 export const MAX_CHECKS = 8;
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
-const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, WIDE_READ = 5000;
+const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 5000;
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
 
 const saved = settings => settings.scheduledApply || {};
@@ -56,8 +57,9 @@ export const roomFor = (kind, sessions) => (kind === 'ready'
 /** The split groups a run may take. Apply for me: fully ready forms only. Ready to send: forms that need the person, and the fully ready ones too unless Apply for me is there to send them. Pure. */
 export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
 
-/** -> {check()}: one look at both schedules, never two at once, never throws. `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
-export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), clock = Date.now, log = appLog}) {
+/** -> {check(), look()}: `check` is one look at both schedules, never two at once, never throws; `look` reports a run whose forms are done (lib/scheduled-report.js). `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
+export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), clock = Date.now, log = appLog,
+  report = createScheduledReport(storage, {list, sessions, clock, log})}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
   let busy = false;
@@ -79,6 +81,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     for (const job of jobs) {
       if (ready.size >= n || checks >= MAX_CHECKS) break;
       const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
+      report.step();
       if (stop) break;
       if (made) checks++;
       if (!read) { if (fresh) later.push(job.url); continue; }   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job stays, after the others; it never uses up every run's checks
@@ -103,10 +106,14 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     const mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
     const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible});
     const ready = await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible});
-    if (!ready.size) return log('apply', 'scheduled run: no job is ready', {kind});
+    const chosen = candidates.filter(job => ready.has(job.url)), mark = report.expect(kind, chosen);   // before the batch: its first form may end before the batch answers
+    if (!ready.size) { report.began(mark, []); return log('apply', 'scheduled run: no job is ready', {kind}); }
     const only = async store => { const read = await list(store, WIDE_READ); return {...read, jobs: read.jobs.filter(job => ready.has(job.url))}; };
-    const result = await applyBatch({mode: 'settings', pick: MODES[kind], n: ready.size}, {list: only});
-    const started = (result?.outcomes || []).filter(item => item.status === 'started').map(item => item.url);
+    let result = null, started = [];
+    try {
+      result = await applyBatch({mode: 'settings', pick: MODES[kind], n: ready.size}, {list: only});
+      started = (result?.outcomes || []).filter(item => item.status === 'started').map(item => item.url);
+    } finally { report.began(mark, started); }
     remember('taken', started);
     return log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
   }
@@ -115,6 +122,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     if (busy) return;
     busy = true;
     try {
+      report.together(Object.keys(MODES).every(kind => cadence(storage.settings())[kind] && dueSlot(storage.settings(), kind, clock()) !== null));
       for (const kind of Object.keys(MODES)) {
         const settings = storage.settings(), on = !!cadence(settings)[kind], since = saved(settings)[kind]?.since;
         if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
@@ -123,16 +131,16 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
         save(kind, {since: new Date(clock()).toISOString()});
         await run(kind).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
       }
-    } finally { busy = false; }
+    } finally { busy = false; report.together(false); }
   }
-  return {check};
+  return {check, look: report.look};
 }
 
 /** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes; never in a twin, which runs nothing on a schedule (lib/twin.js). -> {stop()}. */
 export function startScheduledApply(storage, {applyBatch, powerMonitor}) {
   if (isTwin()) return {stop: () => {}};
-  const {check} = createScheduledApply(storage, {applyBatch});
-  const timer = setInterval(check, TICK_MS), first = setTimeout(check, 60 * 1000);
+  const {check, look} = createScheduledApply(storage, {applyBatch});
+  const timer = setInterval(check, TICK_MS), reports = setInterval(look, LOOK_MS), first = setTimeout(check, 60 * 1000);
   powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000));
-  return {stop: () => { clearInterval(timer); clearTimeout(first); }};
+  return {stop: () => { clearInterval(timer); clearInterval(reports); clearTimeout(first); }};
 }

@@ -35,7 +35,7 @@ import {showStop} from '../stop-task.js';
 import {clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
 import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
-import {barLabel, PANEL_KEY, panelMemory} from './activity-panel.js';
+import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
 import {anyFilter, filterBy, listFilter} from '../run-filters.js';
 import {idOf, pickRun, queueWords} from '../run-pick.js';
 import {actionsShown, drawFilters, drawQueueNote, rowPicked} from './runs-tab.js';
@@ -99,6 +99,13 @@ function removeLink(run) {
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
+
+// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens Applying → Ready to send (app.js listens).
+function openRow(run) {
+  if (run.tally) { openActivity(false); document.dispatchEvent(new Event('open-ready-tab')); return; }
+  shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
+  $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
+}
 
 export function renderActivity(fresh) {
   if (!$('activity-panel').hidden) remembered(PANEL_KEY, panelMemory(true, shared.selectedRun));   // another run picked in the open panel
@@ -191,8 +198,7 @@ export function renderActivity(fresh) {
     // A queued task can be taken out of the queue before it starts (owner, 7 Oct 2026): the same inline link as "GitHub ↗", not a button in a button.
     if (run.waiting && run.id) when.replaceChildren(removeLink(run));
     button.append(el('span', 'run-icon', icon(kind.line)), words, when, pill(...runPill(run)));
-    button.addEventListener('click', () => { shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
-      $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true}); });   // a click on a row (focused by the browser, then redrawn) keeps it too
+    button.addEventListener('click', () => openRow(run));
     return button;
   };
   // Every redraw (a click, a refresh, a run's detail arriving) would drop the keyboard focus: if it was on a row, the current row gets it back.

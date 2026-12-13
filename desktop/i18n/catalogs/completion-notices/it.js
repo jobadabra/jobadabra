@@ -57,5 +57,11 @@ export default {
   "whyLists": {"one":"Non è stato possibile leggere {shown} elenco di aziende.","other":"Non è stato possibile leggere {shown} elenchi di aziende.","many":"Non è stato possibile leggere {shown} elenchi di aziende."},
   "whySearches": {"one":"{shown} ricerca di aziende non è stata completata.","other":"{shown} ricerche di aziende non sono state completate.","many":"{shown} ricerche di aziende non sono state completate."},
   "whyEmployers": {"one":"Non è stato possibile controllare {shown} azienda.","other":"Non è stato possibile controllare {shown} aziende.","many":"Non è stato possibile controllare {shown} aziende."},
-  "whySteps": {"one":"{shown} passaggio non è stato completato.","other":"{shown} passaggi non sono stati completati.","many":"{shown} passaggi non sono stati completati."}
+  "whySteps": {"one":"{shown} passaggio non è stato completato.","other":"{shown} passaggi non sono stati completati.","many":"{shown} passaggi non sono stati completati."},
+  "runReady": {"one": "{shown} modulo è pronto per il tuo invio", "other": "{shown} moduli sono pronti per il tuo invio", "many": "{shown} moduli sono pronti per il tuo invio"},
+  "runSent": {"one": "{shown} candidatura inviata", "other": "{shown} candidature inviate", "many": "{shown} candidature inviate"},
+  "runAuto": {"one": "Per {shown} offerta è possibile la candidatura automatica", "other": "Per {shown} offerte è possibile la candidatura automatica", "many": "Per {shown} offerte è possibile la candidatura automatica"},
+  "runAutoMore": {"one": "Per un’altra offerta ({shown}) è possibile la candidatura automatica", "other": "Per altre {shown} offerte è possibile la candidatura automatica", "many": "Per altre {shown} offerte è possibile la candidatura automatica"},
+  "runNeeds": {"one": "{shown} offerta richiede qualcosa da te", "other": "{shown} offerte richiedono qualcosa da te", "many": "{shown} offerte richiedono qualcosa da te"},
+  "runNeedsMore": {"one": "{shown} richiede qualcosa da te", "other": "{shown} richiedono qualcosa da te", "many": "{shown} richiedono qualcosa da te"}
 };

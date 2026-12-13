@@ -4,6 +4,7 @@ import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {asSentence, warnedWords} from '../../i18n/completion-notices.js';
+import {scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
 import {doneTitle, partialSearch, runWarned} from '../run-status.js';
@@ -60,6 +61,7 @@ export function announceRuns({running}) {
 }
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
+  if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
   const said = `${capital(outcome(run))}${whereOf(run)}`;
   toastMessage({title: doneTitle(kind.name, run), body: runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run)});   // a click opens this run's result

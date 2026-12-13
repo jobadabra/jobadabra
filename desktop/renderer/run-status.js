@@ -193,7 +193,7 @@ export function phaseStatus(run, i, at) {
 // A finished run that saved nothing (no result, summary, count, update or message): its pill says No result, its line that the result was not saved, and its
 // run panel offers Read again (pages/activity-render.js), the same in the Actions banner, the drawer, Recent runs and Actions → Runs.
 export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok && !run.off && !run.interrupted && !run.stopped && !run.result && !run.summary && !run.message
-  && run.new == null && !run.updates?.length;
+  && run.new == null && !run.updates?.length && !run.tally;   // tally: a scheduled Apply run's numbers (lib/scheduled-report.js)
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];
