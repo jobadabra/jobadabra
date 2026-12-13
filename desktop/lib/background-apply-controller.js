@@ -19,7 +19,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
-import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
+import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 
 
 const instances = new WeakMap();
@@ -108,12 +108,20 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     } catch (error) { log('apply', 'waiting message not queued', {error: error.message}); }
   };
   const itemFor = session => { const item = terminals.record(String(session || '')); return item?.background ? item : null; };
+  // Why (14 Dec 2026, a user: "it spams my notifications with messages like 'Review and submit this application yourself'"): the extension reports a page that is already the person's at each of its changes, and their own Review, Open and
+  // Cancel come here too. Only the moment a form becomes theirs is news. Guard: test/unit/main/background-apply-told-once.test.js.
+  const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
+  // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
+  const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
   async function markManual(item, reason) {
+    const known = isTheirs(item);
     const state = await store.handoff(item.url, item.id, owner, reason);
     if (state.ok === false) return state;
     cloudAutoOf(storage)?.stopFor(item.id);   // the person's Stop or Cancel reaches the cloud too: it stops that job (cs 4/4). Asked of the persisted list, not of this run's cache: after a restart nothing is cached
     cache(item, state);
+    if (known) return state;
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason});
+    if (OWN_STEPS.has(reason)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
     notify(activityText('needsYou'), activityHandoff(reason), {view: 'sessions', session: item.id}, 'warn');
     tellAway(item, note);
@@ -388,9 +396,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
         const state = await store.checkpoint(item.url, item.id, owner, proof); cache(item, state);
         return {ok: state.ok !== false, continue: state.state === 'filling', manual: HANDOFF.has(state.state), reason: state.reason};
       }
-      const state = await store.ready(item.url, item.id, owner, proof); cache(item, state);
+      const before = latest.get(item.id)?.state, state = await store.ready(item.url, item.id, owner, proof); cache(item, state);
       if (state.mode === 'fill' && state.state === 'ready_for_review') {
-        notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn');
+        tellFilled(item, before);
         return {ok: true, review: true};
       }
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};

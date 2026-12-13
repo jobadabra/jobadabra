@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {submissionPage} from '../../extension/background-submit.js';
 
 // One in-memory store behind the real store interface: two Applications rows with ready kits.
-function rig() {
+function rig(config = {mode: 'fill', chosenAt: 'chosen'}) {
   const apps = new Map(), sections = new Map(), events = [], records = new Map();
   for (const name of ['multi', 'single']) {
     const app = {id: `app-${name}`, url: `https://jobs.example.test/${name}`, stage: 'Kit ready', fit: 90, company: 'Fictional Cloud'};
@@ -26,14 +27,14 @@ function rig() {
   const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => {
     const record = {...item, startedAt: new Date(time).toISOString()}; records.set(item.id, record); return record;
   }};
-  const controller = createBackgroundApplyController({}, {store, now: () => time, started: 0, config: () => ({mode: 'fill', chosenAt: 'chosen'}), uuid: () => `session${++ids}`, terminals,
+  const controller = createBackgroundApplyController({}, {store, now: () => time, started: 0, config: () => config, uuid: () => `session${++ids}`, terminals,
     browser: {ready: () => true, start: async () => ({owner: 'owner'})}, stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []},
     port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
   const poll = async () => (await controller.handle({action: 'poll', owner: 'owner'})).jobs.map(job => job.session);
-  const report = async (session, step, page) => {
+  const report = async (session, step, page, seen = {}) => {
     time += 1000;
     const proof = await controller.judgment({background: {owner: 'owner', session}, sketch: {page}}, {answer: 'ready', step, submitControl: step === 'final' ? 'Send' : '', confidence: 1, botCheck: false});
-    return controller.handle({action: 'ready', owner: 'owner', session, ...proof, requiredComplete: true, safe: true, factsOnly: true});
+    return controller.handle({action: 'ready', owner: 'owner', session, ...proof, requiredComplete: true, safe: true, factsOnly: true, ...seen});
   };
   return {apps: [...apps.values()], controller, poll, report, forget: () => records.clear()};
 }
@@ -63,4 +64,24 @@ test('journey: a form filled by a session this app no longer has is filled again
   const {sessions: [again]} = await controller.enqueue([job], 'fill');
   assert.notEqual(again, 'session1', 'a run of its own, not the closed form');
   assert.deepEqual(await poll(), [again], 'and it really opens the form');
+});
+
+// Why (14 Dec 2026, owner: "Send it (Recommended)"): a checked job "Can be applied automatically" was filled and never sent, because the AI had answered its optional open question. The page is the extension's own last check.
+test('journey: Full automation sends a form whose open question the AI answered; an unfinished answer, and Background, wait for the person', async t => {
+  const button = {tagName: 'BUTTON', textContent: 'Send', getClientRects: () => [1], getBoundingClientRect: () => ({left: 0, top: 0, width: 20, height: 20}), contains: el => el === button};
+  const why = {tagName: 'TEXTAREA', type: 'textarea', id: 'why', name: 'why', value: 'I like this work.', getClientRects: () => [1], checkValidity: () => true, getAttribute: () => null};
+  const look = async (mode, kind) => {
+    const found = {'[data-jobadabra-draft]': [why], [`[data-jobadabra-draft=${kind}]`]: [why]};
+    Object.assign(globalThis, {__jobadabraAsked: {open: () => [], unproven: () => []}, location: {href: 'https://jobs.example.test/single'}, getComputedStyle: () => ({visibility: 'visible', display: 'block'}),
+      document: {querySelectorAll: query => (query.startsWith('button') ? [button] : query.startsWith('input') ? [why] : found[query] || []), elementFromPoint: () => button, title: 'Apply', body: {innerText: 'Apply'}}});
+    return submissionPage('inspect', {control: 'Send', mode});
+  };
+  t.after(() => { for (const name of ['__jobadabraAsked', 'location', 'getComputedStyle', 'document']) delete globalThis[name]; });
+  for (const [mode, kind, sent] of [['auto', 'draft', true], ['auto', 'outline', false], ['fill', 'draft', false]]) {
+    const {apps: [job], controller, poll, report} = rig({mode, chosenAt: '2026-12-14T08:00:00Z', autoConfirmedAt: '2026-12-14T08:00:00Z', auto: {waitMin: 0}});
+    await controller.enqueue([job], mode);
+    await poll();
+    const answer = await report('session1', 'final', 'the only step', await look(mode, kind));
+    assert.deepEqual([answer.submit === true, answer.manual === true], [sent, !sent], `${mode} ${kind}`);
+  }
 });

@@ -83,6 +83,11 @@ jobs:
         if: hashFiles('desktop/integration/extension/*.test.mjs') != ''
         working-directory: desktop
         run: npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
+      # Why (14 Dec 2026): the cloud night's answer engine is app-core's own module; without its packages every AI answer was silently off here, so a test of one could not pass.
+      - name: Install the answer engine's packages
+        if: hashFiles('desktop/integration/extension/*.test.mjs') != ''
+        working-directory: app-core
+        run: npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
       - name: Stage the app's shared files
         if: hashFiles('desktop/integration/extension/*.test.mjs') != ''
         working-directory: desktop
