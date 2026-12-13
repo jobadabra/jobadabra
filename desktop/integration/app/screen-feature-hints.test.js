@@ -1,5 +1,5 @@
 /* global document, window */
-// The feature hints in the app's demo window, layer 2 (owner, 13 Dec 2026): three strong matches, a job opened, the line that offers Tailor CV, Not now, and nothing more that day.
+// The feature hints in the app's demo window, layer 2 (owner, 13 Dec 2026): a job whose pill and bar already say Tailor CV gets no hint about it (owner, 13 Dec 2026); the line itself, Not now, and nothing more that day.
 // The real picker (lib/feature-hints.js) answers through the real channel, on the demo's jobs (JOBADABRA_DEMO_HINTS, lib/discovery-handlers.js). Safety: no blocked action may be an application.
 // Job: serve stored answers
 import assert from 'node:assert/strict';
@@ -20,6 +20,12 @@ before(() => {
     await kit.go('jobs');
     const line = () => document.querySelector('#job-panel .feature-hint'), open = url => window.__jp.openJob(url);
     await open('https://example.com/jobs/4');
+    const places = () => ['.jd-head .gain-button', '.jd-foot [data-feature="tailor"]'].map(where => document.querySelector(`#job-panel ${where}`)?.innerText);
+    await kit.until(() => places().every(Boolean), 'Tailor CV on the pill and in the bar');
+    await new Promise(resolve => setTimeout(resolve, 1200));   // longer than the panel waits before it asks for a hint
+    const offered = {places: places(), hint: !!line()};
+    const picked = await window.pilot.discovery({ask: 'hint', place: 'job', url: 'https://example.com/jobs/4', from: 78, to: 86});
+    window.__jp.drawHint('job', picked);
     await kit.until(line, 'the hint on the job');
     const first = {feature: line().dataset.hint, text: line().innerText, buttons: [...line().querySelectorAll('button')].map(button => button.innerText), severe: kit.severe('jobs')};
     document.querySelectorAll('#job-panel .jd-tabs button')[1].click();
@@ -50,11 +56,15 @@ before(() => {
     prep.back = prepShown();
     drawHint('interviews', {feature: 'record', company: 'Lumen Data'});
     document.querySelector('#iv-tab-overview .feature-hint .secondary').click();
-    return {first, otherTab, again, popup, back, languages, batch, prep, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
+    return {offered, first, otherTab, again, popup, back, languages, batch, prep, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
   }});
 });
 
-test('three strong matches and a job with something to gain: the line offers Tailor CV with the job\'s own numbers', live, () => {
+test('a job to gain on: its pill and its bar say Tailor CV, and no hint says it a third time', live, () => {
+  assert.deepEqual(screen.result.offered, {places: ['+8 · Tailor CV', 'Tailor CV + cover letter'], hint: false});
+});
+
+test('the Tailor CV line: the job\'s own numbers, two buttons, on every tab', live, () => {
   const {first, otherTab} = screen.result;
   assert.equal(first.feature, 'tailor');
   assert.match(first.text, /Tailor your CV to this job[\s\S]*from 78 to 86/);

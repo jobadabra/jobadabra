@@ -11,6 +11,7 @@ import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
 import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, mergeHeld, openingMode, rememberPick} from '../apply-dialog-model.js';
 import {askFullAutomation, modeCards} from './apply-settings.js';
+import {offerOn} from '../tailor-offer.js';
 import {wireRowApply} from './jobs-apply-row.js';
 import {runCheck, wireApplyCheck} from './apply-check.js';
 import {sayRefused, toastMessage} from './startup.js';
@@ -26,6 +27,7 @@ let chosen = null;   // the codes ticked in the Jobs list's Select mode (owner, 
 // The cards and the button from the saved settings; while a batch starts, the cards are off and the button stays "Starting…" (typing in the count changes nothing).
 function draw() {
   $('apply-mode-cards').replaceChildren(modeCards(picked, pick, {busy: saving || gate.isStarting()}));
+  $('apply-tailor').disabled = gate.isStarting();
   if (gate.isStarting()) return;
   const go = $('apply-go');
   go.textContent = applyButtonLabel(chosen ? chosen.length : $('apply-n').value);
@@ -68,6 +70,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
     settings = (await window.pilot.state().catch(() => null))?.settings || {};
     picked = openingMode(); confirmedAt = ''; linkedinAt = '';   // Why (owner, 3 Dec 2026: "We just need to preselect tha latest batch mode used"; replaces the 7 Nov "the one in settings"): every open starts on the last batch's pick, with no confirmation of its own yet
     batchFinished = false;
+    $('apply-tailor').checked = offerOn(settings);   // "Tailor each CV first": ticked unless the person turned the offer off (Settings → Apply); a change here is this batch's only
     showOutcomes(null, openJob);
     draw();
     $('apply-dialog').showModal();
@@ -100,8 +103,8 @@ export function wireApplyDialog({startedApplying, openJob}) {
       $('apply-progress').hidden = false;   // the banner's progress bar stays below the action buttons
       draw();
       try {
-        // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) are what it returns; 3 Dec 2026 (owner): the shown pick always goes with Start, so the first-Apply step never opens over this window; 7 Dec 2026 (owner): a dialog opened from the Select bar carries its ticked jobs.
-        const result = await applyDialogStart({count: n, jobCodes: chosen, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
+        // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) are what it returns; 3 Dec 2026 (owner): the shown pick always goes with Start, so the first-Apply step never opens over this window; 7 Dec 2026 (owner): a dialog opened from the Select bar carries its ticked jobs; 13 Dec 2026 (owner, "Start ticked"): "Tailor each CV first" goes with it.
+        const result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst: $('apply-tailor').checked, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
         if (result.ok || result.outcomes?.length) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick; a prepared row may leave New even when it never queued: refresh before leaving an Inspect action in the dialog
         if (result.needsExtension || result.cancelled) { $('apply-dialog').close(); return; }   // the install dialog opens (extension-needed.js), or the person cancelled
         if (result.ok && result.extensionNote) toastMessage('Chrome has an older extension', result.extensionNote, {view: 'settings'}, 'warn');

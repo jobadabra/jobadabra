@@ -7,6 +7,7 @@ import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {languageName} from '../match-groups.js';
 import {scoreGain} from '../score-gain.js';
+import {canTailor} from '../tailor-run.js';
 import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {stopsNow} from './mini-tours.js';
@@ -106,7 +107,7 @@ const open = {url: '', hint: null, redraw: null};
 export async function lookAtJob(job, redraw) {
   Object.assign(open, {url: job.url, hint: null, redraw});
   if (await tourAt('job', () => open.url === job.url && !$('job-drawer-layer').hidden)) return;
-  const gain = scoreGain(job);
+  const gain = canTailor(job) ? null : scoreGain(job);   // Why (owner, 13 Dec 2026): the pill and the bar's button already say Tailor CV on such a job; the hint there would be a third
   const hint = await hintAt('job', {url: job.url, ...(gain?.possible ? {from: job.fit, to: gain.to} : {})});
   if (hint && open.url === job.url) drawHint('job', hint);
 }

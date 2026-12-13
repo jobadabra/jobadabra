@@ -15,8 +15,9 @@ import {columnOf} from '../jobs-board-rules.js';
 import {isInbound} from '../origin.js';
 import {looksLikeLink, matches} from '../filter.js';
 import {fitRing, isOldScore} from '../fit-ring.js';
-import {gainPill} from '../gain-pill.js';
-import {ringGain, tailoredNow} from '../score-gain.js';
+import {gainButton, gainPill} from '../gain-pill.js';
+import {ringGain} from '../score-gain.js';
+import {canTailor, tailoringNow, tailorRun} from '../tailor-run.js';
 import {followFilter, searchingNow} from './jobs-find.js';
 import {icon} from '../icons.js';
 import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSplit, newOfTotal, notScoredYet, openMatches, PLACE_UNCLEAR, prepareState, preparing, sorted, statPressed, statusPill, tags, unscoredWhy} from '../jobs-view.js';
@@ -24,7 +25,7 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
 import {sessionState, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
-import {toastMessage} from './startup.js';
+import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
 import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
@@ -57,6 +58,13 @@ const stuck = job => isStuck(job, entry => sessionList.some(item => pageKey(item
 export function renderStuck() {
   // Not before the sessions are known: with none loaded yet every Applying job would look abandoned for a moment.
   setNoticeCount('stuck', sessionsLoaded ? shared.allJobs.filter(stuck).length : 0);
+}
+
+// Tailor CV from the row (the pill, the ⋯ menu): the job's one run; a refusal says why, with the way out (no AI credit: the top-up dialog).
+async function tailorNow(job) {
+  if (tailoringNow(job)) return;
+  const result = await tailorRun(job);
+  if (!result.ok && !result.needsAi) sayRefused(t('pagesJobs.tailorFailed'), {...result, error: result.error || t('pagesCommon.tryAgain')}, {place: jobPlace(job), retry: () => tailorNow(job)});
 }
 
 // Work in progress on a job (redrafting its kit, tailoring its CV), shown on its row while the menu is closed.
@@ -176,14 +184,15 @@ export function renderJobs() {
       onClick: () => window.pilot.openTailoredCv(job.code)}));
     if (parts.rejection) chips.append(tag(`🔎 ${parts.rejection}`, {title: job.rejection_lesson || t('pagesJobs.whyRejected'),
       onClick: () => openPage('review')}));
-    if (busyNotes.has(job.url)) chips.append(tag(busyNotes.get(job.url), {busy: true}));
+    const note = busyNotes.get(job.url) || (tailoringNow(job) ? t('pagesAuditPunct.a34') : '');
+    if (note) chips.append(tag(note, {busy: true}));
     role.append(chips);   // always: a row without chips keeps the chip line's height, so every row is the same
 
     const company = companyCell(parts), place = placeCell(job);   // jobs-row-cells.js: N/A and a blank avatar where nothing is named
 
     const status = el('div', 'status-cell');
     status.append(pill(statusLabel, statusTone));
-    if (gain) status.append(gainPill(gain));
+    if (gain) status.append(gain.possible && canTailor(job) ? gainButton(gain, {run: () => tailorNow(job), busy: tailoringNow(job)}) : gainPill(gain));
     // The kit's eligibility verdict: a badge, with the reason on hover.
     if (job.ineligible) {
       const verdict = Object.assign(pill(t('pagesJobs.notEligible'), 'bad'), {tabIndex: 0});
@@ -294,16 +303,12 @@ export function renderJobs() {
     }
     if (job.code) {
       // A CV tailored to this posting (reworded, reordered bullets from your own CV; the extension uploads it here).
-      const tailorNow = () => background(t('pagesAuditPunct.a34'), async () => {
-        const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url);
-        if (result.ok) tailoredNow(job, result); else toastMessage(t('pagesJobs.tailorFailed'), result.error || t('pagesCommon.tryAgain'), jobPlace(job), 'bad');
-      });
       menu.push({icon: 'scissors', wand: true, feature: 'tailor', label: job.tailored ? t('pagesJobs.retailor') : t('pagesActivity.tailor'),
         title: t('pagesJobsHelp.tailorHelp'),
-        run: tailorNow});
+        run: () => tailorNow(job)});
       // Which terms the posting asks for the CV states, and which requirements could be a yes/no question on the form (a dialog: nothing added to the list).
       menu.push({icon: 'scale', feature: 'match', label: t('pagesJobs.checkCv'), title: t('pagesJobsHelp.cvMatchHelp'),
-        run: () => openMatchCheck(job, {tailor: tailorNow})});
+        run: () => openMatchCheck(job, {tailor: () => tailorNow(job)})});
     }
     if (press) menu.push({icon: 'refresh', wand: true, label: press.label, title: press.tip, disabled: press.busy, run: press.run});
     // "How did it go?": one click records what the employer did (in Notion, like a stage the Gmail check finds) and counts it anonymously,

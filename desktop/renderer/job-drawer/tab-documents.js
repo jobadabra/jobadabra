@@ -6,20 +6,15 @@ import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {wand} from '../magic.js';
-import {tailoredNow} from '../score-gain.js';
+import {tailoringNow, tailorRun} from '../tailor-run.js';
 import {stateCard} from './parts.js';
 import {jobLetterView} from './job-letter.js';
 import {docButton, docCard, docCopy, letterPanel, rows} from './documents-rows.js';
 import {addTailorAgain} from './tailor-again.js';
 
 const tailor = (job, redraw) => async (request = {}) => {
-  const result = await window.pilot.tailorCv(job.code, `${job.title} · ${job.company}`, job.url, request).catch(error => ({ok: false, error: error.message}));
-  if (result.ok) {
-    tailoredNow(job, result);
-    redraw();
-    if (result.score) document.dispatchEvent(new CustomEvent('jobs-rerender'));   // the list's ring too (pages/jobs.js listens)
-    return null;
-  }
+  const result = await tailorRun(job, {request});   // 'tailor-state' draws the list's ring and the panel's header too
+  if (result.ok) { redraw(); return null; }
   return result.error || t('helpers.tryAgainPeriod');
 };
 
@@ -30,6 +25,7 @@ function tailorButton(job, redraw, status, label = t('helpers.tailor')) {
     const error = await tailor(job, redraw)();
     if (error) { run.disabled = false; run.textContent = t('helpers.tryAgain'); status.replaceChildren(pill(t('helpers.failed'), 'bad'), ` ${error}`); }
   }, true);
+  if (tailoringNow(job)) { run.disabled = true; run.textContent = t('helpers.tailoring'); }   // started by the panel's own button or the row's pill
   run.dataset.feature = 'tailor';   // feature-signals.js
   return wand(run);
 }

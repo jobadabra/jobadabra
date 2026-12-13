@@ -6,6 +6,7 @@ import {badgeLabel} from '../badge-label.js';
 import {setCount} from '../components.js';
 import {applicationStats, inProcess, lastRunNew, sentBreakdown, jobCounts, statClick, takenDown, toReview} from '../jobs-view.js';
 import {shared} from './shared.js';
+import {tailoredNow} from '../score-gain.js';
 import {keepRunLine} from '../run-lines.js';
 import {refreshBusy, showSearchChanged, wireSearchChanged} from '../search-changed.js';
 import {showProfileEmpty, wireProfileEmpty} from '../profile-empty.js';
@@ -278,6 +279,11 @@ export async function init() {
   wireFilterMenu();   // the one Show menu (pages/jobs-filter-menu.js): every filter, ticked together
   wireViews();   // saved views + List | Board (pages/jobs-views.js): they ask for a render through this event
   document.addEventListener('jobs-rerender', () => renderJobs());
+  document.addEventListener('tailor-state', event => {   // a tailoring started or ended (renderer/tailor-run.js): its row says so; the list may have been read again meanwhile
+    const {code, result} = event.detail || {}, job = (shared.allJobs || []).find(each => each.code === code);
+    if (job && result?.ok) tailoredNow(job, result);
+    renderJobs();
+  });
   $('jobs-filter-clear').addEventListener('click', () => { jobsState.statFilter = null; renderJobs(); });
   $('jobs-filter-back').addEventListener('click', () => document.querySelector('.nav[data-view="focus"]').click());
   // The counters filter the list to the jobs they count, whatever their status (so the list matches the number);

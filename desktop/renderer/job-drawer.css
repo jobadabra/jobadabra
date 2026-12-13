@@ -139,3 +139,9 @@
 .jd-readiness-step { align-self: stretch; display: grid; grid-template-columns: minmax(0, 14rem) 1fr auto; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 0; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .jd-readiness-bar { display: block; height: 6px; border-radius: var(--r-sm); background: var(--surface-2); position: relative; overflow: hidden; }
 .jd-readiness-bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share, 0%); background: var(--signal); border-radius: inherit; }
+/* "+8 · Tailor CV" (gain-pill.js gainButton), on a job row and in the job's panel: the gain's violet pill with an edge, so it reads as a button. */
+.gain-button { border: 1px solid var(--violet); padding: 2px 9px; cursor: pointer; }
+.gain-button .icon { width: 12px; height: 12px; flex: none; }
+.gain-button:hover:not(:disabled), .gain-button:focus-visible { background: var(--violet); color: var(--surface); }
+.gain-button:disabled { cursor: default; opacity: .7; }
+.jd-foot > button { border-radius: var(--r-md); }   /* its three kinds of button are one row: one corner */
