@@ -23,6 +23,12 @@ function slow() {
   return it;
 }
 
+test('a Cancel is no failure for "Quit when done"', async t => {   // first in this file: no download has failed yet
+  const part = slow(), addon = backgroundBrowserAddon(folder(t), part), run = addon.start();
+  addon.cancel(); await run;
+  assert.deepEqual(critical.failedSince(0), []);
+});
+
 for (const [name, make, label] of PARTS) {
   test(`${name}: quitting while it downloads asks first and says that it starts again next time`, async t => {
     const part = slow(), addon = make(folder(t), part), run = addon.start();
@@ -73,14 +79,6 @@ for (const [name, make, label] of PARTS) {
     assert.equal(make(storage, part).resume(), null);
   });
 }
-
-test('a Cancel is no failure for "Quit when done"', async t => {
-  const since = Date.now() + 1, part = slow();
-  await new Promise(resolve => setTimeout(resolve, 5));
-  const addon = backgroundBrowserAddon(folder(t), part), run = addon.start();
-  addon.cancel(); await run;
-  assert.deepEqual(critical.failedSince(since), []);
-});
 
 test('Re-download gets a fresh copy while one is there; a press that waits for the browser waits for it', async t => {
   let heard = 0; const stop = onBrowserReady(() => { heard++; }); t.after(stop);

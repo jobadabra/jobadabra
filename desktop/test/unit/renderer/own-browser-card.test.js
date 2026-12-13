@@ -15,7 +15,7 @@ test('not there: says so with its size, and Download', () => {
 });
 
 test('downloading: the share, the size, the bar and Cancel', () => {
-  const event = {step: 'download', bytes: 84 * MB, total: 200 * MB, started: Date.now()};
+  const event = {step: 'download', bytes: 84 * MB, total: 200 * MB};
   assert.deepEqual(said(event), ['Downloading 42%', '84 of 200 MB', 'cancel', 'Cancel']);
   assert.equal(cardView(event).share, 0.42);
   assert.equal(said({step: 'checking'})[0], 'Downloading');
