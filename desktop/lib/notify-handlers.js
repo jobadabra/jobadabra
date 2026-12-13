@@ -2,6 +2,7 @@
 // Guarded by test/unit/main/notify-channel.test.js and test/guards/rules/ipc.test.js.
 import {notificationReply, mailChoicesReply} from '../i18n/notification-notices.js';
 import * as channel from './notify-channel.js';
+import * as join from './email-join.js';
 import {followNotify} from './hosted-email.js';
 import {createNotifyMoments} from './notify-moments.js';
 import {waitingMessageFor} from './waiting-message.js';
@@ -33,8 +34,9 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   if (!DEMO) setTimeout(() => mail.settle(storage).then(() => mail.automationOn(storage)).catch(() => {}), 20000).unref?.();   // once, for someone who already has e-mail on: settle (unchosen rows written), then automationOn (the app-written offs of the four automation mails go on; lib/mail-choices.js); after start-up has made the install key
   ipcMain.handle('notifyState', async () => {
     if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'suggested') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true};   // a preview of the first run: e-mail is not on yet, no address on our site
+    if (DEMO && process.env.JOBADABRA_DEMO_MAIL === 'join') return {by: ['app'], chosen: ['app'], telegram: channel.telegramReady(storage), email: '', confirmed: false, cadence: 'daily', reached: true, join: 'alex@example.com'};   // a preview: the code is awaited
     if (DEMO) return {by: ['email', 'app'], chosen: ['email', 'app'], telegram: channel.telegramReady(storage), email: 'alex@example.com', confirmed: true, cadence: 'daily', reached: true};
-    return channel.state(storage);
+    return {...await channel.state(storage), join: join.waitingFor(storage)};
   });
   // The pop-ups (lib/notify-moments.js): `moment` is the next one the main process knows (an application that waited, an address reminder, Full automation with nobody to tell) or null; `seenAt`/`backAt`
   // (lib/window-seen.js) and `done` are what the window needs to judge the moments it detects itself (a match or Gmail update while the person was away, a recruiter waiting). Demo mode shows none.
@@ -78,23 +80,36 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
       const rows = await mail.turnOnSuggested(storage).catch(error => ({ok: false, error: error.message}));
       log('notify', rows.ok ? 'CV step turned on the suggested mails' : 'CV step could not store the suggested mails', {rows: (rows.turned || []).join(','), error: rows.error || ''});
     }
+    if (result.join) return notificationReply(result);   // a code was e-mailed: the words say so, and the pop-up opens the card with the code field
     return result.ok ? {ok: true} : {ok: false, error: FAILED, why: result.error || ''};
   });
   async function save(choice) {
-    const result = await channel.save(storage, choice);
+    const result = await join.saveOrJoin(storage, choice);
     log('notify', result.ok ? 'saved' : 'not saved', {by: (choice.by || []).join(','), email: !!choice.email, error: result.error || '', consent: choice.consentVia || ''});
     if (result.ok) await followNotify(storage).catch(error => log('notify', 'Always on did not follow the new address', {error: error.message}));
     return result;
   }
+  // The code from the e-mail, for an address another install already uses (lib/email-join.js), and a new code. Neither the code nor the address is logged.
+  ipcMain.handle('notifyJoinAgain', async () => {
+    if (DEMO) return {ok: true};
+    const result = await join.again(storage);
+    log('notify', result.ok ? 'join code sent again' : 'join code not sent again', {error: result.error || ''});
+    return notificationReply(result);
+  });
+  ipcMain.handle('notifyJoin', async (_, code) => DEMO ? {ok: true} : saved(await join.enter(storage, code), 'joined with a code'));
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
-    const result = await channel.save(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});
-    log('notify', result.ok ? 'saved' : 'not saved', {by: (choice?.by || []).join(','), email: !!choice?.email, error: result.error || ''});
+    const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});
+    return saved(result, (choice?.by || []).join(','), !!choice?.email);
+  });
+  // What follows a save from the Notifications card, by a switch, the address or a code.
+  async function saved(result, by, email = true) {
+    log('notify', result.ok ? 'saved' : 'not saved', {by, email, error: result.error || ''});
     if (result.ok) {   // Always on, when on, follows a changed address or news choice (#1711: one shared e-mail)
       const moved = await followNotify(storage).catch(error => ({ok: false, error: error.message}));
       if (moved.moved || !moved.ok) log('notify', moved.ok ? 'Always on follows the new address' : 'Always on did not follow the new address', {error: moved.error || ''});
       if (!moved.ok) return {...result, warning: 'Saved, but Always on still sends to your old address. Try again in a moment.'};
     }
     return notificationReply(result);
-  });
+  }
 }

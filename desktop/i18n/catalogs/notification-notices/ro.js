@@ -1,6 +1,13 @@
 // Notification Settings UI copy only; cached diagnostics, consent and outgoing email text stay canonical.
 export default {
-  "taken": "Această adresă are deja un cont Jobadabra. Folosește altă adresă sau conectează-te cu ea când Pro va fi disponibil.",
+  "taken": "Altă instalare folosește deja această adresă. Introdu-o în Setări → Notificări: îi trimitem un cod.",
+  "joinSent": "Altă instalare folosește deja această adresă, așa că i-am trimis un cod de 6 cifre. Introdu-l în Setări → Notificări.",
+  "joinDigits": "Introdu cele 6 cifre din e-mail.",
+  "joinWrong": "Codul nu este corect. Verifică e-mailul și încearcă din nou.",
+  "joinExpired": "Codul este prea vechi. Apasă „Trimite un cod nou”.",
+  "joinLocked": "Prea multe coduri greșite astăzi. Încearcă mâine.",
+  "joinWait": "Am trimis astăzi mai multe coduri la această adresă. Folosește-l pe cel mai nou sau încearcă mâine.",
+  "joinNotSent": "Altă instalare folosește deja această adresă, iar codul nu a putut fi trimis acum. Încearcă din nou peste un minut.",
   "pro": "Acesta este un cont Pro; adresa lui se schimbă prin conectarea Pro.",
   "unauthorized": "Site-ul nu a putut recunoaște această instalare. Încearcă din nou peste un minut.",
   "keyMissing": "Încă nu există o cheie de instalare: deschide aplicația o dată cu acces la internet, apoi încearcă din nou.",

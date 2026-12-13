@@ -346,6 +346,12 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .inline-field { display: flex; align-items: center; gap: var(--sp-3); }
 .inline-field input { width: 90px; }
 #setting-notify .inline-field input { width: 22rem; max-width: 100%; }   /* an e-mail address, not a number */
+/* The e-mailed code for an address another install uses: under the address, its own lines, buttons on the left. */
+.notify-join { display: flex; flex-direction: column; gap: var(--sp-3); }
+.notify-join[hidden] { display: none; }
+.notify-join p { margin: 0; }
+.notify-join .panel-actions { margin-left: 0; gap: var(--sp-3); }
+#setting-notify #notify-code { width: 9rem; }
 .time-chip { border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
 
 /* Connections: one service per row — tile, what it is, then its state and the way in on the right. The margin below

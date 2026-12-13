@@ -1,6 +1,13 @@
 // Notification Settings UI copy only; cached diagnostics, consent and outgoing email text stay canonical.
 export default {
-  "taken": "Für diese Adresse gibt es bereits ein Jobadabra-Konto. Verwenden Sie eine andere Adresse oder melden Sie sich damit an, sobald Pro verfügbar ist.",
+  "taken": "Eine andere Installation nutzt diese Adresse bereits. Geben Sie sie unter Einstellungen → Benachrichtigungen ein: Wir senden ihr einen Code.",
+  "joinSent": "Eine andere Installation nutzt diese Adresse bereits, deshalb haben wir ihr einen 6-stelligen Code gesendet. Geben Sie ihn unter Einstellungen → Benachrichtigungen ein.",
+  "joinDigits": "Geben Sie die 6 Ziffern aus der E-Mail ein.",
+  "joinWrong": "Dieser Code stimmt nicht. Prüfen Sie die E-Mail und versuchen Sie es erneut.",
+  "joinExpired": "Dieser Code ist zu alt. Drücken Sie auf „Neuen Code senden“.",
+  "joinLocked": "Zu viele falsche Codes heute. Versuchen Sie es morgen erneut.",
+  "joinWait": "Wir haben heute mehrere Codes an diese Adresse gesendet. Verwenden Sie den neuesten oder versuchen Sie es morgen erneut.",
+  "joinNotSent": "Eine andere Installation nutzt diese Adresse bereits, und der Code konnte gerade nicht gesendet werden. Versuchen Sie es in einer Minute erneut.",
   "pro": "Dieses Konto ist ein Pro-Konto; seine Adresse wird über die Pro-Anmeldung geändert.",
   "unauthorized": "Die Website konnte diese Installation nicht erkennen. Versuchen Sie es in einer Minute erneut.",
   "keyMissing": "Noch kein Installationsschlüssel: Öffnen Sie die App einmal mit Internetverbindung und versuchen Sie es erneut.",

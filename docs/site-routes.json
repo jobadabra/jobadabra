@@ -21,6 +21,16 @@
    "kind": "app"
   },
   {
+   "path": "/api/account/email/join",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
+   "path": "/api/account/email/join/verify",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
    "path": "/api/ai/",
    "prefix": true,
    "kind": "app"

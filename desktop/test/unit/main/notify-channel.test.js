@@ -46,7 +46,7 @@ test('saving a new address asks the site first and keeps nothing when the site s
   const s = storage({secrets: KEY.JOBADABRA_TRIAL_KEY ? {JOBADABRA_TRIAL_KEY: KEY.JOBADABRA_TRIAL_KEY} : {}}), asked = [];
   const refused = await save(s, {by: ['email', 'app'], email: 'Me@Example.com'}, site([{ok: false, error: 'taken'}], asked));
   assert.equal(refused.ok, false);
-  assert.match(refused.error, /already has a Jobadabra account/);
+  assert.match(refused.error, /Another install already uses that address/);
   assert.equal(s.settings().notifyEmail, undefined);
   assert.equal(s.settings().notifyBy, undefined);
   const saved = await save(s, {by: ['email', 'app'], email: 'Me@Example.com', marketing: true}, site([{ok: true}], asked));

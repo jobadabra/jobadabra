@@ -2,11 +2,11 @@
 // One state for all places (Notifications, Automation, Apply), so two switches for a row never disagree. No DOM here, so test/unit/renderer/mail-switch-state.test.js runs it in Node.
 const NOT_SAVED = t('helperFlow.mailNotSaved');
 
-/** `pilot`: window.pilot (mailChoices, mailChoiceSet); `redraw`: called after every change; `extra(row)`: what the main process needs with a press (the typed address, the row's name); `saved(result)`: after a press the website took.
- *  -> {read(), press(row, on), state(), note(row)}. */
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
-export function createMailState(pilot, redraw, {extra = () => ({}), saved = () => {}} = {}) {
+/** `pilot`: window.pilot (mailChoices, mailChoiceSet); `redraw`: called after every change; `extra(row)`: what the main process needs with a press (the typed address, the row's name); `saved(result)`: after a press the website took; `refused(result)`: after one it did not take (the switch is back, its words are in note()).
+ *  -> {read(), press(row, on), state(), note(row)}. */
+export function createMailState(pilot, redraw, {extra = () => ({}), saved = () => {}, refused = () => {}} = {}) {
   let current = null;   // {ok, hidden?, mode, where, rows: [{id, name, when, on}], news: [{id, name, when, on}]} or {ok: false, error}, null before the first read
   const failed = new Map();   // row id -> the words of its last refused save, kept until that row is pressed again
   const find = id => [...(current?.rows || []), ...(current?.news || [])].find(entry => entry.id === id);   // an app row or a news mail: both are pressed the same way
@@ -27,7 +27,7 @@ export function createMailState(pilot, redraw, {extra = () => ({}), saved = () =
       open.set(id, (open.get(id) || 0) + 1);
       const run = (chain.get(id) || Promise.resolve()).then(async () => {
         const result = await pilot.mailChoiceSet(id, on, extra(row)).catch(error => ({ok: false, error: error.message}));
-        if (result?.ok) { confirmed.set(id, on); saved(result); } else failed.set(id, result?.error || NOT_SAVED);
+        if (result?.ok) { confirmed.set(id, on); saved(result); } else { failed.set(id, result?.error || NOT_SAVED); refused(result); }
         open.set(id, open.get(id) - 1);
         if (open.get(id) === 0) { const shown = find(id); if (shown) shown.on = confirmed.get(id); open.delete(id); confirmed.delete(id); chain.delete(id); redraw(); }
       });

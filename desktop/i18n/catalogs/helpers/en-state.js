@@ -26,6 +26,7 @@ export const messages = {
   "botDigests": "Your own bot: digests and reminders, with buttons.",
   "botConnect": "Your own bot. Connect it first:",
   "botLost": "Telegram is chosen but not connected, so nothing goes there. Connect it, or turn it off.",
+  "notifyJoin": "We sent a 6-digit code to {email}. Enter it to get your e-mails from this install too.",
   "notifyOffline": "Offline: your address is saved when the website is reachable.",
   "telegramNotDelivering": "Telegram not delivering",
   "telegramNotConnected": "Telegram not connected",

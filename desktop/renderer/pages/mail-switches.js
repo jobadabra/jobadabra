@@ -11,6 +11,7 @@ import {createMailState} from '../mail-switch-state.js';
 
 const mail = createMailState(window.pilot, () => draw(), {
   extra: row => ({address: $('notify-address')?.value || '', name: row.name}),   // a press that turns e-mail on needs the address typed in Notifications, else the main process uses the saved one or the CV's
+  refused: result => { if (result?.join) window.dispatchEvent(new Event('notify-refresh')); },   // the address needs its e-mailed code: the Notifications card shows the field
   saved: result => { if (result.addressSaved) window.dispatchEvent(new Event('notify-refresh')); },   // e-mail is on now: the Email switch and every row read the state again
 });   // window.pilot is the bridge object: its methods are read at call time
 // What each row says in the app, in the person's words (the website's `when` is Admin's wording: "the person's day, Mondays by default").

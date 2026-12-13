@@ -26,6 +26,7 @@ export const messages = {
   "botDigests": "Il tuo bot: riepiloghi e promemoria con pulsanti.",
   "botConnect": "Il tuo bot. Collegalo prima:",
   "botLost": "Telegram è selezionato ma non collegato: non riceve nulla. Collegalo o disattivalo.",
+  "notifyJoin": "Abbiamo inviato un codice di 6 cifre a {email}. Inseriscilo per ricevere le email anche da questa installazione.",
   "notifyOffline": "Offline: l'indirizzo sarà salvato quando il sito sarà raggiungibile.",
   "telegramNotDelivering": "Telegram non consegna",
   "telegramNotConnected": "Telegram non collegato",
