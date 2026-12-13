@@ -61,3 +61,28 @@ test('an open() that throws is skipped, not fatal', async () => {
   await run();
   assert.deepEqual(opened, ['fine']);
 });
+
+// Owner, 13 Dec 2026: one unasked thing a day, shared with the feature hints (lib/feature-hints.js).
+function daily(free) {
+  let pending = null, taken = 0;
+  const slot = createPopupSlot({setTimer: fn => { pending = fn; return 1; }, day: {free: async () => free.now, take: () => { taken += 1; if (free.now !== null) free.now = false; }}});
+  return {slot, taken: () => taken, run: async () => { const fn = pending; pending = null; await fn?.(); }};
+}
+test('a hint took the day: no pop-up opens, but what a form waits for still does', async () => {
+  const {slot, run} = daily({now: false}), opened = [];
+  slot.offer(popup('always-on-missed', 3, opened)); slot.offer({...popup('gmail-code', 2, opened), urgent: true});
+  await run();
+  assert.deepEqual(opened, ['gmail-code']);
+});
+test('an app left open: the next day has its own pop-up', async () => {
+  const free = {now: true}, {slot, run, taken} = daily(free), opened = [];
+  slot.offer(popup('a', 1, opened)); await run(); slot.offer(popup('b', 1, opened)); await run();
+  assert.deepEqual([opened.splice(0), taken()], [['a'], 1]);
+  free.now = true; slot.offer(popup('b', 1, opened)); await run();
+  assert.deepEqual(opened, ['b']);
+});
+test('the main process cannot say: one per app run, as before', async () => {
+  const {slot, run} = daily({now: null}), opened = [];
+  slot.offer(popup('a', 1, opened)); await run(); slot.offer(popup('b', 1, opened)); await run();
+  assert.deepEqual(opened, ['a']);
+});

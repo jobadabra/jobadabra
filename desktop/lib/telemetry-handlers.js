@@ -119,7 +119,6 @@ export function registerTelemetryHandlers(ctx) {
     });
     // Key flows (Connect Gmail…): each attempt's start and end, and the ones the last run left open (lib/flow-health.js).
     startFlowHealth({storage, version: identity.version, record: (kind, fields) => telemetry.record(kind, fields), track, enabled: telemetry.enabled});
-    startFeatureSteps({features: FEATURES, storage, track: analytics?.track, enabled: telemetry.enabled});   // which features are never used, and why (lib/feature-steps.js)
     review.onState(applyFlowWatch.form);   // Apply's part of it: each form report (its session changes come through lib/session-handlers.js watchSessions)
     // A form tab the app opened must be taken by the extension: one "tab" event per tab, taken or the step that failed (lib/tab-expect.js).
     startTracking({record: fields => { telemetry.record('tab', fields); appLog('apply', `form tab: ${fields.outcome}`, {ms: fields.ms}); },
@@ -128,4 +127,10 @@ export function registerTelemetryHandlers(ctx) {
     setTimeout(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 60 * 1000);
     setInterval(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 10 * 60 * 1000);
   }
+  startMarks({DEMO, storage, track: analytics?.track, telemetry});
+}
+
+/** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */
+function startMarks({DEMO, storage, track, telemetry}) {
+  if (!DEMO) startFeatureSteps({features: FEATURES, storage, track, enabled: () => !!telemetry?.enabled()});
 }

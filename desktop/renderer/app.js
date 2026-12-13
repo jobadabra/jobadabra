@@ -5,7 +5,7 @@ import {init as core} from './pages/core.js';
 import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
-import {sessionList} from './pages/sessions.js';
+import {fillingNow, sessionList} from './pages/sessions.js';
 import {openSession} from './pages/session-log.js';
 import {createRowApply} from './pages/jobs-apply-row.js';
 import {renderJobs} from './pages/jobs-render.js';
@@ -33,7 +33,7 @@ import {init as cvChange} from './pages/cv-change.js';
 import {init as data} from './pages/data.js';
 import {init as startup, toastMessage} from './pages/startup.js';
 import {init as calendar} from './pages/calendar.js';
-import {init as interviews} from './pages/interviews.js';
+import {init as interviews, openDraft} from './pages/interviews.js';
 import {init as reports} from './pages/reports.js';
 import {init as matchCheck} from './pages/match-check.js';
 import {init as tune} from './pages/tune.js';
@@ -71,6 +71,7 @@ import {init as whyStop} from './pages/why-stop.js';
 import {init as notionConnect} from './pages/notion-connect.js';
 import {init as extensionNeeded} from './pages/extension-needed.js';
 import {init as hostedMoment} from './pages/hosted-moment.js';
+import {drawHint, init as featureHints} from './pages/feature-hints.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
 import {init as employers} from './pages/employers.js';
 import {startListening as saveProgress} from './save-progress.js';
@@ -147,9 +148,10 @@ sessionCancelAll();
 await sessionLog();
 await runsPage();
 employers();
+featureHints({filling: fillingNow, openDraft});
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
-window.__jp = {showTour, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
+window.__jp = {showTour, drawHint, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
   terminal: () => { const term = shared.xterm; if (!term) return null; const buffer = term.buffer.active;
     return {rows: term.rows, cols: term.cols, screen: buffer.type, mouse: term.modes.mouseTrackingMode, viewportY: buffer.viewportY,
       lines: Array.from({length: term.rows}, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) || '')}; }};

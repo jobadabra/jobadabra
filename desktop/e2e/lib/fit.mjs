@@ -1,4 +1,5 @@
-/* global document, Event */
+/* global document */
+// Job: run tolerant suites as rates
 // Does the app speak to THIS candidate? A bug type, not one bug: tips, advice, examples, placeholders, insights and hints written for another kind of candidate (another profession or
 // industry, country, seniority, language) read as an app made for someone else, while nothing in the layout is wrong (5 Oct 2026: a nurse and a photographer were shown IT examples).
 // The Finder holds no list of professions or words. It collects what the app shows and judges it against who the candidate is, with a model; the checks around the model are plain code:
@@ -64,25 +65,13 @@ export async function pageText(page, view) {
   }, view);
 }
 
-// Every line the visible tip bar can show: the window's own rotation is advanced through its pool (it never repeats a tip before all were shown), the text read each time.
-export async function tipsOnPage(page, rounds = 60) {
-  return page.evaluate(count => {
-    const slot = [...document.querySelectorAll('.ss-tips[data-ready]')].find(el => el.offsetParent && el.querySelector('.ss-tip-text'));
-    if (!slot) return [];
-    const text = slot.querySelector('.ss-tip-text'), seen = new Set();
-    for (let i = 0; i < count; i++) { text.dispatchEvent(new Event('animationiteration')); seen.add(text.textContent || ''); }
-    return [...seen].filter(Boolean);
-  }, rounds);
-}
-
-// Visits each page, reads it and the tips of its bar -> [{view, text}] for the judge.
+// Visits each page, reads it -> [{view, text}] for the judge.
 export async function collect(page, views, {wait = ms => page.waitForTimeout(ms)} = {}) {
   const pages = [];
   for (const view of views) {
     await goView(page, view);
     await wait(900);
-    const tips = await tipsOnPage(page);
-    pages.push({view, text: [await pageText(page, view), tips.length ? `[tips this page can show]\n${tips.join('\n')}` : ''].filter(Boolean).join('\n')});
+    pages.push({view, text: await pageText(page, view)});
   }
   return pages;
 }

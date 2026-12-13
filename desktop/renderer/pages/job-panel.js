@@ -22,6 +22,7 @@ import {plainError} from '../run-warnings.js';
 import {readOf} from './jobs-triage.js';
 import {canRescore} from '../job-row-model.js';
 import {ringPress} from './rescore-run.js';
+import {jobHint, lookAtJob} from './feature-hints.js';
 
 const state = {url: '', job: null, page: null, stage: 'none', restError: '', tab: 'overview', tabs: new Map(), expanded: false, asked: 0, back: null};
 export const panelUrl = () => state.url;
@@ -53,6 +54,16 @@ async function prepare() {
   openPrep({page_id: page.app.id, job: job.title, company: job.company, via: '', url: job.url, notion_url: job.notion_url || '', badge: ''});
 }
 
+// The hints' two doors (pages/feature-hints.js): the Documents tab's own Tailor button, and the CV check the job's More menu opens (loaded when asked).
+function tailor() {
+  pick('documents');
+  $('job-panel').querySelector('.jd-body [data-feature="tailor"]')?.click();   // not drawn yet: the person lands on the tab that has it
+}
+async function checkCv() {
+  const {job} = state, {openMatchCheck} = await import('./match-check.js');
+  openMatchCheck(job, {tailor});
+}
+
 function pick(key) {
   state.tab = key;
   state.tabs.set(state.url, key);
@@ -81,6 +92,7 @@ function draw() {
     if (failed) body.append(stateCard({icon: 'alert', tone: 'bad', title: t('pagesJobs.readFailed'), text: state.restError, actions: [button(t('pagesCommon.retry'), () => load(job))]}));
     else body.append(...skeleton());
   } else body.append(...BODIES[state.tab]({job, page, parts: pageParts(page), press: pressOf(job), close: closeJobPanel, pick, reload: () => load(job)}, draw));
+  body.prepend(...jobHint(job, {tailor, check: checkCv}));
   panel.replaceChildren(head, tabs, body, footer(job, page));
   panel.setAttribute('aria-label', t('pagesDynamicJobs.m214', {"title": job.title}));
 }
@@ -132,6 +144,7 @@ export async function openJobPanel(job, tab = '') {
   state.tab = tab ? tabKey(tab) : state.tabs.get(job.url) || 'overview';
   $('job-drawer-layer').hidden = false;
   for (const row of document.querySelectorAll('.job-row, .board-card')) row.classList.toggle('is-selected', row.dataset.url === job.url);
+  void lookAtJob(job, draw);
   await load(job);
 }
 

@@ -1,0 +1,20 @@
+// The window's questions about feature hints and the day's one unasked thing (lib/feature-hints.js has the rules): one channel, fixed shapes. In the demo and in picture runs nothing is hinted, and the window's own slot decides alone (null).
+// Guard: test/unit/main/feature-hints.test.js.
+import {createFeatureHints} from './feature-hints.js';
+import {featureUsedEver, featureUses, setDayFree, setHinted} from './feature-steps.js';
+
+/** The channel `discovery`: {ask: 'hint', place, url?, from?, to?} -> a hint or null (any other page's name only notes the day of use); {ask: 'answer', feature, answer}; {ask: 'free'} -> boolean or null; {ask: 'take'}. */
+export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = process.env}) {
+  const asked = DEMO && env.JOBADABRA_DEMO_HINTS === '1';   // integration/app/screen-feature-hints.test.js: the real picker on the demo's data, where no feature was used and nothing is sent
+  const steps = asked ? {isUsed: () => false, uses: () => 0} : {isUsed: featureUsedEver, uses: featureUses};
+  const hints = !asked && (DEMO || env.JOBADABRA_SMOKE) ? null : createFeatureHints({storage, steps, ...(asked ? {} : {track})});
+  if (hints) { setHinted(hints.hinted); setDayFree(hints.free); }
+  ipcMain.handle('discovery', (_, {ask, place, url, from, to, feature, answer} = {}) => {
+    if (ask === 'free') return hints ? hints.free() : null;
+    if (!hints) return null;
+    if (ask === 'hint') return hints.at(String(place), {url: String(url || ''), from, to});
+    if (ask === 'answer') hints.answer(String(feature), answer);
+    if (ask === 'take') hints.take();
+    return null;
+  });
+}

@@ -21,6 +21,7 @@ export function showIvTab(name) {
     tab.setAttribute('aria-selected', String(on));
   }
   for (const panel of document.querySelectorAll('[data-iv-panel]')) show(panel, panel.dataset.ivPanel === name);
+  document.dispatchEvent(new CustomEvent('iv-tab-shown', {detail: name}));   // pages/feature-hints.js
 }
 
 // The page a view name opens: "calendar" (a notification, back/forward, a reload from before 3 Dec 2026) is Interviews on its Calendar tab.

@@ -116,6 +116,7 @@ function openPage(name, {fromHistory = false, section = ''} = {}) {
   if (name === 'interviews' && !locked) loadInterviews();
   if (name === 'reports' && !locked) loadReports();
   if (name === 'focus' && !locked && !started) loadFocus();
+  document.dispatchEvent(new CustomEvent('page-opened', {detail: name}));   // pages/feature-hints.js
 }
 
 // Settings, from openView: the section asked for (a moved page's), else Overview when arriving from another page. A move within Settings

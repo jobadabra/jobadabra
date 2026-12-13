@@ -2,6 +2,7 @@
 // and tells the window; the window draws the dialog (renderer/pages/gmail-offer.js). Nothing is asked on day one and nothing once Gmail is connected.
 // Invariants: `gmailOffer.asked` in the app's settings is written only here (0..MAX_ASKS, counted when the window is told); the code dialog is once per app run and never limited by that count.
 // Guard: test/unit/renderer/gmail-offer.test.js.
+import {dayFree} from './feature-steps.js';
 import {gmailNow} from './gmail-imap-handlers.js';
 
 export const MAX_ASKS = 2;   // the first Submit and one later one; then only Settings, ⌘K and Suggestions (owner, 2 Nov 2026)
@@ -15,10 +16,11 @@ export const state = storage => ({asked: Math.min(MAX_ASKS, Math.max(0, Number(s
 
 /**
  * The job became Applied (lib/server-env.js markApplied, every Apply mode): not connected and fewer than MAX_ASKS asks so far → count it and tell the window.
+ * A day that had its one unasked thing (lib/feature-hints.js) is skipped and not counted: the pop-up would not open, and the next application asks (13 Dec 2026).
  * -> true when the window was told. `employer` only words the dialog.
  */
-export function afterApply({storage, tell, connected = gmailConnected, employer = ''}) {
-  if (connected() || state(storage).asked >= MAX_ASKS) return false;
+export function afterApply({storage, tell, connected = gmailConnected, employer = '', free = dayFree}) {
+  if (!free() || connected() || state(storage).asked >= MAX_ASKS) return false;
   storage.saveSettings({gmailOffer: {asked: state(storage).asked + 1}});
   tell('gmail-offer', {why: 'applied', employer: String(employer || '').slice(0, 120)});
   return true;

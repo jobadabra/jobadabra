@@ -77,6 +77,8 @@ const urgency = item => sessionUrgency(item, formReady(item));
 export function bestSession() {
   return [...sessionList].sort((a, b) => urgency(a) - urgency(b) || Date.parse(b.startedAt || 0) - Date.parse(a.startedAt || 0))[0] || null;
 }
+/** Whether a form is being filled right now (the hints wait: pages/feature-hints.js). */
+export const fillingNow = () => sessionList.some(item => !item.endedAt && urgency(item) === 2);
 // The menu's foot: "1 session needs you" (amber), "2 sessions open" (blue), "1 session filled" (green), else how many there are.
 function renderNavBadge() {
   const open = sessionList.filter(item => !item.endedAt || sessionReview(item, formReady(item)));
