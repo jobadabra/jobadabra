@@ -111,6 +111,7 @@ export const messages = {
   "noAddedJobs": "В список не добавлено вакансий",
   "endedLimit": "завершён по лимиту в 3 минуты",
   "searchedSites": ", просмотрено сайтов: {done} из {total}",
+  "readSites": "прочитано сайтов за 3 минуты: {done} из {total}; следующий поиск продолжит с остальными",
   "partial": "Частично: {text}",
   "logRetry": "(повторим при следующем обновлении)",
   "logFailed": ", ошибок: {count}",

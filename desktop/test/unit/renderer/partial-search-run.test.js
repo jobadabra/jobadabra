@@ -7,7 +7,7 @@ import {runStatus, runWarned, runPill} from '../../../renderer/run-status.js';
 import {cleanTop} from '../../../renderer/run-result-card.js';
 import {findCard} from '../../../renderer/find-card-model.js';
 
-const log = ['Searching job boards…', 'Employers: read 2 of 14 sites in the time, best first; the other 12 are read first next time.', 'Added 0 new job(s)'];
+const log = ['Searching job boards…', 'Employers: read 2 of 14 sites in the time; the next search continues with the other 12.', 'Added 0 new job(s)'];
 const run = {kind: 'search', ok: true, new: 0, log, endedByTime: true};
 
 test('a search that ended at the limit is Partial in amber, never Completed', () => {
@@ -20,7 +20,7 @@ test('a search that ended at the limit is Partial in amber, never Completed', ()
 test('the result card says it ended at the limit and how many sites it read, not "No jobs added"', () => {
   const top = cleanTop(run, {kind: 'search', added: 0});
   assert.equal(top.tone, 'warn');
-  assert.equal(top.title, 'Partial: ended at the 3-minute limit, 2 of 14 sites searched');
+  assert.equal(top.title, 'Partial: read 2 of 14 sites in 3 minutes; the next search continues with the rest');
   assert.doesNotMatch(top.title, /No jobs added/);
   assert.equal(cleanTop({...run, endedByTime: false}, {kind: 'search', added: 0}).title, 'No jobs added to your list', 'positive control');
 });
@@ -31,7 +31,7 @@ test('the count is the engine\'s own; without it the card says only that it ende
 });
 
 test('jobs it did add stay in the words', () => {
-  assert.equal(cleanTop(run, {kind: 'search', added: 3}).title, 'Partial: ended at the 3-minute limit, 2 of 14 sites searched · 3 jobs added to your list');
+  assert.equal(cleanTop(run, {kind: 'search', added: 3}).title, 'Partial: read 2 of 14 sites in 3 minutes; the next search continues with the rest · 3 jobs added to your list');
 });
 
 test('the Find card of that run is Partial, with the same count', () => {

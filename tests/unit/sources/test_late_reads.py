@@ -36,7 +36,7 @@ class LateReads(unittest.TestCase):
     def test_prune_deletes_the_old_the_broken_and_the_old_shared_file(self):
         late_reads.keep('employer', 'old', [], now=NOW - timedelta(hours=7))
         late_reads.keep('employer', 'new', [], now=NOW)
-        (self.data / late_reads.FOLDER / 'half.json').write_text('{"at":')
+        (self.data / late_reads.FOLDER / 'half.json.gz').write_bytes(b'\x1f\x8b\x08half')
         (self.data / late_reads.OLD_FILE).write_text(json.dumps({'employer': {}}))
         late_reads.prune(now=NOW)
         self.assertEqual(len(list((self.data / late_reads.FOLDER).iterdir())), 1)

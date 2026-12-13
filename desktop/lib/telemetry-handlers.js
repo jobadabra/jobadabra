@@ -85,7 +85,8 @@ export function registerTelemetryHandlers(ctx) {
     server.setAppliedHook(info => track('applied', info));
     app.on('before-quit', () => { void analytics?.flush(); });
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind}) => {
-      telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
+      if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
+        telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       if (args[0] === 'src' && ['daily', 'check'].includes(args[1])) {
         const searched = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '';
         if (['run', 'scheduled'].includes(searched)) {

@@ -63,10 +63,11 @@ NEW_LISTED = 10   # new jobs named in the log, for the result card
 
 
 def new_job_lines(jobs, statuses):
-    """"New job: <title> | <company> | <url>" for the first new jobs of a crawl: the Find jobs card lists them when the run sends no digest (the new
+    """"New job: <title> | <company> | <url> | in <place>" for the first new jobs of a crawl: the Find jobs card lists them when the run sends no digest (the new
     jobs wait for a score; 17 Oct 2026: the owner's run showed only its header line)."""
     new = [job for job, status in zip(jobs, statuses) if status == 'new']
-    return [f"New job: {job['title']} | {job['company']} | {job['url']}" for job in new[:NEW_LISTED]]
+    place = lambda job: ' '.join(str(job.get('location') or '').split())[:60]  # noqa: E731
+    return [f"New job: {job['title']} | {job['company']} | {job['url']}" + (f' | in {place(job)}' if place(job) else '') for job in new[:NEW_LISTED]]
 
 
 def none_scored(waiting, stats):

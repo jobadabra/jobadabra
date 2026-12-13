@@ -18,6 +18,13 @@ test('a run that has the scores (Always on) puts the fit after the address, and 
     ['Staff SRE', 'Acme', 'https://x.test/1', 87], ['Platform | Pipe', 'Co', 'https://x.test/2', 64], ['No score', 'Co', 'https://x.test/3', null]]);
 });
 
+test('the place follows, so three postings of one title at one employer read as three jobs (owner, 14 Dec 2026)', () => {
+  const lines = ['New job: Architect | Moz | https://x.test/1 | in Remote Germany', 'New job: Architect | Moz | https://x.test/2 | 71 | in Remote UK', 'New job: Architect | Moz | https://x.test/3'];
+  assert.deepEqual(newJobItems(lines).map(i => [i.company, i.url, i.fit, i.place]), [
+    ['Moz', 'https://x.test/1', null, 'Remote Germany'], ['Moz', 'https://x.test/2', 71, 'Remote UK'], ['Moz', 'https://x.test/3', null, undefined]]);
+  assert.match(activitySource(), /\[item\.company, item\.place, /, 'the card draws it');
+});
+
 test('every state of a finished search with new jobs and no digest draws a card; others do not', () => {
   const ok = {ok: true, new: 8};
   assert.equal(newJobsCard(ok, LINES).fresh, 8);
@@ -38,4 +45,5 @@ test('the renderer lists a search run\'s own new jobs first, a digest when it ha
 
 test('the readable log names a new job in words', () => {
   assert.deepEqual(readableLog(['New job: SRE | Acme | https://x.test/1']), ['➕ SRE · Acme']);
+  assert.deepEqual(readableLog(['New job: SRE | Acme | https://x.test/1 | in Zurich']), ['➕ SRE · Acme · Zurich']);
 });

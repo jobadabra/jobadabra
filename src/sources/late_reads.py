@@ -6,9 +6,11 @@
 One file per answer (data/late_reads/): Why (14 Dec 2026): one shared file was written whole for every answer kept or taken, and hundreds wait here now.
 An answer older than its hours (MAX_HOURS, or what `keep` was given) is dropped (the site may have changed). Tests: tests/unit/ai/test_three_minutes_resume.py,
 tests/unit/sources/test_late_reads.py."""
+import gzip
 import hashlib
 import json
 import os
+import zlib
 from datetime import datetime, timedelta, timezone
 
 from .. import paths
@@ -19,7 +21,7 @@ MAX_HOURS = 6   # as feed_facts.FRESH_HOURS: a list read this recently is not re
 
 
 def _file(kind, key):
-    return paths.DATA / FOLDER / (hashlib.sha256(f'{kind}\n{key}'.encode()).hexdigest()[:32] + '.json')
+    return paths.DATA / FOLDER / (hashlib.sha256(f'{kind}\n{key}'.encode()).hexdigest()[:32] + '.json.gz')
 
 
 def _fresh(kept, now=None):
@@ -31,8 +33,8 @@ def _fresh(kept, now=None):
 
 def _read(path):
     try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
+        return json.loads(gzip.decompress(path.read_bytes()))
+    except (OSError, ValueError, EOFError, zlib.error):
         return None
 
 
@@ -43,7 +45,8 @@ def keep(kind, key, answer, now=None, hours=MAX_HOURS):
     part = path.with_suffix(f'.{os.getpid()}.part')
     try:   # whole or not at all: the process may end while a late read writes (src/run_exit.py)
         path.parent.mkdir(parents=True, exist_ok=True)
-        part.write_text(json.dumps({'kind': kind, 'key': key, 'at': at, 'hours': hours, 'answer': answer}, ensure_ascii=False, default=str))
+        text = json.dumps({'kind': kind, 'key': key, 'at': at, 'hours': hours, 'answer': answer}, ensure_ascii=False, default=str)
+        part.write_bytes(gzip.compress(text.encode(), compresslevel=1))   # 1,150 sites were 158 MB as text (measured 14 Dec 2026)
         os.replace(part, path)
     except OSError:
         pass
@@ -68,7 +71,7 @@ def prune(now=None):
     """Delete what is too old to be taken, and the old shared file."""
     (paths.DATA / OLD_FILE).unlink(missing_ok=True)
     folder = paths.DATA / FOLDER
-    for path in folder.glob('*.json') if folder.is_dir() else []:
+    for path in folder.glob('*.json.gz') if folder.is_dir() else []:
         if not _fresh(_read(path), now):
             path.unlink(missing_ok=True)
 

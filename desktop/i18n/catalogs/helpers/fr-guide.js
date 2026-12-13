@@ -111,6 +111,7 @@ export const messages = {
   "noAddedJobs": "Aucune offre ajoutée à votre liste",
   "endedLimit": "arrêtée à la limite de 3 minutes",
   "searchedSites": ", {done} sites sur {total} consultés",
+  "readSites": "{done} sites sur {total} lus en 3 minutes ; la prochaine recherche continue avec le reste",
   "partial": "Partiel : {text}",
   "logRetry": "(nouvel essai à la prochaine actualisation)",
   "logFailed": ", {count} échecs",

@@ -79,7 +79,7 @@ export function renderRunCard(card, run = null, target = $('activity-card')) {
       const row = el('li', 'run-card-row');
       // Two lines: the job, then who it is with. Its fit as a pill when it has a score; the posting opens from the arrow.
       const words = el('span', 'run-card-words');
-      words.append(el('b', '', item.title), el('span', 'muted', [item.company, item.percent != null ? `${item.percent}%` : ''].filter(Boolean).join(' · ')));
+      words.append(el('b', '', item.title), el('span', 'muted', [item.company, item.place, item.percent != null ? `${item.percent}%` : ''].filter(Boolean).join(' · ')));
       const scored = item.fit != null;
       // A job with no score shows no pill (owner, 24 Oct 2026: no scoring words on a basic card); a scored one shows its fit.
       const fit = scored ? pill(String(item.fit), item.fit >= 70 ? 'warn' : 'neutral') : null;
