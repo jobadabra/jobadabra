@@ -114,5 +114,8 @@ test('every window caller of an apply action stays quiet on Not now ({cancelled}
       assert.match(after, /cancelled/, `${file}: window.pilot.${match[1]}(…) handles {cancelled} within its next lines`);
     }
   }
-  assert.ok(calls.length >= 10, `found the callers (${calls.join(', ')})`);
+  // Why (13 Dec 2026): a count of 10 went red when the old Ready to send card left with its 4 callers; the names say which caller the scan lost.
+  const KNOWN = ['pages/jobs-apply-row.js:applyOne', 'pages/jobs-apply.js:apply', 'pages/jobs-render.js:readyOpen', 'pages/jobs-render.js:applyWithClaude', 'pages/session-actions.js:sessionRestart', 'pages/session-actions.js:sessionResume', 'pages/session-needs.js:sessionReopen'];
+  const found = calls.map(call => call.replaceAll('\\', '/'));   // Windows paths
+  assert.deepEqual(KNOWN.filter(call => !found.includes(call)), [], `the scan no longer finds these callers (found ${found.join(', ')})`);
 });

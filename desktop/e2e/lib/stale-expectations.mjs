@@ -1,11 +1,15 @@
 // An e2e step that still asserts words the window no longer shows is a false positive waiting for the next gate (5 Oct 2026: the calendar redesign changed "Nothing scheduled" to "No upcoming
 // interviews", and #299 was the suite reporting the old words as a bug; #300 was the same for a Focus step). Found when the words are removed, not when the gate fails hours later: the
 // pre-push hook (tools/stale-expectations.mjs) lists the quoted words a push removes from the window's code that an end-to-end suite still expects. Pure.
+// Job: run the backbone
 const QUOTED = /(['"`])((?:\\.|(?!\1)[^\\\n]){10,140})\1/g;
 const TAGGED = />([^<>{}]{10,140})</g;
 
+// Why (13 Dec 2026): removing a card reported "video/webm" (an upload's content type) and "aria-valuenow" (a fixture form's slider): a whole string that is a content type or an aria-* name is code, never words.
+const CODE_NAME = /^(?:(?:application|audio|font|image|message|model|multipart|text|video)\/[\w.+-]+|aria-[a-z]+)$/;
+
 // Words that read as something a person sees: two or more words, no code in them.
-const looksLikeWords = text => /[A-Za-z]{3}[^A-Za-z]+[A-Za-z]{2}/.test(text) && !/[${}=;()[\]\\]|=>|^\s*(?:https?:|\.|#|\/)/.test(text);
+const looksLikeWords = text => /[A-Za-z]{3}[^A-Za-z]+[A-Za-z]{2}/.test(text) && !CODE_NAME.test(text) && !/[${}=;()[\]\\]|=>|^\s*(?:https?:|\.|#|\/)/.test(text);
 
 // The unified diff of the window's code -> the words its removed lines held.
 export function removedWords(diff) {

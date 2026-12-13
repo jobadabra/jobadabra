@@ -1,5 +1,5 @@
 // "Ready to submit" reads the same everywhere (owner, 19 Oct 2026: "how can we mark the jobs that are already ready to submit, filled on the server?"): one rule
-// (ready-rows.js readyToSubmit) feeds the card's count, the Jobs list's chip, its filter and its markings. Each place below fails when it stops reading that rule.
+// (ready-rows.js readyToSubmit) feeds the Jobs list's chip, its filter and its markings. Each place below fails when it stops reading that rule.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {install} from '../../tiny-dom.js';

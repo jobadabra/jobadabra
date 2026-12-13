@@ -73,9 +73,8 @@ test('each Actions task\'s ⌘K entry brings you to its new home; nothing on the
   assert.match(nav, /'\.view:not\(\[data-view="settings"\]\):not\(\[data-retired\]\) :is\(h2, h3, h4\)'/);
 });
 
-test('nothing else opens Actions: Get started\'s Tailor opens Jobs in Select mode, the Ready to send line is off', () => {
+test('nothing else opens Actions: Get started\'s Tailor opens Jobs in Select mode', () => {
   const onboarding = read('pages/focus-onboarding.js');
   assert.doesNotMatch(onboarding, /openView\('actions'\)/);
   assert.match(onboarding, /tailor: \(\) => \{ openView\('jobs'\);[^\n]*\$\('jobs-select'\)/);
-  assert.doesNotMatch(actions, /^\s+initFocusReady\(\);/m, 'Ready to send waits for its Work board task (code kept)');
 });

@@ -49,51 +49,26 @@ test('page catalogs provide seven real translations with matching interpolation'
 });
 
 test('page display copy uses explicit keys while workflow identifiers remain unchanged', () => {
-  const source = fs.readFileSync(new URL('renderer/pages/ready-pick.js', root), 'utf8');
-  assert.match(source, /t\('pagesCommon\.cancel'\)/);
-  assert.match(source, /codes: top\.picked\.slice\(0, count\)\.map\(job => job\.code\)/);
-  assert.match(source, /el\('li', '', job\.name \|\| job\.code\)/);
   const actions = fs.readFileSync(new URL('renderer/pages/session-actions.js', root), 'utf8');
   assert.match(actions, /stage: 'Applied', status: 'applied'/);
   assert.match(actions, /result\?\.error \|\| t\('pagesCommon\.tryAgain'\)/);
 });
 
 
-test('board and sending counts use Russian and Romanian categories, preserving English', () => {
+test('board counts use Russian and Romanian categories, preserving English', () => {
   try {
     setLocale('ru');
     assert.equal(t('pagesCounts.board', {count: 1}), '1 отклик на доске');
     assert.equal(t('pagesCounts.board', {count: 2}), '2 отклика на доске');
     assert.equal(t('pagesCounts.board', {count: 5}), '5 откликов на доске');
     setLocale('ro');
-    assert.equal(t('pagesCounts.sent', {count: 1}), '1 job trimis');
-    assert.equal(t('pagesCounts.sent', {count: 2}), '2 joburi trimise');
-    assert.equal(t('pagesCounts.sent', {count: 20}), '20 de joburi trimise');
+    assert.equal(t('pagesCounts.board', {count: 1}), '1 candidatură pe panou');
+    assert.equal(t('pagesCounts.board', {count: 2}), '2 candidaturi pe panou');
+    assert.equal(t('pagesCounts.board', {count: 20}), '20 de candidaturi pe panou');
     setLocale('en');
     assert.equal(t('pagesCounts.board', {count: 1}), '1 application on the board');
     assert.equal(t('pagesCounts.board', {count: 2}), '2 applications on the board');
   } finally { setLocale('en'); }
-});
-
-test('the fill picker translates its branches while job names stay plain text', async () => {
-  install();
-  const {pickFill} = await import('../../../renderer/pages/ready-pick.js');
-  for (const locale of locales) {
-    const body = install();
-    try {
-      setLocale(locale);
-      const name = '<img src=x onerror=alert(1)> Employer';
-      const answer = pickFill({picked: [{name, code: 'JOB-X', needsKit: true}], chips: [1]}, {start: 1});
-      const dialog = body.querySelector('#ready-pick');
-      assert.ok(dialog.textContent.includes(t('pagesDetails.fillCount')), locale);
-      assert.ok(dialog.textContent.includes(t('pagesDetails.needsKit')), locale);
-      assert.ok(dialog.textContent.includes(t('pagesCommon.nothingSubmitted')), locale);
-      assert.equal(dialog.querySelector('li').textContent.startsWith(name), true, locale);
-      assert.equal(dialog.querySelector('img'), null, 'applicant/job text must never become markup');
-      dialog.querySelector('#ready-pick-no').click();
-      assert.equal(await answer, null, 'Cancel preserves the no-submit behavior');
-    } finally { setLocale('en'); }
-  }
 });
 
 test('counted page nouns use native categories without translating noun identifiers', async () => {
