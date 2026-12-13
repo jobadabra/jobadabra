@@ -15,7 +15,7 @@ const READY = {eligible: true, captcha: false, login: false, accountCreation: fa
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, gate = {ok: true}, refuse = false} = {}) {
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, gate = {ok: true}, refuse = false, canRead = true} = {}) {
   const state = {now: at(8, 30), settings: {setupDone: true, ...settings}, batches: [], checked: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
@@ -25,11 +25,11 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
     return {ok: true, outcomes: read.jobs.slice(0, options.n).map(each => ({url: each.url, status: 'started'}))};
   };
   const readOf = url => (url in reads ? reads[url] : READY);
-  const step = {storedCheck: async each => stored[each.url] || null, settle: async () => ({}),
-    applyReadiness: async each => { if (refuse) return {kit: {ok: false, refused: true}, check: null, stored: false};
+  const step = {storedCheck: async each => stored[each.url] || null,
+    checkOne: async each => { if (refuse) return {kit: {ok: false, refused: true}, check: null, stored: false};
       if (stored[each.url]) return {kit: {ok: true}, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit: {ok: true}, check: readOf(each.url), stored: false}; }};
-  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, go: async ms => { state.now = ms; await check(); }};
 }
 
@@ -127,8 +127,8 @@ test('Apply for me takes only forms the check found fully ready; a captcha, a mi
 test('a form the check matches now counts as ready', async () => {
   const jobs = [job(1)], state = {settings: {setupDone: true, schedule: {apply: 1}, apply: AUTO, scheduledApply: {apply: {since: iso(at(8))}}}}, batches = [];
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
-  const {check} = createScheduledApply(storage, {applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
-    readiness: () => ({applyReadiness: async () => ({kit: {ok: true}, check: {...READY, match: undefined}, stored: false}), settle: async asked => ({[asked[0].url]: READY.match})})});
+  const {check} = createScheduledApply(storage, {applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), canRead: () => true, list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
+    readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READY, stored: false})})});
   await check();
   assert.equal(batches.length, 1);
 });
@@ -160,9 +160,9 @@ test('a check that failed is tried again at a later run, after the jobs not trie
   assert.equal(state.batches[0].n, 3);
 });
 
-test('while a form waits in the hidden browser only stored checks are used, and no form is marked unread for it', async () => {
-  const jobs = [job(1, {fit: 90}), job(2)], sessions = [{url: 'https://jobs.example.com/held', background: {mode: 'fill', state: 'ready_for_review'}}];
-  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, sessions, stored: {[jobs[1].url]: READY}});
+test('while the hidden browser fills or sends a form only stored checks are used, and no form is marked unread for it', async () => {
+  const jobs = [job(1, {fit: 90}), job(2)];
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, canRead: false, stored: {[jobs[1].url]: READY}});
   await check(); await go(at(9, 3));
   assert.deepEqual([state.checked, state.batches[0].offered, state.settings.scheduledApply.unread], [[], [jobs[1].url], undefined]);
 });

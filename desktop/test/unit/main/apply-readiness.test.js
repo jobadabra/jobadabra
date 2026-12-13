@@ -155,3 +155,27 @@ test('a kit draft is its own step: the window hears "drafting" before the draft 
   assert.deepEqual(heard, [{url: 'https://jobs.example.test/k', step: 'drafting', drafted: 0}]);
 });
 
+test('a job checked alone is matched and stored in one step; the next check takes it from the store', async () => {
+  const {readiness, calls} = make();
+  const done = await readiness.checkOne(JOB);
+  assert.deepEqual(done.check.match, {missing: [], unjudged: 0});
+  assert.equal(calls.store.filter(([, method]) => method === 'update').length, 1);
+  const again = await readiness.checkOne(JOB);
+  assert.equal(again.stored, true);
+  assert.equal(calls.read, 1, 'one form read in all');
+});
+
+test('a job checked alone leaves another check\'s waiting form for its own match', async () => {
+  const {readiness, calls} = make(), other = {...JOB, url: 'https://jobs.example/b'};
+  await readiness.applyReadiness(other);
+  await readiness.checkOne(JOB);
+  await readiness.settle([{url: other.url, questions: SIMPLE.questions}]);
+  assert.equal(calls.store.filter(([, method]) => method === 'update').length, 2, 'both are stored');
+});
+
+test('a failed match leaves the read unmatched and unstored, never ready on a guess', async () => {
+  const {readiness, calls} = make({match: async () => { throw new Error('AI busy'); }});
+  const done = await readiness.checkOne(JOB);
+  assert.equal(done.check.match, undefined);
+  assert.equal(calls.store.some(([, method]) => method === 'update'), false);
+});

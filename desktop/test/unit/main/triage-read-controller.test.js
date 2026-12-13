@@ -63,6 +63,25 @@ test('a read is never handed out while an application is open, and never starts 
   assert.deepEqual(jobs, []);
 });
 
+test('a read goes out beside applications that only wait for the person, and not beside one still being filled or sent', async () => {
+  const held = (id, state) => ({id, url: `https://jobs.example.test/${id}`, background: {mode: 'fill', state}});
+  const waiting = [held('h1', 'ready_for_review'), held('h2', 'needs_user_handoff'), held('h3', 'manual_submit_required')];
+  const {controller, calls} = make({open: waiting});
+  assert.equal(controller.canRead(), true);
+  const pending = controller.triageRead({url: 'https://jobs.example.test/new'});
+  const {jobs} = await poll(controller);
+  assert.deepEqual(jobs.map(job => job.mode), ['read'], 'handed out, and no held form is touched');
+  assert.deepEqual(calls, []);
+  controller.cancelTriage();
+  await pending;
+  for (const state of ['queued', 'preflight', 'filling', 'waiting_to_submit', 'submitting', undefined]) {
+    const busy = make({open: [...waiting, held('h4', state)]}).controller;
+    assert.equal(busy.canRead(), false, String(state));
+    assert.equal(await busy.triageRead({url: 'https://jobs.example.test/new'}), null, String(state));
+  }
+  assert.equal(make({ready: false}).controller.canRead(), false, 'no browser, no read');
+});
+
 test('without the downloaded browser a read answers null and starts nothing', async () => {
   const {controller} = make({ready: false});
   assert.equal(await controller.triageRead({url: 'https://jobs.example.test/c'}), null);

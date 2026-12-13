@@ -21,6 +21,7 @@ import {easyApplyBatch, LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES} from './easy-ap
 
 const instances = new WeakMap();
 const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff']);
+const WITH_PERSON = new Set([...HANDOFF, 'ready_for_review']);   // the app does nothing more to these: the form waits for the person
 const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: 'Background application stopped. Review and submit this form yourself.',   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',
   app_closed: 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.',
@@ -294,18 +295,23 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const commands = {jobs: [], checks: [], handoffs: [], filling: false, active};
     for (const [item, each] of found) await alone(item, () => commandsForPoll(item, each, commands, via));
     const {jobs, checks, handoffs, filling} = commands;
-    // Why (2026-10-30, owner: triage read, PR C2a): a form read and an application never share the hidden browser: a read waits for open applications, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
-    jobs.push(...readCommands({filling, open}));
+    // Why (2026-10-30, owner: triage read, PR C2a): a form read never runs beside an application at work: a read waits until none is being filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
+    jobs.push(...readCommands({filling}));
     return {ok: true, jobs, checks, handoffs, closes: reader.takeEnded().map(session => ({session}))};   // pages of reads Cancel or a timeout ended: the extension closes them (#2624)
   }
-  const readCommands = ({filling, open}) => {
-    const next = filling || open.length ? null : reader.take();
+  const readCommands = ({filling}) => {
+    const next = filling || working() ? null : reader.take();
     return next ? [{session: next.id, url: sessionTabUrl(next.url, next.id), mode: 'read'}] : [];
   };
-  /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, or null when nothing could be read (no browser, an application open, a timeout). Takes the job ({url}). */
+  // Why (13 Dec 2026, owner approved the Ready to send flow: up to 3 filled forms wait for hours while the next run checks new jobs): only an application the app still works on keeps a read out; a form that waits
+  // for the person has its own window and nothing more is done to it. Before, any open application did (#2602). An unknown state counts as at work.
+  const working = () => terminals.list().some(item => item.background && !item.outcome && !WITH_PERSON.has(latest.get(item.id)?.state || item.background.state));
+  /** Whether a form can be read now: the hidden browser is here and no application is being filled or sent in it. */
+  const canRead = () => browserOf().ready() && !working();
+  /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, or null when nothing could be read (no browser, an application at work, a timeout). Takes the job ({url}). */
   let triageCancels = 0;   // counts Cancels, so a read that was waiting for the browser can tell one arrived
   async function triageRead(job) {
-    if (!browserOf().ready() || terminals.list().some(item => item.background && !item.outcome)) return null;
+    if (!canRead()) return null;
     // Why (30 Oct 2026, g2's G4 step, #2636): `owner` outlives the browser it came from; a read after the hidden browser closed queued for a poll that never came and ended at the 90 s timeout. start() connects to a live browser or launches one, so every read asks.
     const generation = triageCancels;
     ({owner} = await browserOf().start({port, token: token()}));
@@ -481,5 +487,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, cancel, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }
