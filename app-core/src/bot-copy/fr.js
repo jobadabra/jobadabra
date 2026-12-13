@@ -31,6 +31,7 @@ export default {
   "focusAsk": "Ignorer l’offre ? Touchez encore",
   "focusTapAgain": "Touchez encore",
   "thanks": "Merci — les prochains conseils en tiendront compte.",
+  "unknownButton": "Ce bouton est plus récent que l'application ouverte. Redémarrez Jobadabra, puis touchez-le à nouveau.",
   "already": "Déjà enregistré.",
   "loading": "Chargement des offres suivantes (environ une minute)…",
   "feedbackU": "👍 Marqué utile",

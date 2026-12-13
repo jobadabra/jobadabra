@@ -324,7 +324,7 @@ async function handleButton(env, query) {
       await dispatch(env, { mode: 'more', seed: more[1], page: more[2] });
       await answer(botText(env, 'loading'));
     } else {
-      throw new Error('Unknown button');
+      throw new Error(botText(env, 'unknownButton'));   // the message came from a newer Jobadabra than the one that answers
     }
   } catch (error) {
     await answer(`⚠️ ${error.message}`, true);

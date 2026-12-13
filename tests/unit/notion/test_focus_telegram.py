@@ -1,6 +1,7 @@
 """The Done and Dismiss buttons under Telegram's "Your focus" message: who gets a row, what each press carries, and the words in the person's language. Made-up rows; nothing is sent."""
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -42,6 +43,15 @@ class Buttons(unittest.TestCase):
         self.assertLess(len(rows[0][0]['text']), 45)
         self.assertIsNone(self.keyboard(item(page='')))
         self.assertIn('A recruiter', self.keyboard(item(company=''))['inline_keyboard'][0][0]['text'])
+
+    def test_every_button_is_one_the_bot_answers(self):
+        """The bot's own pattern (app-core/src/focus-buttons.js PRESS) reads each button of each kind."""
+        source = (Path(focus_cards.__file__).parents[1] / 'app-core' / 'src' / 'focus-buttons.js').read_text(encoding='utf-8')
+        answered = re.compile(re.search(r'PRESS = /(.+)/;', source).group(1))
+        for kind in ('reply', *focus_cards.PRESSES):
+            for button in self.keyboard(item(kind))['inline_keyboard'][0]:
+                self.assertRegex(button['callback_data'], answered)
+                self.assertLessEqual(len(button['callback_data'].encode()), 64)
 
     def test_the_buttons_speak_the_persons_language_and_keep_their_callbacks(self):
         message, markup = focus_cards.buttons(cards.raw('card'), [(item(), 'Birch Bank'), (item(company=''), '')])

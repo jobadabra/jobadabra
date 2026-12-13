@@ -1,0 +1,38 @@
+// Guard: release — without it the app, restarted from source after an update, answers Telegram with the old bot code while Python already sends the new buttons.
+// Why (owner, 13 Dec 2026: "Dismiss · …" answered "Unknown button"): the app's own restart does not run npm start, so shared/ stayed at the morning's copy.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {COPIES, isCurrent} from '../../../scripts/stage-current.mjs';
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+test('a copy is current only while every source file is in it, unchanged', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-current-'));
+  try {
+    const repo = path.join(root, 'repo'), shared = path.join(root, 'shared');
+    for (const [from, to] of COPIES) {
+      const isFolder = !path.extname(from), source = path.join(repo, from), copy = path.join(shared, to);
+      for (const base of [source, copy]) {
+        fs.mkdirSync(isFolder ? path.join(base, 'bot-copy') : path.dirname(base), {recursive: true});
+        fs.writeFileSync(isFolder ? path.join(base, 'bot-copy', 'en.js') : base, 'same');
+      }
+    }
+    assert.equal(isCurrent(repo, shared), true);
+    const deep = path.join(repo, 'app-core', 'src', 'bot-copy', 'en.js');
+    fs.writeFileSync(deep, 'new!');   // the same length: the words are compared, not the size
+    assert.equal(isCurrent(repo, shared), false, 'a changed file, in a folder too');
+    fs.writeFileSync(deep, 'same');
+    fs.writeFileSync(path.join(repo, 'app-core', 'src', 'added.js'), 'x');
+    assert.equal(isCurrent(repo, shared), false, 'a new file');
+    assert.equal(isCurrent(repo, path.join(root, 'none')), false, 'no copy at all');
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+
+test('every start from source looks, before main.js reads shared/', () => {
+  const start = fs.readFileSync(path.join(desktop, 'start.js'), 'utf8');
+  assert.ok(start.indexOf('isCurrent(') > 0 && start.indexOf('isCurrent(') < start.indexOf("import('./main.js')"));
+});

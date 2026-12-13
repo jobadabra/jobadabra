@@ -16,6 +16,7 @@ test('a full staging builds elsewhere and swaps shared/ in with renames, never d
   assert.doesNotMatch(script, /rmSync\(path\.join\(desktop, 'shared'\)/, 'shared/ must not be deleted before the new copy is complete');
   assert.match(script, /\.shared-staging-\$\{process\.pid\}/);
   assert.match(script, /fs\.renameSync\(out, shared\)/);
+  assert.match(script, /of COPIES\)/, 'the list start.js compares (scripts/stage-current.mjs) is the list copied');
 });
 
 // Why (29 Oct 2026): this test used to stage over the live desktop/shared while other test files in the same run imported it; a load in the middle of the

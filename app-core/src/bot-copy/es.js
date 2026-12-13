@@ -31,6 +31,7 @@ export default {
   "focusAsk": "¿Descartar la oferta? Toca otra vez",
   "focusTapAgain": "Toca otra vez",
   "thanks": "Gracias — los próximos consejos lo tendrán en cuenta.",
+  "unknownButton": "Este botón es más nuevo que la app abierta. Reinicia Jobadabra y púlsalo de nuevo.",
   "already": "Ya registrado.",
   "loading": "Cargando las siguientes ofertas (aproximadamente un minuto)…",
   "feedbackU": "👍 Marcado como útil",

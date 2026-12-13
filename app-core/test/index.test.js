@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import worker, { afterAction, appliedKeyboard, formatApplied, formatSaved, parseCommand, withActionRow, withOutcomeRows } from '../src/index.js';
 
@@ -259,6 +260,22 @@ test('Focus message: a feedback press saves its status and event, keeps the stag
     assert.deepEqual(edited(calls), [feedbackMarkup().inline_keyboard[0], [{ text: label, callback_data: 'noop' }]]);
   }
   assert.equal((await pressFeedback(`frev:${OTHER}`, 'Received feedback')).kind, 'Feedback reviewed');
+});
+
+// Why (owner, 13 Dec 2026: "Dismiss · …" answered "Unknown button"): Python writes these buttons and this file answers them. Every press the writer can send must be answered here.
+test('Focus message: every button src/focus_cards.py writes is answered, and an unknown one says what to do', async () => {
+  const writer = readFileSync(new URL('../../src/focus_cards.py', import.meta.url), 'utf8');
+  const written = [...new Set([...writer.matchAll(/'(f[a-z]{3,4})'/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(written, ['fask', 'fdone', 'fdrop', 'freq', 'frev', 'fskip']);
+  for (const press of written) {
+    const calls = mockFetch({ [`pages/${OTHER}`]: { json: { properties: {} } }, 'v1/pages': { json: { id: 'e1' } } });
+    await tap(`${press}:${OTHER}`, { markup: { inline_keyboard: [[{ text: 'X · Birch Bank', callback_data: `${press}:${OTHER}` }]] } });
+    assert.doesNotMatch(calls.at(-1).body.text, /⚠️/, press);
+    assert.ok(edited(calls), `${press} changes its row`);
+  }
+  const calls = mockFetch({});
+  await tap(`fnew:${OTHER}`, { markup: focusMarkup() });
+  assert.match(calls.at(-1).body.text, /newer than the app.*[Rr]estart Jobadabra/);
 });
 
 test('Focus message: an old card never overwrites feedback that came since, and says it saved nothing', async () => {

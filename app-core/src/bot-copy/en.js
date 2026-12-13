@@ -31,6 +31,7 @@ export default {
   "focusAsk": "Dismiss the offer? Tap again",
   "focusTapAgain": "Tap again to dismiss",
   "thanks": "Thanks — future insights take this into account.",
+  "unknownButton": "This button is newer than the app that is running. Restart Jobadabra, then tap it again.",
   "already": "Already recorded.",
   "loading": "Loading the next jobs (about a minute)…",
   "feedbackU": "👍 Marked useful",
