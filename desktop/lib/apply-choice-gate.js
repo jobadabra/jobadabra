@@ -29,7 +29,7 @@ export function guard(handle, getStorage, log = () => {}) {
 }
 
 // For the class test: what starts a fill inside a handler's body (an apply, a form tab, Claude, a Ready send or run).
-export const STARTS_A_FILL = /\b(apply\.(start|applyOne|openOne|claudeOne|resumeSession)|applyRunner\.(start|openInChrome)|applyBatch|checkFirst\.confirm|applyOne|restartAs|startClaude|takeOver|sendPlanned|sendTonight|runTop|site\.(runNow|again))\s*\(/;   // Why (27 Oct 2026, owner; 7 Nov 2026, fa): the batch handler can inject the same runner boundary for mode-dispatch tests, and a checked Full automation batch starts its fill; 13 Dec 2026: the batch handler's body is applyBatch, which the schedule calls too (lib/scheduled-apply.js)s at confirm (checkFirst.confirm, applyRunner.openInChrome); keep them all in the gated-fill scan. words-ok: own function names, not page words
+export const STARTS_A_FILL = /\b(apply\.(start|applyOne|openOne|claudeOne|resumeSession)|applyRunner\.(start|openInChrome)|applyBatch|checkFirst\.confirm|applyOne|restartAs|startClaude|takeOver|sendPlanned|sendTonight|runTop|site\.(runNow|again))\s*\(/;   // Why (13 Dec 2026; 27 Oct 2026, owner; 7 Nov 2026, fa): the batch handler's body is applyBatch, which the schedule calls too (lib/scheduled-apply.js); the handler can inject the same runner boundary for mode-dispatch tests, and a checked Full automation batch starts its fills at confirm (checkFirst.confirm, applyRunner.openInChrome); keep them all in the gated-fill scan. words-ok: own function names, not page words
 
 // [[name, body]] of each `.handle('name', ...)` in a source file: strings and comments removed first (a word in a comment is not a call), the body
 // read up to the call's closing parenthesis.
