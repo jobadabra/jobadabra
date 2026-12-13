@@ -30,7 +30,7 @@ export function newsCard(ids, open, done = () => {}) {
   const card = el('section', 'card news-card'), head = el('div', 'focus-card-head'), title = el('h2', 'with-glyph'), list = el('ul', 'news-list');
   const press = (node, run) => { node.type = 'button'; node.addEventListener('click', () => { card.remove(); done(); run?.(); }); return node; };
   title.append(icon('sparkle'), el('span', '', t('pagesDiscoveryTours.newsTitle')));
-  const close = press(el('button', 'ghost icon-btn'));
+  const close = press(el('button', 'secondary icon-btn'));
   close.append(icon('close'));
   close.title = t('pagesCommon.close');
   close.setAttribute('aria-label', t('pagesCommon.close'));

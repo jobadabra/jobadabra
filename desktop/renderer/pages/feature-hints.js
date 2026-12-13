@@ -77,6 +77,7 @@ async function tourAt(place, still) {
   await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
   const stops = still() && !quiet() ? stopsNow(place) : [];
   if (!stops.length || !await ask({ask: 'tour', place}) || !still()) return false;
+  void ask({ask: 'toured', place, answer: 'shown'});
   doors.tour({own: stops, ended: answer => void ask({ask: 'toured', place, answer})});
   return true;
 }

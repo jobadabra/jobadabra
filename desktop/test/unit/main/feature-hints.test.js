@@ -94,7 +94,7 @@ test('only the feature and the answer leave, once each; no job, no company', t =
   const p = person(t, {jobs: STRONG}); p.ask('job', GAIN); p.ask('job', GAIN); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'Müller AG'); p.hints.answer('__proto__', 'opened');
   assert.deepEqual(p.sent, ['shown', 'opened'].map(answer => ({name: 'feature_hint', props: {feature: 'tailor', where: 'app', answer}})));
   for (const {name, props} of p.sent) { assert.ok(EVENTS.includes(name) && USE_SIGNALS.includes(name)); assert.deepEqual(cleanProps(props), props); }
-  assert.ok(Object.entries(HINTS).every(([name, hint]) => hint.many || Object.hasOwn(FEATURES, name)));
+  assert.ok(Object.keys(HINTS).every(name => name === 'fact' || Object.hasOwn(FEATURES, name)), 'fact names a Profile line, not a feature');
 });
 
 test('a broken disk gives no hint and never throws', () => {
@@ -127,12 +127,16 @@ test('a mini-tour: once, not on the first day, and it takes the day', t => {
   const me = person(t, {day: 0, jobs: [lacking(1), lacking(2)]});
   assert.equal(me.hints.tour('interviews'), false, 'the first day has the first tour');
   me.now += DAY;
-  assert.equal(me.hints.tour('interviews'), true);
+  assert.deepEqual([me.hints.tour('interviews'), me.hints.tour('interviews'), me.hints.free()], [true, true, true], 'asking takes nothing: the person may have left before it was drawn');
+  me.hints.toured('interviews', 'opened');
+  assert.deepEqual(me.sent, [], 'it never showed: it cannot have ended');
+  me.hints.toured('interviews', 'shown');
   assert.deepEqual([me.hints.tour('profile'), me.hints.free(), me.hints.at('jobs', {held: []})], [false, false, null]);
   me.hints.toured('interviews', 'not-now');
   me.now += DAY;
   assert.equal(me.start().tour('interviews'), false, 'never again, also after a restart');
   assert.equal(me.hints.tour('profile'), true);
+  me.hints.toured('profile', 'shown');
   assert.equal(me.hints.tour('nowhere'), false);
   assert.deepEqual(me.sent.map(each => [each.props.feature, each.props.where, each.props.answer]), [['tour-interviews', 'tour', 'shown'], ['tour-interviews', 'tour', 'not-now'], ['tour-profile', 'tour', 'shown']]);
   for (const {props} of me.sent) assert.deepEqual(cleanProps(props), props);

@@ -106,14 +106,19 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     if (state.days.length < 2 || (used && (used.done || used.feature !== 'fact'))) return false;
     return factsAsked(storage).some(({id}) => (used ? used.key === `fact ${id}` : mayShow(`fact ${id}`)));
   }
-  /** A place opened: true when its mini-tour goes now. It takes the day, and is never offered again. */
+  /** A place opened: whether its mini-tour may go now. Asking takes nothing: the person may have left meanwhile; the window says toured(place, 'shown') once it is drawn. */
   function tour(place) {
     if (!Object.hasOwn(TOURS, place) || state.toured.includes(place) || !storage.settings().setupDone) return false;
     noteDay();
-    if (state.days.length < 2 || taken() || TOURS[place].some(name => steps.isUsed(name))) return false;
-    state.toured.push(place); state.day = {date: today(), by: 'tour'};
-    tell(`tour-${place}`, 'shown', 'tour'); save();
-    return true;
+    return state.days.length >= 2 && !taken() && !TOURS[place].some(name => steps.isUsed(name));
+  }
+  /** The window's word on a mini-tour: 'shown' (drawn: it takes the day and is never offered again), then how it ended, 'opened' (Done pressed on its last stop) or 'not-now' (skipped). */
+  function toured(place, answer) {
+    if (!Object.hasOwn(TOURS, place)) return;
+    const known = state.toured.includes(place);
+    if (answer === 'shown' && !known) { state.toured.push(place); state.day = {date: today(), by: 'tour'}; }
+    else if (!known || !ANSWERS.includes(answer)) return;
+    tell(`tour-${place}`, answer, 'tour'); save();
   }
   /** "New in this version" on Focus: the ids to show, [] when there is nothing new or the day is taken. */
   function news() {
@@ -130,8 +135,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
   }
   return {
     tour: place => quietly(() => tour(place)) || false,
-    /** How a mini-tour ended: 'opened' (to its last stop) or 'not-now' (skipped). */
-    toured(place, answer) { if (state.toured.includes(place) && ANSWERS.includes(answer)) { tell(`tour-${place}`, answer, 'tour'); save(); } },
+    toured,
     news: () => quietly(news) || [],
     newsDone() { if (taken()?.by === 'news') { state.day.done = true; save(); } },
     /** Whether the fact hint could show now: only then is it worth reading Your details. */

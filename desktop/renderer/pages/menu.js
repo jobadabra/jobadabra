@@ -55,7 +55,7 @@ export function tour() {
   void Promise.resolve(window.pilot.discovery?.({ask: 'take'})).catch(() => {});   // the day's one unasked thing (popup-slot.js)
   showTour();
 }
-/** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). With `own` stops it is a mini-tour of the page on screen (pages/mini-tours.js): `ended(answer)` hears 'opened' (the last stop was passed) or 'not-now' (Skip, Esc); nothing when the person went on working. */
+/** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). With `own` stops it is a mini-tour of the page on screen (pages/mini-tours.js): `ended(answer)` hears 'opened' (Done pressed on the last stop) or 'not-now' (Skip, Esc); nothing when the person went on working or the stops ran out by themselves: nobody may have looked. */
 export function showTour({own = null, ended = null} = {}) {
   const present = selector => { const node = document.querySelector(selector); return !!node && !node.closest('[hidden]') && node.offsetParent !== null; };
   const stops = own ? own.filter(stop => present(stop.target)) : stopsFor(present, setUp({state: shared.state}));
