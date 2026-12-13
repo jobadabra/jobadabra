@@ -68,6 +68,15 @@ async function rememberPressedForm(step) {
   step.role = role;
 }
 
+// The manual route brought no form: the page is looked at once more, and a check that the visitor is human in front of it is the answer; any other answer leaves `kind` as it was.
+// Why (13 Dec 2026, live: "Continue without an account" on a job board opens "Just making sure you're human"): only the numbered digest was asked after this press, and it cannot name a check, so the person read "no form". We never pass the check or wait for it: it is handed over.
+async function checkInFront(step, kind) {
+  const seen = await step.flow.askKind(step.tab, {fresh: true});
+  if (seen?.botCheck !== true || seen.role !== 'no-form') return kind;
+  decide('fill', 'after the start route: a check in front of the page', {host: step.host});
+  return seen;
+}
+
 // Try the manual route and retain the newer form verdict after a dead Apply.
 async function routeAfterApply(step, label) {
   const {tab, key, counts, host} = step;
@@ -87,7 +96,7 @@ async function routeAfterApply(step, label) {
     const afterRoute = await formAfterPress(tab.id, tab.url, 8000, counts);
     if (!afterRoute) decide('fill', 'after the start route: no form came', {host, label: chosen.pressed, ...await clickTrace(tab.id)});   // Why (13 Dec 2026): the log could not say whether this press opened anything
     if (afterRoute === 'navigated') { started.delete(key); return false; }
-    if (afterRoute) { role = 'form'; pressed = true; await noteRole(tab.id, tab.url, role); } else noteNoEffect(key, chosen.pressed);
+    if (afterRoute) { role = 'form'; pressed = true; await noteRole(tab.id, tab.url, role); } else { noteNoEffect(key, chosen.pressed); kind = await checkInFront(step, kind); }
   }
   // The look after the press says this page IS the form, as sure as the first answer: filled, never handed over as a bot check (later-look.js).
   if (laterLookIsForm(kind, lookAfterPress)) {   // also after a form came by the route: the later look is the newer answer

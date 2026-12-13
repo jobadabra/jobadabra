@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, before, test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
-import {CHAIN, LATE, OPENS, SCRIPTED, hostRules, startForms} from '../../e2e/lib/forms.mjs';
+import {CHAIN, LATE, SCRIPTED, hostRules, startForms} from '../../e2e/lib/forms.mjs';
+import {OPENS} from '../../e2e/lib/scripted-opens.mjs';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
 import {OWNED_WORKER} from '../../e2e/lib/own-worker.mjs';
 import {at, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
@@ -31,12 +32,13 @@ const SHAPES = [
   {name: 'Apply opens the form in the same tab', url: LATE.url},
   {name: 'Apply opens a new tab by its link', url: CHAIN.url},
   {name: 'Apply opens the form by script (window.open)', url: SCRIPTED.url},
-  ...Object.keys(OPENS).filter(how => how !== 'plain').map(how => ({name: `Apply opens the form by script (${how})`, url: `${SCRIPTED.url}?open=${how}`})),
+  ...Object.keys(OPENS).filter(how => !['plain', 'dialogCheck'].includes(how)).map(how => ({name: `Apply opens the form by script (${how})`, url: `${SCRIPTED.url}?open=${how}`})),
 ];
 
 let forms, app, context, worker, dir;
 const asked = [];   // every route the extension asked the stand-in app, in order: the evidence a red prints
 const reports = new Map(), steps = new Map(), waiters = new Map();
+const looks = new Map();   // page -> how often it was asked afresh (a look after a press)
 let pending = [];
 
 /** The stand-in app: hands out each queued read once on a poll, keeps every step and report by session, answers page kind from the fixture's truth. */
@@ -56,7 +58,9 @@ function startApp() {
       if (route === '/extension/background-apply' && sent.action === 'triage-read') { reports.set(sent.session, sent); waiters.get(sent.session)?.(sent); return json({ok: true}); }
       if (route === '/extension/page-kind') {
         const form = FORM_PATHS.has(pathOf(sent.url));
-        if (!form && sent.fresh === true) return json({role: 'no-form', kind: 'posting', applyButton: 'Continue without an account', applyRoute: 'manual', botCheck: false, by: 'ai'});   // the look after a press that brought no form: the dialog's own way on
+        const fresh = !form && sent.fresh === true && (looks.set(sent.url, (looks.get(sent.url) || 0) + 1), looks.get(sent.url));
+        if (fresh > 1) return json({role: 'no-form', kind: 'other', applyButton: '', botCheck: /dialogCheck/.test(sent.url), by: 'ai'});   // after the dialog's button
+        if (fresh) return json({role: 'no-form', kind: 'posting', applyButton: 'Continue without an account', applyRoute: 'manual', botCheck: false, by: 'ai'});   // the look after a press that brought no form: the dialog's own way on
         return json(form ? {role: 'form', kind: 'form', botCheck: false, by: 'ai'} : {role: 'no-form', kind: 'posting', applyButton: BUTTONS[pathOf(sent.url)] || '', botCheck: false, by: 'ai'});
       }
       return json({ok: true});
@@ -65,16 +69,19 @@ function startApp() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({port: server.address().port, close: () => new Promise(done => { server.close(done); server.closeAllConnections?.(); })})));
 }
 
+/** A headless Chromium with one extension copy and every host on the local fixtures; Chrome's pop-up blocker stays on, as in the app and for a person. */
+const launch = (profile, extension) => chromium.launchPersistentContext(profile, {
+  headless: false, ignoreHTTPSErrors: true, ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking'],
+  args: ['--headless=new', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors', '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+});
+
 before(async () => {
   forms = await startForms();
   app = await startApp();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-triage-moves-'));
   const extension = path.join(dir, 'extension');
   copyForNight(app.port, EXTENSION_DIR, extension, {owned: true});   // the app's own copy for its hidden browser (lib/background-browser.js)
-  context = await chromium.launchPersistentContext(path.join(dir, 'profile'), {
-    headless: false, ignoreHTTPSErrors: true, ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking'],
-    args: ['--headless=new', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors', '--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
-  });
+  context = await launch(path.join(dir, 'profile'), extension);
   worker = context.serviceWorkers().find(each => OWNED_WORKER.test(each.url())) || await context.waitForEvent('serviceworker', {predicate: each => OWNED_WORKER.test(each.url()), timeout: 30000});
   await setExtensionStorage(worker, {workerUrl: `http://127.0.0.1:${app.port}`, token: 'stand-in-token', backgroundOwner: 'stand-in-owner'});
   console.log(`owned flag in the copied worker: ${await worker.evaluate(() => typeof globalThis.__jobadabraBackgroundOwned)}`);
@@ -128,4 +135,40 @@ test('a read still opens beside old sessions handed to the person', {timeout: RE
   const report = await reportOf(reported);
   assert.ok(report, `no report within ${READ_MS / 1000} s beside old sessions. Steps told: ${JSON.stringify(steps.get(session) || [])}. The extension asked the app: ${JSON.stringify(asked.slice(from - 2))}`);
   assert.equal(report.look?.role, 'form', `the report is not the form Apply opened: ${JSON.stringify(report)}`);
+}));
+
+// Why (13 Dec 2026, live): "Continue without an account" opened a "make sure you're human" step, and the job was said to have no form. The check is named, and nothing is pressed after it.
+test('a check that the visitor is human behind the start route is the read\'s reason, and nothing is pressed after it', {timeout: READ_MS + 30000}, clocked(READ_MS + 15000, async () => {
+  closeOnHang();
+  const session = 'tr0000000c', url = `${SCRIPTED.url}?open=dialogCheck`, reported = new Promise(resolve => waiters.set(session, resolve));
+  looks.clear();
+  pending.push({session, url: sessionTabUrl(url, session), mode: 'read'});
+  at('the poll that hands the read over');
+  await worker.evaluate(() => globalThis.__jobPilottoBackgroundSessions.poll());
+  at('the read\'s report');
+  const report = await reportOf(reported);
+  assert.deepEqual([report?.simple, report?.why], [false, 'captcha'], JSON.stringify(report));   // words-ok: the read's own reason id
+  assert.equal([...looks.values()].reduce((sum, n) => sum + n, 0), 2, 'one look after each press, not more');
+}));
+
+// The person's own browser presses with the same code: the extension as they install it (not the app's hidden copy), Chrome's pop-up blocker on, a tab the app opened for a session.
+test('in the person\'s browser every way of opening the form leads this tab to it', {timeout: 240000}, clocked(220000, async () => {
+  const extension = path.join(dir, 'extension-own');
+  copyForNight(app.port, EXTENSION_DIR, extension, {owned: false});
+  const own = await launch(path.join(dir, 'profile-own'), extension);
+  onHang(() => own.close());
+  try {
+    const background = own.serviceWorkers()[0] || await own.waitForEvent('serviceworker', {timeout: 30000});
+    await setExtensionStorage(background, {workerUrl: `http://127.0.0.1:${app.port}`, token: 'stand-in-token'});
+    const ended = {};
+    for (const [index, how] of Object.keys(OPENS).filter(each => each !== 'dialogCheck').entries()) {
+      at(`the form by ${how}`);
+      looks.clear();
+      const page = await own.newPage();
+      await page.goto(sessionTabUrl(`${SCRIPTED.url}?open=${how}`, `own0000${index}`), {waitUntil: 'domcontentloaded'});
+      ended[how] = await page.waitForURL(url => url.pathname === SCRIPTED.formPath, {timeout: capOf(30000)}).then(() => 'form', () => 'still the posting');
+      await page.close();
+    }
+    assert.deepEqual(ended, Object.fromEntries(Object.keys(ended).map(how => [how, 'form'])));
+  } finally { await own.close(); }
 }));
