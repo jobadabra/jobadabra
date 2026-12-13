@@ -7,7 +7,7 @@
 <div class="field"><label class="req" for="first">First name</label><input id="first" name="first_name" required></div>
 <div class="field"><label class="req" for="mail">Email</label><input id="mail" name="email" type="email" required></div>
 <div class="field"><label class="req" id="cc-label" for="cc">Country</label>
-<div class="select__container" id="cc-box" data-opens="0"><div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select...</div><input id="cc" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-labelledby="cc-label" required></div></div><div class="select__menu" role="listbox" hidden></div></div></div>
+<div class="select__container" id="cc-box" data-opens="0"><div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select...</div><input id="cc" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-labelledby="cc-label" aria-required="true"></div></div><input class="needed" required aria-hidden="true" tabindex="-1" style="opacity:0;pointer-events:none;position:absolute"><div class="select__menu" role="listbox" hidden></div></div></div>
 <button type="submit">Send application</button>
 </form>
 <script>
@@ -21,6 +21,7 @@ control.addEventListener('mousedown', () => {
 menu.addEventListener('mousedown', event => {
   const option = event.target.closest('[role=option]'); if (!option) return;
   const [, code, flag] = options.find(([name]) => option.textContent.startsWith(name));
+  box.querySelector('.needed')?.remove();   // as react-select 5.8 does: its helper input is there only while nothing is chosen
   values.querySelector('.select__placeholder')?.remove();
   values.querySelector('.select__single-value')?.remove();
   values.insertAdjacentHTML('afterbegin', `<div class="select__single-value"><span>${flag}</span> ${code}</div>`);
