@@ -221,6 +221,17 @@ export async function answerAll(storage, keys, value, fetcher, mark = null, opti
   return result;
 }
 
+// A line of the page that is no table: its item when it is an open question or an answer the app wrote (lib/answered-lines.js), null when it is guidance, undefined when it is neither.
+function lineItem(block, savedLine) {
+  if (isQuestionLine(block.text)) {
+    const {question, company} = parseLine(block);
+    return unanswerable(question) ? undefined : {question, answer: company ? `Asked by ${company}` : '', open: true};
+  }
+  if (!/list_item|paragraph|quote|callout/.test(block.type)) return undefined;
+  const saved = savedLine(block.text);
+  return saved && {...saved, open: false};
+}
+
 // The standard answers page as the app's Standard answers tab shows it: one group per heading, each with its
 // questions (table rows [Question | Answer], and the lines the app wrote as answers), its guidance lines (a list under a heading, e.g. "Cover letter
 // style", shown as one item) and its ❓ lines (open: an answer is still needed). Read-only; edits happen in Notion.
@@ -241,13 +252,10 @@ export async function standardAnswers(storage, fetcher) {
         const open = answer.trim().startsWith('❓');
         if (question.trim() && !(open && unanswerable(question))) current().items.push({question: question.trim(), answer: answer.trim(), open});
       }
-    } else if (text && isQuestionLine(text)) {
-      const {question, company} = parseLine({id: block.id, text});
-      if (!unanswerable(question)) current().items.push({question, answer: company ? `Asked by ${company}` : '', open: true});
-    } else if (text && /list_item|paragraph|quote|callout/.test(block.type)) {
-      const saved = /list_item|paragraph/.test(block.type) ? savedLine(text) : null;   // an answer the app wrote (lib/answered-lines.js), not guidance
-      if (saved) current().items.push({...saved, open: false});
-      else if (group) group.notes.push(splitMark(text).text.trim());
+    } else if (text) {
+      const item = lineItem({...block, text}, savedLine);
+      if (item) current().items.push(item);
+      else if (item === null && group) group.notes.push(splitMark(text).text.trim());
     }
   }
   // A section's guidance lines (no table there) become one item, first; a table section's lines are just its intro.
