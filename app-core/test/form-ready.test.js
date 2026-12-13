@@ -40,7 +40,7 @@ test('a blocked answer flags the panel with its kind in words and presses no nex
   const keep = {chrome: globalThis.chrome, fetch: globalThis.fetch};
   globalThis.chrome = {
     storage: {local: {get: async () => ({workerUrl: 'http://127.0.0.1:47111', token: 't'}), set: async () => {}}, session: {get: async () => ({}), set: async () => {}}},
-    scripting: {executeScript: async ({args, func}) => { if (args?.length) (func.name === 'markFormStep' ? marked : flagged).push(args[0]); return [{result: {url: 'https://apply.example/m', title: 'Apply', headings: [], controls: [], buttons: ['Continue', 'Cancel'], texts: ['Your filled fields may be replaced'], frames: [], }}]; }},
+    scripting: {executeScript: async ({args, func}) => { if (func?.name === 'markFormStep') marked.push(args[0]); else if (func?.name === 'flagAccount') flagged.push(args[0]); return [{result: {url: 'https://apply.example/m', title: 'Apply', headings: [], controls: [], buttons: ['Continue', 'Cancel'], texts: ['Your filled fields may be replaced'], frames: [], }}]; }},
     runtime: {getManifest: () => ({version: '0'})}};
   globalThis.fetch = async () => ({ok: true, status: 200, json: async () => ({answer: 'blocked', blockedKind: 'dialog', step: 'middle', nextControl: 'Continue'}), text: async () => ''});
   try { await formNext({id: 72, url: 'https://apply.example/m'}, 0); await new Promise(resolve => setTimeout(resolve, 30)); } finally { Object.assign(globalThis, keep); }
@@ -58,7 +58,7 @@ test('a blocked answer is judged again once; the page recovered: the flag is cle
   const keep = {chrome: globalThis.chrome, fetch: globalThis.fetch};
   globalThis.chrome = {
     storage: {local: {get: async () => ({workerUrl: 'http://127.0.0.1:47111', token: 't'}), set: async () => {}}, session: {get: async () => ({}), set: async () => {}}},
-    scripting: {executeScript: async ({args, func}) => { if (args?.length) { (func.name === 'markFormStep' ? marked : flagged).push(args[0]); return [{result: undefined}]; } if (String(func).includes('elementFromPoint')) return [{result: page === 0 ? {shape: 'dialog', role: 'dialog', text: 'Importing', buttons: ['Close'], covered: []} : null}]; page += func.name === 'accountSketch' ? 1 : 0; return [{result: {url: 'https://apply.example/m', title: 'Apply', headings: [], controls: [{type: 'text', label: String(page), state: 'filled'}], buttons: ['Send'], texts: [], frames: []}}]; }},
+    scripting: {executeScript: async ({args, func}) => { if (args?.length) { if (func?.name === 'markFormStep') marked.push(args[0]); else if (func?.name === 'flagAccount') flagged.push(args[0]); return [{result: undefined}]; } if (String(func).includes('elementFromPoint')) return [{result: page === 0 ? {shape: 'dialog', role: 'dialog', text: 'Importing', buttons: ['Close'], covered: []} : null}]; page += func.name === 'accountSketch' ? 1 : 0; return [{result: {url: 'https://apply.example/m', title: 'Apply', headings: [], controls: [{type: 'text', label: String(page), state: 'filled'}], buttons: ['Send'], texts: [], frames: []}}]; }},
     runtime: {getManifest: () => ({version: '0'})}};
   globalThis.fetch = async () => ({ok: true, status: 200, json: async () => answers.shift() || {}, text: async () => ''});
   try { await mod.formNext({id: 73, url: 'https://apply.example/m'}, 0); await new Promise(resolve => setTimeout(resolve, 250)); } finally { Object.assign(globalThis, keep); mod.timing.recheckMs = 8000; }
@@ -167,4 +167,24 @@ test('a page the judge does not answer clears an earlier step\'s mark', async ()
     await formNext({id: 74, url: 'https://apply.example/n'}, 0);
   } finally { Object.assign(globalThis, keep); }
   assert.deepEqual(marked, ['middle', null]);
+});
+
+// 13 Dec 2026, the practice app: an upload field shows the CV's name 6 s after the attach; the form was judged before that and a finished form went back to the person, 4 of 4 runs.
+test('the page is read for the judge only after the wait for our attached files, and a wait that fails never stops the judgment', async () => {
+  const {formNext} = await import('../../extension/form-ready.js');
+  const keep = {chrome: globalThis.chrome, fetch: globalThis.fetch};
+  for (const [id, filesShown] of [[91, async () => ({waited: 5200, shown: true})], [92, async () => { throw new Error('the page went away'); }]]) {
+    const order = [];
+    globalThis.chrome = {
+      storage: {local: {get: async () => ({workerUrl: 'http://127.0.0.1:47111', token: 't'}), set: async () => {}}, session: {get: async () => ({}), set: async () => {}}},
+      scripting: {executeScript: async ({func}) => {
+        if (/filesShown/.test(String(func))) { order.push('wait'); return [{result: await filesShown()}]; }
+        if (func?.name === 'accountSketch') order.push('read');
+        return [{result: {url: 'https://apply.example/m', title: 'Apply', headings: [], controls: [], buttons: ['Send'], texts: [], frames: []}}];
+      }},
+      runtime: {getManifest: () => ({version: '0'})}};
+    globalThis.fetch = async url => { if (/account-judge/.test(String(url))) order.push('judge'); return {ok: true, status: 200, json: async () => ({answer: 'needs_person', step: 'final'}), text: async () => ''}; };
+    try { await formNext({id, url: 'https://apply.example/m'}, 0); } finally { Object.assign(globalThis, keep); }
+    assert.deepEqual(order.slice(0, 3), ['wait', 'read', 'judge']);
+  }
 });

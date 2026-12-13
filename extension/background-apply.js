@@ -5,6 +5,7 @@ import {sessionOf} from './tab-identity.js';
 import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
 import {automaticPress, submissionPage} from './background-submit.js';
+import {decide} from './log.js';
 import {formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
 
@@ -160,7 +161,11 @@ export async function backgroundFormReady(tab, frameId, answer) {
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   await owned().patch(context.session, {frameId: frameId || 0});
   const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe});
-  if (permit.manual) { await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true; }
+  if (permit.manual) {
+    // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
+    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe});
+    await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true;
+  }
   if (permit.continue) return false; // the existing vetted Next flow runs only after persisting this step's evidence
   if (!permit.submit) { if (permit.review) await owned().patch(context.session, {reviewReady: true}); return true; }
   return pressOnce(tab, frameId, context, inspected, permit, generation);

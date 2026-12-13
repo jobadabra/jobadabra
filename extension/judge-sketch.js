@@ -5,10 +5,16 @@ import {accountSketch} from './account-fill.js';
 
 export const READER_FILES = ['page/typed-check.js', 'page/read-back.js', 'page/required-mark.js', 'page/label-before.js', 'page/coverage.js', 'page/asked-fields.js'];
 
-// tabId, frameId, world ('MAIN' or none) -> the sketch, or undefined.
-export async function sketchOf(tabId, frameId = 0, world) {
+// One call into the page, with the one control reader loaded first. -> its result, or undefined (the page went away).
+async function withReaders(tabId, frameId, world, more) {
   const target = {tabId, frameIds: [frameId ?? 0]}, inWorld = world ? {world} : {};
-  const run = more => chrome.scripting.executeScript({target, ...inWorld, ...more}).then(rows => rows?.[0]?.result).catch(() => undefined);
+  const run = what => chrome.scripting.executeScript({target, ...inWorld, ...what}).then(rows => rows?.[0]?.result).catch(() => undefined);
   if (!(await run({func: () => !!window.__jobadabraReadBack && !!window.__jobadabraAsked}))) await run({files: READER_FILES});
-  return run({func: accountSketch});
+  return run(more);
 }
+
+// tabId, frameId, world ('MAIN' or none) -> the sketch, or undefined.
+export const sketchOf = (tabId, frameId = 0, world) => withReaders(tabId, frameId, world, {func: accountSketch});
+
+/** Waits until every file we attached shows on the page, `ms` at most (page/asked-fields.js filesShown); at once when we attached none. -> {waited, shown}, or undefined when the page cannot be read: the caller goes on. */
+export const attachedFilesShown = (tabId, frameId = 0, world, ms) => withReaders(tabId, frameId, world, {func: limit => window.__jobadabraAsked?.filesShown(limit), args: [ms]});

@@ -55,5 +55,21 @@
     }
     return [...new Set(missing)];
   };
-  window.__jobadabraAsked = {choices, uploads, open};
+  // filesShown(ms): resolves {waited, shown} once every file we attached shows in its field, or after `ms`. Why (13 Dec 2026, the practice app): a field that shows the CV's name 6 s after the attach was judged
+  // in between as "the CV is missing", so a finished form went back to the person. The page's own change ends the wait; `ms` counts once per field, so one that never shows its file is not waited for again.
+  const since = new WeakMap();
+  const pending = ms => uploads().filter(row => !row.given).some(({box}) => {
+    if (!since.has(box)) since.set(box, Date.now());
+    return Date.now() - since.get(box) < ms;
+  });
+  const filesShown = ms => new Promise(resolve => {
+    const from = Date.now();
+    if (!pending(ms)) { resolve({waited: 0, shown: uploads().every(row => row.given)}); return; }
+    let look = 0;
+    const end = () => { seen.disconnect(); clearTimeout(limit); clearTimeout(look); resolve({waited: Date.now() - from, shown: uploads().every(row => row.given)}); };
+    const seen = new MutationObserver(() => { look ||= setTimeout(() => { look = 0; if (!pending(ms)) end(); }, 100); });   // a busy page is read at most ten times a second
+    const limit = setTimeout(end, ms);
+    seen.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true});
+  });
+  window.__jobadabraAsked = {choices, uploads, open, filesShown};
 })();
