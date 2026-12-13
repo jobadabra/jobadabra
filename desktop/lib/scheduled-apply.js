@@ -118,6 +118,7 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
       if (stop) break;
       if (made) checks++;
       if (!read) { if (fresh) later.push(job.url); continue; }   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job stays, after the others; it never uses up every run's checks
+      if (read.opened === false) { later.push(job.url); continue; }   // Why (13 Dec 2026): the page never opened, twice: a busy computer, which says nothing about the job
       if (read.unreadable) { unread.push(job.url); continue; }   // the page itself could not be read: not opened again at every run
       const split = splitBatch([job], () => read, {allowIneligible});
       if (groups.some(group => split[group].length)) ready.add(job.url);

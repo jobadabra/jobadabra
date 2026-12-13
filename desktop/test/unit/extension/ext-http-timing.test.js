@@ -103,3 +103,15 @@ test('on a real loopback server a connection seen at accept time gives the handl
   assert.match(lines.join('\n'), /\/extension\/nothing-here phase=finish elapsed_ms=0 .*accept_wait_ms=9000 handler_ms=0 conns=1 held=none/);
   assert.doesNotMatch(lines.join('\n'), /secret/);
 });
+
+// Why (13 Dec 2026): a form read was ended as quiet while the app itself took 34 s for its page-kind answer (lib/triage-reader.js answering).
+test('the app is answering while a question of the extension is open; its own news (tab report, background channel) is no question', () => {
+  const connections = createConnections();
+  assert.equal(connections.answering(), false);
+  connections.start(1, '/extension/tabs'); connections.start(2, '/extension/background-apply');
+  assert.equal(connections.answering(), false);
+  connections.start(3, '/extension/page-kind');
+  assert.equal(connections.answering(), true);
+  connections.end(3);
+  assert.equal(connections.answering(), false);
+});

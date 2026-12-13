@@ -6,6 +6,7 @@ import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
 import {chipOf} from '../apply-triage-pick.js';
 import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
+import {handedWords} from '../handed-words.js';
 import {readyCount, readyGroups} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
@@ -19,7 +20,7 @@ const whoOf = ({title, company, fit}) => ({title: title || '', why: [company, Nu
 function rowsOf(name, entries, lead) {
   const action = (label, run, job) => ({label, run, primary: lead, aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
-    if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' ? {text: word('formWaits'), tone: 'neutral'} : null,
+    if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' && handedWords(session.background) ? {text: handedWords(session.background), tone: 'neutral'} : null,
       actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
         .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session), primary: false})))]};
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;

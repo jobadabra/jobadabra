@@ -174,6 +174,16 @@ test('a check that failed is tried again at a later run, after the jobs not trie
   assert.equal(state.batches[0].n, 3);
 });
 
+// Why (13 Dec 2026, live check): on a busy computer 3 of 10 forms never opened. That says nothing about the job, so it must not lose its place for good; a posting that is gone must.
+test('a page that never opened is tried again at a later run; a posting that is gone is not', async () => {
+  const jobs = [job(1, {fit: 95}), job(2, {fit: 94})], reads = {[jobs[0].url]: {unreadable: true, why: 'unreadable', opened: false}, [jobs[1].url]: {unreadable: true, why: 'posting_gone'}};
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, reads});
+  await check(); await go(at(9, 3));
+  assert.deepEqual(state.checked, ['J1', 'J2']);
+  await go(at(17, 3));
+  assert.deepEqual(state.checked.slice(2), ['J1']);
+});
+
 test('a job whose application could not be written, or that did not start, never holds up the others (practice app, 13 Dec 2026)', async () => {
   const jobs = Array.from({length: 9}, (_, i) => job(i + 1, {fit: 95 - i}));
   const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, noKit: ['J1', 'J2', 'J3'], stored: {[jobs[0].url]: READY}, unstarted: ['J4']});

@@ -18,6 +18,7 @@ export default {
   "appUpdated": "Jobadabra s-a actualizat și a repornit în timp ce ținea această candidatură deschisă, deci nu s-a trimis nimic. Deschide-o din nou pentru a continua.",
   "reviewSelf": "Verifică și trimite personal această candidatură.",
   "noForm": "Jobadabra nu a găsit formularul acestei candidaturi, așa că nu s-a completat și nu s-a trimis nimic. Deschide anunțul și aplică singur pe site.",
+  "postingGone": "Acest anunț nu mai există, așa că nu s-a completat și nu s-a trimis nimic.",
   "remembered": {
     "one": "{count} răspuns memorat",
     "few": "{count} răspunsuri memorate",

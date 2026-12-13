@@ -18,6 +18,7 @@ export default {
   "appUpdated": "Jobadabra si è aggiornato e riavviato mentre teneva aperta questa candidatura, quindi non è stato inviato nulla. Riaprila per continuare.",
   "reviewSelf": "Controlla e invia questa candidatura personalmente.",
   "noForm": "Jobadabra non ha trovato il modulo di questa candidatura, quindi non è stato compilato né inviato nulla. Apri l’offerta e candidati tu stesso sul sito.",
+  "postingGone": "Questa offerta non esiste più, quindi non è stato compilato né inviato nulla.",
   "remembered": {
     "one": "{count} risposta memorizzata",
     "many": "{count} risposte memorizzate",

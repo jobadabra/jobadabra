@@ -187,7 +187,7 @@ test('the light look\'s steps reach the dialog in order, and the look of the pag
   assert.deepEqual(steps, ['opening', 'looking', 'pressing', 'landed']);
 });
 
-for (const [steps, why, last] of [[[], 'unreadable', 'opening'], [['looking'], 'timeout', 'looking'], [['looking', 'pressing'], 'afterApply', 'pressing'], [['looking', 'pressing', 'looking'], 'afterApply', 'landed']]) {
+for (const [steps, why, last] of [[['looking'], 'timeout', 'looking'], [['looking', 'pressing'], 'afterApply', 'pressing'], [['looking', 'pressing', 'looking'], 'afterApply', 'landed']]) {
   test(`a read quiet for 30 s after "${last}" ends at once as "${why}", names the step, and closes its page`, async () => {
     const time = timersOf(), done = [], r = reader({set: time.set, clear: time.clear, onDone: summary => done.push(summary)});
     const pending = r.read('https://jobs.example/quiet'), {id} = r.take();
@@ -264,4 +264,93 @@ test('Cancel (or the app quitting) with reads queued wakes nothing: every read e
   assert.equal(wakes, 1, 'no wake per cancelled read');
   assert.deepEqual(await Promise.all(reads), [null, null, null, null]);
   assert.equal(r.busy(), false);
+});
+
+// Why (13 Dec 2026, live check of 10 real jobs on a busy Mac): 3 reads ended after 30 s on "opening" though their sites answer in about a second. The limit counted from the hand-out, and a
+// read whose tab came late was called "Couldn't read". A 4th ended while the app itself was still working on that read's page-kind question (34 s).
+test('a read that never got its page goes out once more, under a new name and behind the reads already queued; only then is it "could not read", and it says the page never opened', async () => {
+  const time = timersOf(), steps = [], done = [], r = reader({set: time.set, clear: time.clear, onStep: step => steps.push(step.step), onDone: summary => done.push(summary)});
+  const slow = r.read('https://jobs.example/slow-tab'), other = r.read('https://jobs.example/other'), first = r.take();
+  time.live(30000)[0].fn();
+  assert.deepEqual(r.takeEnded(), [first.id], 'the first try\'s window is closed');
+  assert.equal(done.length, 0, 'not answered yet');
+  const second = r.take();
+  assert.equal(second.url, 'https://jobs.example/other', 'the job that waits goes first');
+  r.report(second.id, {simple: true, why: ''});
+  await other;
+  const again = r.take();
+  assert.equal(again.url, 'https://jobs.example/slow-tab');
+  assert.notEqual(again.id, first.id, 'the extension knows the first name as a closed tab');
+  assert.equal(r.report(first.id, {simple: true, why: ''}), false, 'a late answer of the first try is not this one\'s');
+  time.live(30000)[0].fn();
+  assert.deepEqual(await slow, {unreadable: true, why: 'unreadable', opened: false});
+  assert.equal(r.take(), null, 'one retry, never a third try');
+  assert.equal(done.at(-1).retried, true);
+  assert.deepEqual(steps.filter(step => step === 'again'), ['again']);
+});
+
+test('the second try reads the job as any other', async () => {
+  const time = timersOf(), r = reader({set: time.set, clear: time.clear}), pending = r.read('https://jobs.example/second');
+  r.take(); time.live(30000)[0].fn();
+  const {id} = r.take();
+  assert.equal(r.step(id, 'opened'), true);
+  assert.equal(r.step(id, 'looking'), true);
+  r.report(id, {simple: true, why: ''});
+  assert.equal((await pending).simple, true);
+});
+
+test('the opened tab is its own step with its own 30 s; a tab whose page never came is tried once more too', async () => {
+  const time = timersOf(), r = reader({set: time.set, clear: time.clear}), pending = r.read('https://jobs.example/blank');
+  const {id} = r.take(), before = time.live(30000)[0];
+  assert.equal(r.step(id, 'opened'), true);
+  assert.equal(before.fn, null, 'the page\'s 30 s start when its tab is there');
+  time.live(30000)[0].fn();
+  assert.equal(r.take()?.url, 'https://jobs.example/blank');
+  r.cancelAll();
+  assert.equal(await pending, null, 'Stop ends the second try too');
+  assert.equal(r.busy(), false);
+});
+
+test('Stop ends a read that waits for its second try, and the whole 150 s hold over both tries', async () => {
+  const time = timersOf(), r = reader({set: time.set, clear: time.clear});
+  const stopped = r.read('https://jobs.example/stopped');
+  r.take(); time.live(30000)[0].fn();
+  r.cancelAll();
+  assert.equal(await stopped, null);
+  assert.equal(r.take(), null, 'nothing goes out after Stop');
+  const late = r.read('https://jobs.example/late');
+  r.take(); time.live(30000)[0].fn(); r.take();
+  assert.equal(time.live(150000).length, 1, 'no second deadline');
+  time.live(150000)[0].fn();
+  assert.deepEqual(await late, {unreadable: true, why: 'timeout'});
+  assert.equal(r.busy(), false);
+});
+
+test('a window the extension could not open is tried once more, then said as a page that never opened', async () => {
+  const r = reader(), pending = r.read('https://jobs.example/no-window');
+  assert.equal(r.report(r.take().id, {unreadable: true, opened: false}), true);
+  assert.equal(r.report(r.take().id, {unreadable: true, opened: false}), true);
+  assert.deepEqual(await pending, {unreadable: true, why: 'unreadable', opened: false});
+});
+
+test('a read is not quiet while the app itself works on its question; its 30 s count again from there, and the 150 s stay', async () => {
+  let working = true;
+  const time = timersOf(), r = reader({set: time.set, clear: time.clear, answering: () => working}), pending = r.read('https://jobs.example/slow-ai'), {id} = r.take();
+  r.step(id, 'looking');
+  time.live(30000)[0].fn();
+  assert.equal(r.holds(id), true, 'still read: the app owes it an answer');
+  assert.equal(time.live(30000).filter(item => item.fn).length >= 1, true, 'looked at again in 30 s');
+  assert.equal(time.live(150000).length, 1);
+  working = false;
+  time.live(30000).at(-1).fn();
+  assert.deepEqual(await pending, {unreadable: true, why: 'timeout'});
+  assert.equal(r.holds(id), false);
+});
+
+test('an app busy with another question does not keep a page that never opened waiting', async () => {
+  const time = timersOf(), r = reader({set: time.set, clear: time.clear, answering: () => true}), pending = r.read('https://jobs.example/busy-app'), {id} = r.take();
+  time.live(30000)[0].fn();
+  assert.equal(r.holds(id), false);
+  r.cancelAll();
+  await pending;
 });

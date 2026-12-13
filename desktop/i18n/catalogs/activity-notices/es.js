@@ -18,6 +18,7 @@ export default {
   "appUpdated": "Jobadabra se actualizó y reinició mientras mantenía esta solicitud abierta, así que no se envió nada. Ábrela de nuevo para continuar.",
   "reviewSelf": "Revisa y envía esta solicitud tú mismo.",
   "noForm": "Jobadabra no encontró el formulario de esta solicitud, así que no se rellenó ni se envió nada. Abre la oferta y postúlate tú mismo en el sitio.",
+  "postingGone": "Esta oferta ya no existe, así que no se rellenó ni se envió nada.",
   "remembered": {
     "one": "{count} respuesta recordada",
     "many": "{count} respuestas recordadas",

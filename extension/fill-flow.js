@@ -146,11 +146,11 @@ async function formAfterPress(tabId, url, ms = 8000, before = null) {   // befor
 // The app is told the extension can't get to this form (its session offers "Apply with Claude"): why, and the site.
 // `page`: the page this is about. A tab that has moved on (the account made, the form loaded) sends nothing: a late "account" moved a
 // session back from the form to the account step (8 Oct 2026, the matrix's sign-up row). The app checks it too (lib/session-flow.js).
-export async function stuck(job, host, why, tabId = null, page = '', needs = '', accountStep = '') {
+export async function stuck(job, host, why, tabId = null, page = '', needs = '', accountStep = '', broken = '') {
   if (tabId != null && page && !(await onPage(tabId, page))) { decide('fill', 'the page moved on: no "can\'t reach" report for it', {host, why}); return; }
   if (tabId != null) await sweepConsent(tabId, 'reporting the form as out of reach');   // a hold or error never leaves a cookie layer open
   const session = await sessionOf(tabId);
-  try { await apiFor(tabId, await settings(), '/extension/event', {method: 'POST', body: JSON.stringify({type: 'stuck', url: job, host, why, needs: String(needs || '').slice(0, 80), accountStep: String(accountStep || '').slice(0, 16), tab: tabId, session, boot: await runId(), page: String(page || '').split('#')[0]})}); } catch { /* the app is closed */ }
+  try { await apiFor(tabId, await settings(), '/extension/event', {method: 'POST', body: JSON.stringify({type: 'stuck', url: job, host, why, needs: String(needs || '').slice(0, 80), accountStep: String(accountStep || '').slice(0, 16), ...(broken ? {broken: String(broken).slice(0, 16)} : {}), tab: tabId, session, boot: await runId(), page: String(page || '').split('#')[0]})}); } catch { /* the app is closed */ }
 }
 useReporter(stuck);   // the only way to it: every give-up goes through ladder/dead-end.js deadEnd (app-core/test/dead-end.test.js)
 // In the CI pool only (the harness's ladderAct switch), the move the one rule lets act is pressed through the live Apply press and its effect checked: a form on the page, or a new page with fields.

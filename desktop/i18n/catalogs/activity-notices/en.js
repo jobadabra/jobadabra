@@ -18,6 +18,7 @@ export default {
   "appUpdated": "Jobadabra updated and restarted while it held this application, so nothing was sent. Open it again to continue.",
   "reviewSelf": "Review and submit this application yourself.",
   "noForm": "Jobadabra could not find this application's form, so nothing was filled or sent. Open the job and apply on the site yourself.",
+  "postingGone": "This posting is gone, so nothing was filled or sent.",
   "remembered": {
     "one": "Remembered {count} answer",
     "other": "Remembered {count} answers"

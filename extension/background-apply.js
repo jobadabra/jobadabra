@@ -62,8 +62,8 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime') {  
   if (reason !== 'captcha_preflight' && !row.revealedAt) await owned().reveal(context.session);   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   return true;
 }
-/** Tells the app which step a triage read is on (looking, pressing; judging, planning) so the Jobs dialog and the app log can say where the time goes; never waited for and never fails the read. */
-const readStep = (context, step) => { request(context, {action: 'triage-step', step}).catch(() => null); };
+/** Tells the app which step a triage read is on (opened, looking, pressing; judging, planning) so the Jobs dialog and the app log can say where the time goes; never fails the read. -> false when the app gave this read up meanwhile. */
+const readStep = (context, step) => request(context, {action: 'triage-step', step}).then(answer => answer?.over !== true, () => true);
 /** Tell the app what a triage read saw, then close its tab: the page is never typed into and never shown to the person. */
 async function reportRead(context, found) {
   await request(context, {action: 'triage-read', ...found}).catch(() => null);
@@ -99,7 +99,8 @@ async function startCommand(owner, command) {
   // Why (2026-10-30, triage read C2a): an earlier read that timed out leaves its tab open; the next read closes it before its own starts.
   if (read) for (const row of Object.values(await owned().all())) if (row.mode === 'read' && row.session !== command.session) await owned().closeSession(row.session).catch(() => false);
   const launch = await owned().start(command);
-  if (!launch.ok) await request({owner, session: command.session}, read ? {action: 'triage-read', unreadable: true} : {action: 'manual', reason: 'browser_session_unavailable'});
+  if (launch.ok && read) readStep({owner, session: command.session}, 'opened');   // Why (13 Dec 2026): the app could not tell a tab that came late from a page that does not answer
+  if (!launch.ok) await request({owner, session: command.session}, read ? {action: 'triage-read', unreadable: true, opened: false} : {action: 'manual', reason: 'browser_session_unavailable'});
 }
 /** Poll only from the app-owned browser; the server claims every queued job up to 10 at once (each in its own window) and repeated polls reuse each job's marked tab. */
 export function pollBackgroundApply(config) {
