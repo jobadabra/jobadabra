@@ -1,5 +1,6 @@
 // The hosted Always on IPC (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §4): turn it on or off, read its state, download my data, push the profile again after a change.
 // main.js passes in the services they share. Guard: test/unit/main/hosted-search.test.js and test/guards/rules/ipc.test.js.
+import {log as appLog} from './log.js';
 import {displayText} from '../i18n/display-values.js';
 import * as hosted from './hosted-search.js';
 import * as pipeline from './pipeline.js';
@@ -9,6 +10,10 @@ import {turnOnShared} from './hosted-email.js';
 import * as mail from './mail-choices.js';
 import {createMoments} from './always-on-moments.js';
 import {isTwin} from './twin.js';
+import {cloudRunsOf} from './cloud-runs.js';
+import {eraseKeepingResults} from './cloud-runs-wire.js';
+import * as consent from './cloud-consent-site.js';
+import {cloudYes} from './cloud-consent.js';
 
 /**
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
@@ -22,6 +27,7 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
     moments.note();
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
   }
+  const erased = work => eraseKeepingResults(storage, cloudRunsOf(storage), work);   // what our servers sent is collected before and after their copies go
   ipcMain.handle('hostedMoment', async () => (DEMO ? null : moments.next()));
   ipcMain.handle('hostedMomentShown', async (_, name) => { if (!DEMO && name === 'missed') moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
@@ -36,14 +42,25 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   });
   ipcMain.handle('hostedOn', async (_, given) => {
     if (DEMO) return {ok: true};
+    // The question about the data comes first (lib/cloud-consent-site.js): the window asks and calls again with the version the person agreed to.
+    const key = await hosted.ensureKey(storage), asks = key.ok ? await consent.askFirst(storage) : 0;
+    if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks};
     const was = mail.modeOf(storage);
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
+    if (done.ok && asks) { const kept = await consent.answer(storage, true); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }
     if (done.ok && was !== 'always') mail.alwaysOnTurnedOn(storage).catch(() => {});   // every mail switch turns on (lib/mail-choices.js); never holds the setup up
     if (done.ok) hosted.pullInbox(storage, engine).then(pulled => { if (pulled.added) toWindow('hostedArrived', pulled); }).catch(() => {});
     return done.error ? {...done, error: displayText(done, done.error)} : done;
   });
-  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : hosted.turnOff(storage)));
-  ipcMain.handle('hostedDelete', async () => (DEMO ? {ok: true} : hosted.deleteData(storage)));   // at any time, also while off (owner, 27 Oct 2026)
+  // Always on is on already: {open, agreed, answered} for the one question at start and for Settings; with an answer ('yes' | 'no') it is kept.
+  ipcMain.handle('cloudConsent', async (_, said) => {
+    if (DEMO) return {ok: true, open: process.env.JOBADABRA_DEMO_CLOUD === '1', agreed: cloudYes(storage), answered: true};   // a picture of the open state, before the cloud is open anywhere
+    if (!said) return {ok: true, ...await consent.consentState(storage)};
+    const done = said === 'yes' ? await consent.answer(storage, true) : await erased(() => consent.answer(storage, false));
+    return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};
+  });
+  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
+  ipcMain.handle('hostedDelete', async () => (DEMO ? {ok: true} : erased(() => hosted.deleteData(storage))));   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
   ipcMain.handle('hostedTestStart', async () => (DEMO ? {ok: true, run: 'demo', since: Date.now()} : hosted.testStart(storage).then(done => ({...done, since: Date.now()}))));

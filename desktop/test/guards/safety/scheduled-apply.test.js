@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {APPLY_HOURS, CHOICES, DEFAULTS, crons} from '../../../lib/cadence.js';
-import {MAX_CHECKS, MIN_FIT, PER_RUN, createScheduledApply, dueSlot, mayTake, nextApplyAt, roomFor} from '../../../lib/scheduled-apply.js';
+import {MAX_CHECKS, MIN_FIT, PER_RUN, cloudMarks, createScheduledApply, prepared, dueSlot, mayTake, nextApplyAt, roomFor} from '../../../lib/scheduled-apply.js';
 import {STRONG_FIT} from '../../../renderer/jobs-view.js';
 
 const at = (hour, minute = 0, day = 14) => new Date(2026, 11, day, hour, minute).getTime();
@@ -15,7 +15,7 @@ const READY = {eligible: true, captcha: false, login: false, accountCreation: fa
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, told = true} = {}) {
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, told = true, cloud = null} = {}) {
   const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
@@ -30,7 +30,7 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
       const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
       if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
-  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
   return {state, check, go: async ms => { state.now = ms; await check(); }};
 }
 
@@ -123,6 +123,7 @@ test('Ready to send tops up to 3 forms waiting; handed-over, finished and Full a
   const form = (state, extra = {}) => ({background: {mode: 'fill', state}, ...extra});
   assert.equal(roomFor('ready', [form('ready_for_review'), form('filling')]), 1);
   assert.equal(roomFor('ready', [form('ready_for_review'), form('queued'), form('preflight')]), 0);
+  assert.equal(roomFor('ready', [form('needs_user_handoff', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'filled_on_server'}})]), 2, 'a form our server filled waits too');
   assert.equal(roomFor('ready', [form('needs_user_handoff'), form('ready_for_review', {outcome: 'submitted'}), {background: {mode: 'auto', state: 'filling'}}, {}]), 3);
 });
 
@@ -196,4 +197,39 @@ test('a batch that cannot start, or an AI that cannot run, checks no further job
     assert.deepEqual([state.checked, state.batches], [[], []]);
     assert.equal(state.settings.scheduledApply.unread, undefined);
   }
+});
+
+test('a run our servers have, or have not answered about, never starts here: the site is asked first, and a run given back runs at once', async () => {
+  const order = [], cloud = {out: true, back: async () => { order.push('asked'); }, elsewhere: () => { order.push('looked'); return cloud.out; }};
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {cloud});
+  await check(); order.length = 0;
+  await go(at(9, 3));
+  assert.deepEqual([order, state.batches.length], [['asked', 'looked'], 0]);
+  cloud.out = false;
+  await go(at(9, 13));
+  assert.equal(state.batches.length, 1, 'its time was not used up by the wait');
+});
+
+test('a run still written as handed over is left alone even before the app can ask about it', async () => {
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO, cloudRuns: {entries: [{kind: 'apply', task: 'auto', run: 'x', state: 'sent', jobs: []}]}});
+  await check(); await go(at(9, 3));
+  assert.equal(state.batches.length, 0);
+});
+
+test('the jobs a departure hands over: only those with a stored check in the run\'s groups, never more than there is room for, nothing drafted', async () => {
+  const jobs = [1, 2, 3, 4, 5, 6].map(n => job(n, {fit: 90 - n})), stored = {[jobs[0].url]: MISSING, [jobs[1].url]: READY, [jobs[2].url]: CAPTCHA, [jobs[3].url]: READY, [jobs[4].url]: READY, [jobs[5].url]: READY};
+  const storage = {settings: () => ({schedule: {apply: 1, ready: 1}, apply: AUTO})}, sessions = {list: () => [], byUrl: () => null};
+  const readiness = {storedCheck: async each => stored[each.url] || null, checkOne: () => assert.fail('nothing is drafted or read on the way out')};
+  const picked = await prepared(storage, 'apply', jobs, {sessions, readiness, except: new Set([jobs[3].url])});
+  assert.deepEqual(picked.map(each => each.code), ['J2', 'J5', 'J6']);
+  assert.deepEqual(await prepared({settings: () => ({schedule: {apply: 1}, apply: {mode: 'auto'}})}, 'apply', jobs, {sessions, readiness}), [], 'Full automation not confirmed');
+});
+
+test('a run the server did uses up its own time only, and its jobs are not picked again until they come back', () => {
+  let settings = {scheduledApply: {apply: {since: iso(at(8))}, taken: []}};
+  const marks = cloudMarks({settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }}, () => at(17, 30));
+  marks.used('apply', at(9), ['a', 'b']);
+  assert.deepEqual([settings.scheduledApply.apply.since, settings.scheduledApply.taken], [iso(at(9)), ['a', 'b']], '17:00 is still due here');
+  marks.again(['a']);
+  assert.deepEqual(settings.scheduledApply.taken, ['b']);
 });

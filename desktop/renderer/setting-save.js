@@ -27,7 +27,7 @@ export function settingRefused(reason, {title = t('pagesCommon.notSaved'), targe
   toastMessage({title, body: words || t('helperFlow.mailNotSaved'), action, target, tone: 'warn'});
 }
 
-/** How a change behind its own button went (Remove, Disconnect, Turn off), from the bridge's answer: `done`, a sentence that stays the pop-up's usual time ('' = "Saved"), or why it did not work. */
+/** How a change behind its own button went (Remove, Disconnect, Turn off), from the bridge's answer: `done`, a sentence that stays the pop-up's usual time ('' = "Saved") with `body` under it, or why it did not work. */
 export function settingDone(result, {done = '', body = '', target = null} = {}) {
   if (!result?.ok) settingRefused(result?.error, {title: t('pagesCommon.didNotWork'), target});
   else if (done) toastMessage({title: done, body, target, tone: 'good'});

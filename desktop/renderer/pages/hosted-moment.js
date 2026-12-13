@@ -5,6 +5,7 @@ import {t} from '../../i18n/index.js';
 import {$} from './core.js';
 import {NO_PLACE} from '../targets.js';
 import {bindHostedOffer, canOffer, turnedOnText} from '../hosted-suggestion.js';
+import {turnOnAsked} from '../cloud-consent-ask.js';
 import {emailField} from '../hosted-step-parts.js';
 import {missedWords} from '../hosted-words.js';
 import {slot} from '../popup-slot.js';
@@ -32,7 +33,7 @@ export function init() {
       const go = $('hosted-moment-go'), email = hosted.email || hosted.shared || '';
       $('hosted-moment-body').replaceChildren();
       const turnOn = bindHostedOffer({body: $('hosted-moment-body'), button: go, email, emailField: () => emailField('hosted-moment-email'), draft,
-        turnOn: given => window.pilot.hostedOn(given), onSuccess: async sentTo => {
+        turnOn: turnOnAsked, onSuccess: async sentTo => {
           dialog.close();
           toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
           window.dispatchEvent(new Event('hosted-changed'));

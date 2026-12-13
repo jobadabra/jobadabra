@@ -5,6 +5,7 @@ import {cloudOn, maySendApplications} from './cloud-on.js';
 import {extensionStore} from './store/extension-store.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCloudAuto, keepCloudAuto} from './cloud-auto.js';
+import {cloudRunsOf} from './cloud-runs.js';
 import {ownKeyFor} from './ready-batch.js';
 import {keysOf} from './ai/index.js';
 import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
@@ -13,6 +14,11 @@ import * as site from './ready-site.js';
 // The controller is made on first use (it opens the store and the hidden browser's bookkeeping): a start with nothing sent never builds it.
 const lazy = get => Object.fromEntries(['candidates', 'send', 'unsend', 'closeLocal', 'take'].map(name => [name, (...args) => get()[name](...args)]));
 
+/** The job's stage and its kit's eligibility as this computer knows them. */
+export const kitInfoOf = async (store, url) => { const found = await store.findJob(url), kit = found ? await store.kit(found.id) : null; return {stage: found?.stage || '', eligible: typeof kit?.eligible === 'boolean' ? kit.eligible : null}; };
+/** -> (url, why): the job becomes Applied, the way every other press writes it. */
+export const markAppliedOf = storage => async (url, why) => (await import('./server-env.js')).localEnv(storage).markApplied(url, why);
+
 export const TAKE_EVERY_MS = 60 * 1000;
 /**
  * `build(list)`: lib/ready-batch.js buildBatch over this store; `jobs()`: the kept job list. -> the cloud Full automation (lib/cloud-auto.js), registered for the stop paths.
@@ -20,12 +26,14 @@ export const TAKE_EVERY_MS = 60 * 1000;
  */
 export function wireCloudAuto({storage, app = null, build, jobs, log = () => {}, background = () => backgroundApplyFor(storage), site: given = site}) {
   const store = extensionStore(storage);
-  const auto = createCloudAuto({storage, eligible: () => cloudOn(storage), allowed: () => maySendApplications(storage), side: lazy(() => background().cloud), jobs, build, site: given, log,
-    kitInfo: async url => { const found = await store.findJob(url); const kit = found ? await store.kit(found.id) : null; return {stage: found?.stage || '', eligible: typeof kit?.eligible === 'boolean' ? kit.eligible : null}; },
+  const auto = createCloudAuto({storage, eligible: () => cloudOn(storage), allowed: () => maySendApplications(storage), side: {...lazy(() => background().cloud), candidates: async () => (await background().cloud.candidates()).filter(entry => !cloudRunsOf(storage)?.holds(entry.session))}, jobs, build, site: given, log,
+    kitInfo: url => kitInfoOf(store, url),
     waitMin: () => applyOf(storage.settings()).auto?.waitMin ?? AUTO_DEFAULTS.waitMin,
     ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),
-    markApplied: async (url, why) => (await import('./server-env.js')).localEnv(storage).markApplied(url, why)});
+    markApplied: markAppliedOf(storage)});
   given.onTaken?.(got => auto.heard(got));   // an outcome taken by any /reads call (the cloud read's own) is written here too
+  // The person's Stop, Cancel and Applied reach a scheduled run on our servers through the same door (lib/cloud-runs.js).
+  for (const name of ['stopFor', 'stopForUrl']) { const own = auto[name]; auto[name] = async what => await cloudRunsOf(storage)?.[name](what) || own(what); }
   keepCloudAuto(storage, auto);
   if (app) {
     const timer = setInterval(() => auto.takeBack(), TAKE_EVERY_MS), first = setTimeout(() => auto.takeBack(), 20000);

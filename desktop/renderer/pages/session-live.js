@@ -206,7 +206,7 @@ export function renderLive(item, on) {
   }
   if (card.kind === 'filling' || card.stop) {
     actions.push(button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); }));
-  } else {
+  } else if (card.submit) {
     const submit = button(t('pagesSession.submit'), card.submit.on ? 'primary' : 'secondary', async event => {
       const pressed = event.currentTarget;
       pressed.disabled = true;
@@ -218,7 +218,7 @@ export function renderLive(item, on) {
     actions.push(submit);
     if (card.submit.hint) actions.push(el('span', 'muted small live-hint', card.submit.hint));
   }
-  actions.push(button(t('pagesSession.openBrowser'), 'secondary', on.open, 'external'));
+  actions.push(button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external'));
   if (card.kind !== 'filling' && !card.stop) actions.push(button(t('pagesCommon.skipRole'), 'secondary', on.skip));
   drawActions($('ss-actions'), actions);
 }

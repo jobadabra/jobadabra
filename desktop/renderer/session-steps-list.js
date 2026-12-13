@@ -3,6 +3,7 @@
 // The reasons where the page says what to do, or the site is broken: nothing for Claude to finish (desktop/lib/application-journey.js INFORM; test/unit/renderer/session-steps.test.js keeps them equal).
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
+import {serverSteps} from './server-form.js';
 export const INFORM_STUCK = ['email', 'told', 'other', 'site_broken'];
 
 // A hidden-browser session's own live log (lib/session-journal.js, sent with the session list), each step with its time. Its latest step is
@@ -37,7 +38,8 @@ const EARLIER = {stopped: () => t('helperState.stoppedYou'), 'stopped-other': ()
 
 // The steps the window derives from the session and its form report: a Chrome session, or a hidden one whose log is gone (the app restarted).
 function derivedSteps(item, state, submitted, time) {
-  const steps = [{tone: 'done', text: t('helperState.openedChrome', {when: item.startedAt ? ` · ${time(item.startedAt)}` : ''})}];
+  const there = serverSteps(item, time);   // no Chrome tab ever opened for an application our servers worked on
+  const steps = there.length ? there : [{tone: 'done', text: t('helperState.openedChrome', {when: item.startedAt ? ` · ${time(item.startedAt)}` : ''})}];
   for (const step of item.earlier || []) if (EARLIER[step.what]) steps.push({tone: 'done', text: EARLIER[step.what](step, time)});
   const stuck = stuckStep(item);
   if (stuck) steps.push({tone: 'warn', text: stuck});

@@ -28,3 +28,14 @@ test('a form waiting for Submit is ready to submit; one handed back is first amo
   assert.deepEqual(groups, {submit: ['s1'], auto: [], needs: ['s2', 's3', url(5)]});
   assert.equal(readyCount(readyGroups([job(5)], sessions, () => MISSING)), 4);
 });
+
+// Owner's groups, 13 Dec 2026 (coordinator): only a form our server filled completely waits under Ready to submit.
+test('a form our server filled completely is ready to submit', () => {
+  const groups = groupsOf([], [held(1, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'filled_on_server'}})], {});
+  assert.deepEqual(groups, {submit: ['s1'], auto: [], needs: []});
+});
+
+test('a form our server stopped at (an open question, a robot check) needs the person first', () => {
+  const groups = groupsOf([], [held(1, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'server_needs_you'}})], {});
+  assert.deepEqual(groups, {submit: [], auto: [], needs: ['s1']});
+});

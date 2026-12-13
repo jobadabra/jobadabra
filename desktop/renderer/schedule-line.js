@@ -11,9 +11,11 @@ export const scheduleWith = (saved, kind, value) => ({...(saved || {}), [kind]: 
 
 /**
  * Where a scheduled job really runs, in the words Schedules shows (owner, 5 Nov 2026: "Yes, say where"). Find jobs: our servers when that Always on is on,
- * else the person's GitHub when theirs is, else this Mac while the app is open. Gmail, Ready to send and Apply for me are always this Mac, while open.
+ * else the person's GitHub when theirs is, else this Mac while the app is open. Ready to send and Apply for me: our servers too once the person agreed
+ * (`formsToo`, lib/cloud-runs.js), else this Mac while open. Gmail is always this Mac, while open.
  */
-export function whereRuns(kind, {hostedOn = false, cloudRepo = ''} = {}) {
+export function whereRuns(kind, {hostedOn = false, cloudRepo = '', formsToo = false} = {}) {
+  if (formsToo && hostedOn && (kind === 'ready' || kind === 'apply')) return t('helperFlow.scheduleOurs');
   if (kind !== 'search') return t('helperFlow.scheduleMac');
   if (hostedOn) return t('helperFlow.scheduleOurs');
   if (cloudRepo) return t('helperFlow.scheduleGithub');

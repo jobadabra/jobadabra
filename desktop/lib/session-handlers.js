@@ -10,6 +10,7 @@ import {sessionIpc} from './session-contracts.js';
 import {closeFormTab, openFormTab} from './form-tab.js';
 import {sessionsNamedIn} from './session-tab.js';
 import {keepForJob} from './ready-handoff.js';
+import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
 
 // Close a session's form tab and say whether it is closed. A tab the app already knows is gone needs no wait: asking its page
@@ -134,9 +135,12 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // hand-off (its address, cookies, storage and filled fields: Ready to send's ready-handoff.js) is kept for the job's addresses, the hidden tab closes, and
   // the same job opens in the person's Chrome, where the extension puts the page back and its normal fill takes over. Nothing is submitted.
   const openInChrome = async old => {
+    const missing = DEMO ? null : extensionGate();   // asked before the form is given away: without the extension nothing could put it back, and the card stays as it was
+    if (missing) return missing;
     const handed = await background().handOver(old.id, readHandoff);
     if (!handed?.ok) return {ok: false, error: 'This application\'s hidden form could not be handed over. Try again.'};
-    if (handed.handoff) keepHandoff(handed.handoff, old.url);
+    const kept = handed.handoff || await cloudRunsOf(storage)?.handoff(old.id);   // a form our server filled has no hidden tab here: its hand-off is there
+    if (kept) keepHandoff(kept, old.url);
     return restartAs(old, 'chrome');
   };
   checkedSessions.handle('sessionRestart', async (_, id) => {

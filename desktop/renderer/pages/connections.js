@@ -49,7 +49,7 @@ export function showSchedule() {
 export function showScheduleState(next = shared.nextRuns || {}) {
   const value = kind => document.querySelector(`[data-schedule="${kind}"]`)?.value;
   const hostedOn = hostedRuns(shared.hosted);
-  const place = kind => whereRuns(kind, {hostedOn, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
+  const place = kind => whereRuns(kind, {hostedOn, formsToo: !!shared.formsCloud, cloudRepo: shared.state?.settings?.cloud?.repo || ''});
   const searchAt = searchNextAt({hostedOn, hostedAt: shared.hosted?.schedule?.next_run_at, appAt: next.search});
   let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
   gmail = lastChecks()?.gmail?.connected ?? null;
@@ -274,6 +274,7 @@ export async function init() {
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
   initScheduleApply({changed: showSchedule});
   initAlwaysOnConfirm({changed: showSchedule, failed: error => toastMessage(t('pagesPlans.saveFailed'), error, {view: 'settings', section: 'notify'}, 'bad')});
+  document.addEventListener('forms-cloud', () => showScheduleState());
   document.addEventListener('apply-saved', async () => { shared.state = await window.pilot.state(); showScheduleState(); });   // Full automation turned off: Apply for me says what it misses
   $('set-remind').addEventListener('change', saveReminders);
   $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;

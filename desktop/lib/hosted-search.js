@@ -131,6 +131,7 @@ async function erase(storage, options) {
   if (!gone.ok && gone.status !== 401) return gone;
   await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
   save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursSent: 0, deletedAt: new Date().toISOString()});
+  storage.saveSettings({cloudConsent: null});   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
   return {ok: true, receipt: gone.receipt || null};
 }
 

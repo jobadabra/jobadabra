@@ -1,0 +1,26 @@
+// Turning Always on on asks about the person's data first when the app says so, and a no leaves it off without an error (renderer/cloud-consent-ask.js).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {test} from 'node:test';
+import {consentLine, turnOnAsked} from '../../../renderer/cloud-consent-ask.js';
+
+const rig = said => { const calls = []; return {calls, seams: {ask: async () => said, pilot: {hostedOn: async given => { calls.push(given); return given.agreed ? {ok: true} : {ok: false, needsConsent: 1}; }}}}; };
+
+test('yes turns it on with the version agreed to; no turns nothing on', async () => {
+  const yes = rig(true), no = rig(false);
+  assert.deepEqual(await turnOnAsked({email: 'a@example.test'}, yes.seams), {ok: true});
+  assert.deepEqual(yes.calls, [{email: 'a@example.test'}, {email: 'a@example.test', agreed: 1}]);
+  assert.deepEqual(await turnOnAsked({}, no.seams), {ok: false, cancelled: true});
+  assert.equal(no.calls.length, 1);
+});
+
+test('no button turns Always on on around the question', () => {
+  for (const file of ['pages/hosted.js', 'pages/hosted-moment.js', 'pages/focus-suggestions.js'])
+    assert.doesNotMatch(fs.readFileSync(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8'), /pilot\.hostedOn/, file);
+});
+
+test('a no our servers have not confirmed: the row says so and that the app keeps asking, also while they cannot be reached', () => {
+  const view = consentLine(true, {open: false, agreed: false, answered: true, owed: true});
+  assert.match(view.line, /have not confirmed yet that the copies are deleted\. Jobadabra keeps asking/);
+  assert.equal(consentLine(true, {open: false, agreed: false, owed: false}), null);
+});

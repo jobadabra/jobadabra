@@ -9,8 +9,10 @@ import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {NAME, STORED, SUBTITLE, model} from '../hosted-words.js';
 import {draw as drawChoice, mountChoice} from './always-on-choice.js';
+import {turnOnAsked} from '../cloud-consent-ask.js';
 import {showScheduleState} from './connections.js';
 import {askConsentOnce} from './hosted-email-ask.js';
+import {consentRow, drawConsent, offerConsent, uncheckedLine} from './cloud-consent.js';
 import {mountDeviceOnly} from '../always-on-device-only.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
@@ -34,11 +36,11 @@ export function mountCard() {
   // No e-mail field of its own (#1711, owner 27 Oct 2026: one shared e-mail): the address and the news choice are Notifications', a button goes there.
   const msg = el('p', 'message'); msg.id = 'hosted-set-message';
   const result = el('div', 'step-field', msg);   // .step-field hides its empty message: no blank space under the card
-  card.append(head, el('p', 'muted panel-lead', `${SUBTITLE}. ${STORED}`), row, result);
+  card.append(head, el('p', 'muted panel-lead', `${SUBTITLE}. ${STORED}`), row, consentRow(), result);
   $('setting-cloud').after(card);
   const turnOn = async () => {
-    const done = await window.pilot.hostedOn({});   // main uses the Notifications address and news choice (lib/hosted-email.js)
-    settingDone({...done, error: done.error || t('pagesPlans.turnOnFailed')}, {done: t('pagesFocusReports.alwaysOn'), target: {card: 'hosted'}});
+    const done = await turnOnAsked({});   // main uses the Notifications address and news choice (lib/hosted-email.js)
+    if (!done.cancelled) settingDone({...done, error: done.error || t('pagesPlans.turnOnFailed')}, {done: t('pagesFocusReports.alwaysOn'), target: {card: 'hosted'}});
     refresh();
     return done.ok;
   };
@@ -49,10 +51,10 @@ export function mountCard() {
   });
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { const done = await window.pilot.hostedOff(); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), target: {card: 'hosted'}}); refresh(); });
+  $('hosted-turn-off').addEventListener('click', async () => { const done = await window.pilot.hostedOff(); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); });
   $('hosted-delete').addEventListener('click', async () => {
     const done = await window.pilot.hostedDelete();
-    settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), target: {card: 'hosted'}});
+    settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
     refresh();
   });
   $('hosted-download').addEventListener('click', async () => { const done = await window.pilot.hostedExport(); if (!done.cancelled) message('hosted-set-message', done.ok ? t('pagesCommon.saved') : done.error || t('pagesPlans.saveFailed'), done.ok ? 'ok' : 'bad'); });
@@ -78,8 +80,9 @@ export async function refresh() {
   shared.hosted = now;
   drawChoice();
   showScheduleState();   // Why (5 Nov 2026, review): Schedules names the place and time from this state, which arrives after its first draw
+  drawConsent(!!now.on);
   if ($('hosted-status')) draw(model(now, now.schedule, new Date(), now.shared, mail), hostedAddress(now));
 }
 
 /** Mount the Always on Settings card and subscribe to its status refreshes. */
-export function init() { mountCard(); mountChoice(); mountDeviceOnly(); }
+export function init() { mountCard(); mountChoice(); mountDeviceOnly(); window.pilot.hostedState().then(now => offerConsent(!!now.on)).catch(() => {}); }

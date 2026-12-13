@@ -67,3 +67,12 @@ test('a hidden-browser session shows its own live log with times, never "in Chro
   assert.equal(texts(sessionSteps(sent, null, {submitted: true, time})).at(-1), 'done: Submitted · marked Applied · 10:00:05', 'said once, done');
   assert.ok(texts(sessionSteps({...filling, journal: []}, null, {time})).length, 'no log yet (the app restarted): the derived steps');
 });
+
+test('an application our servers worked on was never opened in Chrome, and its steps do not say so', () => {
+  for (const background of [{state: 'cloud'}, {state: 'needs_user_handoff', reason: 'filled_on_server'}, {state: 'needs_user_handoff', reason: 'server_needs_you'}]) {
+    assert.equal(texts(sessionSteps({status: 'done', background}))[0], 'done: Handed to our servers');
+  }
+  const server = {sentAt: 'a', endedAt: 'b'}, time = at => at;
+  assert.deepEqual(texts(sessionSteps({background: {state: 'needs_user_handoff', reason: 'filled_on_server', server}}, null, {time})), ['done: Handed to our servers · a', 'done: Filled on our servers · b']);
+  assert.deepEqual(texts(sessionSteps({background: {state: 'needs_user_handoff', reason: 'server_needs_you', server}}, null, {time})), ['done: Handed to our servers · a', 'warn: Our servers stopped · b']);
+});

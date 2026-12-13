@@ -11,7 +11,8 @@ import {fillNowPlan, waitingOn} from './ready-fill-now.js';
 import {CHIPS, costLine, pickTop} from './ready-top.js';
 import {costVisible} from './ai/names.js';
 import {createAutoSend, startAutoSend} from './ready-auto.js';
-import {wireCloudAuto} from './cloud-auto-wire.js';
+import {kitInfoOf, markAppliedOf, wireCloudAuto} from './cloud-auto-wire.js';
+import {wireCloudRuns} from './cloud-runs-wire.js';
 import {isTwin} from './twin.js';
 import {log as appLog} from './log.js';
 import {keysOf} from './ai/index.js';
@@ -97,7 +98,9 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     sendNow: sendTonight, log: (message, extra) => appLog('ready', message, extra)});
   // Full automation in the cloud (cs 4/4, lib/cloud-auto.js): when the Mac is about to go away, its confirmed items that have not pressed go to the cloud browser; only Always on. The same departure hooks, never the timer.
   const cloudAuto = wireCloudAuto({storage, app, build, jobs: cached, log: (message, extra) => appLog('ready', message, extra)});
-  startAutoSend((why, leaving) => Promise.all([autoSend.check(why), leaving ? cloudAuto.handOver(why) : null]), {app, powerMonitor});
+  // The next run of each schedule (sa 10/10, lib/cloud-runs.js) goes at the same moments, with a yes only.
+  const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
+  startAutoSend((why, leaving) => Promise.all([autoSend.check(why), leaving ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null]), {app, powerMonitor});
   // What a press would do (lib/ready-fill-now.js): send at once, ask first (forms of this night still wait for you; or only opened jobs are left), or nothing to fill.
   const planFor = async ({again = false, confirmed = false, refill = true} = {}) => {
     const all = await jobs(), mine = settings(), rows = await site.rows(storage).catch(() => ({}));

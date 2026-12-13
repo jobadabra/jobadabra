@@ -11,6 +11,7 @@ import {startable} from './apply.js';
 import {readinessOf} from './apply-readiness-registry.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {APPLY_HOURS, cadence} from './cadence.js';
+import {cloudRunsOf} from './cloud-runs.js';
 import {log as appLog} from './log.js';
 import {createScheduledReport} from './scheduled-report.js';
 import {isTwin} from './twin.js';
@@ -24,6 +25,7 @@ export const PER_RUN = 3, MIN_FIT = 70;
 export const MAX_CHECKS = 8;
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
 const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 5000;
+const SERVER = new Set(['filled_on_server', 'server_needs_you']);   // a form our server filled (lib/cloud-runs.js) waits for the person too   // words-ok: our own reason ids
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
 
 const saved = settings => settings.scheduledApply || {};
@@ -54,13 +56,35 @@ export const mayTake = (jobs, {taken = [], later = [], open = () => false, allow
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
 export const roomFor = (kind, sessions) => (kind === 'ready'
-  ? Math.max(0, PER_RUN - sessions.filter(item => item.background?.mode === 'fill' && !item.outcome && FILLING.has(item.background.state)).length) : PER_RUN);
+  ? Math.max(0, PER_RUN - sessions.filter(item => item.background?.mode === 'fill' && !item.outcome && (FILLING.has(item.background.state) || SERVER.has(item.background.reason))).length) : PER_RUN);
 
 /** The split groups a run may take. Apply for me: fully ready forms only. Ready to send: forms that need the person, and the fully ready ones too unless Apply for me is there to send them. Pure. */
 export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
 
+/** The jobs the next run of `kind` could take as they are: an application written, and a stored check in the run's groups. Nothing is drafted, read or saved. `except`: links another run has. (lib/cloud-runs.js) */
+export async function prepared(storage, kind, jobs, {except = new Set(), sessions = terminals, readiness = readinessOf(storage)} = {}) {
+  const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings), mine = saved(settings), n = roomFor(kind, sessions.list()), found = [];
+  if (!readiness || (kind === 'apply' && !autoConfirmedAt)) return found;
+  for (const job of mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || []), ...except], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible})) {
+    if (found.length >= n) break;
+    const read = await readiness.storedCheck(job).catch(() => null);
+    if (!read || read.unreadable) continue;
+    const split = splitBatch([job], () => read, {allowIneligible});
+    if (groupsFor(kind, settings).some(group => split[group].length)) found.push(job);
+  }
+  return found;
+}
+/** What a run on our servers changes in the schedule: `used` = this run's time is taken and its jobs are not picked again, `again` = these may be. */
+export const cloudMarks = (storage, clock = Date.now) => {
+  const write = patch => storage.saveSettings({scheduledApply: {...saved(storage.settings()), ...patch}}), taken = () => saved(storage.settings()).taken || [];
+  // Only the run's own time is used: a later time of the day that is due as well still runs here.
+  const passed = (kind, slot) => { const since = Date.parse(saved(storage.settings())[kind]?.since); return slot <= clock() && Number.isFinite(since) && since < slot ? {[kind]: {since: new Date(slot).toISOString()}} : {}; };
+  return {used: (kind, slot, urls) => write({...passed(kind, slot), taken: [...taken(), ...urls].slice(-KEEP_TAKEN)}),
+    again: urls => { if (urls.length) write({taken: taken().filter(url => !urls.includes(url))}); }};
+};
+
 /** -> {check(), look()}: `check` is one look at both schedules, never two at once, never throws; `look` reports a run whose forms are done (lib/scheduled-report.js). `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
-export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), clock = Date.now, log = appLog,
+export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), cloud = () => cloudRunsOf(storage), clock = Date.now, log = appLog,
   report = createScheduledReport(storage, {list, sessions, clock, log})}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
@@ -127,12 +151,15 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
     if (busy) return;
     busy = true;
     try {
+      await cloud()?.back();   // asked before anything starts here: a run our servers have is not done twice
       report.together(Object.keys(MODES).every(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null));
       for (const kind of Object.keys(MODES)) {
         const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
         if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
         if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
-        if (dueSlot(settings, kind, clock()) === null) continue;
+        const slot = dueSlot(settings, kind, clock());
+        if (slot === null) continue;
+        if (cloud() ? cloud().elsewhere(kind, slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
         save(kind, {since: new Date(clock()).toISOString()});
         await run(kind).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
       }
