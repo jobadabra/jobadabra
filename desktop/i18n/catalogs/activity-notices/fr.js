@@ -41,5 +41,6 @@ export default {
   "handoffPageMissing": "Le serveur n’a fourni aucune page pour ce formulaire.",
   "applicationNotPrepared": "{name} : candidature non préparée",
   "noCv": "{name} : pas de CV",
-  "nothingPrepared": "Rien n’a pu être préparé : {error}"
+  "nothingPrepared": "Rien n’a pu être préparé : {error}",
+  "cloudCheckNoCredit": "Votre crédit IA est épuisé : nos serveurs ne peuvent pas vérifier ces formulaires. Votre propre clé Claude n’est pas envoyée à nos serveurs."
 };

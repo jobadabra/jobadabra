@@ -56,9 +56,9 @@ export function createCloudRead({storage, jobs, ownKey = '', site = ready, wait 
       // Why (cs 4/4, code review): listening from BEFORE the night is posted, so a read another caller of /reads takes (the Full automation take-back) is never lost between the post and the first poll.
       unhook = site.onTaken?.(got => { for (const taken of got.reads || []) settle(taken); });
       const sent = await site.readSend(storage, jobs.filter(job => slots.has(siteId(job))).map(job => ({id: siteId(job), url: job.url, title: String(job.title || ''), company: String(job.company || '')})), {ai: ownKey});
-      if (!sent.ok) { unhook?.(); return {ok: false, error: sent.error}; }
+      if (!sent.ok) { unhook?.(); return {ok: false, status: sent.status, error: sent.error}; }
       const started = await site.readStart(storage);
-      if (!started.ok) { unhook?.(); return {ok: false, error: started.error}; }
+      if (!started.ok) { unhook?.(); return {ok: false, status: started.status, error: started.error}; }
       // Why (cs 4/4): the site's one /reads call also hands out the install's auto outcomes, and a Full automation take-back may call it while this run waits: it tells every read it took to this run too.
       poll().catch(() => settleAll(unreadable('failed'))).finally(() => { unhook?.(); finish(); });
       return {ok: true};

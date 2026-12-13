@@ -9,6 +9,8 @@ import {keepCloudRead, readinessOf} from './apply-readiness-registry.js';
 import {createCloudRead} from './cloud-read.js';
 import {state as hostedSearch} from './hosted-search.js';
 import {classify, resultLine} from './top-matches-line.js';
+import {activityText} from '../i18n/activity-notices.js';
+import {maySendApplications} from './cloud-on.js';
 import {keysOf} from './ai/index.js';
 import {ownKeyFor} from './ready-batch.js';
 import {pickTop} from './ready-top.js';
@@ -56,9 +58,11 @@ export function registerJobActionsHandlers(ctx) {
   const cloudTop = async (readiness, top) => {
     const toRead = [];
     for (const job of top) if (!(await readiness.storedCheck({url: job.url, posted_at: job.posted_at || ''}).catch(() => null))) toRead.push(job);   // a fresh check is not read, nor paid for, again
-    const reader = toRead.length ? createCloudRead({storage, site: cloudSite, jobs: toRead, ownKey: ownKeyFor(storage.settings(), keysOf(storage)), log: appLog}) : null;
+    // Why (13 Dec 2026, owner, relayed by the coordinator: "Only after their yes"): the person's own Claude key was sent to our servers with the list and nobody was told. Without the stored yes it stays here and the check uses their AI credit.
+    const own = ownKeyFor(storage.settings(), keysOf(storage)), ownKey = own && maySendApplications(storage) ? own : '', keptHome = !!own && !ownKey;
+    const reader = toRead.length ? createCloudRead({storage, site: cloudSite, jobs: toRead, ownKey, log: appLog}) : null;
     const started = reader ? await reader.start() : {ok: true};
-    if (!started.ok) { topRunning = false; return {text: `⚠️ ${started.error}`}; }
+    if (!started.ok) { topRunning = false; return {text: `⚠️ ${keptHome && started.status === 402 ? activityText('cloudCheckNoCredit') : started.error}`}; }   // the site's own words advise the own key, which is not used here
     if (reader) keepCloudRead(storage, reader);
     pipeline.work(storage, 'kits', log, async (tee, signal) => {
       let stopped = false;

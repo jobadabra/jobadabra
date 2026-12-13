@@ -56,6 +56,8 @@ test('Start again asks nothing: it restarts in Chrome, Claude stays the safety n
 test('quitting with a hidden-browser application says the browser closes with the app, not that the form stays in Chrome', () => {
   const hidden = [{company: 'Air France', background: {state: 'filling'}}], label = session => session.company;
   assert.match(sessionsOnly(hidden, label).detail, /hidden browser closes with the app/);
+  // Why (13 Dec 2026, owner's words, relayed): it said they "start again next time", but a quit hands them to the person (lib/background-apply-store.js interrupted, app_closed).
+  assert.match(sessionsOnly(hidden, label).detail, /You'll find these applications in Applying next time\./);
   assert.doesNotMatch(sessionsOnly(hidden, label).detail, /stay in Chrome/);
   assert.match(working({busy: null, sessions: hidden, taskName: () => '', label}).detail, /hidden browser closes with the app/);
   assert.equal(sessionsOnly(hidden, label).message, 'The hidden browser is still filling an application', 'the actor is named truthfully');
