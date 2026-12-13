@@ -115,7 +115,7 @@ test('the tour never shows in a screenshot run (owner, 17 Oct 2026: it covered t
   assert.match(read('pages/menu.js'), /if \(seen\(window\.localStorage\) \|\| captureRun\(window\.location\.search\)/);
 });
 
-// Why (fb 6/7, 5 Nov 2026): the Send feedback stop is at the foot of the sidebar, and the two bars at the foot of the window run its whole width; a card level with them ran past the window's edge.
+// Why (fb 6/7, 5 Nov 2026; the mini-tours, 13 Dec 2026): the Send feedback stop is at the foot of the sidebar, and a mini-tour's last tab is near the window's right edge; a card level with either ran past the edge.
 test('the tour card stays inside the window: beside a menu button, or under a tab, never off an edge', () => {
   const window900 = {width: 1400, height: 900}, card = {cardWidth: 250, cardHeight: 120, viewport: window900, sidebarRight: 214};
   assert.deepEqual(cardSpot({...card, rect: {top: 300, height: 40}}), {top: 280, left: 226}, 'a stop in the middle: level with it, beside the menu');
