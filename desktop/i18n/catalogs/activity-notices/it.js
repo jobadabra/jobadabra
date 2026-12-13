@@ -41,5 +41,6 @@ export default {
   "handoffPageMissing": "Il server non ha fornito una pagina per questo modulo.",
   "applicationNotPrepared": "{name}: candidatura non preparata",
   "noCv": "{name}: nessun CV",
-  "nothingPrepared": "Non è stato possibile preparare nulla: {error}"
+  "nothingPrepared": "Non è stato possibile preparare nulla: {error}",
+  "cloudCheckNoCredit": "Il tuo credito IA è esaurito, quindi i nostri server non possono controllare questi moduli. La tua chiave Claude non viene inviata ai nostri server."
 };

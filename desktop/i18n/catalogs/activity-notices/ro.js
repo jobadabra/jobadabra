@@ -41,5 +41,6 @@ export default {
   "handoffPageMissing": "Serverul nu a furnizat nicio pagină pentru acest formular.",
   "applicationNotPrepared": "{name}: candidatura nu este pregătită",
   "noCv": "{name}: fără CV",
-  "nothingPrepared": "Nu s-a putut pregăti nimic: {error}"
+  "nothingPrepared": "Nu s-a putut pregăti nimic: {error}",
+  "cloudCheckNoCredit": "Creditul tău AI s-a terminat, așa că serverele noastre nu pot verifica aceste formulare. Cheia ta Claude nu este trimisă serverelor noastre."
 };

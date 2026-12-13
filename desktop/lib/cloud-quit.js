@@ -1,6 +1,6 @@
 // What a quit with Full automation applications still working offers about Always on (cloud browser runner cs 4/4, owner 10 Nov 2026: "If the user quits the app while something is running, we should popup and ask him to
 // switch on Always on"; approved by the owner as drawn, "Yes + 'Stop and quit' in case 3"). The words are lib/quit-dialog.js sessionsOnly's; this decides which case applies and what the third button does.
-// Invariants: only a Pro install on its own real app is offered anything (the cloud refuses the rest, so the offer would lie); Always on is never turned on without the e-mail address the person already gave
+// Invariants: only a Pro install on its own real app is offered anything (the cloud refuses the rest, so the offer would lie), and only with the person's stored yes to sending applications; Always on is never turned on without the e-mail address the person already gave
 // (without one the app stays open and shows Always on); "Keep working" stays the default. Guard: test/unit/main/cloud-quit.test.js.
 import {createPlan} from './plan.js';
 import {state as hostedSearch} from './hosted-search.js';
@@ -8,6 +8,7 @@ import {consented} from './email-consent.js';
 import {emailOf} from './notify-channel.js';
 import {turnOnShared} from './hosted-email.js';
 import * as mail from './mail-choices.js';
+import {cloudYes} from './cloud-consent.js';
 import {realInstall} from './cloud-on.js';
 
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
@@ -16,9 +17,12 @@ const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_revie
 export function offerFor(storage, sessions, {real = realInstall} = {}) {
   if (!real() || !sessions.some(session => session.background?.mode === 'auto' && BEFORE_PRESS.has(session.background?.state))) return null;
   if (createPlan(storage).state().plan !== 'pro') return null;
+  // Why (13 Dec 2026): all three offers promise that our cloud browser finishes the applications. Without the person's yes, or with Always on on their own GitHub, nothing is sent to us (lib/cloud-on.js maySendApplications), so the dialog
+  // is the old one: these stop with the app.
+  if (!cloudYes(storage) || storage.settings().cloud?.repo) return null;
   // Why (code review of cs 4/4): the site takes one auto night per install and UTC day; once today's started, a later quit cannot hand anything over, so the dialog must not promise it (it is the old dialog: Stop and quit).
   const night = storage.settings().cloudAuto;
-  if (storage.settings().cloud?.repo || hostedSearch(storage).on) return night?.started && night.night === new Date().toISOString().slice(0, 10) ? null : 'on';
+  if (hostedSearch(storage).on) return night?.started && night.night === new Date().toISOString().slice(0, 10) ? null : 'on';
   return consented(storage) && emailOf(storage) ? 'off' : 'setup';
 }
 

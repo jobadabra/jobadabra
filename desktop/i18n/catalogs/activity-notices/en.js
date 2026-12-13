@@ -38,5 +38,6 @@ export default {
   "handoffPageMissing": "The server gave no page for this form.",
   "applicationNotPrepared": "{name}: application not prepared",
   "noCv": "{name}: no CV",
-  "nothingPrepared": "Nothing could be prepared: {error}"
+  "nothingPrepared": "Nothing could be prepared: {error}",
+  "cloudCheckNoCredit": "Your AI credit is used up, so our servers can't check these forms. Your own Claude key is not sent to our servers."
 };

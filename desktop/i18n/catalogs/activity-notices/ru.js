@@ -44,5 +44,6 @@ export default {
   "handoffPageMissing": "Сервер не предоставил страницу для этой формы.",
   "applicationNotPrepared": "{name}: отклик не подготовлен",
   "noCv": "{name}: нет резюме",
-  "nothingPrepared": "Ничего не удалось подготовить: {error}"
+  "nothingPrepared": "Ничего не удалось подготовить: {error}",
+  "cloudCheckNoCredit": "Ваш ИИ-кредит закончился, поэтому наши серверы не могут проверить эти формы. Ваш собственный ключ Claude не отправляется на наши серверы."
 };

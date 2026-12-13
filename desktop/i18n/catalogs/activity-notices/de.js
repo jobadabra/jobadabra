@@ -38,5 +38,6 @@ export default {
   "handoffPageMissing": "Der Server hat keine Seite für dieses Formular bereitgestellt.",
   "applicationNotPrepared": "{name}: Bewerbung nicht vorbereitet",
   "noCv": "{name}: kein Lebenslauf",
-  "nothingPrepared": "Es konnte nichts vorbereitet werden: {error}"
+  "nothingPrepared": "Es konnte nichts vorbereitet werden: {error}",
+  "cloudCheckNoCredit": "Dein KI-Guthaben ist aufgebraucht, deshalb können unsere Server diese Formulare nicht prüfen. Dein eigener Claude-Schlüssel wird nicht an unsere Server gesendet."
 };

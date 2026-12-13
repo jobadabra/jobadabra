@@ -24,7 +24,7 @@ test('reads arrive over several polls and each form gets its own; the own key tr
 
 test("the site's refusal ends the press before anything starts, in the site's words", async () => {
   const {reader, seen} = rig([], {send: {ok: false, status: 429, error: "Today's cloud checks are used up (30 of 30 forms)."}});
-  assert.deepEqual(await reader.start(), {ok: false, error: "Today's cloud checks are used up (30 of 30 forms)."});
+  assert.deepEqual(await reader.start(), {ok: false, status: 429, error: "Today's cloud checks are used up (30 of 30 forms)."});
   assert.deepEqual(seen.map(([name]) => name), ['send'], 'no start after a refused batch');
 });
 

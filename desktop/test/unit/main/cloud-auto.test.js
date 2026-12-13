@@ -25,7 +25,7 @@ function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails =
     autoRun: answer('run', {ok: true}), autoStop: answer('stop-night', {ok: true}), stop: async (_, job) => { calls.push(['stop', job]); return sites.stop || {ok: true}; }, readTake: answer('take', {ok: true, reads: [], submits: [], pendingSubmits: 0})};
   const jobs = entries.map(entry => ({code: `code-${entry.url.slice(-1)}`, url: entry.url, title: entry.title, company: entry.company}));
   const build = async list => ({batch: {night: '2026-11-11', fillAt: 'x', contact: {name: 'Ada'}, facts: {}, jobs: list.filter(job => ![skipCode].flat().includes(job.code)).map(job => ({id: job.code, url: job.url, title: job.title, company: job.company, fit: 90, kit: {answers: []}, letter: '', cv: 'pdf', letterPdf: ''}))}, skipped: []});
-  const auto = createCloudAuto({storage, eligible: () => eligible, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
+  const auto = createCloudAuto({storage, eligible: () => eligible, allowed: () => true, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
     now: () => new Date(time), log: (message, extra) => logs.push([message, extra]), });
   return {auto, storage, marks, calls, taken, gone, applied, closed, logs, skip: code => { skipCode = code; }, advance: ms => { time += ms; }, entries};
 }
@@ -180,7 +180,7 @@ test('code review: the item is recorded before the site hears of it; a build tha
 
 test('code review: a build that throws and a night after midnight', async () => {
   const broken = rig();
-  const failing = createCloudAuto({storage: broken.storage, eligible: () => true, side: {candidates: async () => broken.entries.map(entry => ({...entry})), send: async session => { broken.marks.push(`mark ${session}`); return {state: 'cloud'}; },
+  const failing = createCloudAuto({storage: broken.storage, eligible: () => true, allowed: () => true, side: {candidates: async () => broken.entries.map(entry => ({...entry})), send: async session => { broken.marks.push(`mark ${session}`); return {state: 'cloud'}; },
     unsend: async session => { broken.marks.push(`back ${session}`); return {}; }, closeLocal: async () => true, take: async () => ({})}, jobs: () => [{code: 'code-a', url: broken.entries[0].url}, {code: 'code-b', url: broken.entries[1].url}],
     build: async () => { throw new Error('facts unreadable'); }, kitInfo: async () => ({}), waitMin: () => 0, site: {}, markApplied: async () => ({}), now: () => new Date(T0)});
   const done = await failing.handOver('the app quits');

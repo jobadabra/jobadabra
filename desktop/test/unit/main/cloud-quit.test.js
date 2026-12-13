@@ -2,19 +2,23 @@
 // Guard: safety (Always on is never turned on without the address the person gave, and a quit hands nothing to the cloud for an install the cloud would refuse).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {CONSENT_VERSION} from '../../../lib/cloud-consent.js';
 import {chooseCloud, offerFor} from '../../../lib/cloud-quit.js';
 import {sessionsOnly} from '../../../lib/quit-dialog.js';
 
 const now = () => Date.now();   // clock: relative, the plan answer is "fresh" against the real clock the plan itself reads
-const store = ({plan = 'pro', on = false, email = 'a@example.test', repo = ''} = {}) => ({settings: () => ({plan: {at: now(), status: {plan, mode: 'live'}}, hostedSearch: {on}, notifyEmail: email, emailConsent: {at: '2026-11-01T00:00:00Z'}, ...(repo ? {cloud: {repo}} : {})})});
+const store = ({plan = 'pro', on = false, email = 'a@example.test', repo = '', yes = true} = {}) => ({settings: () => ({...(yes ? {cloudConsent: {version: CONSENT_VERSION, at: '2026-12-13T10:00:00Z'}} : {}), plan: {at: now(), status: {plan, mode: 'live'}}, hostedSearch: {on}, notifyEmail: email, emailConsent: {at: '2026-11-01T00:00:00Z'}, ...(repo ? {cloud: {repo}} : {})})});
 const auto = {background: {mode: 'auto', state: 'filling'}}, fill = {background: {mode: 'fill', state: 'filling'}};
 const here = () => true;
 
 test('three cases for a Pro install with a Full automation application working: Always on on, off with an address, off without one', () => {
   assert.equal(offerFor(store({on: true}), [auto], {real: here}), 'on');
-  assert.equal(offerFor(store({repo: 'me/jobadabra'}), [auto], {real: here}), 'on', 'Always on on the person\'s own GitHub counts too');
   assert.equal(offerFor(store(), [auto], {real: here}), 'off');
   assert.equal(offerFor(store({email: ''}), [auto], {real: here}), 'setup');
+});
+
+test('no promise the cloud does not keep: without the yes to sending applications, or with Always on on the person\'s own GitHub, it is the old dialog', () => {
+  for (const given of [{on: true, yes: false}, {yes: false}, {email: '', yes: false}, {repo: 'me/jobadabra'}, {repo: 'me/jobadabra', on: true}]) assert.equal(offerFor(store(given), [auto], {real: here}), null, JSON.stringify(given));
 });
 
 test('code review: once today\'s night started, a later quit is the old dialog (the site takes one night a day: the dialog must not promise a hand-over)', () => {

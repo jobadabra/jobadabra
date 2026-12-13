@@ -1,9 +1,9 @@
 // Full automation in the cloud, the Mac's side (cloud browser runner cs 4/4, model A, spec docs/superpowers/specs/2026-11-08-cloud-browser-runner-design.md "cs 4/4 Design"): when the Mac is about to go away
 // (sleep, shutdown, quit, screen lock) its confirmed Full automation items that have not pressed go to the site as ONE auto night with each item's own stamp, and the cloud browser sends them; this takes the
 // outcomes back into the store. Nothing changes while the Mac stays on: no timer sends, nothing here presses.
-// Invariants: an item is marked sent in the store BEFORE the site hears of it (the Mac never presses it from then on); a send the site refused puts every item back; the site sends an item at most once (its one
+// Invariants: without `allowed()` (the person's stored yes) nothing is read, built, marked or posted, and the items stay on this computer; an item is marked sent in the store BEFORE the site hears of it (the Mac never presses it from then on); a send the site refused puts every item back; the site sends an item at most once (its one
 // reserved attempt); an outcome written back never overwrites a receipt; a night that already started today takes no more items (they stay with the Mac, a quit hands them over as before); no page text, answer or
-// address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guard: test/unit/main/cloud-auto.test.js.
+// address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
 
 const registry = new WeakMap();
 /** The cloud Full automation of a store, or null when none was made (a test, the demo, a CLI session): the stop paths ask it (focus-handlers.js, background-apply-controller.js). */
@@ -16,11 +16,11 @@ const REASONS = {not_eligible: 'not_eligible', bot_check: 'captcha_runtime', sto
 const day = at => at.toISOString().slice(0, 10);
 
 /**
- * deps: {storage, eligible() -> bool (Always on, the owner's own run), side (lib/background-apply-cloud.js), jobs() -> the kept job list, build(list) -> {batch, skipped} (buildBatch), kitInfo(url) -> {stage, eligible},
+ * deps: {storage, eligible() -> bool (Always on, the owner's own run), allowed() -> bool (the person's stored yes to sending applications; without it only earlier outcomes are collected), side (lib/background-apply-cloud.js), jobs() -> the kept job list, build(list) -> {batch, skipped} (buildBatch), kitInfo(url) -> {stage, eligible},
  * waitMin() -> the Apply wait in minutes, site (lib/ready-site.js), ownKey() -> the person's own Claude key or '', markApplied(url, why), now() -> Date, log(message, extra)}.
  * -> {handOver(why), takeBack(), heard(got), stopFor(session), stopForUrl(url), open()}; none throws.
  */
-export function createCloudAuto({storage, eligible, side, jobs, build, kitInfo, waitMin, site, ownKey = () => '', markApplied, now = () => new Date(), log = () => {}}) {
+export function createCloudAuto({storage, eligible, allowed = () => false, side, jobs, build, kitInfo, waitMin, site, ownKey = () => '', markApplied, now = () => new Date(), log = () => {}}) {
   const mine = () => storage.settings().cloudAuto || {};
   const save = patch => storage.saveSettings({cloudAuto: {...mine(), ...patch}});
   let running = Promise.resolve(), declinedAt = 0;
@@ -60,6 +60,7 @@ export function createCloudAuto({storage, eligible, side, jobs, build, kitInfo, 
 
   async function sendAll(why) {
     if (!eligible()) return {skipped: 'not Always on'};
+    if (!allowed()) return {skipped: 'no yes to sending applications'};
     const at = now(), today = day(at), state = mine();
     if (state.night === today && state.started) return {skipped: 'today\'s cloud night already started'};
     const byUrl = new Map(jobs().map(job => [job.url, job])), out = new Set(Object.values(state.sent || {}).filter(entry => entry.started).map(entry => entry.session));
@@ -120,10 +121,22 @@ export function createCloudAuto({storage, eligible, side, jobs, build, kitInfo, 
     });
   }
 
+  // A send the site never answered, with no yes to post it again: the site is told to drop each job. Only its "dropped" brings the job back here; any other answer may mean it holds it, so it stays out and ends as "check" (as an item without a kit above).
+  async function dropUnanswered() {
+    const sent = {...(mine().sent || {})};
+    for (const [code, entry] of Object.entries(sent).filter(([, each]) => !each.started)) {
+      const dropped = await site.stop(storage, code).catch(() => ({ok: false}));
+      if (dropped?.ok && await side.unsend(entry.session)) delete sent[code]; else sent[code] = {...entry, started: true};
+    }
+    save({sent, started: Object.keys(sent).length > 0});   // nothing left out: a yes given later today can still send
+    log('cloud Full automation: an unanswered send is not posted again without a yes', {out: Object.keys(sent).length});
+  }
+
   /** Asks the site for the outcomes (while any item is out, and once at start for the ones that waited). -> true while some are still out. */
   async function takeBack() {
     const out = () => Object.keys(mine().sent || {}).length;
     if (!eligible() || (!out() && !(mine().inbox || []).length)) return false;
+    if (out() && !mine().started && !allowed()) { await serial(dropUnanswered); return out() > 0; }
     if (out() && !mine().started) { await serial(() => sendAll('retrying')); return true; }   // a send the site did not answer: the same night again (409 says it has it)
     const got = await site.readTake(storage).catch(() => ({ok: false}));
     if (!got.ok) return out() > 0;
