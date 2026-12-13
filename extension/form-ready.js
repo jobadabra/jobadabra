@@ -98,6 +98,13 @@ async function noAnswer(tab, frameId, sig, silent) {
 
 const nextStepPressed = (pressed, tab, before, frameId) => { if (pressed) readNextStep(tab, before, frameId).catch(() => {}); };
 
+// The page as the judge reads it, once the files we attached show on it (timing.fileMs at most).
+async function settledSketch(tabId, frameId) {
+  const files = await attachedFilesShown(tabId, frameId, 'MAIN', timing.fileMs);
+  if (files?.waited) decide('upload', files.shown ? 'waited until the attached file showed' : 'the attached file never showed: judged without it', {ms: files.waited});
+  return sketchOf(tabId, frameId, 'MAIN');
+}
+
 async function askForm(tab, frameId, again = false) {
   if (looking.has(tab.id)) return;
   looking.add(tab.id);
@@ -105,9 +112,7 @@ async function askForm(tab, frameId, again = false) {
   try {
     const config = await settings();
     if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return;   // your own Worker: no app to ask
-    const files = await attachedFilesShown(tab.id, frameId, 'MAIN', timing.fileMs);
-    if (files?.waited) decide('upload', files.shown ? 'waited until the attached file showed' : 'the attached file never showed: judged without it', {ms: files.waited});
-    const sketch = await sketchOf(tab.id, frameId, 'MAIN');   // with the one control reader loaded first (judge-sketch.js)
+    const sketch = await settledSketch(tab.id, frameId);   // with the one control reader loaded first (judge-sketch.js)
     if (!sketch) return;
     sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
     const sig = sigOf(sketch);
