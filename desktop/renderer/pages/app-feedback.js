@@ -29,7 +29,7 @@ function drawShot() {
 // "See what's sent": what is always sent, then each ticked part's exact text. One state: the checkboxes plus what the main process holds.
 function drawPreview() {
   const id = prepared.identity, contact = $('app-feedback-contact').value.trim();
-  const sections = [['Always sent', [`app version: ${id?.version || '-'}`, `system: ${id?.platform || '-'}`, `install id: ${id?.install || '-'}`, `contact: ${contact || 'none'}`, 'your feedback text'].join('\n')]];
+  const sections = [['Always sent', [`app version: ${id?.version || '-'}`, `system: ${id?.platform || '-'}`, `install id: ${id?.install || '-'}`, `contact: ${contact || (id?.email ? 'none (we can still see your e-mail from Settings)' : 'none')}`, 'your feedback text'].join('\n')]];
   if ($('app-feedback-include-page').checked && prepared.page) sections.push(["This screen's data", prepared.page.text]);
   if ($('app-feedback-include-profile').checked) sections.push(['Profile snapshot', prepared.profile ? prepared.profile.text : t('pagesCommon.readingProfile')]);
   if ($('app-feedback-include-logs').checked && prepared.logs) sections.push(['Logs', prepared.logs.text]);
