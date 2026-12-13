@@ -21,7 +21,15 @@ test('a copy is current only while every source file is in it, unchanged', () =>
         fs.writeFileSync(isFolder ? path.join(base, 'bot-copy', 'en.js') : base, 'same');
       }
     }
+    const bundle = path.join(shared, 'bot-worker.js'), at = seconds => new Date(Date.UTC(2026, 11, 13, 9, 0, seconds));
+    assert.equal(isCurrent(repo, shared), false, 'no bot bundle: the Worker of "always on" is uploaded from it');
+    fs.writeFileSync(bundle, 'bundle');
+    fs.utimesSync(path.join(shared, 'app-core', 'bot-copy', 'en.js'), at(0), at(0));
+    fs.utimesSync(bundle, at(1), at(1));
     assert.equal(isCurrent(repo, shared), true);
+    fs.utimesSync(bundle, at(-1), at(-1));
+    assert.equal(isCurrent(repo, shared), false, 'the copies are newer than the bundle: a files-only staging (tools/auto-pull.sh) ran last');
+    fs.utimesSync(bundle, at(1), at(1));
     const deep = path.join(repo, 'app-core', 'src', 'bot-copy', 'en.js');
     fs.writeFileSync(deep, 'new!');   // the same length: the words are compared, not the size
     assert.equal(isCurrent(repo, shared), false, 'a changed file, in a folder too');
@@ -29,6 +37,8 @@ test('a copy is current only while every source file is in it, unchanged', () =>
     fs.writeFileSync(path.join(repo, 'app-core', 'src', 'added.js'), 'x');
     assert.equal(isCurrent(repo, shared), false, 'a new file');
     assert.equal(isCurrent(repo, path.join(root, 'none')), false, 'no copy at all');
+    fs.rmSync(path.join(repo, 'extension', 'recipe-schema.js'));
+    assert.equal(isCurrent(repo, shared), false, 'a source that is gone is not current, and never throws: the app must start');
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 

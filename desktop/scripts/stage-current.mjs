@@ -14,10 +14,16 @@ export const COPIES = [
 ];
 
 const same = (source, copy) => {
-  if (!fs.existsSync(copy)) return false;
+  if (!fs.existsSync(source) || !fs.existsSync(copy)) return false;
   if (!fs.statSync(source).isDirectory()) return fs.readFileSync(source).equals(fs.readFileSync(copy));
   return fs.readdirSync(source).filter(name => !/__pycache__|node_modules|\.DS_Store/.test(name)).every(name => same(path.join(source, name), path.join(copy, name)));
 };
 
-/** True while every source file of `repo` is in `shared`, unchanged. A few hundred small reads, so cheap enough for each start. */
-export const isCurrent = (repo, shared) => COPIES.every(([from, to]) => same(path.join(repo, from), path.join(shared, to)));
+const newest = file => (fs.statSync(file).isDirectory() ? Math.max(0, ...fs.readdirSync(file).map(name => newest(path.join(file, name)))) : fs.statSync(file).mtimeMs);
+
+// The bot as one file, which the app uploads for "Telegram buttons, always on" (lib/telegram-cloud.js refresh, at each start). `--files-only` (tools/auto-pull.sh) renews the copies and
+// leaves this file old; a full staging writes it last. So it is current when it is not older than the copies it is built from.
+const bundled = shared => { const bundle = path.join(shared, 'bot-worker.js'); return fs.existsSync(bundle) && fs.statSync(bundle).mtimeMs >= newest(path.join(shared, 'app-core')); };
+
+/** True while every source file of `repo` is in `shared`, unchanged, and the bot bundle was built from them. A few hundred small reads, so cheap enough for each start. */
+export const isCurrent = (repo, shared) => COPIES.every(([from, to]) => same(path.join(repo, from), path.join(shared, to))) && bundled(shared);
