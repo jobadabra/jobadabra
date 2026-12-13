@@ -628,6 +628,49 @@
     "GET"
    ],
    "kind": "owner"
+  },
+  {
+   "path": "/api/gmail/link",
+   "kind": "app"
+  },
+  {
+   "path": "/api/gmail/session",
+   "kind": "app"
+  },
+  {
+   "path": "/api/gmail/read",
+   "kind": "app"
+  },
+  {
+   "path": "/agent/bundle",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
+   "path": "/ci-state/",
+   "prefix": true,
+   "kind": "ci"
+  },
+  {
+   "path": "/benchmark-results.json",
+   "kind": "page",
+   "methods": ["GET"]
+  },
+  {
+   "path": "/admin/ai-persona/data",
+   "kind": "owner",
+   "methods": ["GET"]
+  },
+  {
+   "path": "/admin/ai-persona/file",
+   "kind": "owner",
+   "methods": ["GET"]
+  },
+  {
+   "path": "/admin/bug-bundle/",
+   "prefix": true,
+   "kind": "owner",
+   "methods": ["GET"]
   }
  ]
 }
