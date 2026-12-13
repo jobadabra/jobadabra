@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {crons, withSchedule, DEFAULTS, CHOICES, MAIL_HOURS} from '../../../lib/cadence.js';
 import {DEFAULT_SCHEDULE, scheduleLine} from '../../../renderer/schedule-line.js';
 import {readFileSync} from 'node:fs';
+const NOW = new Date('2026-12-12T12:00:00Z');   // a fixed day: the words do not depend on it
 import {due} from '../../../lib/schedule.js';
 
 const TEMPLATE = "on:\n  schedule:\n    - cron: '30 */4 * * *'\n  workflow_dispatch:\n";
@@ -45,16 +46,16 @@ test('Gmail is checked twice a day unless the person chose otherwise, and every 
 });
 
 test('the Actions page words Gmail as checks a day, not hours between them', () => {
-  assert.equal(scheduleLine(2, null, new Date(), 'mail'), 'runs 2 times a day');
-  assert.equal(scheduleLine(1, null, new Date(), 'mail'), 'runs daily');
-  assert.equal(scheduleLine(4, null, new Date(), 'search'), 'runs every 4 h');
+  assert.equal(scheduleLine(2, null, NOW, 'mail'), 'runs 2 times a day');
+  assert.equal(scheduleLine(1, null, NOW, 'mail'), 'runs daily');
+  assert.equal(scheduleLine(4, null, NOW, 'search'), 'runs every 4 h');
 });
 
 test('Russian words 6 checks a day with the many form, 2 with the few form', async () => {
   const {setLocale} = await import('../../../i18n/index.js');
   try {
     setLocale('ru');
-    assert.equal(scheduleLine(6, null, new Date(), 'mail'), 'запускается 6 раз в день');
-    assert.equal(scheduleLine(2, null, new Date(), 'mail'), 'запускается 2 раза в день');
+    assert.equal(scheduleLine(6, null, NOW, 'mail'), 'запускается 6 раз в день');
+    assert.equal(scheduleLine(2, null, NOW, 'mail'), 'запускается 2 раза в день');
   } finally { setLocale('en'); }
 });
