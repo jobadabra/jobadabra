@@ -16,6 +16,7 @@ import {messages as scheduleApply} from './catalogs/pages/schedule-apply.js';
 import {messages as featureHints} from './catalogs/pages/feature-hints.js';
 import {messages as discoveryTours} from './catalogs/pages/discovery-tours.js';
 import {messages as alwaysOnConfirm} from './catalogs/pages/always-on-confirm.js';
+import {messages as cloudConsent} from './catalogs/pages/cloud-consent.js';
 import {messages as setup} from './catalogs/pages/setup.js';
 import {messages as activity} from './catalogs/pages/activity.js';
 import {messages as activityMore} from './catalogs/pages/activity-more.js';
@@ -85,6 +86,7 @@ for (const [locale, messages] of Object.entries(scheduleApply)) registerMessages
 for (const [locale, messages] of Object.entries(featureHints)) registerMessages(locale, 'pagesFeatureHints', messages);
 for (const [locale, messages] of Object.entries(discoveryTours)) registerMessages(locale, 'pagesDiscoveryTours', messages);
 for (const [locale, messages] of Object.entries(alwaysOnConfirm)) registerMessages(locale, 'pagesAlwaysOnConfirm', messages);
+for (const [locale, messages] of Object.entries(cloudConsent)) registerMessages(locale, 'pagesCloudConsent', messages);
 for (const [locale, messages] of Object.entries(setup)) registerMessages(locale, 'pagesSetup', messages);
 for (const [locale, messages] of Object.entries(activity)) registerMessages(locale, 'pagesActivity', messages);
 for (const [locale, messages] of Object.entries(activityMore)) registerMessages(locale, 'pagesActivityMore', messages);
