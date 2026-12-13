@@ -92,11 +92,12 @@ function updateRepo() {
   }, REPO_DELAY);
 }
 async function saveSchedule(select) {
-  const kind = select.dataset.schedule;
-  if (!await allowSchedule(kind, select.value)) { showSchedule(); return; }   // "Not now": the row goes back to what is saved
-  const schedule = scheduleWith(shared.state.settings.schedule, select.dataset.schedule, /^\d+$/.test(select.value) ? Number(select.value) : select.value);
+  const kind = select.dataset.schedule, value = select.value;   // read before the question: Settings loading behind it draws the saved rows again
+  if (!await allowSchedule(kind, value)) { showSchedule(); return; }   // "Not now": the row goes back to what is saved
+  const schedule = scheduleWith(shared.state.settings.schedule, kind, /^\d+$/.test(value) ? Number(value) : value);
   await window.pilot.saveSettings({schedule, ...(kind === 'ready' ? toldPatch() : {})});   // choosing a time here is knowing what it does
   shared.state = await window.pilot.state();
+  showSchedule();
   const task = select.closest('.task-row')?.querySelector('b')?.textContent || t('pagesFinalLabels.schedule');
   savedToast(t('pagesCommon.saved'), `${task}: ${select.selectedOptions[0]?.textContent}`);
   if (kind === 'search' || kind === 'mail') updateRepo();   // the other two never run on GitHub

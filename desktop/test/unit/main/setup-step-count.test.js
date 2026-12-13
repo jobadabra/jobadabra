@@ -71,8 +71,10 @@ test('the simplified wizard loops through exactly four visible steps and finishe
   assert.equal(finish.parentNode.hidden, false);
   assert.equal(view.settings.setupDone, true, 'the real saveStrategy IPC persists setupDone');
   assert.deepEqual(view.opened, [], 'the finish button still owns opening Jobs');
+  assert.equal(view.settings.readyToldAt, undefined);
   await view.click('finish');
   assert.equal(view.settings.setupDone, true);
+  assert.equal(view.settings.readyToldAt, 'at the finish', 'the line about Ready to send counts as read when the setup is finished, not before');
   assert.equal(view.document.getElementById('wizard').hidden, true);
   assert.equal(view.document.getElementById('app').hidden, false);
   assert.deepEqual(view.opened, ['jobs']);
