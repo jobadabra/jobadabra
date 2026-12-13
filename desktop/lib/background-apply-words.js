@@ -4,6 +4,8 @@ import {LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES} from './easy-apply-batch.js';
 
 /** The states of a run that was handed to the person. */
 export const HANDOFF = new Set(['manual_submit_required', 'needs_user_handoff']);
+/** Hand-overs the person makes in the app themselves (Review, Open in my browser, Cancel): they are looking at it, so no notice, e-mail or Telegram says it. */
+export const OWN_STEPS = new Set(['review_requested', 'opened_in_browser', 'cancelled']);   // words-ok: our own hand-off reason ids
 const STOPPED = 'Background application stopped. Review and submit this form yourself.';
 export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: STOPPED, no_progress: STOPPED,   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',

@@ -119,3 +119,17 @@ test('a tab whose redirect took the mark is still its session\'s: shown and clos
     assert.equal(fake.tabs.size, mine ? 0 : 1);
   }
 });
+
+// Why (14 Dec 2026, a user on 0.9.52, two jobs): the app names a job it is filling again at every poll. After "Redirecting…" the mark was gone, so the second naming said the tab had closed and the form was handed over a second after it
+// opened (browser_session_unavailable). The test above asked only a read; this is the application itself.
+test('an application whose Apply button redirects and drops the mark goes on when the app names it again', async () => {
+  for (const mode of ['fill', 'auto']) {
+    const fake = browser(), kept = {}, run = createBackgroundSession({chrome: fake.chrome, parseMark}), command = {session: 'apply', url: 'https://jobs.example.test/job#jobpilotto-fill=apply', mode};
+    fake.chrome.storage.session = {get: async () => kept};
+    const {tab} = await run.start(command);
+    Object.assign(kept, {[`session:${tab}`]: 'apply', [`armed:${tab}`]: true});
+    fake.tabs.get(tab).url = 'https://board.example.test/apply#form';
+    const again = await run.start(command);
+    assert.deepEqual([again.ok, again.reused, again.tab, fake.windows.size], [true, true, tab, 1], mode);
+  }
+});
