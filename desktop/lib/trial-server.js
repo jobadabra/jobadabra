@@ -2,6 +2,7 @@
 // which lib/license.js reads with the local numbers (the highest count and earliest first run win), so the app and the Always on runs cannot disagree. Offline: the local numbers stand.
 import {FREE_BASE, TRIAL_KEY, isFreeKey, isOn} from './ai-free.js';
 import {AI_KEYS} from './ai/keys.js';
+import {isPlanEngine} from '../renderer/ai-engines.js';
 import {siteOffForUser} from './recipes.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
@@ -14,7 +15,7 @@ const EVERY = 6 * 60 * 60 * 1000;
 export function ownAiInCharge(settings, secret) {
   if (isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api')) return false;
   const ownKey = AI_KEYS.some(name => { const key = secret(name) || ''; return !!key && !isFreeKey(key); });
-  return ownKey || ['cli', 'codex', 'antigravity'].includes(settings.aiEngine);
+  return ownKey || isPlanEngine(settings.aiEngine);
 }
 
 // -> true when the answer was saved. Never throws.

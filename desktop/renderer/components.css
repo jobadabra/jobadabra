@@ -463,6 +463,8 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .conn-foot .status-line.is-plain { padding: 0; background: none; color: var(--muted); font-weight: 400; }
 .conn-foot .status-line.on { padding: var(--sp-1) var(--sp-3); background: var(--good-soft); color: var(--good); font-weight: 600; }
 .conn-foot .inline { margin-top: var(--sp-2); }
+.conn-foot .inline + .conn-foot-head { margin-top: var(--sp-4); }   /* a second part in the same box (OpenRouter's Model) */
+.select-button.model-pick { width: min(360px, 100%); }
 
 /* Data & backup: two facts side by side, two choice cards, a path with a button. */
 .fact-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
@@ -647,7 +649,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .ui-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); }
 .ui-choices.is-single { grid-template-columns: minmax(0, 1fr); }   /* one card on its own full-width row, e.g. Free under the engine cards; a stacked list (Settings → Apply) */
 .ui-choice-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }   /* a title with its badge pill (choiceCards badge) */
-.ui-choices.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* two small cards side by side (the AI engine's Claude | OpenAI) */
+.ui-choices.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* small cards two by two (the AI engine's companies) */
 .ui-choice.is-hero { padding: var(--sp-5); align-items: center; }   /* the card that leads: bigger tile and words (the AI engine's Free) */
 .ui-choice.is-hero .ui-tile { width: 56px; height: 56px; }
 .ui-choice.is-hero .ui-tile .icon { width: 28px; height: 28px; }
@@ -658,6 +660,8 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .ui-logo { display: block; width: 18px; height: 18px; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 .ui-logo-anthropic { -webkit-mask-image: url(assets/ai/anthropic.svg); mask-image: url(assets/ai/anthropic.svg); }
 .ui-logo-openai { -webkit-mask-image: url(assets/ai/openai.svg); mask-image: url(assets/ai/openai.svg); }
+.ui-logo-gemini { -webkit-mask-image: url(assets/ai/gemini.svg); mask-image: url(assets/ai/gemini.svg); }
+.ui-logo-openrouter { -webkit-mask-image: url(assets/ai/openrouter.svg); mask-image: url(assets/ai/openrouter.svg); }
 .ui-choice { position: relative; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); text-align: left;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; color: inherit; cursor: pointer; }
 .ui-choice:hover:not(:disabled) { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }

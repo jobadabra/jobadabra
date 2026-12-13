@@ -2,7 +2,7 @@
 // metrics (owner, 9 Oct 2026: compare the AI itself, Claude vs OpenAI, not the user mix). Counts only: never a field id, a label or an answer.
 // Pure: the site imports the lists to validate what it stores (site/src/knowledge.js). Guarded by desktop/test/unit/main/answer-counts.test.js.
 
-export const ANSWER_ENGINES = ['api', 'cli', 'openai', 'codex'];
+export const ANSWER_ENGINES = ['api', 'cli', 'openai', 'codex', 'gemini', 'antigravity', 'openrouter'];
 export const ANSWER_COUNTS = ['calls', 'fields', 'returned', 'kept', 'empty', 'unknown', 'proposed', 'cut'];
 // How long a call took, in buckets (seconds, upper bounds; the last is "more"): the median is read from them.
 export const MS_BUCKETS = [5, 10, 20, 40, 80];

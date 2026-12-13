@@ -11,22 +11,25 @@ import {hideCards} from './setup-strategy.js';
 import {showSetupLine} from './schedule-apply.js';
 import {aiStepGuard, mountEngine} from './ai-engine.js';
 import {canContinue, ownKeys, withOwnKey} from '../ai-engine-view.js';
+import {ENGINE, isKeyEngine, isPlanEngine} from '../ai-engines.js';
 import {initMagic, initWandBurst} from '../magic.js';
 
 // The AI step's engine chooser (pages/ai-engine.js): mounted the first time the step opens. Nothing is pre-selected;
 // Continue once the user picked one that can run (Claude Code verified, or an API key saved or typed).
 let chooser = null;
-const aiDone = () => !!shared.state.secrets.ANTHROPIC_API_KEY || ['cli', 'codex'].includes(shared.state.settings.aiEngine)
-  || (shared.state.settings.aiEngine === 'openai' && !!shared.state.secrets.OPENAI_API_KEY);
+// The setup's key steps (index.html): each API engine's part, input and message, and the start its keys have (Google's have had more than one: the check decides).
+const KEY_STEP = {api: {part: 'ai-key-part', input: 'anthropic-key', message: 'ai-message', starts: 'sk-ant-', shape: 'pagesSetup.anthropicKey'},
+  openai: {part: 'ai-openai-key-part', input: 'openai-key', message: 'ai-openai-message', starts: 'sk-', shape: 'pagesSetup.openaiKey'},
+  gemini: {part: 'ai-gemini-key-part', input: 'gemini-key', message: 'ai-gemini-message', starts: '', shape: 'aiEngines.geminiShape'},
+  openrouter: {part: 'ai-openrouter-key-part', input: 'openrouter-key', message: 'ai-openrouter-message', starts: 'sk-or-', shape: 'aiEngines.openrouterShape'}};
+const aiDone = () => { const {aiEngine} = shared.state.settings, {secrets} = shared.state; return !!secrets.ANTHROPIC_API_KEY || isPlanEngine(aiEngine) || !!secrets[ENGINE[aiEngine]?.key]; };
 function aiStep() {
   const picked = chooser?.picked();
-  show($('ai-key-part'), picked === 'api');
-  show($('ai-openai-key-part'), picked === 'openai');
+  for (const [id, step] of Object.entries(KEY_STEP)) show($(step.part), picked === id);
   show($('ai-free'), picked === 'free');   // the Free card's note
-  const keyTyped = !!$({openai: 'openai-key'}[picked] || 'anthropic-key').value.trim();
-  $('ai-save').disabled = !canContinue({picked, hasKey: !!shared.state.secrets.ANTHROPIC_API_KEY, hasOpenAiKey: !!shared.state.secrets.OPENAI_API_KEY,
-    keyTyped, status: chooser?.status()});
-  $('ai-save').textContent = picked === 'free' ? t('pagesSetup.useFree') : ['api', 'openai'].includes(picked) && keyTyped ? t('pagesSetup.checkSave') : t('pagesCommon.continue');
+  const keyTyped = !!$(KEY_STEP[picked]?.input || 'anthropic-key').value.trim();
+  $('ai-save').disabled = !canContinue({picked, keys: shared.state.secrets, keyTyped, status: chooser?.status()});
+  $('ai-save').textContent = picked === 'free' ? t('pagesSetup.useFree') : isKeyEngine(picked) && keyTyped ? t('pagesSetup.checkSave') : t('pagesCommon.continue');
 }
 
 // The Free card (lib/ai-free.js): this install's own token, no key or account.
@@ -42,20 +45,20 @@ async function useFree() {
   setTimeout(() => goStep('cv'), 900);
 }
 
-// The OpenAI API card: the key checked with a free call, saved, the engine set.
-async function saveOpenAiKey() {
-  const key = $('openai-key').value.trim();
-  if (!key && shared.state.secrets.OPENAI_API_KEY) { shared.state.settings = await window.pilot.setAiEngine('openai'); goStep('cv'); return; }
-  if (!key.startsWith('sk-')) { message('ai-openai-message', t('pagesSetup.openaiKey'), 'error'); return; }
+// An API key card other than Claude's (OpenAI, Gemini, OpenRouter): the key checked with a free call, saved, the engine set.
+async function saveKeyOf(engine) {
+  const step = KEY_STEP[engine], secret = ENGINE[engine].key, key = $(step.input).value.trim();
+  if (!key && shared.state.secrets[secret]) { shared.state.settings = await window.pilot.setAiEngine(engine); goStep('cv'); return; }
+  if (!key || !key.startsWith(step.starts)) { message(step.message, t(step.shape), 'error'); return; }
   $('ai-save').disabled = true;
-  message('ai-openai-message', t('pagesSetup.checkingKey'));
-  const result = await window.pilot.checkOpenAI(key);
+  message(step.message, t('pagesSetup.checkingKey'));
+  const result = await window.pilot[ENGINE[engine].check](key);
   $('ai-save').disabled = false;
-  if (!result.ok) { message('ai-openai-message', result.error, 'error'); return; }
-  shared.state = withOwnKey(shared.state, 'OPENAI_API_KEY', await window.pilot.saveSecret('OPENAI_API_KEY', key));
-  shared.state.settings = await window.pilot.setAiEngine('openai');
-  $('openai-key').value = '';
-  message('ai-openai-message', t('pagesCommon.saved'), 'ok');
+  if (!result.ok) { message(step.message, result.error, 'error'); return; }
+  shared.state = withOwnKey(shared.state, secret, await window.pilot.saveSecret(secret, key));
+  shared.state.settings = await window.pilot.setAiEngine(engine);
+  $(step.input).value = '';
+  message(step.message, t('pagesCommon.saved'), 'ok');
   goStep('cv');
 }
 
@@ -145,17 +148,16 @@ export async function init() {
     goStep(STEPS[Math.max(0, STEPS.indexOf(current) - 1)]);
   }));
 
-  $('anthropic-key').addEventListener('input', aiStep);
-  $('openai-key').addEventListener('input', aiStep);
+  for (const {input} of Object.values(KEY_STEP)) $(input).addEventListener('input', aiStep);
   $('ai-save').addEventListener('click', async () => {
     if (chooser?.picked() === 'free') { await useFree(); return; }
-    if (['cli', 'codex'].includes(chooser?.picked())) {  // the user's own Claude Code or Codex, verified: no API key needed
+    if (isPlanEngine(chooser?.picked())) {  // the user's own Claude Code, Codex or Antigravity, verified: no API key needed
       shared.state.settings = await window.pilot.setAiEngine(chooser.picked());
       message('ai-message', '', '');
       goStep('cv');
       return;
     }
-    if (chooser?.picked() === 'openai') { await saveOpenAiKey(); return; }
+    if (chooser?.picked() !== 'api' && isKeyEngine(chooser?.picked())) { await saveKeyOf(chooser.picked()); return; }
     const key = $('anthropic-key').value.trim();
     if (!key && ownKeys(shared.state).ANTHROPIC_API_KEY) {  // saved earlier (their own key, not Free AI's token): just continue
       shared.state.settings = await window.pilot.setAiEngine('api');

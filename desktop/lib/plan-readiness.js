@@ -10,11 +10,13 @@ import {claudeBinary, claudeSearchDirs} from './apply.js';
 import {SETTING, chosenFile} from './cli-files.js';
 import {FAILURES, failureOf} from './plan-failure.js';
 import {codexBinary, codexSearchDirs} from './ai/codex-cli.js';
+import {antigravityBinary, antigravitySearchDirs} from './ai/antigravity-cli.js';
 import {registryPathDirs} from './win-path.js';
 
 export const STATES = ['checking', 'ready', 'limit', 'sign-in', 'needs-git', 'app-only', 'nothing', 'elsewhere', 'broken', 'check-failed'];
 export {FAILURES, failureOf};
-const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex'};
+const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex', google: 'antigravity'};
+const ENGINE_NAME = {claude: 'Claude Code (Claude plan)', openai: 'Codex (ChatGPT plan)', google: 'Antigravity (Google AI plan)'};
 
 // The chat app of each family, where it lives. A Store package ("Claude_*") counts; the folders are the per-user (Squirrel) and all-users installs; on the Mac an .app in /Applications or ~/Applications.
 const w = path.win32.join;
@@ -23,6 +25,7 @@ export const APPS = {
     mac: ['Claude.app'], store: /^(?:Claude_|AnthropicPBC\.Claude)/i},
   openai: {win: env => [env.LOCALAPPDATA && w(env.LOCALAPPDATA, 'Programs', 'ChatGPT'), env.ProgramFiles && w(env.ProgramFiles, 'ChatGPT')],
     mac: ['ChatGPT.app', 'Codex.app'], store: /^OpenAI\.(?:ChatGPT|Codex)/i},
+  google: {win: env => [env.LOCALAPPDATA && w(env.LOCALAPPDATA, 'Programs', 'Antigravity'), env.ProgramFiles && w(env.ProgramFiles, 'Antigravity')], mac: ['Antigravity.app'], store: /^Google\.Antigravity/i},
 };
 /** Is the family's chat app (Claude Desktop, the ChatGPT app) on this computer? Looks at its known folders / Store packages / .app bundles; false when none or a folder cannot be read. */
 export function desktopApp(family, {env = process.env, platform = process.platform, home = os.homedir(), exists = fs.existsSync, list = dir => fs.readdirSync(dir)} = {}) {
@@ -36,13 +39,13 @@ export function desktopApp(family, {env = process.env, platform = process.platfo
 }
 
 /**
- * What this computer has for a family ('claude' | 'openai').
+ * What this computer has for a family ('claude' | 'openai' | 'google').
  * deps (all injectable): env, platform, home, exists, list (a folder's names), registry (Windows PATH folders), settings (the saved settings: the last check and the chosen file),
  * ran: false when the CLI file was found but did not start (the caller ran `--version`); undefined when nobody ran it.
  */
 export function facts(family, {env = process.env, platform = process.platform, home = os.homedir(), exists = fs.existsSync, list, registry = registryPathDirs, settings = {}, ran} = {}) {
   const chosen = settings[SETTING[family]] ?? chosenFile(family);
-  const file = family === 'openai' ? codexBinary(env, exists, platform, chosen) : claudeBinary(env, exists, platform, registry, chosen);
+  const file = family === 'openai' ? codexBinary(env, exists, platform, chosen) : family === 'google' ? antigravityBinary(env, exists, platform, chosen) : claudeBinary(env, exists, platform, registry, chosen);
   const last = settings[SETTINGS_KEY[family]] || {};
   const verified = !!last.checkedAt && 'login' in last;   // Why (2 Nov 2026, review): a record saved before the CLI's own answer existed (no `login` key) guessed from files; it is checked again, never trusted
   return {family, platform, path: file, installed: !!file && ran !== false, didNotStart: !!file && ran === false,
@@ -67,9 +70,9 @@ export function readiness(f) {
  * Never a secret: no sign-in, no key, no account file content.
  */
 export function supportDetails(family, found, {env = process.env, settings = {}, version = '', state = ''} = {}) {
-  const dirs = family === 'openai' ? codexSearchDirs(env, found.platform) : claudeSearchDirs(env, found.platform, registryPathDirs);
+  const dirs = family === 'openai' ? codexSearchDirs(env, found.platform) : family === 'google' ? antigravitySearchDirs(env, found.platform) : claudeSearchDirs(env, found.platform, registryPathDirs);
   const last = settings[SETTINGS_KEY[family]] || {};
-  return ['Jobadabra support details', `engine: ${family === 'openai' ? 'Codex (ChatGPT plan)' : 'Claude Code (Claude plan)'}`, `jobadabra: ${version || 'unknown'}`, `system: ${found.platform}`,
+  return ['Jobadabra support details', `engine: ${ENGINE_NAME[family]}`, `jobadabra: ${version || 'unknown'}`, `system: ${found.platform}`,
     `state: ${state}`, `found: ${found.path || 'no'}`, `chosen file: ${settings[SETTING[family]] || 'none'}`, `chat app found: ${found.desktopApp ? 'yes' : 'no'}`,
     `last check: ${last.checkedAt || 'never'}${last.failure ? `, ${last.failure}` : ''}${last.error ? `, ${String(last.error).slice(0, 300)}` : ''}`,
     `looked in: ${[...new Set(dirs)].join('; ')}`].join('\n');

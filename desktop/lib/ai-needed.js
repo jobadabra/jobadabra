@@ -3,21 +3,20 @@
 // (renderer/pages/ai-needed-ask.js; owner, 11 Dec 2026), which opens Settings → Connections → AI and lets the press go. retry and previous stay in the answer (the main tests read
 // them) but the question no longer offers Try again or Switch back. The previous AI is the last one that could run, kept in settings.aiPrevious by every switch.
 import '../i18n/ai-switch.js';
+import '../i18n/ai-engines.js';
 import {t} from '../i18n/index.js';
 import * as aiFree from './ai-free.js';
 import {facts, readiness} from './plan-readiness.js';
 import {keyHealth} from './ai-key-health.js';
+import {ENGINE} from '../renderer/ai-engines.js';
 
-const KEYS = {api: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY'};
-const KEY_NAME = {api: 'aiSwitch.claudeKey', openai: 'aiSwitch.openaiKey'};
-const CLI = {cli: {family: 'claude', name: 'Claude Code'}, codex: {family: 'openai', name: 'Codex'}};
 const MISSING = new Set(['app-only', 'nothing', 'elsewhere']);   // no CLI on this computer
 const CANNOT = new Set([...MISSING, 'limit', 'sign-in', 'needs-git', 'broken', 'check-failed']);   // its last real check said no ('checking' and 'ready' go on)
 /** Claude Code's or Codex's state from what this computer and the last real check (Verify) say: no AI call (lib/plan-readiness.js). */
 const cliStateOf = (family, settings) => readiness(facts(family, {settings}));
 /** The CLI state's reader; a test replaces `of` with a stand-in so nothing depends on the machine's own Claude Code or Codex. */
 export const cliStates = {of: cliStateOf};
-/** The AI in use as the window names it: 'free' (Built-in AI's token in the Anthropic slot), 'api', 'openai', 'cli', 'codex', or '' when none is chosen. */
+/** The AI in use as the window names it: 'free' (Built-in AI's token in the Anthropic slot), an id of renderer/ai-engines.js ENGINE, or '' when none is chosen. */
 // Free is in charge only while no other engine was picked after it (the window's rule, renderer/ai-engine-view.js usingFree): its flag stays on after a switch to Claude Code.
 export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api') ? 'free' : settings?.aiEngine || '');
 
@@ -31,14 +30,15 @@ export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine |
 export function aiTrouble(storage, {refused = false, cliState = cliStates.of} = {}) {
   const settings = storage.settings(), engine = inUse(settings);
   if (!engine || (engine === 'free' && !storage.secret('ANTHROPIC_API_KEY'))) return {reason: t('aiSwitch.reasonNone'), fix: 'choose', engine: '', retry: false};
-  if (CLI[engine]) {
-    const state = cliState(CLI[engine].family, settings);
+  const {family, program, key: secret, name} = ENGINE[engine] || {};
+  if (program) {
+    const state = cliState(family, settings);
     if (!CANNOT.has(state)) return null;
-    return {reason: t(MISSING.has(state) ? 'aiSwitch.reasonCliMissing' : 'aiSwitch.reasonCli', {name: CLI[engine].name}), fix: 'cli', engine, retry: true};
+    return {reason: t(MISSING.has(state) ? 'aiSwitch.reasonCliMissing' : 'aiSwitch.reasonCli', {name: program}), fix: 'cli', engine, retry: true};
   }
-  if (!KEYS[engine]) return null;
-  const key = t(KEY_NAME[engine]);
-  if (!storage.secret(KEYS[engine])) return {reason: t('aiSwitch.reasonKeyMissing', {key}), fix: 'add', engine, retry: false};
+  if (!secret) return null;
+  const key = t(name);
+  if (!storage.secret(secret)) return {reason: t('aiSwitch.reasonKeyMissing', {key}), fix: 'add', engine, retry: false};
   const health = refused ? keyHealth(storage, engine) : null;
   return health?.rejected ? {reason: t(health.why === 'credits' ? 'aiSwitch.reasonKeyNoCredits' : 'aiSwitch.reasonKeyRejected', {key}), fix: 'change', engine, retry: true} : null;
 }

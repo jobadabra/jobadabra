@@ -19,7 +19,7 @@ export const FIELDS = {
   city: v => typeof v === 'string' && v.length <= 40 && /^[\p{L} .'-]+$/u.test(v),
   in_places: count, scored: count, fit70: count, first_s: count, tenth_s: count, first_fit70_s: count,
   nth: count, runs_to_fit70: count,
-  engine: oneOf(['api', 'cli', 'openai', 'codex']),
+  engine: oneOf(['api', 'cli', 'openai', 'codex', 'gemini', 'antigravity', 'openrouter']),
   trigger: oneOf(['first', 'you', 'schedule', 'telegram', 'other']),
   result: oneOf(['done', 'failed', 'stopped']),   // a search that did not finish sends only this, its engine and its trigger
   ...Object.fromEntries(READ_METHODS.flatMap(method => READ_MEASURES.map(measure => [`read_${method}_${measure}`, count]))),   // how its sources were read, per fixed method name

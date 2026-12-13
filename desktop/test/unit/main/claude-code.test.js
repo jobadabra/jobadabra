@@ -187,19 +187,19 @@ test('the chooser: nothing picked in the wizard, the key kept in Settings, Conti
   assert.equal(view.canContinue({picked: 'cli', status: {...verified, authenticated: false}}), false);
   assert.equal(view.canContinue({picked: 'api'}), false);
   assert.equal(view.canContinue({picked: 'api', keyTyped: true}), true);
-  assert.equal(view.canContinue({picked: 'api', hasKey: true}), true);
+  assert.equal(view.canContinue({picked: 'api', keys: {ANTHROPIC_API_KEY: true}}), true);
   assert.deepEqual(view.cliStatus(verified).lines.map(line => line.text), ['Installed v2.1.7', 'Authenticated']);
   assert.match(view.cliStatus({installed: false}).lines[0].text, /Not installed/);
   assert.match(view.cliStatus({installed: true, version: '2.1.7'}).lines[1].text, /Not verified/);
-  assert.equal(view.showFallback('cli', true), true);
-  assert.equal(view.showFallback('cli', false), false);
+  assert.equal(view.showFallback('cli', {ANTHROPIC_API_KEY: true}), true);
+  assert.equal(view.showFallback('cli', {OPENAI_API_KEY: true}), false);
   assert.equal(view.fallbackOn({}), false);  // off by default
   assert.equal(view.showOffer({}, true, {installed: true}), true);
   assert.equal(view.showOffer({aiEngineOffered: true}, true, {installed: true}), false);
   assert.equal(view.showOffer({aiEngine: 'api'}, true, {installed: true}), false);
   assert.equal(view.needsNotice({}), true);
   assert.equal(view.needsNotice({claudeCodeNotice: true}), false);
-  assert.equal(view.TEXT.notice, claudeCode.NOTICE);
+  assert.equal(view.TEXT.plans.claude.notice, claudeCode.NOTICE);
 });
 
 test('Recent activity says "Claude Code · your plan" for runs on the plan, dollars for the API', () => {

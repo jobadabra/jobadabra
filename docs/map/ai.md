@@ -16,6 +16,7 @@ updated: 2026-12-14
 - CI and scheduled jobs: no AI API key in a job. A job proves itself to the broker with GitHub's per-run token; the Claude tier maps to small, mid, large. A capped or refused ask is said and skipped, never moved to another provider (`desktop/e2e/lib/ai-provider.mjs`, `ai-cap.mjs`).
 
 ## Key files
+- `desktop/renderer/ai-engines.js`: the one table every screen and handler reads (company, key, program, words); a test keeps it equal to the adapters' own.
 - `desktop/lib/ai/`: the app's engines (`index.js` factory, `contract.js`, one adapter per engine); `src/ai/`: the engine's AI steps, `decide.py` the shared meaning lookup.
 - `desktop/lib/ai-free.js`, `ai-caps.js`: Free AI (no key needed) and its per-install lines.
 - `desktop/e2e/lib/broker-client.mjs`: CI's side of the broker (the broker itself is in the private jobadabra-web).

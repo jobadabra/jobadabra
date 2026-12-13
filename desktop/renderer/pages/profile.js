@@ -33,6 +33,7 @@ import {onCvReplaced} from './cv-replace.js';
 import {openSetting, renderOverview} from './settings.js';
 import {goStep} from './wizard.js';
 import {showEngineSettings} from './ai-engine.js';
+import {showModelMenu} from './model-menu.js';
 import {humanError, isSpendingLimit} from '../run-warnings.js';
 import {cvStateText} from '../cv-state.js';
 import {loadProposals} from './contact-proposals.js';
@@ -96,11 +97,12 @@ export async function loadSettings() {
   shared.state = await window.pilot.state();
   showNotionPanel();
   const hints = await window.pilot.secretHints();
-  for (const [id, name, empty] of [['set-anthropic', 'ANTHROPIC_API_KEY', 'sk-ant-…'], ['set-openai', 'OPENAI_API_KEY', 'sk-…'], ['set-notion', 'NOTION_TOKEN', 'ntn_…'],
+  for (const [id, name, empty] of [['set-anthropic', 'ANTHROPIC_API_KEY', 'sk-ant-…'], ['set-openai', 'OPENAI_API_KEY', 'sk-…'], ['set-gemini', 'GEMINI_API_KEY', 'AIza…'], ['set-openrouter', 'OPENROUTER_API_KEY', 'sk-or-…'], ['set-notion', 'NOTION_TOKEN', 'ntn_…'],
     ['set-telegram', 'TELEGRAM_BOT_TOKEN', '123456789:AA…'], ['set-serpapi', 'SERPAPI_API_KEY', t('pagesExtraLabels.serpapiKey')], ['set-brave', 'BRAVE_SEARCH_API_KEY', t('pagesExtraLabels.braveKey')]]) {
     if ($(id)) $(id).placeholder = hints[name] ? t('pagesDynamicProfileReady.m300', {"name": hints[name]}) : empty;
   }
   showEngineSettings();
+  showModelMenu();
   showCloud();
   showSchedule();
   showNotify();

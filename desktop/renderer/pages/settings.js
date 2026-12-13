@@ -14,7 +14,8 @@ import {$, aiReady, show} from './core.js';
 import {stateLine} from '../state-line.js';
 import {standingTone, versionWords} from '../extension-update-view.js';
 import {SERVICE_CACHE, aiService, aiSource, extensionFrom, justStarted, lastChecks} from '../service-status.js';
-import {aiProblem} from '../ai-switch-guard.js';
+import {aiProblem, keyName} from '../ai-switch-guard.js';
+import {isPlanEngine} from '../ai-engines.js';
 import {chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
 import {openView, remembered} from './nav.js';
 import {aiLeaveGuard} from './ai-engine.js';
@@ -94,18 +95,19 @@ async function openProfile() {
 
 // Each service's state. Keys are known at once (this Mac); Google (a Python check) and the extension answer later, so
 // their last answer is remembered here and shown meanwhile ("Checking…" the very first time).
+const keyTitle = engine => keyName(engine).replace(/^./, first => first.toUpperCase());   // a key's name at the start of a line
 function statusFrom({extension, google, gmail}) {
   // The chosen AI that cannot run (no key, a refused key) says why, in the guard's words: "Not working · The API key is missing" (owner, 8 Dec 2026), never "Connected".
   const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');
   // A plan (Claude Code, Codex) that cannot run says why too (state().aiPlanTrouble, lib/ai-needed.js planTrouble: Verify's answer or a task's sign-out, lib/plan-health.js).
-  const plan = (engine === 'cli' || engine === 'codex') && shared.state.aiPlanTrouble ? {reason: shared.state.aiPlanTrouble} : null;
+  const plan = isPlanEngine(engine) && shared.state.aiPlanTrouble ? {reason: shared.state.aiPlanTrouble} : null;
   const broken = engine && (aiProblem(engine, shared.state) || plan);   // nothing chosen yet: "Not connected", as before
   const ai = broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
     : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,
     telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on};
-  const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), openai: t('pagesFinalLabels.openaiApiKey'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && versionWords(extension.version, extension.standing),
+  const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), antigravity: t('aiEngines.connectedPlan'), openai: t('pagesFinalLabels.openaiApiKey'), gemini: keyTitle('gemini'), openrouter: keyTitle('openrouter'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && versionWords(extension.version, extension.standing),
     telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
     cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"

@@ -126,8 +126,8 @@
           <ul class="chip-list step-facts" aria-label="Ways to connect" data-i18n-aria-label="screenStaticAttributes.text2">
             <li class="chip-tag"><i data-icon="zap"></i><span data-i18n="screenWelcome.freeStart" data-i18n-slot>Free to start</span></li><li class="chip-tag"><i data-icon="key"></i><span data-i18n="screenWelcome.ownKey" data-i18n-slot>Your own API key</span></li><li class="chip-tag"><i data-icon="bot"></i><span data-i18n="screenWelcome.ownPlan" data-i18n-slot>Your own AI plan</span></li></ul>
           <details class="step-more"><summary data-i18n="screenWelcome.howOptions">How each option works</summary>
-            <p class="muted small" data-i18n="screenWelcome.optionsIntro">Start with Free (nothing to set up), or bring your own Claude or OpenAI: an API key (you pay per use, usually a few dollars a month)
-              or your own Claude Code / Codex (your Claude or ChatGPT plan).</p></details></div>
+            <p class="muted small" data-i18n="screenWelcome.optionsIntro">Start with Free (nothing to set up), or bring your own AI from Claude, OpenAI, Google or OpenRouter: an API key (you pay per use, usually a few dollars a month)
+              or the plan you already have (Claude, ChatGPT or Google AI), through its own program on this computer.</p></details></div>
       </header>
       <section class="card step-card engine" id="ai-engine"></section>
       <section class="card step-card" id="ai-key-part" hidden>
@@ -158,9 +158,34 @@
           <p class="message" id="ai-openai-message"></p>
         </div>
       </section>
+      <section class="card step-card" id="ai-gemini-key-part" hidden>
+        <ol class="howto">
+          <li><span data-i18n="screenCommon.open" data-i18n-slot>Open</span> <a href="#" data-link="https://aistudio.google.com/api-keys">aistudio.google.com → API keys</a> <span data-i18n="aiEngines.geminiOpen" data-i18n-slot>and sign in with your Google account.</span></li>
+          <li><span data-i18n="aiEngines.createPaste" data-i18n-slot>Create a key, copy it, and paste it here.</span></li>
+        </ol>
+        <div class="step-field">
+          <label for="gemini-key" data-i18n="aiEngines.geminiKey">Gemini API key</label>
+          <input id="gemini-key" type="password" placeholder="AIza…" autocomplete="off">
+          <p class="muted small" data-i18n="aiEngines.billingHint">A key with billing on is recommended.</p>
+          <p class="message" id="ai-gemini-message"></p>
+        </div>
+      </section>
+      <section class="card step-card" id="ai-openrouter-key-part" hidden>
+        <ol class="howto">
+          <li><span data-i18n="screenCommon.open" data-i18n-slot>Open</span> <a href="#" data-link="https://openrouter.ai/settings/keys">openrouter.ai → Keys</a> <span data-i18n="aiEngines.openrouterOpen" data-i18n-slot>and sign up or sign in.</span></li>
+          <li><span data-i18n="screenCommon.open" data-i18n-slot>Open</span> <a href="#" data-link="https://openrouter.ai/settings/credits">openrouter.ai → Credits</a> <span data-i18n="aiEngines.openrouterCredit" data-i18n-slot>and add a small amount, e.g. $5. Keys don&#39;t work without credit.</span></li>
+          <li><span data-i18n="aiEngines.createPaste" data-i18n-slot>Create a key, copy it, and paste it here.</span></li>
+        </ol>
+        <div class="step-field">
+          <label for="openrouter-key" data-i18n="aiEngines.openrouterKey">OpenRouter API key</label>
+          <input id="openrouter-key" type="password" placeholder="sk-or-…" autocomplete="off">
+          <p class="muted small" data-i18n="aiEngines.openrouterPrivacy">Jobadabra only lets OpenRouter use providers that don't keep or train on what you send.</p>
+          <p class="message" id="ai-openrouter-message"></p>
+        </div>
+      </section>
       <section class="card step-card" id="ai-free" hidden>
         <p class="muted small" data-i18n="screenStaticMain.text14">With Free, AI requests go through the Jobadabra website to an open AI model (nothing is stored).
-          With your own key they go straight from this Mac to Claude or OpenAI.</p>
+          With your own key they go straight from this Mac to the AI company you chose.</p>
         <p class="message" id="ai-free-message"></p>
       </section>
       <div class="actions">
@@ -1452,6 +1477,21 @@
           <div class="conn-foot-head"><h3 data-i18n="screenWelcome.openAiKey">OpenAI API key</h3><span class="status-line" data-secret="OPENAI_API_KEY"></span></div>
           <p class="muted small" data-i18n="screenStaticConnections.text426">Always on (on our servers) uses Jobadabra's own AI, not this key.</p>
           <div class="inline"><input type="password" id="set-openai" placeholder="sk-…"><button class="secondary" id="set-openai-save" data-i18n="screenCommon.save">Save</button></div>
+        </div>
+        <div class="conn-foot" data-family="google" hidden>
+          <div class="conn-foot-head"><h3 data-i18n="aiEngines.geminiKey">Gemini API key</h3><span class="status-line" data-secret="GEMINI_API_KEY"></span></div>
+          <p class="muted small" data-i18n="aiEngines.billingHint">A key with billing on is recommended.</p>
+          <p class="muted small" data-i18n="screenStaticConnections.text426">Always on (on our servers) uses Jobadabra's own AI, not this key.</p>
+          <div class="inline"><input type="password" id="set-gemini" placeholder="AIza…"><button class="secondary" id="set-gemini-save" data-i18n="screenCommon.save">Save</button></div>
+        </div>
+        <div class="conn-foot" data-family="openrouter" hidden>
+          <div class="conn-foot-head"><h3 data-i18n="aiEngines.openrouterKey">OpenRouter API key</h3><span class="status-line" data-secret="OPENROUTER_API_KEY"></span></div>
+          <p class="muted small" data-i18n="aiEngines.openrouterPrivacy">Jobadabra only lets OpenRouter use providers that don't keep or train on what you send.</p>
+          <p class="muted small" data-i18n="screenStaticConnections.text426">Always on (on our servers) uses Jobadabra's own AI, not this key.</p>
+          <div class="inline"><input type="password" id="set-openrouter" placeholder="sk-or-…"><button class="secondary" id="set-openrouter-save" data-i18n="screenCommon.save">Save</button></div>
+          <div class="conn-foot-head"><h3 id="openrouter-model-label" data-i18n="aiEngines.model">Model</h3></div>
+          <p class="muted small" data-i18n="aiEngines.modelHint">Optional. Another model answers every step instead of Claude Haiku, Sonnet and Opus.</p>
+          <div class="inline"><button type="button" class="select-button model-pick" id="openrouter-model" aria-haspopup="menu" aria-expanded="false" aria-labelledby="openrouter-model-label openrouter-model"></button></div>
         </div>
       </div>
       <div class="setting conn-panel" id="setting-notion" hidden>

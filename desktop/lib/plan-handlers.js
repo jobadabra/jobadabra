@@ -11,14 +11,15 @@ import {trackFlow} from './flow-health.js';
 import {log} from './log.js';
 import {facts, readiness, supportDetails} from './plan-readiness.js';
 import {verifyCodex} from './ai/codex-cli.js';
+import {verifyAntigravity} from './ai/antigravity-cli.js';
 import * as installer from './plan-install.js';
 import {whyFailed} from './plan-reach.js';
 import {FAMILY, GIT_PAGE} from '../renderer/ai-plan-guide.js';
 import {copyAndOpen, findDesktopAi, runOpen} from './desktop-ai.js';
 import {stateOf} from './desktop-ai-connect.js';
 
-const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex'};
-const FILE_NAME = {claude: /^claude(?:\.exe|\.cmd)?$/i, openai: /^codex(?:\.exe|\.cmd)?$/i};
+const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex', google: 'antigravity'};
+const FILE_NAME = {claude: /^claude(?:\.exe|\.cmd)?$/i, openai: /^codex(?:\.exe|\.cmd)?$/i, google: /^agy(?:\.exe)?$/i};
 const CHAT_APP = /[\\/](?:AnthropicClaude|WindowsApps)[\\/]|\.app[\\/]/i;
 
 /** Test seams: pc {env, home, exists, list, read, registry} is a fake computer; runVersion(file) -> '1.2.3' | null; platform; verifyFns {claude, openai}; startFn: lib/plan-install.js `start` (a test gives a fake, never the real installers); reachNet: a stand-in network for lib/plan-reach.js. */
@@ -44,8 +45,8 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
     return {family, state, installed: found.installed, path: found.path, version: found.version || last.version || null, authenticated: !!last.checkedAt && ['ready', 'limit'].includes(state),
       checkedAt: last.checkedAt || null, desktopApp: found.desktopApp, login: last.login || ''};
   }
-  const verify = {claude: () => claudeCode.verify(storage), openai: () => verifyCodex(storage), ...verifyFns};   // verifyFns: a test's stand-ins (never the real CLI)
-  const DEMO_READY = family => ({family, state: 'ready', installed: true, path: family === 'claude' ? '/usr/local/bin/claude' : '/usr/local/bin/codex', version: '2.1.0', authenticated: true, checkedAt: '2026-09-30T09:00:00Z', desktopApp: true});
+  const verify = {claude: () => claudeCode.verify(storage), openai: () => verifyCodex(storage), google: () => verifyAntigravity(storage), ...verifyFns};   // verifyFns: a test's stand-ins (never the real CLI)
+  const DEMO_READY = family => ({family, state: 'ready', installed: true, path: `/usr/local/bin/${FAMILY[family].file}`, version: '2.1.0', authenticated: true, checkedAt: '2026-09-30T09:00:00Z', desktopApp: true});
 
   // Literal channel names (not a loop over names): test/guards/rules/ipc.test.js finds each handler by its quoted name.
   const handleStatus = family => () => (DEMO ? DEMO_READY(family) : status(family));
@@ -60,6 +61,8 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
   ipcMain.handle('verifyClaudeCode', handleVerify('claude'));
   ipcMain.handle('codexStatus', handleStatus('openai'));
   ipcMain.handle('verifyCodex', handleVerify('openai'));
+  ipcMain.handle('antigravityStatus', handleStatus('google'));
+  ipcMain.handle('verifyAntigravity', handleVerify('google'));
   ipcMain.handle('planChooseFile', async (_, family) => {
     if (!FAMILY[family]) return {ok: false, reason: 'unknown'};
     const f = FAMILY[family], win = platform === 'win32';
@@ -92,7 +95,7 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
     return result;
   }
   ipcMain.handle('planInstall', async (_, which) => {
-    if (!['claude', 'openai', 'git'].includes(which)) return {ok: false, reason: 'unsupported'};
+    if (!['claude', 'openai', 'google', 'git'].includes(which)) return {ok: false, reason: 'unsupported'};
     const install = async () => {
       const result = await run(`install:${which}`);
       if (result.reason === 'not-found' && which === 'git') { shell.openExternal(GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
