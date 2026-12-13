@@ -295,17 +295,22 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const commands = {jobs: [], checks: [], handoffs: [], filling: false, active};
     for (const [item, each] of found) await alone(item, () => commandsForPoll(item, each, commands, via));
     const {jobs, checks, handoffs, filling} = commands;
-    // Why (2026-10-30, owner: triage read, PR C2a): a form read never runs beside an application at work: a read waits until none is being filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
+    // Why (2026-10-30, owner: triage read, PR C2a): a form read never runs beside an application at work: a read waits until none is being opened, filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
     jobs.push(...readCommands({filling}));
     return {ok: true, jobs, checks, handoffs, closes: reader.takeEnded().map(session => ({session}))};   // pages of reads Cancel or a timeout ended: the extension closes them (#2624)
   }
+  // Why (13 Dec 2026, measured: Apply on 3 jobs quickly stood still for 150 s): a queued application waits for the waiting reads (commandsForPoll), so it must not hold them back too. No new read joins meanwhile (canRead), so it starts right after them.
   const readCommands = ({filling}) => {
-    const next = filling || working() ? null : reader.take();
+    const next = filling || working({queued: false}) ? null : reader.take();
     return next ? [{session: next.id, url: sessionTabUrl(next.url, next.id), mode: 'read'}] : [];
   };
-  // Why (13 Dec 2026, owner approved the Ready to send flow: up to 3 filled forms wait for hours while the next run checks new jobs): only an application the app still works on keeps a read out; a form that waits
-  // for the person has its own window and nothing more is done to it. Before, any open application did (#2602). An unknown state counts as at work.
-  const working = () => terminals.list().some(item => item.background && !item.outcome && !WITH_PERSON.has(latest.get(item.id)?.state || item.background.state));
+  // Why (13 Dec 2026, owner approved the Ready to send flow: up to 3 filled forms wait for hours while the next run checks new jobs; the same day, the 150 s wait above): an application the app still works on keeps a read
+  // out, an unknown state too. One that waits for the person does not: it has its own window and nothing more is done to it (before, any open application did, #2602). One that is only queued (nothing of it is open yet)
+  // keeps out a NEW read, never one that already waits: `queued: false` leaves it out (readCommands).
+  const working = ({queued = true} = {}) => terminals.list().some(item => {
+    const state = latest.get(item.id)?.state || item.background?.state;
+    return item.background && !item.outcome && !WITH_PERSON.has(state) && (queued || state !== 'queued');
+  });
   /** Whether a form can be read now: the hidden browser is here and no application is being filled or sent in it. */
   const canRead = () => browserOf().ready() && !working();
   /** Reads one job's application form in the hidden browser without filling or pressing anything; resolves with the mode table's flags, or null when nothing could be read (no browser, an application at work, a timeout). Takes the job ({url}). */
