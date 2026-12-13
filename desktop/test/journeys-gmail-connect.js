@@ -1,4 +1,8 @@
 // A journey scenario of Settings → Gmail → Connect Gmail, loaded by unit/main/journeys.test.js (which sits at the 500-line limit): a connection that failed in the browser.
+import * as terminals from '../lib/terminals.js';
+import {journeyStep} from '../lib/application-journey.js';
+import {createCodeOffer, gmailConnected} from '../lib/gmail-offer.js';
+import {TRUTO_KEYCHAIN} from '../lib/gmail-truto.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -20,4 +24,21 @@ test('scenario: Connect Gmail fails in the browser: the app stops waiting, the p
   assert.deepEqual(await connectGmail({run, post, openExternal: browser({integrated_account_id: 'acc-1'}), timeout: 2000}), {ok: true, email: 'sam@example.com'});
   assert.match(pages[1], /Connected ✓/);
   assert.deepEqual(saved, ['acc-1']);
+});
+
+// Why (13 Dec 2026, #4664): the code offer read only the switched-off app password, so the job of a person connected through Truto waited with "connect Gmail".
+test('scenario: Gmail connected through Truto, the site mails a code: the job does not wait for "connect Gmail"; with no Gmail it does', () => {
+  const needsWith = kept => {
+    terminals._reset();
+    terminals.startForm({id: 'code', url: 'https://jobs.example/1', company: 'Acme'});
+    const offer = createCodeOffer({tell: () => {}, park: (...args) => terminals.noteStuck(...args), connected: () => gmailConnected(service => kept[service] || '')});
+    const waits = offer({session: 'code', host: 'jobs.example', email: 'sam@example.com'});
+    return {waits, needs: journeyStep(terminals.get('code')).needs};
+  };
+  const connected = needsWith({[TRUTO_KEYCHAIN.account]: 'account-1', [TRUTO_KEYCHAIN.email]: 'sam@example.com'});
+  assert.equal(connected.waits, false);
+  assert.doesNotMatch(connected.needs, /connect Gmail/);
+  const none = needsWith({});
+  assert.equal(none.waits, true);
+  assert.match(none.needs, /connect Gmail/);
 });

@@ -9,6 +9,8 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {MAX_ASKS, WAITING, afterApply, createCodeOffer, gmailConnected, state} from '../../../lib/gmail-offer.js';
+import {GMAIL_KEYCHAIN, gmailNow} from '../../../lib/gmail-imap-handlers.js';
+import {TRUTO_KEYCHAIN} from '../../../lib/gmail-truto.js';
 import * as server from '../../../lib/server.js';
 import {KEY, gmailEntries, offerWords} from '../../../renderer/gmail-offer-words.js';
 import {DOES, LOOK, jobsEntries} from '../../../renderer/suggestions.js';
@@ -57,6 +59,22 @@ test('the code dialog is not limited by the after-Submit count', () => {
 });
 
 test('the real connection read sees none in a test run (isolated Keychain)', () => { assert.equal(gmailConnected(), false); });
+
+// Why (13 Dec 2026): the offer read only the switched-off app password, so a person connected through Truto was asked to connect Gmail again and a job that needed a mailed code waited for nothing.
+test('connected with Connect Gmail (Truto): no offer after a Submit, and a page that mails a code does not wait for Gmail', () => {
+  const kept = {[TRUTO_KEYCHAIN.account]: 'account-1', [TRUTO_KEYCHAIN.email]: 'sam@example.com'};
+  const connected = () => gmailConnected(service => kept[service] || '');
+  const storage = store();
+  assert.equal(afterApply({storage, tell: () => assert.fail('told'), connected}), false);
+  assert.equal(state(storage).asked, 0);
+  assert.equal(createCodeOffer({tell: () => assert.fail('told'), park: () => assert.fail('parked'), connected})({session: 's', host: 'h', email: 'sam@example.com'}), false);
+});
+
+test('connected means the route that reads Gmail now: an app password kept from before is not one, unless its route is switched back on', () => {
+  const kept = {[GMAIL_KEYCHAIN.GMAIL_ADDRESS]: 'sam@example.com', [GMAIL_KEYCHAIN.GMAIL_APP_PASSWORD]: 'abcdefghijklmnop'}, read = service => kept[service] || '';
+  assert.equal(gmailNow(read, true).connected, false);
+  assert.equal(gmailNow(read, false).connected, true);
+});
 
 test('markApplied, the one verdict of a Submit in every Apply mode, tells the window; a failing offer never undoes Applied', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-gmail-offer-'));
