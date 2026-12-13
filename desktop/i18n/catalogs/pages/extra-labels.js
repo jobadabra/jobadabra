@@ -96,6 +96,8 @@ const rows = {
   nextGmail: ["Next Gmail check","Nächste Gmail-Prüfung","Prochaine vérification Gmail","Prossima verifica Gmail","Próxima comprobación de Gmail","Următoarea verificare Gmail","Следующая проверка Gmail"],
   gmailCalendar: ["Gmail & Calendar check","Gmail- und Kalenderprüfung","Vérification Gmail et Agenda","Verifica Gmail e Calendario","Comprobación Gmail y Calendario","Verificare Gmail și Calendar","Проверка Gmail и Календаря"],
   tailorTop: ["Tailor CV + cover letter for top matches","Lebenslauf und Anschreiben für beste Treffer anpassen","Adapter CV et lettre aux meilleures offres","Adatta CV e lettera per le migliori offerte","Adaptar CV y carta a las mejores coincidencias","Adaptează CV-ul și scrisoarea pentru cele mai bune potriviri","Адаптировать резюме и письмо для лучших совпадений"],
+  addAddress: ["Add your address", "Adresse eingeben", "Ajouter votre adresse", "Aggiungi il tuo indirizzo", "Añadir tu dirección", "Adaugă adresa", "Добавить адрес"],
+  enterCode: ["Enter the code", "Code eingeben", "Saisir le code", "Inserisci il codice", "Introducir el código", "Introdu codul", "Ввести код"],
   todayMatches: ["Today's matches","Heutige Treffer","Offres du jour","Offerte di oggi","Coincidencias de hoy","Potrivirile de azi","Сегодняшние совпадения"],
 };
 

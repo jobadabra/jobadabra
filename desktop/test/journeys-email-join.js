@@ -105,3 +105,11 @@ test('another address ends the wait, and so does a day', async t => {
   t.mock.timers.setTime(NOW + 25 * 3600000);
   assert.equal((await invoke('notifyState')).join, '');
 });
+
+// Why (13 Dec 2026, owner): "Add your e-mail address first." under a row was a dead end; `need` is what the window's pop-up turns into the way to the field (renderer/pages/mail-switches.js).
+test('scenario: a switch pressed with no address anywhere: nothing is sent, and the refusal names the missing address', async t => {
+  const {kept, calls, invoke} = app(t, []);
+  const refused = await invoke('mailChoiceSet', 'app-matches', true, {address: '', name: 'New matches'});
+  assert.deepEqual([refused.ok, refused.need, refused.error], [false, 'address', 'Add your e-mail address first.']);
+  assert.deepEqual([calls, kept.notifyBy], [[], ['app']]);
+});

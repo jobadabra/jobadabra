@@ -9,6 +9,7 @@ import {el, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {betaText, testText, updateText} from '../update-text.js';
 import {shared} from './shared.js';
+import {settingDone, settingRefused} from '../setting-save.js';
 import {$, aiReady, show} from './core.js';
 import {stateLine} from '../state-line.js';
 import {standingTone, versionWords} from '../extension-update-view.js';
@@ -331,14 +332,14 @@ export async function init() {
     button.disabled = true;
     const result = await window.pilot.betaSet(!button.dataset.on).catch(error => ({ok: false, text: error.message}));
     button.disabled = false;
-    if (result?.ok === false && result.text) $('diag-beta-text').textContent = result.text; else renderBeta();
+    if (result?.ok === false && result.text) settingRefused(result.text, {target: {card: 'diagnostics'}}); else renderBeta();
   });
   $('diag-test-toggle').addEventListener('click', async () => {
     const button = $('diag-test-toggle');
     button.disabled = true;
     const result = await window.pilot.testSet(!button.dataset.on).catch(error => ({ok: false, text: error.message}));
     button.disabled = false;
-    if (result?.ok === false && result.text) $('diag-test-text').textContent = result.text; else renderBeta();
+    if (result?.ok === false && result.text) settingRefused(result.text, {target: {card: 'diagnostics'}}); else renderBeta();
   });
   window.pilot.onUpdateChannel?.(() => renderBeta());   // switched from the menu (Update Channel): the Diagnostics switches follow
   $('diag-beta-back').addEventListener('click', async () => {
@@ -432,9 +433,8 @@ async function openCredentials() {
       sure.addEventListener('click', async () => {
         sure.disabled = keep.disabled = true;
         const answer = await window.pilot.credentialDelete(row.key || row.host);
-        if (!answer?.ok) { $('credentials-message').textContent = plainError(answer?.error || t('pagesSetup.deleteFailed')); actions.replaceChildren(reveal, copy, remove); return; }
-        await openCredentials();
-        $('credentials-message').textContent = t('pagesSetup.passwordDeleted', {host: row.host});
+        settingDone({...answer, error: answer?.error || t('pagesSetup.deleteFailed')}, {done: t('pagesSetup.passwordDeleted', {host: row.host}), target: {card: 'credentials'}});
+        if (answer?.ok) await openCredentials(); else actions.replaceChildren(reveal, copy, remove);
       });
       actions.replaceChildren(keep, sure);
     });
@@ -442,9 +442,8 @@ async function openCredentials() {
     const assign = el('button', 'secondary small-button', t('pagesCommon.assign'));
     assign.addEventListener('click', async () => {
       const answer = await window.pilot.credentialAssign(row.key);
-      if (!answer?.ok) { $('credentials-message').textContent = plainError(answer?.error || ''); return; }
-      await openCredentials();
-      $('credentials-message').textContent = t('pagesSetup.profileAssigned', {host: row.host});
+      settingDone(answer, {done: t('pagesSetup.profileAssigned', {host: row.host}), target: {card: 'credentials'}});
+      if (answer?.ok) await openCredentials();
     });
     actions.append(...(row.unassigned ? [assign] : []), reveal, copy, remove);
     line.append(who, shown, actions);

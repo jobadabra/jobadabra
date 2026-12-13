@@ -22,7 +22,6 @@ export default {
   "notSent": "E-mailul nu a putut fi trimis acum. Încearcă din nou peste un minut.",
   "notSaved": "Nu s-a putut salva acum. Comutatorul a revenit la starea inițială; încearcă din nou peste un minut.",
   "appOnly": "Doar această aplicație poate schimba acest lucru.",
-  "needAddress": "Adaugă mai întâi adresa de e-mail în Setări → Notificări, apoi activează opțiunea.",
   "whereMac": "De pe Mac-ul tău: doar când este activ și aplicația este deschisă. Altfel nu se trimite niciun e-mail.",
   "wherePc": "De pe PC-ul tău: doar când este activ și aplicația este deschisă. Altfel nu se trimite niciun e-mail.",
   "whereAlwaysMac": "Prin Always on: conform programului, chiar și cu Mac-ul oprit.",

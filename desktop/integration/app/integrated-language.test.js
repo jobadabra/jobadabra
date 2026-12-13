@@ -51,7 +51,7 @@ for (const locale of ['de', 'ru']) test(`${locale} pages render localized sessio
     const {switchRow} = await import('./pages/mail-switches.js');
     const custom = {id: 'custom', name: 'My <custom> notification', when: 'Supplied description', on: false};
     const before = JSON.stringify(custom), presses = [];
-    const customRow = switchRow(custom, '', '', (id, on) => presses.push([id, on]));
+    const customRow = switchRow(custom, '', (id, on) => presses.push([id, on]));
     document.body.append(customRow);
     customRow.querySelector('input').click();
     customRow.remove();

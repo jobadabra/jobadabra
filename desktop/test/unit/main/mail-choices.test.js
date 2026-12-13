@@ -100,7 +100,7 @@ test('no address anywhere, or the website refusing it, puts the switch back and 
   const asked = [];
   const noAddress = await turnOn(storage(), 'app-matches', {address: '', save: async () => ({ok: true}), fetcher: site([{ok: true}], asked)});
   assert.equal(noAddress.ok, false);
-  assert.match(noAddress.error, /Add your e-mail address in Settings → Notifications first/);
+  assert.match(noAddress.error, /Add your e-mail address first/);
   const taken = await turnOn(storage(), 'app-matches', {address: 'a@b.co', save: async () => ({ok: false, error: 'That address already has a Jobadabra account.'}), fetcher: site([{ok: true}], asked)});
   assert.deepEqual([taken.ok, taken.error], [false, 'That address already has a Jobadabra account.']);
   assert.deepEqual(asked, []);
@@ -338,7 +338,9 @@ test('the first news press with e-mail off sends only the address and the news a
   const refused = storage({settings: {notifyBy: ['app']}}), calls = [];
   assert.equal((await choose(refused, 'tips', true, {address: 'a@b.co', fetcher: site([{ok: false, error: 'taken'}], calls)})).ok, false);
   assert.equal(calls.length, 1, 'a refused address stores no news answer');
-  assert.deepEqual((await choose(storage({settings: {notifyBy: ['app']}}), 'tips', true, {fetcher: site([])})), {ok: false, error: 'Add your e-mail address in Settings → Notifications first, then turn it on.'}, 'no address anywhere: no call, the switch goes back');
+  assert.equal((await choose(storage({settings: {notifyBy: ['app']}}), 'tips', true, {address: 'a@b.co', fetcher: site([{ok: false, error: 'taken'}])})).need, 'address', 'another install holds it: the card e-mails the code');
+  assert.deepEqual(await choose(storage({settings: ON}), 'app-matches', true, {fetcher: site([{ok: false, reason: 'no_address'}])}), {ok: false, error: 'Add your e-mail address first.', need: 'address'});
+  assert.deepEqual((await choose(storage({settings: {notifyBy: ['app']}}), 'tips', true, {fetcher: site([])})), {ok: false, error: 'Add your e-mail address first.', need: 'address'}, 'no address anywhere: no call, the switch goes back');
 });
 
 // Owner, 8 Nov 2026 ("On everywhere"): the four automation mails start on in both modes; an 'off' this install wrote under the old Mac-only default is moved once, a person's own never.

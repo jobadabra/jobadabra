@@ -8,6 +8,7 @@ import {t} from '../../i18n/index.js';
 import {el, loadingCard} from '../components.js';
 import {keep, swr} from '../swr.js';
 import {$} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {drawToCheck} from './details-to-check.js';
 import {detailsChanged, factsDirty, factsRead} from './details-drafts.js';
 import {factOf, factRow} from '../fact-line.js';
@@ -127,16 +128,16 @@ function drawWhich(aside = [], tidied = null) {
   last = {aside, tidied};
   if (!questionsNow().read && !queueAsked) { queueAsked = true; loadQuestions().then(() => drawWhich(last.aside, last.tidied)).catch(() => {}); }
   const items = questionsNow().details;   // Fill your details' list: the card's and the tab's count
-  const say = text => { $('facts-message').textContent = text; };
   drawToCheck({count: items.length, aside, tidied}, {
     onReview: () => import('./question-review.js').then(review => review.openQuestionReview({queue: 'details', start: items[0].key})),
     onUndoTidy: async undo => {
       undo.disabled = true;
-      const result = await window.pilot.undoDetailsTidy();
-      if (result.ok) showFacts(); else { say(result.error); undo.disabled = false; }
+      const result = await window.pilot.undoDetailsTidy().catch(error => ({ok: false, error: error.message}));
+      settingDone(result, {target: {view: 'settings', section: 'profile'}});
+      if (result.ok) showFacts(); else undo.disabled = false;
     },
-    onChange: showFacts,
-    showError: say,
+    onChange: () => { settingDone({ok: true}, {target: {view: 'settings', section: 'profile'}}); showFacts(); },
+    showError: error => settingDone({ok: false, error}, {target: {view: 'settings', section: 'profile'}}),
   }, countText.details);
 }
 

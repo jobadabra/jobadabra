@@ -39,9 +39,10 @@ test('a pop-up about notifications opens the Notifications tab', () => {
 
 test('the "Saved ✓" pop-up of the Notifications card opens the Notifications tab, the schedules\' keeps Automation', () => {
   const connections = read('renderer/pages/connections.js'), notify = read('renderer/pages/notify-settings.js');
-  assert.match(connections, /function savedToast\(title, body = '', section = 'automation'\)/);
-  assert.match(connections, /\{view: 'settings', section\}, 'good'\)/);
-  assert.match(notify, /savedToast\('Saved ✓', .*, 'notifications'\)/);
+  assert.match(connections, /const AUTOMATION = \{view: 'settings', section: 'automation'\}/);
+  assert.match(connections, /saveSettings\(\{schedule\}\), \{.*target: AUTOMATION\}/);
+  assert.match(notify, /const PLACE = \{card: 'notify'\}/);
+  assert.match(notify, /settingSaved\(\{.*target: PLACE\}\)/);
 });
 
 test('no text still says the card lives under Automation', () => {

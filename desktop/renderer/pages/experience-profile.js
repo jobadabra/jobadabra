@@ -12,6 +12,7 @@ import {chipLine, doneButton, setEditing} from '../card-shell.js';
 import {keep, swr} from '../swr.js';
 import {icon} from '../icons.js';
 import {$, message} from './core.js';
+import {settingDone} from '../setting-save.js';
 import {surveyForm, surveyRead} from '../survey-rows.js';
 import {foldsChanged, forgetCards, registerCard} from '../profile-fold.js';
 import {GAPS_LEAD, gapsBody, pendingCount} from '../gaps-rows.js';
@@ -21,6 +22,8 @@ import {fieldsOf} from '../education-model.js';
 import {educationEditor, linesEditor, strengthsEditor, summaryEditor} from '../experience-editors.js';
 import {profileBar} from './profile-save-bar.js';
 import {rebaseChanges} from '../outline-rebase.js';
+
+const PROFILE = {view: 'settings', section: 'profile'};   // where a click on this page's pop-ups leads
 
 // Where each tab draws its parts: the box and its message line in index.html.
 const BOXES = {experience: ['exp-profile', 'exp-profile-message'], details: ['details-profile', 'details-profile-message']};
@@ -69,11 +72,12 @@ async function pressGap(tab, part, item, state) {
   if (was === undefined) return;
   const result = await window.pilot.textEdit('profile', [{op: 'text', id: item.id, value: setState(was, state), was}]).catch(error => ({ok: false, error: error.message}));
   if (result.items) { setParts(tab, result.items); keep('profile-parts', {...result, ok: true}); draw(tab); }
-  if (!result.ok) message(BOXES[tab][1], result.error, 'error');
+  settingDone(result, {target: PROFILE});
 }
 async function undoGaps(tab) {
   const result = await window.pilot.undoCvGaps().catch(error => ({ok: false, error: error.message}));
-  if (result.ok) { gapsTidied = null; await reread(tab); } else message(BOXES[tab][1], result.error, 'error');
+  if (result.ok) { gapsTidied = null; await reread(tab); }
+  settingDone(result, {target: PROFILE});
 }
 
 function draw(tab) {

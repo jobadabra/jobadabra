@@ -91,9 +91,6 @@ test('technologies are listed once; only the person\'s own can be taken out', ()
 });
 
 test('a technology typed is saved at once, a list as several; the field stays open for the next one', async () => {
-  const said = node();
-  said.id = 'exp-tech-message';
-  globalThis.document.body.append(said);
   const body = node(), panel = node(), added = [], view = {main: {skills: 'AWS'}, extraSkills: '', added: []};
   globalThis.window.pilot = {experienceAddSkills: async typed => { added.push(typed); return {ok: true, ...view, added: typed.map(text => ({id: text, kind: 'skill', text}))}; }};
   const draw = now => techCard(panel, body, now, {saved: draw, remove: () => {}});

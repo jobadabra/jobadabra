@@ -22,7 +22,6 @@ export default {
   "notSent": "L’e-mail n’a pas pu être envoyé pour le moment. Réessayez dans une minute.",
   "notSaved": "Impossible d’enregistrer pour le moment. Le bouton est revenu à son état précédent ; réessayez dans une minute.",
   "appOnly": "Seule cette application peut le modifier.",
-  "needAddress": "Ajoutez d’abord votre adresse e-mail dans Paramètres → Notifications, puis activez l’option.",
   "whereMac": "Depuis votre Mac : seulement si votre Mac est éveillé et l’application ouverte. Sinon, aucun e-mail n’est envoyé.",
   "wherePc": "Depuis votre PC : seulement si votre PC est éveillé et l’application ouverte. Sinon, aucun e-mail n’est envoyé.",
   "whereAlwaysMac": "Depuis Always on : selon le planning, même si votre Mac est éteint.",

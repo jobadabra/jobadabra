@@ -1,6 +1,6 @@
 // The person's switch for each e-mail, drawn in every place that shows one: Settings → Notifications (all rows, #mail-rows; the news mails, #news-rows) and beside an automation (`[data-mail-slot="<row>"]`: Apply's rows; in Automation → Schedules the "E-mail me" column cell of Find jobs, a plain switch).
 // Why (owner, 5-6 Nov 2026: "from both Automations and Notifications", "Only the person"): every place draws from ONE state read from the website (lib/mail-choices.js), so two switches for a row never disagree.
-// A press is one tap with no confirm; a failed save puts the switch back and says so beside it. Hidden only when the main process says so (MAIL_SWITCHES_SHOWN). Guard: test/unit/renderer/mail-switch-state.test.js.
+// A press is one tap with no confirm; a failed save puts the switch back and says why in a pop-up. Hidden only when the main process says so (MAIL_SWITCHES_SHOWN). Guard: test/unit/renderer/mail-switch-state.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {mailLabel, mailDescription} from '../../i18n/mail-labels.js';
@@ -8,11 +8,12 @@ import {$} from './core.js';
 import {el} from '../components.js';
 import {plainError} from '../run-warnings.js';
 import {createMailState} from '../mail-switch-state.js';
+import {settingRefused, settingSaved} from '../setting-save.js';
 
 const mail = createMailState(window.pilot, () => draw(), {
   extra: row => ({address: $('notify-address')?.value || '', name: row.name}),   // a press that turns e-mail on needs the address typed in Notifications, else the main process uses the saved one or the CV's
-  refused: result => { if (result?.join) window.dispatchEvent(new Event('notify-refresh')); },   // the address needs its e-mailed code: the Notifications card shows the field
-  saved: result => { if (result.addressSaved) window.dispatchEvent(new Event('notify-refresh')); },   // e-mail is on now: the Email switch and every row read the state again
+  refused: result => { refusedToast(result); if (result.join) window.dispatchEvent(new Event('notify-refresh')); },   // a join: the address needs its e-mailed code: the Notifications card shows the field
+  saved: result => { settingSaved({target: {card: 'mail'}}); if (result.addressSaved) window.dispatchEvent(new Event('notify-refresh')); },   // e-mail is on now: the Email switch and every row read the state again
 });   // window.pilot is the bridge object: its methods are read at call time
 // What each row says in the app, in the person's words (the website's `when` is Admin's wording: "the person's day, Mondays by default").
 const WHEN = {'app-matches': t('pagesExtraLabels.newJobsNotify'), 'app-needs-you': t('pagesExtraLabels.waitingNotify'), 'app-applied': t('pagesExtraLabels.fullAutoNotify'), 'app-reminder': t('pagesExtraLabels.reminderNotify'), 'app-ready': t('pagesExtraLabels.readyNotify'), 'app-weekly': t('pagesExtraLabels.weeklyEmail'),
@@ -34,8 +35,18 @@ function switchTrack(row, press) {
   return track;
 }
 
-/** One switch row: a switch, the mail's name, and the one line saying when it goes out. `note`: the refused save's words (a warning line). */
-export function switchRow(row, where, note = '', press = () => {}) {
+let openCard = () => {};   // settings.js openSetting, handed in by bindMailSwitches (imported here it would be an import cycle)
+// The Notifications card with the cursor in the field the person fills in: the e-mailed code when one is awaited, else the address.
+const toField = () => { openCard('notify'); ($('notify-join')?.hidden === false ? $('notify-code') : $('notify-address'))?.focus({preventScroll: true}); };
+// Why (13 Dec 2026, owner: "'Add your e-mail address first.' … must offer the field or a link to it, never a dead end" · "I don't like this in-line messages.. Use toast notifications instead"): a refused switch says why in
+// one pop-up, never beside the row, and a click goes to the field when the person can fill it in there (`need: 'address'`, lib/mail-choices.js; `join`: a code was e-mailed, lib/email-join.js).
+function refusedToast(result) {
+  const step = result.join ? t('pagesExtraLabels.enterCode') : result.need === 'address' ? t('pagesExtraLabels.addAddress') : '';
+  settingRefused(result.error, {action: step ? {label: step, run: toField} : null, target: {card: 'notify'}});
+}
+
+/** One switch row: a switch, the mail's name, and the one line saying when it goes out. */
+export function switchRow(row, where, press = () => {}) {
   const name = mailLabel(row.id, row.name);
   const wrap = el('div', 'mail-row');
   wrap.dataset.mailRow = row.id;
@@ -47,7 +58,6 @@ export function switchRow(row, where, note = '', press = () => {}) {
   const label = el('label', 'switch-row');
   label.append(track, words);
   wrap.append(label);
-  if (note) wrap.append(el('p', 'message mail-note', plainError(note)));
   return wrap;
 }
 
@@ -65,7 +75,7 @@ function drawCard(state, shown) {
   if (panel) panel.hidden = !!state?.hidden || !state || (state.ok && !state.rows.length);   // a read that failed stays visible with its words; a person with no rows yet has nothing to show
   const list = $('mail-rows');
   if (!list) return;
-  list.replaceChildren(...(shown ? state.rows.map(row => switchRow(row, state.mode === 'always' && FROM_MAC.includes(row.id) ? state.macWhere : '', mail.note(row.id), mail.press)) : []));   // a mail the Mac writes says so when the card says Always on
+  list.replaceChildren(...(shown ? state.rows.map(row => switchRow(row, state.mode === 'always' && FROM_MAC.includes(row.id) ? state.macWhere : '', mail.press)) : []));   // a mail the Mac writes says so when the card says Always on
   $('mail-pitch').hidden = !shown || state.mode !== 'mac';
   $('mail-where').textContent = shown ? state.where : '';
   $('mail-message').textContent = plainError(state && !state.ok ? state.error || '' : state?.note || '');
@@ -77,7 +87,7 @@ function drawNews(state, shown) {
   if (!panel || !list) return;
   const news = shown ? state.news || [] : [];
   panel.hidden = !news.length;
-  list.replaceChildren(...news.map(row => switchRow(row, '', mail.note(row.id), mail.press)));
+  list.replaceChildren(...news.map(row => switchRow(row, '', mail.press)));
 }
 
 // A Schedules `.mail-cell`: the plain switch for its row (or nothing). A cell is never `hidden`: it would leave the grid and shift Status left.
@@ -91,12 +101,6 @@ function cellTitle(row, where) {
   return [mailLine(row), where].filter(Boolean).join('. ');
 }
 
-// The refused save's words under the Schedules table (a cell has no room for words), or nothing.
-function drawScheduleNote(notes) {
-  const note = $('schedule-mail-note');
-  if (note) { note.textContent = notes.length ? plainError(notes[0]) : ''; note.hidden = !notes.length; }
-}
-
 // The rows beside an automation (`data-mail-slot`), the Apply card's one "where" line, and the cards of slots that have none to show. A slot that is a Schedules `.mail-cell` gets the plain switch; the table grows its "E-mail me" column only while one has a row (`has-mail`), so a hidden or unread mail state leaves the old three columns.
 function drawSlots(state, shown) {
   const cells = [];
@@ -104,10 +108,9 @@ function drawSlots(state, shown) {
     const row = shown && state.rows.find(entry => entry.id === slot.dataset.mailSlot);
     if (slot.classList.contains('mail-cell')) { drawCell(slot, row, state); if (row) cells.push(row.id); continue; }
     slot.hidden = !row;
-    slot.replaceChildren(...(row ? [switchRow(row, slot.closest('[data-mail-group]') ? '' : state.where, mail.note(row.id), mail.press)] : []));   // a card of several rows says where once, in its lead; a row under one automation says it itself
+    slot.replaceChildren(...(row ? [switchRow(row, slot.closest('[data-mail-group]') ? '' : state.where, mail.press)] : []));   // a card of several rows says where once, in its lead; a row under one automation says it itself
   }
   $('setting-schedule')?.classList.toggle('has-mail', cells.length > 0);
-  drawScheduleNote(cells.map(id => mail.note(id)).filter(Boolean));
   const applyWhere = $('apply-mail-where');
   if (applyWhere) applyWhere.textContent = shown ? state.macWhere || state.where : '';   // applying runs on the Mac in every mode
   for (const group of document.querySelectorAll('[data-mail-group]')) group.hidden = ![...group.querySelectorAll('[data-mail-slot]')].some(slot => !slot.hidden);
@@ -125,6 +128,7 @@ export const showMailSwitches = () => mail.read();
 
 /** Wires the Notifications card's "Turn on" and re-reads the choices when the notify state changes elsewhere. `openSetting`: the caller's opener (settings.js), passed in so this page never imports Settings (an import cycle through connections.js). Returns nothing. */
 export function bindMailSwitches(openSetting) {
+  openCard = openSetting;
   $('mail-turn-on')?.addEventListener('click', () => openSetting('cloud'));
   window.addEventListener('notify-changed', () => showMailSwitches());   // notify-refresh reaches showNotify, which reads the rows again
 }

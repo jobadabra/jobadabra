@@ -5,7 +5,7 @@ import {SUPPORTED_LOCALES} from '../../../i18n/index.js';
 const catalogs = Object.fromEntries(await Promise.all(SUPPORTED_LOCALES.map(async locale => [locale, (await import(`../../../i18n/catalogs/notification-notices/${locale}.js`)).default])));
 
 test('six translated catalogs align all Settings notices without duplicating canonical English', () => {
-  const keys = Object.keys(catalogs.de).sort(); assert.equal(keys.length, 27);
+  const keys = Object.keys(catalogs.de).sort(); assert.equal(keys.length, 26);
   assert.deepEqual(Object.keys(catalogs.en).sort(), keys);
   assert.ok(Object.values(catalogs.en).every(value => value === null), 'English explicitly inherits canonical diagnostics without duplicating templates');
   for (const locale of SUPPORTED_LOCALES.filter(locale => locale !== 'en')) {

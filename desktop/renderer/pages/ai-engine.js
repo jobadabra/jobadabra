@@ -17,6 +17,7 @@ import {applyAiNames} from '../ai-name.js';
 import {FAMILY, consent, guide} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
 import {shared} from './shared.js';
+import {bindSwitch} from '../setting-save.js';
 
 const hasKey = () => !!ownKeys(shared.state).ANTHROPIC_API_KEY;
 const hasOpenAiKey = () => !!ownKeys(shared.state).OPENAI_API_KEY;
@@ -219,7 +220,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const fallbackRow = () => {
     const label = el('label', 'check-row');
     const box = Object.assign(document.createElement('input'), {type: 'checkbox', checked: fallbackOn(shared.state?.settings)});
-    box.addEventListener('change', async () => { shared.state.settings = await window.pilot.setAiFallback(box.checked); });
+    bindSwitch(box, on => window.pilot.setAiFallback(on), {target: {card: 'ai'}, done: settings => { shared.state.settings = settings; }});
     const words = el('span');
     words.append(el('span', '', family === 'openai' ? TEXT.codexFallback : TEXT.fallback), el('span', 'muted small', TEXT.fallbackHint));
     label.append(box, words);

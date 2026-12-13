@@ -6,6 +6,7 @@ import {t} from '../../i18n/index.js';
 import {icon} from '../icons.js';
 import {shared} from './shared.js';
 import {$} from './core.js';
+import {saveSetting} from '../setting-save.js';
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const TEXT = {system: t('pagesDetails.themeSystem'), light: t('pagesDetails.themeLight'), dark: t('pagesDetails.themeDark')};
@@ -24,7 +25,7 @@ function paint() {
 }
 
 async function pick(value) {
-  choice = await window.pilot.setTheme(value);
+  choice = await saveSetting(() => window.pilot.setTheme(value), {target: {card: 'theme'}}) || choice;
   if (shared.state?.settings) shared.state.settings.theme = choice;
   paint();
 }

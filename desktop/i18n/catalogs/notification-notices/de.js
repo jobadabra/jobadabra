@@ -22,7 +22,6 @@ export default {
   "notSent": "Die E-Mail konnte gerade nicht gesendet werden. Versuchen Sie es in einer Minute erneut.",
   "notSaved": "Das konnte gerade nicht gespeichert werden. Der Schalter steht wieder wie zuvor; versuchen Sie es in einer Minute erneut.",
   "appOnly": "Nur diese App kann dies ändern.",
-  "needAddress": "Fügen Sie zuerst Ihre E-Mail-Adresse unter Einstellungen → Benachrichtigungen hinzu und aktivieren Sie es dann.",
   "whereMac": "Von Ihrem Mac: nur, wenn Ihr Mac wach und die App geöffnet ist. Andernfalls wird keine E-Mail gesendet.",
   "wherePc": "Von Ihrem PC: nur, wenn Ihr PC wach und die App geöffnet ist. Andernfalls wird keine E-Mail gesendet.",
   "whereAlwaysMac": "Von Always on: nach Zeitplan, auch wenn Ihr Mac ausgeschaltet ist.",

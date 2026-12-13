@@ -23,11 +23,14 @@ const WHERE = {
   mac: osText('From your Mac: only while your Mac is awake and the app is open. If it isn\'t, no e-mail is sent.', process.platform),
   always: osText('From Always on: on schedule, even with your Mac off.', process.platform),
 };
-const WORDS = {not_saved: 'Could not save it just now. The switch is back where it was; try again in a minute.', app_only: 'Only this app can change it.', no_address: 'Add your e-mail address first.', need_address: 'Add your e-mail address in Settings → Notifications first, then turn it on.', unauthorized: 'This install could not be recognised by the website. Try again in a minute.'};
-const WORD_KEYS = {not_saved: 'notSaved', app_only: 'appOnly', no_address: 'noAddress', need_address: 'needAddress', unauthorized: 'unauthorized'};
+const WORDS = {not_saved: 'Could not save it just now. The switch is back where it was; try again in a minute.', app_only: 'Only this app can change it.', no_address: 'Add your e-mail address first.', unauthorized: 'This install could not be recognised by the website. Try again in a minute.'};
+const WORD_KEYS = {not_saved: 'notSaved', app_only: 'appOnly', no_address: 'noAddress', unauthorized: 'unauthorized'};
 // Follow the existing reason/error priority; only known authored fields acquire private display metadata.
 const reasonFailure = (result, reason, source) => Object.hasOwn(WORD_KEYS, reason) ? notificationFailure(result, WORD_KEYS[reason]) : result.error === source.error ? transferDisplay(source, result) : result;
 const passedFailure = (source, result) => source.error ? transferDisplay(source, result) : notificationFailure(result, 'notSaved');
+
+/** The refusal of a switch pressed with no address anywhere: the words, and `need` for the row's way to the field (pages/mail-switches.js). */
+export const needsAddress = () => notificationFailure({ok: false, error: WORDS.no_address, need: 'address'}, 'noAddress');
 
 /** 'always' when Always on runs (our servers or the person's own GitHub), else 'mac'. The mode only picks which defaults show; it never changes a choice. */
 export function modeOf(storage) {
@@ -68,7 +71,7 @@ export async function set(storage, row, on, fetcher = globalThis.fetch) {
   if (!ROWS.includes(row) && !NEWS.includes(row) || typeof on !== 'boolean') return {ok: false, error: 'That e-mail is not one of the switches.'};
   if (!/^JPF1\./.test(installKey(storage))) return notificationFailure({ok: false, error: 'No install key yet: open the app online once, then try again.'}, 'keyMissing');
   const answer = await call(storage, 'POST', '/api/mail/choices', {mail: row, on}, fetcher);
-  if (!answer.ok) return reasonFailure({ok: false, error: WORDS[answer.reason] || answer.error}, answer.reason, answer);
+  if (!answer.ok) return reasonFailure({ok: false, error: WORDS[answer.reason] || answer.error, ...(answer.reason === 'no_address' ? {need: 'address'} : {})}, answer.reason, answer);   // need: what the person fills in on the Notifications card; the switch row draws the way there
   if (NEWS.includes(row)) return {ok: true};
   mirror(storage, (storage.settings().mailRows || []).map(entry => (entry.id === row ? {...entry, choice: on ? 'on' : 'off'} : entry)));
   if (storage.settings().mailNote) storage.saveSettings({mailNote: ''});   // a saved press leaves the screen true to the site: an older refusal's words go
@@ -178,9 +181,9 @@ function queued(job) {
 async function newsOn(storage, row, address, fetcher) {
   let addressSaved = false;
   if (!emailing(storage)) {
-    if (!address) return notificationFailure({ok: false, error: WORDS.need_address}, 'needAddress');
+    if (!address) return needsAddress();
     const sent = await call(storage, 'PUT', '/api/account/email', {email: address}, fetcher);
-    if (!sent.ok) return reasonFailure({ok: false, error: sent.error || WORDS[sent.reason] || WORDS.not_saved}, sent.error ? '' : sent.reason, sent);
+    if (!sent.ok) return reasonFailure({ok: false, error: sent.error || WORDS[sent.reason] || WORDS.not_saved, ...(sent.code === 'taken' ? {need: 'address'} : {})}, sent.error ? '' : sent.reason, sent);
     addressSaved = true;
   }
   const done = await set(storage, row, true, fetcher);
@@ -191,7 +194,7 @@ async function turnOnNow(storage, row, {address = '', name = '', save, fetcher =
   if (NEWS.includes(row)) return newsOn(storage, row, address, fetcher);
   let addressSaved = false;
   if (!emailing(storage)) {
-    if (!address) return notificationFailure({ok: false, error: WORDS.need_address}, 'needAddress');
+    if (!address) return needsAddress();
     const saved = await save({by: [...new Set([...channelsOf(storage), 'email'])], email: address, consentVia: 'settings', consentGiven: 'switched', consentWording: rowLine(name || row)});
     if (!saved.ok) return passedFailure(saved, {ok: false, error: saved.error || WORDS.not_saved, ...(saved.join ? {join: saved.join} : {})});   // join: a code was e-mailed (lib/email-join.js)
     addressSaved = true;

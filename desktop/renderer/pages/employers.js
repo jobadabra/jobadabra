@@ -11,6 +11,8 @@ import {byStore, storeName} from '../store-words.js';
 import {SORT_COLUMNS, day, detailLines, feedHelp, feedName, feedStatuses, feedTone, filterEmployers, metaLine, qualityHelp, researchLinks, statsLine} from '../employers-view.js';
 import {drawHeader, loadSort, nextSort, saveSort, sortRows} from '../table-sort.js';
 import {$, message as say, show} from './core.js';
+import {settingRefused, settingSaved} from '../setting-save.js';
+import {NO_PLACE} from '../targets.js';
 import {skeletonRows} from './interview-practice.js';
 import {gatedOut} from './notion-connect.js';
 import {addPasteButton} from './employers-paste.js';
@@ -47,11 +49,11 @@ function activeSwitch(row) {
   input.setAttribute('aria-label', t('pagesShortActivity.m117', {"name": row.name}));
   input.addEventListener('change', async () => {
     input.disabled = true;
-    const done = await window.pilot.employerActive(row.name, input.checked);
+    const done = await window.pilot.employerActive(row.name, input.checked).catch(error => ({ok: false, error: error.message}));
     input.disabled = false;
-    if (!done?.ok) { input.checked = !!row.active; message('emp-message', done?.error || t('pagesDynamicCvData.m135', {"storeName": storeName()}), 'error'); return; }
+    if (!done?.ok) { input.checked = !!row.active; settingRefused(done?.error || t('pagesDynamicCvData.m135', {"storeName": storeName()}), {target: NO_PLACE.itself}); return; }
     row.active = input.checked;
-    message('emp-message', t('pagesShortActivity.m118', {"name": row.name, "value2": row.active ? t('pagesEmployers.activeNext') : t('pagesEmployers.pausedSkip')}), 'ok');
+    settingSaved({body: t('pagesShortActivity.m118', {"name": row.name, "value2": row.active ? t('pagesEmployers.activeNext') : t('pagesEmployers.pausedSkip')}), target: NO_PLACE.itself});
     render();
   });
   label.append(input, el('span', '', ''));
