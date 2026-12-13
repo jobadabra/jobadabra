@@ -94,6 +94,7 @@ test('Re-download gets a fresh copy while one is there; a press that waits for t
   assert.equal(addon.start(), run);
   part.finish(); await run;
   assert.equal(addon.state().step, 'ready');
+  assert.equal(heard, 0, 'no run waited for it');
 });
 
 test('a scheduled run that waited hears of a download that the next start finished', async t => {
