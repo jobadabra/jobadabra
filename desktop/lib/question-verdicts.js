@@ -32,7 +32,7 @@ export async function ensure(storage, labels, {answered = [], facts = [], compan
   const keys = Object.keys(next);
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[key];
   storage.saveSettings({questionVerdicts: next});
-  return {verdicts: next, usage: found.usage || null};
+  return {verdicts: next, usage: found.usage || null, failed: found.failed || null};   // failed: the first group the AI could not answer; its questions stay unjudged
 }
 
 // The questions the standard answers already answer ([{question, answer}]): what "covered" is judged against.

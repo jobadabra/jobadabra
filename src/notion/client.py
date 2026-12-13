@@ -15,7 +15,7 @@ import urllib.request
 
 from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
-from . import origin, retry, titles
+from . import origin, retry, titles, unknown_option
 
 
 def api_base():
@@ -177,7 +177,7 @@ class Tracker:
         if filter_:
             body['filter'] = filter_
         while True:
-            result = self._request('POST', f'databases/{database_id or self.database_id}/query', body)
+            result = unknown_option.asked(lambda: self._request('POST', f'databases/{database_id or self.database_id}/query', body), body)
             pages.extend(result['results'])
             if not result.get('has_more'):
                 return pages

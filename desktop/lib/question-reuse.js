@@ -14,7 +14,9 @@ export const VERDICTS = ['reusable', 'one_job', 'consent'];
 export const ASKS = ['work_right', 'sponsorship'];
 // A label that means a fact of Your details is answered from there and never asked (owner, 17 Oct 2026): its verdict is "details", with the fact's label.
 export const DETAILS = 'details';
-const CHUNK = 25;   // labels per call: 25 verdicts (~45 tokens each) fit max_tokens 2000 with room
+// Why (13 Dec 2026, two live checks of 10 jobs): 25 was measured when a verdict had 5 short parts. It has 10 now and repeats the question, so 25 no longer fit max_tokens 2000: Free AI's reply was cut each time
+// (6 paid replies, 4.5 minutes, nothing kept) and no form was ever matched. 20 questions took 43 s in one reply; 10 leave room for long questions.
+const CHUNK = 10, AT_ONCE = 3;   // labels per call, calls at the same time
 
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['verdicts'], properties: {verdicts: {type: 'array', items: {type: 'object', additionalProperties: false,
   required: ['label', 'verdict', 'covered_by', 'value', 'topic', 'fact', 'asks', 'country', 'sensitive', 'person_only'], properties: {label: {type: 'string'}, verdict: {type: 'string', enum: VERDICTS}, covered_by: {type: 'string'}, value: {type: 'string'},
@@ -41,8 +43,14 @@ export async function classify({labels, answered = [], facts = [], company = '',
   if (!ai) return out;
   out.usage = {};
   // Why (28 Oct 2026, PR A review): one call for every label hit max_tokens past ~44 verdicts and the cut JSON threw on every read; chunks of CHUNK fit.
-  for (let at = 0; at < labels.length; at += CHUNK) {
-    const part = await classifyChunk(ai, {labels: labels.slice(at, at + CHUNK), answered, facts, company, host});
+  const groups = Array.from({length: Math.ceil(labels.length / CHUNK)}, (_, i) => labels.slice(i * CHUNK, (i + 1) * CHUNK)), parts = [];
+  let next = 0;
+  const worker = async () => { for (let i = next++; i < groups.length; i = next++) parts[i] = await classifyChunk(ai, {labels: groups[i], answered, facts, company, host}).catch(error => ({error})); };
+  await Promise.all(Array.from({length: AT_ONCE}, worker));
+  // Why (13 Dec 2026): a group the AI could not answer lost the verdicts of every other group, paid for already. Its own questions stay unjudged (asked again next time); only when no group was answered is it an error.
+  out.failed = parts.find(part => part.error)?.error || null;
+  if (parts.every(part => part.error)) throw out.failed;
+  for (const part of parts.filter(each => !each.error)) {
     for (const [label, verdict] of part) out.set(label, verdict);
     for (const [name, value] of Object.entries(part.usage || {})) if (typeof value === 'number') out.usage[name] = (out.usage[name] || 0) + value;
   }

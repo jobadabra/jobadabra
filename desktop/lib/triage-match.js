@@ -48,9 +48,8 @@ export async function matchReads(storage, reads, parts = {}) {
   const facts = parts.facts || await factsOf(storage).catch(() => []);
   const answered = parts.answered || await verdicts.answeredOf(storage, await questions.standardAnswers(storage).catch(() => [])).catch(() => []);
   const labels = [...new Set(asked.flatMap(read => read.questions))];
-  const {verdicts: judged} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => {   // a failed judgment leaves every question unjudged, which the chip says ("answers not checked"); the cause goes to app.log
-    (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(error?.message || error).slice(0, 300)});
-    return {verdicts: {}};
-  });
+  const {verdicts: judged, failed} = await verdicts.ensure(storage, labels, {answered, facts, ai}).catch(error => ({verdicts: {}, failed: error}));
+  // A failed judgment leaves its questions unjudged, which the chip says ("answers not checked"); the cause goes to app.log.
+  if (failed) (parts.log || appLog)('apply', 'triage: the question judgment failed', {error: String(failed?.message || failed).slice(0, 300)});
   return Object.fromEntries(asked.map(read => [read.url, missingOf(read.questions, judged, facts)]));
 }
