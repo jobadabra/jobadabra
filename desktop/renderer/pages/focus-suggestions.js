@@ -143,6 +143,7 @@ async function hostedTurnedOn(sentTo) {
   hostedContext.hosted.on = true;
   toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
   redraw();
+  window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
   loadNotifyOffer();   // the address is new and unconfirmed: the notification card asks again
 }
 function hostedOffer(entry, node, body) {

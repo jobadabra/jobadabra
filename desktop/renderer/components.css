@@ -330,6 +330,9 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .task-row > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 .task-row small { color: var(--muted); font-size: var(--fs-sm); }
 .task-row select { width: 100%; }
+.aon-confirm-dialog .task-row { grid-template-columns: minmax(0, 1fr) max-content; }   /* words, control; the control is as wide as its longest option in each language */
+.aon-confirm-dialog .dialog-lead { margin-bottom: var(--sp-4); }
+.aon-confirm-dialog .task-row .switch { justify-self: end; }
 /* Schedules: the status names where the job runs ("Our servers, your Mac can be off"), so its column is wider than the credentials table's (owner, 5 Nov 2026: "say where"). The "E-mail me" column exists only while a row has a mail switch (`has-mail`, pages/mail-switches.js; owner, 8 Nov 2026: V1). */
 #setting-schedule .task-row { grid-template-columns: minmax(0, 1fr) 220px 330px; }
 #setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr) 236px 80px 268px; }   /* Why (8 Nov 2026, review): 236 px so the longest option ("Una volta al giorno (07:30)", 7 languages) fits beside the shared select arrow's 40 px; 268 px so Status keeps its place and time on one line; the task column keeps its longest hint (Ready to send) on one line */

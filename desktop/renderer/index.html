@@ -2410,6 +2410,17 @@
     <div class="dialog-foot"><button class="secondary" id="schedule-apply-no" value="no"></button><button class="primary" id="schedule-apply-yes" value="yes"></button></div>
   </form>
 </dialog>
+<dialog id="always-on-confirm-dialog" class="save-dialog panel-dialog aon-confirm-dialog">   <!-- once, after Always on turned on (pages/always-on-confirm.js) -->
+  <form method="dialog">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="refresh"></i></span><h2 data-i18n="pagesAlwaysOnConfirm.title">Always on is on. Confirm these settings</h2></div>
+    <p class="dialog-lead" data-i18n="pagesAlwaysOnConfirm.lead">Nothing here changes until you press Confirm.</p>
+    <div class="task-row" id="aon-confirm-email-row"><span><b data-i18n="pagesAlwaysOnConfirm.email">E-mail notifications</b><small id="aon-confirm-address"></small></span><span class="switch"><input type="checkbox" id="aon-confirm-email" aria-label="E-mail notifications" data-i18n-aria-label="pagesAlwaysOnConfirm.email"><span></span></span></div>
+    <div class="task-row"><span><b data-i18n="screenStaticAutomation.text334">Ready to send</b><small data-i18n="pagesAlwaysOnConfirm.readyNote">Fills the forms of your best matches. This can upload your CV to the employer's form. You check each form and press Submit.</small></span><select id="aon-confirm-ready" aria-label="Ready to send" data-i18n-aria-label="screenStaticAutomation.text334"><option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select></div>
+    <div class="task-row"><span><b data-i18n="screenStaticAutomation.text337">Apply for me</b><small data-i18n="pagesAlwaysOnConfirm.applyNote">Submits without asking you each time. If you turn it on, we ask once more.</small></span><select id="aon-confirm-apply" aria-label="Apply for me" data-i18n-aria-label="screenStaticAutomation.text337"><option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select></div>
+    <p class="muted small" data-i18n="pagesAlwaysOnConfirm.where">These two run on this computer while the app is open, also with Always on. Change them any time in Settings, Automation.</p>
+    <div class="dialog-foot"><button class="secondary" value="no" data-i18n="screenCommon.notNow">Not now</button><button class="primary" value="yes" data-i18n="pagesAlwaysOnConfirm.confirm">Confirm</button></div>
+  </form>
+</dialog>
 <dialog id="triage-dialog" class="panel-dialog triage-dialog">
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="zap"></i></span><h2 data-i18n="screenStaticMain.text43">Check apply readiness</h2></div>

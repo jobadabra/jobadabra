@@ -39,11 +39,12 @@ export function mountCard() {
     const done = await window.pilot.hostedOn({});   // main uses the Notifications address and news choice (lib/hosted-email.js)
     message('hosted-set-message', done.ok ? t('pagesFocusReports.alwaysOn') : done.error || t('pagesPlans.turnOnFailed'), done.ok ? 'ok' : 'bad');
     refresh();
+    return done.ok;
   };
   const toNotify = () => { openSetting('notify'); setTimeout(() => $('notify-address')?.focus(), 120); };
   $('hosted-turn-on').addEventListener('click', async () => {
     if (await askConsentOnce(card, refresh)) return;   // the e-mail line, once (pages/hosted-email-ask.js)
-    if (shared.hosted && !hostedAddress(shared.hosted)) toNotify(); else turnOn();
+    if (shared.hosted && !hostedAddress(shared.hosted)) toNotify(); else if (await turnOn()) window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
   });
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-resume').addEventListener('click', turnOn);

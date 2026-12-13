@@ -12,6 +12,7 @@ import {$, message, show} from './core.js';
 import {pill} from '../components.js';
 import {DEFAULT_SCHEDULE, hostedRuns, nextWord, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
 import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
+import {init as initAlwaysOnConfirm} from './always-on-confirm.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {saveDailyTarget} from './focus.js';
 import {loadSettings} from './profile.js';
@@ -102,6 +103,13 @@ async function saveSchedule(select) {
   savedToast(t('pagesCommon.saved'), `${task}: ${select.selectedOptions[0]?.textContent}`);
   if (kind === 'search' || kind === 'mail') updateRepo();   // the other two never run on GitHub
   showScheduleState(shared.nextRuns = nextRunsOf(await window.pilot.runs().catch(() => ({}))));
+}
+// The GitHub way is connected: draw it, and the first time ask about what Always on opened (pages/always-on-confirm.js); connecting again is not turning it on.
+async function cloudTurnedOn() {
+  const had = !!shared.state.settings.cloud?.repo;
+  shared.state = await window.pilot.state();
+  showCloud();
+  if (!had && shared.state.settings.cloud?.repo) window.dispatchEvent(new Event('always-on-turned-on'));
 }
 /** The next time of every schedule, from the app's activity answer. */
 export const nextRunsOf = data => ({search: data.nextSearchAt, mail: data.nextMailAt, ready: data.nextReadyAt, apply: data.nextApplyAt});
@@ -270,6 +278,7 @@ export async function init() {
   $('run-mode-more').addEventListener('click', () => openSetting('cloud'));
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
   initScheduleApply({changed: showSchedule});
+  initAlwaysOnConfirm({changed: showSchedule, failed: error => toastMessage(t('pagesPlans.saveFailed'), error, {view: 'settings', section: 'notify'}, 'bad')});
   document.addEventListener('apply-saved', async () => { shared.state = await window.pilot.state(); showScheduleState(); });   // Full automation turned off: Apply for me says what it misses
   $('set-remind').addEventListener('change', saveReminders);
   $('set-autoprep').checked = shared.state?.settings?.autoPrep !== false;
@@ -323,8 +332,7 @@ export async function init() {
     }
     if (!result.ok) { message('cloud-message', result.error, 'error'); return; }
     show($('cloud-steps'), false);
-    shared.state = await window.pilot.state();
-    showCloud();
+    await cloudTurnedOn();
     message('cloud-message', `${connectedTo(result)} ✓ ` +
       t('pagesDynamicSetup.m94', {"length": result.secrets.length}), 'ok');
   });
@@ -347,8 +355,7 @@ export async function init() {
     $('cloud-use').disabled = false;
     if (!result.ok) { message('cloud-message', result.error, 'error'); return; }
     show($('cloud-choose'), false);
-    shared.state = await window.pilot.state();
-    showCloud();
+    await cloudTurnedOn();
     message('cloud-message', t('pagesDynamicSetup.m95', {"connectedTo": connectedTo(result), "length": result.secrets.length}), 'ok');
   });
   $('cloud-create').addEventListener('click', () => window.pilot.openExternal(cloudUrls.createUrl));
