@@ -127,7 +127,7 @@ export function registerBackgroundHandlers(ctx) {
       const next = {...sent};
       for (const item of items) {
         const words = reminders.text(item);
-        notify(words.title, words.body, () => toWindow('openInterviews'), 'info', {system: true});   // in front too: a missed interview costs the most (owner, 13 Dec 2026)
+        notify(words.title, words.body, () => toWindow('openInterviews'), 'info', {system: true, place: {view: 'interviews'}});   // in front too: a missed interview costs the most (owner, 13 Dec 2026)
         for (const key of item.keys) next[key] = true;
       }
       storage.saveSettings({reminded: Object.fromEntries(Object.entries(next).slice(-200))});

@@ -75,6 +75,7 @@ import {init as extensionNeeded} from './pages/extension-needed.js';
 import {init as hostedMoment} from './pages/hosted-moment.js';
 import {init as quitPopup} from './pages/quit-popup.js';
 import {init as ownPopup} from './own-popup.js';
+import {init as notices} from './pages/notices.js';
 import {openLinkedinConsent} from './pages/linkedin-consent.js';
 import {drawHint, drawNews, init as featureHints} from './pages/feature-hints.js';
 import {stopsNow} from './pages/mini-tours.js';
@@ -101,6 +102,7 @@ cvBuild();   // Build a CV with the AI: its dialog and buttons (pages/cv-build.j
 linkedinImport({onCvBuilt: cvSaved});   // Import from LinkedIn: Profile → CV button, the setup's CV step and the dialog (pages/linkedin-import.js); cvSaved is what Build with AI ends with too
 await demo();
 await activity();
+await notices();   // the menu's bell
 await strategyReview();
 await settings();
 await theme();

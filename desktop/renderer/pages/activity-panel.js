@@ -59,7 +59,7 @@ export function announceRuns({running}) {
   const kind = KIND[kindOf(running)] || KIND.search;
   if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
 }
-const raised = run => ({notice: true, stay: ['warn', 'bad'].includes(runTone(run))});   // a run that failed or warns waits for a click, like lib/app-notify.js notify
+const raised = run => ({notice: true, kind: kindOf(run), stay: ['warn', 'bad'].includes(runTone(run))});   // a run that failed or warns waits for a click, like lib/app-notify.js notify
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
   if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row

@@ -47,5 +47,5 @@ test('the window fallback retains the same title, body, target and tone without 
   const title = 'Fictional this Mac ⌘K', body = 'Personal Keychain {body}', target = {view: 'sessions', session: 'fictional'};
   notify(title, body, target, 'warn');
   assert.deepEqual(native, []);
-  assert.deepEqual(window, [['toast', {title, body, hint: false, notice: true, stay: true, target, tone: 'warn'}]]);
+  assert.deepEqual(window, [['toast', {title, body, hint: false, notice: true, kept: true, stay: true, target, tone: 'warn'}]]);
 }));
