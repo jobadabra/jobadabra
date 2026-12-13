@@ -63,7 +63,8 @@ test('the server counts a check-in at the reported version rule and logs which c
     // The answer's `latest` is what that old copy reloads for (lib/old-store-reload.js): the app's own until the store has a newer one.
     const old = {version: '0.9.786', reloadedFor: '0.9.99999'}, app = server.latestExtension();
     assert.equal((await (await fromStore(old)).json()).latest, app, 'the store has nothing newer, as far as the app knows');
-    server.noteStoreNewest('0.9.795');
+    const {createExtensionUpdate} = await import('../../../lib/extension-update.js');
+    await createExtensionUpdate({readStore: async () => '0.9.795'})();   // the window's question, as the app asks it: the store's version reaches the server
     const answer = await (await fromStore(old)).json();
     assert.equal(answer.latest, '0.9.99999.1', 'asked for one more reload');
     assert.equal((await (await fromStore({...old, version: '0.9.795'})).json()).latest, app, 'a copy that updates itself hears the app\'s version');

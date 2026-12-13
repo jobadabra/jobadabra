@@ -86,6 +86,12 @@ test('the card: a button only where there is something to do; the Jobs bar only 
   assert.equal(updateView(null), null);
 });
 
+test('the server is told the store\'s version at every ask, and \'\' when the store did not answer', async () => {
+  const told = [];
+  for (const version of ['0.9.795', '']) await createExtensionUpdate({tell: v => told.push(v), seen: () => null, latest: () => '0.9.786', readStore: async () => version, now: () => 0})();
+  assert.deepEqual(told, ['0.9.795', '']);
+});
+
 test('in Edge the words name Edge and its page, and the store keeps its name', () => {
   assert.equal(inBrowser('A newer extension is on its way from the Chrome Web Store', 'Microsoft Edge'), 'A newer extension is on its way from the Chrome Web Store');
   assert.equal(inBrowser('Your Chrome extension: chrome://extensions', 'Microsoft Edge'), 'Your Edge extension: edge://extensions');
