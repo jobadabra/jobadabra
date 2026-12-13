@@ -45,14 +45,19 @@ export function planSearch(settings = {}) {
 }
 
 const CLI_BIN = {antigravity: 'JOBADABRA_AGY_BIN'};
+// The same for an engine after the first four (Google, OpenRouter): its name, its binary or picked model, its own family's fallback on the tick. keys: every AI key by name.
+function newerVariables(spec, settings, keys) {
+  const out = {JOBADABRA_AI_ENGINE: spec.name};
+  const file = spec.localOnly && settings[ai.CLI_RECORD[spec.name]]?.path, model = spec.name === 'openrouter' && settings.openrouterModel?.id;
+  if (file) out[CLI_BIN[spec.name]] = file;
+  if (model) out.JOBADABRA_OPENROUTER_MODEL = model;
+  if (settings.aiFallback && keys[ai.ENGINES[spec.fallback]?.key]) out.JOBADABRA_AI_FALLBACK = spec.fallback;
+  return spec.localOnly ? out : {...out, ...planSearch(settings)};
+}
 // keys: every AI key by name, for the engines after the first four.
 export function pipelineVariables(settings = {}, hasKey = false, hasOpenAiKey = false, keys = {}) {
   const chosen = engine(settings, hasKey), spec = ai.ENGINES[chosen];
-  if (spec && !['claude', 'openai'].includes(spec.family)) {
-    const file = spec.localOnly ? settings[ai.CLI_RECORD[chosen]]?.path : '', model = chosen === 'openrouter' ? settings.openrouterModel?.id : '';
-    return {JOBADABRA_AI_ENGINE: chosen, ...(file ? {[CLI_BIN[chosen]]: file} : {}), ...(model ? {JOBADABRA_OPENROUTER_MODEL: model} : {}),
-      ...(settings.aiFallback && spec.fallback && keys[ai.ENGINES[spec.fallback].key] ? {JOBADABRA_AI_FALLBACK: spec.fallback} : {}), ...(spec.localOnly ? {} : planSearch(settings))};
-  }
+  if (spec && !['claude', 'openai'].includes(spec.family)) return newerVariables(spec, settings, keys);
   if (chosen === 'openai') return {JOBADABRA_AI_ENGINE: 'openai', ...planSearch(settings)};
   if (chosen === 'codex') return {JOBADABRA_AI_ENGINE: 'codex', ...(settings.codex?.path ? {JOBADABRA_CODEX_BIN: settings.codex.path} : {}),
     ...(settings.aiFallback && hasOpenAiKey ? {JOBADABRA_AI_FALLBACK: 'openai'} : {})};
