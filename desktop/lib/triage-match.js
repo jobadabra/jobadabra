@@ -55,7 +55,8 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     if (verdict.covered_by || (!picked && ['consent', 'one_job'].includes(verdict.reuse)) || ((picked || verdict.reuse === 'reusable') && verdict.reuse !== 'details' && saved.has(keyOf(label)))) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
     const detail = contactOf(label);
-    add(detail && !has.has(detail) ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
+    if (detail && has.has(detail)) continue;   // the fill writes it from Your details
+    add(detail ? {kind: 'detail', label: detail, asked: label} : {kind: 'answer', label, asked: label});
   }
   return {missing, unjudged, unnamed};
 }
