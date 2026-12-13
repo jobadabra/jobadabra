@@ -441,8 +441,7 @@ export async function init() {
   initTabs();
   initGlance();
   searchSelect($('iv-job'));
-  const remind = await iv.remindGet().catch(() => ({on: true}));
-  $('iv-remind').checked = remind.on;
+  $('iv-remind').checked = (await iv.remindGet().catch(() => ({on: true}))).on;
   bindSwitch($('iv-remind'), on => iv.remindSet(on), {target: {card: 'notify'}});
   window.pilot.onOpenInterviews(() => document.querySelector('.nav[data-view="interviews"]').click());
   $('iv-permission-open').addEventListener('click', () => openPrivacySettings());
