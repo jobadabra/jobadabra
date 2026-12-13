@@ -14,7 +14,7 @@ function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, cannotRe
   const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }};
   const readiness = createReadiness({storage, clock,
     prepareKit: async (code, name) => { calls.kit.push([code, name]); return {ok: true}; },
-    readForm: async () => { calls.read += 1; return read; }, match, cannotRead, onStored,
+    readForm: async () => { calls.read += 1; return read; }, match, compare: match, cannotRead, onStored,
     call: async (_, entity, method, kwargs) => { calls.store.push([entity, method, kwargs]); if (method === 'get') return record; record = {...record, ...kwargs.fields}; return record; }});
   return {readiness, calls, record: () => record};
 }
@@ -204,6 +204,24 @@ test('a posting that is gone is kept on the job, so the next check opens no brow
   assert.equal(rowCheck({apply_readiness: text, posted_at: '2026-12-10'}), null);
 });
 
+// Seen live (13 Dec 2026): 3 of the 10 best matches were gone, and stayed among the best matches after the check had found out.
+test('a posting that is gone moves the job to the store\'s own Closed, never one already applied to; a job with no application closes its match', async () => {
+  const GONE = {unreadable: true, why: 'posting_gone'}, written = async record => { const {readiness, calls} = make({record, read: GONE}); await readiness.applyReadiness({...JOB, kit: true}); return calls.store.filter(([, method]) => method !== 'get'); };
+  for (const stage of ['Saved', 'Kit ready', '']) {
+    const [[entity, method, {app_id, fields}], ...more] = await written({id: 'r1', stage, apply_readiness: ''});
+    assert.deepEqual([entity, method, app_id, fields.stage, more.length], ['applications', 'update', 'r1', 'Closed', 0], stage);
+    assert.deepEqual(unpack(fields.apply_readiness).read, GONE);
+  }
+  for (const stage of ['Applying', 'Applied', 'Interviewing']) assert.equal('stage' in (await written({id: 'r1', stage, apply_readiness: ''}))[0][2].fields, false, stage);
+  assert.deepEqual(await written(null), [['matches', 'set_status', {url: JOB.url, status: 'Closed'}]]);
+});
+
+test('a page that only could not be read closes nothing', async () => {
+  const {readiness, calls} = make({record: {id: 'r1', stage: 'Saved', apply_readiness: ''}, read: {unreadable: true, why: 'timeout'}});
+  await readiness.applyReadiness({...JOB, kit: true});
+  assert.equal(calls.store.some(([, method]) => method !== 'get'), false);
+});
+
 // Why (13 Dec 2026, the owner's own app and the twin): without Jobadabra's browser each job of a check drafted its kit for 40 s, read nothing and said "Not checked" with no reason.
 test('a check asked for its form drafts no kit while no form can be read, and says why', async () => {
   for (const why of ['noBrowser', 'busy']) {
@@ -293,7 +311,7 @@ test('after a saved answer every stored check that lacked something is compared 
   const lacks = label => pack({...SIMPLE, match: {missing: [{kind: 'answer', label, asked: label}], unjudged: 0, unnamed: 0}}, {posted: '2026-11-01', now: NOW});
   const rows = {a: lacks('Phone'), b: lacks('Phone'), c: lacks('Notice period'), done: pack({...SIMPLE, match: {missing: [], unjudged: 0}}, {now: NOW}), none: ''}, asked = [], told = [], lists = [];
   const readiness = createReadiness({storage: {}, clock: () => NOW, onStored: url => told.push(url),
-    match: async reads => { asked.push(reads.map(read => read.url)); return Object.fromEntries(reads.map(read => [read.url, {missing: read.url === 'c' ? [{kind: 'answer', label: 'Notice period', asked: 'Notice period'}] : [], unjudged: 0, unnamed: 0}])); },
+    compare: async reads => { asked.push(reads.map(read => read.url)); return Object.fromEntries(reads.map(read => [read.url, {missing: read.url === 'c' ? [{kind: 'answer', label: 'Notice period', asked: 'Notice period'}] : [], unjudged: 0, unnamed: 0}])); },
     call: async (_, entity, method, args) => {
       if (method === 'list') { lists.push(args); return Object.entries(rows).map(([url, apply_readiness]) => ({id: url, url, apply_readiness})); }
       if (method === 'get') return {id: args.url, apply_readiness: rows[args.url]};

@@ -251,6 +251,21 @@ export async function standardAnswers(storage, fetcher) {
   return groups.filter(each => each.items.length).map(({category, items}) => ({category, items}));
 }
 
+/**
+ * The questions the answers page holds an answer to, as their normalized words (keyOf): a table row with its answer, or a line "Question: answer". An open ❓ is none. -> Set.
+ * Why (13 Dec 2026): an answer typed in the queue becomes such a line, which standardAnswers lists only as a section's guidance, so a form that asked exactly that question still "needed your answer".
+ */
+export async function answeredKeys(storage, fetcher) {
+  const page = answersPage(storage, fetcher), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set();
+  for (const block of await page.outline()) {
+    if (block.type === 'table') for (const row of block.rows.slice(block.header ? 1 : 0)) { if (held((row.cells[1] || '').trim())) found.add(key(splitMark(row.cells[0]).text)); }
+    const text = /list_item|paragraph/.test(block.type) ? splitMark(String(block.text || '').trim()).text : '', question = label(text);
+    if (question.length < text.length && held(text.slice(question.length).replace(/^(:\s+| — )/, '').trim())) found.add(key(question));
+  }
+  found.delete('');
+  return found;
+}
+
 // A fact Claude asked about in a session ("❓ Bachelor's degree result … Suggested: 8.5/10"), confirmed with one tick:
 // it answers that open ❓ line or table row when the page has one, rewrites the line that already gives this
 // question an answer, or adds "Question: answer" at the end, so the next kit and fill know it.
