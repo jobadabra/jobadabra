@@ -220,8 +220,8 @@ test('the app hears when a read\'s tab exists, and when its window could not be 
     const state = install(t);
     state.local.backgroundApplySessions = {};
     const session = opens ? 'trnew00001' : 'trnew00002', url = `https://jobs.example.test/b#jobpilotto-fill=${session}`;
-    chrome.tabs.query = async () => [];
-    chrome.windows = {create: async () => (opens ? {id: 4, tabs: [{id: 8, url}]} : null)};
+    globalThis.chrome.tabs.query = async () => [];
+    globalThis.chrome.windows = {create: async () => (opens ? {id: 4, tabs: [{id: 8, url}]} : null)};
     t.mock.method(globalThis, 'fetch', async (_url, init) => {
       const body = JSON.parse(init?.body || '{}'); state.posted.push(body);
       return {ok: true, status: 200, json: async () => (body.action === 'poll' ? {ok: true, jobs: [{session, url, mode: 'read'}], checks: [], handoffs: [], closes: []} : {ok: true})};
