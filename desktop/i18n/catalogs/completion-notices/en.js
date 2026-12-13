@@ -56,6 +56,7 @@ export default {
   "whyEmployers": {"one":"{shown} employer could not be checked.","other":"{shown} employers could not be checked."},
   "whySteps": {"one":"{shown} step did not finish.","other":"{shown} steps did not finish."},
   "runReady": {"one": "{shown} form is ready for you to submit", "other": "{shown} forms are ready for you to submit"},
+  "runUnsure": {"one": "{shown} application may have been sent: check it", "other": "{shown} applications may have been sent: check them"},
   "runSent": {"one": "{shown} application sent", "other": "{shown} applications sent"},
   "runAuto": {"one": "{shown} job can be applied automatically", "other": "{shown} jobs can be applied automatically"},
   "runAutoMore": {"one": "{shown} more job can be applied automatically", "other": "{shown} more jobs can be applied automatically"},

@@ -9,6 +9,9 @@ export function submitted(company) {
   };
 }
 
+// The same question when the app pressed Submit and no confirmation came (owner, 13 Dec 2026): the app sent it, so it never asks whether "you" did.
+export const wasSent = company => ({...submitted(company), message: t('native.sentQuestion', {company: company || t('native.thisCompany')}), buttons: [t('native.sentYes'), t('native.sentNo'), t('native.cancel')]});
+
 // "Cancel application": what goes, asked once (the form's answers are lost with its tab).
 export function cancel(company) {
   return {

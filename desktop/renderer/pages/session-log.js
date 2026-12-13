@@ -18,6 +18,7 @@ import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
+import {pressedUnsure} from '../ready-groups.js';
 import {cancelSession, isLive, logChoice, openLog, refreshSessions, renderNextStep, restartSession, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionMenu, sessionReview, sessionState, sessionTail, sessionTitle, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
@@ -102,7 +103,7 @@ export function renderSessionPage() {
   const cancel = Object.assign(el('button', 'secondary', t('pagesSessionStates.cancelApplication')), {title: t('pagesSessionStates.stopApplying')});
   cancel.addEventListener('click', () => busy(cancel, t('pagesSessionStates.cancelling'), () => cancelSession(item)));
   if (item.kind === 'form') cancel.title = t('pagesSessionStates.stopApplying');
-  $('ss-more').replaceChildren(...(isSubmitted(item) ? [] : item.kind === 'form' ? [cancel] : [again, cancel]), moreButton(sessionMenu(item), t('pagesCommon.more')));
+  $('ss-more').replaceChildren(...(isSubmitted(item) || pressedUnsure(item.background) ? [] : item.kind === 'form' ? [cancel] : [again, cancel]), moreButton(sessionMenu(item), t('pagesCommon.more')));
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
   const job = sessionJob(item);

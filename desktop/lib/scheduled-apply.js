@@ -48,10 +48,10 @@ export function nextApplyAt(settings, kind, now = Date.now()) {
   return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
 }
 
-/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, no application open, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
+/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
 export const mayTake = (jobs, {taken = [], later = [], open = () => false, allowIneligible = false} = {}) => {
   const before = new Set(taken), last = new Set(later);
-  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
 };
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
@@ -73,6 +73,11 @@ export async function prepared(storage, kind, jobs, {except = new Set(), session
     if (groupsFor(kind, settings).some(group => split[group].length)) found.push(job);
   }
   return found;
+}
+/** Both schedules leave this job out from now on: the person said its pressed Submit did not arrive, so the next application is theirs to start. */
+export function leaveOut(storage, url) {
+  const mine = saved(storage.settings()), add = (list = []) => (list.includes(url) ? list : [...list, url].slice(-KEEP_TAKEN));
+  storage.saveSettings({scheduledApply: {...mine, taken: add(mine.taken), notSent: add(mine.notSent)}});   // notSent: lib/job-flags.js marks the job with it
 }
 /** What a run on our servers changes in the schedule: `used` = this run's time is taken and its jobs are not picked again, `again` = these may be. */
 export const cloudMarks = (storage, clock = Date.now) => {

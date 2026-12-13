@@ -50,9 +50,9 @@ export function rowCheck(job) {
 
 /**
  * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
- * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft).
+ * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored.
  */
-export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}}) {
+export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   const waiting = new Map();   // url → {job, read}: fresh simple forms whose questions the check's one match has not judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
@@ -78,7 +78,9 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     const text = pack(read, {posted: job.posted_at, now: clock()});
     const record = text ? await recordOf(job.url) : null;
     if (!record?.id) return false;   // no Applications row yet: the kit step makes it, the next check stores
-    await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text}}).catch(error => log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}));
+    const stored = await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text}}).then(() => true, error => { log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}); return false; });
+    // Why (13 Dec 2026, the end-to-end run): the schedule stores checks with nobody pressing, and the window kept the list it read before them: the report said 8 jobs, Ready to send showed 6.
+    if (stored) onStored(job.url, read);
     return true;
   }
 

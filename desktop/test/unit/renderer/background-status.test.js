@@ -2,8 +2,9 @@
 // (owner screenshots, 28 Oct 2026: Air France, queued behind GLOCK, said "Filling" with a broken picture and "Tab not found"; GLOCK, filling, said "Can't reach form").
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {backgroundStatus} from '../../../renderer/background-status.js';
+import {backgroundStatus, sessionModeChip} from '../../../renderer/background-status.js';
 import {liveCard} from '../../../renderer/live-card.js';
+import {dockBucket} from '../../../renderer/session-state.js';
 
 const status = state => backgroundStatus({background: {state}});
 
@@ -111,4 +112,27 @@ test('each session shows its own mode at a glance: where it runs and who submits
     assert.match(sessionModeChip(item).title, title, `${id}: hover says its Settings name`);
   }
   assert.notEqual(sessionModeChip({background: {mode: 'auto'}}).tone, sessionModeChip({background: {mode: 'fill'}}).tone, 'the mode that sends by itself looks different');
+});
+
+test('a pressed Submit with no confirmation: every place says to check, none says to review, fill or submit the form', () => {
+  const background = {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}, item = {id: 'a', background};
+  assert.deepEqual(backgroundStatus(item), ['Check if it was sent', 'warn']);
+  assert.equal(dockBucket(item), 'needs', 'it is the person\'s to look at');
+  assert.doesNotMatch(Object.values(sessionModeChip(item)).join(' '), /you submit|submit it yourself/i);
+  const card = liveCard(background, {left: []});
+  assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Check if it was sent', null, false, false]);
+  assert.equal(card.pill, null, 'the title says it once');
+  assert.match(card.note, /do not send it again until you know/);
+  assert.equal(liveCard({...background, cloudAt: 1}, null).live, false, 'pressed on our servers: no page here to show');
+});
+
+test('the menu counts a hidden application handed to the person as one that needs them, as the dock and the tab do', async () => {
+  const {sessionUrgency} = await import('../../../renderer/session-state.js');
+  const item = (state, reason, status = 'done') => ({url: 'https://example.com/1', kind: 'form', status, background: {mode: 'auto', state, reason}});
+  for (const status of ['done', 'running']) {
+    assert.equal(sessionUrgency(item('needs_user_handoff', 'submission_outcome_unknown', status)), 0, 'Submit was pressed, nothing confirmed it');
+    assert.equal(sessionUrgency(item('needs_user_handoff', 'captcha_runtime', status), true), 0);
+    assert.equal(sessionUrgency(item('manual_submit_required', '', status)), 0);
+  }
+  assert.equal(sessionUrgency(item('queued', '')), 4, 'one that only waits its turn needs nobody');
 });

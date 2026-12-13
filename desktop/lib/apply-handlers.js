@@ -25,6 +25,7 @@ import {listenState, unheardForms} from './server-listen.js';
 import {staleExtensionNote} from './extension-target.js';
 import {extensionReady} from './extension-ready.js';
 import * as sitePassword from './site-password.js';
+import {leaveOut} from './scheduled-apply.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCheckFirst} from './apply-check-first.js';
@@ -78,7 +79,7 @@ export function registerApplyHandlers(ctx) {
   // Apply readiness (R1, spec 2026-11-07-apply-readiness-design.md): ONE step per job, its kit when missing, then its stored form check or one fresh read in the hidden browser (lib/apply-readiness.js). The demo has no hidden browser or store: it reads what settings.demoTriageReads names (lib/demo.js).
   const matchLogged = asked => matchReads(storage, asked).catch(error => { appLog('apply', 'triage: the question match failed', {error: String(error?.message || error).slice(0, 300)}); return {}; });   // one matcher and one log line for every caller
   const readiness = keepReadiness(storage, createReadiness({storage, prepareKit: (code, name, {notices = 'none'} = {}) => prepareKitFor(code, name, KIT_NOTICES[notices] || KIT_NOTICES.none).then(refusedOrDrafted), readForm: job => cloudReadOf(storage)?.readForm(job) ?? triageReadOrNull(background.triageRead, job.url), log: appLog,
-    match: asked => matchLogged(asked), onStep: step => toWindow('triageStep', step)}));
+    match: asked => matchLogged(asked), onStep: step => toWindow('triageStep', step), onStored: (url, read) => toWindow('readinessStored', {url, read})}));
   const storedCheck = givenStoredCheck || (DEMO ? async () => null : readiness.storedCheck);
   const named = job => [job?.title, job?.company].filter(Boolean).join(' · ');   // the kit's notices name the job as "Role · Employer", as the old draft did
   const jobOf = job => ({url: String(job?.url || ''), code: String(job?.code || ''), title: String(job?.title || ''), kit: job?.kit === true, posted_at: String(job?.posted_at || '')});
@@ -224,7 +225,12 @@ export function registerApplyHandlers(ctx) {
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });
-  ipcMain.handle('unapplyJob', (_, url) => pipeline.unapply(storage, String(url)));
+  // The job row's "Not submitted": a job whose pressed Submit was never confirmed is let go the same way as on its card (lib/session-handlers.js finish).
+  ipcMain.handle('unapplyJob', async (_, url) => {
+    const result = await pipeline.unapply(storage, String(url));
+    if (result.ok && !DEMO && await background.notSent(String(url)).catch(() => false)) { leaveOut(storage, String(url)); const item = terminals.byUrl(String(url)); if (item) terminals.remove(item.id); }
+    return result;
+  });
   // "This wasn't submitted": only ever asked for by the user, and only from a bare Applied.
   ipcMain.handle('notSubmitted', (_, url) => {
     const job = String(url);

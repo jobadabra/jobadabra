@@ -59,6 +59,8 @@ export function heardStep({url, step} = {}) {
   paint();
   return true;
 }
+/** A check the app stored ({url, read}), also one the schedule made with nobody pressing: the pages that show checks follow at once (Ready to send, the job's row). */
+export function heardStored({url, read} = {}) { if (url && read) { setRead(url, read); if (!state.running) wired?.rerender?.(); } }
 let cancelled = false, ticker = null;   // one run at a time: a second Start while one runs does nothing
 
 // The popup's one choice: the first N best matching jobs not checked before (owner, 30 Oct 2026), N from the one field.
@@ -192,7 +194,8 @@ export async function checkJob(job) {
 }
 
 /** Wires the popup once: `read(job)` is the form read in the hidden browser (null = nothing read), `cancel()` ends the read in flight, `rerender` redraws the list after a run, `toast(title, body, place, tone)` says how it ended, `onStep(fn)` hands the read's steps to the dialog. Takes the callbacks; a missing dialog wires nothing. */
-export function wireTriage({read = notYetRead, match = null, cancel = () => {}, rerender = () => {}, toast = () => {}, onStep = () => {}} = {}) {
+export function wireTriage({read = notYetRead, match = null, cancel = () => {}, rerender = () => {}, toast = () => {}, onStep = () => {}, onStored = () => {}} = {}) {
+  onStored(heardStored);
   const dialog = $('triage-dialog');
   if (!dialog) return;
   wired = {read, match, rerender, toast};

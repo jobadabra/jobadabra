@@ -59,6 +59,7 @@ export default {
   "whyEmployers": {"one":"No se pudo comprobar {shown} empresa.","other":"No se pudieron comprobar {shown} empresas.","many":"No se pudieron comprobar {shown} empresas."},
   "whySteps": {"one":"{shown} paso no terminó.","other":"{shown} pasos no terminaron.","many":"{shown} pasos no terminaron."},
   "runReady": {"one": "{shown} formulario está listo para que lo envíes", "other": "{shown} formularios están listos para que los envíes", "many": "{shown} formularios están listos para que los envíes"},
+  "runUnsure": {"one": "{shown} solicitud puede haberse enviado: compruébala", "other": "{shown} solicitudes pueden haberse enviado: compruébalas", "many": "{shown} solicitudes pueden haberse enviado: compruébalas"},
   "runSent": {"one": "{shown} solicitud enviada", "other": "{shown} solicitudes enviadas", "many": "{shown} solicitudes enviadas"},
   "runAuto": {"one": "{shown} empleo admite solicitud automática", "other": "{shown} empleos admiten solicitud automática", "many": "{shown} empleos admiten solicitud automática"},
   "runAutoMore": {"one": "{shown} empleo más admite solicitud automática", "other": "{shown} empleos más admiten solicitud automática", "many": "{shown} empleos más admiten solicitud automática"},

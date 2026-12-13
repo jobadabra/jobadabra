@@ -6,6 +6,7 @@ import '../i18n/activity-notices.js';
 import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
+import {pressedUnsure} from './ready-groups.js';
 import {servedForm, serverReason} from './server-form.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 const FILLING = new Set(['preflight', 'filling']);
@@ -39,9 +40,17 @@ function serverCard(background, cancelling) {
   return {...base, kind: 'served', title: t('pagesCloudConsent.needsTitle'), tone: 'warn', note: [serverReason(background), kept('pagesCloudConsent.needsNote')].filter(Boolean).join(' ')};
 }
 
+// Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill, type or submit: the page can only be looked at, when it is still open in this app.
+function unsureCard(background, cancelling) {
+  return {kind: 'unsure', live: !background.cloudAt, title: t('pagesReadyTab.unsureTitle'), meta: '', pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '', note: t('activityNotice.outcomeUnknown'), input: false, filling: '', submit: null, marks: false};
+}
+
+/** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */
+const handedCard = (background, cancelling) => (pressedUnsure(background) ? unsureCard(background, cancelling) : serverCard(background, cancelling));
+
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
- * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|filling|countdown|check|review|ready|served, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
+ * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|unsure|filling|countdown|check|review|ready|served, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false} = {}) {
@@ -49,7 +58,7 @@ export function liveCard(background = {}, facts = null, {note = '', at = clock, 
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
-  const there = serverCard(background, cancelling);
+  const there = handedCard(background, cancelling);
   if (there) return there;
   // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
   if (background.state === 'waiting_to_submit') {

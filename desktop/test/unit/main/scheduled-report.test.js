@@ -48,7 +48,7 @@ test('a run of 3 gives one report, and only once all 3 forms are filled', async 
   w.move(3, 'ready_for_review');
   await w.report.look(); await w.report.look();
   assert.equal(w.at.runs.length, 1);
-  assert.deepEqual(w.at.runs[0].tally, {ready: 3, sent: 0, auto: 3, needs: 4});
+  assert.deepEqual(w.at.runs[0].tally, {unsure: 0, ready: 3, sent: 0, auto: 3, needs: 4});
   assert.deepEqual(runPill(w.at.runs[0]).slice(0, 2), ['Completed', 'good'], 'its Recent activity row, never "No result"');
   const said = notice(w.at.runs[0], 'en');
   assert.deepEqual([said.title, said.body], ['3 forms are ready for you to submit', '3 more jobs can be applied automatically. 4 need something from you.']);
@@ -79,8 +79,9 @@ test('Apply for me counts as sent only what the site confirmed; a captcha and a 
   assert.equal(w.at.runs.length, 0, 'one press still waits for its answer');
   w.move(3, 'needs_user_handoff', 'submission_outcome_unknown');
   await w.report.look();
-  assert.deepEqual(w.at.runs[0].tally, {ready: 0, sent: 1, auto: 0, needs: 2});
+  assert.deepEqual(w.at.runs[0].tally, {unsure: 1, ready: 0, sent: 1, auto: 0, needs: 1});
   assert.equal(w.at.mails[0].mail, 'app-applied');
+  assert.equal(w.at.mails[0].text, '1 application may have been sent: check it. 1 job needs something from you.');
 });
 
 test('a run cut off by a quit gives one report, after its forms were handed over, and claims no form', async () => {
@@ -94,7 +95,7 @@ test('a run cut off by a quit gives one report, after its forms were handed over
   await later.look();
   w.move(2, 'needs_user_handoff', 'app_closed');
   await later.look(); await later.look();
-  assert.deepEqual(w.at.runs.map(run => run.tally), [{ready: 0, sent: 0, auto: 0, needs: 2}]);
+  assert.deepEqual(w.at.runs.map(run => run.tally), [{unsure: 0, ready: 0, sent: 0, auto: 0, needs: 2}]);
   assert.equal(settled({startedAt: new Date(NINE).toISOString(), background: {state: 'ready_for_review'}}, NINE + 1), false);
 });
 
@@ -108,7 +109,7 @@ test('both rows at the same time: one report, when the later one ended; a partne
   await w.report.look();
   assert.equal(w.at.runs.length, 0);
   w.move(3, 'ready_for_review'); await w.report.look(); await w.report.look();
-  assert.deepEqual(w.at.runs.map(run => [run.kind, run.tally]), [['applyForMe', {ready: 2, sent: 1, auto: 0, needs: 1}]]);
+  assert.deepEqual(w.at.runs.map(run => [run.kind, run.tally]), [['applyForMe', {unsure: 0, ready: 2, sent: 1, auto: 0, needs: 1}]]);
   assert.deepEqual([w.at.mails.length, w.at.bots], [1, ['1 application sent\n2 forms are ready for you to submit. 1 job needs something from you.']]);
 
   const hung = both();
@@ -156,7 +157,7 @@ test('a job list that cannot be read is tried again, then the report says what t
   await w.report.look(); await w.report.look();
   assert.equal(bookOf(w.storage).runs.length, 1);
   await w.report.look();
-  assert.deepEqual([bookOf(w.storage).runs.length, w.at.runs.map(run => run.tally)], [0, [{ready: 1, sent: 0, auto: 0, needs: 0}]]);
+  assert.deepEqual([bookOf(w.storage).runs.length, w.at.runs.map(run => run.tally)], [0, [{unsure: 0, ready: 1, sent: 0, auto: 0, needs: 0}]]);
 });
 
 test('the forms of a schedule are quiet from the start of the batch; the person\'s own still speak', () => {
@@ -211,7 +212,7 @@ test('the schedule marks its run before the batch and closes it after, also when
 });
 
 test('one pop-up: the window in front is handed the run, a window behind gets the notice, and a click opens Ready to send', () => {
-  const run = {id: 5, kind: 'readyToSend', ok: true, tally: {ready: 1, sent: 0, auto: 0, needs: 0}, endedAt: new Date().toISOString()};   // clock: relative — announceRuns skips a run that ended over 5 minutes ago
+  const run = {id: 5, kind: 'readyToSend', ok: true, tally: {unsure: 0, ready: 1, sent: 0, auto: 0, needs: 0}, endedAt: new Date().toISOString()};   // clock: relative — announceRuns skips a run that ended over 5 minutes ago
   for (const focused of [true, false]) {
     let rows = []; const out = [];
     const app = createAppNotify({DEMO: false, Notification: {isSupported: () => false}, app: {}, targets: {clean}, getStorage: () => ({settings: () => ({displayLanguage: 'en'}), readText: () => JSON.stringify(rows)}), toWindow: (...args) => out.push(args), getWindow: () => ({isFocused: () => focused})});
@@ -234,4 +235,19 @@ test('the words: a part with 0 is left out, plurals are right, in 7 languages', 
     assert.equal(title, completionText(locale, 'runReady', {count}));
     assert.doesNotMatch(`${title} ${body}`, /[{}]|run[A-Z]|undefined|\b0\b/, locale);
   }
+});
+
+test('pressed Submits with no confirmation have their own number: never sent, never among the jobs that need an answer', async () => {
+  const w = world({jobs: [job(4, NEEDS)]});
+  begin(w, 'apply', [1, 2, 3]);
+  for (const n of [1, 2, 3]) w.move(n, 'needs_user_handoff', 'submission_outcome_unknown');
+  await w.report.look();
+  const [run] = w.at.runs, said = notice(run, 'en');
+  assert.deepEqual(run.tally, {unsure: 3, ready: 0, sent: 0, auto: 0, needs: 1});
+  assert.deepEqual([said.title, said.body], ['3 applications may have been sent: check them', '1 job needs something from you.']);
+  assert.equal(runTone(run), 'warn');
+  assert.equal(w.at.mails[0].mail, 'app-needs-you');
+  assert.equal(scheduledWords({ready: 2, sent: 0, auto: 0, needs: 0}, 'en').title, '2 forms are ready for you to submit', 'a report saved before this number existed');
+  begin(w, 'apply', []); await w.report.look();
+  assert.equal(w.at.runs.length, 1, 'said once');
 });
