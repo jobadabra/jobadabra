@@ -3,6 +3,7 @@
 // The keys `session:<tab>` (the application), `job:<tab>` / `from:<tab>` (the posting the tab was opened for) are named only here (KEY); every other file
 // uses KEY or the helpers below. Guard: desktop/test/unit/extension/extension-tab-identity.test.js (it fails when another file builds one of these names).
 // Invariant: the job of a tab is its posting, never the page it is on now (a sign-in page carries the posting that led to it).
+import {isRead} from './background-session.mjs';
 import {sessionGet} from './tab-memory.js';
 import {pageKey, parseMark} from './tab-pages.js';
 
@@ -37,8 +38,9 @@ export async function identityOf(tab) {
 }
 
 // The app answered which session it resolved: kept on the tab, so the next report carries it.
+// Why (13 Dec 2026, the practice app): the app answered a check's tab with the application that job already had; the tab became that application's and the form was filled, although a check fills nothing. A read keeps its own id.
 export async function bindSession(tabId, answered, carried = '') {
-  if (!answered || answered === carried) return false;
+  if (!answered || answered === carried || await isRead(carried || await sessionOf(tabId))) return false;
   await chrome.storage.session.set({[KEY.session(tabId)]: answered}).catch(() => {});
   return true;
 }
