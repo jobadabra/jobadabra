@@ -102,7 +102,7 @@ test('every start handler awaits the gate, and main passes allowanceGate / aiGat
 // Why (14 Dec 2026, owner: "Pro lane, no daily cap"): Pro by a promo code has no credit by design, and the app refused every AI start with "Our AI needs AI credit".
 test('Pro by a promo code starts AI with no credit; a paid Pro with none is still asked to top up; a line tells the window the plan', async () => {
   const start = source => {
-    const st = storage({aiFree: true, plan: {at: Date.now(), status: {plan: 'pro', mode: 'promo', hasCredit: false, creditPercent: 0, ...source}}}), sent = [];
+    const st = storage({aiFree: true, plan: {at: Date.now(), status: {plan: 'pro', mode: 'promo', hasCredit: false, creditPercent: 0, ...source}}}), sent = [];   // clock: relative — the plan's answer must be fresh (a 14-day-old one means Free)
     const out = createAppAllowance({DEMO: false, getLicense: () => ({state: () => ({licensed: false, used: 3, limit: 20, daysLeft: 40, ended: false})}), log() {}, getStorage: () => st, getTelemetry: () => null, toWindow: (...args) => sent.push(args)});
     return {out, sent};
   };
