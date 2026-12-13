@@ -20,6 +20,18 @@ _SPELLINGS = {US: ['us', 'usa', r'u\.s\.(?:a\.)?', 'united states'], UK: ['uk', 
 _EUROPE_COUNTRIES = sorted({NAMES[cc] for cc in EUROPE_CC})
 
 
+# Europe's countries in the order a reader that takes only a few asks them: the larger job markets first, then the others by name. Nothing of the person's is in it.
+_MARKETS = 'DE GB FR IT ES NL PL CH SE BE AT IE PT RO CZ DK NO FI GR HU'.split()
+_EUROPE_ORDER = [*_MARKETS, *sorted((cc for cc in EUROPE_CC - {'UK', *_MARKETS}), key=NAMES.get)]
+_WITHDRAWN = frozenset('AN BU CS DD DY FX HV NH RH SU TP UK VD YD YU ZR'.split())   # the table's older second codes of a country (DD, YU)
+_CODES = {name: cc for cc, name in NAMES.items() if cc not in _WITHDRAWN}
+
+
+def codes_of(picks):
+    """The country codes the picks stand for, each once: the countries named first, then Europe's."""
+    return list(dict.fromkeys([*(_CODES[pick] for pick in picks if pick in _CODES), *(_EUROPE_ORDER if EUROPE in picks else [])]))
+
+
 def pick_of(word):
     """The pick a saved word means: "Europe", a country's English name, or '' (the list's other words, and anything unknown)."""
     return _PICKS.get(' '.join(str(word or '').split()).lower(), '')

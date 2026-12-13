@@ -91,11 +91,12 @@ def _queries(search):
 
 def _countries(search):
     """The countries of the user's places (at most four), by their codes in COUNTRY_NAMES, from what places.countries() knows; [] before it knows any. Google Jobs keeps its places by it (google_jobs.within_places)."""
-    from .. import places
-    names = places.countries(search, limit=10)
-    words = places.place_words(search, tuple(group for group in (search.get('locations') or {}) if group != 'relocation'))   # the one reading of place fragments (#2920); "relocation" is yes/no, not a place
+    from .. import my_places, places
+    chosen = my_places.board_places(search)
+    names = places.countries(search, limit=None if my_places.board_codes(search) else 10)
+    words = places.place_words(search, tuple(group for group in chosen if group != 'relocation'))   # the one reading of place fragments (#2920); "relocation" is yes/no, not a place
     cache = places.load()
-    raw = [str(f) for group, items in (search.get('locations') or {}).items() if group != 'relocation' for f in items or []]   # a pattern with no plain reading ("(zurich|bern)") still names the Swiss market (in_switzerland reads it as text)
+    raw = [str(f) for group, items in chosen.items() if group != 'relocation' for f in items or []]   # a pattern with no plain reading ("(zurich|bern)") still names the Swiss market (in_switzerland reads it as text)
     if any(places.in_switzerland(w, cache) for w in [*words, *raw]) and 'Switzerland' not in names:
         names = ['Switzerland', *names]   # the first market from its fixed table, before (or without) the AI's answer
     codes = [code for name in names for code, country in COUNTRY_NAMES.items() if country == name]
@@ -181,10 +182,11 @@ def sources(env=None):
 
 
 def search_key(search):
-    """A short key of what a reader is asked for: the search's roles, board searches and places (other settings do not change a read)."""
+    """A short key of what a reader is asked for: the search's roles, board searches and places, or the Remote-from picks that choose instead (other settings do not change a read)."""
     import hashlib
+    from ..my_places import board_places
     search = search or {}
-    places = search.get('locations') or {}
+    places = board_places(search)   # another Remote-from pick is another read
     parts = [sorted(map(str, search.get('role_keywords') or [])), sorted(map(str, search.get('jobs_board_search_queries') or [])),
              {key: sorted(map(str, places.get(key) or [])) for key in sorted(places)} if isinstance(places, dict) else []]
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:12]

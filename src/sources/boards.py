@@ -36,9 +36,9 @@ CITIES = {'zurich':['zürich','zurich','zuerich'], 'geneva':['genève','geneva',
 def swiss_place_word(config):
     """The place word that makes the places the user searches in (config/search.json locations) Swiss, or None. A place is read as written and as plain
     words: the drafted fragment \\bz[uü]rich\\b is the word Zürich (5 Oct 2026: tested as written it matched nothing, so a Zurich-only search was not seen as Swiss)."""
-    from .. import places as places_
+    from .. import my_places, places as places_
     from ..notion.search_settings import terms
-    places, cache = config.get('locations') or {}, places_.load()
+    places, cache = my_places.board_places(config), places_.load()
     for key in ('top_tier', 'country_wide', 'abroad'):
         fragments = places.get(key) or []
         for word in [*fragments, *terms(fragments)]:
@@ -248,8 +248,9 @@ MAX_TERMS = 8
 def jobsch_places(search):
     """Every one of the user's places, as they wrote them (jobs.ch takes "geneva" as well as "Genève"), or [None] (all of Switzerland) when
     they want the whole country or name none. 7 Oct 2026: a list of ten known cities meant Nyon, Morges and Gland were never searched."""
+    from ..my_places import board_places
     from ..places import plain_words
-    places = (search or {}).get('locations') or {}
+    places = board_places(search)
     words = plain_words([*places.get('top_tier', []), *places.get('country_wide', [])])
     whole = [w for w in words if re.fullmatch(r'switzerland|schweiz|suisse|svizzera|swiss|ch', w.lower())]
     from .feeds import plain

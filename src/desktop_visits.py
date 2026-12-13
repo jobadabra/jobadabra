@@ -42,11 +42,12 @@ def _set_description(db, args):
 
 # -> the search words and places for a browser session.
 def _visit_context(db, args):
+    from .my_places import board_places
     from .notion.search_settings import terms
     from .paths import load_search_config
     from .places import plain_words
     search = load_search_config(matching=False)
-    places = search.get('locations') or {}
+    places = board_places(search)
     return {'role_words': terms(search.get('role_keywords'))[:10], 'places_first': plain_words(places.get('top_tier'))[:6],
                       'places_also': plain_words((places.get('country_wide') or []) + (places.get('abroad') or []))[:6],
                       'title_words_ruled_out': terms(search.get('title_exclude_keywords'))[:12]}, False

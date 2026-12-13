@@ -168,7 +168,7 @@ class StrategyTests(unittest.TestCase):
                 with mock.patch.object(desktop.digest, 'eligible_jobs', lambda db: ([], [])), mock.patch('src.paths.load_search_config', lambda matching=True: {}):
                     connected = desktop.strategy(db, tracker)
             db.close()
-        self.assertEqual(data['goals'], {'work_mode': 'Hybrid', 'minimum_salary': 'CHF 48,000 a year (estimate)'})
+        self.assertEqual((data['goals'], data['older_work_mode']), ({'minimum_salary': 'CHF 48,000 a year (estimate)'}, 'Hybrid'))
         self.assertEqual(connected['goals'], {}, 'a connected install with no local file: nothing invented')
 
     def test_strategy_reads_your_details_apart_and_never_takes_a_search_value_from_them(self):

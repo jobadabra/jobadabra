@@ -20,13 +20,31 @@ from ..notion.search_settings import readable
 PLACE_ROW = re.compile(r'^\s*(?:\|?\s*\**\s*(?:countries|preferred cities|relocation|home base)\s*\**\s*\||[-*]\s*\*\*\s*(?:countries|preferred cities|relocation|home base)\s*:?\s*\*\*)', re.I)
 
 
+# The older goal "Work mode": the Locations card's first question is the one place it is asked since 14 Dec 2026, and the form filler reads that answer in the search settings.
+MODE_ROW = re.compile(r'^\s*(?:\|?\s*\**\s*work mode\s*\**\s*\||[-*]\s*\*\*\s*work mode\s*:?\s*\*\*)', re.I)
+MODE_WORDS = re.compile(r'\bon-?\s?site\b|\bin[- ]office\b|\bhybrid\b|\b(?:fully )?remote\b', re.I)
+JOINING = re.compile(r'\b(?:only|or|and)\b|[\s,;/&.+|*-]', re.I)
+MODE_LINES = ('On-site', 'Remote jobs')   # how block()'s lines that say the mode start
+
+
+def plain_mode(line):
+    """True for a Work mode row that names its modes and nothing else. "Hybrid, at most 2 office days" says more: it is the person's own rule on the Job preferences card and the score keeps
+    reading it (owner, 14 Dec 2026: "Yes, + move extras"). desktop/renderer/remote-word.js workModeText reads the same words."""
+    row = MODE_ROW.match(line)
+    rest = MODE_WORDS.sub(' ', line[row.end():]) if row else ''
+    return bool(row) and rest != line[row.end():] and not JOINING.sub('', rest)
+
+
 def without_place_rows(profile, strategy_block=None):
-    """The scoring text without the Profile's older place rows (PLACE_ROW), once Strategy → Locations names a place (strategy_block, default block_now()).
+    """The scoring text without the Profile's older place rows (PLACE_ROW), once Strategy → Locations names a place (strategy_block, default block_now()), and without its older
+    plain Work mode (plain_mode), once the block says the mode: each thing is told to the scorer once, by the card.
     Why (#3857 review): with no Strategy places the rows are the only place the scorer has, and nothing beside them can conflict, so they stay.
     Only the text the AI reads: a score's input hash still covers the whole scoring text, so dropping these rows re-scores nothing (no paid re-run)."""
-    if not (block_now() if strategy_block is None else strategy_block):
+    said = [line for line in (block_now() if strategy_block is None else strategy_block).split('\n') if line and not line.endswith(':')]   # without its heading
+    dropped = [tells for tells, told in ((PLACE_ROW.match, any(not line.startswith('On-site') for line in said)), (plain_mode, any(line.startswith(MODE_LINES) for line in said))) if told]
+    if not dropped:
         return profile
-    return '\n'.join(line for line in (profile or '').splitlines() if not PLACE_ROW.match(line))
+    return '\n'.join(line for line in (profile or '').splitlines() if not any(tells(line) for tells in dropped))
 
 
 def current():
@@ -64,6 +82,8 @@ def block(search):
         return f'\n\nWhere the candidate wants to work:\nRemote jobs only, {remote}.'
     if picks:
         lines.append(f'Remote jobs also count, {remote}.')
+    elif my_places.remote_answered(search):
+        lines.append('On-site or hybrid jobs only.' if mode == 'onsite' else 'On-site, hybrid and remote jobs all count.')
     if found['preferred']:
         lines.append(f"Preferred places: {', '.join(found['preferred'])}.")
     if found['acceptable']:
@@ -72,7 +92,7 @@ def block(search):
         lines.append(f"Would relocate: yes ({', '.join(found['destinations'])}).")
     elif found['relocation'] == 'no':
         lines.append('Would relocate: no.')
-    return '\n\nWhere the candidate wants to work:\n' + '\n'.join(lines) if lines else ''
+    return f'\n\nWhere the candidate wants to work:\n' + '\n'.join(lines) if lines else ''
 
 
 def fingerprint(search):

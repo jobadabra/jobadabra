@@ -97,7 +97,7 @@ export default {
   "nav41": "Die Angaben, die Formulare immer wieder fragen, einzeln ergänzen",
   "nav43": "Wiederverwendete Antworten bestätigen, ändern oder ergänzen",
   "nav45": "Muss-Kriterien, Ausschlüsse und Wünsche für die Stellenrangfolge",
-  "nav47": "Zielrollen, auch für Stellenbörsen, Erfahrungsstufe, Arbeitsmodell und Mindestgehalt",
+  "nav47": "Zielrollen, auch für Stellenbörsen, Erfahrungsstufe und Mindestgehalt",
   "nav49": "Kenntnisse, Ausschlüsse, zu überspringende Unternehmen/Titel und Digest-Mindestwert",
   "nav51": "Bevorzugte und akzeptierte Orte, Umzug und Remote-Arbeit",
   "nav52": "Suchabdeckung zurücksetzen",

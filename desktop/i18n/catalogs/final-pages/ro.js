@@ -98,7 +98,7 @@ export default {
   "nav41": "Datele cerute de formulare, pe rând",
   "nav43": "Confirmă, schimbă sau adaugă răspunsurile reutilizate",
   "nav45": "Cerințe, criterii eliminatorii și preferințe de clasare",
-  "nav47": "Roluri vizate, nivel, mod de lucru și salariu minim",
+  "nav47": "Roluri vizate, nivel și salariu minim",
   "nav49": "Competențe, excluderi, companii și titluri de omis, pragul rezumatului",
   "nav51": "Locuri preferate și acceptabile, relocare și lucru la distanță",
   "nav52": "Resetează acoperirea căutării",

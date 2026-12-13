@@ -14,7 +14,7 @@ test('a fixed tile shows its value and "Edit in Your details", never a pencil; t
   const nodes = goalTiles({seniority: 'Senior', languages: 'English, German (B1)', eligibility: 'Swiss B permit'}, () => {},
     {tiles, fixed: {languages: () => opened.push('languages'), eligibility: () => opened.push('eligibility')}});
   const boxes = Object.fromEntries(nodes.filter(node => node.dataset?.goal).map(node => [node.dataset.goal, node]));
-  assert.deepEqual(Object.keys(boxes), ['seniority', 'work_mode', 'minimum_salary', 'languages', 'eligibility']);
+  assert.deepEqual(Object.keys(boxes), ['seniority', 'minimum_salary', 'languages', 'eligibility']);
   for (const key of ['languages', 'eligibility']) {
     assert.equal(boxes[key].querySelector('.goal-edit'), null, `${key}: no pencil`);
     const link = boxes[key].querySelector('.goal-elsewhere button');
@@ -22,7 +22,7 @@ test('a fixed tile shows its value and "Edit in Your details", never a pencil; t
     link.click();
   }
   assert.deepEqual(opened, ['languages', 'eligibility']);
-  for (const key of ['seniority', 'work_mode', 'minimum_salary']) assert.ok(boxes[key].querySelector('.goal-edit'), `${key}: still edited here`);
+  for (const key of ['seniority', 'minimum_salary']) assert.ok(boxes[key].querySelector('.goal-edit'), `${key}: still edited here`);
 });
 
 test('Strategy\'s Main goals reads Work eligibility and Languages from Your details, with the link to their section there', () => {

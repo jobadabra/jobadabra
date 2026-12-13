@@ -47,15 +47,22 @@ def _plain_words(fragments):
     return words
 
 
+def _first_places(search):
+    """The places a portal's search box is given, the best first: the person's preferred ones, or under Remote only the picks they work from."""
+    from .. import my_places
+    chosen = my_places.board_places(search)
+    return _plain_words(chosen.get('country_wide' if my_places.board_codes(search) else 'top_tier') or [])
+
+
 def portals(search=None, kinds=None):
     """The portal search pages for this user's first role word and place: [{key, name, url, note}]."""
     search = search or load_search_config(matching=False)
     roles = _plain_words(search.get('role_keywords') or [])
-    places = _plain_words((search.get('locations') or {}).get('top_tier') or [])
+    places = _first_places(search)
     if not roles:
         return []
-    from .. import pool_tags
-    countries, _ = pool_tags.places([*places, *_plain_words((search.get('locations') or {}).get('country_wide') or [])])
+    from .. import my_places, pool_tags
+    countries = [code.lower() for code in my_places.board_codes(search)] or pool_tags.places([*places, *_plain_words((search.get('locations') or {}).get('country_wide') or [])])[0]
     indeed = next((INDEED[country] for country in countries if country in INDEED), 'www.indeed.com')
     out = []
     for key, portal in PORTALS.items():
@@ -84,7 +91,7 @@ def linkedin_searches(search=None, limit=3):
     app's slow background read (spec 2026-10-31-linkedin-headless-design.md) covers up to three, 3 pages each, so a strategy's other roles are not left out."""
     search = load_search_config(matching=False) if search is None else search   # `{}` is a strategy with no words, not "not given"
     roles = _plain_words(search.get('role_keywords') or [])
-    places = _plain_words((search.get('locations') or {}).get('top_tier') or []) or ['']
+    places = _first_places(search) or ['']
     pairs = [(role, places[0]) for role in roles] if len(roles) > 1 else [(roles[0], place) for place in places] if roles else []
     out, seen = [], set()
     for role, place in pairs:

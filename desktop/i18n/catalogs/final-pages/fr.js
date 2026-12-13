@@ -98,7 +98,7 @@ export default {
   "nav41": "Les informations demandées dans les formulaires, une par une",
   "nav43": "Confirmer, modifier ou ajouter les réponses réutilisées",
   "nav45": "Exigences, critères éliminatoires et préférences de classement",
-  "nav47": "Postes ciblés, niveau, mode de travail et salaire minimum",
+  "nav47": "Postes ciblés, niveau et salaire minimum",
   "nav49": "Compétences, exclusions, entreprises et intitulés à ignorer, seuil du récapitulatif",
   "nav51": "Lieux préférés et acceptables, mobilité et télétravail",
   "nav52": "Réinitialiser la couverture de recherche",

@@ -22,7 +22,6 @@ const rows = {
   alwaysStopsNotify: ["When Always on stops working","Wenn Dauerbetrieb ausfällt","Quand le fonctionnement continu s’arrête","Quando Sempre attivo smette di funzionare","Cuando Siempre activo deja de funcionar","Când funcționarea continuă se oprește","Когда постоянная работа прекращается"],
   noMatchesNotify: ["When days pass with no new match","Wenn tagelang keine neuen Treffer kommen","Quand plusieurs jours passent sans résultat","Quando passano giorni senza corrispondenze","Cuando pasan días sin coincidencias","Când trec zile fără potriviri noi","Когда несколько дней нет новых совпадений"],
   targetLevel: ["Target level","Zielstufe","Niveau visé","Livello desiderato","Nivel objetivo","Nivel vizat","Целевой уровень"],
-  workMode: ["Work mode","Arbeitsmodell","Mode de travail","Modalità di lavoro","Modalidad de trabajo","Mod de lucru","Формат работы"],
   minimumSalary: ["Minimum salary","Mindestgehalt","Salaire minimum","Retribuzione minima","Salario mínimo","Salariu minim","Минимальная зарплата"],
   addTitle: ["Add a job title","Jobtitel hinzufügen","Ajouter un intitulé","Aggiungi titolo di lavoro","Añadir cargo","Adaugă titlu de job","Добавить должность"],
   stated: ["Stated","Angegeben","Explicite","Esplicito","Expreso","Explicit","Указано"],

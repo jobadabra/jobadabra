@@ -6,6 +6,7 @@
 // No DOM: guarded by test/unit/renderer/preferences-model.test.js.
 import {changeFor, labelledLine, valueOf} from './answers-model.js';
 import {SUGGESTIONS, kindOf} from './profile-model.js';
+import {workModeText} from './remote-word.js';
 
 export const GROUPS = {
   location: {title: 'Location & work style', lead: 'Where and how you want to work.', icon: 'pin'},
@@ -29,7 +30,7 @@ export const FIELDS = [
   {key: 'countries', side: '', editedIn: 'locations', label: 'Countries', match: /^countr/i, widget: 'chips', group: 'location', add: 'Add countries'},
   {key: 'home', side: 'must', label: 'Home base', match: /^home base|^current location/i, widget: 'text', group: 'location', placeholder: 'City or region'},
   {key: 'cities', side: '', editedIn: 'locations', label: 'Preferred cities', match: /cities|^places/i, widget: 'chips', group: 'location', add: 'Add a city'},
-  {key: 'mode', side: '', editedIn: 'goals', label: 'Work modes', match: /^work mode/i, widget: 'modes', group: 'location'},
+  {key: 'mode', side: '', editedIn: 'locations', label: 'Work modes', match: /^work mode/i, widget: 'modes', group: 'location'},
   {key: 'relocation', side: '', editedIn: 'locations', label: 'Relocation', match: /relocat/i, widget: 'select', options: ['Yes', 'No', 'Within my country'], group: 'location'},
   {key: 'permit', side: '', editedIn: 'details', label: 'Work permit / visa', match: /permit|visa/i, widget: 'text', group: 'location'},
   {key: 'nationality', side: '', editedIn: 'details', label: 'Nationality', match: /^nationality|citizenship/i, widget: 'text', group: 'location'},   // Why (28 Oct 2026, #2322): Your details' Nationality, never a deal-breaker here
@@ -46,6 +47,9 @@ const DEAL_BREAKERS = /^(deal[- ]?breakers?|must[- ]?haves?)\b/i;
 const OWN_LABELS = /^(deal-breaker|preference)$/i;   // the labels "Add a …" writes: the summary shows only the rule
 const SIDE_OF = {constraints: 'must', pay: 'must', preferences: 'rank'};
 const bare = text => String(text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+// A Work mode that says more than its modes ("Hybrid, at most 2 office days") is the person's own rule, drawn with the deal-breakers from the row it is written in (owner, 14 Dec 2026: "Yes, + move
+// extras"). Nothing is copied: a changed Profile text scores every open job again.
+const ownMode = item => fieldFor(item.label)?.key === 'mode' && !item.open && !!item.value && !workModeText(item.value).plain;
 export const fieldFor = label => FIELDS.find(field => field.match.test(String(label).trim())) || null;
 
 // outline → {fields: {key: item | null}, other: [item + side + pay], rest: [{heading} | item], anchor: id after which a missing field is added,
@@ -59,6 +63,7 @@ export function readProfile(items) {
     // The one "Original wording" note (preferences-review-model.js) is Other preferences' own, in whichever section it was written.
     if (/^original wording$/i.test(String(label).trim())) { note ||= {...item, label: 'Original wording'}; return true; }
     const field = fieldFor(label);
+    if (ownMode({...item, label})) return false;
     if (field && !fields[field.key]) { fields[field.key] = {...item, label: field.label}; return true; }
     return false;
   };
@@ -83,14 +88,14 @@ export function readProfile(items) {
           const [label = '', value = ''] = row.cells;
           if (!label.trim()) continue;
           const item = {id: row.id, kind: 'cell', label: label.replace(/\*\*/g, '').trim(), was: value, ...valueOf(value)};
-          if (!take(item, item.label)) (known ? other : rest).push(known ? {...item, side, pay} : item);
+          if (!take(item, item.label)) (known || ownMode(item) ? other : rest).push(known || ownMode(item) ? {...item, side: side || 'must', pay} : item);
         }
       } else if (block.text?.trim()) {
         const line = labelledLine(block.text);
         const item = line ? {id: block.id, kind: 'line', head: line.head, label: line.question, text: block.text, ...valueOf(line.raw)}
           : {id: block.id, kind: 'note', label: '', text: block.text, ...valueOf(block.text)};
         // A plain sentence is a rule only under Deal-breakers (the template's own sections open with an explanation).
-        if (!(line && take(item, line.question))) ((known && line) || rules ? other : rest).push(known ? {...item, side, pay} : item);
+        if (!(line && take(item, line.question))) ((known && line) || rules || ownMode(item) ? other : rest).push(known || ownMode(item) ? {...item, side: side || 'must', pay} : item);
       }
       if (block.children) walk(block.children, false);
     }

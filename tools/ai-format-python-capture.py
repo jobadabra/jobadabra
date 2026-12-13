@@ -125,7 +125,7 @@ def capture_engine(prompts=False):
     paths = load('src/paths.py', ['whole_word', 'keyword_regex'])
     terms = load('src/notion/search_settings.py', ['ACCENTS', 'META', '_accents_to_plain', 'fragment_of', 'readable', 'terms'],
                  whole_word=paths.whole_word)
-    spelled = load('src/places.py', ['MAX_SPELLINGS', 'NAME_OK', '_Open', '_Reader', 'spellings', 'fragment_place_words', 'plain_words', 'place_words'])   # Why (7 Nov 2026, #2920; #3953): prompt builders read places through the real places.plain_words/place_words (places.spellings, the one reading of a place pattern), not terms()
+    spelled = load('src/places.py', ['MAX_SPELLINGS', 'NAME_OK', '_Open', '_Reader', 'spellings', 'fragment_place_words', 'plain_words', 'place_words'], board_places=lambda search: search.get('locations') or {})   # Why (7 Nov 2026, #2920; #3953): prompt builders read places through the real plain_words and place_words (places.spellings is the one reading of a place pattern), never terms(); board_places is the captured search's own places (14 Dec 2026: it has no remote pick)
     IMPORTS.update(engine=engine, cost=cost, terms=terms.terms, _alternatives=load('src/fragment_words.py', ['_alternatives'])._alternatives, SMALL_MODEL=models.SMALL_MODEL, readable=terms.readable, plain_words=spelled.plain_words, place_words=spelled.place_words, _key=load('src/regions.py', ['_key'])._key)
     answers_file = 'desktop/e2e/fixtures/golden/ai-answers.json'
     table = json.loads((ROOT / answers_file).read_text(encoding='utf-8'))

@@ -107,7 +107,6 @@ export const messages = {
   "checked": "Verificat",
   "kind": "Tip",
   "targetLevel": "Nivel dorit",
-  "workMode": "Mod de lucru",
   "minimumSalary": "Salariu minim",
   "workLanguages": "Limbi de lucru",
   "editYourDetails": "Editează în Datele tale",

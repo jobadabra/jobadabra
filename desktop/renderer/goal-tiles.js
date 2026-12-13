@@ -1,6 +1,6 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
-// The setup goals as label/value rows (Target level, Work mode, Minimum salary, Languages you work in): the setup review and the Strategy page
+// The setup goals as label/value rows (Target level, Minimum salary, Languages you work in): the setup review and the Strategy page
 // draw them alike (owner, 7 Oct 2026). A click on a value or its pencil edits it in place (Enter or click away saves, Esc cancels); a long value
 // is clamped to two lines, with the whole text on hover and while editing. onSave(key, text) null: read-only. fixed: {key: open()} for a tile whose
 // value lives elsewhere (Strategy: Work eligibility and Languages are Your details' facts, owner 17 Oct 2026): shown read-only, "Edit in Your details".
@@ -12,7 +12,7 @@ import {formatFor, picksOf} from './question-kind.js';
 import {savedAs} from './question-control-values.js';
 import {GOAL_KINDS} from './goal-kinds.js';
 
-export const GOAL_TILES = [['seniority', 'user', t('helperRest.targetLevel')], ['work_mode', 'building', t('helperRest.workMode')], ['minimum_salary', 'chart', t('helperRest.minimumSalary')],
+export const GOAL_TILES = [['seniority', 'user', t('helperRest.targetLevel')], ['minimum_salary', 'chart', t('helperRest.minimumSalary')],
   ['languages', 'globe', t('helperRest.workLanguages')]];
 
 /** Draw goal controls with localized labels and unchanged saved goal values. */

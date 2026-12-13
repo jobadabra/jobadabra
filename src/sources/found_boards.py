@@ -45,7 +45,9 @@ def _terms(search, limit=MAX_SEARCHES, early=False):
 
 
 def _places(search):
-    from .. import places
+    from .. import my_places, places
+    if my_places.board_codes(search):   # Remote only: a country's board is searched whole; another picked country is no town of it
+        return ['']
     return places.words_of(search)[:MAX_PLACES] or ['']
 
 

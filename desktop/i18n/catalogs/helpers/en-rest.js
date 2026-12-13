@@ -107,7 +107,6 @@ export const messages = {
   "checked": "Checked",
   "kind": "Kind",
   "targetLevel": "Target level",
-  "workMode": "Work mode",
   "minimumSalary": "Minimum salary",
   "workLanguages": "Languages you work in",
   "editYourDetails": "Edit in Your details",

@@ -41,7 +41,7 @@ class DesktopOnThisMacsStoreTests(unittest.TestCase):
             data = self.command('strategy')
         self.assertEqual(data['counts']['kits'], 1)
         self.assertEqual(data['counts']['sent'], 1)                    # Interviewing counts as sent
-        self.assertEqual(data['goals'], {'work_mode': 'Hybrid', 'minimum_salary': 'CHF 120,000'})
+        self.assertEqual((data['goals'], data['older_work_mode']), ({'minimum_salary': 'CHF 120,000'}, 'Hybrid'))
 
     def test_strategy_averages_only_the_known_parts_of_a_fit(self):
         # 17 Oct 2026: a fit with compensation None (no salary stated) broke the whole Search strategy page ("Could not read your strategy").

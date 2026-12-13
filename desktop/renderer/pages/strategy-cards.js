@@ -16,7 +16,7 @@ import {inDraft, sink} from '../strategy-sink.js';
 
 // card key → what its draft holds: lists and one-value settings (Search settings, lib/strategy-edit.js) and goals (the Profile, lib/goals.js).
 export const CARDS = {
-  goals: {title: t('pagesCommon.mainGoals'), lists: ['roles'], values: [], goals: ['seniority', 'work_mode', 'minimum_salary']},
+  goals: {title: t('pagesCommon.mainGoals'), lists: ['roles'], values: [], goals: ['seniority', 'minimum_salary']},
   places: {title: t('pagesStrategy.locations'), lists: ['places', 'country', 'abroad'], values: ['remote', 'relocation']},
   stack: {title: t('pagesStrategy.skillsExperience'), lists: ['stack'], values: []},
   languages: {title: t('pagesStrategy.exclusions'), lists: ['languages'], values: []},
@@ -24,7 +24,7 @@ export const CARDS = {
   // Job preferences keeps its drafts in pages/outline-tab.js and registers with the bar itself (barFor); job-preferences.js sets its count.
   prefs: {title: t('pagesCommon.jobPreferences'), lists: [], values: [], own: true, count: () => 0},
 };
-export const GOAL_LABELS = {seniority: t('pagesExtraLabels.targetLevel'), work_mode: t('pagesExtraLabels.workMode'), minimum_salary: t('pagesExtraLabels.minimumSalary')};
+export const GOAL_LABELS = {seniority: t('pagesExtraLabels.targetLevel'), minimum_salary: t('pagesExtraLabels.minimumSalary')};
 export const cardOf = name => Object.keys(CARDS).find(key => CARDS[key].lists.includes(name) || CARDS[key].values.includes(name)) || '';
 export const PLAIN = new Set(['roles', 'languages', 'skip', 'gqueries', 'gplaces']);   // stored as typed, not lower-cased
 

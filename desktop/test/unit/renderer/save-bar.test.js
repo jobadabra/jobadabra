@@ -8,6 +8,7 @@ import {install} from '../../tiny-dom.js';
 install();
 const {pageSaveBar, scopeText, countText, anyUnsaved} = await import('../../../renderer/save-bar.js');
 const {el} = await import('../../../renderer/components.js');
+const {bindSettingToast} = await import('../../../renderer/setting-save.js');
 
 const TABS = {details: 'Your details', experience: 'Experience', answers: 'Application answers'};
 function setup() {
@@ -121,6 +122,69 @@ test('leaving the page: free with no drafts, held (and asked) with drafts', () =
   card('contact', 'details', 'Contact').edit('email', 'a@b.c');
   assert.equal(bar.leave(() => went++), false, 'held: the dialog asks Keep editing / Discard all / Save all changes');
   assert.equal(went, 0);
+});
+
+// Owner, 14 Dec 2026: "I press Cmd + K to go on other page. It asks me whether I want to save. I say yes. And it keeps going in a loop" · "Actually it went only 2 times in a loop".
+function slowSave() {
+  const {bar, note, buttons} = setup();
+  let drafts = 1, answer, saves = 0, went = [];
+  const handle = bar.register({id: 'places', tab: 'details', label: 'Locations', count: () => drafts, discard() { drafts = 0; },
+    save: () => { saves++; return new Promise(resolve => { answer = result => { if (result.ok) drafts = 0; resolve(result); }; }); }});
+  handle.changed();
+  const dialog = () => globalThis.document.body.querySelectorAll('dialog').at(-1), tick = () => new Promise(resolve => setImmediate(resolve));
+  return {bar, note, buttons, went, dialog, tick, saves: () => saves, edit: () => { drafts = 1; handle.changed(); }, answer: async result => { answer(result); await tick(); }, leave: to => bar.leave(() => went.push(to))};
+}
+
+test('leave question → Save: asked for a page again while "Saving…", it never asks twice; one save, then one move, to the page asked for last', async () => {
+  const s = slowSave();
+  assert.equal(s.leave('jobs'), false);
+  s.dialog().close('save');
+  await s.tick();
+  assert.equal(s.note(), 'Saving…');
+  assert.equal(s.leave('reports'), false, 'held until the save is done');
+  assert.equal(s.dialog().open, false, 'the question does not come back');
+  assert.deepEqual(s.went, [], 'nobody leaves before the save is done');
+  await s.answer({ok: true});
+  assert.equal(s.saves(), 1);
+  assert.deepEqual(s.went, ['reports']);
+});
+
+test("the bar's own Save, then another page: no question either, the move waits for that save", async () => {
+  const s = slowSave();
+  const saving = s.bar.saveAll();
+  await s.tick();
+  assert.equal(s.leave('jobs'), false);
+  assert.notEqual(s.dialog()?.open, true);
+  await s.answer({ok: true});
+  assert.equal((await saving).ok, true);
+  assert.deepEqual(s.went, ['jobs']);
+});
+
+test('a second Save during a save is the same save: its answer is the real one, never an early yes', async () => {
+  const s = slowSave();
+  const first = s.bar.saveAll(), second = s.bar.saveAll();
+  await s.tick();
+  await s.answer({ok: false, error: 'Notion is busy'});
+  assert.equal((await first).ok, false);
+  assert.equal((await second).ok, false);
+  assert.equal(s.saves(), 1);
+});
+
+test('leave question → Save refused: the person stays, a toast says why, the question is closed, and the next leave asks again', async () => {
+  const s = slowSave(), toasts = [];
+  bindSettingToast(toast => { toasts.push(toast); return {remove() {}}; });
+  s.leave('jobs');
+  s.dialog().close('save');
+  await s.tick();
+  await s.answer({ok: false, error: 'Notion is busy'});
+  assert.deepEqual(s.went, []);
+  assert.equal(s.dialog().open, false);
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0].body, /Locations: Notion is busy/);
+  s.leave('jobs');
+  assert.equal(s.dialog().open, true);
+  s.dialog().close('discard');
+  assert.deepEqual(s.went, ['jobs'], 'only this leave moves; the refused one is forgotten');
 });
 
 test('saveLabel names the scope on the bar and in the leave question (Strategy: "Save strategy changes")', () => {

@@ -97,7 +97,7 @@ export default {
   "nav41": "The details forms ask every time, one at a time",
   "nav43": "The answers forms reuse: confirm, change or add them",
   "nav45": "Must-haves, deal-breakers and the preferences that rank jobs",
-  "nav47": "Target roles (also your job board searches), level, work mode and minimum salary",
+  "nav47": "Target roles (also your job board searches), level and minimum salary",
   "nav49": "Skills, exclusions, companies and titles to skip, the digest minimum",
   "nav51": "Preferred and acceptable places, relocation, remote work",
   "nav52": "Reset search coverage",

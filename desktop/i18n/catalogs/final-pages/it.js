@@ -98,7 +98,7 @@ export default {
   "nav41": "I dati richiesti dai moduli, uno alla volta",
   "nav43": "Conferma, modifica o aggiungi le risposte riutilizzate",
   "nav45": "Requisiti, condizioni irrinunciabili e preferenze di classifica",
-  "nav47": "Ruoli desiderati, livello, modalità di lavoro e stipendio minimo",
+  "nav47": "Ruoli desiderati, livello e stipendio minimo",
   "nav49": "Competenze, esclusioni, aziende e titoli da ignorare, soglia del riepilogo",
   "nav51": "Luoghi preferiti e accettabili, trasferimento e lavoro remoto",
   "nav52": "Reimposta la copertura della ricerca",

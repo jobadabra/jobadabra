@@ -71,7 +71,6 @@ function draftOf(profile) {
 |---|---|
 | Countries | ${profile.places.country_wide.slice(0, 2).join(', ')} |
 | Home base | ${profile.places.top_tier[0]} |
-| Work mode | On-site, hybrid or remote |
 | Work permit / visa | ${profile.citizenship} citizen; ${profile.work_rights.join(', ')}. Needs sponsorship elsewhere |
 | Languages I can work in | ${profile.languages.join(', ')} |
 | Minimum seniority | Senior |
@@ -80,7 +79,7 @@ function draftOf(profile) {
 
 - Minimum acceptable: ❓
 `;
-  return {summary: `Roles for ${profile.name}.`, goals: {seniority: 'Senior', work_mode: 'On-site, hybrid or remote', minimum_salary: '', languages: profile.languages.join(', ')},
+  return {summary: `Roles for ${profile.name}.`, goals: {seniority: 'Senior', minimum_salary: '', languages: profile.languages.join(', ')},
     profile_markdown: markdown, answers_markdown: `# Eligibility\n\n- Work authorisation: ${profile.citizenship} citizen\n`, open_questions: [],
     search: {...withRoles({}, profile.roles), title_exclude_keywords: ['\\bintern(ship)?\\b', '\\bsales\\b', 'est[aá]gio', 'designer'], board_discovery_keywords: [profile.board],
       jobs_board_search_queries: profile.roles.slice(0, 2), quality_stack_keywords: [], locations: profile.places, remote_excluded_regions: [], google_jobs: profile.google},

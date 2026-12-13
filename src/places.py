@@ -13,6 +13,8 @@ import unicodedata
 from datetime import datetime, timezone
 from .ai.models import SMALL_MODEL
 from .ai.providers.contract import detail, reason
+from .country_codes import NAMES
+from .my_places import board_codes, board_places
 
 MODEL = SMALL_MODEL
 MAX_WORDS = 12          # place words asked about in one call
@@ -203,10 +205,10 @@ def plain_words(fragments):
 def place_words(search, groups=('top_tier', 'country_wide', 'abroad'), per_group=None, first_only=False):
     """The plain place words of a search, group by group in `groups` order, each once (at most `per_group` fragments that have a plain reading from each group; `first_only`: one word, the first spelling, of each fragment): the one reading every source uses
     (EURES, the employer-site reads): a fragment with no plain reading (a real regex) gives none."""
-    found = []
+    found, chosen = [], board_places(search)
     for group in groups:
         read = 0
-        for fragment in (search.get('locations') or {}).get(group) or []:
+        for fragment in chosen.get(group) or []:
             words = fragment_place_words(str(fragment))
             if not words:
                 continue   # a real regex has no place word and does not use one of the per_group slots (as terms() did)
@@ -221,9 +223,9 @@ def words_of(search):
     """The plain place words of a search that may need working out: not a regex (an alternation of plain spellings is each spelling), not one of the fixed regions,
     not shorter than three letters."""
     from .regions import region_of
-    found = []
+    found, chosen = [], board_places(search)
     for key in ('top_tier', 'country_wide', 'abroad'):
-        for fragment in ((search.get('locations') or {}).get(key) or []):
+        for fragment in (chosen.get(key) or []):
             for word in fragment_place_words(fragment):
                 if len(word) < 3 or region_of(fragment) or region_of(word) or word in found:
                     continue
@@ -245,7 +247,6 @@ def unread(search):
 def _country_named(word):
     """[the country] when the word is a country's English name (ISO table, src/country_codes.py), else []: a country needs no model's answer, so the
     central scout (no places cache in CI) and a first search still know "Moldova" is Moldova."""
-    from .country_codes import NAMES
     lowered = str(word).strip().casefold()
     return next(([name] for name in NAMES.values() if name.casefold() == lowered), [])
 
@@ -254,10 +255,13 @@ def countries(search, cache=None, limit=3):
     """The countries the search's places are in, the user's first places first (at most `limit`; None: all, as a region's every country):
     Swiss region words from the fixed table (src/regions.py), every other word from what the model said. [] when none is known yet."""
     from .regions import region_of
+    picked = [NAMES[code] for code in board_codes(search)]
+    if picked:   # Remote only: the countries they work from, from a fixed table (no model's answer is waited for)
+        return picked if limit is None else picked[:limit]
     cache = load() if cache is None else cache
-    found = []
+    found, chosen = [], (search or {}).get('locations') or {}
     for key in ('top_tier', 'country_wide', 'abroad'):
-        for fragment in ((search.get('locations') or {}).get(key) or []):
+        for fragment in (chosen.get(key) or []):
             for word in ([None] if region_of(fragment) else fragment_place_words(fragment)):
                 for country in ['Switzerland'] if word is None or region_of(word) else (cache.get(_key(word)) or {}).get('countries') or _country_named(word):
                     if country not in found:
