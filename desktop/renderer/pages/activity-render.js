@@ -7,7 +7,7 @@ import {number as displayNumber} from '../../i18n/format.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {runWarningLines, stepNote} from '../run-warnings.js';
-import {barState, failureHead, phaseStatus, runPill, runWarned, stoppedHead, notChecked, waitedHead} from '../run-status.js';
+import {aiLimitHead, barState, failureHead, phaseStatus, runPill, runWarned, stoppedHead, notChecked, waitedHead} from '../run-status.js';
 import {el, pill, tag} from '../components.js';
 import {icon} from '../icons.js';
 import {hasFullReport} from '../searches-view.js';
@@ -33,7 +33,7 @@ import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
 import {showStop} from '../stop-task.js';
-import {clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
+import {clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, nameOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
 import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
 import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
@@ -192,7 +192,7 @@ export function renderActivity(fresh) {
     if (warned) button.dataset.state = 'warn';
     const words = el('span', 'run-words');
     // A run's note says what it is for beyond its kind ("Re-scoring 75 older scores", lib/pipeline.js refresh), queued, running and done.
-    words.append(el('b', 'run-kind', kind.name), el('span', 'muted run-what', run.live ? [t('pagesDynamicActivity.m25'), run.note, searchPhase(run.step) || 'starting'].filter(Boolean).join(' · ') : run.waiting
+    words.append(el('b', 'run-kind', nameOf(run)), el('span', 'muted run-what', run.live ? [t('pagesDynamicActivity.m25'), run.note, searchPhase(run.step) || 'starting'].filter(Boolean).join(' · ') : run.waiting
       ? [run.note, t('pagesDynamicActivity.m26', {"after": run.after})].filter(Boolean).join(' · ')
       : [run.note, capital(outcome(run)), WHERE[run.where]].filter(Boolean).join(' · ')));
     if (byYou(run)) words.lastChild.prepend(tag(t('pagesExtraCommon.byYouTitle'), {title: t('pagesActivityMore.youStarted')}), ' ');
@@ -294,7 +294,7 @@ export function renderActivity(fresh) {
   // took, what it cost and where it ran (the mockup's "Nothing new · Finished 18:06 · 62 s · GitHub").
   const status = !run ? null : runPill({...run, kind: kindOf(run)}, {long: true});
   $('activity-icon').replaceChildren(...(kind ? [icon(kind.line)] : []));
-  $('activity-selected').textContent = run ? kind.name : t('pagesStatus.nothingRunShort');
+  $('activity-selected').textContent = run ? nameOf(run) : t('pagesStatus.nothingRunShort');
   $('activity-status').replaceChildren(...(status ? [pill(...status)] : []));
   showStop($('activity-stop'), run?.live ? run : null);   // a task this Mac runs can be stopped from its detail too
   // What it found, without repeating the task's name ("Gmail check: 4 new emails…" → "4 new emails…").
@@ -305,7 +305,7 @@ export function renderActivity(fresh) {
   // A stopped run's box says why in full: the header doesn't repeat it.
   // A box that names what happened in full (stopped, couldn't start, stopped unexpectedly): the header doesn't repeat it.
   // Any failure the top names says its reason there: the header never repeats it (owner, 25 Oct 2026: one fact, said once).
-  const boxSaysIt = run && (stoppedHead({...run, kind: kindOf(run)}) || waitedHead({...run, kind: kindOf(run)}) || !!failureHead({...run, kind: kindOf(run)})?.problem);
+  const boxSaysIt = run && (!!aiLimitHead({...run, kind: kindOf(run)}) || stoppedHead({...run, kind: kindOf(run)}) || waitedHead({...run, kind: kindOf(run)}) || !!failureHead({...run, kind: kindOf(run)})?.problem);
   const said = run && !run.live && !hasCard && !boxSaysIt ? capital(String(outcome(run)).replace(new RegExp(`^${kind?.name || ''}:\\s*`, 'i'), '')) : '';
   const seconds = run?.endedAt && run.startedAt ? Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000) : null;
   // A run that used no AI shows no cost: "$0" on every row was noise.
@@ -314,8 +314,9 @@ export function renderActivity(fresh) {
   show($('activity-unqueue'), !!run?.waiting && !!run.id);
   $('activity-unqueue').dataset.id = run?.waiting ? idOf(run) : '';
   // The run's result in one line goes in its card's top when that top is drawn (subLine(false)): the header says it only when no top does.
+  const note = run?.rescoreJob ? '' : run?.note;   // its title says "1 job" already
   const subLine = withSaid => (!run ? '' : run.waiting ? [run.note, queued.waiting, queued.place].filter(Boolean).join(' · ') : [
-    run.note,
+    note,
     run.live ? (run.startedAt ? t('pagesShortActivity.m43', {"hhmm": hhmm(Date.parse(run.startedAt))}) : '') : withSaid && said,   // the step is the card's top (one fact, once)
     !run.live && t('pagesShortActivity.m44', {"hhmm": hhmm(Date.parse(run.endedAt || run.startedAt))}),
     !run.live && seconds > 0 && (seconds < 90 ? `${seconds} s` : t('pagesShortActivity.m45', {"value1": Math.round(seconds / 60)})),
@@ -395,6 +396,9 @@ export function renderActivity(fresh) {
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
   if (top.clean) $('activity-sub').textContent = subLine(false);
   if (headline) headline.hidden = top.clean;
+  // Plain text under the top only when it adds something (owner, 14 Dec 2026: "Re-scored 1 job" and "Insight failed" stood twice): the top's own title, or a bare "<name> failed", is said already.
+  const bare = $('activity-result').textContent.trim();
+  if (bare === $('activity-warnings-title').textContent.trim() || (!run?.ok && / failed$/.test(bare) && !bare.includes('\n'))) show($('activity-result'), false);
   // The top's Run again is the one way to run it again: the header's Check Gmail now would be a second button for the same thing.
   if (!$('activity-warnings-again').hidden || (!$('activity-warnings-fix').hidden && $('activity-warnings-fix').dataset.rerun)) show($('check-mail'), false);
   if (top.next) show($('activity-go'), false);   // the card's top offers it: the header does not repeat it

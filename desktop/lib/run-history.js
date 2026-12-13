@@ -217,11 +217,13 @@ function partialNoticeBody(run, locale) {
   return partialWords(run, run.new, locale === undefined ? undefined : completionGuide(locale)) + '.'
     + completionWords(locale, 'look', {}, ' Click to see what it said.');
 }
+const retryTime = (run, locale = 'en') => new Intl.DateTimeFormat(locale, {hour: '2-digit', minute: '2-digit'}).format(new Date(run.retryAt));
 function noticeText(run, locale) {
   if (!NAMES[run.kind] && run.kind) return null;
   const text = (key, variables, canonical) => completionWords(locale, key, variables, canonical);
   const where = run.where === 'github' ? text('where', {}, ' (on GitHub)') : '';
   const name = text(`kind_${run.kind || 'search'}`, {}, NAMES[run.kind] || 'Find jobs');
+  if (run.ok === false && run.retryAt) return {title: text('busyRetry', {name}, `${name} is waiting for the AI`), body: text('busyRetryBody', {time: retryTime(run, locale)}, `It tries again by itself at ${retryTime(run, locale)}.`)};
   if (run.ok === false || run.off) return {title: text('failed', {name, where}, `${name} had problems${where}`), body: text('failedBody', {}, 'Click to see what happened.')};
   if (run.kind === 'mail') {
     const count = run.updates?.length ?? Number(/(\d+) update/.exec(run.result || run.summary || '')?.[1] || 0);

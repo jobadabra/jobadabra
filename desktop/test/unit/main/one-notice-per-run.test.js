@@ -76,3 +76,31 @@ test('a warned run says what warned in plain words: a count, never a host, a nam
     assert.doesNotMatch(body, /\{|Wikidata|JSONDecode|HTTP|why[A-Z]/, locale);
   }
 });
+
+// What the app sends as the rows change, with the window behind (one array of rows per step); `running`: the press still going.
+function steps(list) {
+  let rows = [], running = null, settings = {displayLanguage: 'en'};
+  const sent = [];
+  const app = createAppNotify({DEMO: false, Notification: {isSupported: () => false}, app: {}, targets: {clean: x => x}, getRunning: () => running,
+    getStorage: () => ({settings: () => settings, saveSettings: more => { settings = {...settings, ...more}; }, secret: () => '', readText: () => JSON.stringify(rows)}),
+    toWindow: (...args) => sent.push(args), getWindow: () => ({isFocused: () => false})});
+  app.announceRuns();
+  for (const step of list) { rows = step.rows; running = step.running || null; app.announceRuns(); }
+  return sent.filter(([channel]) => channel === 'toast').map(([, toast]) => toast);
+}
+
+test('one search, one pop-up: its stored row ends first, then the press (owner, 14 Dec 2026)', () => {
+  const started = new Date(Date.now() - 170000).toISOString(), ended = new Date().toISOString();   // clock: relative — announceRuns skips a run that ended over 5 min ago
+  const row = {id: 7, pageId: 'p', kind: 'search', where: 'mac', ok: true, warned: true, new: 92, startedAt: started, endedAt: ended};
+  const own = {id: 8, kind: 'search', trigger: 'schedule', where: 'mac', ok: true, new: 92, endedByTime: true, log: [], startedAt: started, endedAt: ended};
+  const said = steps([{rows: [row], running: {id: 8, kind: 'search', startedAt: started}}, {rows: [own]}]);
+  assert.deepEqual(said.map(toast => toast.title), ['Scheduled job search ended at the time limit']);
+  assert.equal(said[0].slot, 'run:search', 'the next search takes its place');
+});
+
+test('a search that found few jobs says so in its own pop-up, not in a second one', () => {
+  const now = new Date().toISOString();   // clock: relative — as above
+  const said = steps([{rows: [{id: 9, kind: 'search', trigger: 'schedule', where: 'mac', ok: true, new: 0, log: [], startedAt: now, endedAt: now}]}]);
+  assert.equal(said.length, 1);
+  assert.match(said[0].body, /No jobs added this time\. Click to see what would bring more\./);
+});

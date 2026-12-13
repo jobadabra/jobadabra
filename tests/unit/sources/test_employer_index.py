@@ -472,7 +472,7 @@ class DebuggableTests(unittest.TestCase):
         line = scout.publish_summary(feeds, [{}, {}, {}], [{'board': 'arbeitnow'}])
         self.assertEqual(line, 'Pool in this publish: 3 shared feeds read, 1 feeds with labels, 1 quiet marks, 1 with outcome totals, 1 boards with stats | quiet for photography: B')
 
-    def test_a_share_the_site_trimmed_is_a_warning_in_the_log(self):
+    def test_a_share_the_site_trimmed_is_a_line_in_the_log(self):
         import io
         from contextlib import redirect_stdout
         from src import contribute

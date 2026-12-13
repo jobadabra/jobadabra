@@ -86,6 +86,22 @@ def refused(error):
     return limit
 
 
+def own_line(error):
+    """A line of our own Built-in AI reached (a day's, a month's, the trial's), as the contract's `AiLimit` in the site's own words, or None. The site names the line in a field (`capped`,
+    jobadabra-web shared/free-ai.js); its minute's limit and a provider's own 429 have none, and stay "busy, try again".
+    Why (14 Dec 2026, the owner's Insight): the raw 429 left here as RateLimitError, so a day's use that resets tomorrow was told as "Too many requests … wait a few minutes, then run it again"."""
+    if getattr(error, 'status_code', None) != 429:
+        return None
+    body = getattr(error, 'body', None)
+    body = body.get('error', body) if isinstance(body, dict) else {}
+    line = body.get('capped') if isinstance(body, dict) else None
+    if line not in ('day', 'month', 'trial'):
+        return None
+    limit = AiLimit(str(body.get('message') or 'The Built-in AI limit was reached.'), final=True)
+    limit.ai_status, limit.code = 429, f'free-ai-{line}'
+    return limit
+
+
 class AnthropicApi(Adapter):
     name, family = 'api', 'claude'
     label = 'Anthropic API'
@@ -97,8 +113,10 @@ class AnthropicApi(Adapter):
     def complete(self, request):
         try:
             response = self.client.messages.create(**for_api(request.params))
-        except Exception as error:   # noqa: BLE001 - only a refused key is mapped; every other SDK error leaves as it was
+        except Exception as error:   # noqa: BLE001 - only a refused key and our own AI's line are mapped; every other SDK error leaves as it was
             if key_refused(error):
                 raise refused(error) from error
+            if limit := own_line(error):
+                raise limit from error
             raise
         return named_by_answer(response)

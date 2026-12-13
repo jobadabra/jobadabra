@@ -10,7 +10,7 @@ import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
 import {AI_BUSY, groupWarnings, humanError, limitedJobs, plainError, sentences} from '../run-warnings.js';
-import {aiLimitHead, failedOutcome, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun} from '../run-status.js';
+import {aiLimitHead, failedOutcome, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun} from '../run-status.js';
 import {el} from '../components.js';
 import {parseRunMessage} from '../run-cards.js';
 import {parseVisits} from '../visits-card.js';
@@ -102,10 +102,15 @@ export const KIND = {search: {icon: '🔎', line: 'search', name: t('pagesCommon
   readyToSend: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text334')}, applyForMe: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text337')}};   // a scheduled run's report (lib/scheduled-report.js), named as in Settings → Schedules
 export const KITS_CARD = new Set(['kits', 'prepare', 'tailor']);   // the runs whose result is a list of jobs on the kits card
 export const kindOf = run => (KIND[run?.kind] ? run.kind : 'search');
+/** What a run is called: its kind's name, or what it did when the kind is only where it is kept. Why (14 Dec 2026, owner: "do we still need 'Today's list' as an action?"): the scores after a search are kept
+ *  as a list refresh (mode score), so they were titled "Today's list". Only Telegram's /today makes that list. */
+export const nameOf = run => (run?.rescoreJob ? t('pagesActivity.rescoreOne') : run?.scoreQueue || run?.mode === 'score' ? t('pagesActivity.scoring') : KIND[kindOf(run)].name);
 export const WHO = {schedule: t('pagesFinalCopy.scheduled'), you: t('pagesExtraCommon.byYou'), first: t('pagesExtraCommon.firstCheck')};
 export const WHERE = {github: 'GitHub', mac: t('pagesFinalCopy.thisMac'), cloud: t('pagesExtraCommon.ourServers')};  // where a run ran, after who started it
 // The warnings in one plain sentence (the list is one click away).
 export function warningSummary(warnings) {
+  const free = freeLine(warnings);   // our Built-in AI's own line: its words, never a spending limit's
+  if (free) return `${free.summary} ${free.hint}`;
   // The Anthropic account's spending limit: jobs were left unscored. Said plainly, with what to do.
   const limited = limitedJobs(warnings);
   if (limited && warnings.some(text => /Claude Code/.test(text))) {  // the user's own Claude Code: its plan's usage window

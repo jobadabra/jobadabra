@@ -15,7 +15,7 @@ export const NEXT = {
   visits: {when: c => c.added > 0, label: c => t('helperState.seeNewJobs', {count: c.added}), view: 'jobs'},
   scout: {label: () => t('helperState.seeEmployers'), view: 'employers'},
   today: {label: () => t('helperState.seeMatches'), view: 'jobs'},
-  rescore: {label: () => t('helperState.seeMatches'), view: 'jobs'},
+  rescore: {label: c => (c.one ? t('helperState.seeJobs') : t('helperState.seeMatches')), view: 'jobs'},   // one job: there are no "top matches" to see
   kits: {label: () => t('helperState.seeApplications'), view: 'jobs'},
   tailor: {when: c => c.made !== 0, label: () => t('helperState.seeCvs'), view: 'jobs'},   // Why (#3639, 12 Nov 2026): a run with nothing to tailor ended "See the CVs in Jobs"; `made` is what the run recorded (pipeline.work), 0 = none; a run that recorded none (older rows) keeps the link
   prepare: {label: () => t('helperState.seeApplication'), view: 'jobs'},
@@ -43,7 +43,7 @@ export function compactRun(run, {name = t('helperState.aTask'), kind = run?.kind
   const [label, tone] = runPill({...run, kind}, {long: true});   // "No result" for a run that saved nothing (run-status.js unsavedRun), as everywhere
   const failed = failureHead({...run, kind}, name);
   const added = Number(run.new) || 0;
-  const counts = {added, asks: Number(asks) || 0, made: run.made == null ? null : Number(run.made) || 0}, step = NEXT[kind];
+  const counts = {added, one: !!run.rescoreJob, asks: Number(asks) || 0, made: run.made == null ? null : Number(run.made) || 0}, step = NEXT[kind];
   const worked = run.ok && !run.off && label !== t('helperState.noResult');
   // Up to three buttons once it ended (owner, 25 Oct 2026: "2-3 action buttons… View details… If an action failed we should have Run again"): the kind's next
   // step or a failure's fix, Run again for any run that did not end well, and View details (always, drawn by pages/run-banner.js).

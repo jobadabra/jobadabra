@@ -1,6 +1,7 @@
 // "Few new jobs" nudge (owner, 7 Oct 2026: "popup a dialog/button to recommend more methods if the last Search for new jobs found 0 or close"):
 // after a finished jobs check with fewer than FEW new jobs (STREAK checks in a row), once per such check: a notification and
 // an in-app prompt that open that run's "Few new jobs" box, a dot on Strategy, and one Telegram line at most once a week.
+import {completionText} from '../i18n/completion-notices.js';
 import {notificationText} from '../i18n/user-notifications.js';
 import {parseDigest} from '../renderer/run-cards.js';
 
@@ -32,6 +33,11 @@ export function due(found, settings = {}, now = Date.now()) {
   return {notify: true, telegram: !settings.fewJobsTelegramAt || now - settings.fewJobsTelegramAt >= TELEGRAM_EVERY_MS};
 }
 
+/** The run's own notice with the way to more jobs in place of its "Click to see what it said.": one toast says both. */
+export const joined = (body, locale = 'en') => {
+  const look = completionText(locale, 'look');
+  return `${body.endsWith(look) ? body.slice(0, -look.length) : body}${completionText(locale, 'fewMore')}`;
+};
 /** Format only authored nudge copy for an explicit end-user language; source counts and run identity remain unchanged. */
 export const words = (found, locale = 'en') => ({
   title: notificationText(locale, 'fewTitle'),

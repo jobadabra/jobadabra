@@ -20,10 +20,14 @@ import {nextApplyAt} from './scheduled-apply.js';
 import {serversNextAt} from './one-place.js';
 import {log as appLog} from './log.js';
 import {runState} from './run-state.js';
-import {runTone, toneOf} from '../renderer/toast-tone.js';
+import {runTone, slotOf, toneOf} from '../renderer/toast-tone.js';
+
+/** Whether a finished stored row belongs to the press still running on this Mac (`running`: pipeline.running()). A minute of slack: Notion keeps start times to the minute. Pure. */
+export const ofRunningPress = (run, running) => !!running && !running.waiting && running.where !== 'github' && run.where === 'mac' && !!run.pageId && !run.log
+  && Date.parse(run.startedAt) >= Date.parse(running.startedAt) - 60000;
 
 export function createAppNotify(ctx) {
-  const {DEMO, Notification, app, getStorage, targets, toWindow, getWindow, showPopup} = ctx;
+  const {DEMO, Notification, app, getStorage, targets, toWindow, getWindow, showPopup, getRunning = pipeline.running} = ctx;
   useBotApi(telegram.api);   // the waiting-application message reaches the person's own bot through the same sender (lib/waiting-message.js)
   // A system notification; clicking it brings the app to the front and, with a target (renderer/targets.js: a page, a section, a run's result, a job's row),
   // opens it. The target may also be a function (the older callers). The same message as a window toast carries the target too.
@@ -41,18 +45,19 @@ export function createAppNotify(ctx) {
   /**
    * One notice, said in one place (owner, 13 Dec 2026): the app in front, a toast; behind another app, a system notification; never both.
    * tone: the toast's kind (renderer/toast-tone.js); warn and bad toasts stay until clicked or closed, `stay: true` keeps a good one too. system: always a system notification (an interview in 10 minutes).
+   * slot: the kind of news (run:search); a newer toast of a slot takes the older one's place (renderer/pages/startup.js toastMessage).
    * kind: a run's kind, for its icon in the history (lib/notice-history.js); place: where that history leads when `target` is a function.
    * popup ({yes, no, text, glyph, run, then, atOnce}): it needs the person, so the window shows a pop-up with the action, in front or waiting for their return. `run` is what "yes" does here, `then` what it
    * does in the window (renderer/own-popup.js); atOnce: a click on the notification is that "yes". -> {close()}: the need is over, the pop-up goes.
    */
-  function notify(title, body, target = null, tone = 'info', {stay = ['warn', 'bad'].includes(toneOf(tone)), system = false, popup = null, kind = '', place = null} = {}) {
+  function notify(title, body, target = null, tone = 'info', {stay = ['warn', 'bad'].includes(toneOf(tone)), system = false, popup = null, kind = '', place = null, slot = ''} = {}) {
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
     const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then});
     asked?.answer.then(said => { if (said === 0) popup.run?.(); });
     const close = () => asked?.close();
     const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);
-    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, kept: true, stay, target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
+    const toast = hint => { if (!asked) toWindow('toast', {title, body, hint, notice: true, kept: true, stay, ...(slot ? {slot} : {}), target: typeof target === 'function' ? null : targets.clean(target), tone: toneOf(tone)}); };
     if (!system && getWindow()?.isFocused()) { appLog('notify', asked ? 'pop-up in the window' : 'toast in the window', {title}); toast(false); return {close}; }
     if (!Notification.isSupported() || notificationsBlocked) { appLog('notify', 'window toast only', {title, blocked: notificationsBlocked}); toast(false); return {close}; }
     // Why (7 Nov 2026, desktop localization): callers format trusted platform templates before inserting personal values; sinks preserve the finished message.
@@ -84,7 +89,7 @@ export function createAppNotify(ctx) {
     runState.pendingCloud = waiting;
     const settings = getStorage().settings();
     const cloud = cloudNextAt(settings);  // Always on: GitHub's schedule (the Mac's own is off then)
-    return {runs: shownRuns(runs), running: pipeline.running() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
+    return {runs: shownRuns(runs), running: getRunning() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
       nextStep: settings.nextStep || null,   // what the newest Find jobs run's card says comes next (plan P3; read fresh at each redraw, renderer/pages/next-step-line.js)
       nextSearchAt: serversNextAt() ?? nextAt(settings) ?? cloud.search, nextMailAt: nextMailAt(settings) ?? cloud.mail,
       nextReadyAt: nextApplyAt(settings, 'ready'), nextApplyAt: nextApplyAt(settings, 'apply'),
@@ -98,32 +103,40 @@ export function createAppNotify(ctx) {
   const announced = new Set();
   let announcing = false;
   function announceRuns() {
-    const {runs} = activity();
+    const {runs: listed, running} = activity();
+    // Why (14 Dec 2026, owner's picture: one search, "finished with warnings" and then "ended at the time limit"): the engine closes its stored row before the press ends (its employer steps follow), and
+    // that row has another id than the press's own record. While a press runs on this Mac, a row of its time with no record here is the press's: it is said once, when the press ends.
+    const runs = listed.filter(run => !ofRunningPress(run, running));
     if (!announcing) { runs.forEach(run => announced.add(run.id)); announcing = true; return; }  // history, not news
+    const few = dueNudge(runs);
     for (const run of runs) {
       if (announced.has(run.id)) continue;
       announced.add(run.id);
       if (Date.now() - Date.parse(run.endedAt || run.startedAt) > 5 * 60000) continue;
       if (run.kind === 'prepare' && run.where === 'mac') continue;  // prepareKit gives its own ("Press Apply…")
-      if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', run); continue; }
+      const more = few?.found.runId === run.id;   // few new jobs: said in this run's own notice, never a second one beside it
+      if (more) few.said = true;
+      if (DEMO || getWindow()?.isFocused()) { toWindow('runEnded', more ? {...run, fewJobs: true} : run); continue; }
       const locale = notificationLanguage(getStorage());
       const note = notCheckedNotice(run, locale) || runHistory.notice(run, locale);
-      if (note) notify(note.title, note.body, note.target, runTone(run), {kind: run.kind});   // a click opens that run's result
+      if (note) notify(note.title, more ? fewJobs.joined(note.body, locale) : note.body, note.target, runTone(run), {kind: run.kind, slot: slotOf(run)});   // a click opens that run's result
     }
-    nudgeFewJobs(runs);
+    if (few) nudgeFewJobs(few);
   }
 
   // Two jobs checks in a row with few new jobs (lib/few-jobs.js): once per streak, open that run's "Few new jobs" box; a dot on Strategy;
   // one Telegram line at most weekly (Always on users are rarely in the app).
-  function nudgeFewJobs(runs) {
-    if (DEMO) return;   // demo runs are fictional, and a prompt would land in the middle of the demo window's tests
+  function dueNudge(runs) {
+    if (DEMO) return null;   // demo runs are fictional, and a prompt would land in the middle of the demo window's tests
     const found = fewJobs.streak(runs);
     const what = fewJobs.due(found, getStorage().settings());
-    if (!what.notify) return;
+    return what.notify ? {found, what, said: false} : null;
+  }
+  function nudgeFewJobs({found, what, said: joined}) {
     getStorage().saveSettings({fewJobsNudgedFor: found.runId, ...(what.telegram ? {fewJobsTelegramAt: Date.now()} : {})});
     const said = fewJobs.words(found, notificationLanguage(getStorage()));
     appLog('advice', 'few new jobs nudge', {run: found.runId, counts: found.counts.join(','), telegram: what.telegram, decidedBy: 'two weak checks in a row'});
-    notify(said.title, said.body, {run: found.runId}, 'warn');
+    if (!joined) notify(said.title, said.body, {run: found.runId}, 'warn', {slot: slotOf({kind: 'search'})});
     toWindow('few-jobs', {runId: found.runId});
     const token = getStorage().secret('TELEGRAM_BOT_TOKEN'), chat = getStorage().settings().telegramChatId;
     if (what.telegram) noteFew(getStorage(), found);   // the daily message says it where a channel has joined

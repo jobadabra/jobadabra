@@ -45,17 +45,19 @@ function overDialog(toasts) {
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
-  let hint = false, action = null, notice = false, stay = false, kept = false, about = '';
+  let hint = false, action = null, notice = false, stay = false, kept = false, about = '', slot = '';
   // action: {label, run}, the next step, run by a click on the pop-up itself (owner, 7 Oct 2026: "Role added" said nothing about what to do next;
   // 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action"). No button in a pop-up.
-  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false, kept = false, kind: about = ''} = title);
+  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false, kept = false, kind: about = '', slot = ''} = title);
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
-  for (const old of $('toasts').children) if (old.dataset.key === `${title}\n${body}`) old.remove();
+  // slot: a kind of news with one place (a finished run of one kind, renderer/toast-tone.js slotOf): the newest takes the older one's place.
+  for (const old of [...$('toasts').children]) if (old.dataset.key === `${title}\n${body}` || (slot && old.dataset.slot === slot)) old.remove();
   const kind = toneOf(tone);
   const toast = Object.assign(document.createElement('div'), {className: `toast tone-${kind}`});
   toast.append(icon(TONES[kind], 'icon toast-icon'));
   toast.dataset.key = `${title}\n${body}`;
+  if (slot) toast.dataset.slot = slot;
   toast.append(Object.assign(document.createElement('b'), {textContent: title}), Object.assign(document.createElement('span'), {textContent: body}));
   if (hint) toast.append(Object.assign(document.createElement('small'), {textContent:
     settingsText(window.pilot.platform === 'win32' ? 'toastPermissionWindows' : 'toastPermissionMac')}));

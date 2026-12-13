@@ -103,7 +103,8 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     $('activity-warnings-again').dataset.rerun = alsoAgain ? kindOf(run) : '';
     show($('activity-warnings-log'), hasLog && (!run?.live || !!head?.viewLog || warnings.length > 0));   // every ended run's top offers its log (owner, 25 Oct 2026: "here is the log")
     show($('activity-warnings-limit'), limited > 0);
-    const grouped = newDetails(groupWarnings(head?.delivery ? warnings.filter(line => !head.lines.includes(line)) : warnings), head?.delivery ? head.hint : summary);
+    // said: the box's words are the whole story (our Built-in AI's line, a busy AI asked again): the raw line stays in the technical log.
+    const grouped = head?.said ? [] : newDetails(groupWarnings(head?.delivery ? warnings.filter(line => !head.lines.includes(line)) : warnings), head?.delivery ? head.hint : summary);
     // One line needs no toggle: it is shown. Two or more fold behind "View N details".
     const single = grouped.length === 1;
     const listShown = single || (grouped.length > 0 && !$('activity-warnings-list').hidden && $('activity-warnings-list').dataset.for === String(run?.id));

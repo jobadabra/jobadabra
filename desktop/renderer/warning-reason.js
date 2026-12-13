@@ -6,6 +6,7 @@ import {deliveryHead} from './run-status.js';
 
 // The lines the engine prints (src/scout_candidates.py, scout_role_search.py, scout_hiring.py, scout_run.py), first kind that has one wins.
 const KINDS = [
+  ['whyFreeAi', line => /\bfree-ai-(?:day|month|trial)\b/.test(line)],
   ['whyAi', line => isSpendingLimit(line) || !!stopCause(line) || AI_BUSY.test(line)],
   ['whyLists', line => /^candidate source skipped: |^Wikidata .+ skipped \(/.test(line)],
   ['whySearches', line => /^(?:role|hiring) search .*skipped: /.test(line)],

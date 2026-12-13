@@ -1,0 +1,53 @@
+// A busy AI on the day's insight is asked again by itself, later each time and at most 3 times a day; our own daily limit never is (owner, 14 Dec 2026).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {nextTry, retryDue} from '../../../lib/ai-retry.js';
+import {insightDue} from '../../../lib/schedule.js';
+import {notice} from '../../../lib/run-history.js';
+import {aiLimitHead, runPill} from '../../../renderer/run-status.js';
+import {runTone} from '../../../renderer/toast-tone.js';
+
+const now = Date.UTC(2026, 11, 14, 5, 7), busy = ['anthropic.RateLimitError: Error code: 429 - busy'];
+const capped = ['AI limit reached: Anthropic API cannot go on (HTTP 429 free-ai-day, model claude-haiku-5-5, engine api, said "You reached today\'s Free AI use.")'];
+
+test('15, 30, 60 minutes, then no more that day; the next day starts again', () => {
+  let kept = null, at = now;
+  for (const minutes of [15, 30, 60]) {
+    kept = nextTry({ok: false}, busy, kept, at);
+    assert.equal(Date.parse(kept.at) - at, minutes * 60000);
+    assert.equal(retryDue(kept, Date.parse(kept.at) - 1), false);
+    at = Date.parse(kept.at);
+    assert.equal(retryDue(kept, at), true);
+  }
+  assert.equal(nextTry({ok: false}, busy, kept, at), null);
+  assert.equal(nextTry({ok: false}, busy, kept, at + 86400000).tries, 1);
+});
+
+test('only a busy AI: not our daily limit, not a stop, not a success, not another error', () => {
+  for (const [run, log] of [[{ok: false}, capped], [{ok: false}, [...busy, ...capped]], [{ok: false, stopped: 'you'}, busy], [{ok: true}, busy], [{ok: false}, ['KeyError: x']]]) assert.equal(nextTry(run, log, null, now), null);
+});
+
+test('a kept try makes the insight due again the same day', () => {
+  const settings = {setupDone: true, lastInsightAt: new Date(now).toISOString(), insightRetry: nextTry({ok: false}, busy, null, now)};
+  assert.equal(insightDue(settings, now + 14 * 60000), false);
+  assert.equal(insightDue(settings, now + 15 * 60000), true);
+});
+
+test('the notice and the card say when, as news and not as a failure', () => {
+  const run = {id: 1, kind: 'insight', ok: false, log: busy, retryAt: new Date(now).toISOString()};
+  assert.equal(notice(run).title, 'Insight is waiting for the AI');
+  assert.match(notice(run).body, /tries again by itself at \d/);
+  assert.match(aiLimitHead(run, 'Insight').hint, /Next automatic try/);
+  assert.equal(runTone(run), 'info');
+  assert.equal(runPill(run)[0], 'Tries again');
+});
+
+test('our Built-in AI daily limit says its own words and the way on, never "wait a few minutes"', () => {
+  for (const ok of [true, false]) {
+    const head = aiLimitHead({kind: 'insight', ok, log: capped}, 'Insight');
+    assert.match(`${head.summary} ${head.hint}`, /today's Built-in AI.*resets tomorrow/);
+    assert.deepEqual([head.fix.view, head.fix.url], ['settings', undefined]);
+  }
+  assert.equal(aiLimitHead({kind: 'search', ok: true, log: capped}), null, 'a search that still found jobs is not "could not finish"');
+  assert.match(notice({id: 1, kind: 'insight', ok: true, warned: true, result: 'Insight paused', log: capped}).body, /Built-in AI limit/);
+});
