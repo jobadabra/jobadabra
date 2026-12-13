@@ -73,7 +73,8 @@ export const sessionLabel = (item, {tab = null, formReady = false, linkOff = fal
 const WORKING = [t('helpers.stageApplying'), t('helperState.formOpen'), t('helperState.readySubmit'), t('helperState.filling'), t('helperState.submittingSoon'), t('helperState.submitting')];   // a queued hidden-browser job ("Queued") only waits: not active
 // A hidden-browser job in one of these states is the person's to act on: its label is the amber "Ready for review" / "Needs you", though its session status is not 'input'
 // (lib/terminals.js sets 'input' only for an asked question; background-apply-controller.js reports "Form filled…" as done and a hand-over as a plain note).
-const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', 'needs_user_handoff', 'manual_submit_required']);
+const HANDED_OVER = new Set(['needs_user_handoff', 'manual_submit_required']);
+const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', ...HANDED_OVER]);
 /**
  * The one dock bucket of a session: 'needs' (the person acts: a question, a form to review, a hand-over), 'waiting' (nothing runs now: a hidden job queued for its turn, a form whose Chrome tab
  * was closed), 'active' (working), or null (finished: submitted, ended, failed).
@@ -110,6 +111,8 @@ export const dockCounts = (items, gone = () => false) => {
 export function sessionUrgency(item, ready = false) {
   // Why (2026-10-28, #2392 review): a queued hidden job only waits its turn, so the nav badge does not count it as working; the state decides, never its label.
   if (item.background?.state === 'queued') return 4;
+  // Why (13 Dec 2026, practice run): a hidden job handed to the person has no 'input' status, so the menu said "1 session filled" beside six that waited for them; the dock counted them already.
+  if (HANDED_OVER.has(item.background?.state)) return 0;
   if (item.status === 'input' && !sessionReview(item, ready)) return 0;
   if (sessionReview(item, ready) && !ready) return 1;
   if (isLive(item) && item.status === 'running') return 2;

@@ -33,7 +33,12 @@ before(() => {
     const opened = await kit.until(() => !document.getElementById('ss-apps').hidden && document.getElementById('ss-ready').hidden, 'an application opened from the menu to show on Applications');
     document.dispatchEvent(new window.Event('open-ready-tab'));
     const again = await kit.until(() => !document.getElementById('ss-ready').hidden, 'the palette entry to show the tab');
-    return {...seen, opened, again};
+    // A check the schedule stored while the tab is open, as main tells it (preload onReadinessStored -> pages/jobs-triage.js heardStored).
+    const {heardStored} = await import('./pages/jobs-triage.js'), rowsNow = () => [...document.querySelectorAll('.ready-group[data-group=auto] .review-item b')].map(node => node.textContent);
+    const before = rowsNow();
+    heardStored({url: 'https://jobs.ready-tab.example/roles/4', read: {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: [], match: {missing: [], unjudged: 0, unnamed: 0}}});   // words-ok: our own read's fields
+    const live = await kit.until(() => rowsNow().includes('Tab Engineer 4'), 'the stored check to show on the open tab');
+    return {...seen, opened, again, before, live};
   }});
 });
 
@@ -53,4 +58,10 @@ test('an application opened from the menu shows on Applications, and the palette
 test('the tab submits nothing: no Submit button on it, and the app was asked for no application', live, () => {
   assert.ok(!Object.values(screen.result.groups).flat().some(([, label]) => /^submit/i.test(label)));
   assert.deepEqual(screen.log.filter(line => line.includes('a blocked action was called')), []);
+});
+
+// Why (13 Dec 2026, the end-to-end run): the report said 8 jobs and the tab showed 6, because nothing told the window about the checks the schedule stored.
+test('a check the schedule stores while the tab is open shows at once, without a new list read', live, () => {
+  assert.ok(!screen.result.before.includes('Tab Engineer 4'));
+  assert.equal(screen.result.live, true);
 });

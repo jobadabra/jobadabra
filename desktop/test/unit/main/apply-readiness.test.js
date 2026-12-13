@@ -8,11 +8,11 @@ const JOB = {url: 'https://jobs.example/a', code: 'ab12', title: 'SRE', kit: fal
 const SIMPLE = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true, simple: true, why: 'a simple form', questions: ['Notice period', 'Phone']};
 const NOW = new Date('2026-11-07T10:00:00Z');
 
-function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}]))} = {}) {
+function make({record = {id: 'r1', apply_readiness: ''}, read = SIMPLE, match = async asked => Object.fromEntries(asked.map(item => [item.url, {missing: [], unjudged: 0}])), onStored} = {}) {
   const calls = {kit: [], read: 0, store: []};
   const readiness = createReadiness({storage: {}, clock: () => NOW,
     prepareKit: async (code, name) => { calls.kit.push([code, name]); return {ok: true}; },
-    readForm: async () => { calls.read += 1; return read; }, match,
+    readForm: async () => { calls.read += 1; return read; }, match, onStored,
     call: async (_, entity, method, kwargs) => { calls.store.push([entity, method, kwargs]); if (method === 'get') return record; record = {...record, ...kwargs.fields}; return record; }});
   return {readiness, calls, record: () => record};
 }
@@ -178,4 +178,14 @@ test('a failed match leaves the read unmatched and unstored, never ready on a gu
   const done = await readiness.checkOne(JOB);
   assert.equal(done.check.match, undefined);
   assert.equal(calls.store.some(([, method]) => method === 'update'), false);
+});
+
+// Why (13 Dec 2026, the end-to-end run): the schedule stored 8 checks, the window never heard of them, and Ready to send showed 6 jobs where the report said 8.
+test('every stored check is told to the window, whoever asked for it; one that was not stored is not', async () => {
+  const told = [], made = make({onStored: (...args) => told.push(args)});
+  await made.readiness.checkOne({...JOB, kit: true});
+  assert.deepEqual(told.map(([url, read]) => [url, read.match.missing]), [[JOB.url, []]]);
+  const none = make({record: null, onStored: (...args) => told.push(args)});
+  await none.readiness.checkOne({...JOB, kit: true});
+  assert.equal(told.length, 1);
 });

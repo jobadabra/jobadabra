@@ -9,7 +9,7 @@ export const TONES = Object.freeze({bad: 'bang-circle', warn: 'alert', good: 'ch
 // A tone as sent from main or a caller: one of TONES, else info (a pop-up is never drawn without a kind).
 export const toneOf = tone => (Object.hasOwn(TONES, tone) ? tone : 'info');
 
-// Why (13 Dec 2026, owner's schedules): a scheduled Apply run's report is green only when something was filled or sent, yellow when all it says is that jobs wait for the person.
-const tallyTone = ({ready, sent, auto, needs}) => (ready || sent ? 'good' : needs && !auto ? 'warn' : 'info');
+// Why (13 Dec 2026, owner's schedules): a scheduled Apply run's report is green only when something was filled or sent, yellow when all it says is that jobs wait for the person, and always when a pressed Submit was never confirmed: that one must be checked first.
+const tallyTone = ({unsure, ready, sent, auto, needs}) => (unsure ? 'warn' : ready || sent ? 'good' : needs && !auto ? 'warn' : 'info');
 /** A finished run's pop-up takes its status pill's tone (Failed red, Not checked or With warnings yellow, Completed green); queued or no result: info. A scheduled Apply run (`tally`) takes tallyTone's. Pure. */
 export const runTone = run => (run.tally ? tallyTone(run.tally) : toneOf(runStatus(run, runWarned(run))[1]));

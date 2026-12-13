@@ -25,6 +25,13 @@ export async function removeSession(item) {
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
 }
+/** "I submitted it": the job is Applied in the store and in the list. -> whether it was saved; a failure says why. */
+export async function markSubmitted(item) {
+  const result = await window.pilot.setStatus(item.url, 'applied').catch(error => ({ok: false, error: error.message}));
+  if (!result.ok) { toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
+  jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too
+  return true;
+}
 // Close: Claude stops (if it runs), then the session goes; a job still Applying asks "Did you submit?" first.
 export async function closeSession(item) {
   if (isLive(item)) await window.pilot.sessionStop(item.id);

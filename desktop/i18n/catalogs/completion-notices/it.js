@@ -59,6 +59,7 @@ export default {
   "whyEmployers": {"one":"Non è stato possibile controllare {shown} azienda.","other":"Non è stato possibile controllare {shown} aziende.","many":"Non è stato possibile controllare {shown} aziende."},
   "whySteps": {"one":"{shown} passaggio non è stato completato.","other":"{shown} passaggi non sono stati completati.","many":"{shown} passaggi non sono stati completati."},
   "runReady": {"one": "{shown} modulo è pronto per il tuo invio", "other": "{shown} moduli sono pronti per il tuo invio", "many": "{shown} moduli sono pronti per il tuo invio"},
+  "runUnsure": {"one": "{shown} candidatura potrebbe essere stata inviata: da verificare", "other": "{shown} candidature potrebbero essere state inviate: da verificare", "many": "{shown} candidature potrebbero essere state inviate: da verificare"},
   "runSent": {"one": "{shown} candidatura inviata", "other": "{shown} candidature inviate", "many": "{shown} candidature inviate"},
   "runAuto": {"one": "Per {shown} offerta è possibile la candidatura automatica", "other": "Per {shown} offerte è possibile la candidatura automatica", "many": "Per {shown} offerte è possibile la candidatura automatica"},
   "runAutoMore": {"one": "Per un’altra offerta ({shown}) è possibile la candidatura automatica", "other": "Per altre {shown} offerte è possibile la candidatura automatica", "many": "Per altre {shown} offerte è possibile la candidatura automatica"},

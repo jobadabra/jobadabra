@@ -1,4 +1,4 @@
-// Applying → Ready to send (owner, 13 Dec 2026: "put it as a new tab in the Applying screen"): the one place a check or a scheduled run ends, as three groups (renderer/ready-groups.js).
+// Applying → Ready to send (owner, 13 Dec 2026: "put it as a new tab in the Applying screen"): the one place a check or a scheduled run ends, as four groups (renderer/ready-groups.js).
 // Invariant: nothing here submits. Review opens the filled form on the Applications tab, where its own Submit is, so nobody sends answers they have not seen.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -11,7 +11,7 @@ import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
 
-const WORDS = {submit: 'good', auto: 'info', needs: 'warn'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
+const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
 let tab = 'apps', deps = {sessions: () => [], open: {}};
 
@@ -20,7 +20,8 @@ function rowsOf(name, entries, lead) {
   const action = (label, run, job) => ({label, run, primary: lead, aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
     if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' ? {text: word('formWaits'), tone: 'neutral'} : null,
-      actions: [action(word('review'), () => deps.open.session(session), session)]};
+      actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent']]
+        .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session), primary: false})))]};
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
       : missing && !blocked ? action(word('answer'), () => deps.open.answer(job, missing.first), job) : action(word('openForm'), () => deps.open.form(job), job);
@@ -56,7 +57,7 @@ export function showApplyingTab(name) {
   show($('ss-ready'), name === 'ready');
   paintReady();
 }
-/** `sessions()` -> the Applying list; `open` = {session, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
+/** `sessions()` -> the Applying list; `open` = {session, sent, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
 export function init(given) {
   deps = given;
   document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));

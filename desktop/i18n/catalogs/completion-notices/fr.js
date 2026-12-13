@@ -59,6 +59,7 @@ export default {
   "whyEmployers": {"one":"{shown} employeur n’a pas pu être vérifié.","other":"{shown} employeurs n’ont pas pu être vérifiés.","many":"{shown} employeurs n’ont pas pu être vérifiés."},
   "whySteps": {"one":"{shown} étape ne s’est pas terminée.","other":"{shown} étapes ne se sont pas terminées.","many":"{shown} étapes ne se sont pas terminées."},
   "runReady": {"one": "{shown} formulaire est prêt à être envoyé par vous", "other": "{shown} formulaires sont prêts à être envoyés par vous", "many": "{shown} formulaires sont prêts à être envoyés par vous"},
+  "runUnsure": {"one": "{shown} candidature a peut-être été envoyée : à vérifier", "other": "{shown} candidatures ont peut-être été envoyées : à vérifier", "many": "{shown} candidatures ont peut-être été envoyées : à vérifier"},
   "runSent": {"one": "{shown} candidature envoyée", "other": "{shown} candidatures envoyées", "many": "{shown} candidatures envoyées"},
   "runAuto": {"one": "{shown} offre permet une candidature automatique", "other": "{shown} offres permettent une candidature automatique", "many": "{shown} offres permettent une candidature automatique"},
   "runAutoMore": {"one": "{shown} autre offre permet une candidature automatique", "other": "{shown} autres offres permettent une candidature automatique", "many": "{shown} autres offres permettent une candidature automatique"},

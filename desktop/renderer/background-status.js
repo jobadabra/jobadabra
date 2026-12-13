@@ -1,8 +1,10 @@
 // A hidden-browser session's status words (sessions list, dock, nav badge, and the card's pill) from its own background state, not from a Chrome tab it never had. Guard: test/unit/renderer/background-status.test.js.
 
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {MODES} from './apply-settings-model.js';
+import {pressedUnsure} from './ready-groups.js';
 
 // Why (5 Nov 2026, owner: "we need to have a distinguish about what session and mode does it have? Are they fully automated? are they manually triggered"; the
 // sketch's chips, owner's yes): each session says at a glance where it runs and who presses Submit, in its Settings mode's own icon (MODES). [words, tone]
@@ -20,7 +22,7 @@ const sessionMode = item => item?.background?.mode || (item?.background ? 'fill'
 export function sessionModeChip(item) {
   const id = sessionMode(item);
   const mode = MODES.find(entry => entry.id === id) || MODES.find(entry => entry.id === 'fill'), [text, tone] = MODE_CHIPS[mode.id];
-  if (mode.id === 'auto' && HANDED.has(item?.background?.state)) return {glyph: mode.icon, text: t('helperState.fullAutoYou'), tone, title: t('helperState.fullAutoHandoff')};
+  if (mode.id === 'auto' && HANDED.has(item?.background?.state) && !pressedUnsure(item.background)) return {glyph: mode.icon, text: t('helperState.fullAutoYou'), tone, title: t('helperState.fullAutoHandoff')};
   return {glyph: mode.icon, text, tone, title: `${mode.title}: ${mode.text}`};
 }
 
@@ -39,6 +41,7 @@ export function backgroundStatus(item, {ready = false, fields = null, linkOff = 
   const state = item?.background?.state, words = WORDS[state];
   if (!words) return null;
   if (state === 'queued' && linkOff) return [t('helperState.connectionOff'), 'warn'];   // the hidden browser's extension is told to start through the app's own socket: while it is closed the job cannot start, whatever turn it is
+  if (pressedUnsure(item.background)) return [t('pagesReadyTab.unsureTitle'), 'warn'];
   if (item.background.reason === 'filled_on_server' && HANDED.has(state)) return [t('helperState.readySubmit'), 'good'];   // our server filled it completely (lib/cloud-runs.js)
   if (state === 'ready_for_review' && ready) return [t('helperState.readySubmit'), 'good'];   // the card knows the page has no required field left; the list does not read the page
   if (fields?.of && (state === 'filling' || state === 'preflight')) return [t('helperState.fillingFields', {done: fields.done, total: fields.of}), 'info'];

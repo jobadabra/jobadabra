@@ -1,7 +1,7 @@
 // The one report of a scheduled run (Ready to send, Apply for me; plan docs/superpowers/plans/2026-12-13-scheduled-apply.md): when its forms are done, one record in this Mac's run history, which
 // lib/app-notify.js announceRuns says once like any finished run (#4617), and the same words by the person's e-mail and Telegram.
 // Invariants: a run ends when every application it started is filled and held, handed to the person, sent or gone, read from the applications themselves, never after a fixed wait; the numbers are the
-// Ready to send tab's own groups (renderer/ready-groups.js), and "sent" is only a press the site confirmed; nothing new since the last report = nothing at all; a run is struck off before its report goes, so a
+// Ready to send tab's own groups (renderer/ready-groups.js), and "sent" is only a press the site confirmed (one without a confirmation has its own number); nothing new since the last report = nothing at all; a run is struck off before its report goes, so a
 // crash loses a report and never repeats one; two runs due at the same time are one report, sent when the later one ended; a form an earlier run of the app held is never called ready. Guard: test/unit/main/scheduled-report.test.js.
 import {createHash} from 'node:crypto';
 import {scheduledWords} from '../i18n/scheduled-words.js';
@@ -33,19 +33,19 @@ export function settled(session, started = 0) {
   return ENDED.has(state) || (state === 'ready_for_review' && !stale(session, started));
 }
 
-// The tab's groups a report speaks of: s = filled and waiting, a = can be sent automatically, n = needs the person. With Apply for me in it, 'a' is left out: its next runs send those jobs. Pure.
-const saidBy = kinds => [...(kinds.includes('ready') ? ['s'] : []), ...(kinds.includes('apply') ? [] : ['a']), 'n'];
+// The tab's groups a report speaks of: u = pressed, no confirmation came, s = filled and waiting, a = can be sent automatically, n = needs the person. With Apply for me in it, 'a' is left out: its next runs send those jobs. Pure.
+const saidBy = kinds => ['u', ...(kinds.includes('ready') ? ['s'] : []), ...(kinds.includes('apply') ? [] : ['a']), 'n'];
 
 /** The numbers a report says, from the tab's groups. `kinds`: 'ready', 'apply', or both when they ran together. Pure. */
 export const tallyOf = (kinds, groups, sent = 0) => {
   const said = saidBy(kinds);
-  return {ready: said.includes('s') ? groups.submit.length : 0, sent, auto: said.includes('a') ? groups.auto.length : 0, needs: groups.needs.length};
+  return {unsure: groups.unsure.length, ready: said.includes('s') ? groups.submit.length : 0, sent, auto: said.includes('a') ? groups.auto.length : 0, needs: groups.needs.length};
 };
 
 const keyOf = (group, url) => `${group}:${createHash('sha1').update(String(url)).digest('hex').slice(0, 10)}`;
 /** One short key per job and group, so two reports compare without keeping addresses. A refilled place is another session, so a new key. Pure. */
 export const keysOf = (kinds, groups) => {
-  const all = {s: groups.submit.map(({session}) => `s:${session.id}`), a: groups.auto.map(({job}) => keyOf('a', job.url)), n: groups.needs.map(({session, job}) => keyOf('n', (session || job).url))};
+  const all = {u: groups.unsure.map(({session}) => `u:${session.id}`), s: groups.submit.map(({session}) => `s:${session.id}`), a: groups.auto.map(({job}) => keyOf('a', job.url)), n: groups.needs.map(({session, job}) => keyOf('n', (session || job).url))};
   return saidBy(kinds).flatMap(group => all[group]);
 };
 

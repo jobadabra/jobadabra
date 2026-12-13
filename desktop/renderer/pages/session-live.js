@@ -176,7 +176,7 @@ function drawCard(item) {
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
   $('ss-next-state').textContent = card.meta;
-  $('ss-stage').replaceChildren(pill(card.pill[0], card.pill[1], {dot: true}));
+  $('ss-stage').replaceChildren(...(card.pill ? [pill(card.pill[0], card.pill[1], {dot: true})] : []));   // none: its title says the state already
   $('ss-form-state').replaceChildren();
   v.root.dataset.frame = card.frame;
   v.root.classList.toggle('is-filling', card.kind === 'filling');
@@ -192,7 +192,7 @@ function drawCard(item) {
   return card;
 }
 /**
- * Draw a hidden-browser session's card (renderNextStep hands background sessions here). on: {open, skip, problem(title, text)} the session's own actions.
+ * Draw a hidden-browser session's card (renderNextStep hands background sessions here). on: {open, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text)} the session's own actions.
  * Submit presses the page's own sending button through main (liveSubmit), which reads the page again first.
  */
 export function renderLive(item, on) {
@@ -204,6 +204,7 @@ export function renderLive(item, on) {
     drawActions($('ss-actions'), actions);
     return;
   }
+  if (card.kind === 'unsure') { drawActions($('ss-actions'), on.unsure()); return; }
   if (card.kind === 'filling' || card.stop) {
     actions.push(button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); }));
   } else if (card.submit) {

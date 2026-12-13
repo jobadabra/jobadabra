@@ -17,16 +17,15 @@ import {$, show} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
 import {initOptional, showOptional} from './session-optional.js';
-import {jobsChanged} from './jobs.js';
 import {richText} from './rich-text.js';
 import {openSession, renderSessionPage, say} from './session-log.js';
 import {applyFormStates, askRow, reviewStates, opening, openForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
-import {pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
+import {markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
-import {openLog, refreshSessions, sessionCompany, sessionJob, sessionTail, ticking} from './sessions.js';
+import {openLog, refreshSessions, sessionCompany, sessionTail, ticking} from './sessions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
 // Sessions whose form page has just failed to answer the app: only those are offered the "Reload the tab" repair
@@ -54,12 +53,10 @@ function foldRow(short, more) {
 let fullFor = null, reportFor = null;  // the session whose Claude's message the banner shows (folded again for another one)
 // "I submitted it": you sent the application and the app missed it (the Jobs row and Notion move to Applied). On every
 // unsubmitted state of a session, so a missed submit can always be put right by hand.
-const submittedButton = item => sessionButton(t('pagesSession.iSubmitted'), 'secondary', async event => {
+const submittedButton = (item, label = t('pagesSession.iSubmitted')) => sessionButton(label, 'secondary', async event => {
   const button = event.currentTarget;
   button.disabled = true;
-  const result = await window.pilot.setStatus(item.url, 'applied').catch(error => ({ok: false, error: error.message}));
-  if (!result.ok) { button.disabled = false; toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
-  jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too, not only this button
+  if (!await markSubmitted(item)) { button.disabled = false; return; }
   button.textContent = t('pagesSession.marked');
 }, 'check');
 // Where to answer: the button opens the reply box in the log below (a quick reply there sends one tap of text).
@@ -140,7 +137,7 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), unsure: () => [submittedButton(item, t('pagesReadyTab.wasSent'))], problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: false});
