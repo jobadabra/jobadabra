@@ -59,6 +59,8 @@ export default {
   "whyEmployers": {"one":"Non è stato possibile controllare {shown} azienda.","other":"Non è stato possibile controllare {shown} aziende.","many":"Non è stato possibile controllare {shown} aziende."},
   "whySteps": {"one":"{shown} passaggio non è stato completato.","other":"{shown} passaggi non sono stati completati.","many":"{shown} passaggi non sono stati completati."},
   "runReady": {"one": "{shown} modulo è pronto per il tuo invio", "other": "{shown} moduli sono pronti per il tuo invio", "many": "{shown} moduli sono pronti per il tuo invio"},
+  "untailoredTitle": "Nessuna candidatura inviata: non è stato possibile adattare il CV",
+  "untailoredBody": "Le offerte restano nella tua lista e il prossimo passaggio ci riprova. Puoi anche aprire un’offerta e adattare il CV da lì.",
   "waitsBrowserLine": "Richiede il browser Jobadabra",
   "waitsBrowserTitle": "Le candidature pianificate sono in attesa",
   "waitsBrowserBody": "Serve prima il browser Jobadabra: circa 200 MB, una sola volta. Scaricalo in Impostazioni, Automazione; poi parte tutto da solo.",

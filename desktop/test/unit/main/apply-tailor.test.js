@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {start} from '../../../lib/apply.js';
+import {finishJob} from '../../../lib/apply-tailor.js';
 
 const job = (id, more = {}) => ({code: `c${id}`, url: `https://jobs.example.test/${id}`, title: `Role ${id}`, company: 'Acme', status: 'saved', stage: 'Kit ready', kit: true, fit: 90 - id, ...more});
 const storage = {settings: () => ({apply: {mode: 'fill', chosenAt: '2026-12-13T00:00:00Z'}})};
@@ -32,4 +33,16 @@ test('no CV could be tailored: nothing starts, and the reason is the batch\'s an
 
 test('the box not ticked: the batch starts as before', async () => {
   assert.deepEqual((await batch([job(1)])).queued, ['c1']);
+});
+
+test('a job whose CV is there and whose letter failed gets only the letter; without a kept CV both are made', async () => {
+  const run = async (flags, {kept = {name: 'CV'}, read = {ok: true, title: 'Role'}, made = {ok: true}} = {}) => {
+    const calls = [];
+    const result = await finishJob(job(1, flags), {kept: () => kept, posting: async () => read, letter: async (of, cv) => { calls.push(['letter', of.code, cv]); return made; }, both: async () => { calls.push(['both']); return {ok: true, letter: true}; }});
+    return {result, calls};
+  };
+  assert.deepEqual(await run({tailored: true}), {result: {ok: true, letter: true}, calls: [['letter', 'c1', {name: 'CV'}]]});
+  assert.deepEqual((await run({tailored: true}, {made: {ok: false, error: 'busy'}})).result, {ok: true, letter: false, error: 'busy'});
+  assert.deepEqual(await run({tailored: true}, {read: {ok: false, error: 'gone'}}), {result: {ok: false, error: 'gone'}, calls: []});
+  for (const [flags, given] of [[{}, {}], [{tailored: true}, {kept: null}]]) assert.deepEqual((await run(flags, given)).calls, [['both']]);
 });

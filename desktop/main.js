@@ -154,7 +154,7 @@ const buildInfo = (() => { try { return JSON.parse(fs.readFileSync(path.join(her
 const about = {version: app.getVersion(), build: buildInfo?.build || null, commit: buildInfo?.commit || null, dev: !app.isPackaged && !DEMO, mark: devMarker.mark(),
   label: DEMO ? app.getVersion() : buildInfo ? `${app.getVersion()} (build ${buildInfo.build}, ${buildInfo.commit})` : `${app.getVersion()} (development)`};
 let storage;
-let window, applyBatch;   // applyBatch: one Apply batch (lib/apply-handlers.js), kept for the schedule (lib/background-handlers.js)
+let window, applyBatch, tailorFor;   // one Apply batch, and one job's tailored CV and letter (lib/apply-handlers.js), kept for the schedule (lib/background-handlers.js)
 // AI steps can run: the user chose their own Claude Code, or saved an API key (lib/claude-code.js).
 const aiReady = () => claudeCode.aiReady(storage.settings(), !!storage.secret('ANTHROPIC_API_KEY'), !!storage.secret('OPENAI_API_KEY'));
 let polling = null;
@@ -296,13 +296,13 @@ function handlers() {
   registerLeadsHandlers({DEMO, aiReady, app, clipboard, ipcMain, log, nativeImage, needsNotion, storage, toWindow});   // lib/leads-handlers.js
   registerSystemHandlers({DEMO, about, app, backupNow, dataJob, dialog, handleImportant, ipcMain, mediaAccess, getResetDone: () => resetDone, restartApp, shell, storage, getWindow: () => window});   // lib/system-handlers.js
   zoom.register(ipcMain); registerFocusHandlers({DEMO, aiReady, app, applyTheme, clearlyTechnical, here, ipcMain, log, needsNotion, settingsDeps, storage, toWindow, track});   // lib/focus-handlers.js
-  const {prepareKitFor, tailorCv} = registerKitHandlers({DEMO, aiReady, allowanceBlock: allowanceGate, app, ipcMain, keepLook, log, needsNotion, notify, openTailoredCv, pageImages, powerMonitor, printPdf, readCvPdf, renderDocx, shell, storage, track});   // lib/kit-handlers.js
+  const {prepareKitFor, tailorCv, finishJob} = registerKitHandlers({DEMO, aiReady, allowanceBlock: allowanceGate, app, ipcMain, keepLook, log, needsNotion, notify, openTailoredCv, pageImages, powerMonitor, printPdf, readCvPdf, renderDocx, shell, storage, track});   // lib/kit-handlers.js
   registerSessionHandlers({ipcMain, appLog, storage, getWindow: () => window, dialog, nativeImage, here,
     DEMO, extensionGate, apply, pipeline, review, server, notion, claudeConsent, getRecipeReporter: () => recipeReporterRef, version: app.getVersion()});
   registerAppMetaHandlers({DEMO, FROM_SOURCE, FROM_STORE, restartAfterQuitGuard: reason => restarter.restart(reason), app, betaOn, checkForUpdate, cloud, dialog, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track,
     getLicense: () => license, getPlan, aiCaps, shell, getTelemetry: () => telemetry, getUpdateOffer, setUpdateOffer,
     getUpdateCheckedAt, getWindow: () => window, channels});   // lib/app-meta-handlers.js
-  const {showForm, ...applyCalls} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, tailorCv, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track}); ({applyBatch} = applyCalls);   // lib/apply-handlers.js
+  const {showForm, ...applyCalls} = registerApplyHandlers({DEMO, extensionGate, aiNeeded: () => aiNeed(storage), allowanceBlock: allowanceGate, claudeConsent, cloud, here, ipcMain, log, nativeTheme, needsNotion, prepareKitFor, tailorCv, finishJob, getRecipeReporter: () => recipeReporterRef, shell, startClaude, storage, toWindow, track}); ({applyBatch, tailorFor} = applyCalls);   // lib/apply-handlers.js
   registerCvAndLettersHandlers({BrowserWindow, DEMO, aiGate, cvOf, handleImportant, ipcMain, keepLook, openTailoredCv, printPdf, shell, storage, tailorCv, tailoring, toWindow});   // lib/cv-handlers.js
   registerPortraitHandlers({DEMO, ipcMain, storage});   // lib/portrait-handlers.js
   registerCvBuildHandlers({dialog, getWindow: () => window, ipcMain, printPdf, shell, storage, syncCv});   // lib/cv-build-handlers.js
@@ -478,7 +478,7 @@ startWhenReady({app, firstCopy, getWindows: () => BrowserWindow.getAllWindows(),
   terminals.onChange(watchSessions(toWindow));   // lib/session-journal.js: the live step log
   registerExtServerHandlers({DEMO, app, createWindow, cvOf, flow, ipcMain, notify, readSites, scoreVisitJobs, sessionNeedsYou, storage, getTelemetry: () => telemetry, toWindow, getWindow: () => window,
     setRecipeReporter: value => { recipeReporterRef = value; }});   // lib/ext-server-handlers.js
-  registerBackgroundHandlers({BrowserWindow, DEMO, announceRuns, app, applyBatch, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart: /updated from/.test(firstStart || '')});   // lib/background-handlers.js
+  registerBackgroundHandlers({BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart: /updated from/.test(firstStart || '')});   // lib/background-handlers.js
 }});
 
 // Focus reminders at 11:00, 15:00 and 19:00 (this Mac's time), once per slot: a notification and a Telegram

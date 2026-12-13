@@ -200,7 +200,7 @@ export function runStatus(run, warned) {
   if (notChecked(run)) return [t('helperState.notChecked'), 'warn'];   // nothing was checked: not a failure, a connection to make
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure
-  if (run.tally?.waits) return [t('helperMore.waiting'), 'warn'];   // a scheduled Apply run that did not start: it waits for Jobadabra's browser (lib/scheduled-apply.js)
+  if (run.tally?.waits || run.tally?.untailored) return [t('helperMore.waiting'), 'warn'];   // a scheduled Apply run that did not start: it waits for Jobadabra's browser, or for a tailored CV (lib/scheduled-apply.js)
   if (!run.ok) return stoppedHead(run) ? [t('helperState.stopped'), 'bad'] : [t('helpers.failed'), 'bad'];
   if (partialSearch(run)) return [t('helperState.partial'), 'warn'];   // it did not reach everything: more than a warning says, less than a failure
   if (warned) return [t('helpers.withWarnings'), 'warn'];   // a warning says more than an empty result

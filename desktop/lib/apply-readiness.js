@@ -64,6 +64,7 @@ export function rowCheck(job) {
  */
 export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
+  let asking = 0, askedAt = 0;   // the person's own checks and drafts: at work now, and when the last one ended
   let matching = 0;   // matches at work: the app's own retry waits for them
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
@@ -164,7 +165,15 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    * One job: its kit when missing, then its stored check or a fresh read. `notices` says which of the kit's notices show: 'all' for a press on this one job (Apply, Redraft, a top match),
    * 'failures' for a batch or Ready's night (a job that could not be prepared is said; the rest is the batch's summary), 'none' for the Jobs check (each job's line says it). `form`: the form check is what was asked for, so while no form can be read nothing is drafted and the check says why. → {kit, check, stored}.
    */
-  async function applyReadiness(job, {notices = 'none', form = false} = {}) {
+  async function applyReadiness(job, {schedule = false, ...options} = {}) {
+    if (schedule) return oneJob(job, options);
+    asking++;
+    try { return await oneJob(job, options); } finally { asking--; askedAt = clock().getTime(); }
+  }
+  /** Whether somebody's own check or draft is at work, or ended less than a minute ago (the next job of its list follows): the schedule prepares nothing meanwhile (lib/scheduled-apply.js). `schedule: true` marks the schedule's own. */
+  const askedNow = () => asking > 0 || clock().getTime() - askedAt < 60 * 1000;
+
+  async function oneJob(job, {notices = 'none', form = false} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
     // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
     if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
@@ -195,5 +204,5 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     return matched ? {...done, check: {...done.check, match: matched}} : done;
   }
 
-  return {storedCheck, keptCheck, compareAgain, applyReadiness, checkOne, settle, retry, cancel: () => { cancels += 1; }};
+  return {storedCheck, keptCheck, compareAgain, applyReadiness, checkOne, askedNow, settle, retry, cancel: () => { cancels += 1; }};
 }

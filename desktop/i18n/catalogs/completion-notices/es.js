@@ -59,6 +59,8 @@ export default {
   "whyEmployers": {"one":"No se pudo comprobar {shown} empresa.","other":"No se pudieron comprobar {shown} empresas.","many":"No se pudieron comprobar {shown} empresas."},
   "whySteps": {"one":"{shown} paso no terminó.","other":"{shown} pasos no terminaron.","many":"{shown} pasos no terminaron."},
   "runReady": {"one": "{shown} formulario está listo para que lo envíes", "other": "{shown} formularios están listos para que los envíes", "many": "{shown} formularios están listos para que los envíes"},
+  "untailoredTitle": "No se envió ninguna solicitud: no se pudo adaptar el CV",
+  "untailoredBody": "Las ofertas siguen en tu lista y la próxima vez se intentará de nuevo. También puedes abrir una oferta y adaptar el CV tú mismo.",
   "waitsBrowserLine": "Necesita el navegador de Jobadabra",
   "waitsBrowserTitle": "Las solicitudes programadas están en espera",
   "waitsBrowserBody": "Primero hace falta el navegador de Jobadabra: unos 200 MB, una sola vez. Descárgalo en Ajustes, Automatización; después empieza solo.",

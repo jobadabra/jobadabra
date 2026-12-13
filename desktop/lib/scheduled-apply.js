@@ -1,6 +1,8 @@
 // Ready to send and Apply for me: starts an Apply batch by itself at the chosen times while the app is open (plan docs/superpowers/plans/2026-12-13-scheduled-apply.md).
 // It only picks the jobs and the moment. The batch goes through the Apply button's own path (lib/apply-handlers.js applyBatch): its gates, kit drafting, hidden browser and Submit gate.
 // Before a batch it prepares the pool: each candidate goes through Apply readiness (lib/apply-readiness.js: its kit, then one read of its form that fills nothing), and only then is it picked.
+// Then its CV and cover letter are tailored (owner, 13 Dec 2026: "Yes, prepare ahead", "Every job it will send"): between the runs `ahead` keeps up to 3 jobs checked and tailored, so a run starts at once; what is missing at a run is
+// made then. A job without both is never in a batch, here or on our servers (`finished`): it waits for a later run.
 // Invariants: off unless the person chose a time; Ready to send always starts mode 'fill', which never submits; Apply for me starts only while Settings holds a confirmed Full automation, and takes only a form
 // the check found fully ready (no captcha, sign-in or account, every required question answered from saved details: renderer/apply-triage-mode.js 'auto'); not checked = not taken; Strong matches
 // only, never a LinkedIn job, never a job the schedule already took; at most one run per chosen time and only for a time of today, so a day never has more runs than times; a time is marked used before
@@ -27,9 +29,14 @@ import {splitBatch} from '../renderer/apply-split.js';
 export const PER_RUN = 3, MIN_FIT = 70;
 // Why (13 Dec 2026, owner: "Apply for me should go only for jobs that has apply readiness as 100%"): a new check drafts a kit (AI credit) and opens a form, so a run makes at most this many; a stored check is free.
 export const MAX_CHECKS = 8;
+// Why (13 Dec 2026): a tailoring costs about $0.05 of AI and 1-2 minutes, so for one time of the day at most this many are made: the 3 jobs and one more when one fails. Checks and tailorings made ahead count for that time's run.
+export const MAX_TAILORS = 4;
+const AHEAD_MS = 60 * 60 * 1000;   // with fewer than 3 jobs ready, the list is looked at again after this long (a search may have added some)
+/** A job a schedule may send: its own tailored CV and cover letter are there (lib/job-flags.js). Pure. */
+export const finished = job => !!job.tailored && !!job.letter;
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
 /** The list a job goes to when its form could not be read: `later` (the next run tries it) when the form was never really opened, else `unread` (not opened again at every run). Pure. */
-const shelfOf = (read, {later, unread}) => (NOT_TRIED.has(read.why) || read.opened === false ? later : unread);   // `opened` false: the tab never came, twice, on a busy computer
+const shelfOf = read => (NOT_TRIED.has(read.why) || read.opened === false ? 'later' : 'unread');   // `opened` false: the tab never came, twice, on a busy computer
 const KEEP_TAKEN = 500, TICK_MS = 10 * 60 * 1000, LOOK_MS = 5000, WIDE_READ = 5000;
 const SERVER = new Set(['filled_on_server', 'server_needs_you']);   // a form our server filled (lib/cloud-runs.js) waits for the person too   // words-ok: our own reason ids
 const FILLING = new Set(['queued', 'preflight', 'filling', 'ready_for_review']);   // a form on its way to the person, or waiting for them; one already handed over does not block the next run
@@ -56,10 +63,10 @@ export function nextApplyAt(settings, kind, now = Date.now()) {
   return dueSlot(settings, kind, now) ?? [...slotsOf(settings, kind, today), ...slotsOf(settings, kind, tomorrow)].find(at => at > now) ?? null;
 }
 
-/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, its posting not found closed, and startable (lib/apply.js). Best score first; the ones whose check failed last time (`later`) after the others. Pure. */
+/** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, its posting not found closed, and startable (lib/apply.js). The ones already tailored first, then the best score; the ones whose check or tailoring failed last time (`later`) after the others. Pure. */
 export const mayTake = (jobs, {taken = [], later = [], open = () => false, allowIneligible = false} = {}) => {
   const before = new Set(taken), last = new Set(later);
-  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !postingGone(rowCheck(job)) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || b.fit - a.fit);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !postingGone(rowCheck(job)) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || finished(b) - finished(a) || b.fit - a.fit);
 };
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
@@ -69,12 +76,13 @@ export const roomFor = (kind, sessions) => (kind === 'ready'
 /** The split groups a run may take. Apply for me: fully ready forms only. Ready to send: forms that need the person, and the fully ready ones too unless Apply for me is there to send them. Pure. */
 export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
 
-/** The jobs the next run of `kind` could take as they are: an application written, and a stored check in the run's groups. Nothing is drafted, read or saved. `except`: links another run has. (lib/cloud-runs.js) */
+/** The jobs the next run of `kind` could take as they are: an application written, a tailored CV and letter, and a stored check in the run's groups. Nothing is drafted, read or saved. `except`: links another run has. (lib/cloud-runs.js) */
 export async function prepared(storage, kind, jobs, {except = new Set(), sessions = terminals, readiness = readinessOf(storage)} = {}) {
   const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings), mine = saved(settings), n = roomFor(kind, sessions.list()), found = [];
   if (!readiness || (kind === 'apply' && !autoConfirmedAt)) return found;
   for (const job of mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || []), ...except], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible})) {
     if (found.length >= n) break;
+    if (!finished(job)) continue;   // nothing is tailored on our servers: the job waits for this computer
     const read = await readiness.storedCheck(job).catch(() => null);
     if (!read || read.unreadable) continue;
     const split = splitBatch([job], () => read, {allowIneligible});
@@ -96,10 +104,10 @@ export const cloudMarks = (storage, clock = Date.now) => {
     again: urls => { if (urls.length) write({taken: taken().filter(url => !urls.includes(url))}); }};
 };
 
-/** -> {check(), look()}: `check` is one look at both schedules, never two at once, never throws; `look` reports a run whose forms are done (lib/scheduled-report.js). `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
-export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), browserMissing = () => backgroundApplyFor(storage).cannotRead() === 'noBrowser', cloud = () => cloudRunsOf(storage), clock = Date.now, log = appLog,
+/** -> {check(), look()}: `check` is one look at both schedules, never two at once, never throws; `look` reports a run whose forms are done (lib/scheduled-report.js). `applyBatch(options, {list})` is the Apply button's path, `tailor(job)` -> {ok, letter, refused} makes one job's CV and letter; `ahead` prepares the next run's jobs; the rest is injectable for tests. */
+export function createScheduledApply(storage, {applyBatch, tailor = async () => ({ok: false, refused: true}), list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), browserMissing = () => backgroundApplyFor(storage).cannotRead() === 'noBrowser', cloud = () => cloudRunsOf(storage), clock = Date.now, log = appLog,
   // One row in this Mac's run history: Recent activity shows it, and lib/app-notify.js announces it like any finished run.
-  tellWaits = kind => { const at = new Date(clock()).toISOString(); pipeline.saveRuns(storage, [{id: clock(), kind: kind === 'apply' ? 'applyForMe' : 'readyToSend', trigger: 'schedule', where: 'mac', startedAt: at, endedAt: at, ok: true, tally: {waits: 1}}, ...pipeline.runs(storage)]); },
+  tellWaits = (kind, tally = {waits: 1}) => { const at = new Date(clock()).toISOString(); pipeline.saveRuns(storage, [{id: clock(), kind: kind === 'apply' ? 'applyForMe' : 'readyToSend', trigger: 'schedule', where: 'mac', startedAt: at, endedAt: at, ok: true, tally}, ...pipeline.runs(storage)]); },
   askBrowser = () => tellWindow('scheduleBrowser', {}),
   report = createScheduledReport(storage, {list, sessions, clock, log})}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
@@ -109,50 +117,86 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
   // One job's check with its questions matched, or null when there is none now. `fresh`: whether a new one may be made (the hidden browser reads no form while it fills or sends one).
   async function checkOf(step, job, fresh) {
     if (!fresh) return {read: await step.storedCheck(job)};
-    const done = await step.checkOne(job, {notices: 'none'});
+    const done = await step.checkOne(job, {notices: 'none', schedule: true});
     if (done.kit?.refused === true || done.cancelled) return {stop: true, read: null};   // no AI, no credit, Stop: no other job would do better
     // Why (13 Dec 2026, seen in the practice app): with no application written (its posting could not be read) the batch cannot start the job, however simple its form is: three of them on top of the list started nothing at every run.
     if (done.kit?.ok === false) return {read: null, made: true};
     return {read: done.check, made: !done.stored};
   }
 
-  /** The pool: the best candidates whose form check puts them in one of `groups`, at most `n`. -> Set of links. */
-  async function pool(jobs, {n, groups, allowIneligible}) {
-    const step = readiness(), ready = new Set(), unread = [], later = [];
-    if (!step) return ready;
-    const fresh = canRead();
-    let checks = 0;
-    for (const job of jobs) {
-      if (ready.size >= n || checks >= MAX_CHECKS) break;
-      const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
-      report.step();
-      if (stop) break;
-      if (made) checks++;
-      if (!read) { if (fresh) later.push(job.url); continue; }   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job stays, after the others; it never uses up every run's checks
-      if (read.unreadable) { shelfOf(read, {later, unread}).push(job.url); continue; }
-      const split = splitBatch([job], () => read, {allowIneligible});
-      if (groups.some(group => split[group].length)) ready.add(job.url);
-    }
-    remember('unread', unread);
-    if (fresh) save('later', later);
-    log('apply', 'scheduled pool', {candidates: jobs.length, checks, ready: ready.size, unread: unread.length, failed: later.length, storedOnly: !fresh});
-    return ready;
+  // The job's own CV and letter. -> 'ready' | 'untailored' (this job failed) | 'refused' (no AI, no credit: no other job would do better).
+  async function tailored(job) {
+    const made = await tailor(job).catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (made.ok && made.letter) return 'ready';
+    log('apply', 'scheduled job not tailored', {code: job.code, refused: !!made.refused, cv: !!made.ok, error: String(made.error || '').slice(0, 200)});
+    return made.refused ? 'refused' : 'untailored';
   }
 
-  async function run(kind) {
-    const settings = storage.settings(), {allowIneligible, autoConfirmedAt} = applyOf(settings);
+  // One candidate through its check and its tailoring. `spend` counts what was made. -> 'ready' | 'no' (its form is not for this run) | 'later' | 'unread' | 'untailored' | 'refused' (no AI for a CV) | 'enough' (no tailoring left) | 'stop'.
+  async function place(job, {step, fresh, groups, allowIneligible, spend, until}) {
+    const {read, made, stop} = await checkOf(step, job, fresh).catch(error => { log('apply', 'scheduled check failed', {error: String(error?.message || error).slice(0, 200)}); return {read: null, made: fresh}; });
+    report.step();
+    if (stop) return 'stop';
+    if (made) spend.checks++;
+    if (!read) return fresh ? 'later' : 'no';   // Why (13 Dec 2026, Gitar on #4646): an AI error or no answer may work next time, so the job goes to `later`, behind the others, and never uses up the checks of every run, prepared ahead or not
+    if (read.unreadable) return shelfOf(read);
+    const split = splitBatch([job], () => read, {allowIneligible});
+    if (!groups.some(group => split[group].length)) return 'no';
+    if (finished(job)) return 'ready';
+    if (spend.tailors >= MAX_TAILORS) return 'enough';
+    if (until()) return 'stop';
+    spend.tailors++;
+    const cv = await tailored(job);
+    report.step();
+    return cv;
+  }
+
+  /** The pool: the best candidates whose form check puts them in one of `groups`, each with its tailored CV and letter, at most `n`. `spent`: what was made ahead for this time; `until`: stop between two jobs. -> {ready: Set of links, checks, tailors, untailored}. */
+  async function pool(jobs, {n, groups, allowIneligible, spent, until = () => false}) {
+    const step = readiness(), found = {ready: [], later: [], unread: [], untailored: []}, spend = {checks: spent?.checks || 0, tailors: spent?.tailors || 0}, fresh = canRead();
+    for (const job of step ? jobs : []) {
+      if (found.ready.length >= n || spend.checks >= MAX_CHECKS || until()) break;
+      const verdict = await place(job, {step, fresh, groups, allowIneligible, spend, until});
+      if (verdict === 'stop' || verdict === 'enough') break;
+      if (verdict === 'refused') { found.untailored.push(job.url); break; }
+      found[verdict]?.push(job.url);
+      if (verdict === 'untailored') found.later.push(job.url);
+    }
+    remember('unread', found.unread);
+    if (fresh && step) save('later', found.later); else remember('later', found.later);
+    const counts = {checks: spend.checks, tailors: spend.tailors, untailored: found.untailored.length};
+    log('apply', 'scheduled pool', {candidates: jobs.length, ready: found.ready.length, unread: found.unread.length, failed: found.later.length, ...counts, storedOnly: !fresh});
+    return {ready: new Set(found.ready), ...counts};
+  }
+
+  // Whether `kind` may start a batch now, and for how many jobs. -> {n} or {why}.
+  function mayRun(kind) {
+    const {autoConfirmedAt} = applyOf(storage.settings());
     // Read at the run, not when the row was turned on: switching Full automation off stops the next run.
-    if (kind === 'apply' && !autoConfirmedAt) return log('apply', 'scheduled run skipped', {kind, why: 'Full automation is not confirmed'});
+    if (kind === 'apply' && !autoConfirmedAt) return {why: 'Full automation is not confirmed'};
     const n = roomFor(kind, sessions.list());
-    if (!n) return log('apply', 'scheduled run skipped', {kind, why: 'forms still wait for the person'});
+    if (!n) return {why: 'forms still wait for the person'};
     const can = canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);
-    if (!can.ok) return log('apply', 'scheduled run skipped', {kind, why: can.error});   // before any kit is drafted: a batch that cannot start prepares nothing
-    const mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
+    return can.ok ? {n} : {why: can.error};   // before any kit is drafted: a batch that cannot start prepares nothing
+  }
+
+  // The candidates of `kind` through the pool. -> the pool's answer, with the `candidates`.
+  async function prepare(kind, n, options) {
+    const settings = storage.settings(), {allowIneligible} = applyOf(settings), mine = saved(settings), {jobs} = await list(storage, WIDE_READ);
     const candidates = mayTake(jobs, {taken: [...(mine.taken || []), ...(mine.unread || [])], later: mine.later, open: url => !!sessions.byUrl(url), allowIneligible});
-    const ready = await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible});
+    return {candidates, ...await pool(candidates, {n, groups: groupsFor(kind, settings), allowIneligible, ...options})};
+  }
+  // What was already made ahead for the time `slot` of `kind`.
+  const madeFor = (kind, slot) => { const {ahead: book} = saved(storage.settings()); return book?.kind === kind && book.slot === slot ? book : undefined; };
+
+  async function run(kind, slot) {
+    const {n, why} = mayRun(kind);
+    if (!n) return log('apply', 'scheduled run skipped', {kind, why});
+    const {ready, candidates, untailored} = await prepare(kind, n, {spent: madeFor(kind, slot)});
+    if (!ready.size && untailored) sayOnce('tailorSaid', () => tellWaits(kind, {untailored}));
     const chosen = candidates.filter(job => ready.has(job.url)), mark = report.expect(kind, chosen);   // before the batch: its first form may end before the batch answers
     if (!ready.size) { report.began(mark, []); return log('apply', 'scheduled run: no job is ready', {kind}); }
-    const only = async store => { const read = await list(store, WIDE_READ); return {...read, jobs: read.jobs.filter(job => ready.has(job.url))}; };
+    const only = async store => { const read = await list(store, WIDE_READ); return {...read, jobs: read.jobs.filter(job => ready.has(job.url) && finished(job))}; };   // read again: a CV or letter deleted meanwhile keeps its job out
     let result = null, started = [];
     try {
       result = await applyBatch({mode: 'settings', pick: MODES[kind], n: ready.size}, {list: only});
@@ -164,11 +208,11 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
   }
 
   // Recent activity says once a day that a run did not start, also after a restart.
-  function sayWaits(kind) {
+  function sayOnce(mark, tell) {
     const day = new Date(clock()).toDateString();
-    if (saved(storage.settings()).waitSaid === day) return;
-    save('waitSaid', day);
-    tellWaits(kind);
+    if (saved(storage.settings())[mark] === day) return;
+    save(mark, day);
+    tell();
   }
 
   async function check() {
@@ -186,22 +230,52 @@ export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs,
         if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
         if (slot === null) continue;
         if (cloud() ? cloud().elsewhere(kind, slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
-        // Why (13 Dec 2026, the owner's app.log 09:10 UTC): a run skipped for the missing browser used up its time, so it was lost and nobody was told. It stays due (Settings' row offers the download) and runs when the browser is there.
-        if (browserMissing()) { log('apply', 'scheduled run waits', {kind, why: "Jobadabra's browser is not downloaded yet"}); sayWaits(kind); continue; }
+        // Why (13 Dec 2026, the owner's app.log 09:10 UTC): a run skipped for the missing browser used up its time, so it was lost and nobody was told. It stays due (Settings' row offers the download) and runs when the browser is there; said once a day (sayOnce).
+        if (browserMissing()) { log('apply', 'scheduled run waits', {kind, why: "Jobadabra's browser is not downloaded yet"}); sayOnce('waitSaid', () => tellWaits(kind)); continue; }
         save(kind, {since: new Date(clock()).toISOString()});
-        await run(kind).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
+        await run(kind, slot).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
       }
     } finally { busy = false; report.together(false); }
   }
-  return {check, look: report.look};
+
+  // The kind whose next run is prepared: Apply for me when it is on and may run, else Ready to send; one at a time, so never more than 3 jobs wait tailored. -> {kind, slot, n} or null.
+  function nextUp() {
+    const settings = storage.settings();
+    for (const kind of Object.keys(MODES)) {
+      if (!isOn(settings, kind) || !saved(settings)[kind]?.since) continue;
+      const slot = nextApplyAt(settings, kind, clock()), {n} = mayRun(kind);
+      if (n && slot > clock() && !cloud()?.elsewhere(kind, slot)) return {kind, slot, n};
+    }
+    return null;
+  }
+  const anyDue = () => Object.keys(MODES).some(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null);
+
+  // Why (14 Dec 2026, red journey on #4702): preparing ran beside the person's own "Check apply readiness" and the two took turns on one form reader, so the person's check hung. It waits, and goes on at a later look.
+  const giveWay = () => anyDue() || !!readiness()?.askedNow?.();
+
+  /** Prepares the next run's jobs (form checked, CV and letter tailored) while nothing else happens; a run that becomes due, or a check the person asks for, stops it before its next step. Starts no application. */
+  async function ahead() {
+    if (busy || giveWay() || browserMissing() || !canRead()) return;
+    const next = nextUp(), made = next && madeFor(next.kind, next.slot);
+    if (!next || made && (made.full || made.checks >= MAX_CHECKS || made.tailors >= MAX_TAILORS || clock() - made.at < AHEAD_MS)) return;
+    busy = true;
+    let stopped = false;   // then the next look goes on at once, not an hour later
+    try {
+      const {ready, checks, tailors} = await prepare(next.kind, next.n, {spent: made, until: () => (stopped ||= giveWay())});
+      save('ahead', {kind: next.kind, slot: next.slot, at: stopped ? 0 : clock(), checks, tailors, full: ready.size >= next.n});
+      log('apply', 'next scheduled run prepared', {kind: next.kind, ready: ready.size, checks, tailors});
+    } catch (error) { log('apply', 'preparing the next scheduled run failed', {error: String(error?.message || error).slice(0, 200)}); } finally { busy = false; }
+  }
+  return {check, ahead, look: report.look};
 }
 
 /** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes; never in a twin, which runs nothing on a schedule (lib/twin.js). -> {stop()}. */
-export function startScheduledApply(storage, {applyBatch, powerMonitor}) {
+export function startScheduledApply(storage, {applyBatch, tailor, powerMonitor}) {
   if (isTwin()) return {stop: () => {}};
-  const {check, look} = createScheduledApply(storage, {applyBatch});
-  const timer = setInterval(check, TICK_MS), reports = setInterval(look, LOOK_MS), first = setTimeout(check, 60 * 1000);
-  powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000));
-  const stopHearing = onBrowserReady(check);   // a run that waited for the browser starts now
+  const {check, ahead, look} = createScheduledApply(storage, {applyBatch, tailor});
+  const tick = async () => { await check(); await ahead(); await check(); };   // again: a time that came while jobs were prepared
+  const timer = setInterval(tick, TICK_MS), reports = setInterval(look, LOOK_MS), first = setTimeout(tick, 60 * 1000);
+  powerMonitor?.on('resume', () => setTimeout(tick, 60 * 1000));
+  const stopHearing = onBrowserReady(tick);   // a run that waited for the browser starts now
   return {stop: () => { stopHearing(); clearInterval(timer); clearInterval(reports); clearTimeout(first); }};
 }

@@ -56,6 +56,8 @@ export default {
   "whyEmployers": {"one":"{shown} Arbeitgeber konnte nicht geprüft werden.","other":"{shown} Arbeitgeber konnten nicht geprüft werden."},
   "whySteps": {"one":"{shown} Schritt wurde nicht abgeschlossen.","other":"{shown} Schritte wurden nicht abgeschlossen."},
   "runReady": {"one": "{shown} Formular ist bereit zum Absenden durch dich", "other": "{shown} Formulare sind bereit zum Absenden durch dich"},
+  "untailoredTitle": "Keine Bewerbung gesendet: Der CV konnte nicht angepasst werden",
+  "untailoredBody": "Die Jobs bleiben in deiner Liste, der nächste Lauf versucht es erneut. Du kannst auch einen Job öffnen und den CV selbst anpassen.",
   "waitsBrowserLine": "Braucht den Jobadabra-Browser",
   "waitsBrowserTitle": "Geplante Bewerbungen warten",
   "waitsBrowserBody": "Zuerst wird der Jobadabra-Browser gebraucht: etwa 200 MB, nur einmal. In Einstellungen, Automatisierung herunterladen; der Lauf startet danach von selbst.",

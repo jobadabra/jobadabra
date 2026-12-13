@@ -119,7 +119,7 @@ test('a yes to both questions saves the time the person chose', live, () => {
 });
 
 test('the notice says who presses Submit, and "Turn off" switches Ready to send off and nothing else', live, () => {
-  assert.match(screen.result.notice, /upload your CV[\s\S]*You check each form and press Submit/);
+  assert.match(screen.result.notice, /its own tailored CV and cover letter[\s\S]*upload them to the employer's form[\s\S]*You check each form and press Submit/);
   assert.equal(screen.result.untold, null, 'picking a time is not knowing what it does');
   assert.deepEqual(screen.result.off, {ready: 0, told: true, search: 4});
   assert.match(screen.result.next, /while open · \w+ 09:00/);

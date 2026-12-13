@@ -1,22 +1,22 @@
 // Guard: safety — Ready to send and Apply for me start applications with nobody pressing (lib/scheduled-apply.js; owner, 13 Dec 2026): without this a schedule could submit with Full automation off, take a
-// LinkedIn or weak job or a form nobody checked, run more than twice a day, or make Ready to send press Submit.
+// LinkedIn or weak job or a form nobody checked, run more than twice a day, send a job without its own tailored CV and letter, spend AI without a limit, or make Ready to send press Submit.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {APPLY_HOURS, CHOICES, DEFAULTS, crons} from '../../../lib/cadence.js';
-import {MAX_CHECKS, MIN_FIT, PER_RUN, cloudMarks, createScheduledApply, prepared, dueSlot, mayTake, nextApplyAt, roomFor} from '../../../lib/scheduled-apply.js';
+import {MAX_CHECKS, MAX_TAILORS, MIN_FIT, PER_RUN, cloudMarks, createScheduledApply, prepared, dueSlot, mayTake, nextApplyAt, roomFor} from '../../../lib/scheduled-apply.js';
 import {STRONG_FIT} from '../../../renderer/jobs-view.js';
 
 const at = (hour, minute = 0, day = 14) => new Date(2026, 11, day, hour, minute).getTime();
 const iso = ms => new Date(ms).toISOString();
 const AUTO = {mode: 'auto', chosenAt: iso(at(8, 0, 1)), autoConfirmedAt: iso(at(8, 0, 1))};
-const job = (n, extra = {}) => ({url: `https://jobs.example.com/${n}`, code: `J${n}`, title: `Role ${n}`, company: 'Example', status: 'unreviewed', stage: 'Kit ready', kit: true, fit: 80, ...extra});
+const job = (n, extra = {}) => ({url: `https://jobs.example.com/${n}`, code: `J${n}`, title: `Role ${n}`, company: 'Example', status: 'unreviewed', stage: 'Kit ready', kit: true, tailored: true, letter: true, fit: 80, ...extra});
 
 const READY = {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, questions: ['Notice period'], match: {missing: [], unjudged: 0, unnamed: 0}};   // words-ok: our own read's fields
 const MISSING = {...READY, match: {missing: [{label: 'Salary'}], unjudged: 0, unnamed: 0}}, CAPTCHA = {...READY, captcha: true, simple: false};   // words-ok: our own read's fields
 
 // A store, a clock and a batch that records what it was asked; `jobs` is the whole list, the batch "starts" the first n the reader lets through.
-function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, browser = {missing: false}, told = true, cloud = null} = {}) {
-  const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: []};
+function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = [], answer = null, reads = {}, stored = {}, noKit = [], unstarted = [], gate = {ok: true}, refuse = false, canRead = true, browser = {missing: false}, told = true, cloud = null, tailor = null, asked = () => false} = {}) {
+  const state = {now: at(8, 30), settings: {setupDone: true, ...settings, ...(told ? {readyToldAt: iso(at(7)), schedule: {ready: 0, ...settings.schedule}} : {})}, batches: [], checked: [], made: []};
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
   const applyBatch = async (options, {list}) => {
     const read = await list(storage);
@@ -25,13 +25,13 @@ function setup(settings, {jobs = [1, 2, 3, 4, 5].map(n => job(n)), sessions = []
     return {ok: true, outcomes: read.jobs.slice(0, options.n).map(each => ({url: each.url, status: unstarted.includes(each.code) ? 'failed' : 'started'}))};
   };
   const readOf = url => (url in reads ? reads[url] : READY);
-  const step = {storedCheck: async each => stored[each.url] || null,
+  const step = {askedNow: () => asked(state), storedCheck: async each => stored[each.url] || null,
     checkOne: async each => { if (refuse) return {kit: {ok: false, refused: true}, check: null, stored: false};
       const kit = noKit.includes(each.code) ? {ok: false, error: 'the posting could not be read'} : {ok: true};
       if (stored[each.url]) return {kit, check: stored[each.url], stored: true};
       state.checked.push(each.code); return {kit, check: readOf(each.url), stored: false}; }};
-  const {check} = createScheduledApply(storage, {applyBatch, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, tellWaits: kind => (state.told ||= []).push(kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
-  return {state, check, go: async ms => { state.now = ms; await check(); }};
+  const {check, ahead} = createScheduledApply(storage, {applyBatch, tailor: async each => { state.made.push(each.code); const answer = tailor ? await tailor(each) : {ok: true, letter: true}; if (answer.ok) Object.assign(each, {tailored: true, letter: answer.letter}); return answer; }, readiness: () => step, canQueue: () => gate, canRead: () => canRead, browserMissing: () => browser.missing, tellWaits: (kind, tally) => (state.told ||= []).push(tally ? `${kind} ${JSON.stringify(tally)}` : kind), askBrowser: () => { state.asked = (state.asked || 0) + 1; }, ...(cloud ? {cloud: () => cloud} : {}), list: async () => ({jobs}), sessions: {list: () => sessions, byUrl: url => sessions.find(each => each.url === url) || null}, clock: () => state.now, log: () => {}});
+  return {state, check, ahead, go: async ms => { state.now = ms; await check(); }};
 }
 
 test('Ready to send is on by default, and nothing runs before the person was told about it', async () => {
@@ -292,4 +292,96 @@ test('a form that could not be tried (an application at work, the browser did no
 test('a job whose stored check found the posting closed is never taken', () => {
   const closed = {...job(1), posted_at: '2026-12-01', apply_readiness: JSON.stringify({v: 1, at: '2026-12-12T08:00:00Z', posted: '2026-12-01', read: {unreadable: true, why: 'posting_gone'}})};
   assert.deepEqual(mayTake([closed, job(2)]).map(each => each.url), [job(2).url]);
+});
+
+// The jobs' own CV and letter (owner, 13 Dec 2026: "Yes, prepare ahead (Recommended)", "Every job it will send (Recommended)").
+const bare = (n, extra = {}) => job(n, {tailored: false, letter: false, ...extra});
+
+test('a job without both a tailored CV and a letter is never sent: it is tailored first, and left out when that fails', async () => {
+  const jobs = [bare(1, {fit: 90}), bare(2, {fit: 89}), bare(3, {fit: 88, tailored: true}), bare(4, {fit: 87})];
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, tailor: async each => ({J1: {ok: false, error: 'no posting text'}, J2: {ok: true, letter: false}})[each.code] || {ok: true, letter: true}});
+  await check(); await go(at(9, 3));
+  assert.deepEqual([state.made, state.batches.map(batch => batch.offered)], [['J1', 'J2', 'J3', 'J4'], [[jobs[2].url, jobs[3].url]]], 'a CV without its letter is not enough');
+  assert.deepEqual(state.settings.scheduledApply.later, [jobs[0].url, jobs[1].url], 'they wait for a later run, after the others');
+});
+
+test('a CV or letter that is gone when the batch reads the list keeps its job out', async () => {
+  const jobs = [job(1), job(2)];
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads: new Proxy({}, {has: () => true, get: (_, url) => { if (url === jobs[1].url) jobs[0].letter = false; return READY; }})});
+  await check(); await go(at(9, 3));
+  assert.deepEqual(state.batches.map(batch => batch.offered), [[jobs[1].url]]);
+});
+
+test('no CV could be tailored: nothing is sent, and Recent activity says it once a day', async () => {
+  const {state, check, go} = setup({schedule: {apply: 2}, apply: AUTO}, {jobs: [bare(1)], tailor: async () => ({ok: false, refused: true})});
+  await check(); await go(at(9, 3)); await go(at(17, 3));
+  assert.deepEqual([state.batches, state.told], [[], ['apply {"untailored":1}']]);
+});
+
+test('only a form the check lets through is tailored, at most 4 for one time', async () => {
+  const jobs = [1, 2, 3, 4, 5, 6, 7].map(n => bare(n, {fit: 90 - n})), reads = {[jobs[0].url]: CAPTCHA, [jobs[1].url]: MISSING};
+  const {state, check, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, reads, tailor: async () => ({ok: false, error: 'the AI was busy'})});
+  await check(); await go(at(9, 3));
+  assert.deepEqual([state.made, state.made.length], [['J3', 'J4', 'J5', 'J6'], MAX_TAILORS]);
+});
+
+test('between the runs 3 jobs are prepared and nothing is started; the run then sends those, without another check or tailoring', async () => {
+  const jobs = [1, 2, 3, 4, 5].map(n => bare(n, {fit: 90 - n})), stored = {};
+  const given = setup({schedule: {apply: 2}, apply: AUTO}, {jobs, stored}), {state, check, ahead, go} = given;
+  await check(); await ahead(); await ahead();
+  assert.deepEqual([state.checked, state.made, state.batches], [['J1', 'J2', 'J3'], ['J1', 'J2', 'J3'], []]);
+  for (const each of jobs.slice(0, 3)) stored[each.url] = READY;
+  jobs.push(bare(6, {fit: 99}));   // a better one found after: it waits for the next run, so this one starts at once
+  await go(at(9, 3));
+  assert.deepEqual([state.checked.length, state.made.length, state.batches[0].offered], [3, 3, jobs.slice(0, 3).map(each => each.url)]);
+});
+
+test('what was made ahead counts for its run, and the list is looked at again only an hour later', async () => {
+  const jobs = [1, 2, 3, 4, 5].map(n => bare(n, {fit: 90 - n}));
+  const {state, check, ahead, go} = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, tailor: async () => ({ok: false, error: 'the AI was busy'})});
+  state.now = at(6); await check(); await ahead();
+  assert.equal(state.made.length, MAX_TAILORS);
+  state.now = at(7, 30); await ahead(); await go(at(9, 3));
+  assert.equal(state.made.length, MAX_TAILORS, 'the money limit is per time of the day, not per try');
+  const few = setup({schedule: {apply: 1}, apply: AUTO}, {jobs: [bare(1)]});
+  few.state.now = at(6); await few.check(); await few.ahead();
+  few.state.settings.extra = true; few.state.now = at(6, 30); await few.ahead();
+  assert.equal(few.state.settings.scheduledApply.ahead.at, at(6));
+});
+
+test('nothing is prepared while both are off, Full automation is not confirmed, the browser is missing or at work, a run is due, or our servers have the run', async () => {
+  const jobs = [bare(1)], on = {schedule: {apply: 1}, apply: AUTO};
+  for (const [settings, given, now] of [[{apply: AUTO}, {}], [{...on, apply: {mode: 'auto'}}, {}], [on, {browser: {missing: true}}], [on, {canRead: false}], [on, {}, at(9, 3)], [on, {gate: {ok: false, error: 'no'}}], [on, {cloud: {back: async () => {}, elsewhere: () => true}}]]) {
+    const {state, check, ahead} = setup(settings, {jobs, ...given});
+    await check(); state.now = now || state.now; await ahead();
+    assert.deepEqual([state.checked, state.made, state.batches], [[], [], []], JSON.stringify(settings));
+  }
+});
+
+test('a run that becomes due stops the preparing after the job it is at', async () => {
+  const jobs = [1, 2, 3].map(n => bare(n, {fit: 90 - n}));
+  const given = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, tailor: async () => { given.state.now = at(9, 1); return {ok: true, letter: true}; }});
+  await given.check(); await given.ahead();
+  assert.deepEqual(given.state.made, ['J1']);
+});
+
+test('our servers get only jobs already tailored on this computer', async () => {
+  const jobs = [bare(1), job(2), bare(3, {tailored: true})], stored = Object.fromEntries(jobs.map(each => [each.url, READY]));
+  const storage = {settings: () => ({schedule: {apply: 1}, apply: AUTO})};
+  const picked = await prepared(storage, 'apply', jobs, {sessions: {list: () => [], byUrl: () => null}, readiness: {storedCheck: async each => stored[each.url]}});
+  assert.deepEqual(picked.map(each => each.code), ['J2']);
+});
+
+test('preparing gives way to a check the person asks for: it does not start beside one, stops before the next step, and goes on at the next look', async () => {
+  const jobs = [1, 2, 3].map(n => bare(n, {fit: 90 - n}));
+  const given = setup({schedule: {apply: 1}, apply: AUTO}, {jobs, asked: state => !!state.person}), {state, check, ahead} = given;
+  state.now = at(6); await check();
+  state.person = true; await ahead();
+  assert.deepEqual([state.checked, state.made], [[], []]);
+  state.person = false;
+  const push = state.checked.push.bind(state.checked); state.checked.push = code => { state.person = true; return push(code); };   // the press comes while the first form is read
+  await ahead();
+  assert.deepEqual([[...state.checked], state.made], [['J1'], []], 'no CV is tailored beside it');
+  state.checked.push = push; state.person = false; state.now = at(6, 10); await ahead();
+  assert.deepEqual(state.made, ['J1', 'J2', 'J3'], 'ten minutes later, not an hour');
 });
