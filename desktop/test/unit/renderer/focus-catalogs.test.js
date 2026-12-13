@@ -9,7 +9,7 @@ const placeholders = text => [...new Set(text.match(/\{[a-zA-Z][\w]*\}/g) || [])
 
 test('all seven Focus catalogs cover the English keys and preserve placeholders in every plural variant', () => {
   const keys = Object.keys(catalogs.en).sort();
-  assert.equal(keys.length, 304);
+  assert.equal(keys.length, 310);
   for (const [locale, messages] of Object.entries(catalogs)) {
     assert.deepEqual(Object.keys(messages).sort(), keys, locale);
     for (const key of keys) {

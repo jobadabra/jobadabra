@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Solicitud {n}: ¿qué ha pasado?",
   "outcomeSaved": "{title}: {stage}. Guardado{where}.",
   "focusDoneSaved": "Marcado como respondido.",
+  "focusFeedbackSaved": "Marcado como hecho.",
   "focusDismissed": "Descartado",
   "focusAsk": "¿Descartar la oferta? Toca otra vez",
   "focusTapAgain": "Toca otra vez",

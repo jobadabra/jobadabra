@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Отклик {n}: что произошло?",
   "outcomeSaved": "{title}: {stage}. Сохранено{where}.",
   "focusDoneSaved": "Отмечено: вы ответили.",
+  "focusFeedbackSaved": "Отмечено как сделанное.",
   "focusDismissed": "Отклонено",
   "focusAsk": "Отклонить предложение? Нажмите ещё раз",
   "focusTapAgain": "Нажмите ещё раз",

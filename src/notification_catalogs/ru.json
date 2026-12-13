@@ -60,6 +60,7 @@
   "focus.waiting": "Ждёт вашего ответа.",
   "focus.soon": "Скоро собеседование.",
   "focus.learning": "Повторите один вывод перед следующим собеседованием.",
+  "focus.askFeedback": "Спросите, что решило исход: один вывод поможет на следующем собеседовании.",
   "focus.today": "Сегодня",
   "focus.progress": "Отклики: {applied}/{target}",
   "focus.waitingCount": {
@@ -69,7 +70,7 @@
     "other": "{count} ждут вашего ответа"
   },
   "focus.doneButton": "Готово · {who}",
-  "focus.dismissButton": "Отклонить",
+  "focus.dismissButton": "Отклонить · {who}",
   "focus.yesterday": "Вчера",
   "focus.waitingDays": {
     "one": "Ждёт {count} день",
@@ -89,6 +90,12 @@
   "focus.last.book": "вас попросили выбрать время",
   "focus.last.lead": "вам написали о вакансии",
   "focus.last.wrote": "вам написали",
+  "focus.last.rejected": "вам отказали",
+  "focus.last.feedback": "вам прислали отзыв",
+  "focus.last.asked": "вы попросили отзыв",
+  "focus.last.you": "вы им написали",
+  "focus.last.booked": "назначено собеседование",
+  "focus.last.interview": "собеседование",
   "focus.month.1": "янв.",
   "focus.month.2": "февр.",
   "focus.month.3": "мар.",

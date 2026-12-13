@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from src import focus, focus_waiting, ledger_store, notification_language  # noqa: E402
+from src import focus, focus_cards, focus_waiting, ledger_store, notification_language  # noqa: E402
 from tests.unit.notion.test_focus import event, row  # noqa: E402
 from tests import zone  # noqa: E402
 
@@ -80,6 +80,50 @@ class Waiting(unittest.TestCase):
         self.assertIn('1 waiting for you', card)
         self.assertNotIn('Birch Bank', card)
         self.assertIn('Waiting 10 days · since 2 Dec · last: They asked for your &lt;CV&gt;', card)
+
+    def test_every_item_about_a_job_says_how_long_since_its_last_event(self):
+        """Owner, 13 Dec 2026: "like when it was the last activity … since when it waits"."""
+        booked = event('a', 'Interview scheduled', ago(5))
+        cases = {   # kind: (the row, its events, the line)
+            'feedback': (row('a', 'Birch Bank', 'Analyst', stage='Rejected'), [event('a', 'Screening', ago(20)), event('a', 'Rejected', ago(5))], 'last: they said no'),
+            'feedback_wait': (row('a', 'Birch Bank', 'Analyst', stage='Rejected'), [event('a', 'Rejected', ago(9)), event('a', 'Feedback requested', ago(5))], 'last: you asked for feedback'),
+            'happened': (row('a', 'Birch Bank', 'Analyst', stage='Interview scheduled', interview=ago(5)), [event('a', 'Interview scheduled', ago(9))], 'last: the interview'),
+            'details': (row('a', '', 'Analyst', stage='Interview scheduled', interview='2026-12-15T09:00:00Z'), [booked], 'last: an interview was booked'),
+        }
+        for kind, (record, events, last) in cases.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(self.only(kind, self.items(*events, rows=[record]))['age'], f'Waiting 5 days · since 7 Dec · {last}')
+        received = {**row('a', 'Birch Bank', 'Analyst', stage='Rejected'), 'employer_feedback': 'More SQL'}
+        item = self.only('feedback_review', self.items(event('a', 'Rejected', ago(9)), event('a', 'Feedback received', ago(5)), rows=[received]))
+        self.assertEqual(item['age'], 'Waiting 5 days · since 7 Dec · last: they sent you feedback')
+
+    def test_the_last_event_is_one_that_happened_and_not_the_apps_own_bookkeeping(self):
+        events = [event('a', 'Screening', ago(20)), event('a', 'Rejected', ago(5)), {**event('a', 'Rejected', ago(1)), 'source': 'Notion edit'},
+                  event('a', 'Interviewing', (NOW + timedelta(days=3)).isoformat())]
+        self.assertTrue(self.only('feedback', self.items(*events, rows=[row('a', 'Birch Bank', 'Analyst', stage='Rejected')]))['age'].startswith('Waiting 5 days'))
+
+    def test_an_item_that_already_counts_its_days_or_is_about_no_job_says_nothing_twice(self):
+        follow = self.only('follow_up', self.items(event('a', 'Replied', ago(5))))
+        self.assertEqual((follow['age'], any('no reply' in part for part in follow['meta'])), ('', True))
+        ahead = [row('a', 'Birch Bank', 'Analyst', stage='Interview scheduled', interview='2026-12-15T09:00:00Z')]
+        self.assertEqual(self.only('prepare', self.items(event('a', 'Interview scheduled', ago(5)), rows=ahead))['age'], '')
+        self.assertEqual(next(item for item in focus.build([], [], target=5, now=NOW)['items'] if item['kind'] == 'apply')['age'], '')
+
+    def test_the_card_says_the_age_of_feedback_and_not_of_an_interview_ahead(self):
+        rows = [row('a', 'Birch Bank', 'Analyst', stage='Rejected'), {**row('b', 'Cedar Labs', 'Analyst', stage='Rejected'), 'employer_feedback': 'More SQL'},
+                row('c', 'Maple Health', 'Analyst', stage='Interview scheduled', interview='2026-12-13T09:00:00Z')]
+        data = self.items(event('a', 'Screening', ago(20)), event('a', 'Rejected', ago(5)), event('b', 'Feedback received', ago(3)), event('c', 'Interview scheduled', ago(1)), rows=rows)
+        card = str(focus.reminder_card(data, now=NOW))
+        self.assertIn('<b>Birch Bank</b>\nAsk what decided it: one point helps your next interview.\nWaiting 5 days · since 7 Dec · last: they said no', card)
+        self.assertIn('<b>Cedar Labs</b>\nReview one learning point before your next interview.\nWaiting 3 days · since 9 Dec · last: they sent you feedback', card)
+        self.assertIn('<b>Maple Health</b>\nInterview soon.', card)
+        self.assertNotIn('an interview was booked', card, 'the interview date matters, not the day it was booked')
+
+    def test_the_app_and_the_card_say_one_line_in_english_for_every_last_event(self):
+        for code in focus_waiting.LAST:
+            for days in (0, 1, 5, 20):
+                item = {'waited': {'days': days, 'at': ago(days), 'last': code, 'note': ''}}
+                self.assertEqual(str(focus_cards.waiting(item)), str(focus_waiting.age_words(item)))
 
     def test_the_telegram_line_in_every_language_names_the_day_and_the_count(self):
         item = self.only('book', self.items(event('a', 'Reply received', ago(10)), books=True))

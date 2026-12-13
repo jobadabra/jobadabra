@@ -26,6 +26,7 @@ export default {
   "pickApplication": "Application {n}: what happened?",
   "outcomeSaved": "{title}: {stage}. Saved{where}.",
   "focusDoneSaved": "Marked as answered.",
+  "focusFeedbackSaved": "Marked as done.",
   "focusDismissed": "Dismissed",
   "focusAsk": "Dismiss the offer? Tap again",
   "focusTapAgain": "Tap again to dismiss",

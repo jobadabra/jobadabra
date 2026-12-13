@@ -26,10 +26,15 @@ class Buttons(unittest.TestCase):
 
     def test_each_person_waiting_gets_done_and_dismiss(self):
         self.assertEqual(self.keyboard(item(), item('book')), {'inline_keyboard': [[
-            {'text': 'Done · Birch Bank', 'callback_data': f'fdone:{BARE}'}, {'text': 'Dismiss', 'callback_data': f'fdrop:{BARE}'}]] * 2})
+            {'text': 'Done · Birch Bank', 'callback_data': f'fdone:{BARE}'}, {'text': 'Dismiss · Birch Bank', 'callback_data': f'fdrop:{BARE}'}]] * 2})
 
     def test_only_an_offer_asks_before_it_is_dismissed(self):
         self.assertEqual([self.keyboard(item(kind))['inline_keyboard'][0][1]['callback_data'].split(':')[0] for kind in ('offer', 'book', 'reply')], ['fask', 'fdrop', 'fdrop'])
+
+    def test_feedback_gets_its_own_presses_that_leave_the_rejected_stage_alone(self):
+        ask, review = self.keyboard(item('feedback'), item('feedback_review'))['inline_keyboard']
+        self.assertEqual([button['callback_data'] for button in ask], [f'freq:{BARE}', f'fskip:{BARE}'])
+        self.assertEqual([button['callback_data'] for button in review], [f'frev:{BARE}'], 'reading it is the only way out: nothing to dismiss')
 
     def test_callbacks_fit_telegram_and_a_row_needs_an_application(self):
         rows = self.keyboard(item('offer', company='A very long company name that never ends ' * 3))['inline_keyboard']
@@ -55,6 +60,10 @@ class Buttons(unittest.TestCase):
         self.assertEqual(len(sent[0][3]['inline_keyboard']), 3)
         self.assertIn('text', json.loads(out.getvalue()))
 
+    def test_feedback_items_on_the_card_get_their_buttons(self):
+        data = {'today': {'applied': 0, 'target': 0}, 'items': [item(), item('feedback'), item('feedback_wait'), item('feedback_review')]}
+        self.assertEqual([each['kind'] for each in focus._answerable(data['items'])], ['reply', 'feedback', 'feedback_review'])
+
     def test_done_on_telegram_is_in_focus_history_like_done_in_the_app(self):
         from datetime import datetime, timezone
         from src.stores import memory, rules
@@ -62,8 +71,9 @@ class Buttons(unittest.TestCase):
         app, _ = rules.mark(stores, {'url': 'https://jobs.example/1', 'title': 'Analyst', 'company': 'Birch Bank'}, 'Screening')
         now = datetime.now(timezone.utc).isoformat()  # clock: relative history lists the last 90 days
         stores.events.add(app['id'], 'Replied', now, source='Telegram', note='You answered')
+        stores.events.add(app['id'], 'Feedback reviewed', now, source='Telegram')
         stores.events.add(app['id'], 'Screening', now, source='Telegram')
-        self.assertEqual([entry['kind'] for entry in focus.history(stores)], ['Replied'])
+        self.assertEqual({entry['kind'] for entry in focus.history(stores)}, {'Replied', 'Feedback reviewed'})
 
 
 if __name__ == '__main__':
