@@ -46,7 +46,7 @@ test('a saved phone number over 50 stored jobs asks the AI only about the phone 
   assert.equal(calls.length, 0, 'the next save asks nothing again');
 });
 
-test('an answer typed in the queue covers the same question of every stored job, with no AI call', async () => {
+test('an answer typed in the queue covers the same question of every stored job, with no AI call for it', async () => {
   const s = fresh(), {calls, client} = ai(), parts = {ai: {client}, facts: [CITY], contactKeys: KEYS}, ASKED = 'Do you have a driving licence?';
   const reads = ['a', 'b', 'c'].map(name => ({url: `https://jobs.example/${name}`, questions: name === 'c' ? [ASKED, 'Can you work nights?'] : [ASKED]}));
   const first = await matchReads(s, reads, parts);
@@ -55,7 +55,7 @@ test('an answer typed in the queue covers the same question of every stored job,
   assert.equal((await questions.answerAll(s, [open.key], 'Yes, category B')).ok, true);
   calls.length = 0;
   const after = await compareReads(s, reads, parts);
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls, [['Can you work nights?']], 'only the question still open: the new answer may cover it');
   assert.deepEqual(reads.map(({url}) => after[url].missing.map(item => item.label)), [[], [], ['Can you work nights?']]);
 });
 
@@ -70,6 +70,24 @@ test('a new saved answer sends the open questions to the AI once more, with thei
   assert.deepEqual(calls.map(labels => [...labels].sort()), [['Can you work nights?', 'When can you start?']]);
   await compareReads(s, reads, {...parts, answered});
   assert.equal(calls.length, 1, 'the next comparison asks nothing again');
+});
+
+// Why (13 Dec 2026): what `remember` writes is a line, which every reader of the saved answers took for guidance: the AI was never told of it, and never asked again.
+test('an answer the app saved settles the same question in other words on 50 stored jobs, in at most two AI calls', async () => {
+  const s = fresh(), calls = [], START = 'When can you start?', SAVED = 'What is your notice period?';
+  const client = {messages: {create: async request => {
+    const text = request.messages[0].content, inside = name => JSON.parse(text.split(`<${name}>\n`)[1].split(`\n</${name}>`)[0]), labels = inside('questions'), saved = inside('saved_answers').map(each => each.question);
+    calls.push(labels);
+    return {content: [{type: 'text', text: JSON.stringify({verdicts: labels.map(label => ({label, verdict: 'reusable', covered_by: label === START && saved.includes(SAVED) ? SAVED : '', value: 'Two months', topic: label.toLowerCase(),
+      fact: '', asks: '', country: '', sensitive: false, person_only: false}))})}], usage: {}};
+  }}};
+  const parts = {ai: {client}, facts: [CITY], contactKeys: KEYS}, reads = Array.from({length: 50}, (_, at) => ({url: `https://jobs.example/${at}`, questions: [START, `Can you work nights at site ${at}?`]}));
+  assert.equal((await matchReads(s, reads, parts))[reads[0].url].missing.length, 2);
+  calls.length = 0;
+  await questions.remember(s, SAVED, 'Two months');
+  const after = await compareReads(s, reads, parts);
+  assert.ok(calls.length >= 1 && calls.length <= 2, `${calls.length} calls`);
+  for (const [at, {url}] of reads.entries()) assert.deepEqual(after[url].missing.map(item => item.label), [`Can you work nights at site ${at}?`]);
 });
 
 // Coordinator, 13 Dec 2026: the saved words settle a reusable question only; an answer given to another employer never settles this one's.

@@ -5,6 +5,7 @@
 // Acme)"). Answering replaces the ❓ with your answer on that same line, so every later kit and fill has it;
 // deleting the line works too. The page is the active store's (lib/store: Notion's page, or answers.md on this Mac).
 import {answerSaved} from './saved-answers.js';
+import {answeredLines, dropLine, noteLine} from './answered-lines.js';
 import {openStore} from './store/index.js';
 import {aliasKey, fileKind} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
@@ -141,6 +142,7 @@ async function collectNew(storage, run, company, fetcher, reusable, found) {
     const line = questionLine(question, company, formatOf.get(question)), value = typedFor(question);
     return value ? answeredLine(line, value) : line;
   }));
+  for (const question of found.remembered) noteLine(storage, question);
   return kept.length;
 }
 
@@ -149,6 +151,7 @@ export async function forget(storage, question, fetcher) {
   const page = answersPage(storage, fetcher);
   const doomed = (await page.blocks()).filter(block => key(label(block.text)) === key(question));
   for (const block of doomed.reverse()) await page.remove(block);   // last first: this Mac's ids are line numbers
+  dropLine(storage, question);
   return doomed.length;
 }
 
@@ -174,8 +177,9 @@ export async function answer(storage, questionKey, value, fetcher, mark = null, 
     return {ok: true};
   }
   const answered = answeredLine(block.text, value);
-  if (value) await page.setText(block, mark?.kind && !splitMark(answered).marked ? withMark(answered, mark) : answered);
-  else await page.remove(block);
+  if (!value) { await page.remove(block); return {ok: true}; }
+  await page.setText(block, mark?.kind && !splitMark(answered).marked ? withMark(answered, mark) : answered);
+  noteLine(storage, question);
   return {ok: true};
 }
 
@@ -218,10 +222,10 @@ export async function answerAll(storage, keys, value, fetcher, mark = null, opti
 }
 
 // The standard answers page as the app's Standard answers tab shows it: one group per heading, each with its
-// questions (table rows [Question | Answer]), its guidance lines (a list under a heading, e.g. "Cover letter
+// questions (table rows [Question | Answer], and the lines the app wrote as answers), its guidance lines (a list under a heading, e.g. "Cover letter
 // style", shown as one item) and its ❓ lines (open: an answer is still needed). Read-only; edits happen in Notion.
 export async function standardAnswers(storage, fetcher) {
-  const page = answersPage(storage, fetcher);
+  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage);
   const groups = [];
   let group = null;
   const current = () => group || (group = {category: 'General', items: [], notes: []}, groups.push(group), group);
@@ -240,8 +244,10 @@ export async function standardAnswers(storage, fetcher) {
     } else if (text && isQuestionLine(text)) {
       const {question, company} = parseLine({id: block.id, text});
       if (!unanswerable(question)) current().items.push({question, answer: company ? `Asked by ${company}` : '', open: true});
-    } else if (text && group && /list_item|paragraph|quote|callout/.test(block.type)) {
-      group.notes.push(splitMark(text).text.trim());
+    } else if (text && /list_item|paragraph|quote|callout/.test(block.type)) {
+      const saved = /list_item|paragraph/.test(block.type) ? savedLine(text) : null;   // an answer the app wrote (lib/answered-lines.js), not guidance
+      if (saved) current().items.push({...saved, open: false});
+      else if (group) group.notes.push(splitMark(text).text.trim());
     }
   }
   // A section's guidance lines (no table there) become one item, first; a table section's lines are just its intro.
@@ -256,11 +262,12 @@ export async function standardAnswers(storage, fetcher) {
  * Why (13 Dec 2026): an answer typed in the queue becomes such a line, which standardAnswers lists only as a section's guidance, so a form that asked exactly that question still "needed your answer".
  */
 export async function answeredKeys(storage, fetcher) {
-  const page = answersPage(storage, fetcher), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set();
+  const page = answersPage(storage, fetcher), savedLine = answeredLines(storage), held = text => text && !text.includes('❓') && text !== SKIPPED, found = new Set();
   for (const block of await page.outline()) {
     if (block.type === 'table') for (const row of block.rows.slice(block.header ? 1 : 0)) { if (held((row.cells[1] || '').trim())) found.add(key(splitMark(row.cells[0]).text)); }
     const text = /list_item|paragraph/.test(block.type) ? splitMark(String(block.text || '').trim()).text : '', question = label(text);
-    if (question.length < text.length && held(text.slice(question.length).replace(/^(:\s+| — )/, '').trim())) found.add(key(question));
+    if (text && savedLine(text)) found.add(key(savedLine(text).question));   // a question with a ": " of its own, whole
+    else if (question.length < text.length && held(text.slice(question.length).replace(/^(:\s+| — )/, '').trim())) found.add(key(question));
   }
   found.delete('');
   return found;
@@ -290,5 +297,6 @@ async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
   const written = `${text.replace(/[\s:]+$/, '')}: ${answerText}`;   // a question that ends in its own colon gets one, not two
   if (line) await page.setText(line, written);
   else await page.append([written]);
+  noteLine(storage, text);
   return {ok: true};
 }

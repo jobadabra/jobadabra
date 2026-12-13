@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import * as questions from '../../../lib/questions.js';
+import {answeredOf} from '../../../lib/question-verdicts.js';
+import {openStore} from '../../../lib/store/index.js';
 import {createStorage} from '../../../lib/storage.js';
 
 const rt = text => [{plain_text: text, text: {content: text}, annotations: {bold: false}}];
@@ -138,4 +140,23 @@ test('a password, captcha or code is never a question: not listed from the page,
   assert.doesNotMatch(JSON.stringify(added), /captcha|password|robot|code/i);
   const {fetcher} = page();
   assert.ok(!(await questions.list(storage(), fetcher)).some(q => questions.isSecretQuestion(q.question)));
+});
+
+// Why (13 Dec 2026): an answer the app wrote as a line was read as the section's guidance, so no judgment knew it was saved. Only the app's own lines count; a colon in a text says nothing.
+test('a line the app wrote as an answer is an answered question, once; guidance with a colon, an open line and an old line stay what they are', async () => {
+  const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-lines-')), {encrypt: v => v, decrypt: v => v});
+  s.saveSettings({store: 'sqlite', telemetry: false});
+  const page = openStore(s).page('answers');
+  await page.appendHeading('Cover letter style');
+  await page.append(['Tone: friendly, short', 'Old answer: from another computer', 'Can you work nights: ❓ (asked by Acme)', 'Salary: what do you expect?: ❓']);
+  await questions.remember(s, 'What is your notice period?', 'Two months: from the 1st');
+  const open = (await questions.list(s)).find(row => row.question.startsWith('Salary'));
+  await questions.answer(s, open.key, '100k');
+  const groups = await questions.standardAnswers(s), items = groups.flatMap(group => group.items);
+  assert.deepEqual(await answeredOf(s, groups), [{question: 'Salary: what do you expect?', answer: '100k'}, {question: 'What is your notice period?', answer: 'Two months: from the 1st'}]);
+  assert.equal(items.find(item => item.guidance).answer, 'Tone: friendly, short\nOld answer: from another computer');
+  assert.equal(JSON.stringify(groups).split('notice period').length - 1, 1, 'never listed twice');
+  assert.equal(await questions.forget(s, 'What is your notice period?'), 1);
+  await page.append(['What is your notice period?: say it in months']);
+  assert.equal((await answeredOf(s, await questions.standardAnswers(s))).length, 1, 'forgotten: a later line of the same words is the person\'s own text');
 });
