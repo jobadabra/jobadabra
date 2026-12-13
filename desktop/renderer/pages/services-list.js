@@ -36,7 +36,7 @@ const ALL_SERVICES = [
   {id: 'linkedin-jobs', name: t('pagesLinkedinServices.linkedinJobs'), icon: 'linkedin', what: t('pagesDynamicSessionReports.m333', {"LINE": LINE}), required: false, needed: always, connect: t('pagesCommon.turnOn')},   // opt-in (owner, 31 Oct 2026): pages/linkedin-consent.js
   {id: 'linkedin-easy-apply', name: 'LinkedIn Easy Apply', icon: 'linkedin', what: t('pagesEasyApply.what'), required: false, connect: t('pagesCommon.turnOn'),   // plan 1/5: pages/easy-apply-consent.js
     needed: () => rowOf(easyApplyView).shown},
-  {id: 'telegram', name: 'Telegram', icon: 'send', what: t('pagesDetails.digests'), needed: always, required: () => telegramRequired(shared.state.notifyBy, shared.state.settings.notifyBy) || !!shared.state.settings.telegramChatId,   // optional with e-mail unless chosen; listed while connected
+  {id: 'telegram', name: 'Telegram', icon: 'send', what: t('pagesDetails.digests'), needed: always, required: () => telegramRequired(shared.state.notifyBy, shared.state.settings.notifyBy) || !!shared.state.settings.telegramChatId,   // always listed (owner, 13 Dec 2026); optional with e-mail unless chosen
     why: t('pagesLinkedinServices.notificationWhy')},
   {id: 'serpapi', name: 'Google Jobs (SerpApi)', icon: 'search', what: t('pagesDetails.moreResults'), needed: always, connect: t('pagesDetails.addKey')},
   {id: 'brave', name: t('pagesLinkedinServices.webSearch'), icon: 'search', what: t('pagesLinkedinServices.findOwnSites'), needed: always, connect: t('pagesDetails.addKey')},
