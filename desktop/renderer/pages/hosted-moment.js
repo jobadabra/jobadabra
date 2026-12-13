@@ -36,6 +36,7 @@ export function init() {
           dialog.close();
           toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
           window.dispatchEvent(new Event('hosted-changed'));
+          window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
         }});
       go.onclick = turnOn;
       await window.pilot.hostedMomentShown(moment.moment);   // once: recorded as it opens, so Escape or Not now never brings it back
