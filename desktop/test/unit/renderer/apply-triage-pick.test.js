@@ -29,7 +29,7 @@ test('the input is not changed, and a missing fit ranks last', () => {
 test('a job with no read is Not checked, and each read says its mode and reason', () => {
   assert.deepEqual(chipOf(null), {label: 'Not checked', tone: 'neutral', detail: ''});
   const clean = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true};
-  assert.equal(chipOf(clean).label, 'Simple form');
+  assert.equal(chipOf(clean).label, 'Can auto-apply');
   assert.equal(chipOf({...clean, allFactsSaved: false}).label, 'Simple form');
   assert.equal(chipOf({...clean, captcha: true}).detail, 'a check that you are human');   // was the raw id 'captcha' (#3548 review)
   assert.equal(chipOf({...clean, eligible: false}).label, 'Skipped');
@@ -97,10 +97,10 @@ test('every reason the mode table gives is shown translated, never as its raw id
   assert.equal(chipOf({eligible: true, captcha: true, login: false, accountCreation: false, simple: false, why: 'check'}).detail, 'a check may be in the form');
 });
 
-// L2a (owner 7 Nov 2026, "3 general ones, and have substatus"): three statuses, the sub-status is the chip's detail.
-test('three statuses: Simple form, Needs you, Couldn\'t read, each with a sub-status in words', () => {
+// L2a (owner 7 Nov 2026, "3 general ones, and have substatus"): the sub-status is the chip's detail; "Can auto-apply" is its own status since 13 Dec 2026.
+test('the statuses: Can auto-apply, Needs you, Couldn\'t read, each with a sub-status in words', () => {
   const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null};
-  assert.deepEqual(chipOf({...look, simple: true, why: ''}), {label: 'Simple form', tone: 'good', detail: 'can apply automatically'});
+  assert.deepEqual(chipOf({...look, simple: true, why: ''}), {label: 'Can auto-apply', tone: 'good', detail: 'nothing needed from you'});
   assert.deepEqual(chipOf({...look, captcha: true, simple: false, why: 'captcha'}), {label: 'Needs you', tone: 'warn', detail: 'a check that you are human'});
   assert.deepEqual(chipOf({unreadable: true, why: 'timeout'}), {label: "Couldn't read", tone: 'neutral', detail: 'took too long'});
   assert.deepEqual(chipOf({unreadable: true, why: 'frame'}).detail, 'the form is in a frame');
@@ -115,7 +115,13 @@ test('a simple form that lacks saved details says which, three at most and the r
   assert.deepEqual(chipOf(some(['Notice period'])), {label: 'Simple form', tone: 'info', detail: 'needs your details: Notice period'});
   assert.equal(chipOf(some(['Phone', 'Street', 'Notice period', 'Postal code', 'City'])).detail, 'needs your details: Phone, Street, Notice period +2');
   assert.equal(chipOf(some(['Phone', 'Phone'])).detail, 'needs your details: Phone', 'the same detail asked twice is said once');
-  assert.equal(chipOf({...look, match: {missing: [], unjudged: 0}}).detail, 'can apply automatically');
+  assert.equal(chipOf({...look, match: {missing: [], unjudged: 0}}).detail, 'nothing needed from you');
+});
+
+test('a form that still lacks an answer, or whose answers were not checked, never reads as automatic', () => {
+  const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null, simple: true, why: ''};
+  const lacking = [{match: {missing: [{kind: 'detail', label: 'Phone'}], unjudged: 0}}, {match: {missing: [{kind: 'answer', label: 'Do you speak French?'}], unjudged: 0}}, {questions: ['Notice period'], match: {missing: [], unjudged: 1}}, {questions: ['field_1'], match: {missing: [], unjudged: 0, unnamed: 1}}, {questions: ['Notice period']}, {questions: null}, {simple: undefined, allFactsSaved: false}];
+  for (const part of lacking) assert.equal(chipOf({...look, ...part}).label, 'Simple form', JSON.stringify(part));
 });
 
 test('a question no saved answer covers says "needs your answer", never "your details"; details come first; unjudged answers say so', () => {

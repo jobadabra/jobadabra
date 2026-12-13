@@ -1,5 +1,5 @@
 // The result line of "Apply readiness on the top matches" (owner, 9 Nov 2026, asked via AskUserQuestion: "Rename + result line (Recommended)"): "3 jobs checked: 2 simple, 1 needs you", in the person's language.
-// The states are the ones the app already shows on a checked job (Simple form / Needs you / Couldn't read, lib apply-triage-mode.js): a form that needs the person (a captcha, a login, a question only they can answer)
+// The states are the ones the app already shows on a checked job (Can auto-apply / Simple form / Needs you / Couldn't read, lib apply-triage-mode.js): a form that needs the person (a captcha, a login, a question only they can answer)
 // is "needs you", a form that could not be read is "couldn't be read", a job the read found not eligible is checked but in neither. Pure. Guard: test/unit/main/top-matches-line.test.js.
 import {completionText} from '../i18n/completion-notices.js';
 import {getLocale} from '../i18n/index.js';

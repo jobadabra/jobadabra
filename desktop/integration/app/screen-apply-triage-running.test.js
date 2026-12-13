@@ -140,11 +140,11 @@ test('Stop says it is stopping, reads nothing more, and the idle dialog comes ba
   assert.equal(after.inline, 0);
 });
 
-test('a read that could not be made is listed as Couldn\'t read with its reason, counted apart from the reads, and the others say Simple form', live, () => {
+test('a read that could not be made is listed as Couldn\'t read with its reason, counted apart from the reads, and the one that needs nothing says Can auto-apply', live, () => {
   const {mixed, rows, again} = screen.result;
   assert.deepEqual(mixed, {read: 1, failed: 1});
   assert.equal(rows.length, 2);
-  assert.match(rows[0], /Birch Labs.*Simple form/);
+  assert.match(rows[0], /Birch Labs.*Can auto-apply/);
   assert.match(rows[1], /Cedar Group.*Couldn't read/);
   assert.equal(again.unreadable, true, 'the unreadable read is kept, so the chip can say why');
 });

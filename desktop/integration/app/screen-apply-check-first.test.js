@@ -76,7 +76,7 @@ before(() => {
 test('the check runs live, then the split: 2 automatic, 1 Background, 1 in Chrome, 1 not applied; Confirm sends only the automatic jobs', live, () => {
   const {busy, split, sent, result, panelHidden} = confirmed.result;
   assert.equal(busy.now, 'Checking 3 of 5 · Corvid Systems');
-  assert.deepEqual(busy.rows.map(row => row.replace(/Fictional Engineer \d · /, '').replace(/^.*?(Simple form|Checking…|Waiting)$/, '$1')), ['Simple form', 'Simple form', 'Checking…', 'Waiting', 'Waiting']);
+  assert.deepEqual(busy.rows.map(row => row.replace(/Fictional Engineer \d · /, '').replace(/^.*?(Can auto-apply|Simple form|Checking…|Waiting)$/, '$1')), ['Can auto-apply', 'Simple form', 'Checking…', 'Waiting', 'Waiting']);
   assert.equal(busy.formHidden, true, 'the panel replaces the form while it shows');
   assert.equal(busy.goHidden, true, 'no Apply before the split');
   assert.deepEqual(sent.reads, ['https://jobs.check-first.example/2', 'https://jobs.check-first.example/3', 'https://jobs.check-first.example/4', 'https://jobs.check-first.example/5'], 'the job with a check from its kit is not read again');

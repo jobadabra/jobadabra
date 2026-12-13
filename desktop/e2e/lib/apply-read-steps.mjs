@@ -78,9 +78,9 @@ export async function readState(why, read, accepts, wait = {}) {
 export async function runReadSteps(ctx) {
   const {page, proxy, forms} = ctx;
   // Why (7 Nov 2026, owner, #3519: "we don't need to go through normal flow of applying… just to understand if it's a simple form and can be submitted automatically"): a read only looks at the form, so it makes no answer plan and the
-  // "answers not saved" variant ("You review and submit") has no producer any more; the one step left proves a simple form reads the catalog's "Simple form" chip (sub-status: can apply automatically) without the form judge.
+  // "answers not saved" variant ("You review and submit") has no producer any more; the one step left proves a simple form reads the catalog's "Can auto-apply" chip (sub-status: nothing needed from you; its own words since 13 Dec 2026) without the form judge.
   // Updated 10 Nov 2026 (owner: "Steps also read words and timings from the app, never copies"): the step's name keeps its words (its identity in the coverage map); the chip it expects is the catalog's (CHIP_WORDS), so a renamed chip keeps the step's intent.
-  for (const [form, named, expected] of [[autoFormOf(FORMS.submitter), 'Simple form', CHIP_WORDS.simpleForm]]) {
+  for (const [form, named, expected] of [[autoFormOf(FORMS.submitter), 'Simple form', CHIP_WORDS.canAutoApply]]) {
     await ctx.run('"See which jobs can apply automatically" reads a job\'s form in the hidden browser: ' + named + ', the tab closes, and nothing is filled or sent', async () => {
       const unlinked = linkRuntime(ctx.profile);
       if (unlinked) throw new Error(unlinked);
