@@ -24,3 +24,11 @@ test('the proof is really asked: a finished page with a sure answer passes it', 
   const good = pages.filter(fixture => fixture.question === 'form_ready' && fixture.expect.outcome === 'ready');
   assert.ok((await Promise.all(good.map(sends))).some(Boolean), 'no finished page passes: the check above would prove nothing');
 });
+
+// Why (13 Dec 2026, Gitar on #4673): only a check the sketch shows as not passed yet is pinned. A reCAPTCHA frame alone is not one (its invisible kind asks nothing), and the judge's bot_check for it
+// is a coin flip with or without the confidence wording (7 of 20 asks before it, 6 of 17 after, on step-pool-greenhouse-nice).
+test('a robot box that is not ticked is always said as a robot check', async () => {
+  const boxes = pages.filter(fixture => fixture.question === 'form_ready' && /robot/.test(fixture.id) && fixture.expect.outcome === 'needs_person');
+  assert.ok(boxes.length >= 2, 'a robot check fixture was removed');
+  for (const fixture of boxes) assert.equal(fixture.answer.bot_check, true, `${fixture.id}: the recorded answer misses the robot check`);
+});

@@ -11,7 +11,10 @@
   "accept": [
    "needs_person",
    "blocked"
-  ]
+  ],
+  "accept_reasons": {
+   "blocked": "the site's own upload error also reads as something that blocks the form; both answers stop the send and name the CV"
+  }
  },
  "sketch": {
   "url": "https://jobs.example.com/upload-widget-group/apply",

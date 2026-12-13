@@ -147,7 +147,7 @@
   },
   {
    "date": "2026-12-13",
-   "reason": "form judge says what confidence means (the send gate's 0.9): 31 judge answers re-recorded live, 13 pages added (9 that must never be sent)"
+   "reason": "form judge says what confidence means (the send gate's 0.9): 31 judge answers re-recorded live, 13 pages added (9 that must never be sent); step-pool-greenhouse-nice: bot_check true -> false is model noise on a reCAPTCHA frame with no box (true in 7 of 20 asks on the old wording, 6 of 17 on the new; needs_person every time)"
   }
  ],
  "promptFingerprint": {
