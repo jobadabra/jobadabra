@@ -161,6 +161,8 @@ export const messages = {
   "moveTexts": "vos textes",
   "tourFocus": "Ce qui vous attend aujourd’hui, par priorité.",
   "tourJobs": "Vos offres correspondantes. La recherche commence ici.",
+  "tourJobMenuTitle": "Plus, pour chaque offre",
+  "tourJobMenu": "Appuyez sur Plus à côté d'une offre pour choisir comment postuler, adapter le CV, la réévaluer, l'enregistrer ou l'ignorer. Celle-ci n'est qu'un exemple.",
   "tourJobTitle": "Ouvrir une offre",
   "tourJob": "Cliquez sur une offre et ce panneau s'ouvre : les détails, le CV adapté, la lettre de motivation, puis les documents envoyés. Celle-ci n'est qu'un exemple.",
   "sampleTag": "Exemple",

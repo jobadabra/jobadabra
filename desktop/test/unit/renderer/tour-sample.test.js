@@ -22,7 +22,7 @@ const asked = [];
 const refuse = what => new Proxy({}, {get: (_, name) => { if (name === 'platform') return 'darwin'; asked.push(`${what}.${String(name)}`); return () => Promise.resolve(null); }});
 globalThis.window = {pilot: refuse('pilot'), localStorage: refuse('localStorage'), matchMedia: () => ({matches: false, addEventListener() {}}), addEventListener() {}};
 globalThis.localStorage = globalThis.window.localStorage;
-const {showSample} = await import('../../../renderer/pages/tour-sample.js');
+const {showSample, showSampleRow} = await import('../../../renderer/pages/tour-sample.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
 
 test('the sample shows Tailor CV and the letter, asks the app nothing, joins no list, cannot be pressed, and leaves nothing behind', () => {
@@ -44,4 +44,22 @@ test('the sample shows Tailor CV and the letter, asks the app nothing, joins no 
   panel.replaceChildren(new Node_('p'));
   drop();
   assert.equal(panel.kids.length, 1, 'a second call never clears a real job opened since');
+});
+
+// Why (owner, 13 Dec 2026: "Let's make sure to include the 3 dots options menu of each job in the tour"): the row and its open menu are drawn, so no menu of a real job ever opens.
+test('the sample row shows its More button with the menu open, asks the app nothing, cannot be pressed, and leaves nothing behind', () => {
+  asked.length = 0;
+  shared.allJobs = [{url: 'https://example.com/real'}];
+  const placed = [], list = {before: node => placed.push(node)};
+  const drop = showSampleRow(list);
+  const [row] = placed;
+  assert.equal(placed.length, 1);
+  for (const words of [/Sample/, /New/, /More/, /Apply to this job with/, /Tailor CV/, /Re-score/, /Save/, /Dismiss/]) assert.match(row.text, words);
+  assert.equal(row.inert, true, 'no line of it can be pressed');
+  assert.deepEqual(asked, [], 'nothing is read, saved or sent');
+  assert.deepEqual(shared.allJobs, [{url: 'https://example.com/real'}]);
+  let removed = 0;
+  row.remove = () => { removed += 1; };
+  drop();
+  assert.equal(removed, 1);
 });

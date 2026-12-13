@@ -451,7 +451,7 @@ body[data-rescoring] #rescore-card { display: block; }
 body[data-rescoring] #find-card { display: none; }
 .fit-cell.is-stale:is(.high, .mid, .low) { --tone: var(--line-strong); --track: var(--line); }   /* beats the band's colours, which come later in this file */
 body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, #jobs-count, #jobs-more, #jobs-filter) { display: none !important; }
-.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 208px; gap: 14px; align-items: start; }
+.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 256px; gap: 14px; align-items: start; }
 /* Why (7 Nov 2026): long translated column headings must stay within their own column. */ .job-list-head > span { min-width: 0; overflow-wrap: anywhere; } .job-list-head > span:last-child { text-align: end; }
 .job-list-head { padding: 0 14px 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .job-list { display: grid; gap: 8px; }

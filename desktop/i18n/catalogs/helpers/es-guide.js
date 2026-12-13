@@ -161,6 +161,8 @@ export const messages = {
   "moveTexts": "tus textos",
   "tourFocus": "Lo que necesita tu atención hoy, por prioridad.",
   "tourJobs": "Tus coincidencias. La búsqueda empieza aquí.",
+  "tourJobMenuTitle": "Más, en cada oferta",
+  "tourJobMenu": "Pulsa Más en una oferta para elegir cómo postular, adaptar el CV, reevaluarla, guardarla o descartarla. Esta es solo un ejemplo.",
   "tourJobTitle": "Abre una oferta",
   "tourJob": "Haz clic en una oferta y se abre este panel: los detalles, el CV adaptado, la carta de presentación y después los documentos enviados. Esta es solo un ejemplo.",
   "sampleTag": "Ejemplo",

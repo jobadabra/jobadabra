@@ -87,9 +87,9 @@ test('the palette does not list the More rows as pages (they are not .nav button
   assert.doesNotMatch(read('pages/menu.js'), /className: 'nav[ '"]/);
 });
 
-test('the tour: fourteen stops in order, only those on screen, shown once', () => {
-  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'more', 'feedback', 'look', 'palette', 'sessions', 'activity']);
-  assert.deepEqual(stopsFor(selector => !selector.includes('more')).map(stop => stop.id), ['focus', 'jobs', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'feedback', 'look', 'palette', 'sessions', 'activity']);
+test('the tour: fifteen stops in order, only those on screen, shown once', () => {
+  assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'more', 'feedback', 'look', 'palette', 'sessions', 'activity']);
+  assert.deepEqual(stopsFor(selector => !selector.includes('more')).map(stop => stop.id), ['focus', 'jobs', 'more-on-job', 'job', 'applying', 'actions', 'gmail', 'notify', 'always', 'feedback', 'look', 'palette', 'sessions', 'activity']);
   const store = new Map(), storage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
   assert.equal(seen(storage), false);
   markSeen(storage);
@@ -100,15 +100,15 @@ test('the tour: fourteen stops in order, only those on screen, shown once', () =
 
 // Why (owner, 12 Dec 2026): the tour shows Gmail, notifications and Always on in their own place; what is set up already is left out. The job stop is a sample, so it always shows.
 test('the tour leaves out what is set up already', () => {
-  const asked = ['job', 'gmail', 'notify', 'always'];
+  const asked = ['more-on-job', 'job', 'gmail', 'notify', 'always'];
   const shown = now => stopsFor(() => true, setUp(now)).map(stop => stop.id).filter(id => asked.includes(id));
   assert.deepEqual(shown({}), asked, 'a first launch: nothing connected, no job');
-  assert.deepEqual(shown({checks: {gmail: {connected: true}}}), ['job', 'notify', 'always']);
-  assert.deepEqual(shown({checks: {google: {connected: true}}}), ['job', 'notify', 'always'], 'Gmail through the Google sign-in');
-  assert.deepEqual(shown({state: {notifyBy: ['telegram']}}), ['job', 'gmail', 'always']);
+  assert.deepEqual(shown({checks: {gmail: {connected: true}}}), ['more-on-job', 'job', 'notify', 'always']);
+  assert.deepEqual(shown({checks: {google: {connected: true}}}), ['more-on-job', 'job', 'notify', 'always'], 'Gmail through the Google sign-in');
+  assert.deepEqual(shown({state: {notifyBy: ['telegram']}}), ['more-on-job', 'job', 'gmail', 'always']);
   assert.deepEqual(shown({state: {notifyBy: ['app']}}), asked, 'only notifications on this computer: email and Telegram are still worth showing');
-  assert.deepEqual(shown({hosted: {on: true}}), ['job', 'gmail', 'notify']);
-  assert.deepEqual(shown({state: {settings: {cloud: {repo: 'me/jobs'}}}}), ['job', 'gmail', 'notify']);
+  assert.deepEqual(shown({hosted: {on: true}}), ['more-on-job', 'job', 'gmail', 'notify']);
+  assert.deepEqual(shown({state: {settings: {cloud: {repo: 'me/jobs'}}}}), ['more-on-job', 'job', 'gmail', 'notify']);
   const html = read('index.html');
   for (const stop of STOPS.filter(each => each.section)) assert.ok(html.includes(`data-settings-page="${stop.section}"`), `${stop.id}: its section exists`);
 });
@@ -130,6 +130,8 @@ test('the tour card stays inside the window: beside a menu button, or above a wi
   assert.deepEqual(cardSpot({...card, rect: {top: 0, bottom: 800, right: 1400, height: 800}, inside: true}), {top: 656, left: 1126}, 'a panel: the card sits in its lower right corner');
   assert.equal(cardSpot({...card, rect: {top: 300, bottom: 360, right: 1400, height: 60}, beside: true}).top, 372, 'a Settings card: under it, so its button stays free');
   assert.equal(cardSpot({...card, rect: {top: 600, bottom: 860, right: 1400, height: 260}, beside: true}).top, 468, 'no room under it: above it');
+  assert.deepEqual(cardSpot({...card, rect: {top: 400, left: 1100, bottom: 700, right: 1380, height: 300}, before: true}), {top: 400, left: 838}, 'an open menu: left of it and level with its top, so none of its lines is covered');
+  assert.equal(cardSpot({...card, rect: {top: 400, left: 200, bottom: 700, right: 480, height: 300}, before: true}).left, 8, 'no room left of it: pulled in from the left edge');
   assert.equal(cardSpot({...card, rect: {top: 100, height: 36}, cardHeight: 2000}).top, 8, 'a window shorter than the card: top edge wins');
   assert.equal(cardSpot({...card, rect: {top: 300, height: 40}, viewport: {width: 300, height: 900}}).left, 42, 'a narrow window: the card is pulled in from the right edge (300 - 250 - 8)');
 });
