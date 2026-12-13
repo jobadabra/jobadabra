@@ -57,29 +57,24 @@ export const roomFor = (kind, sessions) => (kind === 'ready'
 export const groupsFor = (kind, settings) => (kind === 'apply' ? ['auto'] : cadence(settings).apply && applyOf(settings).autoConfirmedAt ? ['fill'] : ['auto', 'fill']);
 
 /** -> {check()}: one look at both schedules, never two at once, never throws. `applyBatch(options, {list})` is the Apply button's path; the rest is injectable for tests. */
-export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), clock = Date.now, log = appLog}) {
+export function createScheduledApply(storage, {applyBatch, list = pipeline.jobs, sessions = terminals, readiness = () => readinessOf(storage), canQueue = (...args) => backgroundApplyFor(storage).canQueue(...args), canRead = () => backgroundApplyFor(storage).canRead(), clock = Date.now, log = appLog}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
   let busy = false;
 
-  // One job's check with its questions matched, or null when there is none now. `fresh`: whether a new one may be made (the hidden browser reads no form while an application is open in it).
+  // One job's check with its questions matched, or null when there is none now. `fresh`: whether a new one may be made (the hidden browser reads no form while it fills or sends one).
   async function checkOf(step, job, fresh) {
     if (!fresh) return {read: await step.storedCheck(job)};
-    const done = await step.applyReadiness(job, {notices: 'none'});
+    const done = await step.checkOne(job, {notices: 'none'});
     if (done.kit?.refused === true || done.cancelled) return {stop: true, read: null};   // no AI, no credit, Stop: no other job would do better
-    let read = done.check;
-    if (read && !done.stored && !read.match && read.questions?.length) {
-      const match = (await step.settle([{url: job.url, questions: read.questions}]))?.[job.url];
-      if (match) read = {...read, match};
-    }
-    return {read, made: !done.stored};
+    return {read: done.check, made: !done.stored};
   }
 
   /** The pool: the best candidates whose form check puts them in one of `groups`, at most `n`. -> Set of links. */
   async function pool(jobs, {n, groups, allowIneligible}) {
     const step = readiness(), ready = new Set(), unread = [], later = [];
     if (!step) return ready;
-    const fresh = !sessions.list().some(item => item.background && !item.outcome);   // the controller's own rule for a read (triageRead)
+    const fresh = canRead();
     let checks = 0;
     for (const job of jobs) {
       if (ready.size >= n || checks >= MAX_CHECKS) break;

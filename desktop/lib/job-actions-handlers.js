@@ -18,9 +18,9 @@ import {log as appLog} from './log.js';
 
 // Apply readiness on the top matches (spec 2026-11-07-apply-readiness-design.md, owner's answer 2): the best-scored open jobs without a kit, as many as the engine's kits mode drafted (KITS_DEFAULT).
 const TOP_MATCHES = 3;
-/** Each top match through the one step, one after the other, each saying its own kit's notices. */
+/** Each top match through the one step (checkOne: its questions matched too, so the check is kept), one after the other, each saying its own kit's notices. */
 async function readyTop(readiness, jobs) {
-  for (const job of jobs) await readiness.applyReadiness({url: job.url, code: job.code, title: `${job.title} · ${job.company}`, kit: false, posted_at: job.posted_at || ''}, {notices: 'all'});
+  for (const job of jobs) await readiness.checkOne({url: job.url, code: job.code, title: `${job.title} · ${job.company}`, kit: false, posted_at: job.posted_at || ''}, {notices: 'all'});
 }
 
 export function registerJobActionsHandlers(ctx) {
@@ -65,7 +65,7 @@ export function registerJobActionsHandlers(ctx) {
       const results = [];
       for (const job of top) {
         if (stopped) break;   // the rest are not prepared: no kit draft for a run the person stopped
-        results.push(await readiness.applyReadiness({url: job.url, code: job.code, title: `${job.title} · ${job.company}`, kit: false, posted_at: job.posted_at || ''}, {notices: 'all'}));
+        results.push(await readiness.checkOne({url: job.url, code: job.code, title: `${job.title} · ${job.company}`, kit: false, posted_at: job.posted_at || ''}, {notices: 'all'}));
       }
       if (!stopped) tee(`Apply readiness: ${resultLine(classify(results))}`);
       return !stopped;

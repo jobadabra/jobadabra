@@ -13,18 +13,21 @@ Owner, 13 Dec 2026: "start a new opus session that will enable/finish these feat
 
 - Checking and Ready to send are two things: a check reads a form and fills nothing; Ready to send fills it and holds it for the person. The check is a step of every run, not a row of its own.
 - Times: Off, once (09:00) or twice a day (09:00, 17:00). 3 jobs a run. Ready to send keeps at most 3 forms waiting. A missed time of today gives one run when the app opens.
-- Ready to send is On for everyone (09:00 and 17:00), installs that already exist included; Apply for me is Off (owner, 13 Dec 2026, through the coordinator). A fresh install reads it in one line at the end of setup; an existing one gets one notice after the update: what it does, that it never submits, and the switch that turns it off. No run starts before that line or notice was shown. PR 1 ships both Off: the default changes with the rows (5/8). Apply for me needs Full automation on and confirmed in Settings, read again at every run. Never LinkedIn. The Submit gate is unchanged, so a captcha that shows up only later still stops the job.
+- Ready to send is On for everyone (09:00 and 17:00), installs that already exist included; Apply for me is Off (owner, 13 Dec 2026, through the coordinator). A fresh install reads it in one line at the end of setup; an existing one gets one notice after the update: what it does, that it never submits, and the switch that turns it off. No run starts before that line or notice was shown. PR 1 ships both Off: the default changes with the rows (7/10). Apply for me needs Full automation on and confirmed in Settings, read again at every run. Never LinkedIn. The Submit gate is unchanged, so a captcha that shows up only later still stops the job.
 - State: `settings.schedule.{ready,apply}` (times a day) and `settings.scheduledApply` (`since` per row, `taken`, `unread`, `later` = checks that failed last run, tried again after the others), written only by `lib/scheduled-apply.js`.
 - Report: one per run (the rule of #4617: one path per event): forms filled, how many jobs can be applied automatically, how many need the person's answers, with one action to where they answer. Nothing when the result did not change.
 - Jobs list: a badge on jobs whose stored check is fully ready, by the same test Apply for me uses.
-- Known limit until 2/8: the hidden browser reads no form while an application is open in it, so with forms waiting a run uses stored checks only.
+- One flow, one place (owner, 13 Dec 2026, "I approve" on the flow page https://claude.ai/artifact/3oCDijRvJUB4ythRMqv1L2; "put it as a new tab in the Applying screen"): Applying → Ready to send, with three groups: ready to submit, can be applied automatically, needs you first. Submit stays on the form. The notice, Recent activity, "Check apply readiness" and the command palette all open it; the old Actions card's code goes.
+- A form is checked while filled forms wait for the person, never beside one being filled or sent (`canRead`, `lib/background-apply-controller.js`).
 
 ## Progress
-- [x] 1/8 The scheduled run: pool, limits, times; nothing in the app turns it on yet (proof: desktop/test/guards/safety/scheduled-apply.test.js)
-- [ ] 2/8 Checks can run while finished forms wait in the hidden browser
-- [ ] 3/8 Jobs list: the "fully ready" badge, and its filter if cheap
-- [ ] 4/8 One report per run: macOS or pop-up, Telegram, e-mail
-- [ ] 5/8 Both rows live with their start states, the CLAUDE.md safety line, practice app proof
-- [ ] 6/8 The popup after Always on is enabled
-- [ ] 7/8 Site: the cloud fill opens beyond the owner's install, with limits
-- [ ] 8/8 The computer hands its next run to the cloud when it leaves
+- [x] 1/10 The scheduled run: pool, limits, times; nothing in the app turns it on yet (proof: desktop/test/guards/safety/scheduled-apply.test.js)
+- [x] 2/10 One shared check step, also while filled forms wait (proof: desktop/test/unit/main/triage-read-controller.test.js)
+- [ ] 3/10 The old Actions "Ready to send" card's code removed (nothing shows it since #4521)
+- [ ] 4/10 Jobs list: own words for "fully ready", and its filter if cheap
+- [ ] 5/10 Applying → Ready to send, the tab with the three groups
+- [ ] 6/10 One report per run, with its Recent activity row
+- [ ] 7/10 Both rows live with their start states and notice, the CLAUDE.md safety line, practice app proof
+- [ ] 8/10 The popup after Always on is enabled
+- [ ] 9/10 Site: the cloud fill opens beyond the owner's install, with limits
+- [ ] 10/10 The computer hands its next run to the cloud when it leaves

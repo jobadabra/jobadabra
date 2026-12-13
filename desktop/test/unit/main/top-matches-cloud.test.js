@@ -17,7 +17,7 @@ function memory() {
 function rig({site, stored = new Set(), cloud = false, count = 3, refuse = new Set()} = {}) {   // refuse: jobs whose kit is refused, so the step never asks for their read
   const handlers = new Map(), storage = memory(), asked = [], cancelled = [];
   let finished; const done = new Promise(resolve => { finished = resolve; });
-  keepReadiness(storage, {cancel: () => { cancelled.push(true); }, storedCheck: async job => stored.has(job.url) ? SIMPLE : null, applyReadiness: async job => { asked.push(job.code); const check = refuse.has(job.code) ? null : await cloudReadOf(storage)?.readForm(job); if (asked.length === count) finished(); return {kit: {ok: true}, check}; }});
+  keepReadiness(storage, {cancel: () => { cancelled.push(true); }, storedCheck: async job => stored.has(job.url) ? SIMPLE : null, checkOne: async job => { asked.push(job.code); const check = refuse.has(job.code) ? null : await cloudReadOf(storage)?.readForm(job); if (asked.length === count) finished(); return {kit: {ok: true}, check}; }});
   registerJobActionsHandlers({DEMO: false, allowanceBlock: async () => null, cloud: () => cloud, ipcMain: {handle: (name, fn) => handlers.set(name, fn)},
     log: () => {}, needsNotion: () => null, storage, jobsList: async () => ({jobs: [row('a', 95), row('b', 90), row('c', 80)]}), cloudSite: site});
   return {press: () => handlers.get('command')({}, 'kits'), asked, done, storage, cancelled};
