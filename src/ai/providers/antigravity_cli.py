@@ -125,7 +125,8 @@ class Antigravity(CliAdapter):
             args += ['--model', model]
         agent = Path(folder) / '.agents' / 'agents' / AGENT
         agent.mkdir(parents=True)
-        # Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt.
+        # Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt
+        # (antigravity.google/docs/subagents; added in agy 1.2.1, 11 Sep 2026: antigravity.google/docs/changelog). An older agy keeps its tools; parse() still throws such an answer away.
         (agent / 'agent.md').write_text(f'---\nname: {AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\n'
                                         'excludeDefaultComponents: true\ncommandExecutionPolicy: off\nsubagent: false\n---\n'
                                         + (request.system or 'Answer the question from the text you are given.'), encoding='utf-8')

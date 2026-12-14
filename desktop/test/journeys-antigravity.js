@@ -15,7 +15,7 @@ function whole({required, properties}) {
   if (required.includes('outcome')) return DIGEST;
   return Object.fromEntries(required.map(name => [name, properties[name].enum?.at(-1) ?? EMPTY[[properties[name].type].flat()[0]] ?? null]));
 }
-// A stand-in `agy` that behaves as that run's log says and as Google documents: with its own tools on it uses one; not told the fields in the question, it leaves some out.
+// No real `agy` ran this: a stand-in that behaves as that run's log says and as Google documents (antigravity.google/docs/subagents): with its own tools on it uses one; not told the fields in the question, it leaves some out.
 const spawnFn = (file, args, {cwd}) => {
   const child = Object.assign(new EventEmitter(), {stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => {}});
   child.stdin = {on: () => {}, end: prompt => setImmediate(() => {

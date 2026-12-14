@@ -122,7 +122,8 @@ export class Antigravity extends CliAdapter {
     if (model) args.push('--model', model);
     const agent = path.join(folder, '.agents', 'agents', AGENT);
     fs.mkdirSync(agent, {recursive: true});
-    // Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt.
+    // Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt
+    // (antigravity.google/docs/subagents; added in agy 1.2.1, 11 Sep 2026: antigravity.google/docs/changelog). An older agy keeps its tools; parse() still throws such an answer away.
     fs.writeFileSync(path.join(agent, 'agent.md'), `---\nname: ${AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\nexcludeDefaultComponents: true\ncommandExecutionPolicy: off\nsubagent: false\n---\n`
       + (request.system || 'Answer the question from the text you are given.'));
     if (request.schema) {
