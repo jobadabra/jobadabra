@@ -9,7 +9,14 @@ import {wordsOf} from './own-popup-words.js';
 const GLYPHS = {warning: 'alert', question: 'info', info: 'info', none: 'info'};
 let count = 0;
 
-/** The × of a toast that stays: closes it without opening what it is about. */
+/** The words of a toast that name its step ("Undo ›", "Open ›"): only a press on them runs it (owner, 14 Dec 2026). Looks like a line of text, works with the keyboard. */
+export function toastStep(toast, label, run) {
+  const node = Object.assign(document.createElement('button'), {type: 'button', className: 'toast-next', textContent: `${label} ›`});
+  node.addEventListener('click', event => { event.stopPropagation(); toast.remove(); run(); });
+  return node;
+}
+
+/** The × every toast has: closes it without opening what it is about. */
 export function closeToast(toast) {
   const node = Object.assign(document.createElement('button'), {type: 'button', className: 'icon-button toast-close', title: t('ownPopup.close')});
   node.setAttribute('aria-label', t('ownPopup.close'));

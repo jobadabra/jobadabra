@@ -7,7 +7,7 @@ import {asSentence, completionText, warnedWords} from '../../i18n/completion-not
 import {scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
-import {aiLimitHead, doneTitle, partialSearch, runWarned} from '../run-status.js';
+import {aiLimitHead, doneTitle, partialSearch, runWarned, silentWho} from '../run-status.js';
 import {shared} from './shared.js';
 import {$, aiReady, show} from './core.js';
 import {panelClosed, panelOpened, remembered} from './nav.js';
@@ -65,7 +65,7 @@ export function announceEnded(run) {
   if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row
   if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
-  const said = `${capital(outcome(run))}${whereOf(run)}`;
+  const said = silentWho(run) ? completionText(getLocale(), 'noAnswerBody') : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }
   toastMessage({title: doneTitle(nameOf(run), run), body: run.fewJobs ? asSentence(said) + completionText(getLocale(), 'fewMore') : runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run), ...raised(run)});   // a click opens this run's result

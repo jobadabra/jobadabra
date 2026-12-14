@@ -193,7 +193,7 @@ A new Reports tab or detail screen starts from the app's own widgets: `summaryTi
 | Needs the person, important | Pop-up with the action | System notification, the pop-up waits for their return |
 
 - **Pop-up notices are two:** LinkedIn needs a new sign-in; Jobadabra waits for the person in Chrome. Anything else that needs them (an application to send, a question, a failure) is a toast that stays until clicked or closed (tone `warn` or `bad`, or `{stay: true}`). An interview reminder is always a system notification (`{system: true}`). Nothing is said when a search is about to start or a fill starts.
-- **A toast the app raises by itself** names where its click leads ("See the result ›") and has × when it stays. A reply to the person's own click ("Copied", "Not saved") goes by itself after 8 s.
+- **A toast the app raises by itself** names where its words lead ("See the result ›"). A reply to the person's own click ("Copied", "Not saved") goes by itself after 8 s.
 - **Questions are our own pop-up** ("let's convert all the system popups to our own app/custom popups"): a page calls `await confirmPopup(question, yes, {danger})` (`renderer/own-popup.js`), never `confirm()`; the app calls `await dialog.showMessageBox(window, options)` with the `dialog` main.js hands out (`lib/own-popup-handlers.js` draws it). What deletes is `danger`: red outline, and Enter is Cancel. System boxes stay for file pickers, for questions before a window exists, for a file that could not be saved at the very end of a quit, and as the backup when the window does not draw ours. A quit while something works always asks in our pop-up, in a window that comes forward (owner, 14 Dec 2026; `lib/lifecycle.js` `askQuit`, the one place).
 - Guards: `desktop/test/guards/safety/own-popup.test.js`, `desktop/test/unit/main/notice-places.test.js`, `desktop/integration/extension/own-popup-keys.test.mjs`.
 
@@ -203,12 +203,13 @@ A new Reports tab or detail screen starts from the app's own widgets: `summaryTi
 - **A tailoring that failed sends nothing:** the job is not applied to with the main CV, and the app says why (`jobs-apply-row.js`, `lib/apply-tailor.js`). Every press goes through `tailor-run.js`: one run per job.
 - Guards: `desktop/test/unit/renderer/tailor-first.test.js`, `desktop/test/unit/main/apply-tailor.test.js`, `desktop/integration/app/screen-feature-hints.test.js`.
 
-## Toasts: no button; the click is the one thing (owner, 27 Oct 2026) [approved]
+## Toasts: a click closes, only the words run the step (owner, 14 Dec 2026)
+- **A press on a toast closes it; so does its ×, which every toast has. Only its words ("Undo ›", "Open ›") run the action or open the place.** The owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux". This replaces the 27 Oct "just clicking them" line below; the place each toast names stays.
 - "On clicking on any notification, it should forward/redirect us and highlight a specific section/screen/card" and "The toast notifications shouldn't really have a button, but just clicking them, should produce an action".
-- `toastMessage` (`renderer/pages/startup.js`) takes `target` (a job's row, a session's card, `{card: '<id>'}`, a page, Recent activity: `renderer/targets.js`) or `action` (`{label, run}`: the click runs it; the label shows as a small "<label> ›" line). Neither: `NO_PLACE.<reason>`.
+- `toastMessage` (`renderer/pages/startup.js`) takes `target` (a job's row, a session's card, `{card: '<id>'}`, a page, Recent activity: `renderer/targets.js`) or `action` (`{label, run}`); either shows as a small "<label> ›" line, the only part that runs it. Neither: `NO_PLACE.<reason>`.
 - **Each pop-up has a kind, shown by its colour and icon** (owner, 27 Oct 2026: "let's add some icons (a red cross or exlcalamtion mark if something was not good). Or maybe we can ahve different backgrond"; "warning=yellow, success=green, error=red, info=light blue"; chose the coloured background): `tone` is `bad` (error, red, bang-circle), `warn` (warning, yellow, alert), `good` (success, green, check-circle) or `info` (light blue, info). The whole pop-up takes the tone's soft background, border and icon (the `.alert` look, `renderer/toast-tone.js`). Every call names its tone; the class test fails without one.
-- No button inside a toast; the exceptions are the "Why dismiss?" chips (`dismiss-reason.js`), the answers it asks for, and × on a toast that stays (13 Dec 2026). Look: `--toast-bg` / `--toast-line` (dark lifted above the cards, 1 px edge).
-- Guards: `desktop/test/unit/renderer/toast-targets.test.js` (every call names a target, an action or a reason; no button in a pop-up). macOS notifications carry the same target (`lib/app-notify.js`).
+- No button look inside a toast but the "Why dismiss?" chips (`dismiss-reason.js`), the answers it asks for, and ×. Look: `--toast-bg` / `--toast-line` (dark lifted above the cards, 1 px edge).
+- Guards: `desktop/test/unit/renderer/toast-click.test.js` (what each press does), `toast-targets.test.js` (every call names a target, an action or a reason; no button in a pop-up). macOS notifications carry the same target (`lib/app-notify.js`).
 
 ## Every new screen and action goes in the ⌘K palette
 `paletteCommands()` in `desktop/renderer/pages/nav.js`. A new page is a `.nav` button (listed automatically). A new Actions card needs

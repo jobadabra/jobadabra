@@ -13,8 +13,6 @@ export default {
   "updateLimited": "GitHub begrenzt Update-Prüfungen aus diesem Netzwerk; nächster Versuch um {time}",
   "toastPermissionWindows": "Windows-Mitteilungen sind für diese App aus: Einstellungen → System → Benachrichtigungen → Jobadabra → Ein.",
   "toastPermissionMac": "macOS-Mitteilungen sind für diese App aus: Systemeinstellungen → Mitteilungen → Jobadabra → Mitteilungen erlauben.",
-  "toastClickAction": "Klicken: {action}",
-  "toastClickOpen": "Zum Öffnen klicken",
   "retry": "Erneut versuchen",
   "toastKeyRejected": "Dein KI-Schlüssel wurde abgelehnt",
   "toastKeyRejectedDetail": "KI-Schritte können erst mit einem gültigen Schlüssel starten (Einstellungen → Verbindungen → KI).",

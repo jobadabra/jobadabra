@@ -47,8 +47,8 @@ test('the window never announces a finished run by itself: only when the app han
 });
 
 test('the notice reads as whole sentences and never says to open the app the person is in', () => {
-  assert.equal(notice(scout()).body, '6 checked · 6 new to the search · 0 new sources. Click to see what it said.');
-  assert.equal(notice(scout({result: 'Done already.'})).body, 'Done already. Click to see what it said.', 'no second full stop');
+  assert.equal(notice(scout()).body, '6 checked · 6 new to the search · 0 new sources. Open to see what it said.');
+  assert.equal(notice(scout({result: 'Done already.'})).body, 'Done already. Open to see what it said.', 'no second full stop');
   for (const locale of locales) {
     assert.match(notice(scout(), locale).body, /0 new sources\. \S/, locale);
     for (const run of [scout(), scout({ok: false}), {id: 1, kind: 'search', ok: true, new: 1, warned: true}]) assert.doesNotMatch(notice(run, locale).body, /Jobadabra/, locale);
@@ -63,14 +63,14 @@ test('the macOS hint names the app the person knows, in every language', async (
 test('a warned run says what warned in plain words: a count, never a host, a name or a raw error', () => {
   const lists = ['Warning: candidate source skipped: JSONDecodeError: Expecting value', 'Warning: Wikidata companies in Switzerland skipped (HTTPError: HTTP Error 500: Internal Server Error)'];
   const said = log => notice(scout({log})).body;
-  const says = words => `6 checked · 6 new to the search · 0 new sources. ${words} Click to see what it said.`;
+  const says = words => `6 checked · 6 new to the search · 0 new sources. ${words} Open to see what it said.`;
   assert.equal(said(lists.slice(0, 1)), says('1 employer list could not be read.'));
   assert.equal(said(lists), says('2 employer lists could not be read.'));
   assert.equal(said(['Warning: hiring search "nurse" in Lyon skipped: TimeoutError']), says('1 employer search did not finish.'));
   assert.equal(said(['Warning: Acme could not be checked: TypeError: x; counted as no job site we can read', 'Warning: Blue took over 2 min to check; counted as unreachable, checked again in a week']), says('2 employers could not be checked.'));
   assert.equal(said(['Warning: AI stopped: Claude Code is not signed in, 3 job(s) left for the next check']), says('The AI stopped before it finished.'));
   assert.equal(said(['Warning: pool contribution skipped: URLError: example.test']), says('1 step did not finish.'));
-  assert.equal(said([]), '6 checked · 6 new to the search · 0 new sources. Click to see what it said.', 'a flag with no line gives no invented reason');
+  assert.equal(said([]), '6 checked · 6 new to the search · 0 new sources. Open to see what it said.', 'a flag with no line gives no invented reason');
   for (const locale of locales) for (const count of [1, 2]) {
     const body = notice(scout({log: lists.slice(0, count)}), locale).body;
     assert.doesNotMatch(body, /\{|Wikidata|JSONDecode|HTTP|why[A-Z]/, locale);
@@ -102,5 +102,5 @@ test('a search that found few jobs says so in its own pop-up, not in a second on
   const now = new Date().toISOString();   // clock: relative — as above
   const said = steps([{rows: [{id: 9, kind: 'search', trigger: 'schedule', where: 'mac', ok: true, new: 0, log: [], startedAt: now, endedAt: now}]}]);
   assert.equal(said.length, 1);
-  assert.match(said[0].body, /No jobs added this time\. Click to see what would bring more\./);
+  assert.match(said[0].body, /No jobs added this time\. Open to see what would bring more\./);
 });

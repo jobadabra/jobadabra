@@ -21,7 +21,7 @@ import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
 import {clean} from '../targets.js';
-import {closeToast} from '../own-popup.js';
+import {closeToast, toastStep} from '../own-popup.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
@@ -42,13 +42,13 @@ function overDialog(toasts) {
 }
 
 // toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint, notice, stay}).
-// notice: the app raised it by itself (lib/app-notify.js, a finished run), so it names where its click leads; stay: it needs the person, so it waits for a click or its × (owner, 13 Dec 2026). target: where a click leads (renderer/targets.js),
+// notice: the app raised it by itself (lib/app-notify.js, a finished run), so it goes to the bell's history; stay: it needs the person, so it waits until it is closed (owner, 13 Dec 2026). target: where its words lead (renderer/targets.js),
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
   let hint = false, action = null, notice = false, stay = false, kept = false, about = '', slot = '';
-  // action: {label, run}, the next step, run by a click on the pop-up itself (owner, 7 Oct 2026: "Role added" said nothing about what to do next;
-  // 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action"). No button in a pop-up.
+  // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
+  // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false, kept = false, kind: about = '', slot = ''} = title);
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
@@ -62,13 +62,14 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   toast.append(Object.assign(document.createElement('b'), {textContent: title}), Object.assign(document.createElement('span'), {textContent: body}));
   if (hint) toast.append(Object.assign(document.createElement('small'), {textContent:
     settingsText(window.pilot.platform === 'win32' ? 'toastPermissionWindows' : 'toastPermissionMac')}));
-  // One click, one thing: the action when there is one, else open what the pop-up is about (renderer/targets.js); the others just close.
+  // The words name the one step: the action when there is one, else the place it is about (renderer/targets.js). A press anywhere else, or ×, closes it.
   const place = clean(target);   // a NO_PLACE reason (a string) is no place
-  if (action) { toast.append(Object.assign(document.createElement('small'), {className: 'toast-next', textContent: `${action.label} ›`})); toast.title = settingsText('toastClickAction', {action: action.label}); }
-  else if (place) { toast.title = settingsText('toastClickOpen'); if (notice) toast.append(Object.assign(document.createElement('small'), {className: 'toast-next', textContent: `${leadsTo(place)} ›`})); }
-  if (stay) toast.append(closeToast(toast));
+  if (action) toast.append(toastStep(toast, action.label, () => action.run()));
+  else if (place) toast.append(toastStep(toast, leadsTo(place), () => openTarget(place)));
+  toast.append(closeToast(toast));
+  if (stay) toast.classList.add('toast-stay');
   if (action || place) toast.classList.add('toast-link');
-  toast.addEventListener('click', () => { toast.remove(); if (action) action.run(); else if (place) openTarget(place); });
+  toast.addEventListener('click', () => toast.remove());
   overDialog($('toasts'));
   $('toasts').append(toast);
   if (!stay) setTimeout(() => toast.remove(), hint || action ? 20000 : 8000);   // a step to take stays long enough to take it
@@ -91,7 +92,7 @@ export function sayRefused(title, result, {place = null, retry = null} = {}) {
   if (!why) return null;
   if (why.credit) { openTopupDialog(why, {action: title.replace(/ did not start$/, ''), retry}); return why; }
   const label = refusalAction(why);
-  toastMessage({title, body: why.text, target: label ? {card: 'license'} : place, tone: 'warn'});   // the click opens Settings → Plan's card (no button)
+  toastMessage({title, body: why.text, target: label ? {card: 'license'} : place, tone: 'warn'});   // its words open Settings → Plan's card
   return why;
 }
 
@@ -127,7 +128,7 @@ export async function init() {
 
   // In-window notifications (when macOS blocks system ones).
 window.pilot.onToast(toast => {
-  const shown = toast.retrySave ? {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}} : toast;   // a save Windows held too long: the click retries (lib/save-notice.js)
+  const shown = toast.retrySave ? {...toast, action: {label: settingsText('retry'), run: () => window.pilot.retrySave(toast.retrySave)}} : toast;   // a save Windows held too long: its words retry (lib/save-notice.js)
   toastMessage(shown);
 });
   window.pilot.onOpenTarget(openTarget);   // a clicked system notification

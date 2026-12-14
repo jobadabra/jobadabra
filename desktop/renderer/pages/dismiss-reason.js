@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {REASONS, scoreBucket} from '../intel.js';
+import {closeToast} from '../own-popup.js';
 import {$} from './core.js';
 
 export function askWhy(job) {
@@ -18,8 +19,8 @@ export function askWhy(job) {
     });
     chips.append(button);
   }
-  toast.append(chips);
-  toast.addEventListener('click', event => { if (event.target === toast) toast.remove(); });
+  toast.append(chips, closeToast(toast));
+  toast.addEventListener('click', () => toast.remove());
   $('toasts').append(toast);
   setTimeout(() => toast.remove(), 12000);
   return toast;
