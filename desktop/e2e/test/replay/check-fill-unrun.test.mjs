@@ -2,7 +2,7 @@
 // (main at 691d7224: 81/140 right against 137/140, 56 of them "not run"). lib/check-fill-score.mjs runUnrun.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {bucketOf, runUnrun} from '../../lib/check-fill-score.mjs';
+import {bucketOf, rerunAlone, runUnrun} from '../../lib/check-fill-score.mjs';
 
 const retired = name => ({name, ok: false, retired: true, seconds: 0, failures: ['not run: browser retired after a: error: panel button "Fill again" not pressed'], seen: {tabs: 0, opened: 0}});
 const right = name => ({name, ok: true, failures: [], seen: {tabs: 1, opened: 0}});
@@ -40,4 +40,17 @@ test('a second browser that fails to start keeps the first results, and each cas
   assert.equal(out[0], first[0]);
   assert.equal(out[1].retired, true);
   assert.match(out[1].failures.at(-1), /^second browser failed: replay browser startup/);
+});
+
+// Main red at 2c22aeac (14 Dec 2026, run 49377478299): 8 cases failed among the parallel tabs; 6 passed alone and used up the cap, the last 2 were red without a run alone.
+test('every case that failed in parallel gets its run alone while they pass; a broad break stops after 6 that fail alone too', async () => {
+  const items = Array.from({length: 9}, (_, i) => ({name: `c${i}`})), failed = items.map(one => ({name: one.name, ok: false, failures: ['cv: x']}));
+  const asked = [], run = verdict => async one => { asked.push(one.name); return verdict(one); };
+  const passing = await rerunAlone(items, failed, {wasRight: name => name !== 'c0', replay: run(one => (one.name === 'c8' ? failed[8] : right(one.name)))});
+  assert.deepEqual(passing.flaky, ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'], 'c0 was not right on main: not asked');
+  assert.equal(passing.results[8].ok, false, 'a case that fails alone too stays red');
+  assert.deepEqual(passing.notAlone, []);
+  asked.length = 0;
+  const broken = await rerunAlone(items, failed, {wasRight: () => true, replay: run(() => undefined)});
+  assert.equal(asked.length, 6); assert.deepEqual(broken.notAlone, ['c6', 'c7', 'c8']); assert.deepEqual(broken.flaky, []);
 });

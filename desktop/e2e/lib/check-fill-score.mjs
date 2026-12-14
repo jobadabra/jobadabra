@@ -58,3 +58,23 @@ export async function runUnrun(items, results, replay) {
   unrun.forEach((i, k) => { if (again[k]) out[i] = again[k]; });
   return out;
 }
+
+const FAILED_ALONE_MAX = 6, RERUN_MAX = 20;
+/**
+ * The failed cases main had right, each run once more alone: one that passes alone is flaky and counts as passed. Stops when FAILED_ALONE_MAX cases failed alone too (a broad break is red
+ * already, and dozens of re-runs take minutes), or after RERUN_MAX re-runs. `replay(item)` -> its result or undefined. -> {results, flaky, notAlone: the failed cases left without a run alone}.
+ * Why (14 Dec 2026, main red at 2c22aeac, run 49377478299): the old cap counted every re-run, so on a slow runner 6 flaky cases that passed alone used it up, and the 2 after them were
+ * called regressions without their own run. A pass alone says nothing of a broad break, so only a failure alone counts.
+ */
+export async function rerunAlone(items, results, {wasRight, replay}) {
+  const out = [...results], flaky = [], notAlone = [];
+  let failedAlone = 0, runs = 0;
+  for (const [i, one] of items.entries()) {
+    if (out[i]?.ok || !wasRight(one.name)) continue;
+    if (failedAlone >= FAILED_ALONE_MAX || runs >= RERUN_MAX) { notAlone.push(one.name); continue; }
+    runs += 1;
+    const again = await replay(one);
+    if (again?.ok) { flaky.push(one.name); out[i] = again; } else failedAlone += 1;
+  }
+  return {results: out, flaky, notAlone};
+}

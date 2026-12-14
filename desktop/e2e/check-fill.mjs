@@ -11,7 +11,7 @@ import {loadCases} from './lib/page-replay.mjs';
 import {loadZoo} from './lib/widget-zoo.mjs';
 import {replayInTabs} from './lib/replay-browser.mjs';
 import {readSlow} from './lib/replay-slow.mjs';
-import {bucketOf, compare, replayedNothing, runUnrun, summarize} from './lib/check-fill-score.mjs';
+import {bucketOf, compare, replayedNothing, rerunAlone, runUnrun, summarize} from './lib/check-fill-score.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : '');
@@ -37,13 +37,11 @@ function mainBaseline() {
   } catch { return ''; }
 }
 const baseFile = flag('--baseline') || mainBaseline(), readBase = () => (baseFile && fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, 'utf8')) : null);
-const RERUN_MAX = 6, base0 = readBase() || {cases: {}}, flaky = [];
-let reruns = 0;   // Why (27 Oct 2026): a broad break fails dozens of cases; re-running each alone would take minutes to say what is already red. Past RERUN_MAX failing cases it is a real regression, said at once.
-for (const [i, one] of items.entries()) {
-  if (results[i]?.ok || base0.cases[one.name] !== 'right' || ++reruns > RERUN_MAX) continue;
-  const again = (await replayInTabs([one], {tabs: 1, extensionDir: process.env.REAL_EXTENSION_DIR || undefined}).catch(() => []))[0];
-  if (again?.ok) { flaky.push(one.name); results[i] = again; }
-}
+const base0 = readBase() || {cases: {}};
+const alone = one => replayInTabs([one], {tabs: 1, extensionDir: process.env.REAL_EXTENSION_DIR || undefined}).then(list => list[0], () => undefined);
+const {results: judged, flaky, notAlone} = await rerunAlone(items, results, {wasRight: name => base0.cases[name] === 'right', replay: alone});
+results = judged;
+if (notAlone.length) console.log(`  not run again alone (too many failed): ${notAlone.join(', ')}`);
 if (flaky.length) console.log(`  FLAKY (failed among parallel tabs, passed alone): ${flaky.join(', ')}`);
 const verdicts = items.map((one, i) => ({name: one.name, set: one.set, bucket: bucketOf(results[i]), failures: results[i]?.failures || []}));
 if (flag('--json')) fs.writeFileSync(flag('--json'), JSON.stringify(verdicts, null, 1));
