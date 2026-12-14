@@ -15,7 +15,7 @@ const RESULTS = [
   ['First jobs: 3 found on the job boards', /3 jobs found on the job boards/],
   ['Job boards: a web search found Aero Board (Pilot jobs), Wing Jobs (Crew)', /^Job boards: a web search found Aero Board/],
   ['Job boards: no web search: searched lately, its boards are kept', /^Job boards: no web search: searched lately/],
-  ['Job boards: 2 read in the last 6 h skipped; reading 3 new ones', /^Job boards: 2 read in the last 6 h skipped/],
+  ['Job boards: 2 already read in the last 6 h; reading 3 new ones', /^Job boards: 2 already read in the last 6 h/],
   ['Job boards first: reading the 2 the web search found, before the employer sites: Aero Board, Wing Jobs', /^Job boards first: reading the 2/],
   ['Job boards: done, 15 job(s) for your search', /^Job boards: done, 15 jobs for your search/],
   ['Employers: 1045 of 2807 in your places hire for your kind of role; the others are left out.', /^Employers: 1045 of 2807 in your places/],

@@ -28,6 +28,7 @@ import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
 import {runFailure} from './run-failure.js';
+import {nameless, namelessTail, personsOwn} from './nameless.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -71,7 +72,7 @@ export function registerTelemetryHandlers(ctx) {
       // Testers only (beta on), and only for one who switched it on (Settings → Technical reports): the scrubbed tail of the run log
       // rides along with a failed or hung run's report to Sentry (never to our own telemetry store).
       const logLines = kind => (['run_failed', 'stuck'].includes(kind) && testerOn() && testerLogsOn()) ? engineLog.tailLines(200) : undefined;
-      telemetry.record = (kind, fields) => { record(kind, fields); sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
+      telemetry.record = (kind, fields) => { record(kind, fields); if (!personsOwn(kind, fields)) sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
       if (sentryOnly || telemetry.enabled()) sentryLib.startNativeCrashes(crashReporter, {dsn: keys.sentryDsn, release: `jobadabra@${identity.version}`, installId: identity.installId});
       pipeline.setCrashReports({dsn: keys.sentryDsn, version: identity.version, installId: identity.installId, enabled: sentryOnly ? () => false : telemetry.enabled});   // the engine's own reports carry no environment tag: off in the journey
     }
@@ -101,11 +102,11 @@ export function registerTelemetryHandlers(ctx) {
         // A run that finished but said something went wrong (the AI not answering, Notion refusing a write, feeds failing) is
         // not a crash and used to be invisible: one event with its first warning, so a user who "got nothing" is not silent.
         const warning = result?.warnings?.[0]?.message;
-        if (warning) telemetry.record('run_warning', {job, seconds, warning, count: result.warnings.length});
+        if (warning) telemetry.record('run_warning', {job, seconds, warning: nameless(warning), count: result.warnings.length});
         return;
       }
       const failure = runFailure({code, timedOut, stopped, tail, errorKind});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, tail: tail.slice(-5)});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: nameless(failure.error), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.

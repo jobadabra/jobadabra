@@ -26,7 +26,7 @@ const failing = entry('the page fill failed', {error: "the fill failed on this p
 test('every error line is classified, and ordinary decisions are not', () => {
   for (const hit of [failing, entry('failed: boom'), entry('the Apply button could not be pressed', {error: 'x'}), entry('uncaught error', {error: 'x'}, 'error'),
     entry('dead end: tries', {error: 'TypeError: x'})]) assert.ok(classify(hit), hit.text);
-  for (const miss of [entry('dead end: tries'), entry('a dropdown step was slow', {ms: 3000}), entry('opened the tab', {}, 'tabs')]) assert.equal(classify(miss), null, miss.text);
+  for (const miss of [entry('dead end: tries'), entry('the page fill failed', {error: 'Frame with ID 0 was removed.'}), entry('a dropdown step was slow', {ms: 3000}), entry('opened the tab', {}, 'tabs')]) assert.equal(classify(miss), null, miss.text);
 });
 
 test('a fake fill error gives one Sentry event with no personal data and one notice per hour', () => {

@@ -134,6 +134,22 @@ SCHEMA = {
     },
 }
 
+OBJECTS = tuple(name for name, spec in SCHEMA['properties'].items() if spec['type'] == 'object')
+
+
+# Why (15 Dec 2026, Sentry APP-5E, APP-5F): Free AI is asked for JSON, not held to the schema, and `"languages": ["English"]` was saved as it came; every later search then stopped
+# its Job Matches sync (TypeError) and its pool share (AttributeError) on that one job. Guard: tests/unit/ai/test_enrich_shape.py.
+def misshapen(data):
+    """The facts in an answer whose shape is not the schema's, so no reader can use them ([]: sound). A fact that is absent is fine: older rows have fewer."""
+    if not isinstance(data, dict):
+        return ['the whole answer']
+    wrong = [name for name in OBJECTS if name in data and not isinstance(data[name], dict)]
+    languages = data.get('languages', [])
+    if not isinstance(languages, list) or any(not isinstance(item, dict) or not {'language', 'level'} <= item.keys() for item in languages):
+        wrong.append('languages')
+    return wrong
+
+
 SYSTEM = """You extract facts from job postings for a job-search tool. Report only what the \
 posting says. When a fact is not stated, answer "unknown" (or an empty list/string) rather than \
 guessing from the company name or job title. Evidence must be a short verbatim quote from the posting.
@@ -167,7 +183,7 @@ def pending_jobs(db, limit):
         if not job.get('description'):
             continue
         row = done.get(job['id'])
-        if row and row['extractor_version'] == EXTRACTOR_VERSION and row['description_hash'] == description_hash(job):
+        if row and row['extractor_version'] == EXTRACTOR_VERSION and row['description_hash'] == description_hash(job) and not misshapen(json.loads(row['data_json'])):
             continue
         pending.append(job)
     # Newest first, so a capped run spends its budget on what the next digest will show; your best places before the rest (src/time_budget.py).
@@ -212,7 +228,22 @@ def extract(client, model, job):
     return data, usage
 
 
+SHAPE = "\n\nYour last answer gave {facts} in the wrong shape. Give each exactly as the schema says: an object with its named fields, never a plain word."
+
+
 def _ask(client, model, job, schema, note='', system=SYSTEM):
+    """One answer in the schema's shape: a misshapen one is asked again once, then the job is skipped and stays for the next search."""
+    data, usage = _ask_once(client, model, job, schema, note, system)
+    wrong = misshapen(data)
+    if wrong:
+        data, more = _ask_once(client, model, job, schema, note + SHAPE.format(facts=', '.join(wrong)), system)
+        usage = cost.combined(usage, more)
+        if misshapen(data):
+            raise RuntimeError(f"the AI gave {', '.join(misshapen(data))} in the wrong shape twice")
+    return data, usage
+
+
+def _ask_once(client, model, job, schema, note, system):
     response = client.messages.create(
         model=model,
         max_tokens=2000,
@@ -258,7 +289,8 @@ def save(db, job, model, data):
 def load(db):
     """Map job_id -> extracted facts, for the digest."""
     db.executescript(ENRICHMENT_TABLE)
-    return {row['job_id']: json.loads(row['data_json']) for row in db.execute('SELECT job_id, data_json FROM enrichments')}
+    found = {row['job_id']: json.loads(row['data_json']) for row in db.execute('SELECT job_id, data_json FROM enrichments')}
+    return {job_id: data for job_id, data in found.items() if not misshapen(data)}   # a row saved before the check: not read yet, and asked again (pending_jobs)
 
 
 def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None):

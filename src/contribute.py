@@ -55,6 +55,7 @@ def outcomes(db, stages=None, now=None):
     Source name = the feed's company or the board's name, as the job store keeps them."""
     if db is None:
         return {}
+    from .ai import enrich
     since = ((now or datetime.now(timezone.utc)) - timedelta(days=OUTCOME_DAYS)).isoformat(timespec='seconds')
     have = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if 'jobs' not in have:
@@ -80,6 +81,8 @@ def outcomes(db, stages=None, now=None):
             try:
                 facts = json.loads(facts_json) or {}
             except ValueError:
+                facts = {}
+            if enrich.misshapen(facts):   # a row saved before its shape was checked
                 facts = {}
             first = next((l.get('language') for l in facts.get('languages') or [] if l.get('level') == 'required'), None)
             if first in LANGS:

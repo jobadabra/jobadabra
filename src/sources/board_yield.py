@@ -198,7 +198,7 @@ def not_read_since(boards, kept, since, handed=()):
         return list(boards)
     fresh = [board for board in boards if board['host'] in handed or not _read_after(kept.get(board['host']), since) or (kept.get(board['host']) or {}).get('owed')]
     from .aggregators import SPACING_HOURS
-    print(f'Job boards: {len(boards) - len(fresh)} read in the last {SPACING_HOURS} h skipped; reading {len(fresh)} new ones', flush=True)
+    print(f'Job boards: {len(boards) - len(fresh)} already read in the last {SPACING_HOURS} h; reading {len(fresh)} new ones', flush=True)
     return fresh
 
 
