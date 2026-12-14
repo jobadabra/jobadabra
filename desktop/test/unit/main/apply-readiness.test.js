@@ -373,3 +373,54 @@ test('the schedule can tell somebody asked for a check: while it runs and a minu
   now += 59_000; assert.equal(readiness.askedNow(), true);
   now += 1000; assert.equal(readiness.askedNow(), false);
 });
+
+/** A step whose form read is held until `open()`, on a record that keeps what is stored. */
+function heldStep({read = SIMPLE, kit = () => ({ok: true})} = {}) {
+  const gate = Promise.withResolvers(), calls = {kit: 0, read: 0};
+  let record = {id: 'r1', apply_readiness: ''}, settings = {};
+  const readiness = createReadiness({storage: {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }}, clock: () => NOW,
+    prepareKit: async () => { calls.kit += 1; return kit(); },
+    readForm: async () => { calls.read += 1; await gate.promise; return read; },
+    match: async () => ({}), compare: async () => ({}),
+    call: async (_, entity, method, kwargs) => { if (method === 'update') record = {...record, ...kwargs.fields}; return record; }});
+  return {readiness, calls, open: gate.resolve};
+}
+
+// Why (14 Dec 2026, red main 49194028509): the schedule was reading a job when the person pressed Check, and the same page was opened twice and its kit drafted twice.
+test('a job checked while the schedule is reading it joins that read: one kit, one page opened, the same answer', async () => {
+  const {readiness, calls, open} = heldStep();
+  const schedule = readiness.checkOne(JOB, {schedule: true}), person = readiness.applyReadiness(JOB, {form: true});
+  await new Promise(resolve => setImmediate(resolve));
+  open();
+  const [, found] = await Promise.all([schedule, person]);
+  assert.deepEqual(calls, {kit: 1, read: 1});
+  assert.equal(found.check.why, SIMPLE.why);
+  assert.equal(found.kit.ok, true);
+});
+
+test('the second check of a job still opens the page when the first could not read it, and drafts again when its draft failed; another job never waits', async () => {
+  const {readiness, calls, open} = heldStep({read: {unreadable: true, why: 'timeout'}, kit: () => ({ok: false, error: 'no posting'})});
+  const both = [readiness.applyReadiness(JOB, {schedule: true}), readiness.applyReadiness(JOB), readiness.applyReadiness({...JOB, url: 'https://jobs.example/b'})];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.read, 2, 'the first job and the other one');
+  open();
+  assert.equal((await Promise.all(both))[1].kit.error, 'no posting');
+  assert.deepEqual(calls, {kit: 3, read: 3});
+});
+
+test('Stop while a check waits for another one of the same job ends it: no draft, no page; an Apply press that waits still gets its kit', async () => {
+  const {readiness, calls, open} = heldStep({read: null});
+  const schedule = readiness.applyReadiness(JOB, {schedule: true}), check = readiness.applyReadiness(JOB, {form: true});
+  await new Promise(resolve => setImmediate(resolve));
+  readiness.cancel();
+  open();
+  await schedule;
+  assert.equal((await check).cancelled, true);
+  assert.deepEqual(calls, {kit: 1, read: 1});
+  const other = heldStep({read: null}), first = other.readiness.applyReadiness(JOB, {schedule: true}), press = other.readiness.applyReadiness(JOB, {notices: 'all'});
+  await new Promise(resolve => setImmediate(resolve));
+  other.readiness.cancel();
+  other.open();
+  await first;
+  assert.equal((await press).kit.ok, true);
+});
