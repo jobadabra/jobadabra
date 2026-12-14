@@ -218,12 +218,13 @@ def step(search, is_relevant=is_relevant):
     2026: ~30 boards proposed, the first-jobs slice had read a few, and the whole step was skipped: 0 boards read). Returns the sources lines
     (src/sources/boards.py main)."""
     from ..ai import board_ideas
-    from . import found_boards
+    from . import board_country, found_boards
     found = board_ideas.ideas(search)
     if not found:
         print('Job boards: no board found for these places and roles yet', flush=True)
         return []
-    found = found + remembered(found, board_ideas.load().get('boards') or {})   # boards that paid before stay, whatever this proposal says
+    kept = board_ideas.load().get('boards') or {}
+    found = board_country.fitting(found + remembered(found, kept), search, kept)   # boards that paid before stay, whatever this proposal says
     print('Job boards: ' + ', '.join(board['name'] for board in found), flush=True)
     before = {host: entry.get('last_read') for host, entry in (board_ideas.load().get('boards') or {}).items()}
     since = _read_since()   # 19 Oct 2026: a first search read the same boards again right after its digest: those are skipped, one by one

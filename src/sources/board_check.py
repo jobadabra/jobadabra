@@ -18,7 +18,7 @@ from . import careers
 from ..press import stage
 
 KINDS = ('job board', 'one employer', 'other')
-NOT_A_BOARD = ('gone', 'one employer', 'other')   # what is read in place of a board, not as one
+NOT_A_BOARD = ('gone', 'one employer', 'other', 'abroad')   # what is read in place of a board, not as one
 TOPIC = 'job site kind'
 INSTRUCTIONS = ("Say what this website is, from its name, description and the texts of its links. 'job board': it lists job offers "
                 "from many different employers (a job portal, a job search site, a staffing agency's list of its clients' jobs). 'one "

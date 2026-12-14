@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from .. import run_counts, time_budget
 from ..ai import slots
 from ..progress import Ticker
-from . import board_check, board_later, board_layout, board_rounds, board_form_read, board_terms, board_employers, board_paths, board_forms, board_round_log, board_sections, board_web, board_pages, board_routes, board_search_first, board_yield, careers, host_pace, late_reads, read_budget
+from . import board_check, board_country, board_later, board_layout, board_rounds, board_form_read, board_terms, board_employers, board_paths, board_forms, board_round_log, board_sections, board_web, board_pages, board_routes, board_search_first, board_yield, careers, host_pace, late_reads, read_budget
 from .board_rendered import _rendered  # noqa: F401 -- moved out (500-line rule); tests and _another_way use found_boards._rendered
 from .board_urls import _bare  # noqa: F401 -- moved out (500-line rule); tests and _another_way use found_boards._bare
 from .board_ai_read import _own_country, _read_by_ai, _shaped  # noqa: F401 -- moved out (500-line rule); tests use found_boards._shaped
@@ -36,7 +36,7 @@ FEW_RELEVANT = 5   # a general board's list giving fewer relevant jobs than this
 BOARD_WORKERS = 4         # boards read at once (each its own site, its own pages one after another): the slice ends with its slowest board, not their sum
 EARLY_MINUTES = 60        # a board read in the first-jobs slice hands its jobs to the same search's full read for this long
 REPLACED = {'browser': 'refuses automated reading', 'gone': "can't be reached", 'one employer': "is one employer's own site",
-            'other': 'is not a job board'}   # a read that gives a board's place to the next spare one, and what it says
+            'other': 'is not a job board', 'abroad': "lists another country's jobs"}   # a read that gives a board's place to the next spare one, and what it says
 _early = {}               # {host: (monotonic time, {url: page})}: the pages this search's first-jobs slice fetched
 
 
@@ -44,11 +44,11 @@ def _terms(search, limit=MAX_SEARCHES, early=False):
     return board_terms.terms(search, limit, early)   # own words and the AI's local-language ones (src/sources/board_terms.py)
 
 
-def _places(search):
+def _places(search, board):
     from .. import my_places, places
     if my_places.board_codes(search):   # Remote only: a country's board is searched whole; another picked country is no town of it
         return ['']
-    return places.words_of(search)[:MAX_PLACES] or ['']
+    return board_country.places_for(board, search, places.words_of(search))[:MAX_PLACES] or ['']
 
 
 def _told(board, term=None):
@@ -70,7 +70,7 @@ def read_board(board, search, fetch=careers.get_text, route=None, early=False, s
     handed to the lane, which reads it after the first-jobs step (board_pages.held, boards_first.Beside.go_on): this read ends with its slice."""
     from .. import read_methods
     with read_methods.reading(board.get('host') or board.get('search_url'), 'ai_board') as read:
-        fetch, ai = board_pages.once(fetch) if early else fetch, {'asks': 0, 'words': set()}   # the read that goes on asks the slice's pages again: from memory, and the AI page reader's tally is the board read's (Gitar, #4180)
+        fetch, ai = board_pages.once(fetch) if early else fetch, {'asks': AI_ASKS if board.get('country_unsure') else 0, 'words': set()}   # the read that goes on asks the slice's pages again: from memory, and the AI page reader's tally is the board read's (Gitar, #4180)
         jobs, state, route = _read(board, search, fetch, route, early, show, ai)
         why = board_pages.held(state, route) if early else None   # Why (ab, 14 Nov 2026, c12 Graz): the full read outside the lane read nothing
         if why:
@@ -106,7 +106,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
     for number, term in enumerate(terms if '{role}' in board['search_url'] else terms[:1]):   # a category page is the same page for every word
         if not early and number >= MAX_SEARCHES and idle >= IDLE_STOP:   # a board that stopped giving new jobs is not asked again
             break
-        for place in (_places(search) if '{place}' in board['search_url'] else ['']):
+        for place in (_places(search, board) if '{place}' in board['search_url'] else ['']):
             url, started, how = board_paths.forms(board['search_url'], term, place, board.get('charset'))[0], time.monotonic(), ''
             parts = board_round_log.Parts()
             try:
@@ -331,8 +331,8 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     by_turn = []   # each board's jobs at its turn in the list (its replacements after it): the list's order at the end, whichever board ended first
     retry, dropped = (lambda entry: _retry_due(entry, now)), (dead if dead is not None else _dead())
     searching = board_web.start(search, data, fetch=fetch, now=now) if web and not early else None   # at second 0, beside the rest (owner, 26 Oct 2026)
-    proposed = boards if boards is not None else board_ideas.ideas(search)
-    todo = board_yield.not_read_since(board_yield.pick(proposed, kept, retry, dropped, remember=web, enough=board_yield.ENOUGH if web else float('inf')),
+    proposed = board_country.fitting(boards if boards is not None else board_ideas.ideas(search), search, kept)
+    todo = board_yield.not_read_since(board_country.fitting(board_yield.pick(proposed, kept, retry, dropped, remember=web, enough=board_yield.ENOUGH if web else float('inf')), search, kept),
                                       kept, since, handed=set(_early))   # web=False: these only; a board read early in this run reads on
     ticker = Ticker('Reading job boards', len(todo), every=0)   # the driver persona's board read was silent for 7 minutes (18 Oct 2026)
 
@@ -370,11 +370,11 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         if board['host'] in late_pages:   # read after the last search's cut, or its ladder was cut: that page, not a second read
             return tuple(late_pages.pop(board['host']))
         via = rounds.listen(through, read_item) if rounds else through
-        result = board_search_first.read(board, entry, read_item[4], search, via, is_relevant or board_yield.is_relevant, show, early, read_board) \
+        result = board_country.elsewhere(board, entry, fetch, search) or board_search_first.read(board, entry, read_item[4], search, via, is_relevant or board_yield.is_relevant, show, early, read_board) \
             or read_board(board, search, via, entry.get('route'), early=early, show=show)   # a general board's link with no word: its own search first
         if board.get('charset'):   # learned on this read (board_paths.read): its next searches ask in it at once
             entry['charset'] = board['charset']
-        if not result[0] and result[1] != 'browser' and entry.get('site_kind') in (None, 'gone'):   # nothing read: a board at all? (board_check)
+        if not result[0] and result[1] not in ('browser', 'abroad') and entry.get('site_kind') in (None, 'gone'):   # nothing read: a board at all? (board_check)
             site, page = board_check.kind(board, fetch)
             if site:
                 entry['site_kind'], entry['site_page'] = site, board_check.name_of(page, board['host']) if site == 'one employer' else ''

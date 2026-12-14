@@ -20,7 +20,7 @@ def tearDownModule():
     careers.READER = _READER
 
 
-SEARCH = {'locations': ['Krakow'], 'role_keywords': ['Chef de Partie']}
+SEARCH = {'locations': {'top_tier': ['Krakow']}, 'role_keywords': ['Chef de Partie']}
 ASKED = ('k1', ['Poland'], ['Chef de Partie'], ['hospitality'], ['krakow'])
 COUNTRY = [{'name': f'Country {i}', 'search_url': f'https://c{i}.test/?q={{role}}', 'countries': ['Poland'], 'kinds': ['hospitality'],
             'source_kind': 'general'} for i in range(first_jobs.SLICE_BOARDS)]
