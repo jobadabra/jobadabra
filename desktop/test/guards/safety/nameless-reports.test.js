@@ -55,5 +55,5 @@ test('what only the person can change is not sent to Sentry; a failure of ours i
 
 test('the app\'s run reports go through the masks', () => {
   const source = fs.readFileSync(path.join(SRC, '../desktop/lib/telemetry-handlers.js'), 'utf8');
-  for (const used of ['warning: nameless(warning)', 'error: nameless(failure.error)', 'tail: namelessTail(tail.slice(-5))', 'if (!personsOwn(kind, fields)) sentryClient.capture']) assert.ok(source.includes(used), used);
+  for (const used of ['warning: nameless(warnings[0])', 'error: nameless(failure.error)', 'tail: namelessTail(tail.slice(-5))', 'if (!personsOwn(kind, fields)) sentryClient.capture']) assert.ok(source.includes(used), used);
 });
