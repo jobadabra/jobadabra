@@ -1,7 +1,7 @@
 import '../i18n/screens-pages.js';
 import '../i18n/screens.js';
 import {getLocale, t} from '../i18n/index.js';
-import {completionText, stopReason} from '../i18n/completion-notices.js';
+import {stopReason, stopText} from '../i18n/ai-stop-words.js';
 import {STOP_REASONS} from './ai-stop.js';
 // The Jobs page's own notices as items of its one attention bar (owner, 8 Dec 2026: "I want ONE notice area on Jobs, and it should be the existing attention bar"):
 // jobs still marked Applying with no open session, and jobs not scored yet; plus the bar's urgency order and its two groups. Free of the DOM so the tests can check it.
@@ -34,8 +34,8 @@ const row = (kind, fields) => ({kind, home: 'jobs', topic: 'applying', source: '
 export function pausedEntries({settings = null, engine = ''} = {}) {
   const kept = settings?.aiPaused;
   if (!kept || kept.engine !== engine || !STOP_REASONS.includes(kept.reason)) return [];
-  const title = completionText(getLocale(), 'aiPausedLine', {reason: stopReason(kept, getLocale())});
-  return [row('ai-paused', {key: 'ai:paused', blocking: true, title, short: title, detail: completionText(getLocale(), 'aiPausedDetail'), actions: [{label: completionText(getLocale(), 'aiSwitch'), do: 'switch_ai'}]})];
+  const title = stopText(getLocale(), 'aiPausedLine', {reason: stopReason(kept, getLocale())});
+  return [row('ai-paused', {key: 'ai:paused', blocking: true, title, short: title, detail: stopText(getLocale(), 'aiPausedDetail'), actions: [{label: stopText(getLocale(), 'aiSwitch'), do: 'switch_ai'}]})];
 }
 
 /** The notices' rows for these counts (the ones set last by default): [] when there is nothing to say. */

@@ -8,27 +8,6 @@ import threading
 
 # The keys of AiLimit.why; desktop/renderer/ai-stop.js has words for each (the test reads both).
 REASONS = ('limit', 'freeLimit', 'credits', 'refused', 'signedOut', 'missing', 'silent', 'tooOld', 'unusable', 'builtIn')
-_lock = threading.Lock()
-_calls, _stop = {}, {}
-_useless = {}   # engine -> answers that could not be used: the reason when none of a short run's answers could (one insight, one added job)
-
-
-def answered(engine):
-    """One call answered. A later answer ends a stop (a pause that was over, the person's own fallback), except answers that could not be used: another step's good one does not mend the step that stopped."""
-    with _lock:
-        _calls[engine] = _calls.get(engine, 0) + 1
-        if _stop and _stop['reason'] != 'unusable':
-            _stop.clear()
-
-
-def stopped(engine, error):
-    """An AI limit or a cause that ends the step, from the error itself (AiLimit.why, or an API's own spend limit); any other error says nothing here."""
-    reason = getattr(error, 'why', '') or _spend(error)
-    with _lock:
-        if reason:
-            _stop.update(engine=engine, reason=reason)
-        elif _unusable(error):
-            _useless[engine] = _useless.get(engine, 0) + 1
 
 
 def _unusable(error):
@@ -41,18 +20,43 @@ def _spend(error):
     return 'credits' if 'credit balance' in text else 'limit' if 'usage limit' in text else ''
 
 
-def now():
-    """{engine, answered, stopped} of this process so far; None when no AI was asked."""
-    with _lock:
-        if not (_calls or _stop or _useless):
-            return None
-        engine = _stop.get('engine') or max(_calls or _useless, key=(_calls or _useless).get)
-        return {'engine': engine, 'answered': sum(_calls.values()), 'stopped': _stop.get('reason') or ('' if _calls else 'unusable')}
+class Outcome:
+    """One run's AI calls in its own attributes, part of the Run's `ai` (decide.OUTCOME, src/press/run.py), never module-level containers (tests/guards/rules/test_run_state_only_shrinks.py)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        """Tests only: one process is one run."""
+        self.calls, self.stop = {}, {}
+        self.useless = {}   # engine -> answers that could not be used: the reason when none of a short run's answers could (one insight, one added job)
+
+    def answered(self, engine):
+        """One call answered. A later answer ends a stop (a pause that was over, the person's own fallback), except answers that could not be used: another step's good one does not mend the step that stopped."""
+        with self.lock:
+            self.calls[engine] = self.calls.get(engine, 0) + 1
+            if self.stop and self.stop['reason'] != 'unusable':
+                self.stop = {}
+
+    def stopped(self, engine, error):
+        """An AI limit or a cause that ends the step, from the error itself (AiLimit.why, or an API's own spend limit); any other error says nothing here."""
+        reason = getattr(error, 'why', '') or _spend(error)
+        with self.lock:
+            if reason:
+                self.stop = {'engine': engine, 'reason': reason}
+            elif _unusable(error):
+                self.useless[engine] = self.useless.get(engine, 0) + 1
+
+    def now(self):
+        """{engine, answered, stopped} of this run so far; None when no AI was asked."""
+        with self.lock:
+            asked = self.calls or self.useless
+            if not (asked or self.stop):
+                return None
+            engine = self.stop.get('engine') or max(asked, key=asked.get)
+            return {'engine': engine, 'answered': sum(self.calls.values()), 'stopped': self.stop.get('reason') or ('' if self.calls else 'unusable')}
 
 
-def reset():
-    """Tests only: one process is one run."""
-    with _lock:
-        _useless.clear()
-        _calls.clear()
-        _stop.clear()
+RUN = Outcome()   # this process's run: every engine command is one process
+answered, stopped, now, reset = RUN.answered, RUN.stopped, RUN.now, RUN.reset

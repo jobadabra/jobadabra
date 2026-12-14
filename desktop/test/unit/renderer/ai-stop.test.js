@@ -19,7 +19,8 @@ doc.hasFocus ??= () => false;
 globalThis.matchMedia ??= () => ({matches: false});
 globalThis.window.pilot = new Proxy({state: async () => ({settings: {}, secrets: {}})}, {get: (all, key) => all[key] || (() => null)});
 const {STOP_REASONS, aiStop} = await import('../../../renderer/ai-stop.js');
-const {completionText, stopReason, stopTitle, warnedWords} = await import('../../../i18n/completion-notices.js');
+const {stopReason, stopText, stopTitle} = await import('../../../i18n/ai-stop-words.js');
+const {warnedWords} = await import('../../../i18n/completion-notices.js');
 const {pausedEntries, barEntries, groupOf} = await import('../../../renderer/jobs-notices.js');
 const {addTone, addWords} = await import('../../../renderer/pages/add-result.js');
 const {warningSummary} = await import('../../../renderer/pages/activity-basics.js');
@@ -72,7 +73,7 @@ test('Add a job says the reason and the one step; with no known reason, its own 
   assert.equal(addWords({...unscored, ai: {engine: 'gemini', answered: 0, stopped: 'limit'}}), 'Added without a score: your Gemini key reached its limit. Switch AI or try later.');
   assert.match(addWords(unscored), /^No score yet/);
   assert.deepEqual([addTone(unscored), addTone({ok: true, state: 'scored'}), addTone({ok: false, reason: 'failed'})], ['warn', 'ok', 'error'], 'amber: added, but not finished');
-  assert.equal(completionText('en', 'aiSwitch'), 'Switch AI');
+  assert.equal(stopText('en', 'aiSwitch'), 'Switch AI');
 });
 
 test('the pop-up: the reason is its title, what did not finish its body, Switch AI its button; never "results unavailable" (owner, 14 Dec 2026)', async () => {
@@ -101,4 +102,14 @@ test('a search whose AI stopped gives no advice that needs an AI: the stop\'s ow
   assert.equal(drawBrowserOffer(doc.getElementById('activity-next'), stopped, refused), null);
   assert.equal(unsavedRun(stopped), true, 'a result not saved keeps its Read again box, the only way back to it');
   assert.doesNotMatch(readFileSync(new URL('../../../renderer/pages/activity-result-bottom.js', import.meta.url), 'utf8'), /aiStop/);
+});
+
+test('the AI stopped and Telegram refused the message: the card, the notice and the pop-up say both', async () => {
+  const {aiLimitHead} = await import('../../../renderer/run-status.js');
+  const refused = 'Warning: Telegram refused the digest: the bot was blocked or removed from the chat.';
+  const run = {kind: 'search', ok: true, log: [refused], ai: {engine: 'api', answered: 0, stopped: 'credits'}};
+  const head = aiLimitHead(run, 'Find jobs');
+  assert.equal(head.title, 'Your Anthropic key has no credit left');
+  assert.match(head.hint, /Telegram refused the digest/);
+  assert.match(warnedWords(run), /no credit left.*Telegram message was not delivered/);
 });

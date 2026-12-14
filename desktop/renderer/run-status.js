@@ -2,7 +2,7 @@
 import '../i18n/screens-helpers.js';
 import '../i18n/ai-engines.js';
 import {getLocale, t} from '../i18n/index.js';
-import {completionText, stopTitle} from '../i18n/completion-notices.js';
+import {stopText, stopTitle} from '../i18n/ai-stop-words.js';
 import {aiStop} from './ai-stop.js';
 import {date as displayDate} from '../i18n/format.js';
 import {AI_BUSY, isSpendingLimit, runWarningLines, stopCause} from './run-warnings.js';
@@ -94,14 +94,16 @@ export function unusableHead(run) {
 }
 const cappedRun = run => [...(run.log || []), ...(run.report || [])].some(line => FREE_LINE.test(String(line)));
 const FINDING = new Set(['insight', 'weekly']);   // their one AI answer is the whole result: without it the run made nothing, though it ended in order ("paused")
+// Two things can go wrong in one run: the AI stopped and Telegram refused the message. The AI's card says both (guard: integration/store/run-faults-telegram.test.mjs).
+const alsoMissed = (head, run) => { const missed = deliveryHead(run); return missed ? {...head, hint: `${head.hint} ${missed.hint}`} : head; };
 /** Describe a recorded spending or stop condition and its existing remedy; return null for active or unaffected runs. */
 export function aiLimitHead(run, name = t('helperState.runTask')) {
   if (!run || run.live || run.waiting) return null;
   const unusable = unusableHead(run);   // a search ends in order without its scores
-  if (unusable) return unusable;
+  if (unusable) return alsoMissed(unusable, run);
   // Every other stop of the person's own AI, on every step, in the engine's own reason (renderer/ai-stop.js): never another provider's words, even when the run ended in order.
   const stopped = aiStop(run);
-  if (stopped) return {problem: 'ai', said: true, title: stopTitle(stopped, getLocale()), summary: t('helperState.couldNotFinish', {name}), hint: completionText(getLocale(), 'aiPausedDetail'), fix: {label: completionText(getLocale(), 'aiSwitch'), view: 'settings'}};
+  if (stopped) return alsoMissed({problem: 'ai', said: true, title: stopTitle(stopped, getLocale()), summary: t('helperState.couldNotFinish', {name}), hint: stopText(getLocale(), 'aiPausedDetail'), fix: {label: stopText(getLocale(), 'aiSwitch'), view: 'settings'}}, run);
   if (run.ok && !run.off && !FINDING.has(run.kind)) return null;
   const lines = [run.problem, run.result, ...(run.log || []), ...(run.report || [])].filter(Boolean).map(String);
   const free = freeLine(lines, t('helperState.couldNotFinish', {name}));

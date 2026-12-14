@@ -2,7 +2,7 @@
 // Split out of activity.js as a pure move. Guarded by the tests that read the activity-*.js sources (desktop/test/activity-source.js) and the e2e activity suites.
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
-import {stopTitle} from '../../i18n/completion-notices.js';
+import {stopTitle} from '../../i18n/ai-stop-words.js';
 import {aiStop} from '../ai-stop.js';
 import {DEFAULT_SCHEDULE} from '../schedule-line.js';
 import {number as displayNumber} from '../../i18n/format.js';

@@ -27,7 +27,7 @@ class AiError(RuntimeError):
 
 
 class AiUnusable(AiError):
-    """The AI answered, and the answer cannot be used (fields missing, not JSON, a tool used instead). Five in a row at a step's start stop it (Adapter.create)."""
+    """The AI answered, and the answer cannot be used (fields missing, not JSON, a tool used instead). When a step's first five answers are all like this, the step stops (Adapter.create); one usable answer shows the AI can do the step, so later ones are not counted."""
 
 
 class AiUnavailable(AiError):

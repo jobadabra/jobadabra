@@ -25,7 +25,7 @@ export function aiStop(run) {
   if (!run.ai) return fromLines(run);
   return WORDS[run.ai.stopped] && ENGINE[run.ai.engine] ? {engine: run.ai.engine, reason: run.ai.stopped} : null;
 }
-const nameOf = engine => (isKeyEngine(engine) ? {api: 'Claude'}[engine] || ENGINE[engine].provider : ENGINE[engine].program);
+const nameOf = engine => (isKeyEngine(engine) ? ENGINE[engine].provider : ENGINE[engine].program);
 /** A stop's words for the catalog (i18n/completion-notices.js stopReason): {key, name: who is meant, "Gemini" or "Antigravity"}. */
 export function stopWords({engine, reason}) {
   const keys = WORDS[reason];

@@ -5,6 +5,11 @@ import {aiStop} from '../renderer/ai-stop.js';
 import {ENGINE} from '../renderer/ai-engines.js';
 import {onKeyVerdict, onPlanVerdict} from './ai/refusals.js';
 
+/** notePaused for a command that just ended: a mark that cannot be saved is logged, and never turns a finished run into a failed one. */
+export function notePausedSafely(storage, ai, log) {
+  try { notePaused(storage, ai); } catch (error) { log('ai', `the paused AI was not saved: ${error.message}`); }
+}
+
 /** One finished command's AI outcome ({engine, answered, stopped} or nothing): a stop is kept, a run whose AI answered clears it, a run that asked no AI changes nothing. */
 export function notePaused(storage, ai, now = () => new Date().toISOString()) {
   if (!ai) return;

@@ -1,7 +1,7 @@
 // The "AI paused" line's one record (lib/ai-paused.js): kept from the run that stopped until an AI answers again.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {notePaused, watchPaused} from '../../../lib/ai-paused.js';
+import {notePaused, notePausedSafely, watchPaused} from '../../../lib/ai-paused.js';
 import {keyWorked, planHeard} from '../../../lib/ai/refusals.js';
 
 const store = (settings = {}) => ({settings: () => settings, saveSettings: patch => { Object.assign(settings, patch); }});
@@ -30,4 +30,10 @@ test('a good answer to the app\'s own call with that AI clears it; another AI\'s
   notePaused(storage, {engine: 'antigravity', answered: 0, stopped: 'unusable'}, now);
   planHeard('google', null);
   assert.equal(storage.settings().aiPaused, null);
+});
+
+test('a mark that cannot be saved is logged and never thrown into the finished run', () => {
+  const said = [], full = {settings: () => ({}), saveSettings() { throw new Error('disk full'); }};
+  notePausedSafely(full, stopped, (area, text) => said.push(text));
+  assert.deepEqual(said, ['the paused AI was not saved: disk full']);
 });

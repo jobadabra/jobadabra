@@ -47,6 +47,7 @@ function overDialog(toasts) {
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
   let hint = false, action = null, notice = false, kept = false, about = '', slot = '';
+  // action without `run`: its words open the pop-up's own target ("Switch AI" -> Settings' AI card).
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
@@ -64,7 +65,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
     settingsText(window.pilot.platform === 'win32' ? 'toastPermissionWindows' : 'toastPermissionMac')}));
   // The words name the one step: the action when there is one, else the place it is about (renderer/targets.js). A press anywhere else, or ×, closes it.
   const place = clean(target);   // a NO_PLACE reason (a string) is no place
-  if (action) toast.append(toastStep(toast, action.label, () => action.run()));
+  if (action) toast.append(toastStep(toast, action.label, () => (action.run ? action.run() : openTarget(place))));
   else if (place) toast.append(toastStep(toast, leadsTo(place), () => openTarget(place)));
   toast.append(closeToast(toast));
   if (notice) toast.classList.add('toast-notice');
