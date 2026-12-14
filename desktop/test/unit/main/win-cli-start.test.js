@@ -78,5 +78,5 @@ test('on Windows itself: a real npm-style shim starts through cliSpawn and answe
     child.on('close', () => resolve(text.trim()));
   });
   assert.equal(out, '9.9.9 --version|a & b');
-  fs.rmSync(dir, {recursive: true, force: true});
+  fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});   // Windows can hold node.exe for a moment after it exits (EBUSY, 15 Dec 2026)
 });
