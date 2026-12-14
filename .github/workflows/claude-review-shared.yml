@@ -16,6 +16,8 @@ on:
       paths: {type: string, default: ''}              # manual: review only these changed paths ("src/ tests/"); words that are no changed path are ignored
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: {required: false}      # the owner's plan token; missing = skipped with a clear line
+      # Why (15 Dec 2026, owner: "Jobadabra review", our own GitHub App): the review is posted as the app, not as github-actions. Its client id is the org variable CLAUDE_REVIEW_APP_CLIENT_ID; either one missing, or a token GitHub refuses = posted as github-actions, as before.
+      CLAUDE_REVIEW_APP_PRIVATE_KEY: {required: false}
 
 permissions:
   contents: read
@@ -71,7 +73,10 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          APP_KEY: ${{ secrets.CLAUDE_REVIEW_APP_PRIVATE_KEY }}
+          APP_ID: ${{ vars.CLAUDE_REVIEW_APP_CLIENT_ID }}
         run: |
+          if [ -n "$APP_KEY" ] && [ -n "$APP_ID" ]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "The review app is not set up for this repository: the review is posted as github-actions"; fi
           if [ -n "$TOKEN" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "Claude review skipped: CLAUDE_CODE_OAUTH_TOKEN is not set on this repository" | tee -a "$GITHUB_STEP_SUMMARY"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
       - name: Review
         id: claude
@@ -92,9 +97,20 @@ jobs:
             --allowedTools "Read,Grep,Glob,Bash(git -C pr-head diff:*),Bash(git -C pr-head log:*),Bash(git -C pr-head show:*),Bash(git -C pr-head grep:*),Bash(git -C pr-head blame:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
             --add-dir pr-head
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"severity":{"type":"string","enum":["high","medium","low"]},"path":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"body":{"type":"string"}},"required":["severity","path","line","title","body"]}}},"required":["summary","findings"]}'
+      - name: The review app's token
+        id: app
+        if: steps.claude.outcome == 'success' && steps.token.outputs.app == 'true'   # made after the model's run, so the model never holds it
+        continue-on-error: true   # no token: the next step posts with the job's own
+        uses: actions/create-github-app-token@v3
+        with:   # for this repository only, and only what posting a review needs
+          client-id: ${{ vars.CLAUDE_REVIEW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLAUDE_REVIEW_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-contents: read
       - name: Post the one review
         if: steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true' && steps.claude.outcome == 'success'
         env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           PR: ${{ steps.gate.outputs.pr }}

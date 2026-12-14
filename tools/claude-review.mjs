@@ -19,7 +19,8 @@ import {fileURLToPath} from 'node:url';
 
 export const CAP_DEFAULT = 60;
 export const MAX_FINDINGS = 5;
-const BOT = 'github-actions';   // the login GraphQL reports for a review posted with GITHUB_TOKEN
+// Why (15 Dec 2026, owner: our own GitHub App posts the review): the logins GraphQL reports for a review of ours: the app's, and Actions' for every review before it and wherever the app's key is missing (REST adds "[bot]"). tools/ship-watch.sh holds the same two.
+const BOTS = ['jobadabra-review', 'github-actions'];
 const MARK = /<!-- claude-review sha=([0-9a-f]{40})(?: findings=(\S*))?(?: paths=(\S+))? -->/;
 const PART = /<!-- claude-review-part sha=[0-9a-f]{40} /;   // an approval of some paths only: counted toward the cap, never read as a verdict on the PR
 const GH_RETRY = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
@@ -30,7 +31,7 @@ export const isHold = title => /DONT MERGE/i.test(title || '');
 
 /** Our reviews among `reviews` ({author:{login}, submittedAt, body}), oldest first: {sha, at, findings, verdict, part} (part: true when it asked for changes on some paths only; findings: the compact list the review carried, [] when unreadable; verdict: APPROVE | REQUEST_CHANGES, read from the headline). */
 export function ourReviews(reviews) {
-  return (reviews || []).filter(Boolean).filter(r => r.author?.login === BOT && MARK.test(r.body || '')).map(r => {
+  return (reviews || []).filter(Boolean).filter(r => BOTS.includes(r.author?.login) && MARK.test(r.body || '')).map(r => {
     const [, sha, packed, paths] = MARK.exec(r.body);
     let findings = [];
     try { findings = packed ? JSON.parse(decodeURIComponent(packed)) : []; } catch { /* a review whose list cannot be read hands none over */ }
@@ -44,7 +45,7 @@ export function ourReviews(reviews) {
 export function openNotes(threads) {
   return (threads || []).filter(Boolean).filter(t => {
     const first = t.comments?.nodes?.[0], body = first?.pullRequestReview?.body || '';
-    return !t.isResolved && first?.author?.login === BOT && (MARK.test(body) || PART.test(body));
+    return !t.isResolved && BOTS.includes(first?.author?.login) && (MARK.test(body) || PART.test(body));
   }).length;
 }
 
@@ -52,7 +53,7 @@ export function openNotes(threads) {
 export function reviewsToday(prs, now = Date.now()) {
   const start = Date.parse(new Date(now).toISOString().slice(0, 10) + 'T00:00:00Z');
   const nodes = (prs || []).filter(Boolean).flatMap(p => p.reviews?.nodes || []).filter(Boolean);
-  return nodes.filter(r => r.author?.login === BOT && (MARK.test(r.body || '') || PART.test(r.body || '')) && Date.parse(r.submittedAt) >= start).length;
+  return nodes.filter(r => BOTS.includes(r.author?.login) && (MARK.test(r.body || '') || PART.test(r.body || '')) && Date.parse(r.submittedAt) >= start).length;
 }
 
 /** The decision for one PR head: {go, reason}. `manual`: the owner's "@claude review" comment (it runs on drafts and held PRs and re-reviews a reviewed head, but never on a fork, a closed PR or over the cap).
@@ -131,8 +132,8 @@ export function submitReview(payload, post) {
   throw last;
 }
 
-/** The ids of our own reviews that still block the PR: `reviews` is GitHub's REST list ({id, user:{login}, state, body}). Ours = posted by the Actions login AND carrying our marker; a person's review, or another workflow's, is never in it. */
-export const blockingReviews = reviews => (Array.isArray(reviews) ? reviews : []).filter(r => r?.state === 'CHANGES_REQUESTED' && r.user?.login === `${BOT}[bot]` && MARK.test(r.body || '')).map(r => r.id);
+/** The ids of our own reviews that still block the PR: `reviews` is GitHub's REST list ({id, user:{login}, state, body}). Ours = posted by one of BOTS AND carrying our marker; a person's review, or another workflow's, is never in it. */
+export const blockingReviews = reviews => (Array.isArray(reviews) ? reviews : []).filter(r => r?.state === 'CHANGES_REQUESTED' && BOTS.some(b => r.user?.login === `${b}[bot]`) && MARK.test(r.body || '')).map(r => r.id);
 
 /** After an approval: dismisses our own older "Changes requested". A refusal is only said in the log: the review itself is posted. -> how many were dismissed.
  * Why (14 Dec 2026, #4713): our approvals are posted as comments, which GitHub does not count, so an approved, green PR stayed blocked by our first review. */
