@@ -136,7 +136,7 @@ class ErrorFactsTests(unittest.TestCase):
             with self.assertRaises(Refused) as caught:
                 adapter.create(**PARAMS)
             said = contract.named(caught.exception)
-            for part in ('HTTP 401', 'invalid_api_key', 'model claude-haiku-5-5', f'engine {adapter.name}'):
+            for part in ('HTTP 401', 'invalid_api_key', f'model {adapter.model_of(contract.request_from(PARAMS))}', f'engine {adapter.name}'):   # the model really asked, never the Claude id another family mapped
                 self.assertIn(part, said, adapter.name)
             self.assertIn('Incorrect API key provided', said, adapter.name)   # the API's own words are in the line, cut to 160 characters
             self.assertNotIn('sk-secret', said)

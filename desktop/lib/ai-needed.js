@@ -11,7 +11,7 @@ import {keyHealth} from './ai-key-health.js';
 import {ENGINE} from '../renderer/ai-engines.js';
 
 const MISSING = new Set(['app-only', 'nothing', 'elsewhere']);   // no CLI on this computer
-const CANNOT = new Set([...MISSING, 'limit', 'sign-in', 'needs-git', 'broken', 'check-failed']);   // its last real check said no ('checking' and 'ready' go on)
+const CANNOT = new Set([...MISSING, 'limit', 'sign-in', 'needs-git', 'broken', 'too-old', 'check-failed']);   // its last real check said no ('checking' and 'ready' go on)
 /** Claude Code's or Codex's state from what this computer and the last real check (Verify) say: no AI call (lib/plan-readiness.js). */
 const cliStateOf = (family, settings) => readiness(facts(family, {settings}));
 /** The CLI state's reader; a test replaces `of` with a stand-in so nothing depends on the machine's own Claude Code or Codex. */
@@ -34,6 +34,7 @@ export function aiTrouble(storage, {refused = false, cliState = cliStates.of} = 
   if (program) {
     const state = cliState(family, settings);
     if (!CANNOT.has(state)) return null;
+    if (state === 'too-old') return {reason: t('aiEngines.tooOldReason', {name: program}), fix: 'cli', engine, retry: true};
     return {reason: t(MISSING.has(state) ? 'aiSwitch.reasonCliMissing' : 'aiSwitch.reasonCli', {name: program}), fix: 'cli', engine, retry: true};
   }
   if (!secret) return null;

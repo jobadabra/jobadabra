@@ -13,7 +13,7 @@ import {codexBinary, codexSearchDirs} from './ai/codex-cli.js';
 import {antigravityBinary, antigravitySearchDirs} from './ai/antigravity-cli.js';
 import {registryPathDirs} from './win-path.js';
 
-export const STATES = ['checking', 'ready', 'limit', 'sign-in', 'needs-git', 'app-only', 'nothing', 'elsewhere', 'broken', 'check-failed'];
+export const STATES = ['checking', 'ready', 'limit', 'sign-in', 'needs-git', 'app-only', 'nothing', 'elsewhere', 'broken', 'too-old', 'check-failed'];
 export {FAILURES, failureOf};
 const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex', google: 'antigravity'};
 const ENGINE_NAME = {claude: 'Claude Code (Claude plan)', openai: 'Codex (ChatGPT plan)', google: 'Antigravity (Google AI plan)'};
@@ -60,6 +60,7 @@ export function readiness(f) {
   if (f.didNotStart) return 'broken';
   if (!f.verified) return 'checking';
   if (f.failure === 'needs-git' && f.family === 'claude' && f.platform === 'win32') return 'needs-git';
+  if (f.failure === 'too-old') return 'too-old';
   if (f.failure === 'did-not-start' || f.failure === 'failed' || f.failure === 'needs-git') return 'check-failed';
   if (f.failure === 'signed-out' || !f.signedIn) return 'sign-in';
   return f.failure === 'limit' ? 'limit' : 'ready';

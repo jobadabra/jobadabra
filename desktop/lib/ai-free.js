@@ -49,6 +49,25 @@ export async function start(storage, env = process.env, fetcher = globalThis.fet
   return {ok: true};
 }
 
+/**
+ * One run's environment for Built-in AI, the AI in Settings left as it is (owner, 14 Dec 2026: "Use Built-in AI for this search", only on the person's press; "Never switch by itself").
+ * -> {ok: true, env} for that run alone, or start()'s refusal words. The install's token is kept for the next time; the person's own key and engine are never touched.
+ */
+export async function oneRun(storage, env = process.env, fetcher = globalThis.fetch) {
+  const kept = [storage.secret('ANTHROPIC_API_KEY'), storage.secret(TRIAL_KEY)].find(key => /^JPF1\./.test(key || ''));
+  const failed = () => withDisplay({ok: false, error: 'Built-in AI could not start just now. Check your connection and try again.'}, 'setupNotice.freeStartFailed');
+  let token = kept || (env.JOBADABRA_E2E && isFreeKey(env.JOBADABRA_E2E_FREE_AI_KEY) ? env.JOBADABRA_E2E_FREE_AI_KEY : '');
+  if (!token && siteOffForUser()) return withDisplay({ok: false, error: 'This is not a regular install, so Built-in AI is not asked.'}, 'setupNotice.freeNotRegular');
+  if (!token) {
+    const install = installId(storage), minted = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher}).catch(() => '');
+    if (!minted) return failed();
+    token = `JPF1.${install}.${minted}`;
+    storage.setSecret(TRIAL_KEY, token);
+  }
+  return {ok: true, env: {JOBADABRA_AI_ENGINE: 'api', JOBADABRA_AI_FALLBACK: '', ANTHROPIC_API_KEY: token,
+    ANTHROPIC_BASE_URL: (env.JOBADABRA_E2E && env.JOBADABRA_E2E_AI_BASE_URL) || FREE_BASE}};
+}
+
 // At start-up: an install that had the $1 credit (a JP1.… key) gets its Free AI token, silently. Never throws.
 export async function migrate(storage, env = process.env, fetcher = globalThis.fetch) {
   const settings = storage.settings();

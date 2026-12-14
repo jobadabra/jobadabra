@@ -322,5 +322,13 @@ export const messages = {
   "skippedJobs": {"one":"{count} offerta saltata ({ids}): {reason}","other":"{count} offerte saltate ({ids}): {reason}","many":"{count} offerte saltate ({ids}): {reason}"},
   "readFormFields": {"one":"Modulo letto: {count} campo obbligatorio","other":"Modulo letto: {count} campi obbligatori","many":"Modulo letto: {count} campi obbligatori"},
   "answersSuggested": {"one":"{count} risposta suggerita da verificare","other":"{count} risposte suggerite da verificare","many":"{count} risposte suggerite da verificare"},
-  "yourTurnFields": {"one":"Tocca a te: resta {count} campo, poi invia in Chrome","other":"Tocca a te: restano {count} campi, poi invia in Chrome","many":"Tocca a te: restano {count} campi, poi invia in Chrome"}
+  "yourTurnFields": {"one":"Tocca a te: resta {count} campo, poi invia in Chrome","other":"Tocca a te: restano {count} campi, poi invia in Chrome","many":"Tocca a te: restano {count} campi, poi invia in Chrome"},
+  "unusableTitle": "{name} non ha potuto valutare le tue offerte",
+  "unusableWhy": {"one": "Le prime cinque risposte non erano utilizzabili, quindi la valutazione si è fermata. {count} offerta attende una valutazione.", "other": "Le prime cinque risposte non erano utilizzabili, quindi la valutazione si è fermata. {count} offerte attendono una valutazione.", "many": "Le prime cinque risposte non erano utilizzabili, quindi la valutazione si è fermata. {count} offerte attendono una valutazione."},
+  "unusableHint": "L’IA integrata legge il tuo profilo e queste offerte tramite il nostro servizio di IA. La tua IA nelle impostazioni resta la stessa.",
+  "unusableBuiltIn": "Usa l’IA integrata per questa ricerca",
+  "unusableAgain": "Riprova",
+  "freeLimitWhy": {"one": "La tua chiave {name} ha raggiunto il limite gratuito. {count} offerta attende una valutazione.", "other": "La tua chiave {name} ha raggiunto il limite gratuito. {count} offerte attendono una valutazione.", "many": "La tua chiave {name} ha raggiunto il limite gratuito. {count} offerte attendono una valutazione."},
+  "keyLimitWhy": {"one": "La tua chiave {name} ha raggiunto il limite. {count} offerta attende una valutazione.", "other": "La tua chiave {name} ha raggiunto il limite. {count} offerte attendono una valutazione.", "many": "La tua chiave {name} ha raggiunto il limite. {count} offerte attendono una valutazione."},
+  "tooOldWhy": {"one": "Questa versione di {name} è troppo vecchia per Jobadabra. {count} offerta attende una valutazione.", "other": "Questa versione di {name} è troppo vecchia per Jobadabra. {count} offerte attendono una valutazione.", "many": "Questa versione di {name} è troppo vecchia per Jobadabra. {count} offerte attendono una valutazione."}
 };

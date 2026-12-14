@@ -18,7 +18,7 @@ export const FLOWS = {
     reasons: ['no-app', 'timeout', 'unreachable', 'refused', 'missing', 'token', 'check']},   // lib/google-connect-handlers.js ENDINGS
   ai: {steps: ['install', 'sign-in', 'verify'], limitMs: 12 * MIN,   // lib/plan-install.js HANG_GUARD_MS: an install may take 10 min
     reasons: ['timeout', 'offline', 'blocked', 'not-found', 'unsupported', 'opened-page', 'refused', 'unreachable', 'free-failed',
-      'nothing', 'elsewhere', 'app-only', 'broken', 'checking', 'needs-git', 'check-failed', 'sign-in']},   // this line: the lib/plan-readiness.js states that are not ready
+      'nothing', 'elsewhere', 'app-only', 'broken', 'too-old', 'checking', 'needs-git', 'check-failed', 'sign-in']},   // this line: the lib/plan-readiness.js states that are not ready
   cv: {steps: ['convert', 'save', 'read'], limitMs: 15 * MIN, reasons: ['no-ai', 'refused', 'limit']},   // lib/setup-handlers.js chooseCv; the reading goes on after the upload returned
   apply: {steps: ['open', 'take', 'fill'], limitMs: 10 * MIN,   // lib/apply-flow-watch.js; a form tab nobody took says nothing, so only this limit tells it
     reasons: ['no-browser', 'account', 'by-email', 'told', 'no-form', 'nothing-filled', 'unclear', 'site-broken', 'extension-stopped']},

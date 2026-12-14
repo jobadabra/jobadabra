@@ -116,6 +116,7 @@ on:
       - 'desktop/renderer/ai-cost.js'
       - 'desktop/renderer/ai-engines.js'
       - 'desktop/renderer/ai-name.js'
+      - 'desktop/renderer/ai-stop.js'
       - 'desktop/renderer/answers-model.js'
       - 'desktop/renderer/apply-settings-model.js'
       - 'desktop/renderer/apply-triage-mode.js'

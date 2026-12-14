@@ -81,7 +81,7 @@ def refused(error):
     "AuthenticationError: invalid x-api-key"; the OpenAI adapter (openai_api.error_of) already maps its 401/403 this way."""
     body = getattr(error, 'body', None)
     body = body.get('error', body) if isinstance(body, dict) else {}
-    limit = AiLimit(KEY_TEXT, final=True)
+    limit = AiLimit(KEY_TEXT, final=True, why='refused')
     limit.ai_status, limit.code = error.status_code, str(body.get('type') or '') if isinstance(body, dict) else ''
     return limit
 
@@ -97,7 +97,7 @@ def own_line(error):
     line = body.get('capped') if isinstance(body, dict) else None
     if line not in ('day', 'month', 'trial'):
         return None
-    limit = AiLimit(str(body.get('message') or 'The Built-in AI limit was reached.'), final=True)
+    limit = AiLimit(str(body.get('message') or 'The Built-in AI limit was reached.'), final=True, why='builtIn')
     limit.ai_status, limit.code = 429, f'free-ai-{line}'
     return limit
 

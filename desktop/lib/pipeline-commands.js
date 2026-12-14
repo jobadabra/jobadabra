@@ -60,7 +60,7 @@ export async function importJob(storage, url, onLine = () => {}) {
   const {ok, text} = answerOf(code, stdout), added = result?.added || {};
   // A job listed without a score has no store row yet: its link alone opens it in the list.
   const job = jobFromResult(result) || jobFrom(stdout.split('\n')) || (added.url ? {jobUrl: added.url, title: added.title || ''} : null);
-  return {ok, text, state: ok ? added.state || '' : 'refused', reason: ok ? '' : added.reason || 'failed', job: ok ? job : null};
+  return {ok, text, state: ok ? added.state || '' : 'refused', reason: ok ? '' : added.reason || 'failed', ...(result?.ai ? {ai: result.ai} : {}), job: ok ? job : null};
 }
 
 export async function addApplied(storage, url, when = '', onLine = () => {}, details = {}) {

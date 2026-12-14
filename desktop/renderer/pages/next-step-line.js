@@ -6,6 +6,7 @@ import {t} from '../../i18n/index.js';
 import {number as displayNumber} from '../../i18n/format.js';
 import '../../i18n/next-step.js';
 import {newestSearch} from './browser-offer-rows.js';
+import {aiStop} from '../ai-stop.js';
 
 export const MAX_AGE_MS = 3 * 24 * 3600 * 1000;   // = src/press/plan.py MAX_AGE_DAYS
 const SLACK_MS = 5 * 60 * 1000;   // the run's own end bookkeeping (its record is closed a moment after the engine's last line); never before its start
@@ -19,7 +20,7 @@ const word = step => t(`nextStep.step_${WORDS[step]}`);
  * Why (review of #P3): the plan must have been made BY this run, between its start and its end: a plan saved by an earlier run, a Re-score or a Sync that is the newest
  * "search" without having planned, or a run that was stopped before its plan, never shows (no run id is kept; the clocks are the same machine's). */
 export function nextStepLine(run, {runs = [], nextStep = null, now = Date.now()} = {}) {
-  if (run?.kind !== 'search' || run.live || !Array.isArray(nextStep?.steps)) return '';
+  if (run?.kind !== 'search' || run.live || !Array.isArray(nextStep?.steps) || aiStop(run)) return '';
   const at = Date.parse(nextStep.at), began = Date.parse(run.startedAt), ended = run.endedAt ? Date.parse(run.endedAt) : now;
   if (![at, began, ended].every(Number.isFinite) || now - at > MAX_AGE_MS || at < began || at > ended + SLACK_MS) return '';
   const newest = newestSearch(runs);

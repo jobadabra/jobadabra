@@ -77,7 +77,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     // Its next step opens the run's new jobs, newest first, as the header's link did (pages/activity.js #activity-go).
     show($('activity-warnings-fix'), !!clean.next);
     $('activity-warnings-fix').textContent = clean.next?.label || '';
-    Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', go: clean.next ? '1' : ''});
+    Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', score: '', go: clean.next ? '1' : ''});
     show($('activity-warnings-log'), hasLog);   // never a link to "No log available"
     $('activity-warnings').classList.remove('is-folded');
     return {next: !!clean.next, clean: true};
@@ -86,7 +86,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     // The headline says what it means for you ("9 jobs still need scoring"), not which card this is.
     $('activity-warnings-title').textContent = limited ? t('pagesShortActivity.m48', {"plural": plural(limited, 'job'), count: limited})
       : head ? (run?.live ? head.title : titleWithNumber(head.title, kindOf(run), added)) : run?.live ? t('pagesStatus.runningWarnings') : t('pagesDynamicActivity.m32', {"value1": WARN_NOUN[kindOf(run)] || t('pagesCommon.run')});
-    const summary = head?.problem ? head.summary : warnings.length ? warningSummary(warnings) : t('pagesAuditFirst.a21');
+    const summary = head?.problem ? head.summary : warnings.length ? warningSummary(warnings, run) : t('pagesAuditFirst.a21');
     $('activity-warnings-summary').textContent = summary;
     show($('activity-warnings-hint'), !!head?.hint);
     $('activity-warnings-hint').textContent = head?.hint || '';
@@ -97,6 +97,7 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     show($('activity-warnings-fix'), !!head?.fix && !head.fix.url);
     $('activity-warnings-fix').textContent = head?.fix ? head.fix.label : '';
     $('activity-warnings-fix').dataset.view = head?.fix?.view || '';
+    $('activity-warnings-fix').dataset.score = head?.fix?.score || '';   // scores the jobs that wait, with the AI this says (pages/activity.js)
     // Run again: the task's own Run button on the Actions page, so it queues, joins and reports like any other run.
     const again = head?.fix?.rerun ? runButton(kindOf(run)) : null;
     $('activity-warnings-fix').dataset.rerun = again ? kindOf(run) : '';
@@ -104,7 +105,9 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     if (head?.fix?.rerun && !again) show($('activity-warnings-fix'), false);
     // Run again beside a fix that is not itself Run again (owner, 25 Oct 2026: "If an action failed we should have run again"), as the Actions banner has it.
     const alsoAgain = !run?.live && !!head?.problem && !head?.fix?.rerun && !!runButton(kindOf(run));
-    show($('activity-warnings-again'), alsoAgain);
+    show($('activity-warnings-again'), alsoAgain || !!head?.again);
+    $('activity-warnings-again').textContent = head?.again?.label || t('screenStaticDialogsOne.text656');
+    $('activity-warnings-again').dataset.score = head?.again?.score || '';
     $('activity-warnings-again').dataset.rerun = alsoAgain ? kindOf(run) : '';
     show($('activity-warnings-log'), hasLog && (!run?.live || !!head?.viewLog || warnings.length > 0));   // every ended run's top offers its log (owner, 25 Oct 2026: "here is the log")
     show($('activity-warnings-limit'), limited > 0);

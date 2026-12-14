@@ -108,7 +108,7 @@ test('every failure a check can return has one state, and every state has a name
     const found = readiness(facts('claude', {...computer, settings: {claudeCode: {authenticated: false, login: '', checkedAt: 'x', failure}}}));
     assert.ok(STATES.includes(found), `${failure} -> ${found}`);
   }
-  assert.deepEqual([...new Set(['checking', 'ready', 'limit', 'sign-in', 'needs-git', 'app-only', 'nothing', 'elsewhere', 'broken', 'check-failed'])].sort(), [...STATES].sort());
+  assert.deepEqual([...new Set(['checking', 'ready', 'limit', 'sign-in', 'needs-git', 'app-only', 'nothing', 'elsewhere', 'broken', 'too-old', 'check-failed'])].sort(), [...STATES].sort());
 });
 
 test('failureOf maps what the CLIs say to one kind: sign-out, limit, git-bash, did not start, anything else', () => {

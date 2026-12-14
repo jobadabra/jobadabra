@@ -21,6 +21,8 @@ import {parseInterviewReview} from '../interview-review.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {openSetting} from './settings.js';
 import {$} from './core.js';
+import {aiStop} from '../ai-stop.js';
+import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
 import {shared} from './shared.js';
 import {lastRunNew} from '../jobs-view.js';
 import {newWords} from '../new-words.js';
@@ -108,7 +110,9 @@ export const nameOf = run => (run?.rescoreJob ? t('pagesActivity.rescoreOne') : 
 export const WHO = {schedule: t('pagesFinalCopy.scheduled'), you: t('pagesExtraCommon.byYou'), first: t('pagesExtraCommon.firstCheck')};
 export const WHERE = {github: 'GitHub', mac: t('pagesFinalCopy.thisMac'), cloud: t('pagesExtraCommon.ourServers')};  // where a run ran, after who started it
 // The warnings in one plain sentence (the list is one click away).
-export function warningSummary(warnings) {
+export function warningSummary(warnings, run = null) {
+  const stop = aiStop(run || {log: warnings});   // the engine that answered says why, never a fixed provider (14 Dec 2026: a Gemini quota read "Your Anthropic API spending limit was reached")
+  if (stop) return stopText(getLocale(), 'aiStopNext', {reason: stopTitle(stop, getLocale())});
   const free = freeLine(warnings);   // our Built-in AI's own line: its words, never a spending limit's
   if (free) return `${free.summary} ${free.hint}`;
   // The Anthropic account's spending limit: jobs were left unscored. Said plainly, with what to do.

@@ -7,7 +7,7 @@ import {escapesPanel} from '../overlay-slot.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
-import {loadJobs, renderJobs} from './jobs.js';
+import {loadJobs, renderJobs, startScoreQueue} from './jobs.js';
 import {loadFocus} from './focus.js';
 import {openView} from './nav.js';
 import {showFullReport} from './full-report.js';
@@ -85,11 +85,12 @@ export async function init() {
   document.addEventListener('focus-rendered', () => { if (lastActivity && !$('activity-panel').hidden) renderActivity(lastActivity); });
   $('activity-warnings-fix').addEventListener('click', event => {
     event.preventDefault();
-    const {view, rerun, sites, go} = event.currentTarget.dataset;
-    if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
+    const {view, rerun, sites, go, score} = event.currentTarget.dataset;
+    if (score) void startScoreQueue({builtIn: score === 'built-in'});   // the person's pick after their AI's answers could not be used
+    else if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
     else if (rerun) rerunKind(rerun, sites ? JSON.parse(sites) : null); else if (view) openView(view);   // a browser run's dialog ticks this run's sites (pages/actions.js)
   });
-  $('activity-warnings-again').addEventListener('click', event => rerunKind(event.currentTarget.dataset.rerun));
+  $('activity-warnings-again').addEventListener('click', event => { const {score, rerun} = event.currentTarget.dataset; if (score) void startScoreQueue({builtIn: score === 'built-in'}); else rerunKind(rerun); });
   $('log').addEventListener('scroll', showJumpToLatest);
   $('log-latest').addEventListener('click', () => { $('log').scrollTop = $('log').scrollHeight; showJumpToLatest(); });
   $('activity-log').addEventListener('click', event => { if ($('activity-log').classList.contains('is-empty') && event.target.closest('summary')) event.preventDefault(); });

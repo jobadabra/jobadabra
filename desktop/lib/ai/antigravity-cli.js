@@ -99,6 +99,22 @@ async function asText(request, read) {
   return {...request, messages: messages.map(message => ({...message, parts: message.parts.filter(part => typeof part === 'string')}))};
 }
 
+/** The first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026): an older one opens files instead of answering, so it is never asked (owner, 14 Dec 2026). */
+export const OLDEST = [1, 2, 1];
+const versions = new Map();
+/** Is this agy older than OLDEST? Its version is read once per binary; a too old one is read again each time (the person may have just updated it); one that does not say is asked as usual. -> '1.1.0' or ''. */
+export async function tooOld(binary, run = execFile) {
+  if (versions.has(binary)) return '';
+  const said = await new Promise(resolve => {
+    try { run(binary, ['--version'], {timeout: 15000, env: agyEnv()}, (error, stdout) => resolve(error ? '' : String(stdout || ''))); } catch { resolve(''); }
+  });
+  const version = /(\d+)\.(\d+)\.(\d+)/.exec(said), parts = version?.slice(1).map(Number);
+  const at = parts ? parts.findIndex((part, i) => part !== OLDEST[i]) : -1;
+  if (at >= 0 && parts[at] < OLDEST[at]) return version[0];
+  versions.set(binary, version?.[0] || '');
+  return '';
+}
+
 export class Antigravity extends CliAdapter {
   static engine = 'antigravity';
   static family = 'google';
@@ -114,7 +130,11 @@ export class Antigravity extends CliAdapter {
 
   env() { return agyEnv(this.parentEnv); }
 
-  async complete(request) { return super.complete(await asText(request, this.pdfReader)); }
+  async complete(request) {
+    const old = this.binary && await tooOld(this.binary, this.run);
+    if (old) throw cliError({kind: 'too-old', text: `Antigravity is too old for Jobadabra (version ${old}): update it in Settings → Connections → AI, or run \`agy update\`.`});
+    return super.complete(await asText(request, this.pdfReader));
+  }
 
   async build(request, folder) {
     const args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--agent', AGENT, '--sandbox', '--disable-slash-commands'];

@@ -1,13 +1,15 @@
 """The versioned result of one engine process, written for the desktop app.
 
 stdout stays human text. When JOBADABRA_RESULT_FILE is set, this module writes one JSON object
-there: v, ok, run_id, warnings, job, notion_url, mail, added. The same run_id is the Notion "Run id"
+there: v, ok, run_id, warnings, job, notion_url, mail, added, ai (src/ai/outcome.py). The same run_id is the Notion "Run id"
 column (src/notion/cron_runs.py) and the id in logs/app.log and logs/engine.log.
 """
 import atexit
 import json
 import os
 import uuid
+
+from .ai import outcome
 
 _job = None
 _notion = None
@@ -71,6 +73,7 @@ def publish(run, failed=False):
         'notion_url': _notion,
         'mail': {'skipped': _mail} if _mail else None,
         'added': _added,
+        'ai': outcome.now(),
     }
     try:
         with open(path, 'w', encoding='utf-8') as handle:

@@ -1,5 +1,7 @@
 // Explicit saved-language presentation for desktop completion notices and scrubbed private-user error framing.
 import {warningReason} from '../renderer/warning-reason.js';
+import {aiStop} from '../renderer/ai-stop.js';
+import {stopTitle} from './ai-stop-words.js';
 import {renderCopy} from '../shared/app-core/notification-copy.js';
 import en from './catalogs/completion-notices/en.js';
 import de from './catalogs/completion-notices/de.js';
@@ -36,7 +38,8 @@ export const completionGuide = locale => ({
 
 /** What a warned run's pop-up adds after its result: the reason in plain words, when its record has one, then where the detail is. Why (12 Dec 2026, owner): "with warnings" never said what warned. */
 export function warnedWords(run, locale = 'en') {
-  const why = warningReason(run);
+  const why = warningReason(run), stop = aiStop(run);
+  if (stop) return ` ${completionText(locale, 'aiStopNext', {reason: stopTitle(stop, locale)})}${why?.key === 'whyDelivery' ? ` ${completionText(locale, why.key, {count: 1})}` : ''}`;   // the AI stopped: its reason and the one step, never a count of steps
   return (why ? ` ${completionText(locale, why.key, {count: why.count})}` : '') + completionText(locale, 'look');
 }
 /** A result line with the full stop a following sentence needs. */

@@ -29,7 +29,7 @@ export const INSTALL_LINES = {
 export const INSTALL_SITE = {claude: 'claude.ai', openai: 'chatgpt.com', google: 'antigravity.google', git: 'github.com'};
 const VENDOR = {claude: {vendor: 'Anthropic', host: 'claude.ai'}, openai: {vendor: 'OpenAI', host: 'chatgpt.com'}, google: {vendor: 'Google', host: 'antigravity.google'}};
 // Amber is for the one thing that needs the person (owner, 14 Dec 2026: "too many yellow backgrounds"): every state that cannot run yet, nothing else on the screen.
-export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'warn', nothing: 'warn', elsewhere: 'warn', broken: 'warn', 'check-failed': 'warn'};
+export const STATE_TONE = {checking: 'info', ready: 'good', limit: 'good', 'sign-in': 'warn', 'needs-git': 'warn', 'app-only': 'warn', nothing: 'warn', elsewhere: 'warn', broken: 'warn', 'too-old': 'warn', 'check-failed': 'warn'};
 
 const where = platform => (platform === 'win32' ? t('helpers.powershell') : t('helpers.terminal'));
 const commandOf = (family, platform) => FAMILY[family].command[platform === 'win32' ? 'win32' : 'darwin'];
@@ -70,6 +70,8 @@ export function guide(state, {family = 'claude', platform = 'darwin', inApp = fa
     case 'app-only': return installCard(t('helpers.foundApp', {app: f.app, cli: f.cli}), t('helpers.needsCli', {cli: f.cli, account: f.account}));
     case 'nothing': return installCard(t('helpers.cliMissing', {cli: f.cli}), t('helpers.cliPlan', {cli: f.cli, plan: f.plan}));
     case 'broken': return installCard(t('helpers.cliBroken', {cli: f.cli}), t('helpers.reinstallFix'));
+    case 'too-old': return out(t('aiEngines.tooOldTitle', {name: f.cli}), t('aiEngines.tooOldText'), [inApp ? act('install', t('aiEngines.tooOldUpdate', {name: f.cli}), true) : install],
+      {...(inApp ? {} : installSteps(family, platform)), ...more([check, details])});   // the installer puts the newest one in place
     case 'sign-in': return out(t('helpers.cliSignIn', {cli: f.cli, account: f.account}),
       f.terminalSignIn ? t('aiEngines.signInText') : t('helpers.providerSignIn', {provider: VENDOR[family].vendor}),
       inApp && !f.terminalSignIn ? [act('sign-in', t('helpers.signIn'), true)] : [], inApp && !f.terminalSignIn ? more([check, details], signInSteps(family, platform)) : {...signInSteps(family, platform), ...more([check, details])});   // check: a CLI that cannot say if it is signed in is checked only on a press (a test call costs; Gitar on #4490)
