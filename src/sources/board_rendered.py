@@ -12,7 +12,7 @@ def _rendered(board, entry, proposed, page, search, fetch, show, judge):
     from .found_boards import _places, _shaped, _terms
     if show is None:
         return None
-    terms, places = _terms(search, 1), _places(search)
+    terms, places = _terms(search, 1), _places(search, board)
     for url in dict.fromkeys([*board_paths.forms(proposed, terms[0] if terms else '', places[0], entry.get('charset')), page[0]]):   # the plus form, the slug form, the page read
         if read_budget.past_cut():   # the search's read cut: the next search reads it
             return None

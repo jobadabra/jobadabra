@@ -213,6 +213,10 @@ def ideas(search, client=None, field=True):
     country = []   # the slices in their order; a call that failed leaves the others
     for found in own:
         country.extend(board for board in found or [] if board['host'] not in {b['host'] for b in country})
+    from ..sources import board_country
+    kept = load().get('boards') or {}   # boards of other countries take no place from the person's own (src/sources/board_country.py)
+    home = [name for part in asked for name in part[1]]
+    country, of_field = board_country.fitting(country, search, kept, home), board_country.fitting(of_field, search, kept, home)
     return _merge(_in_turn(country, [board for board in of_field if board['host'] not in {b['host'] for b in country}]), shared)
 
 
