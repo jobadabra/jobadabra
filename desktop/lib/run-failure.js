@@ -19,7 +19,7 @@ const ZERO_COUNT = /\b0 (?:failed|skipped)\b/gi;   // "0 failed" is a count, not
 // The line that says what went wrong: the exception line that closes the run's last traceback, else its last line with a failure word; '' for none. The run's own
 // bookkeeping is never one, though a run's link can hold the word "failed". Why (14 Dec 2026, Sentry 5T, 5V): a warning printed after the crash, or nothing, was the label.
 const CRASH_START = /^Traceback /, RUN_ROW = /^(?:Cronjob run logged|Job logged): /;
-function errorLineOf(tail) {
+export function errorLineOf(tail) {
   const lines = tail.map(String), newest = [...lines].reverse();
   const crash = lines.some(line => CRASH_START.test(line)) && newest.find(line => CRASH_LINE.test(line) && !CRASH_START.test(line));
   return crash || newest.find(line => !RUN_ROW.test(line) && /error|exception|traceback|failed|refused/i.test(line.replace(ZERO_COUNT, ''))) || '';
