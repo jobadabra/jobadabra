@@ -40,21 +40,26 @@ def _read(path):
 
 def keep(kind, key, answer, now=None, hours=MAX_HOURS):
     """Keep `answer` (JSON) for the next search's read of `key` (kind: 'employer' or 'board'), for `hours`. Called from the reading thread itself."""
-    at = (now or datetime.now(timezone.utc)).isoformat(timespec='seconds')
+    now = now or datetime.now(timezone.utc)
+    at, until = now.isoformat(timespec='seconds'), (now + timedelta(hours=hours)).timestamp()
     path = _file(kind, key)
     part = path.with_suffix(f'.{os.getpid()}.part')
     try:   # whole or not at all: the process may end while a late read writes (src/run_exit.py)
         path.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps({'kind': kind, 'key': key, 'at': at, 'hours': hours, 'answer': answer}, ensure_ascii=False, default=str)
         part.write_bytes(gzip.compress(text.encode(), compresslevel=1))   # 1,150 sites were 158 MB as text (measured 14 Dec 2026)
+        os.utime(part, (until, until))   # read by has()
         os.replace(part, path)
     except OSError:
         pass
 
 
-def has(kind, key):
-    """An answer for `key` waits here (its age is judged when it is taken)."""
-    return _file(kind, key).exists()
+def has(kind, key, now=None):
+    """An answer for `key` waits here and is not too old to be taken. The file's date says until when (`keep` sets it): hundreds are asked as a search starts, none is opened."""
+    try:
+        return _file(kind, key).stat().st_mtime > (now or datetime.now(timezone.utc)).timestamp()
+    except OSError:
+        return False
 
 
 def take(kind, key, now=None):

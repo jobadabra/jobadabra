@@ -33,6 +33,13 @@ class LateReads(unittest.TestCase):
         self.assertIsNone(late_reads.take('employer', 'short', now=later))
         self.assertEqual(late_reads.take('employer', 'long', now=later), {'same': True})
 
+    def test_an_expired_answer_does_not_count_as_waiting(self):
+        late_reads.keep('employer', 'short', [], now=NOW)
+        late_reads.keep('employer', 'long', {'same': True}, now=NOW, hours=26)
+        for hours, waiting in ((5, ['short', 'long']), (7, ['long']), (27, [])):
+            at = NOW + timedelta(hours=hours)
+            self.assertEqual([key for key in ('short', 'long') if late_reads.has('employer', key, now=at)], waiting, f'{hours} h later')
+
     def test_prune_deletes_the_old_the_broken_and_the_old_shared_file(self):
         late_reads.keep('employer', 'old', [], now=NOW - timedelta(hours=7))
         late_reads.keep('employer', 'new', [], now=NOW)
@@ -40,7 +47,7 @@ class LateReads(unittest.TestCase):
         (self.data / late_reads.OLD_FILE).write_text(json.dumps({'employer': {}}))
         late_reads.prune(now=NOW)
         self.assertEqual(len(list((self.data / late_reads.FOLDER).iterdir())), 1)
-        self.assertTrue(late_reads.has('employer', 'new'))
+        self.assertTrue(late_reads.has('employer', 'new', now=NOW))
         self.assertFalse((self.data / late_reads.OLD_FILE).exists())
 
 

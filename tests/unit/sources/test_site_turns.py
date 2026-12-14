@@ -93,6 +93,14 @@ class Turns(scripted.Base):
         self.assertNotIn('s250', self.run_once(sources), 'no request')
         self.assertFalse(late_reads.has('employer', 'lever:s250'), 'taken')
 
+    def test_an_expired_answer_gives_no_earlier_turn(self):
+        sources = scripted.sites(300)
+        self.run_once(sources)
+        late_reads.keep('employer', 'lever:s250', {'jobs': [scripted.job(250)], 'tag': None}, now=START - timedelta(days=365))
+        order = [source['slug'] for source in site_turns.order(sources, read_budget.key_of, site_turns.load(self.db))]
+        self.assertEqual(order[site_turns.BEST], 's40', 'the site unread longest, not the one with an old answer')
+        self.assertEqual(order.index('s250'), 220, 'in its own turn: 10 best, then s40 on')
+
 
 if __name__ == '__main__':
     unittest.main()
