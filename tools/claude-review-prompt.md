@@ -10,11 +10,19 @@ How to review (do all of it, in this order):
 5. Safety rules in CLAUDE.md (submit, secrets, login walls, the owner's data, money spent on AI) are never relaxed by a diff: any weakening is a high finding.
 6. Re-check the findings of the previous review of this PR, listed below: report each again only if it is still present in `pr-head/`.
 
-The repository's own review rules (its `.gitar/review/` on the base branch: the defect classes this repository's reviewer checks every PR by). Each is a class of finding: apply them all to this change, and report a rule's class only when you can point to the line that breaks it:
+The repository's own review rules (its `.gitar/review/` and `.gitar/instructions/` on the base branch: the defect classes this repository's reviewer checks every PR by). Each is a class of finding: apply them all to this change, and report a rule's class only when you can point to the line that breaks it:
 
 {{rules}}
 
-What counts as a finding: a defect you can point to at `file:line` in the diff, stated in one sentence, with the concrete failure (input or state, then the wrong result). If you cannot name the failing scenario, it is not a finding. NEVER report style, naming, formatting, "consider", "might want to", missing tests for unchanged code, or anything you did not verify by reading the code. At most 5 findings, worst first.
+A rule that calls an item blocking makes it at least a medium finding, also when the item is about clean code, comments or the pull request's description (read it with `gh pr view`).
+
+The repository's approval rule (its `.gitar/config/approve.md` on the base branch):
+
+{{approval}}
+
+How it applies here: list small findings too (within the 5), so that none is left open unseen; a low one does not block the approval, it is fixed or answered before the merge. Any other condition of the approval rule that this change does not meet is a medium finding.
+
+What counts as a finding: a defect you can point to at `file:line` in the diff, stated in one sentence, with the concrete failure (input or state, then the wrong result). If you cannot name the failing scenario, it is not a finding. Outside the repository's own rules above, NEVER report style, naming, formatting, "consider", "might want to", missing tests for unchanged code, or anything you did not verify by reading the code. At most 5 findings, worst first.
 
 Severity (the owner's rule: high or medium is fixed now, low is parked):
 - high: breaks users, loses or corrupts data, weakens a safety rule, breaks main or CI, or a security hole.

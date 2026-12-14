@@ -59,6 +59,8 @@ class ClaudeReviewTest(unittest.TestCase):
         body = node(f"m.reviewPayload({{summary: 's', findings: []}}, '{HEAD}').body")
         self.assertIn(f'<!-- claude-review sha={HEAD} ', body)
         self.assertIn('✅ Approve', body)
+        self.assertNotIn('Before the merge', body)
+        self.assertIn('fix or answer the small finding above', node(f"m.reviewPayload({{summary: 's', findings: [{json.dumps(low)}]}}, '{HEAD}').body"), 'a low finding is approved, never forgotten')
         many = [dict(low, line=n) for n in range(1, 9)]
         self.assertEqual(node(f"m.reviewPayload({{summary: 's', findings: {json.dumps(many)}}}, '{HEAD}').comments.length"), 5)
 
@@ -170,17 +172,24 @@ class ClaudeReviewTest(unittest.TestCase):
 
     def test_the_prompt_carries_the_repositorys_own_rules_read_at_run_time(self):
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / 'b-rule.md').write_text('RULE B text', encoding='utf-8')
-            (Path(tmp) / 'a-rule.md').write_text('RULE A text', encoding='utf-8')
-            (Path(tmp) / 'notes.txt').write_text('not a rule', encoding='utf-8')
-            rules = node(f"m.rulesFrom({json.dumps(tmp)})")
-            self.assertTrue(rules.index('RULE A text') < rules.index('RULE B text'))
-            self.assertNotIn('not a rule', rules)
-            self.assertEqual(node("m.rulesFrom('/no/such/folder')"), '')
+            for name, text in (('review/b-rule.md', 'RULE B text'), ('review/a-rule.md', 'RULE A text'), ('review/deep/c-rule.markdown', 'RULE C text'), ('review/notes.txt', 'not a rule'),
+                               ('instructions/all.md', 'FOR EVERY AGENT'), ('config/approve.md', 'Approve only if nothing is open.'), ('config/risk.md', 'not read')):
+                file = Path(tmp) / '.gitar' / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text, encoding='utf-8')
+            found = node(f"m.gitarRules({json.dumps(tmp)})")
+        self.assertEqual(found['files'], ['.gitar/review/a-rule.md', '.gitar/review/b-rule.md', '.gitar/review/deep/c-rule.markdown', '.gitar/instructions/all.md', '.gitar/config/approve.md'])
+        for text in ('RULE A text', 'RULE B text', 'RULE C text', 'FOR EVERY AGENT'):
+            self.assertIn(text, found['rules'])
+        self.assertNotIn('not a rule', found['rules'])
+        self.assertEqual(found['approval'], 'Approve only if nothing is open.')
+        self.assertEqual(node("m.gitarRules('/no/such/folder')"), {'rules': '', 'approval': '', 'files': []}, 'jobadabra-web has no .gitar folder (14 Dec 2026)')
+        self.assertIn('.gitar/config/approve.md', node(f"m.gitarRules({json.dumps(str(ROOT))}).files"), 'this repository\'s own approval rule')
         template = (ROOT / 'tools' / 'claude-review-prompt.md').read_text(encoding='utf-8')
         self.assertIn('{{rules}}', template)
-        prompt = node(f"m.promptFor({{number: '7', head: '{HEAD}', base: 'main', from: '', prior: [], rules: 'RULE A text'}}, {json.dumps(template)})")
+        prompt = node(f"m.promptFor({{number: '7', head: '{HEAD}', base: 'main', from: '', prior: [], rules: 'RULE A text', approval: 'nothing open'}}, {json.dumps(template)})")
         self.assertIn('RULE A text', prompt)
+        self.assertIn('nothing open', prompt)
         self.assertNotIn('{{', prompt)
 
     def test_every_read_of_the_reviews_asks_for_the_newest_ones(self):
