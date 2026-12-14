@@ -29,9 +29,11 @@ with mock.patch.object(mail, 'reader', return_value=reader), mock.patch.object(e
 /** One whole check against a mail server that stays silent for its first `silent` requests -> {code, said, asked}. */
 async function check(t, silent) {
   let asked = 0;
+  // Why (14 Dec 2026, red main on 31931d38, Windows only): it answered and closed before the request's body had arrived; a body sent to a closed connection resets it, and the check
+  // ended on that reset, not on a slow answer. The whole request is read first, as a real server does.
   const server = http.createServer((request, response) => {
-    request.resume();
-    if (++asked > silent) response.setHeader('content-type', 'application/json').end(JSON.stringify({result: []}));
+    const silentNow = ++asked <= silent;
+    request.resume().on('end', () => { if (!silentNow) response.setHeader('content-type', 'application/json').end(JSON.stringify({result: []})); });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-mail-silent-'));
