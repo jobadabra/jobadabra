@@ -29,7 +29,7 @@ import {causedByPlant} from './planted.js';
 
 import {noteUpdate} from './just-updated.js';
 import {runFailure, runWarned} from './run-failure.js';
-import {nameless, namelessTail, personsOwn} from './nameless.js';
+import {nameless, namelessError, namelessTail, personsOwn} from './nameless.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -96,7 +96,7 @@ export function registerTelemetryHandlers(ctx) {
       tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
       if (code === 0) return;
       const failure = runFailure({code, timedOut, stopped, tail, errorKind});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: nameless(failure.error), tail: namelessTail(tail.slice(-5))});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.

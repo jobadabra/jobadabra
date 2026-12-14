@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {nameless, namelessTail, personsOwn} from '../../../lib/nameless.js';
+import {nameless, namelessError, namelessTail, personsOwn} from '../../../lib/nameless.js';
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../src');
 const files = fs.readdirSync(SRC, {recursive: true}).map(String).filter(file => file.endsWith('.py'));
@@ -46,6 +46,11 @@ test('of a failed run\'s last lines only the ones that explain it leave', () => 
   assert.deepEqual(sent.slice(1), tail.slice(1));
 });
 
+test('a failed run\'s error line leaves only when it explains the failure', () => {
+  assert.equal(namelessError('Kits: tailoring failed for Controller at Example AG'), '<a line kept on this computer>');   // the bot's example on #4751
+  for (const said of ['stopped by the app: no output for 16 min', 'exit 1, no error line', 'exit null, no error line', 'sqlite3.OperationalError: database is locked', 'SystemExit', 'cli.py: error: unrecognized arguments']) assert.equal(namelessError(said), said);
+});
+
 test('what only the person can change is not sent to Sentry; a failure of ours is', () => {
   for (const warning of ['not checked: the Google sign-in expired (Settings → Connections)', 'not checked: no internet connection; it runs again later', 'AI limit reached: Gemini API cannot go on (HTTP 429)',
     '6 job(s) not scored: the AI key was refused (Settings → Connections → AI)']) assert.ok(personsOwn('run_warning', {warning}), warning);
@@ -55,5 +60,5 @@ test('what only the person can change is not sent to Sentry; a failure of ours i
 
 test('the app\'s run reports go through the masks', () => {
   const source = fs.readFileSync(path.join(SRC, '../desktop/lib/telemetry-handlers.js'), 'utf8');
-  for (const used of ['warning: nameless(warnings[0])', 'error: nameless(failure.error)', 'tail: namelessTail(tail.slice(-5))', 'if (!personsOwn(kind, fields)) sentryClient.capture']) assert.ok(source.includes(used), used);
+  for (const used of ['warning: nameless(warnings[0])', 'error: namelessError(failure.error)', 'tail: namelessTail(tail.slice(-5))', 'if (!personsOwn(kind, fields)) sentryClient.capture']) assert.ok(source.includes(used), used);
 });
