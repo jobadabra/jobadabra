@@ -16,10 +16,11 @@ packageAttempts.length = 0;
 globalThis.fetch = () => { throw new Error('network forbidden'); };
 
 await import('../../answer-drift.mjs');
-const {loadRequests, resolveRequest} = await import('../../lib/answer-drift.mjs');
+const {resolveRequest} = await import('../../lib/answer-drift.mjs');
+const {storedRequests} = await import('../../lib/answer-drift-requests.mjs');
 const {answerViaBroker} = await import('../../lib/broker-relay.mjs');
 const {modelFetch} = await import('../../lib/model.mjs');
-const entries = loadRequests();
+const entries = storedRequests();
 const hasDocument = value => value && typeof value === 'object' && (['document', 'input_file'].includes(value.type)
   || value.media_type === 'application/pdf' || Object.values(value).some(hasDocument));
 const bodies = entries.map(entry => resolveRequest(entry).request.body);
