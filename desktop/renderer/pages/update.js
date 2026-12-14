@@ -23,7 +23,7 @@ function offer(update) {
 }
 /** Starts the toast about a new version: `quiet()` as in pages/feature-hints.js. What comes up in a busy moment is tried again when a dialog closes, the window is back, a page opens, or at the next check (5 min). */
 export function tellReady(quiet) {
-  notice = createReadyNotice({quiet, claim: version => window.pilot.updateTold(version).catch(() => false), toast: update => toastMessage(readyToast(update, () => $('nav-update').click()))});
+  notice = createReadyNotice({quiet, claim: version => window.pilot.updateTold(version).catch(() => false), toast: update => toastMessage({...readyToast(update, () => $('nav-update').click()), target: NO_PLACE.app, tone: 'info'})});
   notice.hold(offered);
   const again = () => void notice.tell();
   for (const name of ['page-opened', 'visibilitychange']) document.addEventListener(name, again);

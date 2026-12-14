@@ -10,7 +10,7 @@ const DEMO_ITEMS = [{lead: 'See search results', text: 'When a search runs out o
   {lead: 'Send feedback in context', text: 'The feedback window opens over the run or dialog you’re viewing.'}, {lead: 'Faster first matches', text: 'The first jobs of a search show sooner.'}];
 
 const line = item => (typeof item?.lead === 'string' && typeof item.text === 'string' && item.lead.trim() ? {lead: item.lead.trim().slice(0, 80), text: item.text.trim().slice(0, 220)} : null);
-/** A version's headlines from the site's list: its top ones, then its own new things and improvements, each once, MOST at most; [] when it is not there. */
+/** A version's headlines from the site's list: its top ones, then its own new things, improvements and fixes, each once, MOST at most; [] when it is not there. */
 export function headlines(list, version) {
   const entry = Array.isArray(list) ? list.find(each => each?.version === version) : null, seen = new Set();
   const groups = Array.isArray(entry?.groups) ? entry.groups : [], of = kind => groups.filter(group => group?.kind === kind).flatMap(group => (Array.isArray(group.items) ? group.items : []));
