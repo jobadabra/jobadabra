@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {toggleOnBar} from '../components.js';
+import {escapesPanel} from '../overlay-slot.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
@@ -149,12 +150,12 @@ export async function init() {
   // Close it with Escape, its ✕, the bar ("Hide activity"), or a press outside it and its bar. On pointerdown, so a button
   // that opens it (View activity, Run) still does: it closes first, then the click opens it again.
   document.addEventListener('pointerdown', event => {
-    if ($('activity-panel').hidden || event.target.closest('#activity, .ui-menu, .toast, dialog')) return;
+    if ($('activity-panel').hidden || event.target.closest('#activity, .ui-menu, .toast, dialog, [data-over-panel]')) return;   // data-over-panel: a button whose window opens on top (Send feedback, ⌘K)
     if (event.button === 3 || event.button === 4) return;   // the mouse's back/forward buttons: pages/nav.js steps through history
     openActivity(false);
   });
   // Close it with Escape, its ✕, or the bar ("Hide activity").
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('activity-panel').hidden) openActivity(false); });
+  document.addEventListener('keydown', event => { if (!$('activity-panel').hidden && escapesPanel(event)) openActivity(false); });
   window.addEventListener('focus-updated', () => { if (!$('activity-panel').hidden && lastActivity) renderActivity(lastActivity); });
   window.pilot.runs().then(runsNow => { renderActivity(runsNow); renderFindCard(runsNow); }).catch(() => {});  // at once, not after the first 2 s tick: the Find jobs card too (it came 2-3 s late, 26 Oct 2026)
   // Which session tabs are open, at once too: until it is known the session cards say they are checking (the 2 s tick below redraws them as their phase moves on).

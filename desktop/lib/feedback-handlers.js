@@ -34,7 +34,7 @@ export function identity({app, storage}) {
   return {version: app.getVersion(), platform: appFeedback.platformLine(), install: appFeedback.installId(storage), email: emailOf(storage)};
 }
 
-/** Registers the dialog's IPC handlers: `feedbackPrepare(screen, pageData)` (picture, logs and this screen's data, held), `feedbackProfile()` (the Profile snapshot, read only when the person turns
+/** Registers the dialog's IPC handlers: `feedbackPrepare(screen, pageData, {run, dialogs})` (picture, logs with the run and dialogs on screen, and this screen's data, held), `feedbackProfile()` (the Profile snapshot, read only when the person turns
  *  it on, held) and `sendFeedback(text, contact, {screenshot, logs, page, profile})` (sends the held copy of the parts left on; demo mode sends nothing; a window that cannot be captured still
  *  sends the note). What leaves is always the held, redacted copy: the window cannot hand in other data at send time. */
 export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, getWindow, getPlan, profileOf = store => aboutYou(store, 'portrait', {budget: PROFILE_CHARS}), tester = () => testerMode(), jobsOf = store => pipeline.jobs(store), sessionsOf = () => terminals.list(), upload = uploadBundle}) {
@@ -54,13 +54,13 @@ export function registerFeedbackHandlers({DEMO, app, ipcMain, storage, track, ge
     names: namesOf({sessions, jobs, email: emailOf(storage)})};
   };
   // The dialog is about to open: take the picture first. -> {shot, logs, page, identity}
-  ipcMain.handle('feedbackPrepare', async (_, screen = '', pageData = null) => {
+  ipcMain.handle('feedbackPrepare', async (_, screen = '', pageData = null, onScreen = null) => {
     const win = getWindow?.();
     let shot = null;
     try { if (win && !win.isDestroyed()) shot = shotDataUrl(await win.webContents.capturePage()); } catch { /* no picture: the note still goes */ }
     const folder = logFile() ? path.dirname(logFile()) : path.join(app.getPath('userData'), 'logs');
     const runs = withWarningLines(pipeline.runs(storage));
-    const logs = buildLogs({folder, runs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
+    const logs = buildLogs({folder, runs, run: onScreen?.run, dialogs: onScreen?.dialogs, state: supportState({app, storage, getPlan, screen: String(screen).slice(0, 60)})});
     let page = null;
     try { if (pageData && typeof pageData === 'object') page = pageText(pageData, {runs}); } catch { /* a page that cannot be written sends nothing */ }
     const keep = {shot, logs, page, profile: null, screen: String(screen).slice(0, 60), at: new Date()};

@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/notice-history.js';
 import {icon} from '../icons.js';
 import {buttonOf, byDay, iconOf} from '../notice-words.js';
-import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
+import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {KIND} from './activity-basics.js';
 import {$} from './core.js';
 import {openTarget} from './open-target.js';
@@ -72,7 +72,7 @@ export async function init() {
   $('nav-notices').addEventListener('click', () => openNotices(!isOpen()));
   for (const id of ['notices-close', 'notices-backdrop']) $(id).addEventListener('click', () => openNotices(false));
   $('notices-read').addEventListener('click', async () => take(await window.pilot.noticesRead('all')));
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && isOpen() && !event.defaultPrevented) openNotices(false); });
+  document.addEventListener('keydown', event => { if (isOpen() && escapesPanel(event)) openNotices(false); });
   window.pilot.onNotices(async () => take(await window.pilot.noticesList()));
   take(await window.pilot.noticesList());
 }

@@ -5,10 +5,12 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
 import {toastMessage} from './startup.js';
+import {outside} from './strategy-review.js';
 import {NO_PLACE} from '../targets.js';
 import {plainError} from '../run-warnings.js';
 import {readScreenData} from '../feedback-data.js';
 import {countLine} from '../feedback-count.js';
+import {dialogsOnScreen, runOnScreen} from './feedback-run.js';
 import './feedback-screens.js';   // registers each page's data
 import {drawTester, readTester} from './app-feedback-tester.js';
 
@@ -59,7 +61,7 @@ async function profileChanged() {
 async function open() {
   $('app-feedback-message').textContent = '';
   const read = readScreenData();
-  prepared = await window.pilot.feedbackPrepare(read.screen, read.data ? read : null).catch(() => ({...EMPTY}));
+  prepared = await window.pilot.feedbackPrepare(read.screen, read.data ? read : null, {run: runOnScreen(), dialogs: dialogsOnScreen()}).catch(() => ({...EMPTY}));
   $('app-feedback-include-shot').checked = !!prepared.shot;
   $('app-feedback-include-logs').checked = !!prepared.logs;
   $('app-feedback-include-logs').disabled = !prepared.logs;
@@ -88,7 +90,18 @@ function drawCount() {
   line.textContent = text;
 }
 
+// Why (14 Dec 2026, a user with "Add a job" open on its error: "I can't send feedback"): a modal dialog makes the menu inert, so a press on the dimmed button reached the page as a press on the
+// dialog's backdrop and closed the dialog. Such a press, at the button's place, opens feedback on top instead (capture: before anything that closes a dialog on its backdrop).
+function pressedThroughBackdrop(event) {
+  const dialog = event.target, box = $('nav-feedback').getBoundingClientRect();
+  if (!(dialog instanceof HTMLDialogElement) || dialog === $('app-feedback-dialog') || !outside(dialog, event)) return;
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
+  event.stopPropagation();
+  void open();
+}
+
 export async function init() {
+  document.addEventListener('click', pressedThroughBackdrop, true);
   $('app-feedback-text').addEventListener('input', drawCount);
   $('nav-feedback').addEventListener('click', open);
   window.pilot.onOpenFeedback(open);

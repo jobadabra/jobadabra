@@ -9,7 +9,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {pageParts, tabKey, TABS} from '../job-page-view.js';
-import {claimOverlay, registerOverlay, releaseOverlay, reopenOverlay} from '../overlay-slot.js';
+import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay, reopenOverlay} from '../overlay-slot.js';
 import {drawerHeader} from '../job-drawer/header.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
 import {BODIES} from '../job-drawer/tabs-body.js';
@@ -204,4 +204,4 @@ document.addEventListener('tailor-state', event => {
   panel.querySelector('.jd-foot')?.replaceWith(footer(state.job, state.page));
 });
 $('job-drawer-backdrop').addEventListener('click', closeJobPanel);
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.url && !event.defaultPrevented) closeJobPanel(); });
+document.addEventListener('keydown', event => { if (state.url && escapesPanel(event)) closeJobPanel(); });
