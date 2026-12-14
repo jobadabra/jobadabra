@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.ai import cost, engine, models, providers  # noqa: E402
-from src.ai.providers import antigravity_cli, claude_code, codex_cli, contract, gemini_api, openrouter_api  # noqa: E402
+from src.ai.providers import antigravity_cli, claude_code, cli_base, codex_cli, contract, gemini_api, openrouter_api  # noqa: E402
 
 SCHEMA = {'type': 'object', 'required': ['answer'], 'properties': {'answer': {'type': 'string'}, 'why': {'type': 'string'},
                                                                   'list': {'type': 'array', 'maxItems': 2, 'items': {'type': 'string'}}}}
@@ -178,7 +178,9 @@ class AntigravityTests(unittest.TestCase):
         call = self.calls[0]
         self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'})
         self.assertNotRegex(' '.join(call.args), 'My CV|Secret|dangerously')
-        self.assertEqual(json.loads(call.prompt), {'event': 'user', 'message': {'content': 'My CV é'}})
+        sent = json.loads(call.prompt)
+        self.assertEqual(sent['event'], 'user')
+        self.assertTrue(sent['message']['content'].startswith('My CV é'))
         self.assertRegex(call.agent, r'(?s)^---\nname: jobadabra\n.*tools: \[\]\n.*---\nSecret rules\.$')
         self.assertIn('--sandbox', call.args)
         self.assertEqual(call.args[call.args.index('--model') + 1], 'gemini-4-hydrogen-low')
@@ -188,9 +190,60 @@ class AntigravityTests(unittest.TestCase):
         self.assertEqual((answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens, answer.usage.billing), (70, 30, 7, 'subscription'))
         self.assertEqual(cost.usd('claude-haiku-5-5', answer.usage), 0.0)
 
-    def test_an_answer_reached_with_a_tool_is_thrown_away(self):
-        with self.assertRaisesRegex(contract.AiError, 'used a tool'):
-            self.client([{'event': 'step_update', 'step_update': {'step_type': 'tool'}}, agy_result()]).create(**ask())
+    # Why (owner, 14 Dec 2026, the first real run, "fix this problem"): 0 of 60 jobs were scored. An empty `tools` list is agy's default and takes nothing away, so the
+    # model opened files instead of answering; `excludeDefaultComponents` is the documented way to take its own tools and prompt away.
+    def test_its_own_tools_and_prompt_are_left_out(self):
+        self.client([agy_result()]).create(**ask(system='Rules.'))
+        head = self.calls[0].agent.split('---')[1]
+        self.assertIn('\nexcludeDefaultComponents: true\n', head)
+        self.assertIn('\ntools: []\n', head)
+
+    def test_an_answer_reached_with_a_tool_is_thrown_away_and_the_tool_is_named(self):
+        # The step as Google's headless page documents it (no raw output of the failed run was kept).
+        step = {'conversation_id': 'c', 'step_index': 4, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'view_file',
+                'tool_info': {'name': 'view_file', 'parameters': {'AbsolutePath': '/private/cv.pdf'}, 'output': 'private words'}}
+        with self.assertRaisesRegex(contract.AiError, r'used a tool \(view_file\)') as caught:
+            self.client([{'event': 'step_update', 'step_update': step}, agy_result()]).create(**ask())
+        self.assertNotIn('private', str(caught.exception), 'only the name: what it read stays out of the log')
+
+    def test_the_schema_is_in_the_question_and_in_the_second_ask(self):
+        """The same run: answers came without two required fields, and the second ask did not say what the fields are either."""
+        shape = {'format': {'type': 'json_schema', 'schema': {'type': 'object', 'required': ['score', 'confidence', 'requirements'], 'properties': {
+            'score': {'type': 'integer'}, 'confidence': {'type': 'string', 'enum': ['low', 'high']}, 'requirements': {'type': 'array', 'items': {'type': 'string'}}}}}}
+        short, whole = {'score': 70}, {'score': 70, 'confidence': 'high', 'requirements': ['AWS']}
+        answer = self.client([agy_result(structured_output=short)], [agy_result(structured_output=whole)]).create(**ask(output_config=shape))
+        self.assertEqual(json.loads(answer.content[0].text), whole)
+        self.assertEqual(len(self.calls), 2)
+        for call in self.calls:
+            self.assertIn('"required": ["score", "confidence", "requirements"]', json.loads(call.prompt)['message']['content'])
+            self.assertIn('--json-schema', call.args, 'its own check stays on')
+
+    def test_the_job_facts_of_a_real_add_a_job(self):
+        """A person's log, 14 Dec 2026, Add a job: `$.on_call: missing; $.contract: missing; $.confidence: missing`, then no valid answer again."""
+        from src.ai import enrich
+        shape = {'format': {'type': 'json_schema', 'schema': enrich.SCHEMA}}
+        short = agy_result(structured_output={'seniority': 'senior'})
+        for second, said in ((short, r'\(twice\): \$\.languages'), (agy_result(response='Here is what I found.'), r'\(twice\): not JSON')):
+            with self.subTest(said=said), self.assertRaisesRegex(contract.AiError, said):
+                self.client([short], [second]).create(**ask(output_config=shape))
+            for call in self.calls:
+                asked = json.loads(call.prompt)['message']['content']
+                self.assertFalse([name for name in enrich.SCHEMA['required'] if f'"{name}"' not in asked], 'every required field is in both asks')
+
+    def test_every_command_line_engines_second_ask_carries_the_schema(self):
+        """Claude Code and Codex are given the schema as a flag: the first ask leaves it there; the second, after an answer that missed it, says it."""
+        asked = []
+
+        class Native(cli_base.CliAdapter):
+            name = tool = 'native'
+            build = lambda self, request, folder, files: ([], 'Q', True)
+            call = lambda self, args, prompt, folder: (asked.append(prompt), ({}, 'end_turn'))[1]
+            answer = lambda self, data, schema: '{}' if len(asked) == 1 else '{"answer": "ok"}'
+            usage = lambda self, data: contract.Usage(0, 0, 0, 0, 'subscription', 'google', '')
+        Native(binary='/x', log=lambda text: None).create(**ask(output_config=SHAPE))
+        self.assertEqual(asked[0], 'Q')
+        self.assertIn('must match this JSON schema', asked[1])
+        self.assertIn('"answer"', asked[1])
 
     def test_what_it_cannot_do_is_refused_before_it_runs(self):
         for extra in (dict(content=[PNG]), dict(content=[PDF]), dict(tools=[{'type': 'web_search_20250305'}])):

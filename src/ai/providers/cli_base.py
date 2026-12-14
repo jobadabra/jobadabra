@@ -21,6 +21,7 @@ from .schema import parse_json, problems
 
 TIMEOUT_S = 240        # a hard stop per call; a call that reads files gets at least FILES_TIMEOUT_S
 FILES_TIMEOUT_S = 600
+EVERY_FIELD = 'Give every field listed under "required", also when the text does not say it (use the value the schema offers for unknown).'
 TIMEOUTS_BEFORE_STOP = 2  # in a row: the CLI is not answering at all, so the run stops instead of waiting for every job
 EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf'}
 
@@ -157,7 +158,7 @@ class CliAdapter(Adapter):
             args, prompt, native = self.build(request, folder, files)
             if schema is not None and not native:
                 prompt += ('\n\nAnswer with only one JSON object (no prose, no code fence) that matches this JSON '
-                           f'schema:\n{json.dumps(schema)}')
+                           f'schema:\n{json.dumps(schema)}\n{EVERY_FIELD}')
             data, stop = self.call(args, prompt, folder)
             usage = self.usage(data)
             text = self.answer(data, schema)
@@ -170,14 +171,17 @@ class CliAdapter(Adapter):
                     self.log(f'Warning: {self.tool} answer did not match the schema ({"; ".join(found[:3])}); asking once more')
                     again = (f'{prompt}\n\nYour previous answer was not valid ({"; ".join(found[:5])}):\n{text[:6000]}\n\n'
                              'Answer again with only the corrected JSON object.')
+                    if native:   # the first ask left the schema to the CLI, and that answer missed it: now it is said
+                        again += f' It must match this JSON schema:\n{json.dumps(schema)}\n{EVERY_FIELD}'
                     data, stop = self.call(args, again, folder)
                     usage = plus(usage, self.usage(data))
                     text = self.answer(data, schema)
                     try:
-                        if problems(parse_json(text), schema):
-                            raise ValueError('schema')
+                        found = problems(parse_json(text), schema)
                     except ValueError:
-                        raise CliError(f'{self.tool} gave no valid JSON answer for this step (twice)') from None
+                        found = ['not JSON']
+                    if found:   # fields left out and no JSON at all read the same in the first real Antigravity log (14 Dec 2026): say which; a wrong value is not repeated, only that field's name
+                        raise CliError(f'{self.tool} gave no valid JSON answer for this step (twice): {"; ".join(one.partition(": ")[0] if one.startswith("$") else one for one in found[:3])}')
                 text = json.dumps(parse_json(text), ensure_ascii=False)
         return Response(content=[TextBlock(text)], usage=usage, model=request.model, stop_reason=stop, engine=self.name,
                         raw=data if isinstance(data, dict) else {})
