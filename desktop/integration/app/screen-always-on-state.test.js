@@ -43,6 +43,12 @@ before(() => {
     out.early = toasts().length;
     tellRefusedRun({cloudRunRefused: {kind: 'ready', code: 'pro', slot: Date.now() - 60000}});
     out.told = toasts();
+    // Turning off takes our servers a while: the button says so and cannot be pressed twice, then is itself again.
+    const off = document.getElementById('hosted-turn-off'), waits = () => [off.hasAttribute('aria-busy'), off.disabled];
+    off.click();
+    out.turning = waits();
+    await kit.until(() => !off.disabled, 'the turn-off to end');
+    out.turned = waits();
     out.severe = kit.severe('settings');
     return out;
   }}).result;
@@ -79,4 +85,9 @@ test('a schedule our servers would refuse never promises them, and says why; a r
 
 test('"Only when I ask": the card names the choice and no next search', live, () => {
   assert.equal(seen.on.line, 'No scheduled searches: you chose “Only when I ask”.');
+});
+
+test('"Turn off and delete" shows that it works, until it has ended', needsElectron, () => {
+  assert.deepEqual(seen.turning, [true, true]);
+  assert.deepEqual(seen.turned, [false, false]);
 });

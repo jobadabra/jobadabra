@@ -78,7 +78,7 @@ async function main([name, action = ''], folder = path.join(os.tmpdir(), TEST_FO
   // The person's own Chrome stays out of it: `open` writes to a folder and osascript fails, as in practice/launch.mjs.
   const shim = makeOpenShim();
   fs.writeFileSync(path.join(shim.bin, 'osascript'), '#!/bin/sh\nexit 1\n', {mode: 0o755});
-  const env = {...testEnv(name, folder), PATH: `${shim.bin}${path.delimiter}${process.env.PATH}`, JOBADABRA_E2E_OPEN_DIR: shim.spool, USER: process.env.USER};   // USER: Claude Code finds its sign-in under it
+  const env = {...testEnv(name, folder), PATH: `${shim.bin}${path.delimiter}${process.env.PATH}`, JOBADABRA_E2E_OPEN_DIR: shim.spool, USER: process.env.USER, ...(process.env.TZ ? {TZ: process.env.TZ} : {})};   // TZ: a zone whose 09:00 or 17:00 is near, so a run starts soon. USER: Claude Code finds its sign-in under it
   if (action === 'offline') { env.JOBADABRA_CLOUD_TEST = 'offline'; for (const name of ['JOBADABRA_SITE', 'JOBADABRA_SITE_URL', 'JOBADABRA_REPORT_URL']) env[name] = NOWHERE; env.JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS = JSON.stringify([hostRule(NOWHERE)]); }
   else if (cloudTest({...process.env, ...env})?.site !== site) throw new Error('refuses to start: the test flag does not count here (lib/cloud-test.js)');
   const held = await launch({profile: folder, env, args: [DESKTOP, '--use-mock-keychain']});   // the app's own sealing key is a stand-in too: this run asks the real Keychain nothing

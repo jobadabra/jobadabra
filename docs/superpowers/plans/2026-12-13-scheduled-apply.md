@@ -58,8 +58,10 @@ Each run, in this order:
 | 2, first try | A | Apply for me, app closed: 3 forms filled, none sent, because an AI answer to an optional question stopped the send (fixed in #4710) | 0 (must be 1 a job): failed | $0.0033 | $0.0060 |
 | 2 | A | Apply for me with that fix, app closed (run `2026-12-14T09:03`): all 3 Applied in the app, one notice | 1 a job, 3 jobs | $0.0038 | $0.0098 |
 | 3 | A | the app opened again 8 s after the first Submit (run `2026-12-14T09:04`): the server finished, the app collected all 3 | 1 a job, 3 jobs | $0.0038 | $0.0136 |
-| 4 | B | Ready to send | must be 0 | | |
-| 5 | B | Apply for me | must be 1 a job | | |
+| 4 | B | Ready to send, app closed (run `2026-12-13T17:00`; first handed over, taken back and handed over again): 3 forms under "Ready to submit", one notice | 0 | $0.0026 | $0.0162 |
+| 5 | B | Apply for me, app closed (run `2026-12-13T17:00`): all 3 Applied in the app, one notice | 1 a job, 3 jobs | $0.0039 | $0.0201 |
+
+Server minutes (Cloudflare's usage figures at its list prices, not its bill): about $0.013 for all runs. Both sites are closed again and the made-up person's rows are gone.
 
 What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cloud-test.test.js`): the flag counts only in a run from source in test mode, on its own temp folder, with secrets in a file and never the Keychain, and with a hidden browser that reaches no host but that one site and this computer (the extension asks the app there for its next form). Every call that names jobs is looked at again right before it leaves: any job that is not our form is refused. The site refuses the same on its side, and lets in no install but the named one.
 
@@ -72,3 +74,5 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] The app's own handler dropped which questions are menus (`desktop/lib/apply-handlers.js` askedOf), so a form with an unanswered consent menu still read as automatic.
 - [ ] Still open: a question that can reject the person (where they live, a visa) is never typed on a guess, so a form the check calls automatic can still be handed over. Nothing wrong is sent. Measured on 178 recordings of 42 sites (Oct 2026, our made-up person, jobs from many countries, so likely too high for real use): 21 of 42 forms require such a question; of the 20 forms with no other stop, 8 (40%) are handed over only because of one. No change decided yet.
 - [x] A job the app marked Applied by itself stayed in the window's list, so Ready to send still offered it with Apply (found by run 2): `markApplied` tells the window now.
+- [x] With Always on off, a quit from outside the app (the Dock, a logout) closed the window and left the app running: `ready-auto.js` asked to quit again before Electron had dropped the first quit.
+- [x] "Turn off and delete" showed nothing while it worked (10 s or more): it has the buttons' own spinner now.
