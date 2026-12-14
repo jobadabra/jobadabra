@@ -107,7 +107,7 @@ test('a download that failed says why, with Try again and Not now; Try again goe
   told({step: 'failed', error: 'The download stopped.'});
   click('apply-needs-no');
   await left;
-  assert.deepEqual(calls, ['download']);
+  assert.deepEqual(calls, ['download', 'cancel'], 'Not now also forgets the download: the next start does not bring it back');
 });
 
 test('a ⋯ menu pick of a hidden-browser mode waits for the browser too; Standard, and a browser that is there, ask nothing', async () => {
@@ -143,4 +143,25 @@ test('Apply to jobs: the batch waits for the browser and then starts by itself; 
   told({step: 'ready'});
   await done;
   assert.deepEqual([calls.join(), $('apply-dialog').open], ['download,apply', false]);
+});
+
+// Owner, 14 Dec 2026: "when reopening the app, the download did not finish. It should pop up again."
+test('a download that a quit had cut off brings its pop-up back at the next start: Hide leaves it running, Cancel ends it, and it closes when the browser is there', async () => {
+  const {init} = await import('../../../renderer/pages/apply-browser.js');
+  const going = {step: 'download', bytes: 50, total: 200, resumed: true};
+  $('wizard').hidden = true;
+  const start = async () => { told({step: 'none'}); calls.length = 0; init(); told(going); await settle(); assert.equal(dialog.open, true); };
+  await start();
+  assert.match($('apply-needs-browser').textContent, /You closed the app before the download was done, so it started again\./);
+  assert.deepEqual([$('apply-needs-hide').hidden, $('apply-needs-no').textContent], [false, 'Cancel']);
+  click('apply-needs-hide');
+  assert.deepEqual([dialog.open, calls], [false, []]);
+  told({...going, bytes: 60}); await settle();
+  assert.equal(dialog.open, false, 'hidden stays hidden');
+  await start(); click('apply-needs-no'); await settle();
+  assert.deepEqual([dialog.open, calls], [false, ['cancel']]);
+  await start(); told({step: 'failed', error: 'offline', resumed: true});
+  assert.deepEqual([dialog.open, $('apply-needs-hide').hidden, $('apply-needs-again').hidden], [true, true, false]);
+  click('apply-needs-no'); assert.equal(dialog.open, false);
+  await start(); told({step: 'ready'}); assert.equal(dialog.open, false);
 });

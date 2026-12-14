@@ -16,6 +16,14 @@ export function findBackgroundBrowser(dir, {key = `${process.platform}-${process
   const platform = PLATFORM[key], file = platform && executableOf(dir, platform);
   return file && exists(file) ? file : null;
 }
+/** Puts the unpacked `next` in the place of `dir`; a runtime that cannot be moved (Windows, while it runs) stays whole. */
+function swapIn(next, dir) {
+  const old = `${dir}.old`;
+  fs.rmSync(old, {recursive: true, force: true});
+  if (fs.existsSync(dir)) fs.renameSync(dir, old);
+  try { fs.renameSync(next, dir); } catch (error) { if (fs.existsSync(old)) fs.renameSync(old, dir); throw error; }
+  try { fs.rmSync(old, {recursive: true, force: true}); } catch { /* a file still open: the next download deletes it */ }
+}
 /** Download Chrome for Testing after an explicit user action; report progress and leave the old runtime intact on failure/cancel. */
 export function installBackgroundBrowser(dir, {key = `${process.platform}-${process.arch}`, fetchImpl = globalThis.fetch, onProgress = () => {}, signal, run = runFile, work = os.tmpdir()} = {}) {
   // One download at a time is the add-on's (lib/optional-addon.js), not this function's.
@@ -52,7 +60,7 @@ export function installBackgroundBrowser(dir, {key = `${process.platform}-${proc
       else await run('unzip', ['-q', file, '-d', next]);
       signal?.throwIfAborted();
       if (!findBackgroundBrowser(next, {key})) throw new Error('The downloaded browser executable was not found.');
-      fs.rmSync(dir, {recursive: true, force: true}); fs.renameSync(next, dir);
+      swapIn(next, dir);
       onProgress({step: 'ready', share: 1});
       return findBackgroundBrowser(dir, {key});
     } finally { fs.rmSync(temp, {recursive: true, force: true}); fs.rmSync(next, {recursive: true, force: true}); }
@@ -67,15 +75,9 @@ export const onBrowserReady = hear => { listeners.add(hear); return () => listen
 
 /** The add-on the window drives ('backgroundBrowserProgress'): find the runtime in <data folder>/background-browser-runtime, or download it on a press. */
 export function backgroundBrowserAddon(storage, {toWindow = () => {}, toast = () => {}, install = installBackgroundBrowser, find = findBackgroundBrowser} = {}) {
-  const addon = optionalAddon({dir: storage.path('background-browser-runtime'), event: 'backgroundBrowserProgress', toWindow, toast, install, find,
+  const addon = optionalAddon({dir: storage.path('background-browser-runtime'), event: 'backgroundBrowserProgress', label: "Downloading Jobadabra's browser", toWindow, toast, install, find,
+    onFirst: () => { for (const hear of listeners) hear(); },
     notice: {title: "Getting Jobadabra's browser", body: 'About 200 MB, only once. It fills forms in the background, out of sight.', target: {view: 'sessions'}, tone: 'info'}});
-  let told = null;   // the download whose end the listeners hear: a second start() while it runs is the same one
-  const start = () => {
-    const had = !!addon.path(), running = addon.start();
-    if (!had && running !== told) { told = running; running.then(file => { if (file) for (const hear of listeners) hear(); }); }
-    return running;
-  };
-  const own = {...addon, start};
-  addons.set(storage, own);
-  return own;
+  addons.set(storage, addon);
+  return addon;
 }

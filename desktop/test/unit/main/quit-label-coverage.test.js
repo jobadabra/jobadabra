@@ -16,6 +16,12 @@ function labelsIn(source) {
     assert.ok(table, 'a critical label map must be visible to the coverage guard');
     direct.push(...[...table.matchAll(/:\s*(['"])(.*?)\1/g)].map(match => match[2]));
   }
+  // A big download names itself in its add-on's `label` (lib/optional-addon.js): an add-on without one would stop silently at a quit (owner, 14 Dec 2026).
+  for (const [, options] of source.matchAll(/= optionalAddon\(\{([\s\S]*?)notice:/g)) {
+    const label = options.match(/\blabel:\s*(['"])(.*?)\1/)?.[2];
+    assert.ok(label, 'every optionalAddon names its download for the quit question');
+    direct.push(label);
+  }
   return [...direct, ...registered];
 }
 
@@ -27,7 +33,7 @@ function assertCovered(labels) {
 test('every current critical producer label has a bundled quit translation', () => {
   const root = new URL('../../../lib/', import.meta.url);
   const labels = fs.readdirSync(root).filter(file => file.endsWith('.js')).flatMap(file => labelsIn(fs.readFileSync(new URL(file, root), 'utf8')));
-  assert.ok(labels.length >= 17, 'positive control: actual critical registrations and data-job labels were found');
+  assert.ok(labels.length >= 20, 'positive control: actual critical registrations and data-job labels were found');
   assertCovered(labels);
   try {
     for (const locale of SUPPORTED_LOCALES) {

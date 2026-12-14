@@ -1380,6 +1380,12 @@
             <div class="summary-head"><i data-icon="send"></i><h3 data-i18n="screenStaticAutomation.text402">How applying works</h3></div>
             <div id="apply-modes"></div>
           </div>
+          <div class="setting panel" id="setting-own-browser" data-keywords="download re-download background hidden browser chrome for testing">
+            <div class="summary-head"><i data-icon="globe"></i><h3 data-i18n="pagesCheckBrowser.cardTitle">Jobadabra's browser</h3></div>
+            <p class="muted panel-lead" data-i18n="pagesCheckBrowser.cardLead">Fills your applications out of sight, in Background and Full automation.</p>
+            <div id="own-browser-state" role="status"></div>
+            <div class="bar" id="own-browser-bar" hidden><span></span></div>
+          </div>
           <div class="setting panel" id="setting-apply-mail" data-mail-group hidden>
             <div class="summary-head"><i data-icon="bell"></i><h3 data-i18n="screenStaticAutomation.text403">E-mail me</h3></div>
             <p class="muted panel-lead" id="apply-mail-where" data-i18n="screenStaticAutomation.text404">The same switches as in Notifications.</p>
@@ -2507,7 +2513,8 @@
   <form method="dialog">
     <div class="dialog-head"><span class="dialog-icon"><i data-icon="send"></i></span><h2 data-i18n="pagesCheckBrowser.applyTitle">Apply needs Jobadabra's browser</h2></div>
     <div id="apply-needs-browser" hidden></div>
-    <div class="dialog-foot"><button type="button" class="secondary" id="apply-needs-no" data-i18n="pagesCommon.cancel">Cancel</button><button type="button" class="primary" id="apply-needs-again" data-i18n="pagesCommon.tryAgainShort" hidden>Try again</button></div>
+    <div class="dialog-foot"><button class="secondary" id="apply-needs-hide" type="button" data-i18n="pagesCommon.hide" hidden>Hide</button>
+      <button type="button" class="secondary" id="apply-needs-no" data-i18n="pagesCommon.cancel">Cancel</button><button type="button" class="primary" id="apply-needs-again" data-i18n="pagesCommon.tryAgainShort" hidden>Try again</button></div>
   </form>
 </dialog>
 <dialog id="triage-dialog" class="panel-dialog triage-dialog">

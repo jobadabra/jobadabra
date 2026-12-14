@@ -2,17 +2,14 @@
 // `dialog.showMessageBox(window, options)`: `createOwnPopup().dialog` is that same object with this one method drawn by the window. File pickers and the `…Sync` boxes (before a window exists, or at quit) stay the system's.
 // Invariants: a question never waits for the window: no usable window, or one that has not drawn it within DRAWN_MS, gives the system box; a window that reloads, crashes or closes answers "cancel";
 // a notice that needs the person (show) outlives the page instead: it comes back after a reload, a crash or a reopened window, until it is answered or its reason is over; the channel takes only a button's number, only from the app's own window and only for a pop-up that is open. Guard: test/guards/safety/own-popup.test.js.
-import {usable} from './quit-popup-handlers.js';
+import {loaded, usable} from './quit-popup-handlers.js';
 
 export const DRAWN_MS = 2000, LOAD_MS = 20_000;
 const GONE = ['destroyed', 'render-process-gone', 'did-start-loading'], LOST = 'lost';
 
 /** Electron's box options as the window's plain words; `danger` (ours, Electron ignores it) draws the action in red. */
-export const viewOf = ({message = '', detail = '', buttons = [], type = '', defaultId = 0, cancelId = buttons.length - 1, danger = false, glyph = '', then = ''}) =>
-  ({title: String(message), text: String(detail || ''), buttons: buttons.map(String), type, defaultId, cancelId, danger: !!danger, glyph, then});
-
-// The page is there: at once, or when the start's load has finished (the question about interrupted jobs is asked during it).
-const loaded = contents => (contents.isLoading?.() ? new Promise(resolve => { const timer = setTimeout(resolve, LOAD_MS); contents.once('did-finish-load', () => { clearTimeout(timer); resolve(); }); }) : Promise.resolve());
+export const viewOf = ({message = '', detail = '', buttons = [], type = '', defaultId = 0, cancelId = buttons.length - 1, danger = false, glyph = '', then = '', stay = false}) =>
+  ({title: String(message), text: String(detail || ''), buttons: buttons.map(String), type, defaultId, cancelId, danger: !!danger, glyph, then, ...(stay ? {stay} : {})});
 
 /** deps: {ipcMain, system: Electron's dialog, app, getWindow, toWindow, log}. -> {dialog, show}. */
 export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow, log = () => {}, drawnMs = DRAWN_MS}) {
@@ -40,7 +37,7 @@ export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow
         resolve(said);
       };
       open.set(id, {count: view.buttons.length, end, drawn: () => clearTimeout(timer)});
-      loaded(contents).then(() => {
+      loaded(contents, LOAD_MS).then(() => {   // the question about interrupted jobs is asked during the start's load
         if (!open.has(id)) return;
         if (contents.isDestroyed?.()) { end(LOST); return; }
         for (const name of GONE) contents.once(name, gone);

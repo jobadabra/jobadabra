@@ -40,7 +40,7 @@ export function shortView(event = {}, options = {}) {
   const view = browserView(event.step === 'none' ? {step: 'checking'} : event, options);   // asked for and not answered yet: never an empty dialog
   if (view.hidden) return view;
   const stopped = event.step === 'failed' || event.step === 'cancelled';
-  return {...view, title: stopped ? view.title : t('pagesCheckBrowser.getting'), steps: [], bar: !stopped, footer: true, fine: stopped ? `${event.step === 'failed' && event.error ? `${event.error} ` : ''}${t(`pagesCheckBrowser.${options.forApply ? 'applyRetryFine' : 'retryFine'}`)}` : t(`pagesCheckBrowser.${options.forApply ? 'applyFine' : 'gettingFine'}`)};
+  return {...view, title: stopped ? view.title : t('pagesCheckBrowser.getting'), steps: [], bar: !stopped, footer: true, fine: stopped ? `${event.step === 'failed' && event.error ? `${event.error} ` : ''}${t(`pagesCheckBrowser.${options.forApply ? 'applyRetryFine' : 'retryFine'}`)}` : t(`pagesCheckBrowser.${options.resumed ? 'resumed' : options.forApply ? 'applyFine' : 'gettingFine'}`)};
 }
 
 let last = {step: 'none'}, known = false;   // known: main told this window about the browser at least once
@@ -62,15 +62,15 @@ export async function needBrowser(box, {waits = () => {}, pilot = window.pilot} 
 }
 /** The footer button of a dialog whose spot is 'short': what it does now, 'start' (Try again, after a failure) or 'cancel'. `press` does it. */
 export const browserPress = {now: () => (last.step === 'failed' ? 'start' : 'cancel'), press: () => (browserPress.now() === 'start' ? window.pilot.backgroundBrowserStart().then(showBrowserProgress) : window.pilot.backgroundBrowserCancel())};
-/** The dialog that shows a failed download was closed: nothing waits for it any more. */
-export const leaveBrowser = () => { if (last.step === 'failed') settle(false); };
+/** The dialog that shows a failed download was closed: nothing waits for it any more, and the next start does not try it again by itself (the Cancel call also forgets it). */
+export const leaveBrowser = () => { if (last.step === 'failed') { window.pilot.backgroundBrowserCancel(); settle(false); } };
 /** Draw the latest event on every marked spot; a spot offers the download only when it says data-browser-progress="offer". */
 export function showBrowserProgress(event = last) {
   if (event !== last) known = true;
   last = event;
   for (const box of document.querySelectorAll('[data-browser-progress]')) {
     box.classList.add('progress', 'office-progress'); box.setAttribute('role', 'status');
-    drawProgress(box, (box.dataset.browserProgress === 'short' ? shortView : browserView)(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform, forApply: box.id === 'apply-needs-browser'}),
+    drawProgress(box, (box.dataset.browserProgress === 'short' ? shortView : browserView)(event, {offer: box.dataset.browserProgress === 'offer', platform: window.pilot.platform, forApply: box.id === 'apply-needs-browser', resumed: !!box.dataset.resumed}),
       {start: () => window.pilot.backgroundBrowserStart().then(showBrowserProgress), cancel: () => window.pilot.backgroundBrowserCancel()});
   }
   document.dispatchEvent(new Event('browser-progress'));   // Settings' schedule rows (pages/schedule-browser.js)

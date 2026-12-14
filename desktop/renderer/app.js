@@ -59,6 +59,8 @@ import {init as consentSetting} from './pages/consent-setting.js';
 import {init as fillSettings} from './pages/fill-settings.js';
 import {init as applySettings, save as saveApplyMode} from './pages/apply-settings.js';   // Settings → Apply
 import {useApplySave} from './pages/schedule-apply.js';   // the two Apply schedules' questions
+import {init as resumedDownload} from './pages/apply-browser.js';   // a browser download that a quit cut off: its pop-up comes back
+import {init as ownBrowserCard} from './pages/own-browser-card.js';   // Settings → Apply: the browser's state and download
 import {init as needsBrowser} from './pages/schedule-needs-browser.js';   // a schedule stopped by the missing browser
 import {init as applyChoice} from './pages/apply-choice.js';   // the first-Apply dialog
 import {init as find} from './pages/find.js';
@@ -138,6 +140,8 @@ await cvChange();
 await data();
 await startup();
 needsBrowser();
+ownBrowserCard();
+resumedDownload();
 await interviews();
 matchCheck();
 tune();
