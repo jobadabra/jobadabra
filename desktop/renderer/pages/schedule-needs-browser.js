@@ -11,7 +11,7 @@ import {ask} from './schedule-apply.js';
 import {askDue, dayOf, moveOf, runsHere} from './schedule-browser.js';
 import {shared} from './shared.js';
 
-const DAY = 'jp.browser.asked';   // the day of the last pop-up, kept on this computer: the browser is this computer's too
+const DAY = 'jp.browser.asked';   // the day the last pop-up was answered or closed, kept on this computer: the browser is this computer's too
 
 /** Draws the row into Focus' own list `box`; `shown`: whether Your move is on the screen. The same action keeps its button, so a press lands while the progress moves. Returns how many rows it is (0 or 1). */
 export function drawMove(box, shown = true) {
@@ -46,9 +46,11 @@ function closeWhenThere(dialog) {
 /** Opens the pop-up when it is due. Resolves true when it opened: the slot then shows nothing else. */
 export async function openNeedsBrowser() {
   if (!askDue(shared.state?.settings, browserNow(), localStorage.getItem(DAY)) || document.querySelector('dialog[open]') || !$('wizard').hidden) return false;
-  localStorage.setItem(DAY, dayOf());
   closeWhenThere($('schedule-apply-dialog'));
-  ask(runsHere(shared.state.settings)[0] === 'ready' ? 'browser' : 'browserApply').then(answer => { if (answer === 'yes') return window.pilot.backgroundBrowserStart(); }).catch(() => {});   // not awaited: the slot only needs to know that it opened
+  ask(runsHere(shared.state.settings)[0] === 'ready' ? 'browser' : 'browserApply').then(answer => {
+    localStorage.setItem(DAY, dayOf());   // Why (14 Dec 2026, the owner's app): it was set when the pop-up opened, so a restart while it was open lost it for the whole day and every run went on waiting
+    if (answer === 'yes') return window.pilot.backgroundBrowserStart();
+  }).catch(() => {});   // not awaited: the slot only needs to know that it opened
   return true;
 }
 

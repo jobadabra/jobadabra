@@ -88,8 +88,10 @@ before(() => {
     other.showModal(); pop.over = await openNeedsBrowser(); other.close();
     pop.opened = await openNeedsBrowser();
     pop.words = dialog.innerText;
+    pop.unanswered = localStorage.getItem('jp.browser.asked');   // 14 Dec 2026: an app that restarts now asks again
     document.getElementById('schedule-apply-no').click();
     await kit.until(() => !dialog.open, 'Not now to close it');
+    await kit.until(() => localStorage.getItem('jp.browser.asked'), 'the answer to count as asked today');
     pop.again = await openNeedsBrowser();
     showBrowserProgress({step: 'none'});
     const move = document.getElementById('focus-browser');
@@ -147,6 +149,7 @@ test('no application was asked for', live, () => {
 
 test('a schedule stopped by the missing browser asks in a pop-up, once a day and never over another dialog, and keeps a row in Your move until the browser is there', live, () => {
   const {pop} = screen.result;
+  assert.equal(pop.unanswered, null, 'shown but not answered: a restart asks again');
   assert.deepEqual([pop.going, pop.over, pop.opened, pop.again, pop.gone], [false, false, true, false, true]);
   assert.equal(pop.closedItself, true, 'it closes by itself once the browser is there');
   assert.match(pop.words, /can't prepare your applications[\s\S]*about 200 MB, downloaded once[\s\S]*Not now[\s\S]*Download/);

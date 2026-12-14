@@ -178,6 +178,23 @@ class RetryTests(unittest.TestCase):
             self.assertEqual(notion('GET', 'users/me'), {'ok': True})
         self.assertEqual(len(calls), 2)
 
+    def test_a_delete_whose_first_try_worked_but_timed_out_is_done(self):
+        # 14 Dec 2026: the block was deleted, its reply was lost, and "archived" on the second try ended the twin's copy.
+        import io
+        from unittest import mock
+        calls = []
+
+        def urlopen(request, timeout):
+            calls.append(request.full_url)
+            if len(calls) == 1:
+                raise TimeoutError('The read operation timed out')
+            raise c.urllib.error.HTTPError(request.full_url, 400, 'Bad Request', {}, io.BytesIO(b'{"message":"Can\'t edit block that is archived."}'))
+
+        with mock.patch.object(c.urllib.request, 'urlopen', urlopen), mock.patch.object(c.time, 'sleep', lambda s: None):
+            self.assertEqual(c.Notion('token')('DELETE', 'blocks/b1'), {})
+            with self.assertRaises(RuntimeError):   # on a first try it is a real error
+                c.Notion('token')('DELETE', 'blocks/b2')
+
     def test_a_connection_that_never_answers_still_fails_in_the_end(self):
         from unittest import mock
 
