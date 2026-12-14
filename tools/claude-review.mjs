@@ -5,7 +5,8 @@
 // Design: states of a head: skipped (draft, "DONT MERGE", a fork, closed, already reviewed, cap) | reviewed (ONE review: APPROVE when no high/medium finding, else REQUEST_CHANGES). The decision is
 //   decide() below, a pure function; the model only returns findings (structured output), this script alone turns them into the review, so one head never gets two and the verdict is never a model's mood.
 //   Counted from GitHub, not from a counter: our reviews carry `<!-- claude-review sha=<head> -->`; the per-day cap counts them over the 100 most recently updated PRs.
-//   The rules are the repository's own `.gitar/review/*.md`, read from the checked-out BASE branch at run time (never copied into a workflow, never from the PR): what Gitar reviews by, Claude reviews by (owner, 13 Nov 2026: "A+B+D").
+//   The rules are everything Gitar reads from the repository to review (docs.gitar.ai/configuration/repository-config, 14 Dec 2026; owner: "Let Claude review copy instructions from Gitar Review"): `.gitar/review/` and `.gitar/instructions/`
+//   with their subfolders, and `.gitar/config/approve.md`; CLAUDE.md and AGENTS.md are named in the prompt. Not read: Gitar's dashboard settings (no known API) and `@file` includes (no rule file uses one). They are read from the checked-out BASE branch at run time (never copied into a workflow, never from the PR): what Gitar reviews by, Claude reviews by (owner, 13 Nov 2026: "A+B+D").
 //   A later push is reviewed on the diff since the last reviewed head when that head is still an ancestor (compare says "ahead"), else on the whole PR; the last review's findings are handed over to be re-checked.
 //   A part of a big PR (PATHS: "src/ tests/", only asked by hand): on 60 files a run stopped after 15 of its 40 turns and approved with most of src/ unread (14 Dec 2026, #4715), so the diff and the prompt are limited to those paths and the review names them.
 //   A part's approval carries PART, not MARK: the label, READY and our older blocks never take it for an approval of the whole PR. A part that asks for changes carries MARK, so it does block; the next whole review lifts it.
@@ -102,6 +103,8 @@ export function reviewPayload(result, sha, {from = '', approveAllowed = true, pa
   if (part) lines.splice(1, 0, '', `Covers ${part.covered} of the PR's ${part.total} changed files; it is no verdict on the others.`);
   if (verdict === 'APPROVE' && !approveAllowed) lines.push('', '_Posted as a comment: this repository does not let GitHub Actions approve pull requests._');
   if (findings.length) lines.push('', ...findings.map(f => `- ${ICON[f.severity] || '⚪'} **${f.severity}** ${f.path ? `\`${f.path}${f.line ? `:${f.line}` : ''}\` ` : ''}${f.title || ''}`));
+  // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Approve, but answer it (Recommended)"): `.gitar/config/approve.md` wants no finding of any severity left open, his 5 Nov rule never blocks on a low one; so a low one is approved and said here, also when it got no inline thread.
+  if (findings.length && verdict === 'APPROVE') lines.push('', `Before the merge: fix or answer ${findings.length === 1 ? 'the small finding' : `the ${findings.length} small findings`} above.`);
   const packed = encodeURIComponent(JSON.stringify(findings.map(f => ({severity: f.severity, path: f.path, line: f.line, title: f.title})))).slice(0, 4000);
   lines.push('', `<!-- claude-review${part && verdict === 'APPROVE' ? '-part' : ''} sha=${sha} findings=${packed}${part ? ` paths=${encodeURIComponent(part.paths.join(' '))}` : ''} -->`);
   const comments = findings.filter(f => f.path && f.line).map(f => ({path: f.path, line: Number(f.line), side: 'RIGHT', body: `${ICON[f.severity] || '⚪'} **${f.severity}**: ${f.title || ''}\n\n${f.body || ''}`.trim()}));
@@ -174,18 +177,23 @@ const out = (key, value) => {
 };
 const summary = text => { if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n'); console.log(text); };
 
-/** The repository's own review rules: every `*.md` in `dir` (the base branch's `.gitar/review/`), one section per file, '' when there is none. */
-export function rulesFrom(dir) {
-  let files = [];
-  try { files = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort(); } catch { /* a repository without the folder reviews by the base prompt alone */ }
-  return files.map(f => `#### ${f}\n\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}`).join('\n\n');
+/** What Gitar reviews by in the repository at `root` (its base branch): {rules: one section per file of `.gitar/review/` and `.gitar/instructions/`, approval: the text of `.gitar/config/approve.md`, files: the paths read}; '' and [] when there is none. */
+export function gitarRules(root) {
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8').trim();
+  const under = dir => {
+    try { return fs.readdirSync(path.join(root, dir), {recursive: true}).map(f => `${dir}/${String(f).replaceAll('\\', '/')}`).filter(f => /\.(md|markdown)$/.test(f)).sort(); }
+    catch (error) { if (error.code === 'ENOENT') return []; throw error; }   // a repository without the folder; any other failure is red, never a review without its rules
+  };
+  const files = [...under('.gitar/review'), ...under('.gitar/instructions')];
+  const approve = '.gitar/config/approve.md', has = fs.existsSync(path.join(root, approve));
+  return {rules: files.map(f => `#### ${f}\n\n${read(f)}`).join('\n\n'), approval: has ? read(approve) : '', files: has ? [...files, approve] : files};
 }
 
 /** Builds the prompt from tools/claude-review-prompt.md, the facts of this review and the repository's rules; `part` ({paths, covered}) limits it to those paths and lists their files. */
-export function promptFor({number, head, base, from, prior, rules = '', part = null}, template) {
+export function promptFor({number, head, base, from, prior, rules = '', approval = '', part = null}, template) {
   const range = part ? `\`git diff origin/${base}...${head} -- ${part.paths.join(' ')}\` (a part of a big PR: the owner asked for these paths only). Read the diff of every one of these ${part.covered.length} files, and name in \`summary\` any you did not read: ${part.covered.join(', ')}` : from ? `\`git diff ${from} ${head}\` (only what changed since the last reviewed head ${from.slice(0, 7)})` : `\`git diff origin/${base}...${head}\` (the whole PR)`;
   const previous = prior.length ? prior.map(f => `- ${f.severity} ${f.path || ''}${f.line ? ':' + f.line : ''} ${f.title || ''}`).join('\n') : 'none';
-  return template.replace('{{pr}}', () => number).replace('{{head}}', () => head).replace('{{range}}', () => range).replace('{{prior}}', () => previous).replace('{{rules}}', () => rules || '(this repository has no `.gitar/review/` rules: review by CLAUDE.md and AGENTS.md)');
+  return template.replace('{{pr}}', () => number).replace('{{head}}', () => head).replace('{{range}}', () => range).replace('{{prior}}', () => previous).replace('{{rules}}', () => rules || '(this repository has no Gitar review rules: review by CLAUDE.md and AGENTS.md)').replace('{{approval}}', () => approval || '(this repository has no `.gitar/config/approve.md`)');
 }
 
 function gate(env = process.env, run = gh) {
@@ -220,8 +228,9 @@ function gate(env = process.env, run = gh) {
   // A part asks about its own paths' older findings; a whole review also re-checks what a part found since the last whole one.
   const prior = part ? (reviews.at(-1)?.findings || []).filter(f => covered.includes(f.path)) : reviews.filter(r => r === last || (r.part && (!last || Date.parse(r.at) >= Date.parse(last.at)))).flatMap(r => r.findings);
   out('part', part ? JSON.stringify({paths, covered: covered.length, total: files.length}) : '');
-  out('prompt', promptFor({number, head: pr.head, base: pr.base, from, prior, rules: rulesFrom('.gitar/review'), part}, template));
-  summary(`Claude review of #${number} on ${pr.head.slice(0, 7)}: ${verdict.reason}; review ${today + 1} of ${cap} today${from ? `; diff since ${from.slice(0, 7)}` : ''}${part ? `; only ${paths.join(', ')} (${covered.length} of ${files.length} files)` : ''}.`);
+  const {rules, approval, files: ruleFiles} = gitarRules('.');
+  out('prompt', promptFor({number, head: pr.head, base: pr.base, from, prior, rules, approval, part}, template));
+  summary(`Claude review of #${number} on ${pr.head.slice(0, 7)}: ${verdict.reason}; review ${today + 1} of ${cap} today${from ? `; diff since ${from.slice(0, 7)}` : ''}${part ? `; only ${paths.join(', ')} (${covered.length} of ${files.length} files)` : ''}; rules: ${ruleFiles.join(', ') || 'none in this repository'}.`);
 }
 
 /** Posts the review of the head, unless it moved meanwhile; an approval of the whole PR also lifts our own older blocks. */
