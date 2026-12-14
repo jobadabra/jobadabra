@@ -89,23 +89,11 @@ export function registerTelemetryHandlers(ctx) {
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned}) => {
       if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
-      if (args[0] === 'src' && ['daily', 'check'].includes(args[1])) {
-        const searched = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '';
-        if (['run', 'scheduled'].includes(searched)) {
-          const facts = searchDoneFacts({code, seconds, timedOut, endedByTime}, searched);
-          track('search_done', facts);
-          if (facts.ok && !storage.settings().firstSearchTracked) { storage.saveSettings({firstSearchTracked: true}); track('first_search_done', {seconds: facts.seconds}); }
-        }
-      }
+      tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';
       const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
-      if (code === 0 || (endedByTime && !timedOut)) {
-        // A run that finished but said something went wrong (the AI not answering, Notion refusing a write, feeds failing) is
-        // not a crash and used to be invisible: one event with its first warning, so a user who "got nothing" is not silent.
-        const warnings = runWarned({code, endedByTime, timedOut, warned, result});
-        if (warnings.length) telemetry.record('run_warning', {job, seconds, warning: warnings[0], count: warnings.length});
-        return;
-      }
+      tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
+      if (code === 0) return;
       const failure = runFailure({code, timedOut, stopped, tail, errorKind});
       if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, tail: tail.slice(-5)});
     });
@@ -131,6 +119,23 @@ export function registerTelemetryHandlers(ctx) {
     setInterval(() => { healthOnce(); tellFeatureSteps(); telemetry.flush(); }, 10 * 60 * 1000);
   }
   startMarks({DEMO, storage, track: analytics?.track, telemetry});
+}
+
+/** PostHog's `search_done` when the run that ended was a Find jobs search, and `first_search_done` once per install; nothing for any other run. `ended`: how it ended (lib/search-flow.js searchDoneFacts). */
+function tellSearchDone({storage, track}, args, ended) {
+  if (args[0] !== 'src' || !['daily', 'check'].includes(args[1])) return;
+  const searched = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '';
+  if (!['run', 'scheduled'].includes(searched)) return;
+  const facts = searchDoneFacts(ended, searched);
+  track('search_done', facts);
+  if (facts.ok && !storage.settings().firstSearchTracked) { storage.saveSettings({firstSearchTracked: true}); track('first_search_done', {seconds: facts.seconds}); }
+}
+
+/** One `run_warning` with a run's first warning and how many it had (lib/run-failure.js runWarned), none when it had no warning. `about`: {job, seconds}; `ended`: how the run ended.
+ *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible. */
+function tellWarning(telemetry, about, ended) {
+  const warnings = runWarned(ended);
+  if (warnings.length) telemetry.record('run_warning', {...about, warning: warnings[0], count: warnings.length});
 }
 
 /** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */
