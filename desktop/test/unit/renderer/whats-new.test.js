@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/pages/discovery-tours.js';
 import {NEWS} from '../../../renderer/whats-new-list.js';
-import {updatedToast} from '../../../renderer/updated-toast.js';
+import {needsToast, updatedToast} from '../../../renderer/updated-toast.js';
 import {MINI, stopsNow} from '../../../renderer/pages/mini-tours.js';
 
 const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
@@ -42,4 +42,13 @@ test('an update without a card: a toast with the version, its step opens that ve
   toast.action.run();
   assert.deepEqual(opened, [url]);
   for (const key of ['updatedTo', 'seeNew', 'seeNewIn']) assert.deepEqual(said(key), [], key);
+});
+
+test('one link per update: the toast goes only when the card is due and has the link', () => {
+  const build = {whatsNew: 'https://www.jobadabra.top/changelog/0.9.56'};
+  assert.equal(needsToast({card: true}, build), false);
+  assert.equal(needsToast({card: false}, build), true, 'a fixes-only update');
+  assert.equal(needsToast({card: true}, {whatsNew: undefined}), true, 'a card without the link');
+  assert.equal(needsToast({card: true}, null), true, 'the version could not be read');
+  assert.equal(needsToast(null, build), false, 'no update');
 });

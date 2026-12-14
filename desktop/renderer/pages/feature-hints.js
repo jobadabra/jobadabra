@@ -12,7 +12,7 @@ import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {stopsNow} from './mini-tours.js';
 import {onSettingsPage} from './open-hooks.js';
-import {updatedToast} from '../updated-toast.js';
+import {needsToast, updatedToast} from '../updated-toast.js';
 import {newsCard} from './whats-new.js';
 
 const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
@@ -97,7 +97,8 @@ export async function drawNews(ids = null, page = null) {
 /** The first start after an update: the card has the link, now or when Focus is opened; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
 export async function tellUpdate(given = null) {
   const update = given || await ask({ask: 'updated'});
-  if (update && !update.card) doors.toast(updatedToast(update));
+  const build = update?.card ? await window.pilot.buildState().catch(() => null) : null;
+  if (needsToast(update, build)) doors.toast(updatedToast(update));
 }
 let turn = 0;
 async function look(place) {
