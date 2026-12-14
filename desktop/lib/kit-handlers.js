@@ -25,6 +25,7 @@ import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
 import {scoreAfterTailoring} from './score-after-tailoring.js';
 import {trackTailoring} from './tailor-flow.js';
+import * as critical from './critical.js';
 import {trackKit} from './everyday-flows.js';
 import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
@@ -101,7 +102,9 @@ export function registerKitHandlers(ctx) {
     if (exit === 0) track('kit_prepared', {});
     return {ok: exit === 0, ineligible: ineligible || ''};
   };
-  const tailorCv = (code, name = 'this job', options = {}) => trackTailoring('tailor', options.quiet ? 'batch' : 'you', flow => tailorOne(flow, code, name, options));   // Flow health
+  const tracked = (code, name, options) => trackTailoring('tailor', options.quiet ? 'batch' : 'you', flow => tailorOne(flow, code, name, options));   // Flow health
+  // Why (14 Dec 2026, Flow health: a Tailor CV cut off by "app-closed"): the quit question did not know of it, so a quit lost the CV without a word. A quiet one belongs to work that has its own line there.
+  const tailorCv = (code, name = 'this job', options = {}) => (options.quiet ? tracked(code, name, options) : critical.during('Tailoring your CV', () => tracked(code, name, options)));
   const finish = (job, name) => finishJob(job, {kept: () => cvlib.load(storage, job.code)?.cv, posting: () => pipeline.posting(storage, job.code), letter: makeJobLetter, both: () => tailorCv(job.code, name, {show: false, quiet: true})});   // the schedule's
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
