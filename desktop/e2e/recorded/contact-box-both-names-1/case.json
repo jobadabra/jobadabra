@@ -1,0 +1,54 @@
+{
+ "origin": "hand-cut",
+ "shape": "a contact box whose label names both parts of a name (\"Preferred First & Last Name\", \"Vor- und Nachname\") and the AI gave no reading of it: the quick step types the whole name, never one part",
+ "why": "12 Dec 2026, benchmark fixed round (jobadabra-benchmarks run 49029595611, form 103, run 3 of 3): the AI returned no reading of \"Preferred First & Last Name\", so the box kept what the quick step's pattern read (\"Last Name\"): the last name only, judged wrong.",
+ "control": {
+  "build": "0.9.795",
+  "failed": "valueIs: #preferred|Test Candidate (the box held the last name only)"
+ },
+ "sample": "hand-written from the benchmark run's field list (no live capture kept); the AI's answers leave the box out; fake applicant",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/88/application",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.95,
+   "rung": 2
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "eligibility_note": "",
+   "answers": [
+    {
+     "field": "legal-first",
+     "question": "Legal First Name",
+     "value": "Test",
+     "confidence": "high",
+     "category": "contact",
+     "use": "fill",
+     "fact": "contact"
+    }
+   ]
+  }
+ },
+ "contact": {},
+ "expect": {
+  "valueIs": [
+   "#preferred|Test Candidate",
+   "#legal-first|Test",
+   "#legal-last|Candidate"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 60
+ }
+}

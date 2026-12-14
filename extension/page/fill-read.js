@@ -23,6 +23,10 @@
     ['place_of_origin', /place\s*of\s*origin|heimatort|lieu d.origine/i],
     ['birth_date', /date\s*of\s*birth|birth\s*date|birthday|geburtsdatum|date de naissance/i],
   ];
+  // A label that names both parts of a name is the whole name ("Preferred First & Last Name", "Vor- und Nachname", "Nom et prénom"), also beside a first-name box. Only until the AI has read
+  // the box (fill-plan.js planContact): Why (12 Dec 2026, benchmark round 49029595611, form 103 run 3): the AI gave no reading of it, and the pattern above typed the last name alone.
+  const bothNames = label => /\b(first|given)\b|(?<!\p{L})vor(-|name)|pr[ée]nom/iu.test(label) && /(last|family)\s*name|surname|nachname|(?<!\p{L})nom(?!\p{L})/iu.test(label);
+  const wholeName = profile => String(profile.full_name || (profile.first_name && profile.last_name ? `${profile.first_name} ${profile.last_name}` : ''));   // '' = half a name saved: the box is left
   const TEXT_TYPES = ['text', 'email', 'tel', 'url', 'number', 'textarea'];
 
   // A phone split into boxes (16 Oct 2026, Workday "My Information": the whole "+41795550123" went into the calling-code picker, the number box and the extension box).
@@ -93,13 +97,14 @@
       if (row.filled && !guess) continue;
       if (asksQuestion(row.label)) continue;   // a sentence is a question for the AI, whatever detail it names
       if (/middle|maiden|nick/i.test(row.label || '')) continue;  // "Preferred first name" = your first name
-      const match = PROFILE_LABELS.find(([key, pattern]) => profile[key] && pattern.test(row.label || row.field));
+      const whole = bothNames(row.label || '');
+      const match = whole ? ['full_name'] : PROFILE_LABELS.find(([key, pattern]) => profile[key] && pattern.test(row.label || row.field));
       const alias = match ? null : aliasFor(row.label);
       const key = match ? match[0] : alias && profile[alias.key] ? alias.key : '';
       if (!key) continue;
-      if (key === 'full_name' && rows.some(r => /first\s*name/i.test(r.label))) continue;
+      if (key === 'full_name' && !whole && rows.some(r => /first\s*name/i.test(r.label))) continue;
       const part = key === 'phone' ? parts.get(row.field) || 'number' : '';
-      const value = key === 'phone' ? phoneFor(part === 'number' && split ? 'split-number' : part, profile.phone) : String(profile[key]);
+      const value = key === 'phone' ? phoneFor(part === 'number' && split ? 'split-number' : part, profile.phone) : whole ? wholeName(profile) : String(profile[key]);
       if (!value) { used.add(row.field); continue; }   // the extension box: nothing to type, and no other detail takes it
       entries.push({field: row.field, value, ...(guess ? {pageGuess: true} : {}), ...((profile._fromCv || []).includes(key) ? {fromCv: true} : {})});   // a detail you left empty, from your CV (desktop/lib/server-contact.js withCvFallback): shown "check it"
       if (alias) window.__jobadabraAliasUsed[row.field] = alias.phrase;
