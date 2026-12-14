@@ -17,6 +17,7 @@ import {$, message, savedAgo} from './core.js';
 import {refreshSessions, sessionJob, sessionList} from './sessions.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {afterAdded, clearOpenJob} from './job-added.js';
+import {addWords} from './add-result.js';
 import {releaseOrder, scoreQueueLine} from './score-queue.js';
 import {refusal} from '../refusal.js';
 import {hostStats, snapshot} from '../intel.js';
@@ -319,7 +320,7 @@ export async function init() {
     if (!/^https?:\/\//.test(url)) { message('import-message', t('pagesJobsFinal.pasteLink'), 'error'); return; }
     $('import-go').disabled = true;
     message('import-message', t('pagesJobsFinal.readingScoring'), 'waiting');
-    const result = await window.pilot.importJob(url);
+    const answer = await window.pilot.importJob(url), result = {...answer, text: addWords(answer)};
     $('import-go').disabled = false;
     message('import-message', result.text, result.ok ? 'ok' : 'error');
     if (!result.ok) return;

@@ -83,6 +83,72 @@ class ImportUrlTests(unittest.TestCase):
         self.assertEqual(again['row']['id'], match['id'])
         self.assertEqual(len(stores.matches.list()), 1)
 
+    def failing(self, *answers):
+        """An AI that gives `answers`, then fails as the owner's run of 14 Dec 2026 did (0.9.55, Antigravity): enrich.extract raised this CliError and nothing caught it."""
+        from src.ai.providers.cli_base import CliError
+        client = Client(*answers)
+        real = client.create
+
+        def create(**params):
+            if not client.answers:
+                raise CliError('Antigravity gave no valid JSON answer for this step (twice)')
+            return real(**params)
+        client.create = create
+        return client
+
+    def listed(self):
+        return [(job['url'], job['fit']) for job in desktop.jobs(self.db, notion_jobs=[])['jobs']]
+
+    def test_a_job_whose_ai_fails_is_added_without_a_score_and_said_so(self):
+        for name, answers in (('the facts', ()), ('the score', (FACTS,))):
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                stores, stats = memory_store(), {}
+                with mock.patch.dict('os.environ', AI_ON, clear=False), mock.patch.object(import_url.ledger, 'page_meta', lambda _url: dict(META)), \
+                        mock.patch.object(import_url, 'local_profile', lambda: 'Profile: SRE'):
+                    outcome = import_url.run(self.db, URL, stores=stores, client=self.failing(*answers), stats=stats)
+                self.assertTrue(outcome['ok'])
+                self.assertEqual((outcome['state'], outcome['url']), ('unscored', URL))
+                self.assertIn('not scored yet', outcome['line'])
+                self.assertEqual(self.listed(), [(URL, None)], 'the job is in the list, waiting for its score')
+                self.assertEqual(stats['warnings'], ['The added job was not scored: the AI did not answer'])
+                again = self.run_import(stores, Client(*(FACTS, FIT)[len(answers):]))   # the same link again, the AI back: scored now, once
+                self.assertIn('fit 81/100', again['line'])
+                self.assertEqual([(m['url'], m['fit']) for m in stores.matches.list()], [(URL, 81)])
+
+    def test_any_failure_of_the_ai_step_keeps_the_job(self):
+        from src.ai.providers import claude_code
+        for error in (claude_code.classify('OAuth session expired'), claude_code.classify('You have hit your usage limit'), claude_code.classify('no output'),
+                      RuntimeError('stopped with max_turns'), AttributeError("'NoneType' object has no attribute 'get'")):
+            with self.subTest(str(error)):
+                self.tearDown(); self.setUp()
+                with mock.patch.object(import_url.enrich, 'extract', side_effect=error):
+                    self.assertEqual(self.run_import(memory_store(), Client())['state'], 'unscored')
+                self.assertEqual(self.listed(), [(URL, None)])
+
+    def test_an_unscored_added_job_is_listed_even_from_an_excluded_company(self):
+        self.run_import(memory_store(), self.failing())
+        with mock.patch.dict(desktop.digest.PREFERENCES, {'excluded_companies': ['Acme']}):
+            self.assertEqual(self.listed(), [(URL, None)])
+
+    def test_the_run_tells_the_app_how_the_add_ended(self):
+        """The whole mode, as the app runs it: the run's row line comes first, then the answer, and the result file carries the state."""
+        import contextlib
+        import io
+        from src import daily_modes, run_result
+        self.addCleanup(run_result.reset)
+        args = SimpleNamespace(job=URL, db=Path(self.tmp.name) / 'jobs.sqlite', send=False, log_run=False)
+        cases = ((dict(META), 0, {'state': 'unscored', 'title': 'Senior DevOps Engineer', 'url': URL}),
+                 ({'title': 'Role'}, 3, {'state': 'refused', 'reason': 'unreadable'}))
+        for meta, code, told in cases:
+            with self.subTest(told['state']), mock.patch.dict('os.environ', AI_ON, clear=False), \
+                    mock.patch.object(import_url.ledger, 'page_meta', lambda _url, meta=meta: dict(meta)), \
+                    mock.patch('src.daily_modes.profile_source', lambda _stores: lambda: 'Profile: SRE'), \
+                    mock.patch('src.ai.engine.client', lambda **_kw: self.failing()), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(daily_modes.import_mode(args, memory_store()), code)
+                self.assertEqual(run_result._added, told)
+                self.assertTrue(out.getvalue().strip().split('\n')[-1].startswith('Added · ' if code == 0 else '⚠️ '), out.getvalue())
+
     def test_a_board_link_is_stored_as_the_posting_the_crawl_would_store(self):
         canonical = 'https://n26.com/en-eu/careers/positions/7768035?gh_jid=7768035'
         stores = memory_store()

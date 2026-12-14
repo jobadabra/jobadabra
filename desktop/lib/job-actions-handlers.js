@@ -96,7 +96,7 @@ export function registerJobActionsHandlers(ctx) {
     if (DEMO) return {ok: true, text: 'Added (demo): nothing was written.'};
     const gate = needsNotion('add');
     if (gate) return gate;
-    try { const added = await pipeline.importJob(storage, url, log); if (added?.ok) featureUsed('import'); return added; } catch (error) { return {ok: false, text: error.message}; }
+    try { const added = await pipeline.importJob(storage, url, log); if (added?.ok) featureUsed('import'); return added; } catch (error) { appLog('jobs', `add a job failed: ${error.message}`); return {ok: false, reason: 'failed', text: 'The job was not added. Try again in a few minutes.'}; }
   });
   ipcMain.handle('addApplied', async (_, url, when = '', details = {}) => {
     if (DEMO) return {ok: true, text: 'Tracked (demo): nothing was written.'};

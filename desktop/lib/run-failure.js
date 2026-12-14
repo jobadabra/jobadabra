@@ -1,4 +1,5 @@
 // What a finished engine run reports as failed (a pure move out of telemetry-handlers.js so the ask gate can use the same verdict without that file's imports).
+import {CRASH_LINE} from './crash-line.js';
 /** The engine's exit code for one job it stopped on purpose, its reason the last ⚠️ line (src/ai/kit.py JOB_STOPPED): not a failed run. */
 export const JOB_STOPPED = 3;
 // Why (7 Nov 2026, Sentry 4Z, 4Y): a job that died on a failed name lookup or an unreachable network was reported as a failed run for every user who went offline. The error line is the engine's own exception text; the words (Linux, macOS, getaddrinfo) count only after their [Errno n], so a job title or message that merely contains them is still a failure.
@@ -15,10 +16,19 @@ const ZERO_COUNT = /\b0 (?:failed|skipped)\b/gi;   // "0 failed" is a count, not
 // Why (7 Nov 2026, Sentry 4H 4W 4R 4T 4J 4Q): a non-zero exit with no error line is labelled "exit N, no error line", never by the last ORDINARY line (that put six titles on one unexplained exit). The tail stays in the event as data.
 // It is the label, not the cause: the exit's cause waits for an event carrying `code` (lib/sentry.js runExtra).
 // Guard: test/unit/main/telemetry-run-end.test.js.
+// The line that says what went wrong: the exception line that closes the run's last traceback, else its last line with a failure word; '' for none. The run's own
+// bookkeeping is never one, though a run's link can hold the word "failed". Why (14 Dec 2026, Sentry 5T, 5V): a warning printed after the crash, or nothing, was the label.
+const CRASH_START = /^Traceback /, RUN_ROW = /^(?:Cronjob run logged|Job logged): /;
+/** tail: the last output lines of an engine run -> the one line that says what failed, as printed (for a log or Sentry, never for the page); '' when no line does. */
+export function errorLineOf(tail) {
+  const lines = tail.map(String), newest = [...lines].reverse();
+  const crash = lines.some(line => CRASH_START.test(line)) && newest.find(line => CRASH_LINE.test(line) && !CRASH_START.test(line));
+  return crash || newest.find(line => !RUN_ROW.test(line) && /error|exception|traceback|failed|refused/i.test(line.replace(ZERO_COUNT, ''))) || '';
+}
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
 export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = ''}) {
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;
-  const error = timedOut ? `stopped by the app: ${timedOut}` : [...tail].reverse().find(line => /error|exception|traceback|failed|refused/i.test(String(line).replace(ZERO_COUNT, ''))) || errorKind || `exit ${code}, no error line`;   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
+  const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || `exit ${code}, no error line`;   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
   if (!timedOut && OFFLINE.test(error)) return null;   // no connection is the person's network, not a failure of ours (src/offline.py says it in a sentence where it can)
   return {error, ...(timedOut ? {timedOut} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
 }

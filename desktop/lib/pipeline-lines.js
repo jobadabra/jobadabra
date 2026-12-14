@@ -54,6 +54,19 @@ export function taskSummary(kind, log) {
 // A machine line (run-lines.js MACHINE_LINE: "Run counts: looked=…") is not one either: the step stays the last readable one (#3923, 12 Nov 2026).
 export const isProgressStep = line => !/^\s|^Warning|^Cronjob run logged|^Claude Code \S+: answered in /.test(line) && line.length < 120 && !CRASH_LINE.test(line) && !MACHINE_LINE.test(line);
 
+// Lines an engine run prints for the app or a log, never as its answer to the person: its run row, the job it logged, a warning, an indented line.
+const BOOKKEEPING = /^(?:\s|Cronjob run logged|Job logged: |Warning|Claude Code \S+: answered in |<<<message|message>>>)/;
+/**
+ * The last line an engine run said to the person (`output`: its stdout, or its lines) -> readable text, or '' when it said nothing: then the caller shows its own plain words.
+ * Why (14 Dec 2026): "Add a job" showed "Cronjob run logged: store:cron_runs/…" in red. The AI had failed, the crash went to stderr, and each caller took whatever line
+ * was last on stdout. A crash anywhere in the output means the run never got to its answer, so the line before it (a step) is not one either.
+ */
+export function saidLine(output) {
+  const lines = (Array.isArray(output) ? output : String(output || '').split('\n')).flatMap(line => String(line).split('\n')).map(line => line.trimEnd()).filter(Boolean);
+  if (lines.some(line => CRASH_LINE.test(line))) return '';
+  return readable(lines.findLast(line => !BOOKKEEPING.test(line) && !MACHINE_LINE.test(line) && !isDataLine(line)) || '');
+}
+
 // STATUS_LINE and keepRunLine: shared with the window's own live log (renderer/run-lines.js).
 export {STATUS_LINE, keepRunLine} from '../renderer/run-lines.js';
 // The Log box's live step for a line of engine output: a "⏳ …" step as written, or the wait for the run lock as a plain sentence

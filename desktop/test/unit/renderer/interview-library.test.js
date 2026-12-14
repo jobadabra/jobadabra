@@ -75,7 +75,8 @@ test('a failed library read, or an unreadable insight, is written to app.log wit
   const log = (area, message) => lines.push(`[${area}] ${message}`);
   const reply = stdout => async () => ({code: 0, stdout});
   await interviews.saved({}, reply('{"ok": false, "error": "Notion: HTTP Error 400"}'), log);
-  await interviews.saved({}, async (_s, _a, onLine) => { onLine('Traceback …'); onLine('KeyError: x'); return {code: 1, stdout: ''}; }, log);
+  const crashed = await interviews.saved({settings: () => ({})}, async (_s, _a, onLine) => { onLine('Traceback …'); onLine('KeyError: x'); return {code: 1, stdout: ''}; }, log);
+  assert.equal(crashed.error, 'Notion could not be reached', 'the page gets plain words, the log the exception');
   const good = await interviews.saved({}, reply('{"ok": true, "interviews": [{"id": "iv-1", "title": "Private title"}], "insight": null, "insight_error": "HTTPError: 400"}'), log);
   assert.equal(good.interviews.length, 1);
   assert.deepEqual(lines, ['[interviews] library read failed: Notion: HTTP Error 400', '[interviews] library read failed: KeyError: x',

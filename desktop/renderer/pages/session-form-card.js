@@ -2,6 +2,7 @@
 // Moved out of session-needs.js, which calls showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js
 // and test/unit/renderer/need-proposal.test.js (npm test in desktop/).
 import '../../i18n/screens-pages.js';
+import {addWords} from './add-result.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {accountCardOf, isSubmitted} from '../session-state.js';
@@ -76,7 +77,7 @@ function showBefore(item, left, account = false, aiKnockouts = [], letterGiven =
         button.textContent = added?.ok ? t('pagesSessionStates.tailorMyCv') : t('pagesCommon.retry');
         button.disabled = false;
         if (added?.ok) showBefore(item, left, account, aiKnockouts, letterGiven, letterAsked, letterFailed);
-        else button.title = added?.text || '';
+        else button.title = addWords(added);
         return;
       }
       button.textContent = t('pagesSessionStates.tailoringTime');

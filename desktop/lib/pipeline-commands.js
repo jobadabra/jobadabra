@@ -9,7 +9,7 @@ import {log as appLog} from './log.js';
 import {OUTDATED_LINE} from '../renderer/errors.js';   // the one restart line, the same on both sides
 
 import {dailyArgs, deliveryReady, triggerEnv} from './pipeline-args.js';
-import {readable} from './pipeline-env.js';
+import {saidLine} from './pipeline-lines.js';
 import {run} from './pipeline-run.js';
 const engineRun = run;   // the default of the shared reads below (a test passes its own)
 import {afterWrite, sharedRead} from './shared-read.js';
@@ -44,27 +44,31 @@ export const calendarJobs = sharedRead('engine calendar', async (storage, run = 
   return JSON.parse(stdout.trim().split('\n').pop());
 });
 
+// What an add said to the person: its last own line. A failed run's only answer is its ⚠️ sentence; any other line it left is a step, not a reason.
+function answerOf(code, stdout) {
+  const said = saidLine(stdout), warned = said.startsWith('⚠️');
+  return {ok: code === 0 && !warned, text: (code === 0 || warned ? said : '') || 'Could not add it. Try again in a few minutes.'};
+}
 // A job applied to elsewhere: Applications row (Applied, with the date), the event, the frozen record, a Gmail
 // check, and the job in the Jobs list as Applied. Waits for it, so the list can refresh; returns its one line.
 // details: {title, company, text, origin} (origin: 'inbound' when a recruiter or company wrote first) for pages that aren't read (LinkedIn…); the AI stages then score it like a found job.
 // A job the search has not found: one link, then the same read, facts, fit score and Job Matches row a found
 // job gets. It stays New. It is not marked Applied.
+// state 'unscored': it is in the list, the AI did not answer; reason (when not ok): why it was refused, the key the window words (renderer/pages/add-result.js).
 export async function importJob(storage, url, onLine = () => {}) {
   const {code, stdout, result} = await run(storage, dailyArgs(storage, {mode: 'import', job: url}), onLine);
-  const line = stdout.trim().split('\n').filter(Boolean).pop() || '';
-  const text = readable(line);
-  const ok = code === 0 && !text.startsWith('⚠️');
-  return {ok, text: text || 'Could not add it (see the activity log)', job: ok ? (jobFromResult(result) || jobFrom(stdout.split('\n'))) : null};
+  const {ok, text} = answerOf(code, stdout), added = result?.added || {};
+  // A job listed without a score has no store row yet: its link alone opens it in the list.
+  const job = jobFromResult(result) || jobFrom(stdout.split('\n')) || (added.url ? {jobUrl: added.url, title: added.title || ''} : null);
+  return {ok, text, state: ok ? added.state || '' : 'refused', reason: ok ? '' : added.reason || 'failed', job: ok ? job : null};
 }
 
 export async function addApplied(storage, url, when = '', onLine = () => {}, details = {}) {
   const inputs = {mode: 'add', job: url, note: when, jobTitle: details.title, jobCompany: details.company, jobText: details.text, origin: details.origin};
   // Why (1 Nov 2026, #2909): --from-app is how the engine knows the caller is the app (Source "Jobadabra app"), as the two log paths below pass it.
   const {code, stdout, result} = await run(storage, [...dailyArgs(storage, inputs), '--from-app'], onLine);
-  const line = stdout.trim().split('\n').filter(Boolean).pop() || '';
-  const text = readable(line);
-  const ok = code === 0 && !text.startsWith('⚠️');
-  return {ok, text: text || 'Could not add it (see the activity log)', job: ok ? (jobFromResult(result) || jobFrom(stdout.split('\n'))) : null};
+  const {ok, text} = answerOf(code, stdout);
+  return {ok, text, job: ok ? (jobFromResult(result) || jobFrom(stdout.split('\n'))) : null};
 }
 
 // A pasted message or screenshot (LinkedIn, Gmail, WhatsApp): Claude finds the job it's about and updates it in Notion,
@@ -88,19 +92,17 @@ export async function proposeLead(storage, text, onLine = () => {}, {file = '', 
     ...(reading ? ['--reading', reading] : [])], onLine);
   const line = stdout.trim().split('\n').filter(Boolean).pop() || '';
   try { const proposal = JSON.parse(line); if (proposal.ok) return proposal; } catch {}
-  const plain = readable(line);
-  return {ok: false, text: code === 0 ? 'Could not read it (see the activity log)' : plain || 'Could not read it (see the activity log)'};
+  const said = saidLine(stdout);
+  return {ok: false, text: code !== 0 && said.startsWith('⚠️') ? said : 'Could not read it. Try again in a few minutes.'};
 }
 // reading: the path of proposeLead's result, saved as JSON; confirmed: what you confirmed (renderer/lead-confirm.js),
 // including whether you agreed to talk to the recruiter (asked only when the conversation doesn't show it).
 export async function addLead(storage, text, onLine = () => {}, {file = '', target = '', reading = '', confirmed = null} = {}) {
   const extra = ['--from-app', ...(reading ? ['--reading', reading, ...confirmedArgs(confirmed)] : [])];
   const {code, stdout} = await run(storage, [...dailyArgs(storage, {mode: 'add', note: text, file, target}), ...extra], onLine);
-  const line = stdout.trim().split('\n').filter(Boolean).pop() || '';
-  const plain = readable(line);
-  const ok = code === 0 && !plain.startsWith('⚠️');
+  const {ok, text: said} = answerOf(code, stdout);
   // The job it created or updated, for the Log box's links to it (Open job in Notion, Show in Jobs).
-  return {ok, text: plain || 'Could not add it (see the activity log)', job: ok ? jobFrom(stdout.split('\n')) : null};
+  return {ok, text: said, job: ok ? jobFrom(stdout.split('\n')) : null};
 }
 
 // One job's posting (title, company, description), for tailoring the CV to it.
@@ -116,7 +118,7 @@ export async function reviewRejection(storage, url, onLine = () => {}) {
   const {code, stdout} = await run(storage, ['src.ai.rejection', '--job', url], onLine, {JOBADABRA_TRIGGER: 'Mac (you)'});
   const lines = stdout.trim().split('\n').filter(Boolean);
   const summary = lines.find(line => line.includes('Why rejected')) || '';
-  const text = summary || lines.pop();
+  const text = summary || saidLine(lines);
   return text ? {ok: code === 0 && !!summary, text}
     : focusFallback({ok: false, text: 'The review failed (see the activity log)'}, 'text', 'mainReviewFailed');
 }
@@ -197,8 +199,7 @@ export const notSubmitted = afterWrite(async (storage, url) => {
 // The user said how an application went (desktop/lib/outcomes.js): the same stage event the Gmail check writes, in Notion.
 export const markOutcome = afterWrite(async (storage, url, stage) => {
   const {code, stdout} = await run(storage, ['src.notion.ledger', 'event', url, stage, '--note', 'Marked in Jobadabra', '--source', 'CLI']);
-  const last = stdout.trim().split('\n').filter(Boolean).pop() || '';
-  return code === 0 ? {ok: true, stage} : {ok: false, error: last || 'It was not saved. Try again.'};
+  return code === 0 ? {ok: true, stage} : {ok: false, error: saidLine(stdout) || 'It was not saved. Try again.'};
 });
 // A dismissed job deleted (src/desktop.py delete_job): its Notion pages to the trash, the local copy a marker.
 export const deleteJob = afterWrite(async (storage, url) => {

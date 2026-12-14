@@ -17,7 +17,7 @@ import path from 'node:path';
 
 import {awakeNow} from './awake.js';
 import {isDemo, pipelineEnv, python, readable, REPO} from './pipeline-env.js';
-import {quietText} from './pipeline-lines.js';
+import {isProgressStep, quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
 import {draftsKits, scoresJobs} from './pipeline-args.js';
 
@@ -130,7 +130,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       timedOut = quiet > LIMITS.idleMs ? `no output for ${quietText(quiet)}` : total > LIMITS.totalMs ? `still running after ${Math.round(total / 60000)} min` : '';
       if (!timedOut) return;
       appLog('run', `watchdog: python -m ${shown.join(' ')} stopped, ${timedOut}`, {run_id: runId, last: tail.at(-1) || ''});
-      onLine(`⚠️ ${stoppedReason(timedOut)} The last thing it did: ${tail.at(-1) || 'nothing yet'}`);
+      onLine(`⚠️ ${stoppedReason(timedOut)} The last thing it did: ${tail.findLast(isProgressStep) || 'nothing yet'}`);
       killTree(child);
       killTimer = setTimeout(() => killTree(child, {signal: 'SIGKILL'}), LIMITS.killAfterMs);
     }, LIMITS.checkMs) : null;
