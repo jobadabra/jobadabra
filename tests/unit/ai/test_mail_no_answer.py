@@ -1,6 +1,7 @@
 """A Gmail check whose read gets no answer in time asks once more, then ends as "not checked: Gmail did not answer", never as a crashed run
 (Sentry JOB-PILOTTO-APP-5J, 14 Dec 2026: "run_failed · src.ai.mail TimeoutError: The read operation timed out"). Reads only: a Notion write is never sent twice."""
 import contextlib
+import http.client
 import io
 import json
 import socket
@@ -17,6 +18,9 @@ from src.sources.google import Google
 
 SLOW = TimeoutError('The read operation timed out')
 SLOW_CONNECT = urllib.error.URLError(socket.timeout('timed out'))
+# A connection the server dropped, while the answer was awaited (bare) or while the request was sent (urllib wraps it in a URLError).
+DROPPED = (ConnectionResetError(54, 'Connection reset by peer'), http.client.RemoteDisconnected('Remote end closed connection without response'),
+           ConnectionAbortedError(10053, 'aborted'), BrokenPipeError(32, 'Broken pipe'), urllib.error.URLError(BrokenPipeError(32, 'Broken pipe')))
 
 
 class Answer(io.BytesIO):
@@ -88,6 +92,33 @@ class NoAnswerTest(unittest.TestCase):
         self.assertIsInstance(caught.exception, TimeoutError)      # callers that catch either kind of timeout keep working
         self.assertIsInstance(caught.exception, urllib.error.URLError)
         self.assertFalse(offline.is_offline(caught.exception), 'a silent server is not "no internet connection"')
+
+    def test_a_read_whose_connection_was_dropped_is_asked_once_more_by_every_reader(self):
+        # Why (15 Dec 2026, after red main on 31931d38): a dropped connection ended the whole check, where a slow answer was asked again.
+        for dropped in DROPPED:
+            with self.subTest(dropped=repr(dropped)):
+                gmail, asked = relay(dropped, (200, {'result': [{'id': 'a1'}]}))
+                self.assertEqual((gmail.search('x'), len(asked)), (['a1'], 2))
+                gmail, asked = relay(dropped, dropped, (200, {'result': []}))
+                with self.assertRaises(slow_read.NoAnswer) as caught:
+                    gmail.search('x')
+                self.assertEqual((caught.exception.who, len(asked)), ('Gmail', 2))
+                opener = server(Answer({'access_token': 'x'}), Answer(error=dropped), Answer({'items': []}))
+                self.assertEqual(Google('id', 'secret', 'refresh', opener=opener).get('https://www.googleapis.com/x'), {'items': []})
+                notion_outage.reset_process()
+                opener = server(dropped, Answer({'ok': True}))
+                self.assertEqual(Tracker('t', 'db', opener=opener, sleep=lambda _: None)._request('GET', 'pages/x'), {'ok': True})
+
+    def test_a_notion_write_whose_connection_was_dropped_is_never_sent_again(self):
+        for dropped in DROPPED:
+            for method, path in (('POST', 'pages'), ('PATCH', 'pages/x'), ('PATCH', 'blocks/x/children'), ('DELETE', 'blocks/x')):
+                with self.subTest(dropped=repr(dropped), method=method, path=path):
+                    notion_outage.reset_process()
+                    opener = server(dropped, Answer({'ok': True}))
+                    with self.assertRaises(type(dropped)) as caught:
+                        Tracker('t', 'db', opener=opener, sleep=lambda _: None)._request(method, path, {})
+                    self.assertEqual(len(opener.asked), 1)
+                    self.assertNotIsInstance(caught.exception, slow_read.NoAnswer)
 
     def test_another_failure_is_not_asked_again(self):
         for error in (ConnectionRefusedError(111, 'refused'), urllib.error.URLError(socket.gaierror(-2, 'Name or service not known'))):
