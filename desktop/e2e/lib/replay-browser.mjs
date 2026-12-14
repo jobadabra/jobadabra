@@ -6,6 +6,7 @@
 // Job: serve stored answers
 import {startRealExtension} from './real-extension.mjs';
 import {fillSeconds} from './replay-time.mjs';
+import {namesHost} from './replay-lines.mjs';
 import {timedReplay, replayLimit} from './replay-deadline.mjs';
 import {syntheticNavigation, routeSyntheticNavigation} from './synthetic-navigation.mjs';
 import {answerFor, answerPage, caseDelays, contactOf, caseFiles, caseHosts, caseStatuses, fillSettled, isExtensionPage, judgeCase} from './page-replay.mjs';
@@ -20,10 +21,20 @@ const claims = (state, route, sent) => {
   const picked = state.item?.ai?.[route]?.title;
   return !Array.isArray(titles) || typeof picked !== 'string' || titles.includes(picked);
 };
-// Which of the live cases a request is for: the host of the url it names, else the first live case that answers that route and claims it (a request with no url: the case is unknown).
+const flat = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// A case's pages as one searchable text, with and without their tags (a label may sit in an attribute or a script, a banner's words across several elements).
+export const pageWords = item => [...caseFiles(item).values()].map(html => flat(html) + ' ' + flat(html.replace(/<[^>]+>/g, ' '))).join(' ');
+// What a request quotes from its page: a menu's label and choices, a pop-up's words and buttons.
+const quoted = sent => { try { const {label, options, buttons, text} = JSON.parse(sent); return [label, text, options, buttons].flat().filter(one => typeof one === 'string').map(flat).filter(one => one.length > 1); } catch { return []; } };
+// Which of the live cases a request is for: the host of the url it names; else the case whose page holds most of the words it quotes; else the first live case that answers that route and claims it.
+// Why (15 Dec 2026, the fill check's flaky pages): a menu or pop-up ask names no url, so it got the answer of whichever live case had one for that route (menu-choices-worded-differently-3 got
+// menu-pick-slow-ai-1's "no choice"); a page whose case has no such answer now gets none, as when it runs alone.
 export function caseForRequest(live, route, sent) {
-  const host = hostOf(sent);
-  return live.find(state => state.hosts.includes(host)) || live.find(state => state.answer[route] && claims(state, route, sent));
+  const host = hostOf(sent), named = live.find(state => state.hosts.includes(host));
+  if (named) return named;
+  const words = quoted(sent), scores = live.map(state => words.filter(word => state.words?.includes(word)).join('').length), best = Math.max(0, ...scores);
+  const owners = best ? live.filter((_, index) => scores[index] === best) : live;
+  return owners.length === 1 && best ? owners[0] : owners.find(state => state.answer[route] && claims(state, route, sent));
 }
 
 // The applicant details of the live case whose host the page's address names; null: the harness default (a case with no `contact`, or an address no live case owns).
@@ -47,10 +58,16 @@ export function trackPopups(tab) {
   return popups;
 }
 
-// The cases that may start now, given the hosts of the ones running: in order, skipping a case whose host is taken (it waits for that tab to finish).
-export function nextRunnable(queue, runningHosts) {
-  const index = queue.findIndex(item => !caseHosts(item).some(host => runningHosts.has(host)));
-  return index;
+// Whether an open tab is this case's. Alone, every tab is.
+// Why (15 Dec 2026, main red, run 49377478299): every blank tab counted as the case's, so its last look at "the page" read a neighbour's tab that was just opening ("no file box holds a file",
+// another form's empty boxes). A tab another case started is never this one's, and a tab with no address yet is only when its own page opened it (`placed`).
+export const ownsTab = (open, {tab, hosts, alone, caseTabs, placed}) => open === tab || alone || (!caseTabs.has(open) && (hosts.some(host => namesHost(open.url(), host)) || placed(open)));
+
+// The cases that may start now, given the hosts of the ones running (and, for `alone`, the cases): in order, skipping a case whose host is taken (it waits for that tab to finish). A case marked `alone` (case.json: the reason) runs
+// with no other: the extension clicks menus for one tab at a time (flow.js debuggerTurn), so a case that holds that turn on purpose for half a minute makes its neighbours look stuck.
+export function nextRunnable(queue, runningHosts, running = []) {
+  if (running.some(item => item.alone)) return -1;
+  return queue.findIndex(item => !(item.alone && running.length) && !caseHosts(item).some(host => runningHosts.has(host)));
 }
 
 // -> {run, live, serve, close}: one browser, the stand-in answering by case. items: every case that may run in it (their AI routes are known up front).
@@ -74,7 +91,7 @@ export async function startReplayBrowser(items, {extensionDir, appPort = 0, cdp 
     everyOpened.push(entry);
     open.opener().then(from => { entry.opener = from; }, () => { entry.opener = null; });
   });
-  const rootOf = entry => openerRoot(everyOpened, entry);
+  const rootOf = entry => openerRoot(everyOpened, entry), caseTabs = new Set();   // caseTabs: the tabs this harness opened, one per case
 
   // One case in its own tab: -> {name, ok, failures, seen}.
   async function runInTab(item) {
@@ -82,7 +99,7 @@ export async function startReplayBrowser(items, {extensionDir, appPort = 0, cdp 
     let state, tab;
     return timedReplay(item, async step => {
       const navigation = syntheticNavigation(item), others = live.length;
-      state = {item, hosts, answer: answerFor(item), from: Date.now(), tabs: new Set(), shared: others > 0};
+      state = {item, hosts, answer: answerFor(item), words: pageWords(item), from: Date.now(), tabs: new Set(), shared: others > 0};
       if (others) for (const one of live) one.shared = true;
       for (const [key, html] of caseFiles(item)) files.set(key, html);
       for (const [key, list] of caseStatuses(item)) statuses.set(key, list);
@@ -91,19 +108,21 @@ export async function startReplayBrowser(items, {extensionDir, appPort = 0, cdp 
       live.push(state);
       const first = run.requests.length, began = Date.now();
       tab = await step('newPage', () => run.context.newPage(), late => replayLimit('late replay tab.close', 5000, () => late.close()));
-      const strict = () => run.requests.slice(first).filter(request => hosts.some(host => request.body.includes(host)));
-      const loose = () => run.requests.slice(first).filter(request => hosts.some(host => request.body.includes(host)) || !allHosts.some(host => request.body.includes(host)));   // the case's own, and lines no case's host names (the extension's log lines often carry no host)
+      caseTabs.add(tab);
+      const strict = () => run.requests.slice(first).filter(request => hosts.some(host => namesHost(request.body, host)));
+      const loose = () => run.requests.slice(first).filter(request => hosts.some(host => namesHost(request.body, host)) || !allHosts.some(host => namesHost(request.body, host)));   // the case's own, and lines no case's host names (the extension's log lines often carry no host)
       const popups = trackPopups(tab);
       const theTabs = () => {   // the tabs opened since this case began (not its own), told apart by who opened them; alone, every tab is the case's
         const ours = [], unplaced = [];
-        for (const one of everyOpened.filter(entry => entry.page !== tab && entry.at >= state.from)) {
+        for (const one of everyOpened.filter(entry => !caseTabs.has(entry.page) && entry.at >= state.from)) {
           const root = state.shared === false ? tab : rootOf(one);
-          if (root === tab || popups.has(one.page) || (root === undefined && hosts.some(host => one.page.url().includes(host)))) ours.push(one);
-          else if (root === undefined && !allHosts.some(host => one.page.url().includes(host))) unplaced.push(one);   // opened by nobody we know, at an address of no case: it could be this case's
+          if (root === tab || popups.has(one.page) || (root === undefined && hosts.some(host => namesHost(one.page.url(), host)))) ours.push(one);
+          else if (root === undefined && !allHosts.some(host => namesHost(one.page.url(), host))) unplaced.push(one);   // opened by nobody we know, at an address of no case: it could be this case's
         }
         return {ours, unplaced};
       };
-      const ours = open => !isExtensionPage(open) && open !== run.page && (open === tab || state.shared === false || hosts.some(host => open.url().includes(host)) || !/^https?:/.test(open.url()));   // alone: every tab is the case's
+      const placed = open => popups.has(open) || everyOpened.some(entry => entry.page === open && rootOf(entry) === tab);
+      const ours = open => !isExtensionPage(open) && open !== run.page && ownsTab(open, {tab, hosts, alone: state.shared === false, caseTabs, placed});
       await step('routes', () => routeSyntheticNavigation(run.context, tab, item, route => answerPage(route, files, statuses, delays, redirects)));
       await step('goto', () => tab.goto(`${navigation.startUrl}#jobpilotto-fill`, {waitUntil: 'domcontentloaded'}));
       const result = await step('judge', () => judge(item, {run, page: tab, pages: () => run.context.pages().filter(ours), mine: () => (state.shared ? loose() : run.requests.slice(first)), strict: state.shared ? strict : null, otherHosts: state.shared ? allHosts.filter(host => !hosts.includes(host)) : null,
@@ -113,7 +132,7 @@ export async function startReplayBrowser(items, {extensionDir, appPort = 0, cdp 
     }, async step => {
       if (state && live.includes(state)) live.splice(live.indexOf(state), 1);
       for (const key of caseFiles(item).keys()) { files.delete(key); statuses.delete(key); delays.delete(key); redirects.delete(key); }
-      await step('tab.close', () => Promise.all(run.context.pages().filter(open => open !== run.page && !isExtensionPage(open) && (open === tab || hosts.some(host => open.url().includes(host)))).map(open => open.close())));
+      await step('tab.close', () => Promise.all(run.context.pages().filter(open => open !== run.page && !isExtensionPage(open) && (open === tab || hosts.some(host => namesHost(open.url(), host)))).map(open => open.close())));
     }, {budgetMs: caseBudgetMs, cleanupMs});
   }
   return {run, live, runInTab, close: () => run.close()};
@@ -140,7 +159,7 @@ export async function replayInTabs(items, {tabs = 4, extensionDir, onResult, sta
   }
   let retired = '';
   const queue = [...items], results = new Map(), running = new Map();   // running: case name -> promise
-  const hostsRunning = () => new Set([...running.keys()].flatMap(name => caseHosts(items.find(item => item.name === name))));
+  const runningItems = () => [...running.keys()].map(name => items.find(item => item.name === name)), next = () => nextRunnable(queue, new Set(runningItems().flatMap(caseHosts)), runningItems());
   try {
     while (queue.length || running.size) {
       // Why (2026-10-27): expired awaits do not cancel an old tab; retire the browser before any queued case can reuse its routes.
@@ -148,7 +167,7 @@ export async function replayInTabs(items, {tabs = 4, extensionDir, onResult, sta
         const result = {name: item.name, ok: false, retired: true, seconds: 0, failures: [`not run: browser retired after ${retired}`], seen: {tabs: 0, opened: 0}};
         results.set(item.name, result); onResult?.(result);
       }
-      for (let index = nextRunnable(queue, hostsRunning()); running.size < tabs && index >= 0; index = nextRunnable(queue, hostsRunning())) {
+      for (let index = next(); running.size < tabs && index >= 0; index = next()) {
         const item = queue.splice(index, 1)[0];
         running.set(item.name, runInTab_(browser, item).then(result => { if (result.fatal) retired ||= `${item.name}: ${result.failures.join("; ")}`; results.set(item.name, result); running.delete(item.name); onResult?.(result); }));
       }

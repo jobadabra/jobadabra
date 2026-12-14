@@ -2,9 +2,15 @@
 // In a shared browser the lines of every tab arrive in the same pushes, so the case's name used to sit on other cases' lines (14 Oct 2026: a work-permit
 // dropdown of another case under combo-never-opens-late-answers-1). A line is the case's when it names the case's host, or sits on a tab that did;
 // it is dropped when it names another case's host or a tab that did; a line that names neither is counted, never printed under a case's name.
-// Guard: e2e/test/replay-lines.test.mjs.
+// Guard: e2e/test/replay/replay-neighbours.test.mjs.
+// Job: serve stored answers
 const tabOf = entry => { const tab = entry?.fields?.tab ?? entry?.fields?.tabId; return tab == null || tab === '' ? null : String(tab); };
-const names = (entry, hosts) => { const text = `${entry.text} ${JSON.stringify(entry.fields || {})}`; return hosts.some(host => text.includes(host)); };
+/** Whether `text` names this host itself. Why (15 Dec 2026, "Nom" in digest-hrefless-route-1's report): `includes` also found jobs.beispiel.example inside a neighbour's jobs.beispiel.example.ch. */
+export const namesHost = (text, host) => {
+  for (let at = text.indexOf(host); at >= 0; at = text.indexOf(host, at + 1)) if (!/[\w.-]/.test(text[at - 1] || ' ') && !/^(?:[\w-]|\.\w)/.test(text.slice(at + host.length, at + host.length + 2))) return true;
+  return false;
+};
+const names = (entry, hosts) => { const text = `${entry.text} ${JSON.stringify(entry.fields || {})}`; return hosts.some(host => namesHost(text, host)); };
 
 // -> {mine: [entry], unplaced: n}. entries: every pushed line of the run since the case began; own / others: hosts of this case / of every other case.
 export function linesOfCase(entries, {own, others}) {
