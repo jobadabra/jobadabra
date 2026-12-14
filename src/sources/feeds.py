@@ -347,7 +347,7 @@ def _words_say(job, remote_unknown):
 
 def database(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    db = sqlite3.connect(path, timeout=30)   # as long as the AI's answers beside it wait (src/ai/decide.py _db); SQLite's own 5 s lost a whole cloud search (14 Dec 2026)
     # Its own table name: this file is also the canonical store (src/store.py), whose `jobs` table has a
     # different schema. Sharing the name made every feed insert fail after the 25 Sep 2026 file rename.
     db.execute("""CREATE TABLE IF NOT EXISTS feed_jobs (

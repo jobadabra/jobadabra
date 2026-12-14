@@ -161,5 +161,19 @@ class ConditionalGetTest(unittest.TestCase):
         self.assertEqual(sent, [None, 'W/"abc"', None, None])
 
 
+
+class TheJobsFileIsShared(unittest.TestCase):
+    def test_the_feed_history_waits_for_another_writer_as_long_as_the_ai_answers_do(self):
+        """Why (14 Dec 2026, cloud run_e7866acb): the employer read gave up on a busy jobs file after SQLite's 5 s, while the AI's answers beside it wait 30 s, and the whole search was lost."""
+        from src.ai import decide
+        waits = lambda db: db.execute('PRAGMA busy_timeout').fetchone()[0]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch('src.paths.DATA', Path(tmp)):
+            own, beside = feeds.database(Path(tmp) / 'jobs.sqlite'), decide._db()
+            self.addCleanup(own.close)
+            self.addCleanup(beside.close)
+            self.assertEqual(waits(own), waits(beside))
+            self.assertGreaterEqual(waits(own), 30000)
+
+
 if __name__ == '__main__':
     unittest.main()
