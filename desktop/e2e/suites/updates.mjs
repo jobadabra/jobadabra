@@ -41,6 +41,16 @@ export async function run(ctx) {
       .catch(() => { throw new Error('the menu foot does not show the update'); });
   });
 
+  await ctx.run('Update opens the pop-up with the changelog link, also when the notes cannot be read, and Later installs nothing', async () => {
+    await page.click('#nav-update');
+    await page.waitForSelector('#update-dialog[open] #update-now:not([disabled])', {timeout: 10000});
+    const link = await page.getAttribute('#update-all', 'href');
+    if (!link.endsWith(`/changelog/${STABLE}`)) throw new Error(`the link does not lead to ${STABLE}: ${link}`);
+    await page.click('#update-later');
+    await page.waitForSelector('#update-dialog', {state: 'detached', timeout: 10000});
+    if (await page.evaluate(() => document.getElementById('nav-update').disabled || document.getElementById('nav-update').hidden)) throw new Error('after Later the update is no longer on offer');
+  });
+
   await ctx.run('an approved beta is offered only on the beta channel', async () => {
     const list = [server.release(BETA, {prerelease: true, approved: true}), server.release('0.0.1')];
     const off = await check(false, list);

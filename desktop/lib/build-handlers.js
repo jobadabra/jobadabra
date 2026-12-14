@@ -5,12 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {changelogOf} from '../renderer/changelog-url.js';
 import {appBuild, headBuild, restartLabel} from './build-state.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CHANGELOG = 'https://www.jobadabra.top/changelog';
-/** A version's own page on the website, with everything new in it (jobadabra-web admin/changelog-page.js). A version the site does not know gets its 404 page, which leads to the list. */
-export const changelogOf = version => `${CHANGELOG}/${encodeURIComponent(version)}`;
 export const packagedBuild = () => packagedInfo();
 const packagedInfo = () => { try { const info = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'build-info.json'), 'utf8')); return {commit: String(info.commit || ''), time: String(info.at || info.date || '')}; } catch { return null; } };
 

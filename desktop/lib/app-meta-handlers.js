@@ -9,6 +9,7 @@ import * as poolShare from './pool-share.js';
 import * as setupFunnel from './setup-funnel.js';
 import * as sharedLog from './shared-log.js';
 import * as trialServer from './trial-server.js';
+import {updateNotes} from './update-notes.js';
 import * as updater from './updater.js';
 import {registerBuildHandlers} from './build-handlers.js';
 import {registerFeedbackHandlers} from './feedback-handlers.js';
@@ -81,6 +82,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('updateCheck', () => checkForUpdate(true));
   ipcMain.handle('updateStatus', () => ({current: app.getVersion(), offer: getUpdateOffer(), checkedAt: getUpdateCheckedAt(), fromSource: FROM_SOURCE, fromStore: FROM_STORE}));
   ipcMain.handle('updateInstall', () => installUpdate());
+  ipcMain.handle('updateNotes', () => updateNotes(getUpdateOffer()?.version || '', {demo: DEMO}));   // the pop-up before the update (lib/update-notes.js)
   registerBuildHandlers({app, ipcMain, restartApp: restartAfterQuitGuard, FROM_SOURCE, repo: pipeline.REPO});   // which build runs, and Restart to get N fixes (lib/build-handlers.js)
   // Beta and Test builds (Settings → Diagnostics): asked and saved by lib/update-channel.js, the same switch as the menu's Update Channel.
   // Only a click on its native dialog turns one on, never a script in the window. "Back to stable" installs the latest stable release even though it is older.
