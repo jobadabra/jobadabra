@@ -28,7 +28,7 @@ import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
 import {noteUpdate} from './just-updated.js';
-import {runFailure} from './run-failure.js';
+import {runFailure, runWarned} from './run-failure.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -86,7 +86,7 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     app.on('before-quit', () => { void analytics?.flush(); });
-    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind}) => {
+    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned}) => {
       if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       if (args[0] === 'src' && ['daily', 'check'].includes(args[1])) {
@@ -99,11 +99,11 @@ export function registerTelemetryHandlers(ctx) {
       }
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';
       const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
-      if (code === 0) {
+      if (code === 0 || (endedByTime && !timedOut)) {
         // A run that finished but said something went wrong (the AI not answering, Notion refusing a write, feeds failing) is
         // not a crash and used to be invisible: one event with its first warning, so a user who "got nothing" is not silent.
-        const warning = result?.warnings?.[0]?.message;
-        if (warning) telemetry.record('run_warning', {job, seconds, warning, count: result.warnings.length});
+        const warnings = runWarned({code, endedByTime, timedOut, warned, result});
+        if (warnings.length) telemetry.record('run_warning', {job, seconds, warning: warnings[0], count: warnings.length});
         return;
       }
       const failure = runFailure({code, timedOut, stopped, tail, errorKind});

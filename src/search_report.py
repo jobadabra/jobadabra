@@ -24,14 +24,15 @@ def timings(db, since, wanted):
     rows = [r for r in db.execute("SELECT id, title, location, first_seen_at FROM jobs WHERE state = 'open'") if r[3] and _ts(r[3]) >= t0 - 1]
     places = [r for r in rows if wanted(r[2] or '', r[1])]
     ids = {r[0]: _ts(r[3]) for r in places}
-    scored = {}
+    scored, made = {}, 0   # made: every score this run gave, the jobs found earlier included
     for job_id, created, data in db.execute('SELECT job_id, created_at, data_json FROM scores'):
+        made += bool(created and _ts(created) >= t0 - 1)
         if job_id in ids and created:
             scored[job_id] = (_ts(created), (json.loads(data or '{}').get('score') or 0))
     seen = sorted(t - t0 for t in ids.values())
     fit = sorted(max(scored[i][0], ids[i]) - t0 for i in scored if scored[i][1] >= FIT)
     at = lambda xs, n: max(0, round(xs[n - 1])) if len(xs) >= n else None
-    return {'in_places': len(seen), 'scored': len(scored), 'fit70': len(fit), 'first_s': at(seen, 1), 'tenth_s': at(seen, 10), 'first_fit70_s': at(fit, 1)}
+    return {'in_places': len(seen), 'scored': len(scored), 'run_scored': made, 'fit70': len(fit), 'first_s': at(seen, 1), 'tenth_s': at(seen, 10), 'first_fit70_s': at(fit, 1)}
 
 
 def open_in_places(db, wanted):

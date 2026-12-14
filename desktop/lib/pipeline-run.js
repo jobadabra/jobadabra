@@ -21,6 +21,7 @@ import {isDemo, pipelineEnv, python, readable, REPO} from './pipeline-env.js';
 import {isProgressStep, quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
 import {draftsKits, scoresJobs} from './pipeline-args.js';
+import {runWarnings} from '../renderer/run-warnings.js';
 
 // Design (31 Oct 2026, owner: "the quit-ends-all-children fix is a user bug"; the area was patched before: effa70b reset exit, 6b7fec3 data job): an engine child has three states.
 //   running  → exited, by itself or by one of the two verdicts that end it:
@@ -91,7 +92,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
   if (isDemo() && demoSearch.isSearchRun(args)) return demoSearch.play(onLine);   // Find jobs in the demo: the scripted search (lib/demo-search.js)
   if (isDemo() && demoSearch.isQuietStep(args)) return Promise.resolve({code: 0, stdout: ''});
   if (isDemo() && !demo.pipelineAllowed(args)) { onLine('Demo mode: nothing runs and nothing is sent.'); return Promise.resolve({code: 1, stdout: ''}); }
-  const started = Date.now(), tail = [], shown = logArgs || args;
+  const started = Date.now(), tail = [], warned = [], shown = logArgs || args;
   const told = onLine;
   // The run's output is written down as it comes (logs/engine.log) and its two markers go to the app log, so a run
   // that went wrong can be read back afterwards instead of being lost with the window (1 Oct 2026).
@@ -135,11 +136,12 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       killTree(child);
       killTimer = setTimeout(() => killTree(child, {signal: 'SIGKILL'}), LIMITS.killAfterMs);
     }, LIMITS.checkMs) : null;
+    const note = line => { if (!endedByTime && !privateOutput && warned.length < 20) for (const text of runWarnings([line])) if (!warned.includes(text)) warned.push(text); };   // kept as they come: a stopped run may leave no result file (lib/run-failure.js runWarned)
     const lines = chunk => {
       buffer += chunk;
       const parts = buffer.split(/\r?\n/);  // Windows ends lines with \r\n
       buffer = parts.pop();
-      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); rowUrl = /^Cronjob run logged: (\S+)/.exec(raw)?.[1] || rowUrl; });
+      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); rowUrl = /^Cronjob run logged: (\S+)/.exec(raw)?.[1] || rowUrl; });
     };
     child.stdout.on('data', data => { lastOutputAt = awakeNow(); stdout += data; if (!privateOutput) lines(String(data)); });
     child.stderr.on('data', data => { lastOutputAt = awakeNow(); lines(String(data)); });
@@ -155,7 +157,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       if (result && code !== 0 && !endedByTime) result.ok = false;   // a time-up keeps what the engine published (it closed its row as ended, not failed)
       engineLog.end({code, seconds, runId});
       appLog('run', `end: python -m ${shown.join(' ')} -> exit ${code} in ${seconds}s`, {run_id: runId, tail: tail.slice(-3)});
-      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], runId, timedOut, endedByTime, stopped: !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped), result, errorKind: privateOutput && code ? errorKindOf(stdout) : ''}); } catch {} }
+      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped: !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped), result, errorKind: privateOutput && code ? errorKindOf(stdout) : ''}); } catch {} }
       // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
       if ((timedOut || exitCode === null) && rowUrl) {
         const reason = timedOut ? stoppedReason(timedOut) : 'Stopped before it finished. What it saved is kept; the next run continues.';

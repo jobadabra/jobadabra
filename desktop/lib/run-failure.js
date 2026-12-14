@@ -25,6 +25,16 @@ export function errorLineOf(tail) {
   const crash = lines.some(line => CRASH_START.test(line)) && newest.find(line => CRASH_LINE.test(line) && !CRASH_START.test(line));
   return crash || newest.find(line => !RUN_ROW.test(line) && /error|exception|traceback|failed|refused/i.test(line.replace(ZERO_COUNT, ''))) || '';
 }
+/**
+ * The warnings a finished run is reported with, in order ([]: none): what it wrote itself ({result: {warnings: [{message}]}}) when it ended with 0; for a run the press's time ended (`endedByTime`),
+ * `warned`: the warning lines the app read before it stopped it. A run the person stopped, or one that failed (runFailure), gives none.
+ * Why (14 Dec 2026, Windows with Antigravity): taskkill ends the engine before it writes its result, and the stop is not exit 0, so four searches that scored nothing told us nothing.
+ * Why not the result of a time-up: on a Mac it holds "Ended at the search's 3 minutes", true of most searches and no problem.
+ */
+export function runWarned({code, endedByTime = false, timedOut = '', warned = [], result = null}) {
+  if (endedByTime && !timedOut) return warned;
+  return code === 0 ? (result?.warnings || []).map(item => item?.message).filter(Boolean) : [];
+}
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
 export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = ''}) {
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;

@@ -5,6 +5,7 @@
 // Read counts: read_<method>_<measure>, five method names, never a host, URL or company.
 // Guarded by: test/unit/renderer/search-report.test.js (the record has only listed fields: a new field fails it until it is listed here and on the privacy page).
 import {engineOf} from './ai/names.js';
+import {toolVersion} from './ai/tool-version.js';
 import {run} from './pipeline-run.js';
 import {log as appLog} from './log.js';
 
@@ -17,10 +18,13 @@ export const FIELDS = {
   family: oneOf(FAMILIES),
   country: v => /^[A-Z]{2}$/.test(v),
   city: v => typeof v === 'string' && v.length <= 40 && /^[\p{L} .'-]+$/u.test(v),
-  in_places: count, scored: count, fit70: count, first_s: count, tenth_s: count, first_fit70_s: count,
+  in_places: count, scored: count, run_scored: count, fit70: count,   // scored: of the jobs new in this search; run_scored: every job it scored, the ones found earlier too
+  first_s: count, tenth_s: count, first_fit70_s: count,
   nth: count, runs_to_fit70: count,
   engine: oneOf(['api', 'cli', 'openai', 'codex', 'gemini', 'antigravity', 'openrouter']),
   trigger: oneOf(['first', 'you', 'schedule', 'telegram', 'other']),
+  time_up: oneOf([0, 1]),   // it was cut at its time limit: "0 scored" then says little
+  ai_version: v => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v),   // the person's own AI tool (lib/ai/tool-version.js)
   result: oneOf(['done', 'failed', 'stopped']),   // a search that did not finish sends only this, its engine and its trigger
   ...Object.fromEntries(READ_METHODS.flatMap(method => READ_MEASURES.map(measure => [`read_${method}_${measure}`, count]))),   // how its sources were read, per fixed method name
 };
@@ -37,7 +41,7 @@ export const onSearchDone = listener => listeners.add(listener);
 export const searchDone = info => { for (const listener of listeners) { try { listener(info); } catch { /* never breaks a search */ } } };
 
 // After a finished Find jobs run: measure it and record it. Never throws, never waits on the user.
-export async function reportSearch(storage, telemetry, {startedAt, ok, stopped = false, trigger = 'you'}, exec = run, say = appLog) {
+export async function reportSearch(storage, telemetry, {startedAt, ok, stopped = false, trigger = 'you', endedByTime = false}, exec = run, say = appLog, version = toolVersion) {
   try {
     if (!telemetry?.enabled()) return null;
     const base = {engine: engineOf(storage), trigger: ['first', 'you', 'schedule', 'telegram'].includes(trigger) ? trigger : 'other'};
@@ -49,7 +53,7 @@ export async function reportSearch(storage, telemetry, {startedAt, ok, stopped =
     const n = state.n + 1;
     const toFit = state.toFit ?? (measured.fit70 > 0 ? n : null);   // runs until the first 70+ (this one included), fixed once reached
     storage.saveSettings({searchReport: {n, toFit}});
-    return telemetry.record('search', record(measured, {...base, nth: n, runs_to_fit70: toFit, result: 'done'}));
+    return telemetry.record('search', record(measured, {...base, nth: n, runs_to_fit70: toFit, time_up: endedByTime ? 1 : 0, ai_version: await version(base.engine), result: 'done'}));
   } catch (error) {
     try { say('telemetry', 'search report not sent: it could not be built', {error: error.message}); } catch { /* the log never breaks a search */ }
     return null;

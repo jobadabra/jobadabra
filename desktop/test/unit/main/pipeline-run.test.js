@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import * as engineLog from '../../../lib/engine-log.js';
 import {logTo} from '../../../lib/log.js';
 import * as pipeline from '../../../lib/pipeline.js';
-import {runFailure} from '../../../lib/telemetry-handlers.js';
+import {runFailure, runWarned} from '../../../lib/run-failure.js';
 import {logText} from '../../log-text.mjs';
 
 test('a run is written down: engine.log takes its output, app.log its two markers', async () => {
@@ -117,4 +117,24 @@ test('a run the press\'s time ended is not reported as failed; one the watchdog 
   assert.equal(ended.at(-1).stopped, true);
   assert.equal(runFailure(ended.at(-1)), null, 'a time-up is no failure');
   assert.equal(runFailure({code: 124, timedOut: 'no output for 16 min', stopped: false, tail: []}).error, 'stopped by the app: no output for 16 min');
+});
+
+// Why (14 Dec 2026, a Windows person on 0.9.57 with Antigravity): four searches ended at 175 s with nothing scored and nothing reached us. Windows ends the engine at once (taskkill /F), so it
+// writes no result file, and a warning was read only from that file, only after exit 0. The app had already read the warning lines. Plays it: a child that warns, then is killed with no goodbye.
+test('a run the press\'s time ended still says what it warned about, from the lines the app read; one the person stopped does not', async () => {
+  const {dir, storage, ended} = stoppable();
+  fs.writeFileSync(path.join(dir, 'se_warns.py'), `import signal, time
+signal.signal(signal.SIGTERM, lambda *a: print("Warning: said after the stop", flush=True))
+print("Warning: Antigravity answer did not match the schema (not JSON); asking once more", flush=True)
+for n in range(40): print(f"Reading site {n}", flush=True)
+time.sleep(60)
+`);
+  pipeline.onRunEnd(item => { if (item.args[0] === 'se_warns') ended.push(item); });
+  await pipeline.run(storage, ['se_warns'], () => {}, {PYTHONPATH: dir}, {stopAfterMs: 1500});
+  assert.equal(ended.at(-1).endedByTime, true);
+  const said = ['Antigravity answer did not match the schema (not JSON); asking once more'];
+  assert.deepEqual(ended.at(-1).warned, said, 'kept past the last 30 lines, and nothing from after the stop');
+  assert.deepEqual(runWarned(ended.at(-1)), said);
+  assert.deepEqual(runWarned({...ended.at(-1), endedByTime: false, code: 143}), [], 'a Stop press is no warning');
+  assert.deepEqual(runWarned({code: 0, warned: said, result: {warnings: [{message: 'Notion refused a write'}]}}), ['Notion refused a write'], 'a run that ended by itself: its own report');
 });
