@@ -22,5 +22,5 @@ test('the window hears it once, through its own channel: a reload says nothing a
   let ask;
   registerDiscoveryHandlers({DEMO: true, ipcMain: {handle: (_, run) => { ask = run; }}, storage: {}, track() {}, env: {}});
   noteUpdate(updateStep('0.9.54', '0.9.55'));
-  assert.deepEqual([await ask(null, {ask: 'updated'}), await ask(null, {ask: 'updated'})], [page('0.9.55'), null]);
+  assert.deepEqual([await ask(null, {ask: 'updated'}), await ask(null, {ask: 'updated'})], [{...page('0.9.55'), card: false}, null]);
 });

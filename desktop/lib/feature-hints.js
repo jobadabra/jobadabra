@@ -134,6 +134,12 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     save();
     return fresh;
   }
+  /** Whether "New in this version" is on Focus today, or will be when Focus is opened: then the link to the version's page is there (renderer/pages/whats-new.js). Takes nothing. */
+  function newsToday() {
+    const used = taken();
+    if (!storage.settings().setupDone || used) return used?.by === 'news' && !used.done;
+    return newsIds.some(id => !(state.news || []).includes(id));
+  }
   /** The Monday report's line, in the list's order: {name, env} with env 'record', or without a feature to name the top missing fact, 'fact:notice:4'. `held()`: Your details, read only then. */
   async function weekly(held) {
     if (!storage.settings().setupDone) return null;
@@ -151,6 +157,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     tour: place => quietly(() => tour(place)) || false,
     toured,
     news: () => quietly(news) || [],
+    newsToday: () => !!quietly(newsToday),
     newsDone() { if (taken()?.by === 'news') { state.day.done = true; save(); } },
     /** Whether the fact hint could show now: only then is it worth reading Your details. */
     asksFact: () => !!quietly(asksFact),

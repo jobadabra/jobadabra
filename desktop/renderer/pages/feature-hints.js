@@ -89,15 +89,15 @@ async function tourAt(place, still) {
 /** Draws "New in this version" on Focus, or takes away yesterday's. `ids`, `page`: for a picture or a test; else the app is asked. */
 export async function drawNews(ids = null, page = null) {
   const now = ids || (quiet() ? [] : await ask({ask: 'news'})) || [], grid = document.querySelector('.view[data-view="focus"] .focus-grid');
+  const build = now.length && !page ? await window.pilot.buildState().catch(() => null) : null;   // asked before the old card goes: the swap is one step, so no moment without a card and never two
   grid.parentNode.querySelector(':scope > .news-card')?.remove();
-  const build = now.length && !page ? await window.pilot.buildState().catch(() => null) : null;
   const card = newsCard(now, doors.open, () => void ask({ask: 'news-done'}), page || (build?.whatsNew ? {version: build.version, url: build.whatsNew} : null));
   if (card) grid.before(card);
 }
-/** The first start after an update: the card on Focus has the link; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
+/** The first start after an update: the card has the link, now or when Focus is opened; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
 export async function tellUpdate(given = null) {
   const update = given || await ask({ask: 'updated'});
-  if (update && !document.querySelector('.view[data-view="focus"]:not([hidden]) .news-card')) doors.toast(updatedToast(update));
+  if (update && !update.card) doors.toast(updatedToast(update));
 }
 let turn = 0;
 async function look(place) {

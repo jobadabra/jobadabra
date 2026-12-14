@@ -7,7 +7,7 @@ import {takeUpdate} from './just-updated.js';
 import {setWeekly} from './weekly-line.js';
 
 /** The channel `discovery`: {ask: 'hint', place, url?, from?, to?} -> a hint or null (any other page's name only notes the day of use); {ask: 'answer', feature, answer}; {ask: 'free'} -> boolean or null; {ask: 'take'};
- * {ask: 'tour', place} -> whether the place's mini-tour goes now; {ask: 'toured', place, answer}; {ask: 'news'} -> the ids to show; {ask: 'news-done'}; {ask: 'updated'} -> {version, url} once after an update, else null. */
+ * {ask: 'tour', place} -> whether the place's mini-tour goes now; {ask: 'toured', place, answer}; {ask: 'news'} -> the ids to show; {ask: 'news-done'}; {ask: 'updated'} -> {version, url, card: whether the card on Focus has the link} once after an update, else null. */
 export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = process.env, facts = () => factsOf(storage)}) {
   const asked = DEMO && env.JOBADABRA_DEMO_HINTS === '1';   // integration/app/screen-feature-hints.test.js: the real picker on the demo's data, where no feature was used and nothing is sent
   const steps = asked ? {isUsed: () => false, uses: () => 0} : {isUsed: featureUsedEver, uses: featureUses};
@@ -17,7 +17,7 @@ export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = 
   const heldNow = async place => (place === 'jobs' && hints.asksFact() ? (asked ? [] : await facts().catch(() => null)) : null);
   setWeekly(hints && !asked ? {pick: () => hints.weekly(() => facts().catch(() => null)), sent: hints.weeklySent} : null);
   ipcMain.handle('discovery', async (_, {ask, place, url, from, to, feature, answer} = {}) => {
-    if (ask === 'updated') return takeUpdate();
+    if (ask === 'updated') { const update = takeUpdate(); return update && {...update, card: !!hints?.newsToday()}; }
     if (ask === 'free') return hints ? hints.free() : null;
     if (!hints) return null;
     if (ask === 'hint') return hints.at(String(place), {url: String(url || ''), from, to, held: await heldNow(place)});

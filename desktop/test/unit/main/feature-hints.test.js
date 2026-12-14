@@ -162,6 +162,22 @@ test('New in this version: after an update only, three at most, for the day, unt
   assert.deepEqual(me.start().news(), ['f'], 'the next update tells only its own');
 });
 
+test('after an update, whether the card will be on Focus: asked before Focus is opened, it takes nothing', t => {
+  const me = person(t, {newsIds: ['b', 'a']});
+  assert.deepEqual([me.hints.newsToday(), me.hints.newsToday(), me.hints.free()], [true, true, true], 'the app started on another page');
+  me.hints.news();
+  assert.equal(me.hints.newsToday(), true, 'the card is there');
+  me.hints.newsDone();
+  assert.equal(me.hints.newsToday(), false, 'closed');
+  me.now += DAY;
+  assert.equal(me.start().newsToday(), false, 'an update that lists nothing new');
+  me.newsIds = ['c', 'b', 'a'];
+  const next = me.start();
+  next.take();
+  assert.equal(next.newsToday(), false, 'the day is taken: no card today');
+  assert.equal(person(t, {newsIds: ['a'], setupDone: false, day: 0}).hints.newsToday(), false, 'a fresh install');
+});
+
 test('a fresh install: nothing is new to it, also once setup is done', t => {
   const me = person(t, {newsIds: ['a'], setupDone: false, day: 0});
   assert.deepEqual(me.hints.news(), []);
