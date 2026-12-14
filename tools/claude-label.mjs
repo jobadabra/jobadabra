@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// Keeps the ONE "Claude: …" label of a PR in step with the Claude review of its head; READY (tools/ship-watch.sh) and the owner's PR list read it. Usage: GITHUB_REPOSITORY=o/r node tools/claude-label.mjs <pr>
+// Keeps the ONE "Claude: …" label of a PR in step with the Claude review of its head; READY (tools/ship-watch.sh) and the owner's PR list read it. Usage: GITHUB_REPOSITORY=o/r node tools/claude-label.mjs <pr> | notes
 // Why (owner, 13 Nov 2026: "We should replace Gitar" / "With Claude Code review"; coordinator mac-95: READY needs the Claude ✅ marker only): the label is a pure function of ONE signal, the newest of our marker reviews
 //   (tools/claude-review.mjs ourReviews(): the sha it reviewed and its verdict, read from the body's headline, never from GitHub's review state: "Allow Actions to approve" is off, so an Approve is posted as a COMMENT) and the PR's head.
 //   Design (owner, 14 Nov 2026: "Why it's so complicated?"; coordinator: drop "reviewing"): FOUR states, all computed from the newest review of ours and the head, so every writer (the review job's last step, pr-labels on a push) gets
 //   the same answer from the same inputs: never reviewed -> "not reviewed"; reviewed head -> approved | changes requested; a head moved on since the last review -> the same verdict "· not re-reviewed". There is no "reviewing" state:
 //   it was the only one with a second writer, and 4 Gitar rounds on #4124-#4134 came from it and from review windows.
+//   An approval of the current head also says how many of the reviewer's own threads are unresolved, "Claude: approved · 2 notes open", and is plain again once they are resolved (owner, 15 Dec 2026, "Label shows open notes": on #4758 the plain
+//   label hid an open low finding; a low one still never needs a new review). Resolving a thread starts no workflow on GitHub, so `notes` recounts: pr-labels on the tick and a push to main, tools/ship-watch.sh while it waits for READY.
+//   No comma in the name: `gh pr edit --add-label` splits at commas and would add the plain "Claude: approved".
 //   READY never trusts the label alone: it also reads the newest review's sha against the head (tools/ship-watch.sh).
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -27,12 +30,16 @@ export const LABELS = {
   changesOld: {name: 'Claude: changes requested' + OLD, color: 'f0a1a8', description: 'Claude asked for changes on an earlier head; the newest push is not reviewed yet'},
 };
 export const ALL = Object.values(LABELS);
+const NOTES = /^Claude: approved · \d+ notes? open$/;
+/** The label of an approved head with `count` of our threads unresolved: one name per count, made the first time a repository needs it. */
+export const notesLabel = count => ({name: `Claude: approved · ${count} ${count === 1 ? 'note' : 'notes'} open`, color: 'fbca04', description: 'Claude approved the current head; fix or answer its open notes, then resolve them'});
 
-/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha. */
-export function wantedLabel(reviews, head) {
+/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()). */
+export function wantedLabel(reviews, head, notes = 0) {
   const last = [...(reviews || [])].pop();
   if (!last) return LABELS.none.name;
   const approved = last.verdict === 'APPROVE';
+  if (last.sha === head && approved && notes) return notesLabel(notes).name;
   if (last.sha === head) return (approved ? LABELS.approved : LABELS.changes).name;
   return (approved ? LABELS.approvedOld : LABELS.changesOld).name;
 }
@@ -40,8 +47,9 @@ export function wantedLabel(reviews, head) {
 /** Adds `wanted` (creating the label once when the repo lacks it) and removes every other "Claude: …" label; -> how many it changed. `run` is the gh call. */
 export function setLabel(repo, pr, wanted, have, run = gh) {
   let changed = 0;
-  for (const name of have.filter(n => n.startsWith('Claude: ') && n !== wanted && !ALL.some(l => l.name === n))) { run('pr', 'edit', String(pr), '--remove-label', name, '-R', repo); changed++; }   // a "Claude: …" label this tool no longer writes
-  for (const l of ALL) {
+  const known = NOTES.test(wanted) ? [...ALL, notesLabel(Number(/\d+/.exec(wanted)[0]))] : ALL;
+  for (const name of have.filter(n => n.startsWith('Claude: ') && n !== wanted && !ALL.some(l => l.name === n))) { run('pr', 'edit', String(pr), '--remove-label', name, '-R', repo); changed++; }   // another count of open notes, or a "Claude: …" label this tool no longer writes
+  for (const l of known) {
     if (l.name === wanted && !have.includes(l.name)) {
       const add = () => run('pr', 'edit', String(pr), '--add-label', l.name, '-R', repo);
       try { add(); } catch (error) {
@@ -61,9 +69,9 @@ export function setLabel(repo, pr, wanted, have, run = gh) {
 export function sync(repo, pr, run = gh, on = enabled()) {
   let wanted = '';
   for (let round = 1; round <= 4; round++) {
-    const {pr: p, reviews} = readPr(repo, pr, run);
+    const {pr: p, reviews, notes} = readPr(repo, pr, run);
     if (p.state !== 'OPEN') return wanted;
-    wanted = on ? wantedLabel(reviews, p.head) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
+    wanted = on ? wantedLabel(reviews, p.head, notes) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
     const changed = setLabel(repo, pr, wanted, p.labels, run);
     console.log(`claude-label: #${pr} → ${wanted || '(reviewer off: no label)'}${changed ? '' : ' (unchanged)'}`);
     if (!changed) break;
@@ -71,11 +79,20 @@ export function sync(repo, pr, run = gh, on = enabled()) {
   return wanted;
 }
 
+/** Sets the label again on every open PR that shows open notes: a thread resolved since then is seen here. The others are not read. -> their numbers. */
+export function recount(repo, run = gh, on = enabled()) {
+  const open = JSON.parse(run('pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,labels', '-R', repo));
+  const shown = open.filter(p => p.labels.some(l => NOTES.test(l.name))).map(p => p.number);
+  for (const number of shown) sync(repo, number, run, on);
+  return shown;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const pr = process.argv[2];
-    if (!/^\d+$/.test(pr || '')) throw new Error('usage: GITHUB_REPOSITORY=o/r node tools/claude-label.mjs <pr number>');
-    sync(process.env.GITHUB_REPOSITORY, pr);
+    if (pr === 'notes') console.log(`claude-label: open notes recounted on ${recount(process.env.GITHUB_REPOSITORY).map(n => `#${n}`).join(' ') || 'no PR'}`);
+    else if (!/^\d+$/.test(pr || '')) throw new Error('usage: GITHUB_REPOSITORY=o/r node tools/claude-label.mjs <pr number> | notes');
+    else sync(process.env.GITHUB_REPOSITORY, pr);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
