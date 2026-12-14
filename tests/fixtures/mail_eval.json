@@ -494,6 +494,75 @@
     "kinds": [],
     "application": null
    }
+  },
+  {
+   "id": "partner_meeting_invite",
+   "strict": true,
+   "email": {
+    "from": "Pat Partner <pat@studio.example>",
+    "subject": "Invitation: UI/UX audit @ Tue 6 Oct 2026 15:00 - 16:00 (CEST)",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Pat Partner has invited you to UI/UX audit. Agenda: the audit findings for our project and who does what next. Joining info: Google Meet. Guests: Pat Partner, Alex Doe",
+    "invite_at": "2026-10-06T15:00:00+02:00"
+   },
+   "expect": {
+    "relevant": false,
+    "not_hiring": true,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "client_call_invite",
+   "strict": true,
+   "email": {
+    "from": "Robin Client <robin@client.example>",
+    "subject": "Invitation: Website relaunch, monthly check-in @ Wed 7 Oct 2026 10:00",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Hi Alex, let us go through the open points of the relaunch you are doing for us and the last invoice.",
+    "invite_at": "2026-10-06T15:00:00+02:00"
+   },
+   "expect": {
+    "relevant": false,
+    "not_hiring": true,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "supplier_demo_invite",
+   "strict": true,
+   "email": {
+    "from": "Sam Seller <sam@saas.example>",
+    "subject": "Invitation: Product demo for your team @ Thu 8 Oct 2026 11:00",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Hi Alex, as agreed I will show you our monitoring product and the price for your company.",
+    "invite_at": "2026-10-06T15:00:00+02:00"
+   },
+   "expect": {
+    "relevant": false,
+    "not_hiring": true,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "recruiter_invite_asks_if_the_time_works",
+   "strict": true,
+   "email": {
+    "from": "Jaya Rao <jaya.rao@agency.example>",
+    "subject": "Invitation: Intro call, Senior SRE role @ Tue 6 Oct 2026 08:30",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "Hi Alex, does this time work for you? I would like to tell you about the Senior SRE role my client in Zurich is hiring for and hear about your experience.",
+    "invite_at": "2026-10-06T15:00:00+02:00"
+   },
+   "expect": {
+    "relevant": true,
+    "kinds": [
+     "Interview scheduled"
+    ],
+    "application": null
+   }
   }
  ]
 }

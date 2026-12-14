@@ -83,7 +83,8 @@ test('Telegram only: one message at 10:00 from the app, and the list never goes 
   assert.equal(parse_mode, 'HTML');
   assert.match(text, /^<b>1 form to send, 1 reply<\/b>/);
   assert.ok(text.includes('Nurse · &lt;Demo&gt;'));
-  assert.deepEqual(reply_markup.inline_keyboard, [[FORMS.button], [{text: 'Done · Anna', callback_data: `fdone:${'a'.repeat(32)}`}, {text: 'Dismiss · Anna', callback_data: `fdrop:${'a'.repeat(32)}`}]]);
+  assert.deepEqual(reply_markup.inline_keyboard, [[FORMS.button], [{text: 'Done · 1', callback_data: `fdone:${'a'.repeat(32)}`}, {text: 'Dismiss · 1', callback_data: `fdrop:${'a'.repeat(32)}`}]]);
+  assert.ok(text.includes('<b>1. Anna</b>'), 'the number on the buttons is the one in the text');
   await w.tick(15, 10, 1);
   assert.equal(w.bots.length, 1, 'nothing new: nothing sent');
   w.parts = [{...FORMS, keys: ['s:1', 's:2']}, SENT];
@@ -136,13 +137,26 @@ test('the parts come from the job list, the forms held and Focus; a list that ca
   const job = (n, extra) => ({url: `https://jobs.example.test/${n}`, title: `Role ${n}`, company: 'Demo', status: 'unreviewed', first_seen_at: '2026-12-14T08:00:00+00:00', ...extra});
   const rows = [job(1), job(2, {status: 'dismissed'}), job(3, {first_seen_at: '2026-12-10T08:00:00+00:00'}), job(4, {first_seen_at: '2026-12-13'})], since = Date.parse('2026-12-13T09:00:00Z');
   assert.deepEqual(matchesSince(rows, since).map(each => each.title), ['Role 1', 'Role 4']);
-  const storage = world().storage, deps = {jobs: async () => ({jobs: rows}), sessions: {list: () => []}, tracking: () => true, focus: async () => ({ok: true, focus: {items: [{kind: 'reply', page_id: 'x', company: 'Demo'}]}})};
-  assert.deepEqual((await gatherParts(storage, {since, sent: [], few: null}, deps)).map(part => [part.id, part.n]), [['reply', 1], ['matches', 2]]);
+  const storage = world().storage, deps = {jobs: async () => ({jobs: rows}), sessions: {list: () => []}, tracking: () => true, focus: async () => ({ok: true, focus: {items: [{kind: 'reply', page_id: 'x', company: 'Demo'}], mail: [{event_id: 'n', page_id: 'p', kind: 'Rejected', at: '2026-12-13T10:00:00+00:00'}, {event_id: 'o', page_id: 'q', kind: 'Rejected', at: '2026-12-12T10:00:00+00:00'}]}})};
+  assert.deepEqual((await gatherParts(storage, {since, sent: [], few: null}, deps)).map(part => [part.id, part.n]), [['reply', 1], ['matches', 2], ['updates', 1]], 'an e-mail told last time is not told again');
   await assert.rejects(gatherParts(storage, {since, sent: [], few: null}, {...deps, focus: async () => ({ok: false})}));
 });
 
 test('never from the demo, a twin, a test or CI', () => {
   assert.equal(startDailyMessage(world().storage, {real: false, after: () => assert.fail('no timer'), every: () => assert.fail('no timer')}), null);
+});
+
+test('each item in Telegram: its number, status and reason, See it and its presses; the matches by name with their fit', () => {
+  const E = 'e'.repeat(32), url = 'https://www.jobadabra.top/open?view=jobs', see = {text: 'See it', url: `${url}&item=${E}`};
+  const {text, reply_markup: {inline_keyboard: rows}} = botMessage([
+    {id: 'which', n: 1, short: '1 question', title: 'Which job is this for?', lines: [{text: 'Studio <Partner>', chip: 'Interview scheduled', sub: 'Audit', see: {...see, text: 'Answer'}, press: {page: E, who: 'S', kinds: ['not', 'hide']}}], button: {text: 'Answer the question', url}, keys: []},
+    {id: 'reply', n: 1, short: '1 reply', title: 'Person waits', lines: [{text: 'Birch Bank', see, press: {page: E, who: 'B', kinds: ['done', 'not', 'drop']}}], keys: []},
+    {id: 'matches', n: 141, short: '', title: 'New matches', lines: [{text: 'Nurse', sub: 'Maple', fit: 77, url: see.url}], more: {text: 'See all 141', url}, keys: []}]);
+  assert.ok(text.includes('<b>1. Studio &lt;Partner&gt;</b> · Interview scheduled\n<i>Audit</i>'), text);
+  assert.ok(text.includes('<b>2. Birch Bank</b>'));
+  assert.ok(text.includes(`• <a href="${url}&amp;item=${E}">Nurse</a> · Maple · <b>77</b>\n<a href="${url}">See all 141</a>`), text);
+  assert.deepEqual(rows.map(row => row.map(button => button.text)), [['Answer the question'], ['Answer · 1', 'Not a job · 1', 'Dismiss · 1'], ['See it · 2', 'Done · 2'], ['Not a job · 2', 'Dismiss · 2']]);
+  assert.deepEqual(rows[1].map(button => button.callback_data || button.url), [see.url, `fnot:${E}`, `fhide:${E}`]);
 });
 
 test('a long name never breaks a button, and a message of only a quiet line has no keyboard row', () => {

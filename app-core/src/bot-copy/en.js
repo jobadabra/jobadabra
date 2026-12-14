@@ -28,6 +28,7 @@ export default {
   "focusDoneSaved": "Marked as answered.",
   "focusFeedbackSaved": "Marked as done.",
   "focusDismissed": "Dismissed",
+  "focusNotJob": "Removed. Jobadabra learns from it.",
   "focusAsk": "Dismiss the offer? Tap again",
   "focusTapAgain": "Tap again to dismiss",
   "thanks": "Thanks — future insights take this into account.",

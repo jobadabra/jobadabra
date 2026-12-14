@@ -36,9 +36,15 @@ test('macOS open-url and Windows second-instance links restore the app and selec
   assert.ok(w.calls.includes('restore') && w.calls.includes('focus'));
 });
 
+test('a link of the daily message names one item by its opaque id, on Jobs only', async () => {
+  const w = world(); await Promise.resolve(); w.ready();
+  for (const id of ['0123456789abcdef', 'a'.repeat(32)]) w.app.emit('open-url', {preventDefault() {}}, `jobadabra://jobs/${id}`);
+  assert.deepEqual(w.sent, [['openTarget', {view: 'jobs', item: '0123456789abcdef'}], ['openTarget', {view: 'jobs', item: 'a'.repeat(32)}]]);
+});
+
 test('external links cannot execute commands or navigate to arbitrary pages', async () => {
   const w = world(); await Promise.resolve(); w.ready();
-  for (const url of ['https://jobs', 'jobadabra://settings', 'jobadabra://jobs/other', 'jobadabra://jobs?run=1', 'jobadabra://user@jobs']) w.app.emit('open-url', {preventDefault() {}}, url);
+  for (const url of ['https://jobs', 'jobadabra://settings', 'jobadabra://jobs/other', 'jobadabra://jobs?run=1', 'jobadabra://jobs/0123456789abcdef/x', 'jobadabra://jobs/0123456789ABCDEF', 'jobadabra://sessions/0123456789abcdef', 'jobadabra://jobs/0123456789abcdef?run=1', 'jobadabra://user@jobs']) w.app.emit('open-url', {preventDefault() {}}, url);
   assert.deepEqual(w.sent, []);
 });
 

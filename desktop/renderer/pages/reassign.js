@@ -70,7 +70,7 @@ export function whichJob(item, onSaved = null) {
     return ok;
   };
   open({title: t('pagesReadyReports.whichJob'), context: item.detail,
-    why: questionWhy(emailNoun({subject: item.subject}), item.company)});
+    why: questionWhy(emailNoun({subject: item.subject}), item.company, item.none_at)});
 }
 
 export async function init() {

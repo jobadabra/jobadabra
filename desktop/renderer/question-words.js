@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 export const emailNoun = email => (/invit|calendar|meeting/i.test(`${email?.subject || ''} ${email?.sender || ''}`) ? 'invitation' : 'email');
 
 // Why it is asked: what the email names, and what it lacks.
-export const questionWhy = (noun = 'email', company = '') => (company ? t(noun === 'invitation' ? 'helperFlow.invitationNames' : 'helperFlow.emailNames', {company})
+export const questionWhy = (noun = 'email', company = '', none = '') => (none ? t('helperFlow.noneThere', {company: none}) : company ? t(noun === 'invitation' ? 'helperFlow.invitationNames' : 'helperFlow.emailNames', {company})
   : t('helperFlow.emailUnclear'));
 
 // The popup's three answers: the line under them and the button, per answer.

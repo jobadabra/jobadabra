@@ -2,6 +2,7 @@
 Guarded by tests/unit/ai/test_mail_match.py."""
 import re
 
+from ..notion.funnel import PREPARED_STAGES
 from .mail_read import _field, _is_calendar_address, _people, _role
 
 
@@ -78,13 +79,13 @@ def _quotes_link(row, email):
     return bool(link) and bool(re.search(rf'{re.escape(link)}(?![\w-])', text, re.I))
 
 
-def _names_it(row, email):
+def _names_it(row, email, whole=False):
     """True if the email names the application: its company, agency, contact (name or email), or comes from the
     domain of one of its contacts. A job with nothing to name is told by its link, never by its role."""
     if _nameless(row):   # Why (5 Nov 2026, #3316): a shared role put a rejection on the wrong job, and names a slug can't spell now leave more jobs here
         return _quotes_link(row, email)
     text = f"{email.get('from', '')} {email.get('subject', '')} {email.get('body', '')[:6000]}"
-    if _matches(row, text):
+    if _matches(row, text, whole):
         return True
     domains = {d for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())}
     sender = (re.search(r'@([\w.-]+)', email.get('from', '')) or [None, ''])[1].lower()
@@ -95,11 +96,11 @@ def _names_it(row, email):
                                    for o in orgs if len(squash(sender.split('.')[0])) > 3)))  # agtalent.co.uk = AG Talent
 
 
-def _matches(row, text):
-    """True if the text names this application's company, platform, a contact's name or email."""
+def _matches(row, text, whole=False):
+    """True if the text names this application's company, platform, a contact's name or email. `whole`: a company's first word alone is not its name."""
     text = text.lower()
     names = [n.lower() for n in (_field(row, 'company'), _field(row, 'via')) if len(n) > 2]
-    names += [n.split()[0].lower() for n in names if len(n.split()[0]) >= 5]
+    names += [n.split()[0].lower() for n in names if len(n.split()[0]) >= 5 and not whole]
     names += sorted(_contact_names(row))
     emails = re.findall(r'[\w.+-]+@[\w-]+\.[\w.-]+', _people(row).lower())
     return (any(re.search(rf'(?<![\w]){re.escape(n)}(?![\w])', text) for n in names) or any(e in text for e in emails)
@@ -133,3 +134,36 @@ def _event_text(event):
     organizer = event.get('organizer') or {}
     return ' '.join([event.get('summary', ''), event.get('description', ''), event.get('location', ''),
                      address(organizer), organizer.get('displayName', ''), *people])
+
+
+def _words(text):
+    return re.findall(r'[^\W_]+', (text or '').casefold())
+
+
+def of_company(row, company):
+    """True when `company`, as an e-mail names it, is this job's employer or agency: the same name, or one is the start of the other ("Tour Guide", "Tour Guide GmbH")."""
+    said = _words(company)
+    for name in (_words(_field(row, 'company')), _words(_field(row, 'via'))):
+        short = min(len(said), len(name))
+        if short and (said[:short] == name[:short] or ''.join(said) == ''.join(name)):
+            return True
+    return False
+
+
+def may_be_about(row, company, email):
+    """Whether an e-mail that names `company` may be put on this job, or asked about with it: the job is that company's, or the e-mail has its whole name, its people or their domain.
+    Why (14 Dec 2026, owner's screenshot): "check" in a rejection from another company matched Check Point Software, by the first word of its name (_matches)."""
+    if not company or _nameless(row) or of_company(row, company) or _names_it(row, email, whole=True):
+        return True
+    text = ' '.join(_words(f"{company} {email.get('from', '')} {email.get('subject', '')} {email.get('body', '')[:6000]}"))
+    labels = {d.split('.')[0] for d in re.findall(r'@([\w-]+\.[\w.-]+)', _people(row).lower())} - PLATFORMS
+    return any(re.search(rf'(?<!\w){re.escape(" ".join(_words(label)))}(?!\w)', text) for label in labels)
+
+
+def only_job(apps, company, role):
+    """The one open application at the company an e-mail names, or None: none or several there, or the e-mail names another role (a word each has and the other lacks: the same title in another country)."""
+    waiting = [row for row in apps if company and of_company(row, company) and _field(row, 'stage') not in {*ENDED, *PREPARED_STAGES, 'Saved'}]
+    if len(waiting) != 1:
+        return None
+    named, title = set(_words(role)) - STOP, set(_words(_role(waiting[0]))) - STOP
+    return waiting[0] if named <= title or title <= named else None

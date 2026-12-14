@@ -48,7 +48,7 @@ SCHEMA = {
         'required': ['index', 'not_hiring', 'relevant', 'application', 'company', 'role', 'kind', 'interview_at', 'interview_zone', 'summary', 'feedback'],
         'properties': {
             'index': {'type': 'integer'},
-            'not_hiring': {'type': 'boolean', 'description': 'An appointment, invitation or notice from someone who is not hiring the owner (employment office, benefits, tax, bank, school, doctor)'},
+            'not_hiring': {'type': 'boolean', 'description': 'An appointment, invitation or notice from someone who is not hiring the owner (employment office, benefits, tax, bank, school, doctor, a business partner, client or supplier)'},
             'relevant': {'type': 'boolean', 'description': "About one of the owner's own job applications"},
             'application': {'type': 'integer', 'description': 'Index in the applications list, or -1'},
             'company': {'type': 'string', 'description': 'Hiring company (or platform) named in the item'},
@@ -72,10 +72,11 @@ SYSTEM = """You sort the job-search emails (and calendar events) of the owner of
 - not_hiring: decide this first, by who writes and why. True when the sender is not considering the owner for a job: \
 a public employment or unemployment office and its advisers (a first, advisory or follow-up interview there, a \
 workshop or course it assigns), an unemployment or benefits fund, a tax or other public office, a bank, an insurer, a \
-school, a doctor, a landlord. Such an appointment is often called an "interview" and may ask for a CV, job \
+school, a doctor, a landlord, or a business partner, client, supplier, investor or colleague meeting the owner about \
+their own work together (a project, an audit, a design review, a sale). Such an appointment is often called an "interview" and may ask for a CV, job \
 applications or proof of job search, in any language: it is still not a hiring process. False when that same \
 organisation is the employer (the owner applied for a job there), when it passes on a specific vacancy, and \
-whenever you cannot tell: a call with an unknown person may be a recruiter's. True means relevant is false.
+whenever you cannot tell: a call with an unknown person that says nothing of its matter may be a recruiter's. True means relevant is false.
 - relevant: true only when it is about one of the owner's own applications or hiring processes, or a recruiter or \
 hiring person writes to the owner personally about a specific role. Automated job alerts, newsletters, marketing, \
 "jobs you may like", other people's mail, and one-time sign-in or security codes (even when an applicant system sends \
@@ -87,7 +88,8 @@ platform ("Via") and role title.
 - kind: "Confirmation received" = automatic acknowledgement that the application arrived. "Reply received" = a \
 person or process answered without a time being fixed yet: an invitation to book or pick a slot, an assessment \
 or test link, a recruiter's message. "Interview scheduled" = a specific call or interview was booked for a stated \
-time (the booking confirmation or calendar invite itself), or the employer invites the owner to one at a date and time \
+time (the booking confirmation itself, or an item marked "Calendar invitation for:" a time, even when it asks whether that \
+time works), or the employer invites the owner to one at a date and time \
 it states, even when it asks them to confirm; an invitation to choose or book a slot themselves stays "Reply received". "Rejected" = not moving forward. "Offer" = an offer. \
 \
 "Recruiter outreach" = a recruiter or hiring person pitches the owner a role that isn't in the list (a first \
