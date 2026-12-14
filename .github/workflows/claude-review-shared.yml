@@ -1,7 +1,7 @@
 name: CI · Claude review (reusable)
 # The ONE workflow that reviews a PR with Claude, in every repo of the org (owner, 13 Nov 2026, asked via AskUserQuestion: "Trial Claude on jobadabra (Recommended)", then "We should replace Gitar with something" /
 # "With Claude Code review", and "A+B+D": the Claude review is the pass BEFORE Gitar's first review). A repo's claude-review.yml is only the caller (its triggers and permissions); called with
-# `uses: jobadabra/jobadabra/.github/workflows/claude-review-shared.yml@main`, `secrets: inherit`. The scripts are read from this repo's main, never from a PR; the rules are the caller repo's own `.gitar/review/*.md` on its base branch.
+# `uses: jobadabra/jobadabra/.github/workflows/claude-review-shared.yml@main`, `secrets: inherit`. The scripts are read from this repo's main, never from a PR; the rules are the caller repo's own `.gitar/` files on its base branch (which ones: gitarRules() in tools/claude-review.mjs).
 # Design: one review per PR head = one GitHub review (APPROVE when no high/medium finding, else REQUEST_CHANGES; tools/claude-review.mjs decide()/reviewPayload()). Sonnet on the owner's Claude plan token, read-only tools,
 #   structured output; the script alone posts. A later push is reviewed on the diff since the last reviewed head. A daily cap (repository variable CLAUDE_REVIEW_DAILY_CAP, default 60) stops the plan being drained.
 #   It is a reviewer, not a required check. The action refuses events it does not know ("Unsupported event type: push", run 43512820604), so the callers use workflow_dispatch and issue_comment.
@@ -37,7 +37,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5   # the caller repo's default branch: its CLAUDE.md, AGENTS.md and .gitar/review
+      - uses: actions/checkout@v5   # the caller repo's default branch: its CLAUDE.md, AGENTS.md and .gitar
       - uses: actions/checkout@v5
         with:
           repository: jobadabra/jobadabra   # the scripts live here (public), whichever repo called
