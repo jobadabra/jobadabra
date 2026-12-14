@@ -13,6 +13,7 @@ on:
       mode: {type: string, required: true}            # auto: a pushed head (needs `sha`), manual: the owner's ask
       sha: {type: string, default: ''}                # auto: the head that was pushed; a moved head is skipped
       asked_by: {type: string, default: ''}           # manual: OWNER | MEMBER (comment) or DISPATCH
+      paths: {type: string, default: ''}              # manual: review only these changed paths ("src/ tests/"); words that are no changed path are ignored
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: {required: false}      # the owner's plan token; missing = skipped with a clear line
 
@@ -26,7 +27,8 @@ jobs:
     timeout-minutes: 40   # a hang guard: the first 13 reviews took 1-9 min
     # Why (13 Nov 2026, cr): a review of an older head still running is cancelled by the newer head's run (one group per PR), so a review is never posted on a head that is gone.
     concurrency:
-      group: claude-review-${{ github.repository }}-${{ inputs.pr }}
+      #   Parts of one PR (`paths`) run side by side; one whose head moved meanwhile is not posted (post()).
+      group: claude-review-${{ github.repository }}-${{ inputs.pr }}${{ inputs.paths != '' && format('-{0}', inputs.paths) || '' }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -54,6 +56,7 @@ jobs:
           MODE: ${{ inputs.mode }}
           SHA: ${{ inputs.sha }}
           ASKED_BY: ${{ inputs.asked_by }}
+          PATHS: ${{ inputs.paths }}
           CLAUDE_REVIEW_DAILY_CAP: ${{ vars.CLAUDE_REVIEW_DAILY_CAP }}
         run: node cr-tools/tools/claude-review.mjs gate
       - name: The head of the PR, beside the base branch
@@ -97,6 +100,7 @@ jobs:
           PR: ${{ steps.gate.outputs.pr }}
           HEAD: ${{ steps.gate.outputs.head }}
           FROM: ${{ steps.gate.outputs.from }}
+          PART: ${{ steps.gate.outputs.part }}
         run: node cr-tools/tools/claude-review.mjs post
       - name: Review failed (a plan limit is skipped, anything else stays red)
         if: steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true' && steps.claude.outcome == 'failure'

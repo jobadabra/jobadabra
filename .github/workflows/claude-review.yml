@@ -3,7 +3,7 @@ run-name: Claude review · ${{ inputs.prs || github.event.issue.number || github
 # jobadabra's caller of the shared Claude reviewer (claude-review-shared.yml): only the events that start it. Three ways in (owner, 13 Nov 2026, "Trial Claude on jobadabra" then "replace Gitar"; 14 Nov: "On every push, in parallel with CI"):
 #   every push: a pull_request_target event (opened, synchronize, reopened, ready_for_review) of a non-draft PR starts the job `start`, which dispatches this workflow with `prs` and `sha`, in parallel with CI, not after green
 #     (a dispatch is the path the review action is proven on; the gate skips a draft, a "DONT MERGE" title, a fork and a head already reviewed; a newer push cancels the older head's review in the shared workflow's per-PR group);
-#   the owner's comment "@claude review" / "@claude, review" on a PR (author_association OWNER or MEMBER only): reviews the current head at once, on a draft or a held PR too;
+#   the owner's comment "@claude review" / "@claude, review" on a PR (author_association OWNER or MEMBER only): reviews the current head at once, on a draft or a held PR too; "@claude review src/ tests/" reviews only those changed paths (a big PR, 14 Dec 2026);
 #   workflow_dispatch with `prs` (numbers, space or comma separated) and no `sha`: the same ask, by hand, for a batch (2 at a time).
 # A workflow reached by issue_comment, workflow_dispatch or pull_request_target runs from the default branch: this file only works once it is on main, and a PR can never change it for its own run.
 on:
@@ -11,6 +11,7 @@ on:
     inputs:
       prs: {description: 'PR numbers, space or comma separated', required: true, type: string}
       sha: {description: 'automatic only: the head that went green (empty = the owner asked by hand)', required: false, default: '', type: string}
+      paths: {description: 'review only these changed paths, e.g. src/ tests/ (empty = the whole PR)', required: false, default: '', type: string}
   issue_comment:
     types: [created]
   pull_request_target:   # Why (14 Nov 2026, owner): the default-branch copy of this file runs, never the PR's; the PR's code is only read by the review (the gate refuses a fork)
@@ -49,10 +50,12 @@ jobs:
     outputs:
       prs: ${{ steps.prs.outputs.prs }}
       go: ${{ steps.prs.outputs.go }}
+      paths: ${{ steps.prs.outputs.paths }}
     steps:
       - id: prs
         env:
           INPUT_PRS: ${{ inputs.prs }}
+          INPUT_PATHS: ${{ inputs.paths }}
           COMMENT_PR: ${{ github.event.issue.number }}
           COMMENT_BODY: ${{ github.event.comment.body }}   # through env, never inlined in the script
         run: |
@@ -64,6 +67,8 @@ jobs:
           [ -n "$json" ] && [ "$json" != "[]" ] || { echo "no PR number in: $list" >&2; exit 1; }
           echo "prs=$json" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
+          paths="$INPUT_PATHS"; [ -n "$INPUT_PRS" ] || paths="$(printf '%s\n' "$COMMENT_BODY" | head -n 1 | tr -d '\r' | sed -E 's/^@[[:alpha:]]+[,:]?[[:space:]]+[[:alpha:]]+//')"
+          echo "paths=$(printf '%s' "$paths" | tr -s '[:space:]' ' ' | sed -E 's/^ | $//g')" >> "$GITHUB_OUTPUT"
 
   review:
     name: Claude review of PR ${{ matrix.pr }}
@@ -83,5 +88,6 @@ jobs:
       pr: ${{ format('{0}', matrix.pr) }}
       mode: ${{ inputs.sha != '' && 'auto' || 'manual' }}
       sha: ${{ inputs.sha }}
+      paths: ${{ needs.plan.outputs.paths }}
       asked_by: ${{ github.event_name == 'issue_comment' && github.event.comment.author_association || 'DISPATCH' }}
     secrets: inherit

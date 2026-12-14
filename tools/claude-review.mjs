@@ -7,7 +7,9 @@
 //   Counted from GitHub, not from a counter: our reviews carry `<!-- claude-review sha=<head> -->`; the per-day cap counts them over the 100 most recently updated PRs.
 //   The rules are the repository's own `.gitar/review/*.md`, read from the checked-out BASE branch at run time (never copied into a workflow, never from the PR): what Gitar reviews by, Claude reviews by (owner, 13 Nov 2026: "A+B+D").
 //   A later push is reviewed on the diff since the last reviewed head when that head is still an ancestor (compare says "ahead"), else on the whole PR; the last review's findings are handed over to be re-checked.
-// Usage: node tools/claude-review.mjs gate | post   (env in the workflow; outputs to $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY). Needs GH_TOKEN, GITHUB_REPOSITORY; gate: PR, MODE (auto | manual), ASKED_BY (manual), SHA (auto), CLAUDE_REVIEW_DAILY_CAP.
+//   A part of a big PR (PATHS: "src/ tests/", only asked by hand): on 60 files a run stopped after 15 of its 40 turns and approved with most of src/ unread (14 Dec 2026, #4715), so the diff and the prompt are limited to those paths and the review names them.
+//   A part's approval carries PART, not MARK: the label, READY and our older blocks never take it for an approval of the whole PR. A part that asks for changes carries MARK, so it does block; the next whole review lifts it.
+// Usage: node tools/claude-review.mjs gate | post   (env in the workflow; outputs to $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY). Needs GH_TOKEN, GITHUB_REPOSITORY; gate: PR, MODE (auto | manual), ASKED_BY (manual), SHA (auto), PATHS (manual, optional), CLAUDE_REVIEW_DAILY_CAP.
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,28 +19,30 @@ import {fileURLToPath} from 'node:url';
 export const CAP_DEFAULT = 60;
 export const MAX_FINDINGS = 5;
 const BOT = 'github-actions';   // the login GraphQL reports for a review posted with GITHUB_TOKEN
-const MARK = /<!-- claude-review sha=([0-9a-f]{40})(?: findings=(\S*))? -->/;
+const MARK = /<!-- claude-review sha=([0-9a-f]{40})(?: findings=(\S*))?(?: paths=(\S+))? -->/;
+const PART = /<!-- claude-review-part sha=[0-9a-f]{40} /;   // an approval of some paths only: counted toward the cap, never read as a verdict on the PR
 const GH_RETRY = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
 const gh = (...args) => execFileSync('python3', [GH_RETRY, ...args], {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
 
 /** True for a title that holds the PR (the "DONT MERGE" rule, CLAUDE.md "Shipping and PRs"). */
 export const isHold = title => /DONT MERGE/i.test(title || '');
 
-/** Our reviews among `reviews` ({author:{login}, submittedAt, body}), oldest first: {sha, at, findings, verdict} (findings: the compact list the review carried, [] when unreadable; verdict: APPROVE | REQUEST_CHANGES, read from the headline). */
+/** Our reviews among `reviews` ({author:{login}, submittedAt, body}), oldest first: {sha, at, findings, verdict, part} (part: true when it asked for changes on some paths only; findings: the compact list the review carried, [] when unreadable; verdict: APPROVE | REQUEST_CHANGES, read from the headline). */
 export function ourReviews(reviews) {
   return (reviews || []).filter(Boolean).filter(r => r.author?.login === BOT && MARK.test(r.body || '')).map(r => {
-    const [, sha, packed] = MARK.exec(r.body);
+    const [, sha, packed, paths] = MARK.exec(r.body);
     let findings = [];
     try { findings = packed ? JSON.parse(decodeURIComponent(packed)) : []; } catch { /* a review whose list cannot be read hands none over */ }
     // Fail closed: a headline that is not exactly "✅ Approve" (a truncated or edited body) reads as changes requested, never as an approval.
-    return {sha, at: r.submittedAt, findings, verdict: /^\*\*Claude review: ✅ Approve\*\*/.test(r.body) ? 'APPROVE' : 'REQUEST_CHANGES'};
+    return {sha, at: r.submittedAt, findings, verdict: /^\*\*Claude review: ✅ Approve\*\*/.test(r.body) ? 'APPROVE' : 'REQUEST_CHANGES', part: Boolean(paths)};
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 /** How many of our reviews were submitted since 00:00 UTC of `now`'s day, over the PRs GraphQL listed (`prs`: [{reviews:{nodes}}]). */
 export function reviewsToday(prs, now = Date.now()) {
   const start = Date.parse(new Date(now).toISOString().slice(0, 10) + 'T00:00:00Z');
-  return (prs || []).filter(Boolean).flatMap(p => ourReviews(p.reviews?.nodes)).filter(r => Date.parse(r.at) >= start).length;
+  const nodes = (prs || []).filter(Boolean).flatMap(p => p.reviews?.nodes || []).filter(Boolean);
+  return nodes.filter(r => r.author?.login === BOT && (MARK.test(r.body || '') || PART.test(r.body || '')) && Date.parse(r.submittedAt) >= start).length;
 }
 
 /** The decision for one PR head: {go, reason}. `manual`: the owner's "@claude review" comment (it runs on drafts and held PRs and re-reviews a reviewed head, but never on a fork, a closed PR or over the cap).
@@ -50,7 +54,7 @@ export function decide({pr, repo, manual = false, wantedSha = '', reviews = [], 
     if (pr.isDraft) return {go: false, reason: 'a draft'};
     if (isHold(pr.title)) return {go: false, reason: 'its title says DONT MERGE'};
     if (wantedSha && wantedSha !== pr.head) return {go: false, reason: 'the head moved since this was started'};
-    if (reviews.some(r => r.sha === pr.head)) return {go: false, reason: 'this head is already reviewed'};
+    if (reviews.some(r => r.sha === pr.head && !r.part)) return {go: false, reason: 'this head is already reviewed'};
   }
   if (today >= cap) return {go: false, reason: 'cap', cap};
   return {go: true, reason: manual ? 'asked by "@claude review"' : 'a pushed head'};
@@ -59,6 +63,14 @@ export function decide({pr, repo, manual = false, wantedSha = '', reviews = [], 
 /** The diff base for a re-review: the last reviewed head when it is an ancestor of the new head (`compareStatus` of last...head is "ahead"), else '' (the whole PR against its base). */
 export function diffBase(lastSha, compareStatus) {
   return lastSha && compareStatus === 'ahead' ? lastSha : '';
+}
+
+/** The paths an ask names: the words of `text` that are a changed file or a folder of one (so "@claude review please" stays a whole review). -> {paths, covered: the changed files under them, unknown: words with a "/" that match nothing}. */
+export function pathsFrom(text, files) {
+  const words = [...new Set(String(text || '').split(/[\s,]+/).filter(w => /^[\w.@+][\w.@+/-]*$/.test(w)))];
+  const under = word => files.filter(f => f === word || f.startsWith(word.replace(/\/*$/, '/')));
+  const paths = words.filter(w => under(w).length);
+  return {paths, covered: files.filter(f => paths.some(p => under(p).includes(f))), unknown: words.filter(w => w.includes('/') && !paths.includes(w))};
 }
 
 /** APPROVE when no finding is high or medium, else REQUEST_CHANGES (owner, 5 Nov 2026: "high or medium is fixed now, low is parked": a low finding is listed, never blocks). */
@@ -79,17 +91,19 @@ export function finalError(messages) {
 const ICON = {high: '🔴', medium: '🟠', low: '⚪'};
 
 /** The review to post for `result` ({summary, findings:[{severity,path,line,title,body}]}) of head `sha`: {event, body, comments}. Inline comments only for findings with a path and a line; the body lists every finding
- * so a review that GitHub refuses inline (a line outside the diff) still says all of it. At most MAX_FINDINGS, worst first. */
-export function reviewPayload(result, sha, {from = '', approveAllowed = true} = {}) {
+ * so a review that GitHub refuses inline (a line outside the diff) still says all of it. At most MAX_FINDINGS, worst first. `part` ({paths, covered, total}): the review read those paths only, and says so first. */
+export function reviewPayload(result, sha, {from = '', approveAllowed = true, part = null} = {}) {
   const order = {high: 0, medium: 1, low: 2};
   const findings = [...(result.findings || [])].sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3)).slice(0, MAX_FINDINGS);
   const verdict = verdictOf(findings);
   const event = verdict === 'APPROVE' && !approveAllowed ? 'COMMENT' : verdict;
-  const lines = [`**Claude review: ${verdict === 'APPROVE' ? '✅ Approve' : '⛔ Request changes'}** on \`${sha.slice(0, 7)}\`${from ? ` (the diff since \`${from.slice(0, 7)}\`)` : ''}`, '', String(result.summary || '').trim()];
+  const only = part ? ` of ${part.paths.map(p => `\`${p}\``).join(', ')} only` : '';
+  const lines = [`**Claude review${only}: ${verdict === 'APPROVE' ? '✅ Approve' : '⛔ Request changes'}** on \`${sha.slice(0, 7)}\`${from ? ` (the diff since \`${from.slice(0, 7)}\`)` : ''}`, '', String(result.summary || '').trim()];
+  if (part) lines.splice(1, 0, '', `Covers ${part.covered} of the PR's ${part.total} changed files; it is no verdict on the others.`);
   if (verdict === 'APPROVE' && !approveAllowed) lines.push('', '_Posted as a comment: this repository does not let GitHub Actions approve pull requests._');
   if (findings.length) lines.push('', ...findings.map(f => `- ${ICON[f.severity] || '⚪'} **${f.severity}** ${f.path ? `\`${f.path}${f.line ? `:${f.line}` : ''}\` ` : ''}${f.title || ''}`));
   const packed = encodeURIComponent(JSON.stringify(findings.map(f => ({severity: f.severity, path: f.path, line: f.line, title: f.title})))).slice(0, 4000);
-  lines.push('', `<!-- claude-review sha=${sha} findings=${packed} -->`);
+  lines.push('', `<!-- claude-review${part && verdict === 'APPROVE' ? '-part' : ''} sha=${sha} findings=${packed}${part ? ` paths=${encodeURIComponent(part.paths.join(' '))}` : ''} -->`);
   const comments = findings.filter(f => f.path && f.line).map(f => ({path: f.path, line: Number(f.line), side: 'RIGHT', body: `${ICON[f.severity] || '⚪'} **${f.severity}**: ${f.title || ''}\n\n${f.body || ''}`.trim()}));
   return {event, body: lines.join('\n'), comments};
 }
@@ -167,9 +181,9 @@ export function rulesFrom(dir) {
   return files.map(f => `#### ${f}\n\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}`).join('\n\n');
 }
 
-/** Builds the prompt from tools/claude-review-prompt.md, the facts of this review and the repository's rules. */
-export function promptFor({number, head, base, from, prior, rules = ''}, template) {
-  const range = from ? `\`git diff ${from} ${head}\` (only what changed since the last reviewed head ${from.slice(0, 7)})` : `\`git diff origin/${base}...${head}\` (the whole PR)`;
+/** Builds the prompt from tools/claude-review-prompt.md, the facts of this review and the repository's rules; `part` ({paths, covered}) limits it to those paths and lists their files. */
+export function promptFor({number, head, base, from, prior, rules = '', part = null}, template) {
+  const range = part ? `\`git diff origin/${base}...${head} -- ${part.paths.join(' ')}\` (a part of a big PR: the owner asked for these paths only). Read the diff of every one of these ${part.covered.length} files, and name in \`summary\` any you did not read: ${part.covered.join(', ')}` : from ? `\`git diff ${from} ${head}\` (only what changed since the last reviewed head ${from.slice(0, 7)})` : `\`git diff origin/${base}...${head}\` (the whole PR)`;
   const previous = prior.length ? prior.map(f => `- ${f.severity} ${f.path || ''}${f.line ? ':' + f.line : ''} ${f.title || ''}`).join('\n') : 'none';
   return template.replace('{{pr}}', () => number).replace('{{head}}', () => head).replace('{{range}}', () => range).replace('{{prior}}', () => previous).replace('{{rules}}', () => rules || '(this repository has no `.gitar/review/` rules: review by CLAUDE.md and AGENTS.md)');
 }
@@ -190,27 +204,39 @@ function gate(env = process.env, run = gh) {
     if (verdict.reason === 'cap' && !comments.some(c => (c || '').includes(mark))) run('pr', 'comment', String(number), '-R', repo, '--body', `Claude review cap reached today (${cap} reviews); no review of this head.\n\n${mark}`);
     return;
   }
-  const last = [...reviews].reverse().find(r => r.sha !== pr.head);
+  const files = (env.PATHS || '').trim() ? run('api', '--paginate', `repos/${repo}/pulls/${number}/files?per_page=100`, '--jq', '.[].filename').split('\n').filter(Boolean) : [];
+  const {paths, covered, unknown} = pathsFrom(env.PATHS, files);
+  if (unknown.length) {
+    out('go', 'false');
+    run('pr', 'comment', String(number), '-R', repo, '--body', `Claude review not started: this PR changes nothing under ${unknown.map(p => `\`${p}\``).join(', ')}.`);
+    return summary(`Claude review of #${number}: not run: no changed file under ${unknown.join(', ')}.`);
+  }
+  const part = paths.length ? {paths, covered} : null;
+  const last = part ? null : [...reviews].reverse().find(r => r.sha !== pr.head && !r.part);
   const status = last ? JSON.parse(run('api', `repos/${repo}/compare/${last.sha}...${pr.head}`)).status : '';
   const from = diffBase(last?.sha, status);
   const template = fs.readFileSync(fileURLToPath(new URL('./claude-review-prompt.md', import.meta.url)), 'utf8');
   out('pr', number); out('head', pr.head); out('base', pr.base); out('from', from);
-  out('prompt', promptFor({number, head: pr.head, base: pr.base, from, prior: last?.findings || [], rules: rulesFrom('.gitar/review')}, template));
-  summary(`Claude review of #${number} on ${pr.head.slice(0, 7)}: ${verdict.reason}; review ${today + 1} of ${cap} today${from ? `; diff since ${from.slice(0, 7)}` : ''}.`);
+  // A part asks about its own paths' older findings; a whole review also re-checks what a part found since the last whole one.
+  const prior = part ? (reviews.at(-1)?.findings || []).filter(f => covered.includes(f.path)) : reviews.filter(r => r === last || (r.part && (!last || Date.parse(r.at) >= Date.parse(last.at)))).flatMap(r => r.findings);
+  out('part', part ? JSON.stringify({paths, covered: covered.length, total: files.length}) : '');
+  out('prompt', promptFor({number, head: pr.head, base: pr.base, from, prior, rules: rulesFrom('.gitar/review'), part}, template));
+  summary(`Claude review of #${number} on ${pr.head.slice(0, 7)}: ${verdict.reason}; review ${today + 1} of ${cap} today${from ? `; diff since ${from.slice(0, 7)}` : ''}${part ? `; only ${paths.join(', ')} (${covered.length} of ${files.length} files)` : ''}.`);
 }
 
-/** Posts the review of the head, unless it moved meanwhile; an approval also lifts our own older blocks. */
+/** Posts the review of the head, unless it moved meanwhile; an approval of the whole PR also lifts our own older blocks. */
 export function post(env = process.env, run = gh) {
   const repo = env.GITHUB_REPOSITORY, number = env.PR, head = env.HEAD;
   let result;
   try { result = JSON.parse(env.STRUCTURED || ''); } catch { throw new Error('claude-review: the run returned no structured review (its output is not JSON)'); }
   const live = JSON.parse(run('api', `repos/${repo}/pulls/${number}`)).head.sha;
   if (live !== head) return summary(`Claude review of #${number}: not posted, the head moved from ${head.slice(0, 7)} to ${live.slice(0, 7)} while it ran.`);
-  const payload = reviewPayload(result, head, {from: env.FROM || ''});
+  const part = env.PART ? JSON.parse(env.PART) : null;
+  const payload = reviewPayload(result, head, {from: env.FROM || '', part});
   const file = path.join(os.tmpdir(), `claude-review-${process.pid}.json`);
   const posted = submitReview(payload, p => { fs.writeFileSync(file, JSON.stringify({commit_id: head, ...p})); run('api', '-X', 'POST', `repos/${repo}/pulls/${number}/reviews`, '--input', file); });
   summary(`Claude review of #${number} posted on ${head.slice(0, 7)}: ${posted.event}, ${posted.inline} inline comment(s), ${(result.findings || []).length} finding(s).`);
-  if (verdictOf(result.findings) === 'APPROVE') { const cleared = clearBlocks(repo, number, head, run); if (cleared) summary(`Claude review of #${number}: ${cleared} older "Changes requested" of ours dismissed.`); }
+  if (!part && verdictOf(result.findings) === 'APPROVE') { const cleared = clearBlocks(repo, number, head, run); if (cleared) summary(`Claude review of #${number}: ${cleared} older "Changes requested" of ours dismissed.`); }
   try { const line = usageLine(JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8'))); if (line) summary(line); } catch { /* no execution file: no usage line */ }
 }
 
