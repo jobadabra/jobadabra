@@ -6,6 +6,7 @@
   "guard": "new case 14 Nov 2026: on origin/main the degree menu is given up (capped) when the 26.7 s pick arrives and stays empty; with the AI's time left out of the cap it is picked"
  },
  "sample": "hand-made from education-menus-first-page-1 (the real vendored react-select), no real site",
+ "alone": "its AI answers a menu after 26.7 s, and menus are clicked for one tab at a time",
  "pages": [
   {
    "url": "https://jobs.example.com/acme/menu-pick-slow-ai/application",

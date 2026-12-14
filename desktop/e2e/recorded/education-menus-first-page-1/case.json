@@ -7,6 +7,7 @@
   "failed": "to be measured on main"
  },
  "sample": "react-select 5.8.0 as a hosted application form's education section initialises it (names and values made up)",
+ "alone": "its AI answers each menu after 6 s, and menus are clicked for one tab at a time",
  "pages": [
   {
    "url": "https://jobs.example.com/acme/education-menus/application",

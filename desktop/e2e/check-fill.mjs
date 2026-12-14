@@ -39,10 +39,12 @@ function mainBaseline() {
 const baseFile = flag('--baseline') || mainBaseline(), readBase = () => (baseFile && fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, 'utf8')) : null);
 const base0 = readBase() || {cases: {}};
 const alone = one => replayInTabs([one], {tabs: 1, extensionDir: process.env.REAL_EXTENSION_DIR || undefined}).then(list => list[0], () => undefined);
+const inParallel = results;
 const {results: judged, flaky, notAlone} = await rerunAlone(items, results, {wasRight: name => base0.cases[name] === 'right', replay: alone});
 results = judged;
 if (notAlone.length) console.log(`  not run again alone (too many failed): ${notAlone.join(', ')}`);
 if (flaky.length) console.log(`  FLAKY (failed among parallel tabs, passed alone): ${flaky.join(', ')}`);
+for (const name of flaky) console.log(`    ${name}: ${(inParallel[items.findIndex(one => one.name === name)]?.failures || []).join(' | ').slice(0, 200)}`);
 const verdicts = items.map((one, i) => ({name: one.name, set: one.set, bucket: bucketOf(results[i]), failures: results[i]?.failures || []}));
 if (flag('--json')) fs.writeFileSync(flag('--json'), JSON.stringify(verdicts, null, 1));
 const seconds = Math.round((Date.now() - started) / 1000);

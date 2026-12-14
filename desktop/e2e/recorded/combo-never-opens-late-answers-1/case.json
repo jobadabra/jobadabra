@@ -6,6 +6,7 @@
   "guard": "new case 14 Oct 2026: on origin/main the fill goes silent behind the clicks on the optional combobox and ends in \"dead end: silent\"; the fix gives up on it at ~15 s, types the late answers and the run ends (the form judge says ready). kept #aws #k8s is the second check"
  },
  "sample": "hand-made (the shape of the bake-off's form 4), no real site",
+ "alone": "its menus never open, so each holds the extension's one menu turn until its time is up",
  "pages": [
   {
    "url": "https://jobs.example.com/apply/combo-never-opens",
