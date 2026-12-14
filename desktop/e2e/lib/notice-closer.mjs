@@ -8,7 +8,7 @@ const WINDOW_GONE = /Target page, context or browser has been closed|Execution c
 /**
  * Registers the closer on the app's window: a warning the app raised by itself lies over the page's top buttons for 15 s, so before a press every one is closed
  * (all at once and without waiting: there may be two, or one behind an open pop-up).
- * Why (15 Dec 2026, run 49389617274, settings): Playwright starts this handler and never awaits it, so its error belongs to no step and fails the whole suite. The Profile step
+ * Why (14 Dec 2026, run 49389617274, settings): Playwright starts this handler and never awaits it, so its error belongs to no step and fails the whole suite. The Profile step
  *   quit the app while a notice was being closed, and the run went red with no failed step. With the window gone there is no notice left to close; any other error still fails the run.
  */
 export function closeNoticesBeforeAPress(page, log = console.log) {
