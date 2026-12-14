@@ -19,7 +19,7 @@ from .notion import funnel  # noqa: F401 -- patched by tests/unit/sources/test_d
 from .paths import DATA, REPORTS, load_search_config
 from .ai import engine as _engine
 from .store_access import open_run
-from .sources import describe, feeds, google_jobs
+from .sources import added_boards, describe, feeds, google_jobs
 from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_matches, keep_counts, log_crawl, new_cron_run,
                             new_job_lines, save_run, scoring_plan, starter_sources, top_new, run_stages)
 
@@ -209,8 +209,8 @@ def gather_sources(args, stores, db, feed_list, read_profile, hidden, dismissed,
         apis = start_apis(feed_db) if full_read else None   # every lane from second 0: the free APIs no longer wait for the employer sites (lanes 3/5)
         # Why (lanes 4a, owner, 11 Nov 2026: "Run's deadline, own lane (Recommended)"; L10): a first run's boards lane starts at second 0 with its own
         # board list, beside the slice; before, the slice read that list itself to the read cut and the web search's boards came after it, past the cut:
-        # board jobs on a first run in 1 of 49 runs since 26 Oct. A repeat run starts it in the employer read's scope below. stores: the boards the person added.
-        first = start_boards_first(listed=first_jobs.board_jobs, stores=stores) if full_read and slice_first else None
+        # board jobs on a first run in 1 of 49 runs since 26 Oct. A repeat run starts it in the employer read's scope below. Beside both: the boards the person added.
+        first = added_boards.beside(start_boards_first(listed=first_jobs.board_jobs) if full_read and slice_first else None, stores)
         early = start_early_sites(feed_list, feed_db) if full_read and slice_first else None   # the sites past the slice, downloaded beside it (feed_scan.EarlySites)
         try:   # Why (#3802, 11 Nov 2026): the lane's threads end with the whole gather, whatever raises before the APIs' stage (they were left running)
             if slice_first:
@@ -232,7 +232,7 @@ def gather_sources(args, stores, db, feed_list, read_profile, hidden, dismissed,
             beside = getattr(args, 'discover_beside', False) and full_read and not args.first_jobs
             with batch_scope.concurrent() if beside or (full_read and not slice_first) else contextlib.nullcontext():   # one scope for every reader beside the employer sites
                 if full_read and not slice_first:
-                    first = start_boards_first(stores=stores)
+                    first = added_boards.beside(start_boards_first(), stores)
                 discovery = boards_beside.start() if beside else None
                 try:
                     report, ahead = boards_ahead.scan_beside(feed_list, feed_db, load_search_config(), so_far, due=args.mode in ('scheduled', 'run'), first=first, **({} if early is None else {'early': early}))
@@ -278,13 +278,13 @@ def start_apis(feed_db):
 
 
 # Start the web search's boards before the employer sites, read beside them.
-def start_boards_first(listed=None, stores=None):
+def start_boards_first(listed=None):
     """The job boards' lane (src/sources/boards_first.py Beside; listed: a first run's own board list); None when it cannot start.
     Why (ps E2a-2, owner, 8 Nov 2026: "Both: no waits + background (Recommended)", whose option kept "the boards still start first"): read before
     the employer sites, one board held them to 165 s (run 42451932088, p7: 0 of 13 employer sites read)."""
     from .sources import boards_first
     try:
-        return boards_first.Beside(load_search_config(), listed=listed, stores=stores)
+        return boards_first.Beside(load_search_config(), listed=listed)
     except Exception as error:  # noqa: BLE001 — the full board read reads them
         print(f'Warning: job boards first skipped: {type(error).__name__}: {error}', flush=True)
         return None

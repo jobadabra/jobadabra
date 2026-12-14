@@ -37,7 +37,7 @@ class Beside:
     Run 42451932088, p7: one board read 55-165 s in front of the employer sites, 0 of 13 read (why the boards are beside them, never in front)."""
     NAME = 'job boards first'
 
-    def __init__(self, search, wait=None, listed=None, stores=None):
+    def __init__(self, search, wait=None, listed=None):
         import queue
         import threading
         from ..ai import slots
@@ -51,10 +51,6 @@ class Beside:
             self.step_ended.set()
         end = read_budget.run_end()
         reads = [(self._known, None)] + ([(lambda _wait: self._listed(listed), slots.FIRST)] if listed else [])   # the slice's boards kept its FIRST level
-        if stores is not None:   # the boards the person added, beside the others from second 0 (src/sources/added_boards.py)
-            from ..stores import beside
-            here = beside.opener(stores)   # in this thread: the store's connection is its own
-            reads.append((lambda _wait: self._added(here), None))
         self.count, self.left = threading.Lock(), len(reads)
         self.urls = set()   # the links handed board by board: a list that returns copies of them hands none twice
         self.handed, self.order = {}, []   # {id: job} handed board by board (held, so an id is never reused); the groups' links in the list's order
@@ -145,12 +141,17 @@ class Beside:
             if rest:
                 self._put(rest)
 
-    def _added(self, here):
-        """The boards the person added (the store's list), read exactly as they pasted them; each handed as it ends."""
-        from . import added_boards
-        with here() as stores:
-            boards = added_boards.listed(stores)
-        added_boards.read(self.search, boards, on_board=self._hand)
+    def also(self, read):
+        """One more source of the lane, started now in its own thread: read(on_board) hands each board's jobs as it ends (added_boards.beside, the boards
+        the person added). The lane is open until it ends too. At FIRST, the level of a first press's own local boards: at NORMAL the questions about
+        their pages' links waited 79-96 s behind the search's other calls and 1 of 5 boards was read in time (15 Dec 2026, p10)."""
+        import threading
+        from ..ai import slots
+        from . import read_budget
+        with self.count:
+            self.left += 1
+            self.done.clear()
+        threading.Thread(target=slots.carry(self._read, slots.FIRST), args=(lambda _wait: read(self._hand), read_budget.run_end(), None), name='boards-added', daemon=True).start()
 
     def _hand(self, found):
         """One board's jobs, kept by found_boards.read: judged and queued now, remembered so its group does not queue them twice."""

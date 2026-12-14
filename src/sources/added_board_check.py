@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 
+from ..press import stage
 from . import added_boards, ats, board_check, careers, careers_parse, host_pace, refused_reads
 
 CHECK_SECONDS = 60
@@ -88,8 +89,8 @@ class _Pages:
             except careers.NameNotResolved:
                 self.why = self.why or 'gone'
                 raise
-            except Exception as error:
-                self.why = self.why or ('refuses' if type(error).__name__ == 'Refused' else 'unreadable')
+            except (OSError, ValueError):   # its time is up, the connection broke, or it is no page
+                self.why = self.why or 'unreadable'
                 raise
         return self.pages[url]
 
@@ -120,16 +121,16 @@ def check(raw, search, fetch=None, show=None, decide=None, judge=None, listing=N
     pages = _Pages(fetch or careers.get_text)
     system = ats.detect(url)
     if system and system[0] in ats.FETCHERS:   # a company's jobs page on a known job system: added as an employer (owner, 15 Dec 2026)
-        try:
+        with stage.guard('added board check: job system') as caught:
             jobs = (listing or ats.fetch)(*system)
-        except Exception:  # noqa: BLE001 — a board that is gone or down
+        if caught:   # gone or down
             return {'ok': False, 'reason': 'gone'}
         name = next((job['company'] for job in jobs if job.get('company')), '') or system[1].replace('-', ' ').title()
         return _employer(name, url, *system, jobs, judge)
-    try:
+    with stage.guard('added board check: page') as caught:
         page = pages(url)
-    except Exception:  # noqa: BLE001 — pages.why says what stopped it
-        return {'ok': False, 'reason': pages.why or 'unreadable', 'host': added_boards.host_of(url)}
+    if caught:   # pages.why says what stopped it
+        return {'ok': False, 'reason': pages.why or ('refuses' if caught.reason == 'Refused' else 'unreadable'), 'host': added_boards.host_of(url)}
     host = added_boards.host_of(url)
     board = added_boards.board(_name(board_check.name_of(page, host), host), url)
     if board_check.kind(board, pages)[0] == 'one employer':
@@ -139,9 +140,9 @@ def check(raw, search, fetch=None, show=None, decide=None, judge=None, listing=N
         found = careers.discover(url, pages) or {}   # its home page was pasted: the job page or job system it links to
         if not found.get('slug') or found.get('empty'):
             return {'ok': False, 'reason': 'no_jobs', 'host': host}
-        try:
+        with stage.guard('added board check: job system') as caught:
             jobs = found.get('jobs') or (listing or ats.fetch)(found['ats'], found['slug'])
-        except Exception:  # noqa: BLE001 — its job system does not answer
+        if caught:   # its job system does not answer
             return {'ok': False, 'reason': 'unreadable', 'host': host}
         return _employer(board['name'], url, found['ats'], found['slug'], jobs, judge)
     templates = board_forms.home_templates(board, pages, (url, page)) if _home(url) else []

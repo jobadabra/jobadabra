@@ -15,9 +15,10 @@ from . import careers, read_budget
 from ..ai import slots
 from ..press import stage
 
-KIND, ORIGIN = 'Job board', 'Your list'   # the employer row's kind and origin of a board the person added (desktop/renderer/employers-view.js ownBoard)
+KIND, ORIGIN = 'Job board', 'Your list'   # the employer row's kind and origin of a board the person added (added_board_check.py _row gives it, the app saves it)
 MAX_BOARDS = 10      # owner, 15 Dec 2026: 10 a person, so the boards Jobadabra finds keep their time
 BOARD_SECONDS = 30   # for one board's first page; a slower one is read by the next search
+PLACES = 20          # places of a board's relevant jobs kept to name its countries
 WORKERS = 4          # boards read at once, each its own site
 
 
@@ -27,7 +28,7 @@ def _file():
 
 
 def kept():
-    """{address: {host, state, jobs, relevant, at}}: what the last read of each added board gave."""
+    """{address: {host, state, jobs, relevant, places, at}}: what the last read of each added board gave."""
     try:
         data = json.loads(_file().read_text())
         return data if isinstance(data, dict) else {}
@@ -55,6 +56,20 @@ def listed(stores):
     rows.sort(key=lambda row: str(row.get('added') or row.get('created_at') or ''))
     boards = [board(row.get('name'), row.get('feed') or row.get('careers_url') or '') for row in rows]
     return [one for one in boards if one['host'] and one['search_url'].startswith('https://')][:MAX_BOARDS]
+
+
+def beside(lane, stores):
+    """The boards' lane with the person's own boards read in it too, from its start; the lane as given (None: there is none; no store: no list)."""
+    if lane is not None and stores is not None:
+        from ..stores import beside as store_beside
+        here = store_beside.opener(stores)   # in the run's thread: the store's connection is its own
+
+        def own(on_board):
+            with here() as mine:
+                boards = listed(mine)
+            read(lane.search, boards, on_board=on_board)
+        lane.also(own)
+    return lane
 
 
 def timed(fetch, clock):
@@ -99,6 +114,7 @@ def read(search, boards, on_board=None, fetch=None, show=None, judge=None):
             print(f"Your job boards: {item['name']} {len(jobs)} job(s), {len(relevant)} relevant" + (f' (not read: {caught.reason})' if caught else
                   ' (refuses automated reading)' if state == 'browser' else ''), flush=True)
             notes[item['search_url']] = {'host': item['host'], 'state': 'ok' if jobs else str(state), 'jobs': len(jobs), 'relevant': len(relevant),
+                                         'places': sorted({str(job.get('location') or '')[:80] for job in relevant} - {''})[:PLACES],   # facts(): the countries it gave jobs in
                                          'at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
             found += jobs
             if jobs and on_board:
@@ -109,12 +125,16 @@ def read(search, boards, on_board=None, fetch=None, show=None, judge=None):
 
 
 def facts(countries=None):
-    """What may be shared about them: a site's name and the countries searched, only for a board whose last read gave jobs in the person's roles and places.
-    Never its address (the person's own search is in it). The site gives a board to everyone once 3 installs sent it, or on the owner's word."""
-    hosts = sorted({note['host'] for note in kept().values() if note.get('relevant') and note.get('host')})
-    if not hosts:
+    """What may be shared about them: a site's name and the countries its last read gave jobs in for the person's roles and places, of the ones they search
+    (countries: those ids; a board for Poland says nothing of the Germany also searched, #4760). No such job, or no known country: not shared. Never its address (the person's own search is in it). The site gives a board to everyone once 3 installs sent it, or on the owner's word."""
+    from .. import pool_tags
+    gave = {}
+    for note in kept().values():
+        if note.get('host') and note.get('places'):
+            gave.setdefault(note['host'], set()).update(pool_tags.countries(note['places']))
+    if not any(gave.values()):
         return []
     if countries is None:
         from ..contribute import fine_tags
         countries = fine_tags()['countries']
-    return [{'host': host, 'kind': 'board_host', 'board': {'countries': sorted(countries)}} for host in hosts] if countries else []
+    return [{'host': host, 'kind': 'board_host', 'board': {'countries': sorted(seen & set(countries))}} for host, seen in sorted(gave.items()) if seen & set(countries)]

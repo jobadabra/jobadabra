@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from src import site_facts_gate, time_budget
-from src.ai import board_ideas
+from src.ai import board_ideas, slots
 from src.sources import added_boards, boards_first, careers, read_budget
 
 _READER = careers.READER
@@ -136,12 +136,14 @@ class TheLane(Added):
         second = f'{PASTED}&page=2'
         pages = {PASTED: page('Night Nurse', more=f'<link rel="next" href="{second.replace("&", "&amp;")}">'), second: page('Ward Nurse')}
         time_budget.start(180)
+        levels, judge = [], lambda jobs: levels.append(slots.level()) or nurses(jobs)
         with mock.patch('src.sources.board_reader.read', return_value=iter(())), mock.patch('src.sources.feeds.triage'), \
-                mock.patch('src.sources.board_yield.is_relevant', nurses), mock.patch('src.sources.board_yield.placed', list), \
+                mock.patch('src.sources.board_yield.is_relevant', judge), mock.patch('src.sources.board_yield.placed', list), \
                 mock.patch.object(careers, 'get_text', side_effect=lambda url: pages[url]), redirect_stdout(io.StringIO()):
-            lane = boards_first.Beside(SEARCH, stores=stores(row('Harbour Jobs', PASTED)))
+            lane = added_boards.beside(boards_first.Beside(SEARCH), stores(row('Harbour Jobs', PASTED)))
             self.assertTrue(lane.done.wait(10))
         self.assertEqual(lane.urls, {'https://harbourjobs.example/job/0-night-nurse', 'https://harbourjobs.example/job/0-ward-nurse'})
+        self.assertIn(slots.FIRST, levels, "its questions do not wait behind the search's other calls")
 
     def test_a_store_that_does_not_answer_stops_nothing_else(self):
         def down(active=True):
@@ -149,7 +151,7 @@ class TheLane(Added):
         broken = SimpleNamespace(name='memory', matches=None, employers=SimpleNamespace(list=down))
         time_budget.start(180)
         with mock.patch('src.sources.board_reader.read', return_value=iter(())), redirect_stdout(io.StringIO()) as said:
-            self.assertTrue(boards_first.Beside(SEARCH, stores=broken).done.wait(10))
+            self.assertTrue(added_boards.beside(boards_first.Beside(SEARCH), broken).done.wait(10))
         self.assertIn('job boards first skipped', said.getvalue())
 
 
@@ -160,6 +162,8 @@ class WhatIsShared(Added):
         facts = added_boards.facts(countries=['gb'])
         self.assertEqual(facts, [{'host': 'harbourjobs.example', 'kind': 'board_host', 'board': {'countries': ['gb']}}])
         self.assertEqual(site_facts_gate.shareable(facts), facts)
+        self.assertEqual(added_boards.facts(countries=['de', 'gb']), facts, 'only where it gave jobs, not every country searched (#4760)')
+        self.assertEqual(added_boards.facts(countries=['de']), [])
         self.assertEqual(site_facts_gate.shareable([{**facts[0], 'url': PASTED}]), [], 'a fact with an address is never sent')
 
     def test_a_board_others_added_is_read_from_its_home_page(self):
