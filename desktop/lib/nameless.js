@@ -20,6 +20,9 @@ export function nameless(line) {
 const EXPLAINS = /^(?:Traceback |\s+File "|\s{4,}\S|(?:[\w.]+\.)?\w*(?:Error|Exception)\b|[\w.]+\.py: error: |Warning: |Technical: |AI (?:limit|stopped)|⏱)/;
 /** The last output lines of a failed run, as a report may carry them: each explaining line without names, any other line replaced by a fixed note. Takes an array of lines, gives one as long. */
 export const namelessTail = lines => lines.map(line => (EXPLAINS.test(String(line)) ? nameless(line) : KEPT));
+const OURS = /^(?:stopped by the app: |exit -?\w+, no error line$|[\w.]*Exit$)/;   // the app's own words for how a run ended (lib/run-failure.js runFailure), or an error's bare kind
+/** A failed run's one error line, as a report may carry it: the app's own words as they are, an explaining line without names, any other line replaced by the fixed note. */
+export const namelessError = error => (OURS.test(String(error)) ? String(error) : namelessTail([error])[0]);
 // The engine's sentences for something only the person can change (their key, plan, credit, sign-in or connection): the app tells them; it is no error of ours, so Sentry is not told (APP-53, 59, 5W, 5X).
 // Our own telemetry still counts it.
 const THEIRS = /^(?:not checked: |AI limit reached\b|\d+ job\(s\) not (?:scored|read by AI)\b.*(?:key was refused|limit was reached|signed out))/i;

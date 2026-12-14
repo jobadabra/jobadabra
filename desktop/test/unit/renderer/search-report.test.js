@@ -22,7 +22,7 @@ test('the record keeps listed fields and drops anything else, including text and
 
 test('every listed field is the one the privacy page names, and the family list equals the engine\'s', () => {
   const reads = READ_METHODS.flatMap(method => READ_MEASURES.map(measure => `read_${method}_${measure}`));
-  assert.deepEqual(Object.keys(FIELDS).sort(), ['city', 'country', 'engine', 'family', 'first_fit70_s', 'first_s', 'fit70', 'in_places', 'nth', 'result', 'runs_to_fit70', 'scored', 'tenth_s', 'trigger', ...reads].sort());
+  assert.deepEqual(Object.keys(FIELDS).sort(), ['ai_version', 'city', 'country', 'engine', 'family', 'first_fit70_s', 'first_s', 'fit70', 'in_places', 'nth', 'result', 'run_scored', 'runs_to_fit70', 'scored', 'tenth_s', 'time_up', 'trigger', ...reads].sort());
   const readPy = readScreenSource(new URL('../../../../src/read_methods.py', import.meta.url), 'utf8');
   assert.deepEqual(READ_METHODS, readPy.match(/^METHODS = \(([^)]*)\)/m)[1].match(/'(\w+)'/g).map(s => s.slice(1, -1)), 'the engine names the same methods');
   assert.deepEqual(READ_MEASURES, readPy.match(/^MEASURES = \(([^)]*)\)/m)[1].match(/'(\w+)'/g).map(s => s.slice(1, -1)));
@@ -44,6 +44,31 @@ test('one report per finished run: the nth search and the runs until the first 7
   assert.equal(c.result, 'done');
   storage.saveSettings({telemetry: false});
   assert.equal(await reportSearch(storage, telemetry, {startedAt: 't', ok: true}, async () => assert.fail('no measuring when reports are off')), null);
+});
+
+// Why (15 Dec 2026, owner: "Yes, add both"): a search cut at its time limit read "done, 0 scored", the same as one that found nothing new, and no one could tell which Antigravity ran.
+test('a report says that its time ran out, how many jobs the whole search scored and the AI tool\'s version number only', async () => {
+  const send = async (info, engine, version) => {
+    const storage = storageWith({aiEngine: engine}), telemetry = create(storage, {version: '1', fetcher: async () => ({ok: true})});
+    const exec = async () => ({code: 0, stdout: JSON.stringify({...measured, scored: 0, run_scored: 14})});
+    return reportSearch(storage, telemetry, {startedAt: 't', ok: true, ...info}, exec, undefined, async () => version);
+  };
+  const cut = await send({endedByTime: true}, 'antigravity', '1.2.1');
+  assert.deepEqual([cut.time_up, cut.scored, cut.run_scored, cut.ai_version], [1, 0, 14, '1.2.1']);
+  const whole = await send({}, 'antigravity', '');
+  assert.deepEqual([whole.time_up, whole.ai_version], [0, undefined]);
+  for (const odd of ['1.2', '1.2.1 (Ann)', 'v1.2.1']) assert.equal((await send({}, 'antigravity', odd)).ai_version, undefined);
+});
+
+test('the AI tool\'s version is read from its own --version, digits only, and never asked when the AI is no tool on this computer', async () => {
+  const {toolVersion} = await import('../../../lib/ai/tool-version.js');
+  const says = text => (file, args, options, done) => { assert.deepEqual(args, ['--version']); done(null, text); };
+  const binaries = {antigravity: () => '/x/agy', codex: () => '/x/codex', cli: () => ''};
+  assert.equal(await toolVersion('antigravity', {binaries, run: says('agy version 1.1.0 (build ann@mac)\n')}), '1.1.0');
+  assert.equal(await toolVersion('codex', {binaries, run: says('codex-cli 0.98.0')}), '0.98.0');
+  assert.equal(await toolVersion('codex', {binaries, run: (file, args, options, done) => done(new Error('no'))}), '');
+  const never = () => assert.fail('nothing to run');
+  assert.deepEqual([await toolVersion('cli', {binaries, run: never}), await toolVersion('api', {binaries, run: never})], ['', '']);
 });
 
 test('a failed or stopped search sends only its outcome: no measuring, no count of searches', async () => {

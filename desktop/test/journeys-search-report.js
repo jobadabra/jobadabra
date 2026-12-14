@@ -9,9 +9,9 @@ test('scenario: a search that read its sources every way ends: the request sent 
   const files = {}, settings = {}, posted = [];
   const storage = {settings: () => settings, saveSettings: next => Object.assign(settings, next), secret: () => '', readText: name => files[name], writeText: (name, text) => { files[name] = text; }};
   const telemetry = create(storage, {version: '1', fetcher: async (_url, options) => { posted.push(JSON.parse(options.body)); return {ok: true}; }});
-  const measured = {family: 'hospitality', country: 'CH', city: 'zurich', in_places: 40, scored: 12, fit70: 3, first_s: 9, tenth_s: 41, first_fit70_s: 77,
+  const measured = {family: 'hospitality', country: 'CH', city: 'zurich', in_places: 40, scored: 12, run_scored: 14, fit70: 3, first_s: 9, tenth_s: 41, first_fit70_s: 77,
     ...Object.fromEntries(READ_METHODS.flatMap(method => READ_MEASURES.map(measure => [`read_${method}_${measure}`, 1])))};
-  await reportSearch(storage, telemetry, {startedAt: 't', ok: true, trigger: 'schedule'}, async () => ({code: 0, stdout: JSON.stringify(measured)}));
+  await reportSearch(storage, telemetry, {startedAt: 't', ok: true, trigger: 'schedule', endedByTime: true}, async () => ({code: 0, stdout: JSON.stringify(measured)}), undefined, async () => '1.2.1');
   await telemetry.flush();
   const sent = posted.flatMap(body => body.events || body).find(item => item.kind === 'search');
   assert.deepEqual(Object.keys(FIELDS).filter(field => !(field in sent)), []);

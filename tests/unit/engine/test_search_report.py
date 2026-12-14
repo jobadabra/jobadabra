@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from src import role_kinds, search_report  # noqa: E402
 
-FIELDS = {'family', 'country', 'city', 'in_places', 'scored', 'fit70', 'first_s', 'tenth_s', 'first_fit70_s'}
+FIELDS = {'family', 'country', 'city', 'in_places', 'scored', 'run_scored', 'fit70', 'first_s', 'tenth_s', 'first_fit70_s'}
 
 
 def jobs_db(rows):
@@ -59,7 +59,13 @@ class SearchReportTests(unittest.TestCase):
         rows = [('Zurich', f'2026-10-18T10:00:{5 + i:02d}Z', f'2026-10-18T10:00:{20 + i:02d}Z', 80 if i == 3 else 40) for i in range(12)]
         rows += [('Mars', '2026-10-18T10:00:02Z', '2026-10-18T10:00:03Z', 90), ('Zurich', '2026-10-17T09:00:00Z', None, 0)]
         got = search_report.timings(jobs_db(rows), '2026-10-18T10:00:00Z', lambda location, title: location == 'Zurich')
-        self.assertEqual(got, {'in_places': 12, 'scored': 12, 'fit70': 1, 'first_s': 5, 'tenth_s': 14, 'first_fit70_s': 23})
+        self.assertEqual(got, {'in_places': 12, 'scored': 12, 'run_scored': 13, 'fit70': 1, 'first_s': 5, 'tenth_s': 14, 'first_fit70_s': 23})
+
+    def test_a_job_found_earlier_and_scored_now_counts_in_run_scored_only(self):
+        """14 Dec 2026: a repeat press that scored yesterday's jobs read "0 scored", as one that scored nothing."""
+        db = jobs_db([('Zurich', '2026-10-17T09:00:00Z', '2026-10-18T10:01:00Z', 50), ('Zurich', '2026-10-17T09:00:00Z', '2026-10-17T10:00:00Z', 50)])
+        got = search_report.timings(db, '2026-10-18T10:00:00Z', lambda location, title: True)
+        self.assertEqual((got['in_places'], got['scored'], got['run_scored']), (0, 0, 1))
 
     def test_the_report_carries_how_the_sources_were_read_when_the_search_counted_them(self):
         from unittest import mock
@@ -72,7 +78,7 @@ class SearchReportTests(unittest.TestCase):
 
     def test_a_search_that_found_nothing_has_no_seconds(self):
         got = search_report.timings(jobs_db([]), '2026-10-18T10:00:00Z', lambda *_: True)
-        self.assertEqual(got, {'in_places': 0, 'scored': 0, 'fit70': 0, 'first_s': None, 'tenth_s': None, 'first_fit70_s': None})
+        self.assertEqual(got, {'in_places': 0, 'scored': 0, 'run_scored': 0, 'fit70': 0, 'first_s': None, 'tenth_s': None, 'first_fit70_s': None})
 
     def test_the_record_has_only_listed_fields_and_a_family_from_the_fixed_list(self):
         from unittest import mock
