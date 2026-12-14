@@ -94,7 +94,7 @@ test('a search that cannot be measured says why in the app log, never silently',
 
 test('Settings and the privacy page both say that search counts and times are sent', () => {
   const read = file => readScreenSource(new URL(file, import.meta.url), 'utf8');
-  assert.match(read('../../../renderer/index.html'), /After each search: how many jobs it found and scored, and how many seconds it took/);
+  assert.match(read('../../../renderer/index.html'), /After each search: how many jobs it found and scored, how many seconds it took, whether it stopped at its time limit, and your AI tool's version/);
 });
 
 siteTest('the privacy page says that search counts and times are sent', () => {

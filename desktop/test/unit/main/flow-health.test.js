@@ -102,6 +102,19 @@ test('the app quit in the middle: the next start says so once, under the version
   assert.equal(third.sent.reports.length, 0);
 });
 
+// Owner, 15 Dec 2026 ("Yes, as written"): our alert names the person's e-mail address only when the version that ran the attempt said so in its own words (Settings and the first start).
+test('a report says the e-mail address was told about, never for an attempt an older version ran, and never to PostHog', () => {
+  const one = app();
+  createFlowHealth(one.deps).start('gmail', 'truto').step('consent');
+  assert.equal(one.sent.reports[0].mailTold, true);
+  const next = app({files: one.files, version: '0.9.50'}), flows = createFlowHealth(next.deps);
+  assert.equal(next.ends()[0].mailTold, undefined);
+  flows.start('gmail', 'truto').end('ok');
+  assert.equal(next.ends()[1].mailTold, true);
+  for (const {props} of [...one.sent.events, ...next.sent.events]) assert.equal('mailTold' in props, false);
+  assert.equal(JSON.stringify(next.sent.reports).includes('@'), false);   // the report itself never holds an address
+});
+
 test('a finished or abandoned attempt is not told again at the next start; a broken file is an empty one', () => {
   const one = app(), flows = createFlowHealth(one.deps);
   flows.start('gmail', 'truto').end('ok');
