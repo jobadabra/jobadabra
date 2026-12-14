@@ -20,7 +20,7 @@ from .paths import DATA, REPORTS, load_search_config
 from .ai import engine as _engine
 from .store_access import open_run
 from .sources import describe, feeds, google_jobs
-from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_matches, log_crawl, new_cron_run,
+from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_matches, keep_counts, log_crawl, new_cron_run,
                             new_job_lines, save_run, scoring_plan, starter_sources, top_new, run_stages)
 
 from . import time_budget
@@ -82,6 +82,7 @@ def search(args, stores=None):
         imported = filter_jobs(args, db, imported)
         backfill_descriptions(db)
         score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget)
+        keep_counts(run)   # with its scores
         keep_late_apis(apis, so_far, wait=True)
         keep_late_boards(lane, so_far, wait=True)   # the last of the boards' groups before the run's matches are saved (lanes 4a), waited for to the run's end
         open_urls = save_matches(args, stores, db, run, report, hidden, dismissed, started)
@@ -201,6 +202,8 @@ def plan_sources(args, stores, db, sources, run):
 def gather_sources(args, stores, db, feed_list, read_profile, hidden, dismissed, run):
     with feeds.database(DATA / 'jobs.sqlite') as feed_db:
         so_far = jobs_so_far.SoFar(db)   # each source's jobs in the list as soon as it is read, not all at the end (owner, 18 Oct 2026); before the slice, so its jobs stay "new" in the count
+        so_far.counted = lambda first: keep_counts(run, first)
+        keep_counts(run)   # from here the app can end the run at any moment and still read what it added
         full_read = args.mode in ('scheduled', 'run') and not args.only_visits
         slice_first = args.first_jobs and args.score_max and not args.only_visits and read_profile
         apis = start_apis(feed_db) if full_read else None   # every lane from second 0: the free APIs no longer wait for the employer sites (lanes 3/5)
@@ -387,6 +390,7 @@ def import_sources(db, report, so_far, run):
     from .sources import feed_facts
     feed_facts.keep_seen(db, report)   # employers not read because their lists are unchanged: their jobs are still listed
     run.update(crawl_counts(report, imported))
+    keep_counts(run)
     # What this refresh added, by place (owner, 7 Oct 2026: "we should understand what's being added, what's being removed").
     new_here = Counter(store.place_name(job.get('location')) for job, status in zip(report.get('jobs', []), imported) if status == 'new')
     if new_here:
