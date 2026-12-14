@@ -62,7 +62,7 @@ export function createRowApply(job, {rerender}) {
   const sayChecking = () => wired.toastMessage(t('pagesJobs.checkingReadiness'), [job.title, job.company].filter(Boolean).join(' · '), jobPlace(job), 'info');
   const queuedInBackground = result => {
     const outcome = applyDialogOutcome(result);
-    if (!outcome.close) { wired.toastMessage('Apply did not start', outcome.error || result.error || outcome.outcomes?.[0]?.reason || t('helperFlow.applyStartFallback'), jobPlace(job), 'warn'); return; }
+    if (!outcome.close) { wired.toastMessage(t('pagesControlStatus.applyNotStarted'), outcome.error || result.error || outcome.outcomes?.[0]?.reason || t('helperFlow.applyStartFallback'), jobPlace(job), 'warn'); return; }
     wired.startedApplying(job); rerender();
     wired.toastMessage(outcome.toast.title, outcome.toast.body, outcome.toast.target, outcome.toast.tone);
   };

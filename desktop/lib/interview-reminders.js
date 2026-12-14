@@ -2,6 +2,8 @@
 // (Applications → Next interview, filled by the Gmail and Calendar check). A Mac notification comes 10 and 1 minute
 // before an interview so the recording gets started, and a recording is matched to the job whose interview time is close
 // to when it began. It only ever suggests: the job is confirmed by saving, and the consent box stays the user's tick.
+import {completionText} from '../i18n/completion-notices.js';
+
 export const MINUTES = [10, 1];
 export const MATCH_WINDOW_MIN = 45;   // a recording starting this close to an interview's time belongs to it (likely)
 const MIN = 60000;
@@ -30,11 +32,11 @@ export function due(jobs, sent = {}, now = Date.now(), minutes = MINUTES) {
   return out;
 }
 
-export function text(item) {
-  const job = item.job;
-  const who = job.company || job.title || 'your interview';
-  const time = item.minutes <= 0 ? 'starts now' : item.minutes === 1 ? 'starts in 1 minute' : `starts in ${item.minutes} minutes`;
-  return {title: `Interview with ${who} ${time}`, body: `${job.title ? `${job.title}. ` : ''}Open Interviews to start the recording (tick that everyone agreed).`};
+/** One reminder's words in the person's language: the notification and its line behind the bell. */
+export function text(item, locale = 'en') {
+  const {company, title} = item.job, say = (key, values) => completionText(locale, key, values);
+  const key = item.minutes <= 0 ? 'interviewNow' : item.minutes === 1 ? 'interviewOne' : 'interviewSoon';
+  return {title: say(key, {who: company || title || say('yourInterview'), minutes: item.minutes}), body: `${title ? `${title}. ` : ''}${say('interviewBody')}`};
 }
 
 // The job an interview at `at` (a recording's start) belongs to: the closest Next interview within the window, if it is clearly

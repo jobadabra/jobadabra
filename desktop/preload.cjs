@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onApplyProgress: callback => ipcRenderer.on('applyProgress', (_, text) => callback(text)),
   retrySave: call('retrySave'),
   onRunEnded: callback => ipcRenderer.on('runEnded', (_, run) => callback(run)),   // a finished run for the window to announce (lib/app-notify.js announceRuns)
-  noticesList: call('noticesList'), noticeKeep: call('noticeKeep'), noticesSeen: call('noticesSeen'), noticesRead: call('noticesRead'),
+  noticesList: call('noticesList'), noticeKeep: call('noticeKeep'), noticesRead: call('noticesRead'),
   onNotices: callback => ipcRenderer.on('notices', () => callback()),   // the history has a new line (lib/notice-history.js)
   onToast: callback => ipcRenderer.on('toast', (_, toast) => callback(toast)),
   onOpenTarget: callback => { ipcRenderer.on('openTarget', (_, target) => callback(target)); ipcRenderer.send('appLinksReady'); },   // a clicked notification (lib/targets.js)

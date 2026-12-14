@@ -74,3 +74,26 @@ test('no notice says "Click to…": in a toast a click closes it, in any languag
     for (const key of ['failedBody', 'look', 'fewMore', 'gmailDisconnected', 'gmailWhy']) assert.doesNotMatch(completionText(locale, key), /click|klick|cliqu|clic\b|apas|нажм/i, `${locale} ${key}`);
   }
 });
+
+// Owner, 14 Dec 2026: "Since now we have a notification tab... the toast notifications can disappear automatically."
+test('every toast goes by itself, one with a step later, and waits while the pointer is on it', t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const kinds = [
+    [8000, () => toastMessage('Copied', 'On the clipboard.', null, 'good')],
+    [15000, () => toastMessage({title: 'Switched to Claude Code', body: '', action: {label: 'Undo', run() {}}, tone: 'good'})],
+    [15000, () => toastMessage({title: 'Gmail did not answer', body: 'x', target: {run: 1}, tone: 'warn', notice: true, kept: true})],
+    [15000, () => toastMessage('Not saved', 'The file is open in another program.', null, 'bad')],
+    [15000, () => askWhy({fit: 80})],
+  ];
+  for (const [ms, make] of kinds) {
+    const name = make().textContent;
+    t.mock.timers.tick(ms - 1); assert.equal(toasts(), 1, `${name}: still there`);
+    t.mock.timers.tick(1); assert.equal(toasts(), 0, `${name}: gone after ${ms} ms`);
+  }
+  const held = toastMessage('Copied', 'On the clipboard.', null, 'good');
+  t.mock.timers.tick(5000); held.dispatch('pointerenter');
+  t.mock.timers.tick(60000); assert.equal(toasts(), 1, 'the pointer holds it');
+  held.dispatch('pointerleave');
+  t.mock.timers.tick(2999); assert.equal(toasts(), 1, 'the rest of its time');
+  t.mock.timers.tick(1); assert.equal(toasts(), 0);
+});

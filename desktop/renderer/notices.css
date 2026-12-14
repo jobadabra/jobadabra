@@ -1,6 +1,7 @@
-/* The notifications history (pages/notices.js): the bell's dot and the drawer's one-line rows. The frame is the job drawer's (job-drawer.css). */
+/* The notifications history (pages/notices.js): the bell's number and the drawer's rows. The frame is the job drawer's (job-drawer.css). */
 .nav-tools .notice-bell { position: relative; }
-.notice-bell.has-new::after { content: ''; position: absolute; top: 5px; left: calc(50% + 5px); width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.notice-count { position: absolute; top: 0; left: calc(50% + 2px); min-width: 16px; height: 16px; margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-xs); }
+.notice-count[hidden] { display: none; }
 .job-drawer.notices { width: min(600px, 100%); }
 .notices-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-2); }
 .notices-head h2 { flex: 1; margin: 0; font-size: var(--fs-lg); }
@@ -10,11 +11,18 @@
 .notice-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 44px; }
 .notice-row + .notice-row { border-top: 1px solid var(--line); }
 .notice-row .icon { width: 17px; height: 17px; }
-.notice-words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice-words { padding: var(--sp-2) 0; overflow-wrap: anywhere; }   /* the whole text: a toast goes by itself, so this is where it is read */
 .notice-words b { font-weight: 500; }
 .notice-row.is-new .notice-words b { font-weight: 700; }
 .notice-row.is-new .notice-new { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
 .notice-time { font-size: var(--fs-sm); white-space: nowrap; }
 .notice-row button { justify-self: end; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; }
+.notice-when { display: grid; align-items: center; justify-items: end; }
+.notice-when > * { grid-area: 1 / 1; }
+/* "Mark as read on hover" (owner, 14 Dec 2026): it takes the time's place on the line the pointer or the keyboard is on. */
+.notice-row .notice-mark { padding: 0; font-weight: 500; opacity: 0; }
+.notice-row:is(:hover, :focus-within) .notice-mark { opacity: 1; }
+.notice-row.is-new:is(:hover, :focus-within) .notice-time { visibility: hidden; }
+@media (hover: none) { .notice-row .notice-mark { opacity: 1; } .notice-row.is-new .notice-time { visibility: hidden; } }
 .notices-empty { display: grid; place-content: center; min-height: 60%; text-align: center; }
 .notices-empty[hidden] { display: none; }

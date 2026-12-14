@@ -316,7 +316,7 @@
       <button class="nav" data-view="settings"><i data-icon="settings"></i><span data-i18n="screenCommon.settings" data-i18n-slot>Settings</span></button>
       <button class="allowance-chip" id="allowance-chip" hidden aria-live="polite"><span class="allowance-chip-plan" id="allowance-chip-plan"></span><span class="allowance-chip-text" id="allowance-chip-text"></span><span class="allowance-chip-bar"><i id="allowance-chip-fill"></i></span></button>
       <div class="nav-tools">
-        <button class="theme-toggle notice-bell" id="nav-notices" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" data-i18n-title="noticeHistory.title" data-i18n-aria-label="noticeHistory.title"><i data-icon="bell"></i></button>
+        <button class="theme-toggle notice-bell" id="nav-notices" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" data-i18n-title="noticeHistory.title" data-i18n-aria-label="noticeHistory.title"><i data-icon="bell"></i><span class="nav-badge tone-warn notice-count" id="nav-notices-count" hidden></span></button>
         <button class="nav" id="nav-feedback" title="Send feedback: tell the maker what works and what doesn't" aria-label="Send feedback" data-i18n-title="screenStaticAttributes.text11" data-i18n-aria-label="screenStaticMain.text19"><i data-icon="chat"></i><span hidden data-i18n="screenStaticMain.text19">Send feedback</span></button>
         <button class="theme-toggle" id="theme-toggle" title="Switch theme" aria-label="Switch theme" data-i18n-title="screenStaticAttributes.text12" data-i18n-aria-label="screenStaticAttributes.text12"><i data-icon="moon"></i><span id="theme-toggle-label" hidden data-i18n="screenStaticMain.text20">Dark theme</span></button>
         <button class="theme-toggle rail-toggle" id="rail-toggle" title="Collapse the menu" aria-label="Collapse the menu" data-i18n-title="screenStaticAttributes.text13" data-i18n-aria-label="screenStaticAttributes.text13"><i data-icon="collapse"></i><span id="rail-toggle-label" hidden data-i18n="screenStaticMain.text21">Collapse menu</span></button>
@@ -1895,7 +1895,7 @@
   <div class="job-drawer-layer" id="notices-layer" hidden>
     <div class="job-drawer-backdrop" id="notices-backdrop"></div>
     <aside class="job-drawer notices" role="dialog" aria-labelledby="notices-title">
-      <div class="notices-head"><h2 id="notices-title" data-i18n="noticeHistory.title">Notifications</h2><button type="button" class="link small" id="notices-read" data-i18n="noticeHistory.markAll" hidden>Mark all read</button><button type="button" class="icon-btn" id="notices-close" title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
+      <div class="notices-head"><h2 id="notices-title" data-i18n="noticeHistory.title">Notifications</h2><button type="button" class="link small" id="notices-read" data-i18n="noticeHistory.markAll" hidden>Mark all as read</button><button type="button" class="icon-btn" id="notices-close" title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
       <div class="notices-body"><ul class="notices-list" id="notices-list"></ul><div class="notices-empty" id="notices-empty" hidden><b data-i18n="noticeHistory.emptyTitle">Nothing yet</b><p class="muted" data-i18n="noticeHistory.emptyText">What the app tells you stays here for 30 days.</p></div></div>
     </aside>
   </div>

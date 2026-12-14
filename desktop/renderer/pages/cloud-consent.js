@@ -59,7 +59,7 @@ export function tellRefusedRun(settings = shared.state?.settings, now = Date.now
   if (!missed) return;
   window.pilot.saveSettings({cloudRunRefused: null});
   if (!(missed.slot <= now)) return;   // still to come: this computer runs it
-  toastMessage({title: t('pagesCloudConsent.missedTitle', {task: t(`screenStaticAutomation.${missed.kind === 'apply' ? 'text337' : 'text334'}`)}), body: refusedWords(missed.code || 'other'), target: {card: missed.code === 'pro' ? 'plan' : 'hosted'}, tone: 'warn', stay: true});
+  toastMessage({title: t('pagesCloudConsent.missedTitle', {task: t(`screenStaticAutomation.${missed.kind === 'apply' ? 'text337' : 'text334'}`)}), body: refusedWords(missed.code || 'other'), target: {card: missed.code === 'pro' ? 'plan' : 'hosted'}, tone: 'warn', notice: true});
 }
 
 /** Asks once at start, in the one pop-up slot. Until the person answers, nothing is sent. */

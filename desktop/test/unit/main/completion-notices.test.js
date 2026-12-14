@@ -108,3 +108,19 @@ test('the actual partial-search notice reuses the same wording as the existing r
     setLocale('es'); assert.equal(notice(run, locale).body, expected); assert.equal(getLocale(), 'es');
   }
 });
+
+test('the interview reminder, the unread CV and a Gmail reason are said in the person\'s language', async () => {
+  const {text} = await import('../../../lib/interview-reminders.js');
+  const item = minutes => ({minutes, job: {company: 'Cedar Labs', title: 'Designer'}});
+  assert.deepEqual(text(item(10)), {title: 'Interview with Cedar Labs starts in 10 minutes', body: 'Designer. Open Interviews to start the recording (tick that everyone agreed).'});
+  const english = [0, 1, 10].map(minutes => text(item(minutes), 'en').title);
+  assert.deepEqual(english, [0, 1, 10].map(minutes => text(item(minutes)).title), 'English keeps its words');
+  for (const locale of locales.filter(each => each !== 'en')) {
+    for (const [i, minutes] of [0, 1, 10].entries()) {
+      const said = text(item(minutes), locale);
+      assert.ok(said.title.includes('Cedar Labs') && said.title !== english[i] && !/[{}]/.test(said.title + said.body), `${locale}: ${said.title}`);
+      assert.doesNotMatch(said.body, /Open Interviews/);
+    }
+    for (const key of ['cvUnreadTitle', 'cvUnreadBody', 'yourInterview']) assert.notEqual(completionText(locale, key), completionText('en', key), `${locale} ${key}`);
+  }
+});

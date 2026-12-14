@@ -55,7 +55,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     const waiting = waitingOf(rows.jobs || []), night = rows.batch?.night;
     if (!waiting || !night || storage.settings().ready?.told === night) return;
     storage.saveSettings({ready: {...settings(), told: night}});
-    notify(activityText('overnightTitle'), activityText('overnight', {count: waiting.ready, left: waiting.left ? activityText('overnightLeft', {count: waiting.left}) : ''}), {view: 'actions'}, 'good', {stay: true});
+    notify(activityText('overnightTitle'), activityText('overnight', {count: waiting.ready, left: waiting.left ? activityText('overnightLeft', {count: waiting.left}) : ''}), {view: 'actions'}, 'good');
   };
   // What every read of the night's rows does: the morning line (first, so a failed job read cannot skip it), then a form you submitted is settled (only then the job list is read).
   const nightRead = async rows => {

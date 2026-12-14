@@ -109,7 +109,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
         const result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst: $('apply-tailor').checked, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
         if (result.ok || result.outcomes?.length) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick; a prepared row may leave New even when it never queued: refresh before leaving an Inspect action in the dialog
         if (result.needsExtension || result.cancelled) { $('apply-dialog').close(); return; }   // the install dialog opens (extension-needed.js), or the person cancelled
-        if (result.ok && result.extensionNote) toastMessage('Chrome has an older extension', result.extensionNote, {view: 'settings'}, 'warn');
+        if (result.ok && result.extensionNote) toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, {view: 'settings'}, 'warn');
         // Why (2026-10-28, owner screenshot): the green "queued" line kept the dialog open with nothing left to do; a toast says it and the dialog closes (a click on it opens Sessions).
         const outcome = applyDialogOutcome(result);
         if (!outcome.close) offerBrowser($('apply-browser'), outcome.browserOffer);

@@ -21,7 +21,7 @@ import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
 import {clean} from '../targets.js';
-import {closeToast, toastStep} from '../own-popup.js';
+import {closeToast, goesByItself, toastStep} from '../own-popup.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
@@ -41,15 +41,15 @@ function overDialog(toasts) {
   dialog?.addEventListener('close', () => { if (toasts.parentElement === dialog) document.body.append(toasts); }, {once: true});
 }
 
-// toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint, notice, stay}).
-// notice: the app raised it by itself (lib/app-notify.js, a finished run), so it goes to the bell's history; stay: it needs the person, so it waits until it is closed (owner, 13 Dec 2026). target: where its words lead (renderer/targets.js),
+// toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint, notice}).
+// notice: the app raised it by itself (lib/app-notify.js, a finished run), so it goes to the bell's history. target: where its words lead (renderer/targets.js),
 // or a NO_PLACE reason when there is none; tone: bad | warn | good | info, its colour and icon (renderer/toast-tone.js). test/unit/renderer/toast-targets.test.js
 // checks every call names both.
 export function toastMessage(title, body, target = null, tone = 'info') {
-  let hint = false, action = null, notice = false, stay = false, kept = false, about = '', slot = '';
+  let hint = false, action = null, notice = false, kept = false, about = '', slot = '';
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
-  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, stay = false, kept = false, kind: about = '', slot = ''} = title);
+  if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
   // slot: a kind of news with one place (a finished run of one kind, renderer/toast-tone.js slotOf): the newest takes the older one's place.
@@ -67,12 +67,12 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   if (action) toast.append(toastStep(toast, action.label, () => action.run()));
   else if (place) toast.append(toastStep(toast, leadsTo(place), () => openTarget(place)));
   toast.append(closeToast(toast));
-  if (stay) toast.classList.add('toast-stay');
+  if (notice) toast.classList.add('toast-notice');
   if (action || place) toast.classList.add('toast-link');
   toast.addEventListener('click', () => toast.remove());
   overDialog($('toasts'));
   $('toasts').append(toast);
-  if (!stay) setTimeout(() => toast.remove(), hint || action ? 20000 : 8000);   // a step to take stays long enough to take it
+  goesByItself(toast, hint || action || place || ['bad', 'warn'].includes(kind) ? 15000 : 8000);   // a step to take, or a problem to read, gets longer
   return toast;
 }
 bindSettingToast(toastMessage);   // every Settings save (setting-save.js)
