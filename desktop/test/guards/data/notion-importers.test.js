@@ -15,6 +15,7 @@ const NOTION_IMPORT = /^import [^\n]*from '\.\/notion(-(read|write|core|workspac
 const NOTION_ONLY = {
   'always-on-test-checks.js': "Always on's Test: one read of the token's own user",
   'files.js': 'CV uploads, only when Notion is the store', 'goals.js': "a goal's row on the Notion Profile",
+  'hosted-search.js': 'the Profile our servers search with, when Notion is the store',
   'migrate.js': "this Mac's data into a Notion that is the store", 'run-history.js': 'copyLocal into a connected Notion',
   'schema.js': 'workspace repair', 'server-env.js': "the extension's Notion calls when Notion is the store",
   'session-runs.js': 'the Agent Runs row when Notion is the store', 'settings-deps.js': 'the ⚙️ Search settings page writer',

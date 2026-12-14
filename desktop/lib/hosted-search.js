@@ -13,7 +13,7 @@ import {siteOffForUser} from './recipes.js';
 import {cadence} from './cadence.js';
 import {notionInUse} from './notion-gate.js';
 import {log as appLog} from './log.js';
-import {openStore} from './store/index.js';
+import {pageText} from './notion-read.js';   // Notion-only: the Profile our servers search with, when Notion is the store (the store's index imports this file back, through the mail choices)
 import {isTwin} from './twin.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
@@ -83,7 +83,7 @@ export async function config(storage, {fetcher} = {}) {
   const read = name => { try { return fs.readFileSync(storage.path(name), 'utf8'); } catch { return ''; } };
   let search = {};
   try { search = JSON.parse(read('config/search.json')); } catch { /* none yet: the wizard saves it before this step */ }
-  const profile = notionInUse(storage) ? await openStore(storage, {fetcher}).page('profile').text() : read('profile.md');
+  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : read('profile.md');
   return {search, profile, cv: ''};
 }
 // A good copy is remembered with its time: the card says when the profile was last copied to our servers (owner, 27 Oct 2026).
