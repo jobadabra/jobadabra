@@ -8,7 +8,7 @@ import json
 import os
 from html import escape
 from pathlib import Path
-from . import features, import_url, store, telegram, notification_cards as cards
+from . import features, import_url, run_result, store, telegram, notification_cards as cards
 from .app_source import APP_SOURCE
 from .ai import added, cost, inbox, insights, interview_insights, interviews, kit
 from .notion import client as notion, cron_runs, ledger
@@ -62,15 +62,16 @@ def import_mode(args, stores=None):
         if outcome.get('row') and outcome.get('created'):
             log_store_job(stores, run, outcome['row'], True)
         run['subject'] = outcome.get('subject') or ''
-    except ValueError as error:
+        run_result.note_added({'state': outcome.get('state') or '', 'title': outcome.get('title') or '', 'url': outcome.get('url') or ''})
+    except import_url.Refused as error:
         reply = f'⚠️ {error}'
-        outcome = {}
+        run_result.note_added({'state': 'refused', 'reason': error.reason})
     failed = reply.startswith('⚠️')
     run['headline'] = log_text(reply).split('\n')[0][:300]
     if not (failed and not cron_runs.total_usd(run)):
         log_ai_run(stores, run, args, failed=failed)
     print(log_text(reply))
-    return 1 if failed else 0
+    return kit.JOB_STOPPED if failed else 0   # a link turned away with its reason is no failed run (Sentry APP-5T, 14 Dec 2026: "exit 1, no error line")
 
 
 def apply_mode(args, stores=None):

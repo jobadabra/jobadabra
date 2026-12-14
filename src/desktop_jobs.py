@@ -140,6 +140,8 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     stages = stages or {}
     close, key_of = _neighbours()
     candidates, blocked = digest.eligible_jobs(db)
+    # Why (14 Dec 2026): a link the person added is listed before it has a score or a store row, so a filter (an excluded company, a language) must not hide it here either.
+    candidates = candidates + [job for job in blocked if (job.get('notes') or '') == 'imported']
     fits = score.load(db)
     facts = enrich.load(db)   # the AI's reading of each posting: the skills shown as tags under a job
     # Why (fq, 5 Nov 2026, a tester: "the same posting shows up several times in Jobs"): Notion keeps one form of a link and this Mac's cache another (a slash, the host's case,
