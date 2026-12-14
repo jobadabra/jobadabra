@@ -61,6 +61,10 @@ test('the server counts a check-in at the reported version rule and logs which c
     assert.equal((await fromStore({version: '0.9.786', reloadedFor: '0.9.795'})).status, 200);
     assert.deepEqual([server.extensionSeen().id, server.extensionSeen().version], [STORE, '0.9.786'], 'a store copy counts at the version it runs');
     // The answer's `latest` is what that old copy reloads for (lib/old-store-reload.js): the app's own until the store has a newer one.
+    // Why (14 Dec 2026, red main on 02f43f44, '0.9.806' !== '0.9'): a checkout's version counts git's commits in the background (lib/build-state.js checkoutCommits) and reads as the plain "0.9"
+    // until git answers. Git answered between this read and the last one, so the two differed: the version is read once git has answered.
+    const [{whenCheckoutCommits}, {REPO}] = await Promise.all([import('../../../lib/build-state.js'), import('../../../lib/pipeline.js')]);
+    await whenCheckoutCommits(REPO);
     const old = {version: '0.9.786', reloadedFor: '0.9.99999'}, app = server.latestExtension();
     assert.equal((await (await fromStore(old)).json()).latest, app, 'the store has nothing newer, as far as the app knows');
     const {createExtensionUpdate} = await import('../../../lib/extension-update.js');
