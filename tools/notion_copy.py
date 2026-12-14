@@ -86,7 +86,10 @@ class Notion:
                 if error.code in (429, 500, 502, 503, 504) and attempt < 5:
                     time.sleep(float(error.headers.get('Retry-After') or 2 ** attempt))
                     continue
-                raise RuntimeError(f'{method} {path}: {error.code} {error.read().decode()[:300]}') from None
+                said = error.read().decode()[:300]
+                if method == 'DELETE' and attempt and error.code == 400 and 'is archived' in said:
+                    return {}   # the first try deleted it and only its reply was lost
+                raise RuntimeError(f'{method} {path}: {error.code} {said}') from None
             except (TimeoutError, urllib.error.URLError, ConnectionError) as error:   # a slow or dropped connection: one reply must not end a long copy
                 if attempt < 5:
                     print(f'{method} {path}: {error!r}, retrying', file=sys.stderr)

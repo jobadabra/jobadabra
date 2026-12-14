@@ -27,9 +27,9 @@ test('the AI\'s reading wins in the same pass where it disagrees; an agreeing an
 test('the AI\'s later answer replaces what the quick step typed (the answers come after the first fill)', { skip: !JSDOM }, async () => {
   const window = openPage(JSDOM, FORM);
   await window.__jobadabraExtensionFill([], PROFILE, null, '', false);
-  assert.equal(valueOf(window, 'preferred'), 'Tester', 'the quick step alone reads the label pattern (the old behaviour this fixes)');
-  const summary = await window.__jobadabraExtensionFill([ai('preferred', 'Ada Tester'), ai('email', 'ada.tester@example.test')], {}, null, '', false);
-  assert.equal(valueOf(window, 'preferred'), 'Ada Tester');
+  assert.equal(valueOf(window, 'preferred'), 'Ada Tester', 'both parts in the label: the whole name before any AI answer');
+  const summary = await window.__jobadabraExtensionFill([ai('preferred', 'Tester, Ada'), ai('email', 'ada.tester@example.test')], {}, null, '', false);
+  assert.equal(valueOf(window, 'preferred'), 'Tester, Ada');
   assert.equal(valueOf(window, 'email'), 'ada.tester@example.test');
   assert.equal(summary.trace.find((row) => row.label === 'Preferred First & Last Name')?.outcome, 'filled');
 });
@@ -42,4 +42,19 @@ test('a box the person edited after the quick step is never retyped by the AI\'s
   box.removeAttribute('data-jobadabra-typed');   // what the person's own typing does (browser-form-fastpath.js follow: a trusted input event)
   await window.__jobadabraExtensionFill([ai('preferred', 'Ada Tester')], {}, null, '', false);
   assert.equal(valueOf(window, 'preferred'), 'Ada T.');
+});
+
+// Benchmark round 49029595611 (12 Dec 2026), form 103 run 3: the AI gave no reading of "Preferred First & Last Name" and the last name alone stayed in the box.
+test('with no AI answer, a label naming both parts of a name takes the whole name; one naming one part takes that part', { skip: !JSDOM }, async () => {
+  const labels = {a: 'Preferred First & Last Name', b: 'Vor- und Nachname', c: 'Nom et prénom', d: 'Prénom', e: 'Nachname', f: 'Last Name'};
+  const form = `<form>${Object.entries(labels).map(([id, label]) => `<label for="${id}">${label.replace('&', '&amp;')}</label><input id="${id}" name="${id}">`).join('')}</form>`;
+  const window = openPage(JSDOM, form);
+  await window.__jobadabraExtensionFill([], PROFILE, null, '', false);
+  assert.deepEqual(Object.keys(labels).map((id) => valueOf(window, id)), ['Ada Tester', 'Ada Tester', 'Ada Tester', 'Ada', 'Tester', 'Tester']);
+  const nameless = openPage(JSDOM, form);
+  await nameless.__jobadabraExtensionFill([], {...PROFILE, full_name: '', first_name: ''}, null, '', false);
+  assert.equal(valueOf(nameless, 'a'), '', 'never half a name');
+  const parts = openPage(JSDOM, form);
+  await parts.__jobadabraExtensionFill([], {...PROFILE, full_name: ''}, null, '', false);
+  assert.equal(valueOf(parts, 'a'), 'Ada Tester', 'made from its two parts');
 });
