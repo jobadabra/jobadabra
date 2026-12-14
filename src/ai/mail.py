@@ -28,7 +28,7 @@ import argparse
 from datetime import datetime, timezone
 import sys
 
-from .. import run_log, telegram, notification_cards as cards
+from .. import run_log, slow_read, telegram, notification_cards as cards
 from .. import tgcard  # noqa: F401 — desktop/test/fixtures/engine_messages.py reaches mail.tgcard for its engine/parser contract fixtures.
 from ..sources.google import Google
 from ..sources import gmail_route
@@ -164,9 +164,11 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
 
 
 def skipped_line(error):
-    """The one sentence of a check that is skipped, not failed (no connection, the user's Claude Code stopped, the API spend limit), or None for an error that is a real failure."""
+    """The one sentence of a check that is skipped, not failed (no connection, no answer in time, the user's Claude Code stopped, the API spend limit), or None for an error that is a real failure."""
     if failure_cause(error) == 'offline':   # said once, the check ends ok and the next one tries again (src/offline.py)
         return 'Mail check skipped: no connection; it tries again at the next check'
+    if isinstance(error, slow_read.NoAnswer):   # asked twice; the emails not finished are not marked seen, so the next check reads them
+        return f'Mail check skipped: {error}; it tries again at the next check'
     if cost.cli_limit(error):  # the user's Claude Code: its plan's usage window, or it is signed out
         return f'Mail check skipped: {error}'
     if cost.limit_reached(error):

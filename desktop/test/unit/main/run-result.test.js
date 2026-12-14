@@ -26,6 +26,7 @@ test('the shared fixture is a result, and a reworded mail sentence no longer dec
 test('a log with no result file still reads the sentences', () => {
   assert.equal(mailProblem('Mail check skipped: the Anthropic API spend limit is reached (Error code: 400)'),
     'not checked: the Anthropic API spend limit was reached');
+  assert.equal(mailProblem('Mail check skipped: Gmail did not answer; it tries again at the next check'), 'not checked: Gmail did not answer; it runs again later');
   assert.equal(mailProblem('all quiet'), null);
 });
 

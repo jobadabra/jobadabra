@@ -7,6 +7,10 @@ export const MAIL_SKIPPED = {
   claude: 'not checked: Claude Code is not ready (Settings → Connections → AI)',
   google: 'not checked: the Google sign-in expired (Settings → Connections)',
   offline: 'not checked: no internet connection; it runs again later',
+  // Asked twice and no answer in time (src/slow_read.py).
+  'silent-gmail': 'not checked: Gmail did not answer; it runs again later',
+  'silent-google': 'not checked: Google did not answer; it runs again later',
+  'silent-notion': 'not checked: Notion did not answer; it runs again later',   // about Notion
 };
 
 // null when the file is missing or not this contract. A command that crashed before Python started has no file.
@@ -38,6 +42,7 @@ export const MAIL_SKIPPED_OPENAI = {
   claude: 'not checked: Codex is not ready (Settings → Connections → AI)',
   google: MAIL_SKIPPED.google,
   offline: MAIL_SKIPPED.offline,
+  'silent-gmail': MAIL_SKIPPED['silent-gmail'], 'silent-google': MAIL_SKIPPED['silent-google'], 'silent-notion': MAIL_SKIPPED['silent-notion'],
 };
 // The same on a Google engine (Gemini API, Antigravity) and on OpenRouter (src/ai/mail_failure.py BY_FAMILY).
 export const MAIL_SKIPPED_GEMINI = {...MAIL_SKIPPED, spend: 'not checked: the Gemini API credit or quota was reached',
@@ -59,5 +64,7 @@ export function mailProblem(stdout, result, family = 'claude') {
   if (/^Mail check skipped: OpenAI refused the API key/m.test(stdout || '')) return MAIL_SKIPPED_OPENAI.claude;
   if (/The Google sign-in for Gmail and Calendar has expired/.test(stdout || '')) return MAIL_SKIPPED.google;
   if (/^Mail check skipped: no connection/m.test(stdout || '')) return MAIL_SKIPPED.offline;   // src/ai/mail.py: Wi-Fi off, no DNS (src/offline.py)
+  const silent = /^Mail check skipped: (\w+) did not answer/m.exec(stdout || '')?.[1]?.toLowerCase();   // the engine's own sentence (src/ai/mail.py skipped_line)
+  if (MAIL_SKIPPED[`silent-${silent}`]) return MAIL_SKIPPED[`silent-${silent}`];
   return null;
 }

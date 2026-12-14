@@ -23,11 +23,11 @@ test('a kit: drafted, its posting is gone, the app ended it, no internet, a cras
   assert.deepEqual(ends(), ['kit you ok draft', 'kit you failed draft no-posting', 'kit you cancelled draft', 'kit you handoff draft offline', 'kit you failed draft failed', 'kit batch failed draft failed']);
 });
 
-test('a Gmail check: every reason the app tells the person is their turn, with a code the tracker knows; a crash is a failure', t => {
+test('a Gmail check: every reason the app tells the person is their turn, with a code the tracker knows; a crash is a failure, and so is a Gmail, Google or Notion that did not answer', t => {
   const ends = listen(t);
   for (const problem of Object.values(MAIL_WORDS).flatMap(words => Object.values(words))) {
     const {outcome, reason} = mailEnding({ok: false, problem});
-    assert.equal(outcome, 'handoff', problem);
+    assert.equal(outcome, /did not answer/.test(problem) ? 'failed' : 'handoff', problem);
     assert.ok(FLOWS.mail.reasons.includes(reason), problem);
   }
   const check = record => { const flow = mailFlow('schedule'); flow.begin(); flow.end(record); };
