@@ -20,6 +20,7 @@ Living copy: `npm run gallery` (sections "Chips" and "Value → control", drawn 
 - **Card or section:** a card is one topic you read or act on; never a card in a card (inside: rows, dividers, a table). One primary button per card.
 - **Icons alone only on secondary buttons** (owner, 18 Oct 2026: "let's leave icons only for secondary buttons"): a primary button, and a row's main action, always shows its words (an icon beside them is fine);
   an icon-only button is a secondary one with a tooltip and an aria-label. Fails: `desktop/test/guards/rules/design-buttons.test.js` (every renderer file) and the UI check's `icon-only-primary` (every view).
+  The ⋯ menu button is the dots alone everywhere, a job row too (owner, 14 Dec 2026: "let's remove the 'more' from this button. Let's leave only the dots"); text that points at it writes ⋯, never "More".
 - **Contrast AA in both themes:** text 4.5:1, a field's edge 3:1. A filled accent is the website's amber `--signal-solid` with `--on-signal` (dark ink, never white); links `--signal`; a selected card or active tab edge `--signal-edge`; one amber brand (owner, 24 Oct 2026), guarded by `brand-colour.test.js`.
 - **What fails a change:** `desktop/test/unit/renderer/contrast.test.js` (token pairs, both themes), `text-fields.test.js` (a new free text box: use the typed control, or
   raise the file's count in `text-fields-allowed.json` with the reason), `chip.test.js` (raw chip text, a new chip class), `design.test.js` (raw values), `brand-colour.test.js` (a hard-coded orange in the app or extension);

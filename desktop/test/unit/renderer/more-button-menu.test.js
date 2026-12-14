@@ -48,15 +48,19 @@ test('a scroll closes the ⋯ menu only when its button moved or is gone', () =>
   assert.match(source, /menuAt = \{top: box\.top, left: box\.left\};/);
 });
 
-// Why (owner, 13 Dec 2026: "Maybe let's change the button to be more visible"): the ⋯ of a job row says "More"; a ⋯ elsewhere stays an icon, and both keep the one name tests and screen readers use.
-test('a ⋯ button with a label shows its word beside the dots', async () => {
+// Why (owner, 14 Dec 2026: "let's remove the 'more' from this button. Let's leave only the dots"): every ⋯ is the dots alone, its name in the tooltip and for screen readers. This ends the 13 Dec word beside them.
+test('every ⋯ button shows only the dots and keeps its name, and no display language of the tour names a word that is not on it', async () => {
   install();
   const {moreButton} = await import('../../../renderer/components.js');
-  const [named, plain] = [moreButton([], 'More for this job', 'More'), moreButton([])];
-  assert.match(named.textContent, /More/);
-  assert.ok(named.classList.contains('is-labelled') && named.classList.contains('ui-more'));
-  assert.equal(named.getAttribute('aria-label'), plain.getAttribute('aria-label'));
-  assert.equal(plain.textContent.trim(), '');
-  const rows = fs.readFileSync(new URL('../../../renderer/pages/jobs-render.js', import.meta.url), 'utf8');
-  assert.match(rows, /moreButton\(menu, t\('pagesJobsFinal\.moreJob'\), t\('pagesCommon\.more'\)\)/, 'the job row uses it');
+  const onJob = moreButton([], 'More: save, dismiss', 'More');
+  assert.equal(onJob.textContent.trim(), '', 'a third argument draws no word');
+  assert.equal(onJob.title, 'More: save, dismiss');
+  assert.equal(onJob.getAttribute('aria-label'), 'More actions');
+  const word = {en: 'More', de: 'Mehr', fr: 'Plus', it: 'Altro', es: 'Más', ro: 'Mai mult', ru: 'Ещё'};
+  for (const [locale, more] of Object.entries(word)) {
+    const text = fs.readFileSync(new URL(`../../../i18n/catalogs/helpers/${locale}-guide.js`, import.meta.url), 'utf8');
+    const [title, body] = ['tourJobMenuTitle', 'tourJobMenu'].map(key => text.match(new RegExp(`"${key}": "([^"]*)"`))[1]);
+    assert.ok(!`${title} ${body}`.includes(more), `${locale}: the tour still says ${more}`);
+    assert.ok(body.includes('⋯'), `${locale}: the tour shows which button it means`);
+  }
 });

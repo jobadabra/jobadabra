@@ -46,15 +46,15 @@ test('the sample shows Tailor CV and the letter, asks the app nothing, joins no 
   assert.equal(panel.kids.length, 1, 'a second call never clears a real job opened since');
 });
 
-// Why (owner, 13 Dec 2026: "Let's make sure to include the 3 dots options menu of each job in the tour"): the row and its open menu are drawn, so no menu of a real job ever opens.
-test('the sample row shows its More button with the menu open, asks the app nothing, cannot be pressed, and leaves nothing behind', () => {
+// Why (owner, 13 Dec 2026: "Let's make sure to include the 3 dots options menu of each job in the tour"; 14 Dec 2026: "Let's leave only the dots"): the row is drawn with its ⋯ button and that menu open, so no word is looked for on the button and no real job's menu ever opens.
+test('the sample row shows its ⋯ button with the menu open, asks the app nothing, cannot be pressed, and leaves nothing behind', () => {
   asked.length = 0;
   shared.allJobs = [{url: 'https://example.com/real'}];
   const placed = [], list = {before: node => placed.push(node)};
   const drop = showSampleRow(list);
   const [row] = placed;
   assert.equal(placed.length, 1);
-  for (const words of [/Sample/, /New/, /More/, /Apply to this job with/, /Tailor CV/, /Re-score/, /Save/, /Dismiss/]) assert.match(row.text, words);
+  for (const words of [/Sample/, /New/, /Apply to this job with/, /Tailor CV/, /Re-score/, /Save/, /Dismiss/]) assert.match(row.text, words);
   assert.equal(row.inert, true, 'no line of it can be pressed');
   assert.deepEqual(asked, [], 'nothing is read, saved or sent');
   assert.deepEqual(shared.allJobs, [{url: 'https://example.com/real'}]);
