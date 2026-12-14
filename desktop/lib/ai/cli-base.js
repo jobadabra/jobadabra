@@ -16,6 +16,7 @@ import {planHeard} from './refusals.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
 const ANSWERED_CLOSE_MS = 30000;   // a process that answered and has not closed down by then is killed
+const EVERY_FIELD = 'Give every field listed under "required", also when the text does not say it (use the value the schema offers for unknown).';   // the same words as src/ai/providers/cli_base.py
 const TIMEOUTS_BEFORE_STOP = 2;  // in a row: the CLI is not answering at all, so nothing waits again in this run
 const EXT = {'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif'};
 
@@ -171,7 +172,7 @@ export class CliAdapter extends Adapter {
       const {args, prompt: base, native} = await this.build(request, folder, files);
       const schema = request.schema;
       const prompt = schema && !native
-        ? `${base}\n\nAnswer with only one JSON object (no prose, no code fence) matching this JSON schema:\n${JSON.stringify(schema)}` : base;
+        ? `${base}\n\nAnswer with only one JSON object (no prose, no code fence) matching this JSON schema:\n${JSON.stringify(schema)}\n${EVERY_FIELD}` : base;
       let {data, stop} = await this.call(args, prompt, folder);
       let used = this.usage(data), text = this.answer(data, schema);
       if (schema && stop === 'end_turn') {
@@ -179,12 +180,12 @@ export class CliAdapter extends Adapter {
         let {value, found} = check(text);
         if (found.length) {  // repaired once, never a loop
           this.log(`Warning: ${tool} answer did not match the schema (${found.slice(0, 3).join('; ')}); asking once more`);
-          const say = native ? ` It must match this JSON schema:\n${JSON.stringify(schema)}` : '';   // the first ask left the schema to the CLI, and that answer missed it
+          const say = native ? ` It must match this JSON schema:\n${JSON.stringify(schema)}\n${EVERY_FIELD}` : '';   // the first ask left the schema to the CLI, and that answer missed it
           ({data, stop} = await this.call(args, `${prompt}\n\nYour previous answer was not valid (${found.slice(0, 5).join('; ')}):\n${String(text).slice(0, 6000)}\n\nAnswer again with only the corrected JSON object.${say}`, folder));
           used = plus(used, this.usage(data));
           text = this.answer(data, schema);
           ({value, found} = check(text));
-          if (found.length) throw cliError({kind: 'failed', text: `${tool} gave no valid answer for this step (twice)`});
+          if (found.length) throw cliError({kind: 'failed', text: `${tool} gave no valid answer for this step (twice): ${found.slice(0, 3).map(one => (one.startsWith('$') ? one.split(': ')[0] : one)).join('; ')}`});
         }
         text = JSON.stringify(value);
       }

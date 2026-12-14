@@ -218,6 +218,18 @@ class AntigravityTests(unittest.TestCase):
             self.assertIn('"required": ["score", "confidence", "requirements"]', json.loads(call.prompt)['message']['content'])
             self.assertIn('--json-schema', call.args, 'its own check stays on')
 
+    def test_the_job_facts_of_a_real_add_a_job(self):
+        """A person's log, 14 Dec 2026, Add a job: `$.on_call: missing; $.contract: missing; $.confidence: missing`, then no valid answer again."""
+        from src.ai import enrich
+        shape = {'format': {'type': 'json_schema', 'schema': enrich.SCHEMA}}
+        short = agy_result(structured_output={'seniority': 'senior'})
+        for second, said in ((short, r'\(twice\): \$\.languages'), (agy_result(response='Here is what I found.'), r'\(twice\): not JSON')):
+            with self.subTest(said=said), self.assertRaisesRegex(contract.AiError, said):
+                self.client([short], [second]).create(**ask(output_config=shape))
+            for call in self.calls:
+                asked = json.loads(call.prompt)['message']['content']
+                self.assertFalse([name for name in enrich.SCHEMA['required'] if f'"{name}"' not in asked], 'every required field is in both asks')
+
     def test_every_command_line_engines_second_ask_carries_the_schema(self):
         """Claude Code and Codex are given the schema as a flag: the first ask leaves it there; the second, after an answer that missed it, says it."""
         asked = []
