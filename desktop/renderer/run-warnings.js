@@ -4,14 +4,16 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {where} from './store-name.js';
 import {notionReason} from './notion-reason.js';
-const WARNING = /^Warning|\b429\b|Too Many Requests|\b(?:skipped|failed)\b|^AI limit reached|^AI stopped/i;
+const WARNING = /^Warning|\b(?:HTTP|error|code|status|said|Notion)[\s:(]*429\b|\(429\)|\b429\s*\{|Too Many Requests|\b(?:skipped|failed)\b|^AI limit reached|^AI stopped/i;
 const ZERO = /\b0 (?:failed|skipped)\b/gi;
+// A rejection's card, the AI's words about one job: never a warning; and 429 only as an HTTP answer, not a count (src/warning_lines.py CARD says why).
+const CARD = /^\s*(?:📝|🛠|🗣|🤷|❔)/;
 const CAP = 180;
 // Long API errors are capped, but at a word: "…API usage limits. You will" reads like a broken sentence.
 const shorten = text => (text.length <= CAP ? text : `${text.slice(0, CAP).replace(/\s+\S*$/, '')}…`);
 // A line of the employer finder inside Find jobs that would read as a warning keeps its words behind this mark: a detail of the log, never a warning of the search (lib/search-steps.js).
 const ASIDE = 'More employers · ';
-const warns = line => !String(line).startsWith(ASIDE) && WARNING.test(String(line).replace(ZERO, ''));
+const warns = line => !String(line).startsWith(ASIDE) && !CARD.test(String(line)) && WARNING.test(String(line).replace(ZERO, ''));
 /** A line as a log detail: marked when it would count as a warning, as it is otherwise. */
 export const asAside = line => (warns(line) ? `${ASIDE}${line}` : line);
 /** A run's warning lines, each once, from its log lines; [] when none. A line marked as an aside is never one. */

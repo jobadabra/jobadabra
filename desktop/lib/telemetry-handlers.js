@@ -29,6 +29,7 @@ import {causedByPlant} from './planted.js';
 
 import {noteUpdate} from './just-updated.js';
 import {runFailure, runWarned} from './run-failure.js';
+import {nameless, namelessTail, personsOwn} from './nameless.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -72,7 +73,7 @@ export function registerTelemetryHandlers(ctx) {
       // Testers only (beta on), and only for one who switched it on (Settings → Technical reports): the scrubbed tail of the run log
       // rides along with a failed or hung run's report to Sentry (never to our own telemetry store).
       const logLines = kind => (['run_failed', 'stuck'].includes(kind) && testerOn() && testerLogsOn()) ? engineLog.tailLines(200) : undefined;
-      telemetry.record = (kind, fields) => { record(kind, fields); sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
+      telemetry.record = (kind, fields) => { record(kind, fields); if (!personsOwn(kind, fields)) sentryClient.capture(kind, {...fields, logLines: logLines(kind)}); };
       if (sentryOnly || telemetry.enabled()) sentryLib.startNativeCrashes(crashReporter, {dsn: keys.sentryDsn, release: `jobadabra@${identity.version}`, installId: identity.installId});
       pipeline.setCrashReports({dsn: keys.sentryDsn, version: identity.version, installId: identity.installId, enabled: sentryOnly ? () => false : telemetry.enabled});   // the engine's own reports carry no environment tag: off in the journey
     }
@@ -95,7 +96,7 @@ export function registerTelemetryHandlers(ctx) {
       tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
       if (code === 0) return;
       const failure = runFailure({code, timedOut, stopped, tail, errorKind});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, tail: tail.slice(-5)});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: nameless(failure.error), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.
@@ -131,11 +132,11 @@ function tellSearchDone({storage, track}, args, ended) {
   if (facts.ok && !storage.settings().firstSearchTracked) { storage.saveSettings({firstSearchTracked: true}); track('first_search_done', {seconds: facts.seconds}); }
 }
 
-/** One `run_warning` with a run's first warning and how many it had (lib/run-failure.js runWarned), none when it had no warning. `about`: {job, seconds}; `ended`: how the run ended.
+/** One `run_warning` with a run's first warning and how many it had (lib/run-failure.js runWarned), none when it had no warning; names in it are masked (lib/nameless.js). `about`: {job, seconds}; `ended`: how the run ended.
  *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible. */
 function tellWarning(telemetry, about, ended) {
   const warnings = runWarned(ended);
-  if (warnings.length) telemetry.record('run_warning', {...about, warning: warnings[0], count: warnings.length});
+  if (warnings.length) telemetry.record('run_warning', {...about, warning: nameless(warnings[0]), count: warnings.length});
 }
 
 /** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */

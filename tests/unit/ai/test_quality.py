@@ -47,13 +47,13 @@ class Prompts(unittest.TestCase):
 
 
 class Logged(unittest.TestCase):
-    def test_a_weak_answer_prints_a_warning_and_a_good_one_prints_nothing(self):
+    def test_a_weak_answer_prints_a_technical_line_and_a_good_one_prints_nothing(self):
         out = io.StringIO()
         with redirect_stdout(out):
             insights._log_quality('weekly report', BAD_HEADLINE, BAD_ACTION)
             insights._log_quality('insight', 'Kubernetes is in 41 of 120 jobs', 'Add Kubernetes to your CV', 120)
         self.assertEqual(len(out.getvalue().splitlines()), 1)
-        self.assertTrue(out.getvalue().startswith('Warning: weekly report quality:'))
+        self.assertTrue(out.getvalue().startswith('Technical: weekly report quality:'))
 
 
 if __name__ == '__main__':

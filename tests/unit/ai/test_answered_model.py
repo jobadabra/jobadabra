@@ -60,7 +60,7 @@ class AnsweredModelTests(unittest.TestCase):
             self.assertNotIn('claude-sonnet-5-5', summary)
 
     def test_facts_are_saved_and_summed_up_under_the_model_that_answered(self):
-        facts = {'languages': {'required': [], 'plus': []}, 'english_sufficient': True, 'seniority': {'value': 'Senior', 'evidence': ''},
+        facts = {'languages': [], 'english_sufficient': True, 'seniority': {'value': 'Senior', 'evidence': ''},
                  'work_mode': {'value': 'Hybrid', 'remote_scope': '', 'evidence': ''}, 'workload': 'unknown', 'salary': {'stated': False, 'text': ''},
                  'employer_type': {'value': 'unknown', 'evidence': ''}, 'role_family': 'sre', 'technologies': [], 'on_call': 'unknown', 'confidence': 'high'}
         with tempfile.TemporaryDirectory() as tmp, job_store.connect(Path(tmp) / 'jobs.sqlite') as db:

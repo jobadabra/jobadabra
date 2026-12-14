@@ -6,8 +6,11 @@ Guarded by tests/unit/notion/test_warning_lines.py and desktop/test/unit/rendere
 """
 import re
 
-WARNING = re.compile(r'^Warning|\b429\b|Too Many Requests|\b(?:skipped|failed)\b|^AI limit reached|^AI stopped', re.I)
+WARNING = re.compile(r'^Warning|\b(?:HTTP|error|code|status|said|Notion)[\s:(]*429\b|\(429\)|\b429\s*\{|Too Many Requests|\b(?:skipped|failed)\b|^AI limit reached|^AI stopped', re.I)
 ZERO = re.compile(r'\b0 (?:failed|skipped)\b', re.I)
+# A rejection's card (src/ai/rejection.py EMOJI): the AI's own words about one job, which may say "failed" or "skipped". Why (15 Dec 2026, Sentry APP-5G): read as a warning, it left
+# this computer in a report with the company and the job title. And 429 counts only as an HTTP answer: "thinking 429 of 2,412 output tokens" is a count (APP-5Z).
+CARD = re.compile(r'^\s*(?:📝|🛠|🗣|🤷|❔)')
 CAP = 180
 
 
@@ -17,7 +20,7 @@ def _shorten(text):
 
 
 def is_warning(line):
-    return bool(WARNING.search(ZERO.sub('', str(line))))
+    return not CARD.match(str(line)) and bool(WARNING.search(ZERO.sub('', str(line))))
 
 
 def warning_lines(lines):

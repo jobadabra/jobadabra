@@ -34,6 +34,10 @@ _features = {}
 
 LIMIT = re.compile(r'usage limit|hit your (?:usage )?limit|limit reached|rate.?limit|too many requests|\b429\b|quota', re.I)
 SIGNED_OUT = re.compile(r'not logged in|codex login|log ?in again|unauthorized|\b401\b|authentication|token (?:has )?expired|refresh token', re.I)
+# The model a call named is not one this ChatGPT account may use. Why (17 Nov 2026, Sentry APP-5B, APP-5C): "The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT
+# account" ended Tailor CV on every press. Such a call is asked again with no model named, so Codex takes the one the account has; the rest of the run starts there.
+REFUSED_MODEL = re.compile(r'model_not_found|model is not supported when using Codex', re.I)
+_refused = set()   # (binary, model) this run was told no for
 LIMIT_TEXT = ('Codex: your ChatGPT plan\'s usage limit is reached, so this AI step is paused; try again later, when the limit resets.')
 SIGNED_OUT_TEXT = ('Codex is not signed in on this computer: open Terminal, run `codex login` and sign in with your ChatGPT account, '
                    'then try again. Or switch to an OpenAI API key in Settings → Connections → AI.')
@@ -77,7 +81,19 @@ def features(binary, run=subprocess.run):
     return _features[binary]
 
 
+class ModelRefused(CliError):
+    """This account's Codex has no such model."""
+
+
+def without_model(args):
+    """The same call with no model named: Codex uses the account's own default."""
+    at = args.index('-m')
+    return args[:at] + args[at + 2:]
+
+
 def classify(text):
+    if REFUSED_MODEL.search(text or ''):
+        return ModelRefused(f'Codex failed: {(text or "").strip()[:300]}')
     if SIGNED_OUT.search(text or ''):
         return CliLimitError(SIGNED_OUT_TEXT, stopped='Codex is not signed in', why='signedOut')
     if LIMIT.search(text or ''):
@@ -200,6 +216,19 @@ class Codex(CliAdapter):
         if self.run is not REAL_RUN:
             return super().ask(args, prompt, folder, wait, key)
         return answer_line(args, prompt, wait, self.env(args))
+
+    def call(self, args, prompt, folder):
+        named = (self.binary, args[args.index('-m') + 1]) if '-m' in args else None
+        if named in _refused:
+            return super().call(without_model(args), prompt, folder)
+        try:
+            return super().call(args, prompt, folder)
+        except ModelRefused:
+            if not named:
+                raise
+            _refused.add(named)
+            self.log(f"Codex: this ChatGPT account has no {named[1]}; using the account's own model")
+            return super().call(without_model(args), prompt, folder)
 
     def parse(self, out, args, queued_s, ran_s):
         found = events(out.stdout)
