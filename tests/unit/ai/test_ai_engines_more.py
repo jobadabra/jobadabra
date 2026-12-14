@@ -5,7 +5,9 @@ test_ai_providers.py; the app's twin is desktop/test/unit/main/ai-engines-more.t
 """
 import base64
 import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -195,6 +197,27 @@ class AntigravityTests(unittest.TestCase):
             with self.subTest(extra=list(extra)), self.assertRaisesRegex(contract.AiError, 'cannot'):
                 self.client([agy_result()]).create(**ask(**extra))
             self.assertEqual(self.calls, [])
+
+    @unittest.skipIf(sys.platform == 'win32', 'shell scripts named agy are a Mac and Linux thing')
+    def test_another_programs_agy_script_is_never_used(self):
+        """14 Dec 2026, owner's screen: cmux's own `agy` script on PATH was taken for Google's program."""
+        with tempfile.TemporaryDirectory() as root:
+            def put(name, content):
+                file = Path(root, name, 'agy')
+                file.parent.mkdir()
+                file.write_bytes(content)
+                file.chmod(0o755)
+                return str(file)
+            cmux, real = put('cmux', b'#!/usr/bin/env bash\n# cmux agy wrapper\nexec "$REAL_AGY" "$@"\n'), put('real', b'\xcf\xfa\xed\xfe' + bytes(64))
+            brew = put('brew', b'#!/bin/bash\nexec "/opt/homebrew/Caskroom/antigravity-cli/1.5.30/antigravity" "$@"\n')
+
+            def find(*files, **extra):
+                env = {'HOME': root, 'PATH': os.pathsep.join(str(Path(file).parent) for file in files), **extra}
+                return antigravity_cli.find_binary(env, exists=lambda file: file.startswith(root) and os.path.exists(file))
+            self.assertEqual(find(cmux), '')
+            self.assertEqual(find(cmux, JOBADABRA_AGY_BIN=cmux), '', 'an old check may have saved it')
+            self.assertEqual(find(cmux, real), real)
+            self.assertEqual(find(cmux, brew), brew)
 
     def test_signed_out_limit_and_failure(self):
         for error, stderr, limit in (('authentication required', '', True), ('RESOURCE_EXHAUSTED: quota', '', True), ('boom', '', False)):

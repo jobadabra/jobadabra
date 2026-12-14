@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as aiFree from '../lib/ai-free.js';
 import {aiNeed, keepPrevious} from '../lib/ai-needed.js';
+import {facts, readiness} from '../lib/plan-readiness.js';
 import {createStorage} from '../lib/storage.js';
 
 test('scenario: on Built-in AI the API key card is clicked, then Apply: the press answers "the Claude API key is missing" with Built-in AI to go back to; going back needs no sign-in', async () => {
@@ -30,4 +31,21 @@ test('scenario: Apply on a job with no kit and no AI ready: the readiness answer
     applyRunner: {applyOne: async () => ({ok: true}), start: async () => ({ok: true})}});
   const answer = await handles.get('applyReadiness')(null, {url: 'https://jobs.example.com/1', code: 'job-1', title: 'SRE · Acme'}, {say: true});
   assert.deepEqual([answer.needsAi, answer.reason, answer.fix], [true, 'the Claude API key is missing', 'add']);
+});
+
+// Owner's screen, 14 Dec 2026: the app, started from a cmux shell, took cmux's `agy` script for Google's Antigravity and said to sign in to a program that was not there.
+test('scenario: Antigravity is the AI and only another program\'s `agy` is on this computer: Apply says it is not installed, never "sign in"; with Google\'s program there too, Apply goes on', {skip: process.platform === 'win32' && 'shell scripts named agy are a Mac and Linux thing'}, t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-agy-'));
+  t.after(() => fs.rmSync(home, {recursive: true, force: true}));
+  const put = (name, content) => { const dir = path.join(home, name); fs.mkdirSync(dir, {recursive: true}); fs.writeFileSync(path.join(dir, 'agy'), content, {mode: 0o755}); return dir; };
+  const other = put('cmux', '#!/usr/bin/env bash\n# cmux agy wrapper\nexec "$REAL_AGY" "$@"\n');
+  const storage = createStorage(path.join(home, 'data'), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({aiEngine: 'antigravity', antigravity: {path: path.join(other, 'agy'), checkedAt: 'x', login: 'unknown', authenticated: false, failure: 'failed'}});   // the check that ran the wrong program
+  const env = {HOME: home, PATH: other};
+  const cliState = (family, settings) => readiness(facts(family, {settings, env, platform: 'darwin', home, exists: file => file.startsWith(home) && fs.existsSync(file)}));   // only this folder, never the computer's own programs
+  const need = aiNeed(storage, {cliState});
+  assert.deepEqual([need.reason, need.fix], ["Antigravity isn't installed on this computer", 'cli']);
+  env.PATH = `${other}:${put('google', Buffer.concat([Buffer.from('cffaedfe', 'hex'), Buffer.alloc(64)]))}`;
+  storage.saveSettings({antigravity: {checkedAt: 'x', login: 'signed-in', authenticated: true, failure: ''}});
+  assert.equal(aiNeed(storage, {cliState}), null);
 });

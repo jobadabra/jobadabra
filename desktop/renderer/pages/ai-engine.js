@@ -7,15 +7,14 @@
 import '../../i18n/screens-pages.js';
 import '../../i18n/ai-switch.js';
 import {ENGINE, engineOfKey, isKeyEngine, isPlanEngine} from '../ai-engines.js';
-import {aiProblem, askAiGuard, keyName} from '../ai-switch-guard.js';
+import {aiProblem, askAiGuard} from '../ai-switch-guard.js';
 import {NO_PLACE} from '../targets.js';
 import {t} from '../../i18n/index.js';
 import {refreshClaudeHelp} from '../claude-help.js';
 import {choiceCards, el, pill} from '../components.js';
-import {icon} from '../icons.js';
 import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, consentStep, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
 import {applyAiNames} from '../ai-name.js';
-import {FAMILY, consent, guide} from '../ai-plan-guide.js';
+import {FAMILY, consent, guide, whileTrying} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
 import {shared} from './shared.js';
 import {bindSwitch} from '../setting-save.js';
@@ -87,12 +86,12 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const parts = [head];
     parts.push(free, el('p', 'muted small engine-own', TEXT.ownAccount), familyCards(), el('p', 'muted small engine-quality', TEXT.ownQuality), el('p', 'muted small engine-headroom', TEXT.ownHeadroom));
     if (cards) parts.push(cards);
-    if (shown.note) parts.push(cliNote());   // what the old confirm said, now a note under the selected card
+    if (shown.note) parts.push(el('p', 'muted small engine-notice', TEXT.plans[family].notice));   // under the selected card, quiet: it asks for nothing (owner, 24 Oct and 14 Dec 2026)
     // Only the picked subscription card says more: one line (ready, or what is missing), the rest folded under "More about this".
     const aboutCli = !!CLI_OF[family] && (trying || picked) === CLI_OF[family];
     if (aboutCli) parts.push(cli.checking || busy ? statusBlock(cli) : planBlock(status));
     if (aboutCli && copied) parts.push(el('p', 'muted small', t('pagesActivityMore.detailsCopied')));
-    if (trying && !busy) parts.push(notYet());
+    if (isKeyEngine(trying) && !busy) parts.push(el('p', 'muted small engine-not-yet', t('aiSwitch.addKeyFirst', {name: stays()})));
     if (problem) parts.push(el('p', 'message error', problem));   // our own words only (a file refused, Free AI could not start): never a CLI's raw message
     if (aboutCli && cli.usable) parts.push(moreAbout(cli));
     box.replaceChildren(...parts);
@@ -159,8 +158,10 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     if (!INSTALL_STATES.includes(stateOf(found))) confirming = '';   // found meanwhile (installed by hand): no question left to ask
     if (!running && confirming) return planCard(consent(confirming === 'install-git' ? 'git' : family, {platform: window.pilot.platform}), {onAction: act});
     return running && running.family === family ? progressCard({...RUNNING[running.what](family), seconds: running.seconds, onCancel: () => window.pilot.planCancel()})
-      : planCard(guide(stateOf(found), {family, platform: window.pilot.platform, inApp: !manual}), {onAction: act});
+      : planCard(triedCard(guide(stateOf(found), {family, platform: window.pilot.platform, inApp: !manual})), {onAction: act});
   };
+  const stays = () => engineName(inUse()) || TEXT.free.title;   // the AI that stays while another card is tried
+  const triedCard = card => (trying ? whileTrying(card, stays()) : card);
   // One Install / Sign in at a time (lib/plan-install.js): a card with the seconds and Cancel, then the verdict: the new state, or one plain sentence (never the installer's text).
   async function run(what) {
     if (running) return;   // one at a time here too; main refuses a second as busy
@@ -181,7 +182,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     ({problem, manual} = outcome);
     render(); onChange(picked);
     if (!outcome.check || family !== which) return;
-    await check();   // it appeared (or Git was added): one real check decides signed in or not
+    await recheckPlan();   // it appeared (or Git was added): one real check decides signed in or not
     // An install the person allowed goes on to Anthropic's or OpenAI's sign-in page by itself: one press fewer (owner, 3 Dec 2026: "Everything happening as automatic as possible").
     if (what !== 'sign-in' && family === which && statuses[which]?.state === 'sign-in' && !FAMILY[which].terminalSignIn) run('sign-in');   // Antigravity signs in inside its own window: its card shows the steps
   }
@@ -189,7 +190,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   async function act(id) {
     const which = family;
     problem = ''; copied = false;
-    if (id === 'check') return check();
+    if (id === 'check') return recheckPlan();
     const step = consentStep(id, {confirming, manual});   // Install opens the permission card first; nothing runs before Allow
     if (step) { ({confirming, manual} = step); return step.run ? run(step.run) : render(); }
     if ((id === 'install' || id === 'install-git') && manual) await window.pilot.planOpenGuide(id === 'install' ? which : 'git');   // the person chose the steps: the button opens the official page
@@ -201,7 +202,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   // "Choose claude.exe": the person's own file; a refused one says why in our words. Moved out of act (3 Dec 2026, 2/3) to keep it under the complexity limit.
   async function chooseFile(which) {
     const result = await window.pilot.planChooseFile(which);
-    if (result.ok) { statuses[which] = result.status; onChange(picked); if (picked === CLI_OF[which] && !result.status.authenticated) return check(); }
+    if (result.ok) { statuses[which] = result.status; onChange(picked); if (picked === CLI_OF[which] && !result.status.authenticated) return recheckPlan(); }
     else if (REFUSED[result.reason]) problem = REFUSED[result.reason](`${FAMILY[which].file}${window.pilot.platform === 'win32' ? '.exe' : ''}`);
     render();
   }
@@ -235,13 +236,6 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     words.append(el('span', '', TEXT.plans[family].fallback), el('span', 'muted small', TEXT.fallbackHint));
     label.append(box, words);
     return label;
-  };
-  // The CLI card's words, under the selected card (owner, 24 Oct 2026: a click selects, it is not a gate).
-  // Antigravity's has a second line of its own: Google may review what it is sent (owner, 14 Dec 2026).
-  const cliNote = () => {
-    const note = el('div', 'alert tone-warn engine-notice');
-    note.append(icon('info'), el('p', '', TEXT.plans[family].notice));
-    return note;
   };
   async function check() {
     busy = true; problem = ''; render();
@@ -290,18 +284,8 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     if (await switchTo(id, {test: isKey})) ({trying, picked, family} = {trying: null, picked: id, family: familyOf(id)});
     render(); onChange(picked);
   }
-  // Why the card being tried is not in use yet, with the AI that stays: "Add your key to use it…" or "<plan> can't run… Your AI stays <name>." [Try again].
-  function notYet() {
-    const stays = engineName(inUse()) || TEXT.free.title, isKey = isKeyEngine(trying);
-    const line = el('div', 'engine-not-yet');
-    if (isKey) { line.append(el('p', 'muted small', t('aiSwitch.addKeyFirst', {name: stays}))); return line; }
-    const missing = statuses[familyOf(trying)]?.installed === false;   // not on this computer: say so, never "sign in" (Gitar on #4591)
-    line.append(el('p', 'message', t('aiSwitch.notSwitched', {reason: t(missing ? 'aiSwitch.reasonCliMissing' : 'aiSwitch.reasonCli', {name: engineName(trying)}), name: stays})));
-    const again = Object.assign(el('button', 'secondary', t('aiSwitch.tryAgain')), {type: 'button'});
-    again.addEventListener('click', () => prove(trying));
-    line.append(again);
-    return line;
-  }
+  // A check of the card being tried goes on to the switch when the plan answers (installed, signed in, a limit that reset); any other card is only checked.
+  const recheckPlan = () => (isPlanEngine(trying) && trying === CLI_OF[family] ? prove(trying) : check());
   // A key saved and tested in the key box (pages/connections.js): the card being tried for that key switches now, with its pop-up.
   const onKeySaved = event => {
     if (!box.isConnected) { removeEventListener('ai-key-saved', onKeySaved); return; }   // a chooser Settings replaced never switches
@@ -318,11 +302,11 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const recheck = (again = false) => {
     if (busy) return;   // a Verify in progress owns the status
     for (const which of Object.keys(CLI)) {
-      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { check(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (under the sign-in card's Other options) (a paid call per focus otherwise; review of #3014)
+      if (again === true && family === which && statuses[which]?.state === 'sign-in' && statuses[which]?.login === 'signed-out') { recheckPlan(); continue; }   // the person came back from signing in: `auth status` answers free; a failed or unknown check is the person's "Check again" (under the sign-in card's Other options) (a paid call per focus otherwise; review of #3014)
       CLI[which].status().then(found => {
         if (busy || JSON.stringify(found) === JSON.stringify(statuses[which])) return;
         statuses[which] = found; render(); onChange(picked);
-        if (found.state === 'checking' && family === which) check();   // found but never checked: one real check decides signed in or not (no guess from a file)
+        if (found.state === 'checking' && family === which) recheckPlan();   // found but never checked: one real check decides signed in or not (no guess from a file)
       }, () => { if (!statuses[which]) { statuses[which] = {installed: false}; render(); } });
     }
   };
@@ -355,7 +339,7 @@ export function aiLeaveGuard(proceed) {
   return settingsGuard(proceed);
 }
 // The engine's name in "Switched to <name>", the card notes and the guard's "Use <name>".
-export const engineName = id => ({free: builtInText(shared.plan?.plan).title}[id] || (isKeyEngine(id) ? keyName(id) : ENGINE[id]?.program) || id);
+export const engineName = id => ({free: builtInText(shared.plan?.plan).title}[id] || (isKeyEngine(id) ? `${TEXT.families[familyOf(id)].split(' (')[0]} (${t('helperMore.apiKey')})` : ENGINE[id]?.program) || id);
 
 export function showEngineSettings() {
   const box = document.getElementById('ai-engine-settings');

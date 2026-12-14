@@ -2241,6 +2241,10 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .engine .alert { margin-top: 0; align-items: center; }
 .engine .alert > div, .engine .alert > p { flex: 1; }
 .engine .ui-choice { align-items: center; }
+/* A picked card: the accent border and its check, no amber fill: amber is for the one card that needs the person (owner, 14 Dec 2026: "too many yellow backgrounds"). */
+.engine .ui-choice.is-selected { background: var(--surface); }
+.engine .ui-choice.is-selected .ui-tile { --tone-soft: var(--surface-2); }
+.engine .ui-choices.is-pair .ui-choice.is-selected .ui-choice-check { visibility: visible; }
 /* Claude Code status: one tinted line (the state, then Verify), its install path folded under it. */
 .engine-status { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
   background: var(--surface-2); border-radius: var(--r-md); }

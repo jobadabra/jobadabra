@@ -41,11 +41,22 @@ export function antigravitySearchDirs(env = process.env, platform = process.plat
   return [...String(env.PATH || '').split(win ? ';' : ':').filter(Boolean),
     ...(win ? [env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, 'agy', 'bin')].filter(Boolean) : [p.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'])];
 }
-/** The `agy` file to run: the one the person chose, else the first found; '' when none exists. */
+const NATIVE = ['cffaedfe', 'cafebabe', '7f454c46', '4d5a'];   // how a Mac, universal Mac, Linux or Windows program starts
+/** Is this `agy` another program's? Google ships a native program; the only script that starts it is Homebrew's. Read, never run; a file that cannot be read is left to the real check.
+ *  Why (14 Dec 2026, owner's screen): cmux puts its own `agy` script on PATH; it was taken for Google's, and its failure read as "We could not check Antigravity just now". */
+export function foreignAgy(file) {
+  let handle;
+  try {
+    handle = fs.openSync(file, 'r');
+    const start = Buffer.alloc(16384), head = start.subarray(0, fs.readSync(handle, start, 0, start.length, 0));
+    return !NATIVE.some(magic => head.toString('hex', 0, magic.length / 2) === magic) && !head.toString('utf8').includes('/Caskroom/antigravity-cli/');
+  } catch { return false; } finally { if (handle !== undefined) fs.closeSync(handle); }
+}
+/** The `agy` file to run: the one the person chose, else the first found that is Google's; '' when none is. */
 export function antigravityBinary(env = process.env, exists = fs.existsSync, platform = process.platform, chosen = chosenFile('google')) {
-  if (chosen && exists(chosen)) return chosen;
+  if (chosen && exists(chosen) && !foreignAgy(chosen)) return chosen;
   const p = platform === 'win32' ? path.win32 : path.posix;
-  return antigravitySearchDirs(env, platform).map(dir => p.join(dir, platform === 'win32' ? 'agy.exe' : 'agy')).find(file => exists(file)) || '';
+  return antigravitySearchDirs(env, platform).map(dir => p.join(dir, platform === 'win32' ? 'agy.exe' : 'agy')).find(file => exists(file) && !foreignAgy(file)) || '';
 }
 
 export const agyEnv = (parent = process.env) => withoutAiKeys(parent);   // it runs on the user's sign-in, never on a key the app holds

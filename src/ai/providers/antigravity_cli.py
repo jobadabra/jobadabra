@@ -38,16 +38,31 @@ MODELS = {'small': ('gemini-4-hydrogen-low', 'gemini-3.8-flash-medium', 'gemini-
 _models = {}
 
 
+NATIVE = (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\x7fELF', b'MZ')   # how a Mac, universal Mac, Linux or Windows program starts
+
+
+def foreign(path):
+    """Is this `agy` another program's (cmux puts a script of that name on PATH)? Google's is a native program, or Homebrew's script that starts it. The same rule as
+    desktop/lib/ai/antigravity-cli.js foreignAgy; a file that cannot be read is left to the call itself."""
+    try:
+        with open(path, 'rb') as file:
+            head = file.read(16384)
+    except OSError:
+        return False
+    return not head.startswith(NATIVE) and b'/Caskroom/antigravity-cli/' not in head
+
+
 def find_binary(env=None, exists=os.path.exists):
-    """The user's `agy`: as the app found it (JOBADABRA_AGY_BIN), else on PATH, else where Google's installer puts it."""
+    """The user's `agy`: as the app found it (JOBADABRA_AGY_BIN), else on PATH, else where Google's installer puts it; never another program's."""
     env = os.environ if env is None else env
     given = env.get('JOBADABRA_AGY_BIN')
-    if given and exists(given):
+    if given and exists(given) and not foreign(given):
         return given
     places = [Path(env.get('HOME') or Path.home()) / '.local' / 'bin' / 'agy', Path('/opt/homebrew/bin/agy'), Path('/usr/local/bin/agy')]
     if env.get('LOCALAPPDATA'):
         places.append(Path(env['LOCALAPPDATA']) / 'agy' / 'bin' / 'agy.exe')
-    return shutil.which('agy', path=env.get('PATH')) or next((str(place) for place in places if exists(str(place))), '')
+    on_path = (shutil.which('agy', path=folder) for folder in (env.get('PATH') or '').split(os.pathsep) if folder)
+    return next((found for found in on_path if found and not foreign(found)), '') or next((str(place) for place in places if exists(str(place)) and not foreign(str(place))), '')
 
 
 def listed(binary, run=subprocess.run):

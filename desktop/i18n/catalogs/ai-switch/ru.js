@@ -17,9 +17,8 @@ export default {
   "notWorking": "Не работает · {reason}",
   "notReady": "Ваш ИИ пока не работает: {reason}.",
   "reasonCliMissing": "{name} не установлен на этом компьютере",
-  "tryAgain": "Повторить",
   "addKeyFirst": "Добавьте ключ, чтобы им пользоваться. До тех пор ваш ИИ остаётся {name}.",
-  "notSwitched": "{reason}. Ваш ИИ остаётся {name}.",
+  "stays": "Ваш ИИ остаётся {name}.",
   "fixInSettings": "Исправить в настройках",
   "stayAndFix": "Остаться и исправить",
   "useBuiltIn": "Использовать {name}"

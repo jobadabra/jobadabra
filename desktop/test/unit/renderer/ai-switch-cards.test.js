@@ -72,7 +72,7 @@ test('17 Nov case: on Free AI, the API key card with no key saved switches nothi
   assert.equal(aiLeaveGuard(() => {}), true, 'Built-in AI still runs: leaving asks nothing');
 });
 
-test('the key saved and tested in its box switches to it, with "Switched to Claude API key" and Undo; Undo brings Built-in AI back', async t => {
+test('the key saved and tested in its box switches to it, with "Switched to Claude (API key)" and Undo; Undo brings Built-in AI back', async t => {
   const box = await onFree(t);
   card(box, 'family-claude').click(); await settle();
   card(box, 'api').click(); await settle();
@@ -80,7 +80,7 @@ test('the key saved and tested in its box switches to it, with "Switched to Clau
   const saved = fire('ai-key-saved', {name: 'ANTHROPIC_API_KEY', switching: false}); await settle();
   assert.equal(saved.switching, true, 'the key box leaves its own "works" pop-up out');
   assert.deepEqual(calls, [['setAiEngine', 'api']], 'switched once; the key was just tested');
-  assert.equal(toasts.at(-1).title, 'Switched to Claude API key');
+  assert.equal(toasts.at(-1).title, 'Switched to Claude (API key)');
   assert.equal(card(box, 'api').classList.contains('is-selected'), true);
   toasts.at(-1).action.run(); await settle();   // Undo
   assert.deepEqual(calls.at(-1), ['useAiEngine', 'free']);
@@ -102,7 +102,7 @@ test('a saved key is tested before the switch; a refused key keeps Built-in AI a
 });
 
 // Owner, 11 Dec 2026: "if he chooses claude/chatgpt subscription... we should test that their subscription work... Then only at that point we show a toast".
-test('the plan card makes one test call first: a plan that cannot run keeps Built-in AI, says why with Try again; Try again on a working plan switches', async t => {
+test('the plan card makes one test call first: a plan that cannot run keeps Built-in AI, says why in one card; once it works the person goes on to it', async t => {
   const box = await onFree(t);
   const pilot = globalThis.window.pilot, verify = pilot.verifyClaudeCode;
   t.after(() => { pilot.verifyClaudeCode = verify; });
@@ -114,9 +114,10 @@ test('the plan card makes one test call first: a plan that cannot run keeps Buil
   assert.equal(checks, 1, 'one test call through Claude Code');
   assert.deepEqual(calls, [], 'no switch');
   assert.equal(shared.state.settings.aiFree, true);
-  assert.match(box.textContent, /Claude Code can't run: sign in, or your plan has run out\. Your AI stays Built-in AI\./);
+  assert.equal(box.querySelectorAll('.alert').length, 1, 'one card, no second message under it (owner, 14 Dec 2026)');
+  assert.match(box.querySelector('.alert').textContent, /Your AI stays Built-in AI\./);
   answer = {...signedOut, state: 'ready', authenticated: true, login: 'signed-in', checkedAt: 2};   // the person signed in
-  [...box.querySelectorAll('button')].find(button => button.textContent === 'Try again').click(); await settle();
+  [...box.querySelectorAll('button')].find(button => button.dataset.action === 'check').click(); await settle();
   assert.equal(checks, 2);
   assert.deepEqual(calls, [['setAiEngine', 'cli']]);
   assert.equal(toasts.at(-1).title, 'Switched to Claude Code');
@@ -140,7 +141,7 @@ test('a plan whose program is not on this computer says so, not "sign in" (Gitar
   card(box, 'family-claude').click(); await settle();
   card(box, 'cli').click(); await settle();
   assert.deepEqual(calls, [], 'no switch');
-  assert.match(box.textContent, /Claude Code isn't installed on this computer\. Your AI stays Built-in AI\./);
+  assert.match(box.querySelector('.alert').textContent, /Claude Code is not on this computer yet\..*Your AI stays Built-in AI\./s);
   assert.doesNotMatch(box.textContent, /sign in, or your plan has run out/);
 });
 
