@@ -12,9 +12,7 @@ import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {stopsNow} from './mini-tours.js';
 import {onSettingsPage} from './open-hooks.js';
-import {NO_PLACE} from '../targets.js';
 import {updatedToast} from '../updated-toast.js';
-import {toastMessage} from './startup.js';
 import {newsCard} from './whats-new.js';
 
 const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
@@ -99,7 +97,7 @@ export async function drawNews(ids = null, page = null) {
 /** The first start after an update: the card on Focus has the link; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
 export async function tellUpdate(given = null) {
   const update = given || await ask({ask: 'updated'});
-  if (update && !document.querySelector('.view[data-view="focus"]:not([hidden]) .news-card')) toastMessage({...updatedToast(update), tone: 'good', target: NO_PLACE.app});
+  if (update && !document.querySelector('.view[data-view="focus"]:not([hidden]) .news-card')) doors.toast(updatedToast(update));
 }
 let turn = 0;
 async function look(place) {
@@ -123,7 +121,7 @@ export async function lookAtJob(job, redraw) {
 /** The opened job's hint as a line for the top of the panel, or nothing: [] or [line]. */
 export const jobHint = (job, doors) => (open.hint && open.url === job.url ? [hintLine(open.hint, doors, () => { open.hint = null; })] : []);
 
-/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {tour (menu.js showTour), addFact(hint), open: {view, applying}}. */
+/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {toast (startup.js toastMessage; importing it here would be a cycle), tour (menu.js showTour), addFact(hint), open: {view, applying}}. */
 export function init({filling, openDraft, ...rest}) {
   busy = filling; draft = openDraft; doors = rest;
   const now = () => void look(placeNow());

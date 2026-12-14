@@ -168,7 +168,7 @@ sessionCancelAll();
 await sessionLog();
 await runsPage();
 employers();
-featureHints({filling: fillingNow, openDraft, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
+featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
 window.__jp = {showTour, drawHint, drawNews, tellUpdate, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },

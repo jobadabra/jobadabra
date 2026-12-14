@@ -44,8 +44,8 @@ export function newsCard(ids, open, done = () => {}, page = null) {
   }
   card.append(head, list);
   if (page?.url) {
-    const more = Object.assign(el('button', 'link news-more', `${t('pagesDiscoveryTours.seeNewIn', {version: page.version})} →`), {type: 'button'});
-    more.addEventListener('click', () => openPage(page.url));   // the card stays: "Show me" is still there when they come back
+    const more = Object.assign(el('a', 'link news-more', `${t('pagesDiscoveryTours.seeNewIn', {version: page.version})} →`), {href: page.url});
+    more.addEventListener('click', event => { event.preventDefault(); openPage(page.url); });   // the card stays: "Show me" is still there when they come back
     card.append(more);
   }
   return card;
