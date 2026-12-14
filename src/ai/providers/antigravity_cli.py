@@ -1,8 +1,8 @@
 """The `antigravity` engine: the user's own signed-in Antigravity CLI (`agy`, their Google AI plan), headless. Shared CLI rules: cli_base.py.
 
 One call is one `agy` in the call's own temp folder: the prompt as one stream-json line on stdin (never on a command line, where any local process could
-read it), the system prompt as an agent file in that folder whose tool list is empty, the schema as a file, the terminal sandbox on. Antigravity has no
-switch that turns every tool off, so the floor is here: an answer it reached by using a tool is thrown away (a web page's text inside a prompt could ask
+read it), the system prompt as an agent file in that folder that leaves out Antigravity's own tools and prompt, the schema as a file and in the question, the
+terminal sandbox on. The floor is here too: an answer it reached by using a tool is thrown away (a web page's text inside a prompt could ask
 it to open a file). Its headless input takes text only: a PDF, an image and a web search are refused with a clear error. It drops the API keys the app
 gives Python, so it runs on the user's own sign-in; never signs in for them, never reads ~/.gemini. The app's twin: desktop/lib/ai/antigravity-cli.js.
 Guarded by tests/unit/ai/test_ai_engines_more.py (recorded output shapes, no real agy).
@@ -125,14 +125,16 @@ class Antigravity(CliAdapter):
             args += ['--model', model]
         agent = Path(folder) / '.agents' / 'agents' / AGENT
         agent.mkdir(parents=True)
+        # Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt.
         (agent / 'agent.md').write_text(f'---\nname: {AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\n'
-                                        'commandExecutionPolicy: off\nsubagent: false\n---\n'
+                                        'excludeDefaultComponents: true\ncommandExecutionPolicy: off\nsubagent: false\n---\n'
                                         + (request.system or 'Answer the question from the text you are given.'), encoding='utf-8')
         if request.schema is not None:
             path = Path(folder) / 'answer-schema.json'
             path.write_text(json.dumps(without_limits(request.schema)), encoding='utf-8')
             args += ['--json-schema', str(path)]
-        return args, conversation(request), request.schema is not None
+        # Why False (the same run): answers came without required fields although --json-schema was given, so the question says the schema too (cli_base.complete).
+        return args, conversation(request), False
 
     def env(self, args):
         return cli_env()
@@ -147,8 +149,10 @@ class Antigravity(CliAdapter):
         result = next((item['result'] for item in reversed(found) if item.get('event') == 'result' and isinstance(item.get('result'), dict)), {})
         if result.get('status') != 'SUCCESS' or out.returncode != 0:
             raise classify(f'{result.get("error") or ""}\n{out.stderr or ""}'.strip() or f'exit code {out.returncode}')
-        if any((item.get('step_update') or {}).get('step_type') in ('tool', 'subagent') for item in found):
-            raise CliError('Antigravity used a tool instead of only answering, so its answer was not kept.')
+        used = next((step for step in (item.get('step_update') or {} for item in found) if step.get('step_type') in ('tool', 'subagent')), None)
+        if used:   # its name only, never what it read: the line goes to the log
+            name = re.sub(r'\W', '', str(used.get('tool_name') or used['step_type']))[:40]
+            raise CliError(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')
         model = args[args.index('--model') + 1] if '--model' in args else ''
         self.log(f'Antigravity {model or "(its own model)"}: answered in {ran_s:.0f} s{f", waited {queued_s:.0f} s for a free slot" if queued_s >= 1 else ""}')
         return dict(result, model=model), 'end_turn'

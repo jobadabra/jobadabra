@@ -179,7 +179,8 @@ export class CliAdapter extends Adapter {
         let {value, found} = check(text);
         if (found.length) {  // repaired once, never a loop
           this.log(`Warning: ${tool} answer did not match the schema (${found.slice(0, 3).join('; ')}); asking once more`);
-          ({data, stop} = await this.call(args, `${prompt}\n\nYour previous answer was not valid (${found.slice(0, 5).join('; ')}):\n${String(text).slice(0, 6000)}\n\nAnswer again with only the corrected JSON object.`, folder));
+          const say = native ? ` It must match this JSON schema:\n${JSON.stringify(schema)}` : '';   // the first ask left the schema to the CLI, and that answer missed it
+          ({data, stop} = await this.call(args, `${prompt}\n\nYour previous answer was not valid (${found.slice(0, 5).join('; ')}):\n${String(text).slice(0, 6000)}\n\nAnswer again with only the corrected JSON object.${say}`, folder));
           used = plus(used, this.usage(data));
           text = this.answer(data, schema);
           ({value, found} = check(text));

@@ -170,6 +170,8 @@ class CliAdapter(Adapter):
                     self.log(f'Warning: {self.tool} answer did not match the schema ({"; ".join(found[:3])}); asking once more')
                     again = (f'{prompt}\n\nYour previous answer was not valid ({"; ".join(found[:5])}):\n{text[:6000]}\n\n'
                              'Answer again with only the corrected JSON object.')
+                    if native:   # the first ask left the schema to the CLI, and that answer missed it: now it is said
+                        again += f' It must match this JSON schema:\n{json.dumps(schema)}'
                     data, stop = self.call(args, again, folder)
                     usage = plus(usage, self.usage(data))
                     text = self.answer(data, schema)
