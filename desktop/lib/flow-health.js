@@ -53,7 +53,9 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
   const save = () => quietly(() => storage.writeText(OPEN_FILE, JSON.stringify([...open.values()])));
   const send = (act, {flow, route, attempt, step, version: ran}, fields = {}) => {
     const said = Object.fromEntries(Object.entries({flow, route, attempt, ...(act === 'end' ? {...fields, step} : {})}).filter(([, value]) => value !== undefined && value !== ''));
-    quietly(() => record('flow', {act, ...said, version: ran}));   // the version that ran the attempt, not the one that tells it after an update
+    // `version`: the one that ran the attempt, not the one that tells it after an update. `mailTold`: that version's Technical reports words say we see the e-mail address when a main step fails; only then
+    // does our alert name it (owner, 15 Dec 2026), so an attempt left by an older version goes without it. Never to PostHog.
+    quietly(() => record('flow', {act, ...said, version: ran, ...(ran === version ? {mailTold: true} : {})}));
     quietly(() => track(`flow_${act}`, {...said, flow_version: ran}));
   };
   const reasonOf = (flow, reason) => (!reason || COMMON.includes(reason) || FLOWS[flow].reasons.includes(reason) ? reason : 'other');
