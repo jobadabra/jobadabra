@@ -2,6 +2,7 @@
 export const rows = {
   saveCv: ['Saving your CV','Dein Lebenslauf wird gespeichert','Enregistrement de votre CV','Salvataggio del tuo CV','Guardando tu CV','Se salvează CV-ul tău','Сохранение вашего резюме'],
   saveCvStrategy: ['Saving your CV and strategy','Lebenslauf und Strategie werden gespeichert','Enregistrement du CV et de la stratégie','Salvataggio di CV e strategia','Guardando tu CV y estrategia','Se salvează CV-ul și strategia','Сохранение резюме и стратегии'],
+  tailorCv: ['Tailoring your CV','Dein Lebenslauf wird angepasst','Adaptation de votre CV','Adattamento del tuo CV','Adaptando tu CV','Se adaptează CV-ul tău','Адаптация вашего резюме'],
   saveInterview: ['Saving an interview','Ein Gespräch wird gespeichert','Enregistrement d’un entretien','Salvataggio di un colloquio','Guardando una entrevista','Se salvează un interviu','Сохранение собеседования'],
   transcribe: ['Transcribing an interview','Ein Gespräch wird transkribiert','Transcription d’un entretien','Trascrizione di un colloquio','Transcribiendo una entrevista','Se transcrie un interviu','Расшифровка собеседования'],
   moveNotion: ['Moving your data to Notion','Deine Daten werden nach Notion verschoben','Déplacement de vos données vers Notion','Spostamento dei dati in Notion','Moviendo tus datos a Notion','Se mută datele în Notion','Перенос данных в Notion'],

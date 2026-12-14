@@ -5,7 +5,7 @@ import '../i18n/quit-popup.js';
 import {criticalLabel, taskLabel} from '../i18n/quit-labels.js';
 import {t} from '../i18n/quit-popup.js';
 import * as alwaysOn from './quit-always-on.js';
-import {startsAgain} from './quit-kinds.js';
+import {startsAgain, startsOver} from './quit-kinds.js';
 
 export const DRAWN_MS = 2000, LOAD_MS = 8000;
 const ANSWERS = new Set(['keep', 'quit', 'done']);
@@ -15,7 +15,7 @@ const word = (key, values) => t(`quitPopup.${key}`, values);
 /** What a quit stops, one row per thing: {title, note, waits, names?}. `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
 export function rowsOf({busy = null, queue = [], sessions = [], important = [], taskName, label}) {
   const names = list => [...new Set(list)].slice(0, SHOWN).join(', ') + (new Set(list).size > SHOWN ? '…' : '');
-  const rows = important.map(what => ({title: criticalLabel(what), note: word(startsAgain(what) ? 'againNote' : 'halfNote'), waits: true}));
+  const rows = important.map(what => ({title: criticalLabel(what), note: word(startsAgain(what) ? 'againNote' : startsOver(what) ? 'lostNote' : 'halfNote'), waits: true}));
   if (busy) rows.push({title: taskLabel(busy.kind, taskName), note: word((busy.kind || 'search') === 'search' ? 'searchNote' : 'taskNote'), waits: true});
   if (queue.length) rows.push({title: word('waiting', {count: queue.length}), note: names(queue.map(job => taskLabel(job.kind, taskName))), waits: true, names: true});
   for (const [note, some] of [['hiddenNote', sessions.filter(session => session.background)], ['chromeNote', sessions.filter(session => !session.background)]])

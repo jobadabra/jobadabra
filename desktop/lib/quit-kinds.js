@@ -18,7 +18,7 @@ export const TASK_KINDS = {
 
 /** Important work (lib/critical.js `during`), by its name in i18n/catalogs/quit-labels.js. */
 export const IMPORTANT_KINDS = {
-  saveCv: false, saveCvStrategy: false, saveInterview: false, transcribe: false, moveNotion: false, connectNotion: false, reset: false, clear: false, getBrowser: false, getOffice: false, getSpeech: false, export: false, import: false, backup: false,
+  saveCv: false, saveCvStrategy: false, tailorCv: false, saveInterview: false, transcribe: false, moveNotion: false, connectNotion: false, reset: false, clear: false, getBrowser: false, getOffice: false, getSpeech: false, export: false, import: false, backup: false,
   cloudOn: false, cloudOff: false, telegramButtonsOn: false, telegramButtonsOff: false, telegramConnect: false, telegramDisconnect: false,
 };
 const importantKind = label => Object.keys(rows).find(key => rows[key][0] === label);
@@ -27,6 +27,9 @@ const importantKind = label => Object.keys(rows).find(key => rows[key][0] === la
 const AGAIN = new Set(['getBrowser', 'getOffice']);
 /** Whether this important work starts again by itself after a quit. */
 export const startsAgain = label => AGAIN.has(importantKind(label));
+
+/** Whether a quit loses this work whole: nothing of it is kept, the person starts it again. */
+export const startsOver = label => importantKind(label) === 'tailorCv';
 
 /** Applications being filled. */
 export const FORMS = true;
