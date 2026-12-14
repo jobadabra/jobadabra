@@ -5,7 +5,7 @@ import {init as core} from './pages/core.js';
 import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
-import {fillingNow, sessionList} from './pages/sessions.js';
+import {applyingNow, fillingNow, sessionList} from './pages/sessions.js';
 import {markSubmitted, removeSession} from './pages/session-actions.js';
 import {openSession} from './pages/session-log.js';
 import {createRowApply} from './pages/jobs-apply-row.js';
@@ -52,7 +52,7 @@ import {init as runsPage} from './pages/runs-page.js';
 import {init as openItem} from './pages/open-item.js';
 import {init as reassign} from './pages/reassign.js';
 import {init as prep} from './pages/prep.js';
-import {init as update} from './pages/update.js';
+import {init as update, tellReady} from './pages/update.js';
 import {init as build} from './pages/build.js';
 import {init as extensionUpdate} from './pages/extension-update.js';
 import {init as telemetry} from './pages/telemetry.js';
@@ -80,7 +80,7 @@ import {init as quitPopup} from './pages/quit-popup.js';
 import {init as ownPopup} from './own-popup.js';
 import {init as notices} from './pages/notices.js';
 import {openLinkedinConsent} from './pages/linkedin-consent.js';
-import {drawHint, drawNews, init as featureHints, tellUpdate} from './pages/feature-hints.js';
+import {drawHint, drawNews, init as featureHints, quiet, tellUpdate} from './pages/feature-hints.js';
 import {askUpdate} from './pages/update-dialog.js';
 import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
@@ -170,6 +170,7 @@ await sessionLog();
 await runsPage();
 employers();
 featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
+tellReady(() => quiet() || applyingNow());   // a newer version: a toast, once per version
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
 window.__jp = {showTour, drawHint, drawNews, tellUpdate, askUpdate, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },

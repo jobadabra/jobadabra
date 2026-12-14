@@ -117,8 +117,9 @@ export function registerBackgroundHandlers(ctx) {
     });
     // The repo's workflow files follow this version of the app (e.g. a new input), unchanged files untouched;
     // keys kept outside the app's store (the Google sign-in) go along.
-    // Updates: shortly after start, then every 10 minutes while installs are few (back to 6 hours for a mass rollout: GitHub allows 60 anonymous checks an hour per IP; an installed app only; a source checkout updates with git).
-    if (app.isPackaged && !DEMO) { setTimeout(() => checkForUpdate(), 20000); setInterval(() => checkForUpdate(), 10 * 60 * 1000); }
+    // Updates: shortly after start, then every 5 minutes (owner, 15 Dec 2026: "every 5 minutes I think it's ok"). Our site answers, from one copy kept 5 minutes for every install; only with the site down does an app ask GitHub itself, 12 of the 60 anonymous
+    // checks an hour a network has, and past those 60 it waits for GitHub's reset (lib/updater.js fromGithub). (An installed app only; a source checkout updates with git.)
+    if (app.isPackaged && !DEMO) { setTimeout(() => checkForUpdate(), 20000); setInterval(() => checkForUpdate(), 5 * 60 * 1000); }
     // Interview reminders: a Mac notification 10 and 1 minute before each Next interview (from the last read of the Jobs list).
     const remind = () => {
       if (DEMO || !storage.settings().setupDone || !reminders.on(storage) || !notionGate.tracking(storage)) return;

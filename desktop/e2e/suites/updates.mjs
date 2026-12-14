@@ -2,6 +2,7 @@
 // The update flow (6 Oct 2026, item 13 of the e2e plan): which release the app offers, on which channel, read through the app's own updater (lib/updater.js) from a fake
 // GitHub release list (lib/releases-fake.mjs). No Notion: the app runs in "trying" mode with a key saved. The install itself (swapping the app) is not run.
 import {browserAskSeen} from '../lib/browser-ask.mjs';
+import {pollUntil, stepTimeLeft} from '../lib/wait-on-state.mjs';
 
 export const name = 'updates';
 export const notion = false;
@@ -41,13 +42,22 @@ export async function run(ctx) {
       .catch(() => { throw new Error('the menu foot does not show the update'); });
   });
 
+  await ctx.run('a toast says the new version is ready, once: the next check that finds it says nothing', async () => {
+    const said = () => page.evaluate(version => [...document.querySelectorAll('.toast')].filter(toast => toast.textContent.includes(version)).length, STABLE);
+    await pollUntil(said, count => count === 1, {capMs: stepTimeLeft(), what: 'the toast about the new version'});
+    await page.evaluate(version => [...document.querySelectorAll('.toast')].filter(toast => toast.textContent.includes(version)).forEach(toast => toast.remove()), STABLE);
+    await check(false, [server.release(STABLE)]);
+    if (await page.evaluate(version => window.pilot.updateTold(version), STABLE)) throw new Error('the version was not kept as told: a restart would say it again');
+    if (await said()) throw new Error('the same version was said twice');
+  });
+
   await ctx.run('Update opens the pop-up with the changelog link, also when the notes cannot be read, and Later installs nothing', async () => {
     await page.click('#nav-update');
-    await page.waitForSelector('#update-dialog[open] #update-now:not([disabled])', {timeout: 10000});
+    await pollUntil(() => page.evaluate(() => !!document.querySelector('#update-dialog[open] #update-now:not([disabled])')), ready => ready, {capMs: stepTimeLeft(), what: 'the update pop-up'});
     const link = await page.getAttribute('#update-all', 'href');
     if (!link.endsWith(`/changelog/${STABLE}`)) throw new Error(`the link does not lead to ${STABLE}: ${link}`);
     await page.click('#update-later');
-    await page.waitForSelector('#update-dialog', {state: 'detached', timeout: 10000});
+    await pollUntil(() => page.evaluate(() => !document.getElementById('update-dialog')), gone => gone, {capMs: stepTimeLeft(), what: 'the pop-up closing after Later'});
     if (await page.evaluate(() => document.getElementById('nav-update').disabled || document.getElementById('nav-update').hidden)) throw new Error('after Later the update is no longer on offer');
   });
 
