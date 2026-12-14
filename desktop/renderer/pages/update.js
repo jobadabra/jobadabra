@@ -1,16 +1,16 @@
 // App updates: when a newer stable release exists (lib/updater.js), the menu's foot offers it; one click downloads
-// it, shows what changes first (pages/update-dialog.js), and Update now swaps the app and restarts (the quit dialog still asks if a job is running).
+// it, asks first (pages/update-dialog.js, which also opens by itself once per version), and Update now swaps the app and restarts (the quit dialog still asks if a job is running).
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$, show} from './core.js';
 import {toastMessage} from './startup.js';
 import {updateLabel, updateTooltip} from '../update-label.js';
 import {NO_PLACE} from '../targets.js';
-import {createReadyNotice, readyToast} from '../update-ready.js';
+import {createReadyNotice} from '../update-ready.js';
 import {askUpdate} from './update-dialog.js';
 
 let offered = null;
-let notice = null;   // the "is ready" toast, once the window can show one (tellReady)
+let notice = null;   // when the pop-up opens by itself, once the window can show it (tellReady)
 
 function offer(update) {
   if (!update) return;
@@ -21,9 +21,10 @@ function offer(update) {
   notice?.hold(update);
   void notice?.tell();
 }
-/** Starts the toast about a new version: `quiet()` as in pages/feature-hints.js. What comes up in a busy moment is tried again when a dialog closes, the window is back, a page opens, or at the next check (5 min). */
+const typing = () => !!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+/** Lets the pop-up about a new version open by itself: `quiet()` as in pages/feature-hints.js. What comes up in a busy moment is tried again when a dialog closes, the window is back, a page opens, or at the next check (5 min). */
 export function tellReady(quiet) {
-  notice = createReadyNotice({quiet, claim: version => window.pilot.updateTold(version).catch(() => false), toast: update => toastMessage({...readyToast(update, () => $('nav-update').click()), target: NO_PLACE.app, tone: 'info'})});
+  notice = createReadyNotice({quiet: () => quiet() || typing(), claim: version => window.pilot.updateTold(version).catch(() => false), open: () => $('nav-update').click()});
   notice.hold(offered);
   const again = () => void notice.tell();
   for (const name of ['page-opened', 'visibilitychange']) document.addEventListener(name, again);

@@ -19,17 +19,15 @@ before(() => {
     out.later = await way(() => document.getElementById('update-later').click());
     out.esc = await way(() => box().close());
     const last = window.__jp.askUpdate({version: '0.9.58'});
-    await kit.until(() => box().querySelector('.update-notes li'), 'the headlines');
-    Object.assign(out, {title: box().querySelector('h2').innerText, rows: box().querySelectorAll('.update-notes li').length, link: document.getElementById('update-all').href});
+    Object.assign(out, {title: box().querySelector('h2').innerText, link: document.getElementById('update-all').href});
     box().close(); await last;
     return out;
   }}).result;
 });
 
-test('it opens at once with Update now ready, then shows the headlines and the link to that version', live, () => {
+test('it opens with Update now ready and the link to that version', live, () => {
   assert.equal(seen.open, true);
   assert.equal(seen.title, 'Update to 0.9.58');
-  assert.ok(seen.rows >= 3 && seen.rows <= 5, String(seen.rows));
   assert.equal(seen.link, 'https://www.jobadabra.top/changelog/0.9.58');
 });
 
