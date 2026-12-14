@@ -6,7 +6,7 @@
 #   tools/ship-watch.sh <n> <log> <pidfile> [<owner/repo>, default: the cwd's origin, fixed at start]      SHIP_WATCH_FIX=<script> the fixer (default: next to this file)   SHIP_WATCH_POLL=<s> between looks (default 60)   SHIP_WATCH_CAP=<s> give up after (default 172800 = 48 h)   SHIP_WATCH_DRAFT_OK=1 READY also for a draft (the AI fixer's PR)
 # `ship: COMMENT #n <owner|bot|other> <comment|review-<state>|line> <url>` (27 Oct 2026): once per new comment or review by the owner, a review bot or anyone else, never a session's own; the ids already told live in <pidfile>.comments,
 # so a restart or a second ship repeats none. Every read is REST with the last ETag (tools/pr-rest-lib.sh), free while nothing changed. Guard: tests/test_pr_comments.py.
-# `ship: READY #n <sha>` (30 Oct 2026): the owner's "ready" on this head: every check green, Claude ✅ approved on this head (its label "Claude: approved"; Gitar's "approved" in a repo without the reviewer yet), no "Working on PR comments" label, no unanswered
+# `ship: READY #n <sha>` (30 Oct 2026): the owner's "ready" on this head: every check green, Claude ✅ approved on this head (its label "Claude: approved", so none of its notes is still open, a low one included: fix or answer it, then resolve the thread; Gitar's "approved" in a repo without the reviewer yet), no "Working on PR comments" label, no unanswered
 # owner or other comment, no conflict and GitHub's merge state clean (6 Nov 2026); once per head, re-armed when any of it drops. Only READY lets a session tell the owner a PR is ready.
 # A draft that meets READY is marked ready here (13 Nov 2026, #3965): a --draft PR, or a search PR whose pair lifted ship's hold (tools/ship-search-hold.sh); a draft titled
 # "DONT MERGE" is never flipped (`ship: HELD #n`). Ship opens a draft only for those (owner via sa, 13 Nov 2026: "as draft should start only if it needs a pair run").
@@ -155,6 +155,11 @@ while :; do
       cv_at=$SECONDS; cv="$(pr_get "$cvp")"; cvrc=$?
       if [ "$cvrc" = 0 ] && [ -n "$cv" ]; then [ "$(jq -r '.value // empty' <<<"$cv" 2>/dev/null)" = true ] && claude_on=true || claude_on=false
       elif [ "$(pr_last_status "$cvp")" = 404 ]; then claude_on=false; fi
+    fi
+    # Why (15 Dec 2026, owner: "Label shows open notes"): "Claude: approved · N notes open" is not READY (the label is matched whole below), and a resolved thread starts no workflow on GitHub; only jobadabra has a tick, so a green PR that
+    #   shows open notes is recounted here, one read a look, and the next look reads the new label.
+    if [ "$claude_on" = true ] && [ -n "$green" ] && jq -e 'any(.labels[]?; test("^Claude: approved · [0-9]+ notes? open$"))' <<<"$view" >/dev/null 2>&1; then
+      GITHUB_REPOSITORY="$repo" CLAUDE_REVIEW_ENABLED=true ${SHIP_WATCH_CLAUDE_LABEL:-node "$here/claude-label.mjs"} "$n" >/dev/null 2>&1 || true
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if ($on and ($l | any(startswith("Claude: ")))) then (($l | index("Claude: approved")) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "")) == "github-actions" and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else (($l | index("Gitar: approved")) and ($l | index("Gitar: reviewing") | not) and ($l | index("Gitar: not started") | not)) end) and ($l | index("Working on PR comments") | not)'
     if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] \

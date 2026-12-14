@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.fake_gh_env import NO_GH_LOGS
 from tests.ship_watch_guard import WATCH_HANG_GUARD_S
@@ -84,6 +85,20 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         self.assertFalse(ready('Claude: approved', []), 'no review of ours at all')
         for labels in ('Claude: not reviewed,Gitar: approved', 'Claude: changes requested,Gitar: approved', 'Claude: reviewing,Gitar: approved', 'Claude: approved · not re-reviewed,Gitar: approved', 'Claude: approved,Working on PR comments'):
             self.assertFalse(ready(labels, [ok]), labels)
+
+    def test_open_notes_are_not_ready_and_the_watcher_recounts_them(self):
+        """15 Dec 2026 (owner: "Label shows open notes"): a resolved thread starts no workflow, and two repos have no tick, so the watcher itself asks for the recount while a green PR shows open notes; never for a plain approval."""
+        ok = {'node_id': 'r1', 'user': {'login': 'github-actions[bot]'}, 'state': 'COMMENTED', 'submitted_at': '2026-12-15T10:00:00Z', 'body': f'**Claude review: ✅ Approve**\n\n<!-- claude-review sha={SHA} findings= -->'}
+        asked = self.tmp / 'asked'
+        (self.tmp / 'recount.sh').write_text(f'#!/bin/sh\necho "$GITHUB_REPOSITORY $CLAUDE_REVIEW_ENABLED $1" >> "{asked.as_posix()}"\n')
+        with mock.patch.dict(os.environ, {'SHIP_WATCH_CLAUDE_LABEL': f'sh {(self.tmp / "recount.sh").as_posix()}'}):
+            for label in ('Claude: approved · 1 note open', 'Claude: approved · 3 notes open'):
+                lines = self.watch(['clean'], labels=label + ',Gitar: approved', reviews=[ok], heads=SHA, claude='true')
+                self.assertFalse(any('READY' in line for line in lines), (label, lines))
+            self.assertEqual(asked.read_text().splitlines(), ['o/r true 7'] * 2)
+            asked.unlink()
+            self.assertTrue(any('READY' in line for line in self.watch(['clean'], labels='Claude: approved', reviews=[ok], heads=SHA, claude='true')))
+            self.assertFalse(asked.exists())
 
     def test_with_the_reviewer_off_a_leftover_claude_label_never_holds_a_pr_back(self):
         """14 Nov 2026 (owner: "disable Claude for now"; coordinator mac-95): every new PR carried "Claude: not reviewed" and could never be READY. Off (no variable, or not "true") = Gitar's label alone;

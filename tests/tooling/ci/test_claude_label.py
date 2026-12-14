@@ -78,6 +78,54 @@ class ClaudeLabelTest(unittest.TestCase):
         self.assertEqual(wanted, first, 'the same reviews and head give the same label from any writer')
         self.assertIsNone(reviewing, 'there is no "reviewing" label definition')
 
+    def test_open_notes_of_ours_show_beside_the_approval_and_go_when_resolved(self):
+        """Owner, 15 Dec 2026 ("Label shows open notes", #4758): an approval with a low finding read plain "approved" and hid the open thread. Only our reviewer's unresolved threads count, and only on an approved current head."""
+        ok = [{'sha': A, 'verdict': 'APPROVE'}]
+        for notes, label in ((0, 'Claude: approved'), (1, 'Claude: approved · 1 note open'), (3, 'Claude: approved · 3 notes open')):
+            self.assertEqual(node(f"m.wantedLabel({json.dumps(ok)}, '{A}', {notes})"), label)
+        self.assertEqual(node(f"m.wantedLabel({json.dumps(ok)}, '{B}', 2)"), 'Claude: approved · not re-reviewed')
+        self.assertEqual(node(f"m.wantedLabel([{{sha: '{A}', verdict: 'REQUEST_CHANGES'}}], '{A}', 2)"), 'Claude: changes requested')
+        ours = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={A} -->'
+
+        def thread(resolved, login='github-actions', body=ours):
+            return {'isResolved': resolved, 'comments': {'nodes': [{'author': {'login': login}, 'pullRequestReview': {'body': body}}]}}
+        threads = [thread(False), thread(True), thread(False, 'sam'), thread(False, body='another workflow'), {'isResolved': False, 'comments': {'nodes': []}}]
+        self.assertEqual(node(f'm.openNotes({json.dumps(threads)})', REVIEW), 1)
+        self.assertEqual(node(f'm.openNotes({json.dumps([dict(thread(False), isOutdated=True)])})', REVIEW), 1, 'a note whose line moved stays open until someone resolves it')
+
+    def read(self, threads, labels, number=7):
+        mark = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={A} -->'
+        nodes = [{'isResolved': r, 'comments': {'nodes': [{'author': {'login': 'github-actions'}, 'pullRequestReview': {'body': mark}}]}} for r in threads]
+        return {'data': {'repository': {'pullRequest': {'number': number, 'state': 'OPEN', 'isDraft': False, 'title': 't', 'headRefOid': A, 'baseRefName': 'main', 'headRepository': {'nameWithOwner': 'o/r'},
+                'reviews': {'nodes': [{'author': {'login': 'github-actions'}, 'submittedAt': '2026-12-15T10:00:00Z', 'body': mark}]}, 'reviewThreads': {'nodes': nodes}, 'comments': {'nodes': []},
+                'labels': {'nodes': [{'name': n} for n in labels]}}}}}
+
+    def test_the_notes_label_is_created_once_replaces_the_plain_one_and_flips_back(self):
+        script = ("(() => { const reads = %s, seen = []; let made = false; const run = (...a) => { if (a[1] === 'graphql') return JSON.stringify(reads.shift()); seen.push(a.slice(0, 5).join(' '));"
+                  " if (a[0] === 'label') made = true; if (a[3] === '--add-label' && a[4].includes('open') && !made) throw new Error(`'${a[4]}' not found`); return ''; }; return [m.sync('o/r', 7, run, true), seen]; })()")
+        wanted, seen = node(script % json.dumps([self.read([False, False], ['Claude: approved']), self.read([False, False], ['Claude: approved · 2 notes open'])]))
+        self.assertEqual(wanted, 'Claude: approved · 2 notes open')
+        self.assertEqual([s for s in seen if s.startswith('label')], ['label create Claude: approved · 2 notes open --color fbca04'])
+        self.assertIn('pr edit 7 --remove-label Claude: approved', seen)
+        wanted, seen = node(script % json.dumps([self.read([True, True], ['Claude: approved · 2 notes open']), self.read([True, True], ['Claude: approved'])]))
+        self.assertEqual(wanted, 'Claude: approved')
+        self.assertEqual(sorted(seen), ['pr edit 7 --add-label Claude: approved', 'pr edit 7 --remove-label Claude: approved · 2 notes open'])
+
+    def test_the_recount_reads_only_the_prs_that_show_open_notes(self):
+        """GitHub starts no workflow when a thread is resolved, so the tick and a push to main recount; a PR without the notes label costs no read."""
+        listed = [{'number': 7, 'labels': [{'name': 'Claude: approved · 1 note open'}]}, {'number': 8, 'labels': [{'name': 'Claude: approved'}]}, {'number': 9, 'labels': []}]
+        script = ("(() => { const reads = %s, seen = []; const run = (...a) => { if (a[1] === 'graphql') return JSON.stringify(reads.shift()); if (a[1] === 'list') return JSON.stringify(%s); seen.push(a.slice(0, 5).join(' ')); return ''; };"
+                  " return [m.recount('o/r', run, true), reads.length, seen]; })()") % (json.dumps([self.read([True], ['Claude: approved · 1 note open']), self.read([True], ['Claude: approved'])]), json.dumps(listed))
+        numbers, unread, seen = node(script)
+        self.assertEqual((numbers, unread), ([7], 0))
+        self.assertIn('pr edit 7 --add-label Claude: approved', seen)
+
+    def test_the_shared_workflow_recounts_on_the_tick_and_on_a_push_to_main(self):
+        text = (ROOT / '.github' / 'workflows' / 'pr-labels-shared.yml').read_text(encoding='utf-8')
+        step = text[text.index('- name: Recount the open notes'):].split('- name:', 2)[1]
+        for part in ("github.event_name == 'push'", "github.event_name == 'workflow_dispatch'", 'tools/claude-label.mjs notes', 'CLAUDE_REVIEW_ENABLED'):
+            self.assertIn(part, step)
+
 
 if __name__ == '__main__':
     unittest.main()

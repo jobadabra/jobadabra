@@ -39,6 +39,15 @@ export function ourReviews(reviews) {
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
+/** How many review threads that our reviewer opened are still unresolved: `threads` is GraphQL's list ({isResolved, comments: the first one, with its review's body}). A person's thread, or another workflow's, is not counted.
+ *  An outdated thread counts too: a later review reads only the diff since the last one, so a line that moved does not show the note was dealt with, and READY asks for 0 unresolved threads (owner, 14 Dec 2026). Whoever fixes or answers a note resolves it. */
+export function openNotes(threads) {
+  return (threads || []).filter(Boolean).filter(t => {
+    const first = t.comments?.nodes?.[0], body = first?.pullRequestReview?.body || '';
+    return !t.isResolved && first?.author?.login === BOT && (MARK.test(body) || PART.test(body));
+  }).length;
+}
+
 /** How many of our reviews were submitted since 00:00 UTC of `now`'s day, over the PRs GraphQL listed (`prs`: [{reviews:{nodes}}]). */
 export function reviewsToday(prs, now = Date.now()) {
   const start = Date.parse(new Date(now).toISOString().slice(0, 10) + 'T00:00:00Z');
@@ -150,18 +159,19 @@ export function usageLine(messages) {
 const PR_QUERY = `query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
   number state isDraft title headRefOid baseRefName baseRefOid headRepository { nameWithOwner }
   reviews(last: 100) { nodes { author { login } submittedAt body } }
+  reviewThreads(last: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } pullRequestReview { body } } } } }
   comments(last: 30) { nodes { body } }
   labels(first: 50) { nodes { name } }
 } } }`;
 const CAP_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { reviews(last: 10) { nodes { author { login } submittedAt body } } } } } }`;
 const graphql = (query, vars, run = gh) => JSON.parse(run('api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, v]) => ['-F', `${k}=${v}`]))).data.repository;
 
-/** Reads the PR for decide() and the label: -> {pr: {…, labels}, reviews, comments}. */
+/** Reads the PR for decide() and the label: -> {pr: {…, labels}, reviews, notes: openNotes(), comments}. */
 export function readPr(repo, number, run = gh) {
   const [owner, name] = repo.split('/');
   const p = graphql(PR_QUERY, {owner, name, pr: number}, run).pullRequest;
   return {pr: {number: p.number, state: p.state, isDraft: p.isDraft, title: p.title, head: p.headRefOid, base: p.baseRefName, headRepo: p.headRepository?.nameWithOwner || '',
-    labels: p.labels.nodes.map(l => l.name)}, reviews: ourReviews(p.reviews.nodes), comments: p.comments.nodes.filter(Boolean).map(c => c.body)};
+    labels: p.labels.nodes.map(l => l.name)}, reviews: ourReviews(p.reviews.nodes), notes: openNotes(p.reviewThreads?.nodes), comments: p.comments.nodes.filter(Boolean).map(c => c.body)};
 }
 
 /** The reviews of ours submitted today across the 100 most recently updated PRs. */
