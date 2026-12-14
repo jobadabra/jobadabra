@@ -5,13 +5,14 @@ Tests: tests/unit/engine/test_daily.py, tests/unit/stores/test_applications.py, 
 import json
 import os
 import re
+import threading
 from collections import Counter
 from datetime import datetime, timezone
 from html import escape
 from . import digest, employer_index, features, role_kinds, run_log, scout, store, telegram, tgcard, notification_cards as cards
 from .ai import cost, enrich, kit, provenance, score
 from .notion import client as notion, cron_runs, matches
-from .paths import JOBS_DB, REPORTS, load_search_config
+from .paths import JOBS_DB, REPORTS, load_search_config, write_whole
 from .sources import ats, feeds
 from .stores import open_stores, rules
 from .store_access import profile_source, run_stages, run_stores, url_stages  # noqa: F401 -- daily_search and tests use them from here
@@ -317,8 +318,31 @@ def save_run(run):
     """Duration and cost, then the summary of the latest crawl the desktop app's activity bar reads."""
     run['seconds'] = int((datetime.now(timezone.utc) - datetime.fromisoformat(run['started_at'])).total_seconds())
     run['usd'] = round(cron_runs.total_usd(run), 4)
-    REPORTS.mkdir(parents=True, exist_ok=True)
-    (REPORTS / 'last-run.json').write_text(json.dumps(run, default=str, indent=2))
+    with _SAVING:
+        REPORTS.mkdir(parents=True, exist_ok=True)
+        write_whole(REPORTS / 'last-run.json', json.dumps(run, default=str, indent=2))
+
+
+_SAVING = threading.Lock()   # the sources land from several threads: an older count never lands over a newer one
+KEPT = ('mode', 'started_at', 'new', 'changed', 'feeds', 'score', 'warnings')
+
+
+def keep_counts(run, landed=None):
+    """The run's counts so far, saved while it goes on; save_run writes the whole summary over them at its end. `landed`: {job: its first status}
+    (src/jobs_so_far.py), counted until the import has counted the run itself. Never raises: a count not kept is no reason to stop a search.
+    Why (14 Dec 2026, a Windows user on 0.9.55): the app ends a search at 2 min 55 s, on Windows with taskkill /F, so nothing at the engine's end runs;
+    the summary was written only there, and the card said "Its result was not saved" over jobs that were in the list."""
+    with _SAVING:
+        if 'seconds' in run:   # the run has ended and saved itself (save_run)
+            return
+        if 'feeds' not in run:
+            counted = Counter((landed or {}).copy().values())
+            run.update(new=counted.get('new', 0), changed=counted.get('changed', 0))
+        try:
+            REPORTS.mkdir(parents=True, exist_ok=True)
+            write_whole(REPORTS / 'last-run.json', json.dumps({key: run[key] for key in KEPT if key in run}, default=str, indent=2))
+        except Exception as error:  # noqa: BLE001
+            print(f'Warning: the count so far was not saved: {type(error).__name__}', flush=True)
 
 
 def log_store_job(stores, run, app, created):
