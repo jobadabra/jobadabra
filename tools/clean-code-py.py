@@ -106,8 +106,10 @@ def check(files, ruff):
             row = item['location']['row']
             # Why (29 Oct 2026, owner: "do we have PR CI guardrails to not get back again in this situation"): desktop.py main (64) and
             # daily_search search (84) grew a few lines at a time, each change passing because C901 is reported on the def line only.
+            message = item['message'] if row in file['added'] else grown(file, item, ruff, before)
             # Why (14 Dec 2026, Sentry APP-5M): scout.py tell() used a name another function imported; a change can break a line it does not touch, so this one counts anywhere in the file.
-            message = item['message'] if row in file['added'] or item['code'] == 'F821' else grown(file, item, ruff, before)
+            if item['code'] == 'F821':
+                message = item['message']
             if message:
                 found.append({'path': file['path'], 'line': row, 'rule': item['code'], 'message': message})
     return found
