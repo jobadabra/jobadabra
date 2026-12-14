@@ -11,8 +11,20 @@ from tests.unit.ai.test_titles_with_places import Model
 from tests.unit.sources import test_board_pass as fixtures
 
 
+def end_leftover_lanes():
+    """Wait until no board lane of an earlier test is still waiting to judge.
+    Why (15 Dec 2026, CI on #4759: ledger L42 read (0, 53), not (53, 0)): a lane whose test ended keeps its judging thread for up to a second (read_budget.BETWEEN_S). A test that starts a clock
+    within that second wakes it: it judges its own jobs through this test's fake model and spends this test's fake time. With no search clock the thread ends at its next look."""
+    time_budget.start(0)
+    for thread in [thread for thread in threading.enumerate() if thread.name == 'boards-pass']:
+        thread.join(timeout=10)
+        if thread.is_alive():
+            raise AssertionError('a board lane of an earlier test is still running')
+
+
 class JudgingRounds(unittest.TestCase):
     def setUp(self):
+        end_leftover_lanes()
         fixtures.BoardPassAccounting.setUp(self)
         self.model, self.lines = Model(), []
         self.model.gate.set()
