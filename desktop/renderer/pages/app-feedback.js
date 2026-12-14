@@ -90,18 +90,27 @@ function drawCount() {
   line.textContent = text;
 }
 
-// Why (14 Dec 2026, a user with "Add a job" open on its error: "I can't send feedback"): a modal dialog makes the menu inert, so a press on the dimmed button reached the page as a press on the
-// dialog's backdrop and closed the dialog. Such a press, at the button's place, opens feedback on top instead (capture: before anything that closes a dialog on its backdrop).
-function pressedThroughBackdrop(event) {
-  const dialog = event.target, box = $('nav-feedback').getBoundingClientRect();
-  if (!(dialog instanceof HTMLDialogElement) || dialog === $('app-feedback-dialog') || !outside(dialog, event)) return;
+// Why (14 Dec 2026, a user with "Add a job" open on its error: "I can't send feedback"): a modal dialog makes the menu inert, so a press on the dimmed button reached the page as a press outside
+// the dialog and closed it. The button now stays at full strength (feedbackHole) and a press at its place opens feedback on top. A real press there lands on the page's root, through the hole;
+// it is taken before anything that closes a dialog or a panel on a press outside (capture, every event of the press).
+function pressedOverDialog(event) {
+  const box = $('nav-feedback').getBoundingClientRect(), shown = [...document.querySelectorAll('dialog[open]')];
+  if (!shown.length || $('app-feedback-dialog').open || shown.some(dialog => !outside(dialog, event))) return;
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
   event.stopPropagation();
-  void open();
+  if (event.type === 'click') void open();
+}
+// The feedback button's shape cut out of every dialog's backdrop (app-feedback.css), in window pixels; none while the button is not shown (setup, the narrow menu).
+function feedbackHole() {
+  const button = $('nav-feedback'), {left, top, right, bottom, width} = button.getBoundingClientRect(), r = parseFloat(getComputedStyle(button).borderTopLeftRadius) || 0;
+  const corner = (x, y) => `A${r} ${r} 0 0 1 ${x} ${y}`;
+  document.documentElement.style.setProperty('--feedback-hole', width ? `path(evenodd, "M0 0H99999V99999H0Z M${left + r} ${top}H${right - r}${corner(right, top + r)}V${bottom - r}${corner(right - r, bottom)}H${left + r}${corner(left, bottom - r)}V${top + r}${corner(left + r, top)}Z")` : 'none');
 }
 
 export async function init() {
-  document.addEventListener('click', pressedThroughBackdrop, true);
+  for (const type of ['pointerdown', 'mousedown', 'click']) document.addEventListener(type, pressedOverDialog, true);
+  document.addEventListener('beforetoggle', event => { if (event.target instanceof HTMLDialogElement && event.newState === 'open') feedbackHole(); }, true);   // before it shows, so the button never dims
+  window.addEventListener('resize', feedbackHole);
   $('app-feedback-text').addEventListener('input', drawCount);
   $('nav-feedback').addEventListener('click', open);
   window.pilot.onOpenFeedback(open);

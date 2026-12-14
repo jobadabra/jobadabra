@@ -1,4 +1,4 @@
-/* global document, window, KeyboardEvent, MouseEvent, PointerEvent */
+/* global document, getComputedStyle, window, KeyboardEvent, MouseEvent, PointerEvent */
 // Send feedback opens on top of what is open and closing it comes back there, and a run on screen travels with it (id and log). Layer 2, the demo window.
 // Why (14 Dec 2026, a user on 0.9.55, in Romanian: "I can't send feedback … once I press the feedback button, the window with the logs closes"): a press on the menu's button
 // counted as a press outside the run panel. Plays a real press (pointerdown, then click): a bare click() never closed the panel, which is why no test saw it.
@@ -66,15 +66,18 @@ before(() => {
     $('import-url').value = 'not a link';
     $('import-go').click();
     const said = await kit.until(() => $('import-message').textContent.trim(), 'the dialog to say what is wrong');
-    const backdrop = ({x, y}) => { for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) add.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y})); };
+    // Where a real press lands (seen with real mouse input, 14 Dec 2026): on the page's root through the hole cut for the button, on the dialog anywhere else on its backdrop.
+    const pressAt = (target, {x, y}) => { for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y})); };
     const box = $('nav-feedback').getBoundingClientRect();
-    backdrop({x: box.left + box.width / 2, y: box.top + box.height / 2});
+    const hole = dialog => getComputedStyle(dialog, '::backdrop').clipPath.startsWith('path(');
+    const bright = hole(add);
+    pressAt(document.documentElement, {x: box.left + box.width / 2, y: box.top + box.height / 2});
     const at = {add: add.open};
     await opened('Add a job');
     const logs = $('app-feedback-logs').textContent;
     escape();
-    out.add = {during: at.add, after: add.open, kept: $('import-message').textContent.trim() === said, sent: logs.includes('== The dialog on screen ==') && logs.includes(`says: ${said}`), typed: logs.includes('not a link')};
-    backdrop({x: box.left + box.width / 2, y: 2});
+    out.add = {during: at.add, after: add.open, kept: $('import-message').textContent.trim() === said, sent: logs.includes('== The dialog on screen ==') && logs.includes(`says: ${said}`), typed: logs.includes('not a link'), bright, ownDims: !hole(dialog)};
+    pressAt(add, {x: box.left + box.width / 2, y: 2});
     out.addOutside = add.open;
     return out;
   }}).result;
@@ -86,7 +89,7 @@ for (const [name, what] of [['run', 'the run panel'], ['notices', 'the notificat
 }
 test('the search button of the menu keeps the run panel too; a press on the page still closes it', live, () => assert.deepEqual([seen.palette, seen.outside], [true, true]));
 test('Send feedback opens over Add a job with its error, carries what the dialog says but not what was typed, and comes back to it; a press elsewhere outside still closes it', live, () => {
-  assert.deepEqual(seen.add, {during: true, after: true, kept: true, sent: true, typed: false});
+  assert.deepEqual(seen.add, {during: true, after: true, kept: true, sent: true, typed: false, bright: true, ownDims: true});
   assert.equal(seen.addOutside, false);
 });
 test('feedback from the run panel carries that run, with its log and no key; without the panel it carries none', live, () => {

@@ -166,7 +166,7 @@ export function renderRebuildGroups(groups) {
 // blocks this too). Pressed and released outside, so selecting text in a field and letting go outside doesn't close it.
 let pressedOutside = null;
 /** True when the mouse event's point is outside the dialog's own box (its backdrop, or the page under it). */
-export const outside =(dialog, event) => {
+export const outside = (dialog, event) => {
   const box = dialog.getBoundingClientRect();
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
 };
