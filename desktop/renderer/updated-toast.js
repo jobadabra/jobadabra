@@ -13,5 +13,21 @@ export const openPage = url => void window.pilot.openExternal(url);
  * Why it does not take the day's one unasked thing (lib/feature-hints.js): it asks nothing and points at no feature; it says what just happened to the app, once per version, and goes by itself.
  */
 export const updatedToast = ({version, url}) => ({title: t('pagesDiscoveryTours.updatedTo', {version}), body: '', tone: 'good', target: NO_PLACE.app, action: {label: t('pagesDiscoveryTours.seeNew'), run: () => openPage(url)}});
-/** Whether the update needs its toast: not when the card is due and will have the link. `build`: the buildState answer; a source run has no version page, so its card has no link. */
-export const needsToast = (update, build) => !!update && !(update.card && build?.whatsNew);
+/** One link per update, kept until the person could see it. `quiet()`: nothing may come up now (the window is hidden, a dialog is open); `hasPage()`: whether the card would have the link (a source run
+ * has no version page); `toast(update)`: shows it. -> {hold(update), waits(), cardDrawn(linked), tell()}: a card due waits for Focus, any other update gets the toast; `tell` is tried again at each page and when the person is back. */
+export function createUpdateNotice({quiet, hasPage, toast}) {
+  let update = null;
+  return {
+    hold(next) { update = next || null; },
+    waits: () => !!update,
+    cardDrawn(linked) { if (linked) update = null; },
+    async tell() {
+      const now = update;
+      if (!now || quiet()) return;
+      if (now.card && await hasPage()) return;   // the card is still to come, on Focus
+      if (update !== now) return;   // told meanwhile
+      update = null;
+      toast(now);
+    },
+  };
+}

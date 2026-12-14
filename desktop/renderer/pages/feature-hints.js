@@ -12,7 +12,7 @@ import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {stopsNow} from './mini-tours.js';
 import {onSettingsPage} from './open-hooks.js';
-import {needsToast, updatedToast} from '../updated-toast.js';
+import {createUpdateNotice, updatedToast} from '../updated-toast.js';
 import {newsCard} from './whats-new.js';
 
 const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
@@ -55,7 +55,8 @@ export function hintLine(hint, doors = {}, done = () => {}) {
 }
 
 let busy = () => false, draft = () => {}, doors = {};
-const quiet = () => document.hidden || !!document.querySelector('dialog[open]') || $('app').hidden || !$('wizard').hidden || !!document.querySelector('.menu-tour') || busy();
+const unseen = () => document.hidden || !!document.querySelector('dialog[open]') || $('app').hidden || !$('wizard').hidden;   // nothing shown now would be seen
+const quiet = () => unseen() || !!document.querySelector('.menu-tour') || busy();
 
 /** The hint for a place now, or null. */
 export const hintAt = async (place, context = {}) => (quiet() ? null : ask({ask: 'hint', place, ...context}));
@@ -92,13 +93,20 @@ export async function drawNews(ids = null, page = null) {
   const build = now.length && !page ? await window.pilot.buildState().catch(() => null) : null;   // asked before the old card goes: the swap is one step, so no moment without a card and never two
   grid.parentNode.querySelector(':scope > .news-card')?.remove();
   const card = newsCard(now, doors.open, () => void ask({ask: 'news-done'}), page || (build?.whatsNew ? {version: build.version, url: build.whatsNew} : null));
-  if (card) grid.before(card);
+  if (card) { grid.before(card); notice.cardDrawn(!!card.querySelector('.news-more')); }
 }
-/** The first start after an update: the card has the link, now or when Focus is opened; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
+const pageOfVersion = async () => !!(await window.pilot.buildState().catch(() => null))?.whatsNew;
+const notice = createUpdateNotice({quiet: unseen, hasPage: pageOfVersion, toast: update => doors.toast(updatedToast(update))});
+/** The first start after an update: its link is on the card, or in a toast when no card is due (updated-toast.js createUpdateNotice). `given`: for a picture or a test; else the app is asked. */
 export async function tellUpdate(given = null) {
-  const update = given || await ask({ask: 'updated'});
-  const build = update?.card ? await window.pilot.buildState().catch(() => null) : null;
-  if (needsToast(update, build)) doors.toast(updatedToast(update));
+  notice.hold(given || await ask({ask: 'updated'}));
+  await notice.tell();
+}
+// The person is back (the window shown, a dialog closed): a link that waited comes now.
+async function backAgain() {
+  if (!notice.waits() || unseen()) return;
+  if (placeNow() === 'focus') await drawNews();
+  await notice.tell();
 }
 let turn = 0;
 async function look(place) {
@@ -125,9 +133,11 @@ export const jobHint = (job, doors) => (open.hint && open.url === job.url ? [hin
 /** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {toast (startup.js toastMessage; importing it here would be a cycle), tour (menu.js showTour), addFact(hint), open: {view, applying}}. */
 export function init({filling, openDraft, ...rest}) {
   busy = filling; draft = openDraft; doors = rest;
-  const now = () => void look(placeNow());
+  const now = () => void look(placeNow()).then(() => notice.tell());
   document.addEventListener('page-opened', now);
   document.addEventListener('iv-tab-shown', now);
+  document.addEventListener('visibilitychange', backAgain);
+  document.addEventListener('close', () => void backAgain(), true);   // a dialog's close does not bubble
   onSettingsPage.profile = () => setTimeout(now, 0);   // the section is shown first
   void look(placeNow()).then(() => tellUpdate());   // the page the app started on
 }
