@@ -114,6 +114,8 @@ def _may_start(batch, mine, forced):
     """A batch of titles starts unless the titles' clock is up (over); the exception is a batch holding titles of the user's own places (`mine`), the floor of time_budget.local_titles:
     asked past the clock while scoring keeps its time, whatever else rides in the same call (one call is made anyway). Why (#2920, 7 Nov 2026): one pass for all titles, so a call mixes the two."""
     from .. import time_budget as budget
+    if budget.listing_due(batch[0]):
+        return False
     here = sum(1 for title in batch if title in mine)
     return not budget.over('titles', key=batch[0]) or bool(here and (forced and budget.title_room() or budget.local_titles(here) >= here))
 

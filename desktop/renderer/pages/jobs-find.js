@@ -10,7 +10,7 @@ import {cardHead, el, liveRows, pill, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {wand, wire} from '../magic.js';
 import {jobCounts} from '../jobs-view.js';
-import {findCard, findCardShown, keptFindCard, limitWords, readProgressModel, waitsForList} from '../find-card-model.js';
+import {findCard, findCardShown, keptFindCard, limitWords, readProgressModel, sitesWait, waitsForList} from '../find-card-model.js';
 import {keepBlock, keptBlock} from '../late-blocks.js';
 import {jobsState} from './jobs-state.js';
 import {$, show} from './core.js';
@@ -160,7 +160,7 @@ function drawCard(card, model) {
     // Why (12 Nov 2026, owner, asked via AskUserQuestion: "Yes, one bar, a count (Recommended)"): while the queue checks the jobs this search had no time for, the card says so; the bar above the list counts them.
     const checking = checkQueue(), still = checking ? t('pagesJobsHelp.checkLead', {total: checking.waiting}) : '';
     const head = model.partial
-      ? findHead(t('pagesControlStatus.searchTimeLimit'), model, still || t('pagesDynamicJobs.m223', {"value1": limitWords(model.partial).replace(/^./, c => c.toUpperCase())}), {done: true})
+      ? findHead(t('pagesControlStatus.searchTimeLimit'), model, still || (words => (sitesWait(model.partial) ? `${words}.` : t('pagesDynamicJobs.m223', {"value1": words})))(limitWords(model.partial).replace(/^./, c => c.toUpperCase())), {done: true})
       : findHead(t('pagesControlStatus.searchDone'), model, still || t('pagesAuditSecond.a99'), {done: true});
     if (model.runId) head.append(wand(button(t('pagesJobs.fullReport'), () => showFullReport(model.runId), 'link small')));   // every number of this search, in Reports → Searches
     card.replaceChildren(head, again(t('pagesCommon.findAgain')));

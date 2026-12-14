@@ -78,6 +78,7 @@ class Clock:
         self.PLANNED = budget.value('time_budget.PLANNED')   # the app's budget, which the seconds below are planned for (part)
         self.RESERVE = budget.group('time_budget.RESERVE')   # seconds kept for the AI steps that come after this one
         self.TAIL = budget.value('time_budget.TAIL')    # no AI call starts this close to the end: one already running finishes by it (Free AI answered in ~15 s, 26 Oct 2026)
+        self.LISTING = budget.value('time_budget.LISTING')   # seconds before that end where no title call starts: what was sorted is still to be listed (listing_due)
         self.SCORING = budget.value('time_budget.SCORING')   # seconds before scoring's own stop where the title floor (LOCAL_TITLES) starts only calls that leave scoring its time (title_room; 26 Oct 2026, a proof
         #                on a copy of the owner's data: the floor's title calls held the board read to 136 s and a search scored only its 3 floor jobs)
         self.SCORE_FIRST = False
@@ -141,6 +142,13 @@ class Clock:
         """The run's time is over: no AI call starts, TAIL before the deadline so a call running ends by it. The floors (FLOOR scores,
         LOCAL_TITLES) beat every step's reserve, never this (26 Oct 2026, a proof run: local-title calls started at 179 s ended the run at 188 s)."""
         return self.DEADLINE is not None and (now if now is not None else time.monotonic()) >= self.end() - self.part(self.TAIL)
+
+    def listing_due(self, key):
+        """The jobs just sorted are to be listed now: no title call starts, the floor's neither (local_titles). The last judging pass (to_the_end) lists its own.
+        On a search tape the recorded answer, per batch (`key`), as over()."""
+        if self.DEADLINE is None or self.at_the_end():
+            return False
+        return budget_tape.decide('listing_due', [str(key)], lambda: time.monotonic() >= self.end() - self.part(self.TAIL + self.LISTING))
 
     def later(self, stage, n, noun):
         """Every line about work left over starts with "⏱ ": the e2e quality suite refreshes again on that mark (desktop/e2e/lib/quality.mjs workLeft).

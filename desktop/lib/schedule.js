@@ -1,6 +1,7 @@
 // Searches, Gmail checks and the day's insight on the chosen schedule (Settings → How often) while the app is open, and catches up after the Mac wakes from sleep.
 import {retryDue} from './ai-retry.js';
 import {cadence, MAIL_HOURS} from './cadence.js';
+import {log as appLog} from './log.js';
 
 export const EVERY_HOURS = 4;  // default; the user picks it in Settings → How often
 
@@ -54,14 +55,27 @@ export function insightDue(settings, now = Date.now()) {
 
 const EVERY_MS = 10 * 60 * 1000;
 // Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
+// online(): false while no host can be reached. Then nothing starts, so a search is not counted and not shown; it is asked again every minute until the network is back.
+// Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Yes, same PR"): at least 7 scheduled searches ran with no network, 5 of them ended after 2 s as failed, and each one
+// counted as the search of those 4 hours.
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
-  {firstCheck = 30 * 1000, covered = async () => false, clock = Date.now} = {}) {
-  let busy = false;
+  {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now} = {}) {
+  let busy = false, retry = null;
   const check = async () => {
     if (busy) return;
     busy = true;
     try {
+      const settings = storage.settings();
+      if (!due(settings) && !mailDue(settings) && !insightDue(settings, clock())) return;
+      if (!await online()) {
+        if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
+        clearTimeout(retry);
+        retry = setTimeout(check, retryMs);
+        return;
+      }
+      clearTimeout(retry);
+      retry = null;
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
       if (due(storage.settings()) && !servers) await search();
       if (mailDue(storage.settings())) await mail();
@@ -73,7 +87,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
   const timer = setInterval(check, EVERY_MS);
   powerMonitor?.on('resume', () => setTimeout(check, 60 * 1000)); // give the network a minute after waking
   setTimeout(check, firstCheck);
-  return {stop: () => clearInterval(timer)};
+  return {stop: () => { clearInterval(timer); clearTimeout(retry); }};
 }
 
 // Always on: when GitHub runs each job next, from the schedule the app wrote to the user's repo (lib/cadence.js

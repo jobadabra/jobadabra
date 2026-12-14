@@ -35,11 +35,11 @@ def load(db):
     return {row[0]: {'read_at': row[1], 'judged': bool(row[2]), 'etag': row[3], 'ids': row[4], 'jobs': row[5]} for row in rows}
 
 
-def fresh(fact, now):
-    """Judged for this search less than FRESH_HOURS ago (now: ISO time)."""
+def fresh(fact, now, hours=FRESH_HOURS):
+    """Judged for this search less than `hours` ago (now: ISO time)."""
     if not fact or not fact['judged']:
         return False
-    return datetime.fromisoformat(now) - datetime.fromisoformat(fact['read_at']) < timedelta(hours=FRESH_HOURS)
+    return datetime.fromisoformat(now) - datetime.fromisoformat(fact['read_at']) < timedelta(hours=hours)
 
 
 def ask(fact):

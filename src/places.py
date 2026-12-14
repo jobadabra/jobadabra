@@ -7,6 +7,7 @@ What the model says is data, never a pattern: each name must be plain letters, s
 as a whole word, and a wrong or missing city costs one false or missed match, nothing else. A word the model calls a city is left as the user wrote it.
 No CV and no personal data is sent: the place words of the search, nothing more.
 """
+import functools
 import json
 import re
 import unicodedata
@@ -170,7 +171,26 @@ def spellings(fragment):
     ("lisb(on|oa)" -> lisbon, lisboa; "krak[oó]w" -> krakow, kraków; "sofia|софия"); each must be a plain name (NAME_OK), at most MAX_SPELLINGS of them.
     Design (13 Nov 2026, run 43328194035 p10 Lisbon; the third fix after #2977 and #3520, each of which added one shape): a place pattern is the finite set of
     names it matches, read by one small parser instead of a rule per shape; a pattern with no such set is None, and refresh() names it in the run's lines.
-    Expanding a spelling pattern is parsing, never a judgment of what a place is (that stays the places AI's)."""
+    Expanding a spelling pattern is parsing, never a judgment of what a place is (that stays the places AI's).
+    Why (14 Dec 2026, owner's runs "39 of 2,283 sites searched"): parsed once per fragment and kept, as every job with a vague place asks for all of the person's
+    place words: uncached, the scorer beside the search spent the employer read's time on them. The caller gets its own list."""
+    names = _spellings_kept(str(fragment))
+    return None if names is None else list(names)
+
+
+@functools.lru_cache(maxsize=4096)
+def _spellings_kept(fragment):
+    names = _spellings(fragment)
+    return None if names is None else tuple(names)
+
+
+def forget():
+    """Drop the kept spellings (tests)."""
+    _spellings_kept.cache_clear()
+
+
+def _spellings(fragment):
+    """spellings(), read from the fragment itself: a pure function of its text."""
     from .notion.search_settings import readable
     text = str(fragment).strip()
     word = readable(text).strip('"')

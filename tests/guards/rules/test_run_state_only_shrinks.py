@@ -45,7 +45,6 @@ KNOWN = {
     'src/sources/feeds.py': {'PLACED', 'READ', 'TRIAGED'},
     'src/sources/found_boards.py': {'_early'},
     'src/sources/host_pace.py': {'_lock', '_state'},
-    'src/sources/late_reads.py': {'_lock'},
     'src/sources/nuts_names.py': {'LOCK', '_loaded'},
     'src/sources/nuts_points.py': {'_by_name'},
     'src/sources/one_posting.py': {'_asks'},

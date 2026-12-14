@@ -10,7 +10,7 @@ import {nextTry, taken} from './ai-retry.js';
 import {aiReadyOf, dailyArgs, insightArgs, mailArgs, SCOUT_BUDGET_S, SEARCH_BUDGET_S, scoreQueueArgs, syncMatchesArgs, deliveryReady, triggerEnv, visitsArgs} from './pipeline-args.js';
 import {appMessage, failedLine, taskSummary} from './pipeline-lines.js';
 import {running, stopTask, tracked} from './pipeline-queue.js';
-import {run} from './pipeline-run.js';
+import {run, stopChild} from './pipeline-run.js';
 import {weeklyLine} from './weekly-line.js';
 import {searchSteps} from './search-steps.js';
 import {searchDone} from './search-report.js';
@@ -19,6 +19,7 @@ import {mailFlow} from './everyday-flows.js';
 import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
 import {besideSteps} from './search-beside.js';
+import {readAhead, stopReadAhead} from './read-ahead.js';
 
 // What a search-kind row says when it ends: the digest problem, and the counts of the run's own summary (data/reports/last-run.json) when it is this run's.
 const searchSummary = storage => (record, log) => {
@@ -187,6 +188,7 @@ export function task(storage, kind, args, onLine, trigger = 'you', {note = '', e
 }
 function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, signal = null, note = ''} = {}) {
   return (async () => {
+    stopReadAhead(stopChild);   // the last scheduled search's extra reading: this search has the network to itself
     const startedAt = new Date().toISOString();   // "Your search changed" compares with when a refresh began, not ended (renderer/search-changed.js)
     // LinkedIn jobs (switch on, lib/linkedin-headless.js) is read beside the engine's steps on the press's own clock, for a person's own press only (ownPress); otherwise this is just searchSteps.
     const steps = () => searchSteps(storage, onLine, mode, trigger, undefined, {employers});
@@ -194,6 +196,7 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     storage.saveSettings({lastSearchAt: new Date().toISOString(), lastSearchStartedAt: startedAt, lastSearchOk: code === 0});
     searchDone({startedAt, ok: code === 0, stopped: code === null, trigger, endedByTime: !!endedByTime});
     if (code !== null) offerBrowserReads(storage, run).catch(() => {});   // the run offers "Find jobs using your browser" for the sites that refused it; it never reads them (lib/refused-offer.js)   // the search report (lib/search-report.js), when Technical reports are on
+    void readAhead(storage, {trigger, code}, run);   // a scheduled search's sites not reached are downloaded for the next one (lib/read-ahead.js)
     if (code !== null) saveNextStep(storage, run).catch(() => {});   // the finished run's card says what comes next, from the engine's saved plan (lib/next-step.js, plan P3)
     return {ok: code === 0, result, endedByTime: !!endedByTime, newEmployers};
   })();

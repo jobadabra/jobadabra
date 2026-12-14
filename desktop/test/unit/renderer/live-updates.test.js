@@ -19,7 +19,7 @@ const RESULTS = [
   ['Job boards first: reading the 2 the web search found, before the employer sites: Aero Board, Wing Jobs', /^Job boards first: reading the 2/],
   ['Job boards: done, 15 job(s) for your search', /^Job boards: done, 15 jobs for your search/],
   ['Employers: 1045 of 2807 in your places hire for your kind of role; the others are left out.', /^Employers: 1045 of 2807 in your places/],
-  ['Employers: read 1023 of 1057 sites in the time, best first; the other 34 are read first next time.', /^Employers: read 1023 of 1057 sites/],
+  ['Employers: read 1023 of 1057 sites in the time; the next search continues with the other 34.', /^Employers: read 1023 of 1057 sites/],
   ['Titles: Claude sorted 480 new title(s) in your places; 1 could fit your search', /checked 480 job titles: 1 could fit you/],
   ['Scored 2 of 2 job(s)', /Scored 2 of 2 jobs/],
   ['Warning: jobs.ch refused more searches for now (HTTP 429); 4 job(s) read before that are kept', /jobs\.ch refused more searches/],
@@ -106,7 +106,7 @@ test('the AI\'s title and place checks add up in one line each, named as the eng
 test('the employer read says the jobs that match so far, and where it stopped when time ran out', () => {
   const log = ['⏳ Reading employer job sites: 43 of 608 · 1,221 jobs listed · taking longer than expected', 'Run counts: looked=1201 matches=13 scored=0 good=0'];
   assert.equal(liveLines(log).at(-1), '⏳ Reading employer job sites: 43 of 608 · 1,221 jobs listed · taking longer than expected · 13 match your search so far');
-  const card = findCard({running: {kind: 'search', log: [...log, 'Employers: read 78 of 608 sites in the time, best first; the other 530 are read first next time.']}});
+  const card = findCard({running: {kind: 'search', log: [...log, 'Employers: read 78 of 608 sites in the time; the next search continues with the other 530.']}});
   assert.deepEqual(card.employers, {done: 78, total: 608, stopped: true}, 'the bar ends where the read ended, not at the last tick');
 });
 

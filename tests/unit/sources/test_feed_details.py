@@ -1,12 +1,16 @@
 """SmartRecruiters lists postings without a description: the scan fetches it for the jobs it keeps, so they get
 stage 1 facts and a fit score (Canva's and Delivery Hero's jobs had stayed unscored)."""
+import io
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from src.sources import feeds, host_pace, visits
+from src import time_budget
+from src.sources import feed_places, feeds, host_pace, visits
+from tests.unit.sources import test_read_budget as scripted
 
 
 def own_pace(test):
@@ -46,6 +50,29 @@ class FeedDetailsTest(unittest.TestCase):
         self.assertEqual(kept['1'], 'The 1 job: Kubernetes, on-call.')
         self.assertEqual(kept['3'], '')  # its fetch failed; the job is still kept
         self.assertEqual(sorted(asked), [('canva', '1'), ('canva', '3')])
+
+
+
+class DetailsKeepTheSearchsEnd(scripted.Base):
+    """Run 49170847465, p10's second search (14 Dec 2026): the titles were sorted at 170 s, then the descriptions were fetched one at a time with no look at the
+    clock; the app stopped the search at 175 s inside that loop and the jobs just sorted were never listed."""
+    def test_the_scan_ends_before_the_apps_stop_and_lists_every_job_when_descriptions_are_slow(self):
+        began, asked = self.clock.now, []
+
+        def detail(slug, job_id):
+            asked.append(job_id)
+            self.clock.spend(2)
+            return 'Kubernetes, on-call.'
+        listed = [{**scripted.job(n), 'title': 'Site Reliability Engineer', 'location': 'Zurich, ch', 'description': ''} for n in range(40)]
+        db, out = sqlite3.connect(':memory:'), io.StringIO()
+        db.execute(scripted.TABLE)
+        time_budget.start(180)
+        with redirect_stdout(out), mock.patch.object(feed_places, 'triage_with_places', lambda jobs: self.clock.spend(160)):   # sorting took the search's time
+            report = feeds.scan([{'company': 'Canva', 'ats': 'smartrecruiters', 'slug': 's0'}], db, fetcher=lambda source: listed, details={'smartrecruiters': detail})
+        self.assertLess(self.clock.now - began, 170, 'time left to list the jobs before the stop at 175 s')
+        self.assertEqual(len(report['jobs']), 40, 'a job with no description yet is listed too')
+        self.assertTrue(asked, 'descriptions are fetched while a score can still use them')
+        self.assertIn(f'for descriptions: {40 - len(asked)} job pages wait for the next search', out.getvalue())
 
 
 if __name__ == '__main__':

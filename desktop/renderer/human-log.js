@@ -62,7 +62,7 @@ const RULES = [
   [/^First jobs: (\d+) scored in (\d+) s/, m => t('helperGuide.log16', {v0: plural(m[1], 'first job'), v1: m[2]})],
   [/^Jobs so far: (\d+) new from (.+)$/, m => t('helperGuide.log17', {v0: plural(m[1], 'new job'), v1: m[2]})],
   [/^Added (\d+) new job\(s\): (.+)$/, m => t('helperGuide.log18', {v0: plural(m[1], 'new job'), v1: m[2]})],
-  [/^New job: (.+?) \| (.*?) \| \S*$/, m => `➕ ${m[1]}${m[2] ? ` · ${m[2]}` : ''}`],
+  [/^New job: (.+?) \| (.*?) \| \S*(?: \| in (.+))?$/, m => `➕ ${[m[1], m[2], m[3]].filter(Boolean).join(' · ')}`],
   [/^(Closed|Expired|Unmatched|Removed) 0 job\(s\)/, () => null],
   // Since 10 Oct 2026 the engine says what happened to a job: expired (the posting is gone) or unmatched (outside your search); older runs said Closed.
   [/^Expired (\d+) job\(s\) not seen for (\d+) days/, m => t('helperGuide.log19', {v0: plural(m[1], 'job'), v1: m[2]})],

@@ -111,6 +111,7 @@ export const messages = {
   "noAddedJobs": "Nicio ofertă adăugată în listă",
   "endedLimit": "oprită la limita de 3 minute",
   "searchedSites": ", {done} din {total} site-uri căutate",
+  "readSites": "citite {done} din {total} site-uri în 3 minute; următoarea căutare continuă cu restul",
   "partial": "Parțial: {text}",
   "logRetry": "(se reîncearcă la următoarea actualizare)",
   "logFailed": ", {count} eșuate",

@@ -64,6 +64,8 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(lines[1], 'New job: SRE 3 | Acme | https://x.test/3', 'only new jobs, not seen or changed')
         self.assertEqual(len(lines), NEW_LISTED)
         self.assertEqual(new_job_lines(jobs, ['seen'] * 14), [])
+        self.assertEqual(new_job_lines([{**jobs[0], 'location': ' Remote\n Germany '}], ['new']), ['New job: SRE 0 | Acme | https://x.test/0 | in Remote Germany'],
+                         'the same title at one employer is a job per place')
 
     def test_no_budget_never_stops(self):
         budget.start(0)

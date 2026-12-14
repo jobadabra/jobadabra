@@ -4,7 +4,7 @@ and the board web search started with the run, before the first jobs (src/source
 265 s). Fake sites and fake AI only.
 Design (E2b, 8 Nov 2026; the slow tail test failed again on unchanged code after #3346 fixed its thread start order): what these tests prove is the
 READ BUDGET RULE: no new site starts once READ_SECONDS of the read are used, the best READ_FLOOR sites are read whatever the clock says, the sites go to
-the reader best first, and the sites not reached are kept for the next run. That rule is a function of the order sites are handed out and the clock, so
+the reader the 10 best first, then those unread longest (test_site_turns.py), and the sites not reached are kept for a scheduled search's extra minutes (test_read_ahead.py). That rule is a function of the order sites are handed out and the clock, so
 its one source of truth here is a scripted clock: `Clock` advances only when a fetch says how long it takes, and `Inline` runs each fetch in the caller's
 thread. No real sleep, no thread start order, no machine load enters a result; the same 1,123 sites give the same 62 reads on every run. What
 real threads add (a site still open at the cut is left for the next run, answers that land late) is asserted in test_read_cut.py and
@@ -108,9 +108,9 @@ class ReadInTime(Base):
         self.assertGreaterEqual(len(read), read_budget.READ_FLOOR, 'the best READ_FLOOR whatever the clock')
         self.assertEqual(sorted(read), list(range(len(read))), 'read in the order given (best first), no site skipped ahead')
         self.assertEqual(len(report['sources']), len(read), 'the report holds the sites read')
-        self.assertIn(f'the other {1123 - len(read)} are read first next time', log)
-        kept = read_budget._left()
-        self.assertEqual(kept[0], f'lever:s{len(read)}')
+        self.assertIn(f'the next search continues with the other {1123 - len(read)}.', log)
+        kept = read_budget.left()
+        self.assertEqual(kept[0], {'company': f'Co{len(read)}', 'ats': 'lever', 'slug': f's{len(read)}'}, 'what a later read needs to open it')
         self.assertEqual(len(kept), 1123 - len(read))
 
     def test_the_best_floor_sites_are_read_even_when_the_read_time_is_already_used(self):
@@ -119,22 +119,12 @@ class ReadInTime(Base):
             _, read, _, _ = self.scan(sites(), slow_from=0)
         self.assertEqual(len(read), read_budget.READ_FLOOR, 'the floor and no more')
 
-    def test_the_next_run_reads_the_best_then_what_was_left_then_the_rest(self):
-        key = lambda s: f"lever:{s['slug']}"
-        read_budget.keep_left(sites()[500:510], key, 500, 1123)
-        order = [s['slug'] for s in read_budget.left_first(sites(), key)]
-        floor = read_budget.READ_FLOOR
-        self.assertEqual(order[:floor], [f's{i}' for i in range(floor)], 'the best first, always')
-        self.assertEqual(order[floor:floor + 10], [f's{i}' for i in range(500, 510)], 'then what the last run did not reach')
-        self.assertEqual(len(order), 1123)
-
     def test_a_read_that_ends_in_time_forgets_the_list(self):
-        key = lambda s: f"lever:{s['slug']}"
-        read_budget.keep_left(sites()[5:9], key, 5, 9)
+        read_budget.keep_left(sites()[5:9], 5, 9)
         time_budget.start(180)
         _, read, _, _ = self.scan(sites(30))
         self.assertEqual(len(read), 30)
-        self.assertEqual(read_budget._left(), [])
+        self.assertEqual(read_budget.left(), [])
 
     def test_without_a_budget_every_site_is_read(self):
         time_budget.start(0)

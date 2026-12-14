@@ -36,24 +36,24 @@ const stopping = new WeakMap();   // child → its one stop: a reaper that calls
  * behind an AI call, a browser) does not outlive it (Windows: taskkill /T already ended the tree). A child whose exit never comes (an uninterruptible process) does not hold the quit
  * for ever: it resolves after twice LIMITS.killAfterMs and says so in the log. Resolves at once when none runs.
  */
-export function stopRunning(options) {
-  return Promise.all([...children].map(child => {
-    if (stopping.has(child)) return stopping.get(child);
-    const done = new Promise(resolve => {
-      if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
-      const hard = setTimeout(() => killTree(child, {...options, signal: 'SIGKILL'}), LIMITS.killAfterMs);
-      const giveUp = setTimeout(() => { appLog('run', 'a stopped engine run did not exit', {pid: child.pid}); resolve(); }, LIMITS.killAfterMs * 2);
-      hard.unref?.(); giveUp.unref?.();
-      child.once('exit', () => {
-        clearTimeout(hard); clearTimeout(giveUp);
-        if (process.platform !== 'win32') killTree(child, {signal: 'SIGKILL'});   // the group the leader left behind (kill-tree.js: kill(-pid))
-        resolve();
-      });
-      killTree(child, options);
+export const stopRunning = options => Promise.all([...children].map(child => stopChild(child, options))).then(() => {});
+/** Ends one engine child the same way (lib/read-ahead.js): its run ends as stopped, never as failed. Resolves when it has exited. */
+export function stopChild(child, options) {
+  if (stopping.has(child)) return stopping.get(child);
+  const done = new Promise(resolve => {
+    if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
+    const hard = setTimeout(() => killTree(child, {...options, signal: 'SIGKILL'}), LIMITS.killAfterMs);
+    const giveUp = setTimeout(() => { appLog('run', 'a stopped engine run did not exit', {pid: child.pid}); resolve(); }, LIMITS.killAfterMs * 2);
+    hard.unref?.(); giveUp.unref?.();
+    child.once('exit', () => {
+      clearTimeout(hard); clearTimeout(giveUp);
+      if (process.platform !== 'win32') killTree(child, {signal: 'SIGKILL'});   // the group the leader left behind (kill-tree.js: kill(-pid))
+      resolve();
     });
-    stopping.set(child, done);
-    return done;
-  })).then(() => {});
+    killTree(child, options);
+  });
+  stopping.set(child, done);
+  return done;
 }
 /** Whether the silence/total watchdog watches this engine command (args[0] of `python -m`): all but the ones that wait on a person or a download. */
 export const isWatched = command => LIMITS.watchAll || !UNWATCHED.has(command);

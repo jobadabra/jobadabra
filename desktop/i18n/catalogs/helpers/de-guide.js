@@ -111,6 +111,7 @@ export const messages = {
   "noAddedJobs": "Keine Stellen zu Ihrer Liste hinzugefügt",
   "endedLimit": "am 3-Minuten-Limit beendet",
   "searchedSites": ", {done} von {total} Websites durchsucht",
+  "readSites": "{done} von {total} Websites in 3 Minuten gelesen; die nächste Suche macht mit dem Rest weiter",
   "partial": "Teilweise: {text}",
   "logRetry": "(nächste Aktualisierung versucht es erneut)",
   "logFailed": ", {count} fehlgeschlagen",

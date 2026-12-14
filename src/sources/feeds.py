@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+import functools
 import hashlib
 import html
 import json
@@ -173,8 +174,9 @@ def mentions(pattern, text):
     return mention_of(pattern, text) is not None
 
 
+@functools.lru_cache(maxsize=16384)
 def mention_of(pattern, text):
-    """The place words' match in the text, as written or without its accents; None when they do not name it."""
+    """The place words' match in the text, as written or without its accents; None when they do not name it. Why kept (14 Dec 2026): choosing the employers asked the same places 38,000 times."""
     return (pattern.search(text) or pattern.search(plain(text))) if text else None
 
 

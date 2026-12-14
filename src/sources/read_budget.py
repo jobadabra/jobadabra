@@ -2,7 +2,7 @@
 "it shouldn't just go brute force and check all the employers, it should be smart" / "Stop at 3 minutes and tell you what's left for the
 next run"). The sites come best first (src/source_rank.py order, then the list's own order); a timed search starts no new site READ_SECONDS
 after its read began (or at the run's deadline, the earlier), always reading the first READ_FLOOR. The sites it did not reach are kept
-(data/employers_left.json) and read first, after the floor, next time, so the tail is reached over runs instead of never. No budget (a CLI
+(data/employers_left.json) for a scheduled search's extra minutes (read_ahead.py); the next run's order is site_turns.py's: the best, then the sites unread longest. No budget (a CLI
 or cloud run, a test without one): every site, as before. Used by src/sources/feed_scan.py. Tests: tests/unit/sources/test_read_budget.py.
 Every read of the run ends at its cut, half the budget (owner, 26 Oct 2026: "A find jobs session should take at most 3min"): the titles, places
 and scores of what was read get the other half of the same deadline (src/time_budget.py); a read stage past the cut only queues (past_cut).
@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, TimeoutError as Late, wait
 from datetime import datetime
 
 from .. import paths, time_budget
-from ..press import budget, rank, resume
+from ..press import budget, resume
 
 READ_SECONDS = budget.value('read_budget.READ_SECONDS')    # of the search's 3 minutes (time_budget.part): no new site after this; the AI steps get the time after the cut
 READ_FLOOR = budget.value('read_budget.READ_FLOOR')      # sites read whatever the read's clock says, before the cut: the best ones of every search
@@ -176,7 +176,13 @@ def over(at, index, now=None):
     return budget_tape.decide('read_over', [index], lambda: _short[0] or time_budget.now() >= at)
 
 
-def _left(now=None):
+def key_of(source):
+    """A site's name in the job cache and the kept files: "<feed kind>:<its slug>"."""
+    return f'{source.get("ats", "greenhouse")}:{source.get("slug") or source["board"]}'
+
+
+def left(now=None):
+    """The sites the last timed read did not reach, in the order they wait (what src/sources/read_ahead.py reads); [] when that is over LEFT_DAYS ago."""
     try:
         kept = json.loads(_file().read_text())
         at = datetime.fromisoformat(kept['at'])
@@ -184,7 +190,7 @@ def _left(now=None):
         return []
     if ((now or time_budget.wall()) - at).days >= LEFT_DAYS:
         return []
-    return [key for key in kept.get('keys') or [] if isinstance(key, str)]
+    return [site for site in kept.get('sites') or [] if isinstance(site, dict) and (site.get('slug') or site.get('board'))]
 
 
 def ranked(sources):
@@ -204,27 +210,18 @@ def ranked(sources):
     return ordered
 
 
-def left_first(sources, key, now=None):
-    """The sites in read order: the first READ_FLOOR as given (the best), then the ones the last timed read did not reach, then the rest."""
-    left = {k: n for n, k in enumerate(_left(now))}
-    if not left:
-        return list(sources)
-    head, tail = list(sources[:READ_FLOOR]), list(sources[READ_FLOOR:])
-    waited = rank.sources([s for s in tail if key(s) in left], rank.left_last_time(left, key))
-    return head + waited + [s for s in tail if key(s) not in left]
-
-
-def keep_left(unread, key, read, total, now=None):
-    """Remember the sites not reached for the next run (none: the file goes) and say it in the log."""
+def keep_left(unread, read, total, now=None):
+    """Remember the sites not reached, in their order (none: the file goes), and say it in the log. Whose turn comes next is src/sources/site_turns.py's."""
     resume.ran('employer sites')   # this process ran the step: its end-of-run count may say 0 (src/press/resume.py)
     try:
         if unread:
             _file().parent.mkdir(parents=True, exist_ok=True)
-            _file().write_text(json.dumps({'at': (now or time_budget.wall()).isoformat(timespec='seconds'), 'keys': [key(s) for s in unread]}) + '\n')
+            _file().write_text(json.dumps({'at': (now or time_budget.wall()).isoformat(timespec='seconds'), 'keys': [key_of(s) for s in unread],
+                                  'sites': [{name: s[name] for name in ('company', 'ats', 'slug', 'board') if s.get(name)} for s in unread]}) + '\n')
         elif _file().exists():
             _file().unlink()
     except OSError:
         pass
     if unread:
-        print(f'Employers: read {read} of {total} sites in the time, best first; the other {len(unread)} are read first next time.', flush=True)
+        print(f'Employers: read {read} of {total} sites in the time; the next search continues with the other {len(unread)}.', flush=True)
         time_budget.later('employer sites', len(unread), 'sites')

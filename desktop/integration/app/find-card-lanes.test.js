@@ -11,7 +11,7 @@ import {findCard} from '../../renderer/find-card-model.js';
 
 const SEARCHES = [1, 2, 3].map(n => ({name: `role${n}`, url: `https://www.linkedin.example/jobs/search/?keywords=role${n}`}));
 const ENGINE = ['⏳ Searching job boards', 'Job boards: done, 15 job(s) for your search', '⏳ Reading employer job sites: 40 of 120',
-  'Employers: read 120 of 120 sites in the time, best first; the other 0 are read first next time.'];
+  'Employers: read 120 of 120 sites in the time; the next search continues with the other 0.'];
 
 // One Find jobs press with LinkedIn jobs on: the engine's lines and the step's lines in one run log, the card drawn from it. `during` sees the card while a search is read.
 async function press({on = true, session = {li_at: 'FAKE-LI-AT-1'}, ready = true, results = [], status = 0, runError = null, aborted = false, during = null, refresh = null} = {}) {

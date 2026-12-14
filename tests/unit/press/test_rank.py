@@ -16,7 +16,7 @@ from src.ai import enrich, score, slots, title_queue, title_triage
 from src.press import rank
 import re
 
-from src.sources import careers, feed_order, feeds, read_budget
+from src.sources import careers, feed_order, feeds
 
 _READER = careers.READER
 
@@ -47,16 +47,14 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual([f['company'] for f in first_jobs.pick(feeds, 15)], ['G1', 'L1', 'A1', 'W1', 'C1'], 'a visit is not in the slice')
         self.assertEqual([f['company'] for f in first_jobs.pick(feeds, 3)], ['G1', 'L1', 'A1'])
 
-    def test_left_last_time_the_sites_the_last_read_did_not_reach_follow_the_best(self):
-        """read_budget.left_first: the first READ_FLOOR as given, then the sites the last timed read left (in the order it left them), then the rest."""
-        floor = read_budget.READ_FLOOR
-        sites = [{'slug': f's{n}'} for n in range(floor + 8)]
-        key = lambda s: f"lever:{s['slug']}"  # noqa: E731
-        left = [f's{floor + 6}', f's{floor + 2}', 'gone']
-        with mock.patch.object(read_budget, '_left', return_value=[f'lever:{slug}' for slug in left]):
-            order = [s['slug'] for s in read_budget.left_first(sites, key)]
-        self.assertEqual(order[:floor], [f's{n}' for n in range(floor)])
-        self.assertEqual(order[floor:], [f's{floor + 6}', f's{floor + 2}', f's{floor}', f's{floor + 1}', f's{floor + 3}', f's{floor + 4}', f's{floor + 5}', f's{floor + 7}'])
+    def test_unread_longest_a_site_never_tried_comes_first_then_the_oldest(self):
+        """site_turns.order (owner, 14 Dec 2026, L06): the sites unread longest, equals in the order given; an answer already here goes before them."""
+        sites = [{'slug': n} for n in ('today', 'never1', 'week', 'never2')]
+        key = lambda s: s['slug']  # noqa: E731
+        tried = {'today': '2026-12-14T08:00:00+00:00', 'week': '2026-12-07T08:00:00+00:00'}
+        self.assertEqual([s['slug'] for s in rank.sources(sites, rank.unread_longest(tried, key))], ['never1', 'never2', 'week', 'today'])
+        self.assertEqual([s['slug'] for s in rank.sources(sites, rank.already_fetched({'today'}, key), rank.unread_longest(tried, key))],
+                         ['today', 'never1', 'never2', 'week'], 'an answer already here costs no request')
 
     def test_yield_history_proven_sources_best_per_minute_first_then_70_plus_then_per_run(self):
         """source_rank.ranked_sources + order: jobs per minute, then 70+ fits, then jobs per run, then the name; the proven keep that place in a run's candidates."""
@@ -224,11 +222,6 @@ class EntryPointsTest(unittest.TestCase):
     def test_fast_to_read(self):
         feeds = [{'company': 'W1', 'ats': 'workday'}, {'company': 'G1'}, {'company': 'C1', 'ats': 'careers'}, {'company': 'L1', 'ats': 'lever'}]
         self.assertEqual([f['company'] for f in rank.sources(feeds, rank.fast_to_read(first_jobs.FAST))], ['G1', 'L1', 'W1', 'C1'], 'no ats means greenhouse')
-
-    def test_left_last_time(self):
-        sites = [{'slug': 'a'}, {'slug': 'b'}, {'slug': 'c'}]
-        left = {'x:c': 0, 'x:a': 1}
-        self.assertEqual([s['slug'] for s in rank.sources(sites[:1] + sites[2:], rank.left_last_time(left, lambda s: f"x:{s['slug']}"))], ['c', 'a'])
 
     def test_yield_history(self):
         stat = lambda source, per_min, fit70=0, per_run=1.0: {'source': source, 'per_min': per_min, 'fit70': fit70, 'per_run': per_run}  # noqa: E731
