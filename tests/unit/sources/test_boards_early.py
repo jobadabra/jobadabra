@@ -63,22 +63,27 @@ class SliceTests(unittest.TestCase):
 
 class SpareTests(unittest.TestCase):
     """found_boards.read(spare=...): a board that refuses gives its place to the next spare board at once, while the others are still read."""
-    def read(self, refusing, slow=None):
-        data, order, said = {'boards': {}}, [], []
-        spare_started = threading.Event()
+    def read(self, refusing, held=None):
+        """held: {host: the board it waits for}, still being read until that one is kept. Boards are kept as they end (#3892), so only a held board has a known place."""
+        data, held, said = {'boards': {}}, held or {}, []
+        kept = {name: threading.Event() for name in held.values()}
+
+        def say(*words, **_):
+            said.append(' '.join(map(str, words)))
+            for name, event in kept.items():
+                if said[-1].startswith(f'Job boards found: {name} '):
+                    event.set()
 
         def read_board(board, search, fetch, route=None, early=False, show=None):
-            if board['host'] == slow:   # the slowest first board: still being read when the spare one starts
-                self.assertTrue(spare_started.wait(5), 'the spare board is read while the first ones are, not after them')
-            if int(board['host'][1:].split('.')[0]) > 6:
-                spare_started.set()
+            if board['host'] in held:
+                self.assertTrue(kept[held[board['host']]].wait(5), f"{held[board['host']]} is kept while {board['name']} is still being read")
             return ([], 'browser', None) if board['host'] in refusing else ([{'title': 'Tontechniker', 'url': f"https://{board['host']}/1"}], 'ok', None)
 
         def judge(jobs):
             return list(jobs)
         with mock.patch.object(board_ideas, 'load', return_value=data), mock.patch.object(board_ideas, 'save'), \
                 mock.patch.object(found_boards, 'read_board', read_board), mock.patch.object(found_boards, '_dead', return_value=set()), \
-                mock.patch.object(found_boards.board_employers, 'note'), mock.patch('builtins.print', lambda *a, **k: said.append(' '.join(map(str, a)))):
+                mock.patch.object(found_boards.board_employers, 'note'), mock.patch('builtins.print', say):
             jobs = found_boards.read(SEARCH, [board(n) for n in range(1, 7)], early=True, workers=6, spare=[board(n) for n in range(7, 10)],
                                      is_relevant=judge, dead=set())
         found = [line.split(': ', 1)[1].split(' ')[0:2] for line in said if line.startswith('Job boards found:')]
@@ -87,14 +92,18 @@ class SpareTests(unittest.TestCase):
     def test_each_refusing_board_is_replaced_at_once_and_its_replacements_follow_it(self):
         """12 Nov 2026 (vb): the replacements were kept after every board, when the AI time was gone. Board 1 refuses, takes Board 7 (refuses
         too), then Board 8: each follows Board 1 and Board 2, still open then, comes after them."""
-        jobs, kept_order, said = self.read(refusing={'b1.example', 'b7.example'}, slow='b2.example')
-        self.assertEqual(kept_order, [f'Board {n}' for n in (1, 7, 8, 2, 3, 4, 5, 6)], 'a board, then the boards read in its place')
-        self.assertEqual(sorted(job['url'] for job in jobs), sorted(f'https://b{n}.example/1' for n in (2, 3, 4, 5, 6, 8)))
+        jobs, kept_order, said = self.read(refusing={'b1.example', 'b7.example'}, held={'b2.example': 'Board 8'})
+        first = kept_order.index('Board 1')
+        self.assertEqual(kept_order[first:first + 3], ['Board 1', 'Board 7', 'Board 8'], 'a board, then the boards read in its place')
+        self.assertGreater(kept_order.index('Board 2'), first + 2, 'kept while a first board is still being read, not after them all')
+        self.assertEqual([job['url'] for job in jobs], [f'https://b{n}.example/1' for n in (8, 2, 3, 4, 5, 6)], "the jobs in the list's order, a replacement at its board's turn")
         self.assertTrue(any('Board 1 refuses automated reading; reading Board 7 in its place' in line for line in said), said)
 
     def test_no_refusal_reads_no_spare(self):
-        jobs, kept_order, _ = self.read(refusing=set())
-        self.assertEqual(kept_order, [f'Board {n}' for n in range(1, 7)])
+        """Board 4 ends last, as on CI (14 Dec 2026, run 49384283733: the order of the log was compared, and boards are kept as they end)."""
+        jobs, kept_order, _ = self.read(refusing=set(), held={'b4.example': 'Board 6'})
+        self.assertEqual(sorted(kept_order), [f'Board {n}' for n in range(1, 7)], 'the six boards, no spare')
+        self.assertEqual([job['url'] for job in jobs], [f'https://b{n}.example/1' for n in range(1, 7)], "the jobs stay in the list's order")
 
 
 class OnceTests(unittest.TestCase):
