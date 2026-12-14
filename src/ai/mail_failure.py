@@ -10,6 +10,10 @@ NOT_CHECKED = {
     'claude': 'not checked: Claude Code is not ready (Settings → Connections → AI)',
     'google': 'not checked: the Google sign-in expired (Settings → Connections)',
     'offline': 'not checked: no internet connection; it runs again later',
+    # Asked twice and no answer in time (src/slow_read.py NoAnswer): said, and the next check tries again.
+    'silent-gmail': 'not checked: Gmail did not answer; it runs again later',
+    'silent-google': 'not checked: Google did not answer; it runs again later',
+    'silent-notion': 'not checked: Notion did not answer; it runs again later',
 }
 # The same reasons when the chosen engine is OpenAI's (the OpenAI API key or Codex): desktop/lib/run-result.js MAIL_SKIPPED_OPENAI.
 NOT_CHECKED_OPENAI = {
@@ -18,6 +22,7 @@ NOT_CHECKED_OPENAI = {
     'claude': 'not checked: Codex is not ready (Settings → Connections → AI)',
     'google': NOT_CHECKED['google'],
     'offline': NOT_CHECKED['offline'],
+    **{cause: words for cause, words in NOT_CHECKED.items() if cause.startswith('silent-')},
 }
 # The same reasons on a Google engine (Gemini API, Antigravity) and on OpenRouter; every family has its own row, so none reads as another company's.
 NOT_CHECKED_GEMINI = dict(NOT_CHECKED, spend='not checked: the Gemini API credit or quota was reached',
@@ -35,8 +40,10 @@ def not_checked(cause, env=None):
 
 
 def failure_cause(error):
-    """'offline', 'google', 'plan', 'claude', 'spend' or '' (an unknown failure)."""
-    from .. import offline
+    """'offline', 'silent-gmail' (or -google, -notion), 'google', 'plan', 'claude', 'spend' or '' (an unknown failure)."""
+    from .. import offline, slow_read
+    if isinstance(error, slow_read.NoAnswer):
+        return f'silent-{error.who.lower()}'
     if offline.is_offline(error):   # no DNS or network: not our failure (src/offline.py)
         return 'offline'
     if 'invalid_grant' in str(error):

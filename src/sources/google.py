@@ -41,7 +41,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from email.utils import parsedate_to_datetime
 
-from .. import secret_store
+from .. import secret_store, slow_read
 from . import google_scopes
 from .google_auth import SignIn, TOKEN_URL, authorize  # noqa: F401 — authorize is re-exported: callers and tests use `google.authorize`
 from .google_scopes import MissingScope  # noqa: F401
@@ -108,8 +108,7 @@ class Google:
             body = urllib.parse.urlencode({'client_id': self.client_id, 'client_secret': self.client_secret,
                                            'refresh_token': self.refresh_token, 'grant_type': 'refresh_token'}).encode()
             try:
-                with self.opener(urllib.request.Request(e2e_url(TOKEN_URL), data=body), timeout=20) as response:
-                    self._token = json.load(response)['access_token']
+                self._token = slow_read.load(self.opener, urllib.request.Request(e2e_url(TOKEN_URL), data=body), 20, 'Google')['access_token']
             except urllib.error.HTTPError as error:
                 raise RuntimeError(f'Google token refresh failed ({error.code}): {error.read().decode(errors="replace")[:200]}') from error
         return self._token
@@ -119,8 +118,7 @@ class Google:
             url += '?' + urllib.parse.urlencode(params, doseq=True)
         request = urllib.request.Request(e2e_url(url), headers={'Authorization': f'Bearer {self._access_token()}'})
         try:
-            with self.opener(request, timeout=30) as response:
-                return json.load(response)
+            return slow_read.load(self.opener, request, 30, 'Google')
         except urllib.error.HTTPError as error:
             part = google_scopes.part_of_refusal(url, error.code, error.read().decode(errors='replace'))
             if part:   # a sign-in saved before the granted parts were kept: Google's own "insufficient scope" says which part is missing

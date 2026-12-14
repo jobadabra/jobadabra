@@ -147,9 +147,8 @@ class Tracker:
                 _log_request(method, path, error.code, started, attempt)
                 then = retry.action(error.code, method, path)   # src/notion/retry.py: sent again only when that can't make a second copy
                 if then == retry.FAIL or attempt == self.RETRIES:
-                    # urllib's own text is only "HTTP Error 400: Bad Request". Notion's reason
-                    # ("Run id is not a property that exists.") is the body, and callers that drop a
-                    # missing column read it from the exception.
+                    # urllib's own text is only "HTTP Error 400: Bad Request". Notion's reason ("Run id is not a property
+                    # that exists.") is the body, and callers that drop a missing column read it from the exception.
                     message = _notion_message(error)
                     if message:
                         error.msg = message
@@ -169,7 +168,8 @@ class Tracker:
                     if made:
                         return made
             except Exception as error:
-                notion_outage.mark(error)
+                if retry.ask_again(error, method, path, last=attempt == self.RETRIES):
+                    continue
                 raise
 
     def _query(self, filter_=None, database_id=None):

@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .. import secret_store
+from .. import secret_store, slow_read
 from .ats import USER_AGENT
 from .google import gmail_email
 from .google_scopes import CALENDAR, GMAIL, MissingScope
@@ -162,8 +162,8 @@ class GmailTruto:
 
     def _get(self, path, **params):
         """Truto's answer to GET /unified/emails/<path>, through the site's relay for this tenant's own account."""
-        status, answer = self._call('POST', f'{self.site}/api/gmail/read',
-                                    body={'tenant': self._tenant, 'account': self.account, 'path': path, 'params': params})
+        status, answer = slow_read.read(lambda: self._call('POST', f'{self.site}/api/gmail/read',   # a POST, but only ever a read
+                                                           body={'tenant': self._tenant, 'account': self.account, 'path': path, 'params': params}), 'Gmail')
         said = str(answer.get('message') or answer.get('error') or f'the site answered {status}')
         if status in (401, 403, 404) and 'integrated' in json.dumps(answer).lower():
             raise TrutoRefused('account', 'the Gmail connection is gone: connect Gmail again in Settings')

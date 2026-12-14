@@ -41,7 +41,7 @@ def note_notion(url):
 
 
 def note_mail(code):
-    """Why a Gmail check ended without reading mail: spend, plan, claude, or google."""
+    """Why a Gmail check ended without reading mail: a cause of src/ai/mail_failure.py NOT_CHECKED."""
     global _mail
     _mail = code
 
