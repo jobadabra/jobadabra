@@ -74,8 +74,8 @@ class ClaudeReviewTest(unittest.TestCase):
         bot = 'github-actions[bot]'
         answer = [review(1, bot, 'CHANGES_REQUESTED'), review(2, 'someone', 'CHANGES_REQUESTED', kind='User'), review(3, bot, 'CHANGES_REQUESTED', 'another workflow'),
                   review(4, bot, 'COMMENTED'), review(5, bot, 'DISMISSED'), review(6, bot, 'CHANGES_REQUESTED')]
-        def puts(findings, refuse='false'):
-            env = json.dumps({'PR': '7', 'HEAD': HEAD, 'GITHUB_REPOSITORY': 'o/r', 'STRUCTURED': json.dumps({'summary': 's', 'findings': findings})})
+        def puts(findings, refuse='false', part=''):
+            env = json.dumps({'PART': part, 'PR': '7', 'HEAD': HEAD, 'GITHUB_REPOSITORY': 'o/r', 'STRUCTURED': json.dumps({'summary': 's', 'findings': findings})})
             return node(f"""(() => {{ const seen = []; const run = (...a) => {{ const line = a.join(' ');
               if (line.includes('/dismissals')) {{ seen.push(line); if ({refuse}) throw new Error('HTTP 403'); return '{{}}'; }}
               if (line.includes('-X POST')) return '{{}}';
@@ -85,7 +85,38 @@ class ClaudeReviewTest(unittest.TestCase):
         self.assertEqual([line.split('/reviews/')[1].split('/')[0] for line in said], ['1', '6'])
         self.assertIn(f'superseded by the approval of {HEAD[:7]}', said[0])
         self.assertEqual(puts([{'severity': 'medium', 'path': 'a.py', 'line': 4, 'title': 'u', 'body': 'b'}]), [], 'changes are requested again: nothing is cleared')
+        self.assertEqual(puts([], part=json.dumps({'paths': ['src/'], 'covered': 3, 'total': 5})), [], 'an approval of some paths lifts no block')
         self.assertEqual(len(puts([], refuse='true')), 2, 'a refused dismissal never turns a posted review into a red job')
+
+    def test_a_part_of_a_big_pr_is_read_alone_and_its_approval_never_stands_for_the_whole_pr(self):
+        """#4715, 14 Dec 2026: 60 files, approved with most of src/ unread. "@claude review src/ tests/" reads those paths; READY, the label and our blocks must not take its approval for the PR's. The files are that PR's."""
+        files = ['CLAUDE.md', 'desktop/lib/schedule.js', 'src/places.py', 'src/press/rank.py', 'tests/unit/press/test_rank.py']
+        def named(text):
+            return node(f'm.pathsFrom({json.dumps(text)}, {json.dumps(files)})')
+        self.assertEqual(named('src/ tests/'), {'paths': ['src/', 'tests/'], 'covered': files[2:], 'unknown': []})
+        self.assertEqual(named('src, CLAUDE.md')['covered'], ['CLAUDE.md', *files[2:4]])
+        self.assertEqual(named('please, again')['paths'], [], 'words that are no changed path: a whole review')
+        self.assertEqual(named('sr/ src/pre -- $(x)/'), {'paths': [], 'covered': [], 'unknown': ['sr/', 'src/pre']})
+
+        medium = [{'severity': 'medium', 'path': 'src/places.py', 'line': 4, 'title': 'u', 'body': 'b'}]
+        def body(findings):
+            return node(f"m.reviewPayload({{summary: 's', findings: {json.dumps(findings)}}}, '{HEAD}', {{part: {{paths: ['src/', 'tests/'], covered: 3, total: 5}}}}).body")
+        def ours(text):
+            return node(f"m.ourReviews([{{author: {{login: 'github-actions'}}, submittedAt: '2026-12-14T10:00:00Z', body: {json.dumps(text)}}}])")
+        approved, blocked = body([]), body(medium)
+        self.assertTrue(approved.startswith('**Claude review of `src/`, `tests/` only: ✅ Approve**'), approved)
+        self.assertIn("Covers 3 of the PR's 5 changed files", approved)
+        self.assertNotIn('claude-review sha=', approved, 'what READY (tools/ship-watch.sh) looks for')
+        self.assertEqual(ours(approved), [])
+        self.assertEqual([(r['verdict'], r['part'], r['findings'][0]['path']) for r in ours(blocked)], [('REQUEST_CHANGES', True, 'src/places.py')])
+        self.assertEqual(go(reviews=f"[{{sha: '{HEAD}', part: true}}]")['go'], True, 'a part never stands in for the review of the whole head')
+        today = json.dumps([{'reviews': {'nodes': [{'author': {'login': 'github-actions'}, 'submittedAt': '2026-12-14T10:00:00Z', 'body': text} for text in (approved, blocked)]}}])
+        self.assertEqual(node(f'm.reviewsToday({today}, Date.parse("2026-12-14T15:00:00Z"))'), 2, 'a part spends the plan: it counts toward the cap')
+
+        template = (ROOT / 'tools' / 'claude-review-prompt.md').read_text(encoding='utf-8')
+        prompt = node(f"m.promptFor({{number: '7', head: '{HEAD}', base: 'main', from: '', prior: [], part: {{paths: ['src/'], covered: ['src/places.py', 'src/press/rank.py']}}}}, {json.dumps(template)})")
+        self.assertIn(f'git diff origin/main...{HEAD} -- src/`', prompt)
+        self.assertIn('src/places.py, src/press/rank.py', prompt)
 
     def test_only_our_reviews_of_today_count_toward_the_cap(self):
         mark = f'<!-- claude-review sha={HEAD} -->'
@@ -171,9 +202,14 @@ class ClaudeReviewTest(unittest.TestCase):
                 out.write_text('')
                 env = {**os.environ, 'INPUT_PRS': '', 'COMMENT_PR': '7', 'COMMENT_BODY': body, 'GITHUB_OUTPUT': str(out)}
                 subprocess.run(['bash', '-c', step], env=env, capture_output=True, text=True, timeout=30, check=True)
-                return 'go=true' in out.read_text()
+                said = out.read_text()
+                self.paths = next((line[6:] for line in said.splitlines() if line.startswith('paths=')), '')
+                return 'go=true' in said
         for yes in ('@claude review', '@claude  review', '@claude, review', '@claude: review', '@claude\treview', '@Claude Review please', '@claude review\nmore text'):
             self.assertTrue(asks(yes), yes)
+        for body, paths in (('@claude review src/ tests/', 'src/ tests/'), ('@claude, review  src/\r\nmore text', 'src/'), ('@claude review', ''), ('@claude review\nsrc/', '')):
+            self.assertTrue(asks(body), body)
+            self.assertEqual(self.paths, paths, body)
         for no in ("@claude please don't review", '@claudette review', '@claude-bot review', '@claude reviewing', 'thanks, @claude review', '@claude', 'review @claude', '@claude;review', '@claude,review'):
             self.assertFalse(asks(no), no)
 
