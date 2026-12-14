@@ -1,8 +1,9 @@
-// After Dismiss: a one-tap "why?" (optional, gone in 12 seconds). The reason is one of a fixed list and is counted with the job's score band only
+// After Dismiss: a one-tap "why?" (optional, gone in 15 seconds). The reason is one of a fixed list and is counted with the job's score band only
 // (site /intelligence), so the scorer and the filters can learn why jobs get turned down. Never the job, its title or its company.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {REASONS, scoreBucket} from '../intel.js';
+import {closeToast, goesByItself} from '../own-popup.js';
 import {$} from './core.js';
 
 export function askWhy(job) {
@@ -18,9 +19,9 @@ export function askWhy(job) {
     });
     chips.append(button);
   }
-  toast.append(chips);
-  toast.addEventListener('click', event => { if (event.target === toast) toast.remove(); });
+  toast.append(chips, closeToast(toast));
+  toast.addEventListener('click', () => toast.remove());
   $('toasts').append(toast);
-  setTimeout(() => toast.remove(), 12000);
+  goesByItself(toast, 15000);
   return toast;
 }

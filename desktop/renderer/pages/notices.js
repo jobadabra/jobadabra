@@ -1,4 +1,4 @@
-// The notifications history (owner, 14 Dec 2026, picture approved: "A, bell + drawer"): the menu's bell, with a dot only when something new came, and a drawer with one line per notice: icon, words, time, its button.
+// The notifications history (owner, 14 Dec 2026, picture approved: "A, bell + drawer"): the menu's bell, with the number of unread lines, and a drawer with one line per notice: icon, words, time, "Mark as read" on an unread line under the pointer, its button.
 // Invariants: no filters, cards or details here (a line's button opens the place that holds them); it shares the one overlay slot with the job drawer and Recent activity. The list: lib/notice-history.js.
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
@@ -18,10 +18,15 @@ const dayLabel = day => {
 };
 
 function line(item) {
-  const row = el('li', `notice-row${item.read ? '' : ' is-new'}`), words = el('span', 'notice-words');
+  const row = el('li', `notice-row${item.read ? '' : ' is-new'}`), words = el('span', 'notice-words'), when = el('span', 'notice-when');
+  when.append(el('span', 'muted notice-time', displayDate(new Date(item.at), {hour: '2-digit', minute: '2-digit'})));
   words.append(el('b', '', item.title), ...(item.body ? [' ', el('span', 'muted', item.body)] : []));
-  words.title = [item.title, item.body].filter(Boolean).join('\n');   // the whole text of a cut line
-  row.append(el('i', 'notice-new'), icon(iconOf(item, kind => KIND[kind]?.line)), words, el('span', 'muted notice-time', displayDate(new Date(item.at), {hour: '2-digit', minute: '2-digit'})));
+  row.append(el('i', 'notice-new'), icon(iconOf(item, kind => KIND[kind]?.line)), words, when);
+  if (!item.read) {
+    const mark = Object.assign(el('button', 'secondary notice-mark', t('noticeHistory.markOne')), {type: 'button'});
+    mark.addEventListener('click', async () => take(await window.pilot.noticesRead(item.id)));
+    when.append(mark);
+  }
   if (item.target) {
     const go = Object.assign(el('button', 'secondary', t(`noticeHistory.${buttonOf(item.target)}`)), {type: 'button'});
     go.addEventListener('click', async () => { take(await window.pilot.noticesRead(item.id)); openNotices(false); openTarget(item.target); });
@@ -37,18 +42,19 @@ function draw() {
   $('notices-read').hidden = !items.some(item => !item.read);
 }
 
-// The main process's answer: the list, and whether the bell shows its dot.
+// The main process's answer: the list, and the bell's number.
 function take(answer) {
   items = answer?.items || [];
-  const dot = !!answer?.dot, bell = $('nav-notices');
-  bell.classList.toggle('has-new', dot);
-  bell.title = t(dot ? 'noticeHistory.unread' : 'noticeHistory.title');
+  const unread = answer?.unread || 0, bell = $('nav-notices'), count = $('nav-notices-count');
+  count.hidden = !unread;
+  count.textContent = unread > 99 ? '99+' : String(unread);
+  bell.title = unread ? t('noticeHistory.unread', {count: unread}) : t('noticeHistory.title');
   bell.setAttribute('aria-label', bell.title);
   if (isOpen()) draw();
 }
 
 const isOpen = () => !$('notices-layer').hidden;
-/** Opens or closes the drawer; opening takes the dot away. */
+/** Opens or closes the drawer; opening marks nothing as read. */
 export async function openNotices(open) {
   if (open === isOpen()) return;
   if (open) claimOverlay('notices'); else releaseOverlay('notices');
@@ -57,7 +63,7 @@ export async function openNotices(open) {
   if (!open) return;
   draw();
   $('notices-close').focus({focusVisible: false});
-  take(await window.pilot.noticesSeen());
+  take(await window.pilot.noticesList());
 }
 
 /** Run once at start-up (app.js). */
@@ -67,6 +73,6 @@ export async function init() {
   for (const id of ['notices-close', 'notices-backdrop']) $(id).addEventListener('click', () => openNotices(false));
   $('notices-read').addEventListener('click', async () => take(await window.pilot.noticesRead('all')));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && isOpen() && !event.defaultPrevented) openNotices(false); });
-  window.pilot.onNotices(async () => take(await (isOpen() ? window.pilot.noticesSeen() : window.pilot.noticesList())));
+  window.pilot.onNotices(async () => take(await window.pilot.noticesList()));
   take(await window.pilot.noticesList());
 }

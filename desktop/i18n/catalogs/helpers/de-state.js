@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Du kannst gerade nicht benachrichtigt werden",
   "nothingReachBody": "Vollautomatik ist an und läuft weiter. Wenn eine Bewerbung dich braucht, können wir dich aber nicht benachrichtigen. Füge eine E-Mail-Adresse hinzu oder verbinde Telegram.",
   "doneNotChecked": "{name} nicht geprüft",
+  "doneNoAnswer": "{who} hat nicht geantwortet",
   "doneProblems": "{name} hatte Probleme",
   "doneTimed": "{name} am Zeitlimit beendet",
   "doneWarnings": "{name} mit Warnungen abgeschlossen",

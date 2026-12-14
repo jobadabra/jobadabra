@@ -14,6 +14,8 @@ export const partialResult = run => { const m = /(\d+) of (\d+) (?:tailored|draf
 // A Gmail check that read nothing: Gmail not connected (off) or a recorded "not checked: <why>" (a revoked Google sign-in, no AI engine).
 // ONE state for the pill, the result card, the Actions card, the toast and the footer (#605, #540, #1661, #541): not a failure, a connection or setting to fix.
 export const notChecked = run => !!run && (!!run.off || /^not checked:/i.test(String(run.problem || '')));
+/** Who gave no answer in time ("Gmail"), from the run's recorded reason (src/slow_read.py); '' for any other reason: those keep "not checked". */
+export const silentWho = run => /^not checked: (\w+) did not answer/.exec(String(run?.problem || ''))?.[1] || '';
 export const runWarned = run => !!run && !run.live && !run.waiting && !!run.ok && !run.off && (!!run.warned || runWarningLines(run).length > 0 || !!deliveryHead(run) || partialResult(run));
 
 // A search that ran out of its 3 minutes (the press sets `endedByTime` once: lib/search-steps.js): not failed, not finished. Why (4 Nov 2026, #3108, a tester on 0.9.2: such a run read
@@ -22,6 +24,7 @@ export const partialSearch = run => !!run && !run.live && !run.waiting && !!run.
 
 // The title of the toast when a run ends: a run that worked but warned is not "done" with a green check, the detail pane says "Completed with warnings" (#276).
 export function doneTitle(name, run) {
+  if (silentWho(run)) return t('helperState.doneNoAnswer', {who: silentWho(run)});   // owner, 14 Dec 2026: "Gmail did not answer", not "Gmail check not checked"
   if (notChecked(run)) return t('helperState.doneNotChecked', {name});
   if (!run?.ok) return t('helperState.doneProblems', {name});
   if (partialSearch(run)) return t('helperState.doneTimed', {name});

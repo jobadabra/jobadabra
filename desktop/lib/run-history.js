@@ -190,7 +190,7 @@ function rescoreNotice(run, locale) {
   const text = (key, variables, canonical) => completionWords(locale, key, variables, canonical);
   const suffix = run.where === 'github' ? text('where', {}, ' (on GitHub)') : '';
   const name = text('rescore', {}, 'Re-score');
-  if (run.ok === false || run.off) return {title: text('failed', {name, where: suffix}, `Re-score had problems${suffix}`), body: text('failedBody', {}, 'Click to see what happened.')};
+  if (run.ok === false || run.off) return {title: text('failed', {name, where: suffix}, `Re-score had problems${suffix}`), body: text('failedBody', {}, 'Open to see what happened.')};
   const warned = runWarned(run);
   return {title: text(warned ? 'warned' : 'done', {name, where: suffix}, `Re-score ${warned ? 'finished with warnings' : 'done'}${suffix}`),
     body: text('scores', {count: run.scored ?? 0}, `${run.scored ?? 0} score${run.scored === 1 ? '' : 's'} updated.`) + (warned ? warnedWords(run, locale) : '')};
@@ -215,7 +215,7 @@ function searchNotice(run, {where, verdict, look}, locale) {
 }
 function partialNoticeBody(run, locale) {
   return partialWords(run, run.new, locale === undefined ? undefined : completionGuide(locale)) + '.'
-    + completionWords(locale, 'look', {}, ' Click to see what it said.');
+    + completionWords(locale, 'look', {}, ' Open to see what it said.');
 }
 const retryTime = (run, locale = 'en') => new Intl.DateTimeFormat(locale, {hour: '2-digit', minute: '2-digit'}).format(new Date(run.retryAt));
 function noticeText(run, locale) {
@@ -224,7 +224,7 @@ function noticeText(run, locale) {
   const where = run.where === 'github' ? text('where', {}, ' (on GitHub)') : '';
   const name = text(`kind_${run.kind || 'search'}`, {}, NAMES[run.kind] || 'Find jobs');
   if (run.ok === false && run.retryAt) return {title: text('busyRetry', {name}, `${name} is waiting for the AI`), body: text('busyRetryBody', {time: retryTime(run, locale)}, `It tries again by itself at ${retryTime(run, locale)}.`)};
-  if (run.ok === false || run.off) return {title: text('failed', {name, where}, `${name} had problems${where}`), body: text('failedBody', {}, 'Click to see what happened.')};
+  if (run.ok === false || run.off) return {title: text('failed', {name, where}, `${name} had problems${where}`), body: text('failedBody', {}, 'Open to see what happened.')};
   if (run.kind === 'mail') {
     const count = run.updates?.length ?? Number(/(\d+) update/.exec(run.result || run.summary || '')?.[1] || 0);
     if (!count) return null;

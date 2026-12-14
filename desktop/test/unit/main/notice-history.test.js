@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {createAppNotify} from '../../../lib/app-notify.js';
-import {KEEP_DAYS, KEEP_ITEMS, keep, list, markRead, seen} from '../../../lib/notice-history.js';
+import {KEEP_DAYS, KEEP_ITEMS, keep, list, markRead} from '../../../lib/notice-history.js';
 
 const DAY = 86400000, NOW = Date.parse('2026-12-14T10:00:00Z');
 const store = () => { const files = {}; return {files, readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }, settings: () => ({displayLanguage: 'en'})}; };
@@ -13,11 +13,11 @@ test('kept newest first, unread, with only a checked target and tone', () => {
   const s = store();
   keep(s, say('one'), NOW);
   keep(s, say('two', {target: {run: 7, evil: 'x'}, tone: 'green', kind: 'mail'}), NOW + 60000);
-  const {items, dot} = list(s, NOW + 60000);
+  const {items, unread} = list(s, NOW + 60000);
   assert.deepEqual(items.map(item => [item.title, item.read, item.tone]), [['two', false, 'info'], ['one', false, 'info']]);
   assert.deepEqual(items[0].target, {run: 7});
   assert.equal(items[0].kind, 'mail');
-  assert.equal(dot, true);
+  assert.equal(unread, 2);
 });
 
 test('the same words again within ten seconds are one event; later they are a new one', () => {
@@ -37,21 +37,19 @@ test(`at most ${KEEP_ITEMS} items and ${KEEP_DAYS} days`, () => {
   assert.ok(!items.some(item => item.title === 'old'));
   const quiet = store();
   keep(quiet, say('old'), NOW - (KEEP_DAYS + 1) * DAY);
-  assert.deepEqual(list(quiet, NOW), {items: [], dot: false}, 'old ones go also when nothing new came');
+  assert.deepEqual(list(quiet, NOW), {items: [], unread: 0}, 'old ones go also when nothing new came');
 });
 
-test('opening the list takes the dot away and leaves the lines unread; reading one or all marks them', () => {
+test('reading one or all marks them, and the count follows', () => {
   const s = store();
   keep(s, say('one'), NOW); keep(s, say('two'), NOW + 60000);
-  seen(s, NOW + 70000);
-  assert.equal(list(s, NOW + 70000).dot, false);
-  assert.equal(list(s, NOW + 70000).items.filter(item => !item.read).length, 2);
   markRead(s, list(s, NOW + 70000).items[0].id);
   assert.deepEqual(list(s, NOW + 70000).items.map(item => item.read), [true, false]);
+  assert.equal(list(s, NOW + 70000).unread, 1);
   markRead(s, 'all');
-  assert.ok(list(s, NOW + 70000).items.every(item => item.read));
+  assert.equal(list(s, NOW + 70000).unread, 0);
   keep(s, say('three'), NOW + 80000);
-  assert.equal(list(s, NOW + 80000).dot, true, 'a newer one brings the dot back');
+  assert.equal(list(s, NOW + 80000).unread, 1);
 });
 
 test('a broken or missing file is an empty list, and an empty message is not kept', () => {

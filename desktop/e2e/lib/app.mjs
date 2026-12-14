@@ -61,8 +61,8 @@ export async function launch({env = {}, executablePath, args, profile: again, la
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
-  // A warning toast stays over the page's top buttons until the person closes it (owner, 13 Dec 2026: top right, "let them stay until a user sees, ack them"): before a press, the test closes every one with its own ×, as they would (all at once and without waiting: there may be two, or one behind an open pop-up).
-  await page.addLocatorHandler(page.locator('#toasts .toast-close').first(), () => page.evaluate(() => { for (const close of document.querySelectorAll('#toasts .toast-close')) close.click(); }), {noWaitAfter: true});
+  // A warning the app raised by itself lies over the page's top buttons for 15 s: before a press, the test closes every one with its own ×, as they would (all at once and without waiting: there may be two, or one behind an open pop-up).
+  await page.addLocatorHandler(page.locator('#toasts .toast-notice:is(.tone-warn, .tone-bad) .toast-close').first(), () => page.evaluate(() => { for (const close of document.querySelectorAll('#toasts .toast-notice:is(.tone-warn, .tone-bad) .toast-close')) close.click(); }), {noWaitAfter: true});
   // Why (28 Oct 2026, owner): a test run must never reach the owner's browser, Finder, clipboard or login items. The app closes those doors itself under JOBADABRA_E2E
   // (desktop/lib/e2e-host.js; Electron's own shell.openExternal and openPath print "[native code]", the stand-ins do not); a run that finds them open stops here, before any step. A packaged build named by executablePath may be older than that code: not checked.
   if (!executablePath && !(await app.evaluate(({shell}) => Array.isArray(globalThis.__jpHost) && ![shell.openExternal, shell.openPath].some(call => /\[native code\]/.test(Function.prototype.toString.call(call)))).catch(() => false))) { await closeApp(app); throw new Error("a test run must not reach the owner's browser, Finder or clipboard: the app's host stand-in (lib/e2e-host.js) is not active"); }

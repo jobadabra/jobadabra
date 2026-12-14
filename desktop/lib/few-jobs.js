@@ -33,7 +33,7 @@ export function due(found, settings = {}, now = Date.now()) {
   return {notify: true, telegram: !settings.fewJobsTelegramAt || now - settings.fewJobsTelegramAt >= TELEGRAM_EVERY_MS};
 }
 
-/** The run's own notice with the way to more jobs in place of its "Click to see what it said.": one toast says both. */
+/** The run's own notice with the way to more jobs in place of its "Open to see what it said.": one toast says both. */
 export const joined = (body, locale = 'en') => {
   const look = completionText(locale, 'look');
   return `${body.endsWith(look) ? body.slice(0, -look.length) : body}${completionText(locale, 'fewMore')}`;

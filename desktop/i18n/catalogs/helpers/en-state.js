@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Nothing can reach you now",
   "nothingReachBody": "Full automation is on and keeps running. But when an application needs you, we have no way to tell you. Add an e-mail address or connect Telegram.",
   "doneNotChecked": "{name} not checked",
+  "doneNoAnswer": "{who} did not answer",
   "doneProblems": "{name} had problems",
   "doneTimed": "{name} ended at the time limit",
   "doneWarnings": "{name} done with warnings",
