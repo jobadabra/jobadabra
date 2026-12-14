@@ -91,6 +91,7 @@ class ClaudeLabelTest(unittest.TestCase):
             return {'isResolved': resolved, 'comments': {'nodes': [{'author': {'login': login}, 'pullRequestReview': {'body': body}}]}}
         threads = [thread(False), thread(True), thread(False, 'sam'), thread(False, body='another workflow'), {'isResolved': False, 'comments': {'nodes': []}}]
         self.assertEqual(node(f'm.openNotes({json.dumps(threads)})', REVIEW), 1)
+        self.assertEqual(node(f'm.openNotes({json.dumps([dict(thread(False), isOutdated=True)])})', REVIEW), 1, 'a note whose line moved stays open until someone resolves it')
 
     def read(self, threads, labels, number=7):
         mark = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={A} -->'

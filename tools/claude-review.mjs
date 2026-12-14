@@ -39,7 +39,8 @@ export function ourReviews(reviews) {
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** How many review threads that our reviewer opened are still unresolved: `threads` is GraphQL's list ({isResolved, comments: the first one, with its review's body}). A person's thread, or another workflow's, is not counted. */
+/** How many review threads that our reviewer opened are still unresolved: `threads` is GraphQL's list ({isResolved, comments: the first one, with its review's body}). A person's thread, or another workflow's, is not counted.
+ *  An outdated thread counts too: a later review reads only the diff since the last one, so a line that moved does not show the note was dealt with, and READY asks for 0 unresolved threads (owner, 14 Dec 2026). Whoever fixes or answers a note resolves it. */
 export function openNotes(threads) {
   return (threads || []).filter(Boolean).filter(t => {
     const first = t.comments?.nodes?.[0], body = first?.pullRequestReview?.body || '';

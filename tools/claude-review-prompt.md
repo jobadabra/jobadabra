@@ -27,7 +27,7 @@ What counts as a finding: a defect you can point to at `file:line` in the diff, 
 Severity (the owner's rule: high or medium is fixed now, low is parked):
 - high: breaks users, loses or corrupts data, weakens a safety rule, breaks main or CI, or a security hole.
 - medium: wrong behaviour in a realistic case, a regression, a test that cannot fail, a stale `Why` or doc that now says the opposite of the code.
-- low: real but rare or cosmetic-with-effect; it is listed and never blocks.
+- low: real but rare or cosmetic-with-effect; it is listed and never blocks the approval; the PR is ready to merge once its thread is resolved.
 Approve means: no high and no medium finding. Say plainly in `summary` (at most 3 sentences) what the change does and why you approve or ask for changes.
 
 Findings of the previous review of this PR (to re-check):
