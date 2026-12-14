@@ -50,7 +50,8 @@ export function startAutoSend(check, {app, powerMonitor, every = CHECK_EVERY_MS,
   app.on('before-quit', event => {
     if (lastDone || event.defaultPrevented) return;   // the app's own quit check asked first: its next quit comes back here
     event.preventDefault();
-    withLimit(check('the app quits', true), quitWait).then(() => { lastDone = true; app.quit(); });
+    // Why (14 Dec 2026, live test): with nothing to hand over the check ends at once, and a quit() asked before Electron has finished dropping this one closes the window and leaves the app running without one: ask on the next turn.
+    withLimit(check('the app quits', true), quitWait).then(() => setImmediate(() => { lastDone = true; app.quit(); }));
   });
   return () => { clearInterval(timer); clearTimeout(first); };
 }

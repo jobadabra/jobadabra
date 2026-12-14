@@ -6,6 +6,7 @@ import {el, pill, tile} from '../components.js';
 import {$, message, show} from './core.js';
 import {settingDone} from '../setting-save.js';
 import {shared} from './shared.js';
+import {keepPress, pressWhile} from './activity-visits.js';
 import {openSetting} from './settings.js';
 import {NAME, STORED, SUBTITLE, model} from '../hosted-words.js';
 import {mountChoice} from './always-on-choice.js';
@@ -16,6 +17,9 @@ import {consentRow, drawConsent, offerConsent, tellRefusedRun, uncheckedLine} fr
 import {mountDeviceOnly} from '../always-on-device-only.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
+
+// Why (14 Dec 2026, live test): turning off asks our servers for what they sent, then deletes; for 10 seconds or more nothing on the screen said so, and the button could be pressed again.
+const working = (id, work) => { keepPress(id, $(id)); return pressWhile(id, '', work); };
 
 // Settings: the card, built once; draw(model) shows one of its states.
 export function mountCard() {
@@ -52,9 +56,9 @@ export function mountCard() {
   });
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { const done = await window.pilot.hostedOff(); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); });
+  $('hosted-turn-off').addEventListener('click', async () => { const done = await working('hosted-turn-off', () => window.pilot.hostedOff()); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); });
   $('hosted-delete').addEventListener('click', async () => {
-    const done = await window.pilot.hostedDelete();
+    const done = await working('hosted-delete', () => window.pilot.hostedDelete());
     settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
     refresh();
   });
