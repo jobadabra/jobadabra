@@ -39,7 +39,7 @@ const modules={
     run:forbidden('real engine'),posting:async()=>root().job,jobs:async()=>({jobs:[root().job]}),
     work:(_storage,kind,_log,run)=>{root().work=Promise.resolve().then(()=>run(text=>root().tee.push(text),{aborted:false}));return root().work;}},
 };
-const REAL=['apply-tailor.js','kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js','everyday-flows.js','run-failure.js','crash-line.js','run-result.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
+const REAL=['apply-tailor.js','critical.js','kit-handlers.js','tailor-flow.js','flow-health.js','plan-failure.js','everyday-flows.js','run-failure.js','crash-line.js','run-result.js'];   // the flow report only sends what a test's own tracker takes (startFlowHealth)
 registerHooks({load(url,context,next){
   if(!url.startsWith(lib)||REAL.includes(url.slice(lib.length)))return next(url,context);
   const name=url.slice(lib.length),exports=modules[name];
@@ -49,6 +49,7 @@ registerHooks({load(url,context,next){
 }});
 globalThis.__kitNoticeModules=modules;
 const {registerKitHandlers,stoppedWith}=await import('../../../lib/kit-handlers.js');
+const critical=await import('../../../lib/critical.js');   // the same list the quit question reads
 afterEach(()=>setLocale('en'));
 function rig(t,options={}) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kit-notices-'));
@@ -80,6 +81,16 @@ test('real tailoring callback keeps provider text, filenames, quiet/show flags a
   assert.equal(p.state.calls.find(call=>call[0]==='fake-store').at(-1).name,'CV · Müller this Mac <keep> · 工程師 {count}.pdf');
   const record=p.state.calls.find(call=>call[0]==='fake-save')[3];assert.deepEqual(record.warnings,['Canonical warning']);assert.equal(record.job.company,p.state.job.company);
   p.state.notes.length=0;await p.tailorCv('J1','Raw name',{show:true,quiet:true});assert.equal(p.state.notes.length,0);assert.deepEqual(p.state.opened,['J1']);
+});
+// Why (14 Dec 2026, Flow health "Tailor CV is broken in 0.9.55": one attempt ended "app-closed"): quitting during a tailoring closed the app without a question.
+test('the quit question knows of a tailoring the person pressed, until it ends or fails; a quiet one has its own line there',async t=>{
+  const p=rig(t),seen=[],make=modules['cv.js'].tailor;
+  t.mock.method(modules['cv.js'],'tailor',(...args)=>{seen.push(critical.labels());return make(...args);});
+  await p.tailorCv('J1','Job',{show:false});assert.deepEqual(seen,[['Tailoring your CV']]);assert.deepEqual(critical.labels(),[]);
+  await p.tailorCv('J1','Job',{show:false,quiet:true});assert.deepEqual(seen.at(-1),[]);
+  const from=Date.now();p.state.providerError='busy';
+  assert.equal((await p.tailorCv('J1','Job',{show:false})).ok,false);
+  assert.deepEqual(critical.labels(),[]);assert.deepEqual(critical.failedSince(from),['Tailoring your CV'],'"Quit when done" keeps the app open when the CV failed');
 });
 test('quiet errors and stopped/eligibility parsing remain canonical',async t=>{
   const p=rig(t,{missingAI:true});setLocale('ru');

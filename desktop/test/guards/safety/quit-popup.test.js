@@ -162,3 +162,9 @@ test('the rows: only work the app can wait for says so; forms being filled alway
   assert.match(rows[0].note, /half done/);
   assert.match(rows[3].note, /^Acme\. You find them in Applying/);
 });
+
+test('a tailoring the person pressed can be waited for, and its line says the CV is lost, not "half done"', () => {
+  const [row] = rowsOf({important: ['Tailoring your CV'], taskName: kind => kind, label: session => session.company});
+  assert.deepEqual([row.title, row.waits], ['Tailoring your CV', true]);
+  assert.match(row.note, /not saved yet.*tailor it again/);
+});
