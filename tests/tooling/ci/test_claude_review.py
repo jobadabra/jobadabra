@@ -129,6 +129,32 @@ class ClaudeReviewTest(unittest.TestCase):
         now = 'Date.parse("2026-11-13T15:00:00Z")'
         self.assertEqual(node(f"m.reviewsToday([{{reviews: {{nodes: {json.dumps(nodes)}}}}}], {now})"), 1)
 
+    def test_a_review_of_our_app_and_an_older_one_of_actions_are_both_ours_and_nobody_elses(self):
+        """15 Dec 2026 (owner: our own GitHub App): reviews are posted as jobadabra-review; those posted as github-actions stay ours, so an open PR keeps its verdict, its cap count, its notes and its blocks."""
+        mark = f'**Claude review: ✅ Approve** on x\n<!-- claude-review sha={"a" * 40} findings=%5B%5D -->'
+        for login, ours in (('jobadabra-review', 1), ('github-actions', 1), ('someone', 0), ('claude', 0), ('jobadabra-review-x', 0)):
+            review = {'author': {'login': login}, 'submittedAt': '2026-12-15T10:00:00Z', 'body': mark}
+            thread = {'isResolved': False, 'comments': {'nodes': [{'author': {'login': login}, 'pullRequestReview': {'body': mark}}]}}
+            rest = {'id': 1, 'user': {'login': f'{login}[bot]'}, 'state': 'CHANGES_REQUESTED', 'body': mark}
+            got = node(f"[m.ourReviews([{json.dumps(review)}]).length, m.reviewsToday([{{reviews: {{nodes: [{json.dumps(review)}]}}}}], Date.parse('2026-12-15T12:00:00Z')), m.openNotes([{json.dumps(thread)}]), m.blockingReviews([{json.dumps(rest)}]).length]")
+            self.assertEqual(got, [ours] * 4, login)
+        person = {'id': 1, 'user': {'login': 'jobadabra-review'}, 'state': 'CHANGES_REQUESTED', 'body': mark}
+        self.assertEqual(node(f'm.blockingReviews([{json.dumps(person)}])'), [], 'a person with the name is not the app')
+
+    def test_only_the_posting_step_gets_the_apps_token_and_a_missing_key_falls_back(self):
+        """The model's own step keeps the job's token; no key, or a token GitHub refuses, posts as github-actions as before."""
+        text = (ROOT / '.github' / 'workflows' / 'claude-review-shared.yml').read_text(encoding='utf-8')
+        steps = {part.split('\n', 1)[0].strip(): part for part in text.split('      - name: ')[1:]}
+        token = "${{ steps.app.outputs.token || github.token }}"
+        self.assertEqual([name for name, part in steps.items() if 'steps.app.outputs.token' in part], ['Post the one review'])
+        self.assertIn(f'GH_TOKEN: {token}', steps['Post the one review'])
+        make = steps["The review app's token"]
+        for part in ("steps.token.outputs.app == 'true'", 'continue-on-error: true', 'actions/create-github-app-token@v3', 'client-id: ${{ vars.CLAUDE_REVIEW_APP_CLIENT_ID }}', 'private-key: ${{ secrets.CLAUDE_REVIEW_APP_PRIVATE_KEY }}',
+                     'permission-pull-requests: write', 'permission-contents: read'):
+            self.assertIn(part, make)
+        self.assertEqual(make.count('permission-'), 2)
+        self.assertRegex(text, r'CLAUDE_REVIEW_APP_PRIVATE_KEY: \{required: false\}')
+
     def test_the_action_accepts_the_bot_that_pr_verdict_dispatches_as(self):
         """Run 43525125910 (13 Nov 2026): the green-head review is started by pr-verdict.yml, actor github-actions; without allowed_bots the action failed "Workflow initiated by non-human actor"."""
         text = (ROOT / '.github' / 'workflows' / 'claude-review-shared.yml').read_text(encoding='utf-8')

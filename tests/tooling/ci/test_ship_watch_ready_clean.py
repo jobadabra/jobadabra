@@ -83,6 +83,10 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         self.assertFalse(ready('Claude: approved', [ok, no]), 'the newest review asks for changes')
         self.assertFalse(ready('Claude: approved', [dict(ok, body=ok['body'].replace(SHA, 'b' * 40))]), 'the label is stale: the newest review is of another head')
         self.assertFalse(ready('Claude: approved', []), 'no review of ours at all')
+        app = lambda review, login: dict(review, node_id=login + review['node_id'], user={'login': login})
+        self.assertTrue(ready('Claude: approved', [no, app(dict(ok, submitted_at='2026-11-14T12:00:00Z'), 'jobadabra-review[bot]')]), 'our app approves after an older review posted as Actions')
+        self.assertFalse(ready('Claude: approved', [ok, app(no, 'jobadabra-review[bot]')]), 'our app asks for changes after an older approval')
+        self.assertFalse(ready('Claude: approved', [app(ok, 'someone')]), 'a stranger who copies the marker')
         for labels in ('Claude: not reviewed,Gitar: approved', 'Claude: changes requested,Gitar: approved', 'Claude: reviewing,Gitar: approved', 'Claude: approved · not re-reviewed,Gitar: approved', 'Claude: approved,Working on PR comments'):
             self.assertFalse(ready(labels, [ok]), labels)
 
