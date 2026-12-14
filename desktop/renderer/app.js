@@ -80,7 +80,7 @@ import {init as quitPopup} from './pages/quit-popup.js';
 import {init as ownPopup} from './own-popup.js';
 import {init as notices} from './pages/notices.js';
 import {openLinkedinConsent} from './pages/linkedin-consent.js';
-import {drawHint, drawNews, init as featureHints} from './pages/feature-hints.js';
+import {drawHint, drawNews, init as featureHints, tellUpdate} from './pages/feature-hints.js';
 import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
 import {init as confirmEmail} from './pages/confirm-email.js';   // waits for the link or code after an address is saved
@@ -168,10 +168,10 @@ sessionCancelAll();
 await sessionLog();
 await runsPage();
 employers();
-featureHints({filling: fillingNow, openDraft, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
+featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
-window.__jp = {showTour, drawHint, drawNews, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
+window.__jp = {showTour, drawHint, drawNews, tellUpdate, miniStops: stopsNow, showApplyingTab, liveEvent, browserProgress: event => { offerBrowser(document.getElementById('ss-browser'), true); showBrowserProgress(event); }, findCard: renderFindCard, paletteCommands, shared, openJob: (url, tab) => { const job = shared.allJobs.find(each => each.url === url); return job ? openJobPanel(job, tab) : null; }, get sessions() { return sessionList; }, get openSession() { return sessionList.find(item => item.id === shared.openSessionId) || null; },
   terminal: () => { const term = shared.xterm; if (!term) return null; const buffer = term.buffer.active;
     return {rows: term.rows, cols: term.cols, screen: buffer.type, mouse: term.modes.mouseTrackingMode, viewportY: buffer.viewportY,
       lines: Array.from({length: term.rows}, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) || '')}; }};

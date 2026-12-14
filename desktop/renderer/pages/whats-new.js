@@ -1,11 +1,12 @@
 // "New in this version": one card on Focus after an update, when the release lists something (renderer/whats-new-list.js): at most three lines, each with "Show me", which only opens the place.
-// Why (owner, 13 Dec 2026, the feature discovery plan): whether and which is lib/feature-hints.js news(); a fresh install sees none; it goes with the day, with Close or with Show me. The whole list is the corner's "What's new" link.
+// Why (owner, 13 Dec 2026, the feature discovery plan): whether and which is lib/feature-hints.js news(); a fresh install sees none; it goes with the day, with Close or with Show me. At its bottom, the link to the version's page on the website; an update without a card says it in a toast (renderer/updated-toast.js).
 // Guard: test/unit/renderer/whats-new.test.js, integration/app/screen-feature-hints.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {NEWS} from '../whats-new-list.js';
+import {openPage} from '../updated-toast.js';
 
 const LIT_MS = 4000;   // Why (13 Dec 2026): long enough to find the lit control after the page moved
 const words = (id, part) => t(`pagesDiscoveryTours.news${id[0].toUpperCase()}${id.slice(1)}${part}`);
@@ -23,8 +24,8 @@ export function showMe(item, open) {
   }, 150);
 }
 
-/** The card for these ids, or null when none is known. `done()` after any button. */
-export function newsCard(ids, open, done = () => {}) {
+/** The card for these ids, or null when none is known. `done()` after any button. `page`: {version, url} of the running version, for the link at its bottom (a source run has none). */
+export function newsCard(ids, open, done = () => {}, page = null) {
   const items = NEWS.filter(item => ids.includes(item.id));
   if (!items.length) return null;
   const card = el('section', 'card news-card'), head = el('div', 'focus-card-head'), title = el('h2', 'with-glyph'), list = el('ul', 'news-list');
@@ -42,5 +43,10 @@ export function newsCard(ids, open, done = () => {}) {
     list.append(row);
   }
   card.append(head, list);
+  if (page?.url) {
+    const more = Object.assign(el('a', 'link news-more', `${t('pagesDiscoveryTours.seeNewIn', {version: page.version})} →`), {href: page.url});
+    more.addEventListener('click', event => { event.preventDefault(); openPage(page.url); });   // the card stays: "Show me" is still there when they come back
+    card.append(more);
+  }
   return card;
 }

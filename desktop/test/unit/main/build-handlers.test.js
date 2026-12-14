@@ -15,9 +15,9 @@ test('a source run reports the commit it started on and the fixes waiting in the
   assert.deepEqual({label: state.label, ahead: state.ahead, restart: state.restart, fromSource: state.fromSource}, {label: 'label abc1234', ahead: 2, restart: 'Restart to get 2 fixes', fromSource: true});
 });
 
-test('a package is never "ahead" here: its fixes come through the Update button; it says its version and links the changelog', async () => {
+test('a package is never "ahead" here: its fixes come through the Update button; it says its version and links that version\'s changelog page', async () => {
   const state = await make({FROM_SOURCE: false, packaged: {commit: 'def5678', time: ''}, app: {getVersion: () => '0.7.0'}}).handlers.buildState();
-  assert.deepEqual({label: state.label, ahead: state.ahead, whatsNew: state.whatsNew}, {label: 'v0.7.0', ahead: 0, whatsNew: 'https://www.jobadabra.top/changelog'});
+  assert.deepEqual({label: state.label, ahead: state.ahead, whatsNew: state.whatsNew}, {label: 'v0.7.0', ahead: 0, whatsNew: 'https://www.jobadabra.top/changelog/0.7.0'});
   assert.equal(state.restart, '');
 });
 
