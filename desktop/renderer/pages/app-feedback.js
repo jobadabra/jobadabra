@@ -5,10 +5,12 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {$} from './core.js';
 import {toastMessage} from './startup.js';
+import {outside} from './strategy-review.js';
 import {NO_PLACE} from '../targets.js';
 import {plainError} from '../run-warnings.js';
 import {readScreenData} from '../feedback-data.js';
 import {countLine} from '../feedback-count.js';
+import {dialogsOnScreen, runOnScreen} from './feedback-run.js';
 import './feedback-screens.js';   // registers each page's data
 import {drawTester, readTester} from './app-feedback-tester.js';
 
@@ -59,7 +61,7 @@ async function profileChanged() {
 async function open() {
   $('app-feedback-message').textContent = '';
   const read = readScreenData();
-  prepared = await window.pilot.feedbackPrepare(read.screen, read.data ? read : null).catch(() => ({...EMPTY}));
+  prepared = await window.pilot.feedbackPrepare(read.screen, read.data ? read : null, {run: runOnScreen(), dialogs: dialogsOnScreen()}).catch(() => ({...EMPTY}));
   $('app-feedback-include-shot').checked = !!prepared.shot;
   $('app-feedback-include-logs').checked = !!prepared.logs;
   $('app-feedback-include-logs').disabled = !prepared.logs;
@@ -88,7 +90,27 @@ function drawCount() {
   line.textContent = text;
 }
 
+// Why (14 Dec 2026, a user with "Add a job" open on its error: "I can't send feedback"): a modal dialog makes the menu inert, so a press on the dimmed button reached the page as a press outside
+// the dialog and closed it. The button now stays at full strength (feedbackHole) and a press at its place opens feedback on top. A real press there lands on the page's root, through the hole;
+// it is taken before anything that closes a dialog or a panel on a press outside (capture, every event of the press).
+function pressedOverDialog(event) {
+  const box = $('nav-feedback').getBoundingClientRect(), shown = [...document.querySelectorAll('dialog[open]')];
+  if (!shown.length || $('app-feedback-dialog').open || shown.some(dialog => !outside(dialog, event))) return;
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
+  event.stopPropagation();
+  if (event.type === 'click') void open();
+}
+// The feedback button's shape cut out of every dialog's backdrop (app-feedback.css), in window pixels; none while the button is not shown (setup, the narrow menu).
+function feedbackHole() {
+  const button = $('nav-feedback'), {left, top, right, bottom, width} = button.getBoundingClientRect(), r = parseFloat(getComputedStyle(button).borderTopLeftRadius) || 0;
+  const corner = (x, y) => `A${r} ${r} 0 0 1 ${x} ${y}`;
+  document.documentElement.style.setProperty('--feedback-hole', width ? `path(evenodd, "M0 0H99999V99999H0Z M${left + r} ${top}H${right - r}${corner(right, top + r)}V${bottom - r}${corner(right - r, bottom)}H${left + r}${corner(left, bottom - r)}V${top + r}${corner(left + r, top)}Z")` : 'none');
+}
+
 export async function init() {
+  for (const type of ['pointerdown', 'mousedown', 'click']) document.addEventListener(type, pressedOverDialog, true);
+  document.addEventListener('beforetoggle', event => { if (event.target instanceof HTMLDialogElement && event.newState === 'open') feedbackHole(); }, true);   // before it shows, so the button never dims
+  window.addEventListener('resize', feedbackHole);
   $('app-feedback-text').addEventListener('input', drawCount);
   $('nav-feedback').addEventListener('click', open);
   window.pilot.onOpenFeedback(open);

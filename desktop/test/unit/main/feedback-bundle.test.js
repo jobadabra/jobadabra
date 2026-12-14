@@ -227,3 +227,20 @@ test('the lines come from the run record the app holds: its log and report, read
   assert.match(text, /ok · 180s\n {3}! run not logged to Notion: HTTPError, HTTP 400\n {3}! AI limit reached: Claude Code, cannot go on, 266 job\(s\) left/);
   assert.ok(!text.includes('Found 12 jobs') && !text.includes('Enriched'), 'only warnings, not the log');
 });
+
+test('the run on screen: its facts and the end of its log, redacted; none without a run', () => {
+  const folder = path.join(os.tmpdir(), 'no-such-feedback-folder');
+  const run = {id: 42, kind: 'search', status: 'Completed with warnings', startedAt: '2026-12-14T15:04:00Z', secretThing: 'not listed',
+    log: [...Array.from({length: 250}, (_, i) => `line ${i}`), `mail ${FAKE.email} key ${FAKE.anthropic}`, '']};
+  const {text} = buildLogs({folder, run});
+  assert.match(text, /== The run on screen ==\nid: 42\nkind: search\nstartedAt: 2026-12-14T15:04:00Z\nstatus: Completed with warnings\nlog \(last 200 of 251 lines\):\nline 51\n/);
+  assert.ok(!text.includes('line 50\n') && !text.includes('secretThing') && !text.includes(FAKE.email) && !text.includes(FAKE.anthropic));
+  for (const none of [null, undefined, 'x']) assert.ok(!buildLogs({folder, run: none}).text.includes('The run on screen'));
+});
+
+test('the dialog on screen: its title and what it says, redacted; none without one', () => {
+  const folder = path.join(os.tmpdir(), 'no-such-feedback-folder');
+  const {text} = buildLogs({folder, dialogs: [{id: 'import-dialog', title: 'Add a job', says: [`Could not read it\n(${FAKE.email})`]}]});
+  assert.match(text, /== The dialog on screen ==\nimport-dialog: Add a job\nsays: Could not read it \(<email>\)\n/);
+  for (const none of [null, undefined, [], 'x']) assert.ok(!buildLogs({folder, dialogs: none}).text.includes('The dialog on screen'));
+});

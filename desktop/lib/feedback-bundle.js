@@ -119,9 +119,24 @@ export function stateLines(state) {
   return Object.entries(state || {}).map(([name, value]) => `${name}: ${fmt(typeof value === 'object' && value ? JSON.stringify(value) : value)}`);
 }
 
+export const SCREEN_RUN_LINES = 200;
+const RUN_FACTS = ['id', 'kind', 'trigger', 'where', 'startedAt', 'endedAt', 'status', 'summary'];
+/** The run the person was looking at when they opened Send feedback (renderer/pages/feedback-run.js): its facts, then the last lines of its log; [] without one. The caller redacts it with the rest.
+ *  Why (14 Dec 2026, a user could not report a run): the last runs above say one line each, and engine.log may have moved on to a later run. Its lines are of the kind engine.log already sends. */
+export function screenRun(run) {
+  if (!run || typeof run !== 'object') return [];
+  const log = (Array.isArray(run.log) ? run.log : []).map(line => String(line).slice(0, LINE_CHARS)).filter(line => line.trim());
+  return ['== The run on screen ==', ...RUN_FACTS.filter(name => run[name] != null && run[name] !== '').map(name => `${name}: ${String(run[name]).replace(/\s+/g, ' ').slice(0, 200)}`),
+    `log (last ${Math.min(log.length, SCREEN_RUN_LINES)} of ${log.length} lines):`, ...log.slice(-SCREEN_RUN_LINES), ''];
+}
+
+/** The dialogs open when Send feedback was pressed (renderer/pages/feedback-run.js): each one's title and what it says (its error); [] without one. The caller redacts it. */
+export const screenDialogs = dialogs => (Array.isArray(dialogs) ? dialogs : []).slice(0, 3).flatMap(dialog => ['== The dialog on screen ==', `${fmt(dialog?.id)}: ${fmt(dialog?.title).slice(0, 200)}`,
+  ...(Array.isArray(dialog?.says) ? dialog.says : []).slice(0, 5).map(text => `says: ${String(text).replace(/\s+/g, ' ').slice(0, LINE_CHARS)}`), '']);
+
 /** The whole logs text, redacted, newest lines kept when it is over the cap. -> {text, bytes, parts: [names of the sections]} */
-export function buildLogs({folder, runs = [], state = {}, appLines = APP_LINES, engineLines = ENGINE_LINES, home = os.homedir(), max = MAX_LOGS_BYTES}) {
-  const head = ['== Support state ==', ...stateLines(state), '', '== Last runs (newest first) ==', ...(runLines(runs).length ? runLines(runs) : ['none yet']), ''];
+export function buildLogs({folder, runs = [], run = null, dialogs = [], state = {}, appLines = APP_LINES, engineLines = ENGINE_LINES, home = os.homedir(), max = MAX_LOGS_BYTES}) {
+  const head = ['== Support state ==', ...stateLines(state), '', '== Last runs (newest first) ==', ...(runLines(runs).length ? runLines(runs) : ['none yet']), '', ...screenDialogs(dialogs), ...screenRun(run)];
   const sections = [['app.log', newestLog(folder, 'app', appLines)], ['engine.log', newestLog(folder, 'engine', engineLines)]].filter(([, lines]) => lines.length);
   const parts = ['state', 'runs', ...sections.map(([name]) => name)];
   const body = sections.flatMap(([name, lines]) => [`== ${name} (last ${lines.length} lines) ==`, ...lines, '']);

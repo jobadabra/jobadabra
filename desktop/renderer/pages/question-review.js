@@ -14,7 +14,7 @@ import {answerControl} from '../question-control.js';
 import {markFor} from '../question-kind.js';
 import {needsCheck} from '../question-values.js';
 import {KEEP_AS_IS} from '../question-filter.js';
-import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
+import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {$} from './core.js';
@@ -372,7 +372,7 @@ $('questions-review')?.addEventListener('click', () => openQuestionReview({queue
 $('learned-review')?.addEventListener('click', () => openQuestionReview({queue: 'learned'}));
 $('letter-setup-go')?.addEventListener('click', () => import('./settings.js').then(({openSetting}) => openSetting('letter')));   // the cover letter is a setting, not a question
 $('questions-manage')?.addEventListener('click', event => { event.preventDefault(); manageAnswers(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.open && !event.defaultPrevented) closeQuestionReview(); });
+document.addEventListener('keydown', event => { if (state.open && escapesPanel(event)) closeQuestionReview(); });
 
 /** The source pill of a Your details item: a contact detail says how many forms ask it, any other kind why it is in the queue. */
 const sourceWords = mine => (mine.kind === 'contact' ? askWords(mine) : mine.source);
