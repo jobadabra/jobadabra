@@ -96,7 +96,6 @@ def chosen_line(env=None):
     return f'AI for this run: {name} ({why})'
 
 
-
 def say_chosen(quiet=False):
     """Print chosen_line at a run's start; nothing for a preview (quiet) or when no AI can run."""
     if not quiet and ready():

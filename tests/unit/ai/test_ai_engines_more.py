@@ -4,6 +4,8 @@ No network, no key, no CLI, no SDK. Also the family rule: no run on a new engine
 test_ai_providers.py; the app's twin is desktop/test/unit/main/ai-engines-more.test.js.
 """
 import base64
+import contextlib
+import io
 import json
 import os
 import sys
@@ -349,6 +351,13 @@ class ChosenLineTests(unittest.TestCase):
         self.assertIn('Built-in AI (the AI in use', line({'JOBADABRA_AI_ENGINE': 'api', 'ANTHROPIC_API_KEY': 'JPF1.a.b'}))
         self.assertIn('no AI was named', line({}))
         self.assertIn('online run', line({'JOBADABRA_AI_ENGINE': 'gemini', 'GITHUB_ACTIONS': 'true'}))
+
+    def test_it_is_said_once_for_a_run_and_never_for_a_preview_or_with_no_ai(self):
+        def said(quiet, ready):
+            with mock.patch.object(providers, 'ready', lambda: ready), contextlib.redirect_stdout(io.StringIO()) as out:
+                providers.say_chosen(quiet)
+            return out.getvalue().count('AI for this run: ')
+        self.assertEqual([said(False, True), said(True, True), said(False, False)], [1, 0, 0])
 
 
 if __name__ == '__main__':
