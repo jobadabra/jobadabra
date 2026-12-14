@@ -294,6 +294,7 @@ export const messages = {
   },
   "scheduleNext": "{every} · следующий {day} {clock}",
   "emailNames": "В письме указана компания {company}, но не должность.",
+  "noneThere": "Отклик в {company} не найден.",
   "invitationNames": "В приглашении указана компания {company}, но не должность.",
   "emailUnclear": "Проверка не определила вакансию, поэтому ничего не переместила.",
   "emailLinkPicked": "Письмо будет связано с выбранной вакансией.",

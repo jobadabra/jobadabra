@@ -234,10 +234,10 @@ def message_markdown(text):
 
 
 def track(stores, lead, text, *, source, event_source, talking=False, at=None, gmail_id='', note='', seed=None, url=None,
-          extra_markdown='', applied=False):
+          extra_markdown='', applied=False, changes=None):
     """The job's record, its message section and the events. Returns (record, one-line summary); record is None when the
     message is already tracked. extra_markdown: what goes under the message (what to check, the screenshots' link).
-    applied: the person's own application (a confirmation email), not a recruiter's pitch: Stage Applied, Origin Outbound."""
+    applied: the person's own application (a confirmation email), not a recruiter's pitch: Stage Applied, Origin Outbound. changes: which email it was (mail_record.changes_of)."""
     if gmail_id and lead.get('platform') not in ('LinkedIn',):
         lead = {**lead, 'platform': 'Email'}  # found in Gmail: an email (LinkedIn's notification emails stay LinkedIn)
     url = url or lead_url(lead, text, gmail_id, seed)
@@ -262,7 +262,7 @@ def track(stores, lead, text, *, source, event_source, talking=False, at=None, g
     event, existing = rules.add_event(stores, record, 'Applied' if applied else LEAD_STAGE, event_source, at=at,
                                       note=note or f'Recruiter message: {label(lead)}'[:300])
     if gmail_id and not existing:
-        stores.events.update(event['id'], {'source_id': gmail_id})
+        stores.events.update(event['id'], {'source_id': gmail_id, **({'changes': changes} if changes else {})})
     if talking:
         rules.add_event(stores, record, 'Screening', event_source, note='Already talking to the recruiter when tracked')
     facts = ' · '.join(p for p in (lead.get('salary'), lead.get('location') or lead.get('work_mode')) if p)

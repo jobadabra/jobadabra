@@ -3,7 +3,8 @@
 
 - "Is this about …?" (Focus): an email event on no job (Needs you) goes to the job you pick, a new job, or nowhere.
 
-    python -m src.ai.reassign move <event id> <job URL | new | none>
+    python -m src.ai.reassign move <event id> <job URL | new | none | hide>
+none = Not a job, hide = Dismiss (src/ai/not_a_job.py); from a message's buttons the id may also be a job's.
 Prints one JSON line: {"ok": true, "text": "..."}.
 """
 import argparse
@@ -14,9 +15,9 @@ import sys
 from ..app_source import APP_SOURCE
 from ..stores import open_stores
 from ..notion import origin
-from . import mail, opportunity
+from . import mail, not_a_job, opportunity
 
-NONE, NEW = 'none', 'new'
+NONE, NEW, HIDE = 'none', 'new', 'hide'
 
 
 def _new_job(stores, event, changes):
@@ -43,13 +44,12 @@ def _new_job(stores, event, changes):
 
 def move(stores, event_id, target, now=None):
     """Put the email's event on the job you picked and let that job move on with it."""
+    if target in (NONE, HIDE):
+        return (not_a_job.correct if target == NONE else not_a_job.hide)(stores, event_id)
     event = stores.events.get(event_id)
     if event is None:
         return {'ok': False, 'text': 'That email is no longer waiting for an answer.'}
     changes = event.get('changes') or {}
-    if target == NONE:
-        stores.events.update(event_id, {'app_id': '', 'needs_you': False})
-        return {'ok': True, 'text': 'Noted: not about a job.'}
     record = _new_job(stores, event, changes) if target == NEW else stores.applications.get(target)
     if record is None:
         return {'ok': False, 'text': 'That job is no longer in your list. Pick it again, or choose a new job.'}
@@ -69,7 +69,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     moving = sub.add_parser('move')
     moving.add_argument('event_id')
-    moving.add_argument('target', help='a job URL, "new" or "none"')
+    moving.add_argument('target', help='a job URL, "new", "none" or "hide"')
     args = parser.parse_args(argv)
     try:
         result = move(open_stores(), args.event_id, args.target)

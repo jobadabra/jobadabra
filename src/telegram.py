@@ -61,7 +61,7 @@ def send(text, token, chat_id, reply_markup=None, urgent=False, kind='activity',
     outbound_markup = reply_markup if display_reply_markup is None else display_reply_markup
     # email: (text, presses), the message's own e-mail form with its Done / Dismiss buttons (src/focus_cards.py mail_presses).
     notify.queue(email[0] if email else outbound_text, outbound_markup, urgent, kind, **({'mail': mail} if mail else {}), **({'presses': email[1]} if email else {}))   # mail: the person's switch for this urgent message (src/notify.py ROW_OF); named only when set, so every other caller keeps its call shape
-    if not (token and chat_id) or not notify.wants_telegram() or (kind == 'matches' and not urgent and notify.daily('telegram')):
+    if not (token and chat_id) or not notify.wants_telegram() or (kind in notify.IN_DAILY and not urgent and notify.daily('telegram')):
         return {'ok': True, 'channel': 'email'}
     endpoint = f"{api_base()}/bot{token}/sendMessage"
     fields = {'chat_id': chat_id, 'text': outbound_text, 'parse_mode': 'HTML', 'disable_web_page_preview': 'true'}

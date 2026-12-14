@@ -32,6 +32,7 @@ export function openTarget(target) {
     else if (kind === 'tab') document.dispatchEvent(new Event('open-ready-tab'));   // Applying's Ready to send tab, as the command palette opens it (app.js)
     else if (kind === 'section') settingsPage(value);
     else if (kind === 'job') focusJob(value);
+    else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)
     else if (kind === 'session') openSession(value);
     else if (kind === 'card') openSetting(value);   // its page, scrolled to, the card glows (.is-arrived)
   }

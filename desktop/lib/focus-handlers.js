@@ -4,6 +4,7 @@
 import {cloudAutoOf} from './cloud-auto.js';
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
 import {focusDisplayReply} from './pipeline-commands.js';
+import {jobId} from './daily-parts.js';
 import * as autoPrep from './auto-prep.js';
 import * as notionGate from './notion-gate.js';
 import {forWindow} from './site-accounts.js';
@@ -132,10 +133,16 @@ export function registerFocusHandlers(ctx) {
     if (at >= 0) {
       const [item] = focus.items.splice(at, 1);
       const job = JSON.parse(fs.readFileSync(demoPath(here, 'jobs.json'), 'utf8')).jobs.find(one => one.url === target);
-      const label = target === 'none' ? '' : job ? `${job.company || job.via} — ${job.title}` : `${item.company || 'New job'} — new job`;
+      const label = ['none', 'hide'].includes(target) ? '' : job ? `${job.company || job.via} — ${job.title}` : `${item.company || 'New job'} — new job`;
       focus.answered_questions = [{subject: item.subject, job: label, at: new Date().toISOString()}, ...(focus.answered_questions || [])];
     }
     return {ok: true, text: 'Moved (demo): nothing was written.'};
+  });
+  // The job of a link in the daily message: its id is a hash of the address (lib/daily-parts.js jobId).
+  ipcMain.handle('itemJob', async (_, id) => {
+    const {jobs} = DEMO ? JSON.parse(fs.readFileSync(demoPath(here, 'jobs.json'), 'utf8')) : await pipeline.jobs(storage, 5000);
+    const found = (jobs || []).find(job => jobId(job.url) === String(id));
+    return found ? {url: found.url, title: found.title, company: found.company, code: found.code} : null;
   });
   ipcMain.handle('focusHistory', async () => (DEMO ? demoHistory() : needsNotion('focus') || focusDisplayReply(await pipeline.focusHistory(storage))));
   ipcMain.handle('focusDone', (_, pageId, what = 'replied') => (DEMO ? {ok: true} : needsNotion('focus') || pipeline.focusDone(storage, String(pageId), String(what))));

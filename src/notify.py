@@ -25,6 +25,7 @@ SITE = 'https://www.jobadabra.top'
 MAX_HTML = 18000   # the site keeps 20000 characters
 SEPARATOR = '\n\n———\n\n'
 _QUEUE = {'matches': [], 'weekly': [], 'activity': []}
+IN_DAILY = ('matches', 'mail')   # what the app's one daily message says itself: new matches, and the mail check's items (desktop/lib/daily-parts.js)
 KINDS = tuple(_QUEUE)
 ROW_OF = {'matches': 'app-matches', 'weekly': 'app-weekly'}   # the row a held kind goes out under; 'activity' (the digest) has none
 _registered = []
@@ -91,7 +92,7 @@ def mail_off(env=None):
 
 
 def daily(channel, env=None):
-    """Whether new matches reach `channel` in the app's one daily message (JOBADABRA_DAILY, desktop/lib/daily-message.js), so this run does not send them itself.
+    """Whether new matches and the mail check's items (IN_DAILY) reach `channel` in the app's one daily message (JOBADABRA_DAILY, desktop/lib/daily-message.js), so this run does not send them itself.
     By Telegram only a scheduled run leaves them to it: a run the person asked for, maybe from the chat, answers at once. A GitHub run has no such env and sends as before."""
     env = os.environ if env is None else env
     joined = channel in (env.get('JOBADABRA_DAILY') or '').split(',')
@@ -100,10 +101,10 @@ def daily(channel, env=None):
 
 def queue(text, markup=None, urgent=False, kind='activity', mail='', presses=()):
     """Hold a message for this run's e-mail. urgent=True sends it at once, alone (an interview notice). kind: 'matches' = the run's one new-matches mail; 'weekly' = the weekly report, its own mail (held by the site for the digest like 'activity', carrying its row);
-    'activity' = held by the site for the digest. mail: the row an urgent message goes out under ('' = none); a held kind uses ROW_OF. A row the person turned off is not sent (True: nothing failed)."""
+    'activity' = held by the site for the digest; 'mail' = the mail check's items, 'activity' where the daily message has not joined. mail: the row an urgent message goes out under ('' = none); a held kind uses ROW_OF. A row the person turned off is not sent (True: nothing failed)."""
     if not wants_email():
         return True
-    if (mail if urgent else ROW_OF.get(kind, '')) in mail_off() or (kind == 'matches' and not urgent and daily('email')):
+    if (mail if urgent else ROW_OF.get(kind, '')) in mail_off() or (kind in IN_DAILY and not urgent and daily('email')):
         return True
     if urgent:
         return _post([(text, markup, presses)], mail=mail)

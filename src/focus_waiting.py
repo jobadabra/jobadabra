@@ -133,6 +133,7 @@ def answer_item(row, last, label, now):
     link, facts = _link(row, last), waited(last, kind, now)
     item = {'offer': _offer, 'book': _book, 'reply': _reply}[kind](row, last, label, link, _ago(last['at'], now) if last['at'] else '')
     item['waited'] = facts
+    item['from_mail'] = bool(_gmail(last['source_id']))   # an e-mail can be "Not a job"; a chat or a call you logged cannot
     if kind == 'offer' or facts.get('days', 0) < STILL_DAYS:
         return item
     if ahead:

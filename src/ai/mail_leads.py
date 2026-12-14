@@ -11,6 +11,7 @@ from . import opportunity
 from .mail_lines import _head, _job_name
 from .mail_match import PLATFORMS, _matches, _same_person, _sender_org, person_name
 from .mail_read import _field, _role
+from .mail_record import changes_of
 
 
 TRACKABLE = ('Confirmation received', REPLY, 'Interview scheduled', 'Rejected', 'Offer')
@@ -98,7 +99,7 @@ def interview_lead(stores, client, model, email, apps, result, stats):
     try:
         row, _ = opportunity.track(stores, lead, text, source='Gmail', event_source='Gmail', talking=True,
                                    at=email['date'], gmail_id=email['id'],
-                                   note=f"Interview invitation: \"{email['subject'][:120]}\"")
+                                   note=f"{result.get('summary') or 'Interview invitation'} (email: \"{email['subject'][:120]}\")", changes=changes_of({}, email))
     except Exception as error:  # noqa: BLE001
         print(f"Warning: interview email {email['id']} not tracked: {type(error).__name__}: {error}", file=sys.stderr)
         return None
@@ -120,7 +121,7 @@ def new_lead(stores, client, model, email, apps, stats, on_new=None):
     if not lead.get('is_opportunity'):
         return [], None
     row, _ = opportunity.track(stores, lead, text, source='Gmail', event_source='Gmail', at=email['date'],
-                               gmail_id=email['id'], note=f"Recruiter email: \"{email['subject'][:120]}\"")
+                               gmail_id=email['id'], note=f"Recruiter email: \"{email['subject'][:120]}\"", changes=changes_of({}, email))
     if not row:
         return [], None
     apps.append(row)  # a second email in this batch about the same role matches it

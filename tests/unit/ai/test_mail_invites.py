@@ -127,10 +127,15 @@ class HuxleyFollowUpTests(unittest.TestCase):
         self.check(FakeClient([[result(0, 0, 'Interview scheduled', company='Huxley', interview_at='2026-09-30T08:30:00+02:00')]]))
         self.assert_new_interview()
 
-    def test_an_invite_asking_whether_the_time_works_is_an_interview_not_a_reply(self):
-        # The owner's real check on 30 Sep: Haiku called it "Reply received" (it asks "does this time work?").
-        self.check(FakeClient([[result(0, 0, ledger.REPLY, company='Huxley')]]))
-        self.assert_new_interview()
+    def test_an_invite_the_ai_calls_a_reply_stays_a_reply_and_its_time_is_on_the_job(self):
+        # 30 Sep: Haiku called it "Reply received" (it asks "does this time work?") and code made it an interview. Since 14 Dec 2026 (owner: an invitation is an interview only
+        # when the AI says so) the AI is told it is an invitation and at what time, and its word stands; the job keeps the call's time either way.
+        client = FakeClient([[result(0, 0, ledger.REPLY, company='Huxley')]])
+        self.check(client)
+        [event] = [p for p in self.tracker.created if 'Kind' in p]
+        self.assertEqual(event['Kind']['select']['name'], ledger.REPLY)
+        self.assertEqual(self.next_interview(), ['2026-10-01T08:30:00+02:00'])
+        self.assertIn('Calendar invitation for: 2026-10-01T08:30:00+02:00', client.calls[0]['messages'][0]['content'])
 
     def assert_new_interview(self):
         [event] = [p for p in self.tracker.created if 'Kind' in p]

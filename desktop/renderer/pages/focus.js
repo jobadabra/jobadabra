@@ -119,6 +119,8 @@ async function finishItem(item, save) {
 }
 // The Focus items as last read (the job drawer's Messages tab asks which emails wait on a job): [] before Focus has loaded.
 export const focusItems = () => lastFocus?.items || [];
+/** What the mail check recorded on your jobs (src/focus_mail.py): a link of the daily message finds its job here. */
+export const mailItems = () => lastFocus?.mail || [];
 export function loadFocus() {
   if (gatedOut('focus')) return Promise.resolve();   // behind the Notion gate: nothing reads it (#410)
   focusLoading ||= loadFocusOnce().catch(error => {
@@ -226,7 +228,7 @@ function focusMoreActions(item) {
     run: () => letGo(item)});
   if (item.kind === 'still' && item.job_url && item.page_id) more.push({icon: 'tick', label: t('pagesCommon.done'), run: () => markDone(item)});   // already answered elsewhere
   if (item.kind === 'offer' && item.job_url) more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => letGo(item)});   // an offer stays your move until Done or this
-  if (item.kind === 'which_job') more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => moveEmail(item.event_id, 'none', item)});
+  if (item.kind === 'which_job') more.push({icon: 'close', label: t('pagesCommon.dismiss'), run: () => moveEmail(item.event_id, 'hide', item)});
   if (item.kind === 'prepare' && item.page_id) more.push({icon: 'close', label: t('pagesFocusReports.dismissInterview'),
     run: () => dismissInterview(item, {onConfirmed: () => holdItem(item), onFail: () => releaseItem(item)})});
   return more;

@@ -28,6 +28,7 @@ export default {
   "focusDoneSaved": "Отмечено: вы ответили.",
   "focusFeedbackSaved": "Отмечено как сделанное.",
   "focusDismissed": "Отклонено",
+  "focusNotJob": "Удалено. Jobadabra это учтёт.",
   "focusAsk": "Отклонить предложение? Нажмите ещё раз",
   "focusTapAgain": "Нажмите ещё раз",
   "thanks": "Спасибо — учтём это в будущих выводах.",

@@ -82,6 +82,8 @@ export function telegramEnv(storage, onLine, note = () => {}) {
   return {
     ...context,
     ...(!onNotion ? {store: telegramStore(storage)} : {}),
+    // Not a job, or Dismiss, under an e-mail's item (app-core/src/index.js writeFocusPress): the engine's own answer, on either store.
+    placeEmail: async (id, answer) => { const done = await pipeline.reassignEmail(storage, id, answer); if (!done.ok) throw new Error(done.text); },
     TELEGRAM_BOT_TOKEN: storage.secret('TELEGRAM_BOT_TOKEN'),
     OWNER_CHAT_ID: settings.telegramChatId,
     NOTION_TOKEN: onNotion ? storage.secret('NOTION_TOKEN') : '',

@@ -61,7 +61,7 @@ test('/apply_<code> dispatches the workflow and confirms', async () => {
   assert.match(calls[1].body.text, /Marking it applied/);
 });
 
-async function tap(data, { chatId = 42, markup } = {}) {
+async function tap(data, { chatId = 42, markup, more = {} } = {}) {
   const pending = [];
   const request = new Request('https://bot.test/telegram', {
     method: 'POST',
@@ -69,7 +69,7 @@ async function tap(data, { chatId = 42, markup } = {}) {
     body: JSON.stringify({ callback_query: { id: 'q1', data,
       message: { chat: { id: chatId }, message_id: 9, reply_markup: markup } } }),
   });
-  await worker.fetch(request, env, { waitUntil: (p) => pending.push(p) });
+  await worker.fetch(request, { ...env, ...more }, { waitUntil: (p) => pending.push(p) });
   await Promise.all(pending);
 }
 
@@ -238,6 +238,22 @@ test('Focus message: Dismiss on an offer asks first and writes nothing until the
   const second = mockFetch({ [`pages/${PAGE}`]: { json: { properties: {} } }, 'v1/pages': { json: { id: 'e1' } } });
   await tap(`fdrop:${PAGE}`, { markup: { inline_keyboard: asked } });
   assert.deepEqual(edited(second)[0], [{ text: '❌ Dismissed · Maple · Health', callback_data: 'noop' }]);
+});
+
+test('Focus message: Not a job and Dismiss on an e-mail go to the engine, and the item keeps one mark', async () => {
+  const item = { inline_keyboard: [[{ text: 'See it · 1', url: 'https://x.test' }, { text: 'Done · 1', callback_data: `fdone:${OTHER}` }], [{ text: 'Not a job · 1', callback_data: `fnot:${OTHER}` }, { text: 'Dismiss · 1', callback_data: `fdrop:${OTHER}` }],
+    [{ text: 'Done · Birch Bank', callback_data: `freq:${OTHER}` }], [{ text: 'Done · 2', callback_data: `fdone:${PAGE}` }]] };
+  const placed = [], more = { placeEmail: async (...given) => { placed.push(given); } }, calls = mockFetch();
+  await tap(`fnot:${OTHER}`, { markup: item, more });
+  assert.deepEqual(placed, [[OTHER, 'none']]);
+  assert.deepEqual(edited(calls), [[{ text: '✅ Not a job · 1', callback_data: 'noop' }], ...item.inline_keyboard.slice(2)], 'feedback on the same job and other people stay');
+  assert.equal(calls.at(-1).body.text, 'Removed. Jobadabra learns from it.');
+  const hidden = mockFetch();
+  await tap(`fhide:${OTHER}`, { markup: { inline_keyboard: [[{ text: 'Dismiss · 1', callback_data: `fhide:${OTHER}` }]] }, more });
+  assert.deepEqual([placed[1], edited(hidden)], [[OTHER, 'hide'], [[{ text: '❌ Dismissed · 1', callback_data: 'noop' }]]]);
+  const elsewhere = mockFetch();
+  await tap(`fnot:${OTHER}`, { markup: item });
+  assert.equal(edited(elsewhere), undefined, 'a bot that cannot reach the engine saves nothing and says so');
 });
 
 const feedbackMarkup = () => ({ inline_keyboard: [

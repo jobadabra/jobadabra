@@ -28,6 +28,7 @@ export default {
   "focusDoneSaved": "Marqué comme répondu.",
   "focusFeedbackSaved": "Marqué comme fait.",
   "focusDismissed": "Ignoré",
+  "focusNotJob": "Retiré. Jobadabra en tient compte.",
   "focusAsk": "Ignorer l’offre ? Touchez encore",
   "focusTapAgain": "Touchez encore",
   "thanks": "Merci — les prochains conseils en tiendront compte.",

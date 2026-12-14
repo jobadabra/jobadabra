@@ -18,11 +18,11 @@ const site = (presses, {confirm = true} = {}) => {
 const press = (id, what, page = PAGE) => ({id, what, page, at: '2026-12-13T10:00:00Z'});
 
 test('every press is written as its Telegram button would be, then confirmed with the app\'s own key', async () => {
-  const wrote = [], s = site(['done', 'drop', 'req', 'skip', 'rev'].map((what, n) => press(n + 1, what)));
+  const wrote = [], s = site(['done', 'drop', 'req', 'skip', 'rev', 'not', 'hide'].map((what, n) => press(n + 1, what)));
   const done = await applyPresses(store(), {fetcher: s.fetcher, write: async given => { wrote.push(given.what); }});
-  assert.deepEqual(wrote, ['done', 'drop', 'req', 'skip', 'rev']);
-  assert.equal(done, 5);
-  assert.deepEqual(s.calls, [{path: '/api/mail/presses', key: KEY, ids: undefined}, {path: '/api/mail/presses/applied', key: KEY, ids: [1, 2, 3, 4, 5]}]);
+  assert.deepEqual(wrote, ['done', 'drop', 'req', 'skip', 'rev', 'not', 'hide']);
+  assert.equal(done, 7);
+  assert.deepEqual(s.calls, [{path: '/api/mail/presses', key: KEY, ids: undefined}, {path: '/api/mail/presses/applied', key: KEY, ids: [1, 2, 3, 4, 5, 6, 7]}]);
 });
 
 test('a write that fails is tried again; one that no longer fits, or that nobody could have pressed, is confirmed and dropped', async () => {
@@ -67,9 +67,14 @@ test('it looks shortly after the start and then every five minutes, one look at 
 test('each button the engine puts in a mail has its write, and the data says it came from an e-mail', async () => {
   const engine = readFileSync(new URL('../../../../src/focus_cards.py', import.meta.url), 'utf8');
   const kinds = new Set([...engine.matchAll(/'f([a-z]{3,4})'/g)].map(found => (found[1] === 'ask' ? 'drop' : found[1])));   // the website's page is the second tap: an offer's press comes as 'drop'
+  const daily = readFileSync(new URL('../../../lib/daily-parts.js', import.meta.url), 'utf8');   // the daily message's own two: an e-mail's item
+  for (const [, kind] of daily.matchAll(/'(not|hide)'/g)) kinds.add(kind);
   assert.deepEqual([...kinds].sort(), [...BUTTONS].sort());
   const saved = [], keep = name => async (...args) => { saved.push([name, ...args.slice(1)]); };
   const env = {PRESSED_IN: 'E-mail', store: {replied: keep('replied'), recordOutcome: keep('outcome'), feedback: keep('feedback')}};
   for (const what of ['done', 'drop', 'req', 'skip', 'rev']) await writeFocusPress(env, {what, page: PAGE});
+  const placed = [];
+  for (const what of ['not', 'hide']) await writeFocusPress({...env, placeEmail: async (...given) => { placed.push(given); }}, {what, page: PAGE});
+  assert.deepEqual(placed, [[PAGE, 'none'], [PAGE, 'hide']]);
   assert.deepEqual(saved, [['replied', 'You answered (marked done in an e-mail)', 'E-mail'], ['outcome', 'Withdrawn', 'E-mail'], ['feedback', 'request'], ['feedback', 'skip'], ['feedback', 'review']]);
 });

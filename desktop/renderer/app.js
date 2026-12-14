@@ -49,6 +49,7 @@ import {init as sessionStop} from './pages/session-stop.js';
 import {init as sessionCancelAll} from './pages/session-cancel-all.js';
 import {init as sessionLog} from './pages/session-log.js';
 import {init as runsPage} from './pages/runs-page.js';
+import {init as openItem} from './pages/open-item.js';
 import {init as reassign} from './pages/reassign.js';
 import {init as prep} from './pages/prep.js';
 import {init as update} from './pages/update.js';
@@ -119,6 +120,7 @@ await actions();
 runsTab();
 wireFindRow({showJobsIn, showRunsTab, stopRunning});   // the Find jobs row's buttons: handed in here, as jobs-find.js importing their pages would close import cycles
 await reassign();
+openItem();
 await prep();
 await update();
 await build();

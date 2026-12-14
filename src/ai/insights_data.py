@@ -155,7 +155,7 @@ def week_stats(stores, now):
     """The last 7 days: outcome events and the daily insights with their feedback."""
     since = (now - timedelta(days=7)).date().isoformat()
     events = [{'kind': e.get('kind'), 'at': (e.get('at') or '')[:10], 'event': e.get('note'), 'source': e.get('source')}
-              for e in stores.events.list() if (e.get('at') or '')[:10] >= since and e.get('source') != 'Backfill']
+              for e in stores.events.list() if (e.get('at') or '')[:10] >= since and e.get('source') != 'Backfill' and not (e.get('changes') or {}).get('not_a_job')]   # not_a_job: src/ai/not_a_job.py
     return {'events_last_7_days': sorted(events, key=lambda e: e['at']),
             'event_counts': dict(Counter(e['kind'] for e in events)),
             'insights_last_7_days': [i for i in recent_insights(stores, now.date(), days=7) if i['category'] != WEEKLY]}

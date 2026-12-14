@@ -288,6 +288,7 @@ export const messages = {
   "runsTimesDaily": "rulează de {count} ori pe zi",
   "scheduleNext": "{every} · următorul {day} {clock}",
   "emailNames": "E-mailul numește {company}, dar nu precizează rolul.",
+  "noneThere": "Nu am găsit nicio candidatură la {company}.",
   "invitationNames": "Invitația numește {company}, dar nu precizează rolul.",
   "emailUnclear": "Verificarea nu a identificat oferta și nu a mutat nimic.",
   "emailLinkPicked": "Acest e-mail va fi legat de oferta aleasă.",

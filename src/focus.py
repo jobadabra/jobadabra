@@ -45,7 +45,7 @@ from .notion import client as notion
 from .notion import funnel as funnel_steps
 from .notion.ledger import OUTCOME_STAGES, REPLY
 from .stores import base
-from . import focus_cards, focus_waiting, suggestions, suggestions_pay, suggestions_search
+from . import focus_cards, focus_mail, focus_waiting, suggestions, suggestions_pay, suggestions_search
 # The helpers live in focus_items.py and focus_state.py; every name stays importable from here.
 from .focus_items import (  # noqa: F401
     TZ, DEFAULT_TARGET, REPLIED, ENDED, NEEDS_ANSWER, WAITING_DAYS, QUIET_DAYS, SOON_HOURS, STALE_DAYS,
@@ -128,7 +128,8 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
                 who = _field(row, 'company') or _field(row, 'via') or text('focusCards.build.m009', 'a recruiter')
                 items.append(_item(1, 'details', '🧩', text('focusCards.build.m010', 'Add details: {who} — {value}', {'who': who, 'value': _role(row)[:70]}),
                                    text('focusCards.build.m011', "{when}, but Jobadabra doesn't know the {value}. Paste the LinkedIn chat, the recruiter's message or the job link: it fills in the job, so your prep and kit fit it.", {'when': when, 'value': missing_words(missing, alternative=True)}),
-                                   row, missing=missing))
+                                   row, missing=missing, interview_at=_field(row, 'next_interview'), from_mail=any(_gmail(e['source_id']) for e in history),
+                                   said=next((note for e in reversed(history) if _gmail(e['source_id']) and (note := focus_mail.said(e['note']))), '')))
         last = next((e for e in reversed(history) if not _bookkeeping(e)), None)
         company = _field(row, 'company') or _field(row, 'via') or text('focusCards.build.m012', 'A recruiter')
         label = join(' — ', [company, _role(row)[:70]])
@@ -216,6 +217,7 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
             'suggestions': suggestions.pool(insights=insights, tune=tune, events=events, now=now, doors=doors, rows=rows, search=search),
             # Strategy draws its rows from its own fresh check: these are the ones answered (Not now, Not true) wherever they were shown.
             'suggestions_hidden': sorted(key for key in suggestions.hidden(insights, now) if key.split(':')[0] in STRATEGY_ROWS + QUESTION_ROWS + ('hosted', 'focus')),   # 'focus': the funnel advice (renderer/pages/funnel-cards.js focus:funnel:<step>), drawn by the window
+            'mail': focus_mail.updates(rows, events, now),   # what the mail check recorded, for the daily message
             'summary': summary(items), 'funnel': funnel(rows, events), 'turns': turns(rows, by_app),   # who wrote last: Up next's tabs (renderer/pages/focus-waiting.js)
             'answered_questions': answered_questions(rows, events),
             'generated_at': now.isoformat(timespec='seconds')})

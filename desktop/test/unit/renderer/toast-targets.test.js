@@ -37,6 +37,11 @@ test('the checker tells a target from none', () => {
   assert.deepEqual(topLevel("'a, b', `c ${d, e}`, {f: 1, g: 2}"), ["'a, b'", '`c ${d, e}`', '{f: 1, g: 2}']);
 });
 
+test('an item of the daily message is shown by its opaque id, never by an address', () => {
+  assert.deepEqual(plan({view: 'jobs', item: '0123456789abcdef'}), ['view:jobs', 'item:0123456789abcdef']);
+  assert.deepEqual(plan({view: 'jobs', item: 'https://evil.example'}), ['view:jobs']);
+});
+
 test('a card target opens that card, and a NO_PLACE reason opens nothing', () => {
   assert.deepEqual(clean({card: 'license'}), {card: 'license'});
   assert.deepEqual(plan({card: 'license'}), ['card:license']);
