@@ -24,7 +24,7 @@ def tearDownModule():
     careers.READER = _READER
 
 
-SEARCH = {'locations': ['Zurich'], 'role_keywords': ['Warehouse worker']}
+SEARCH = {'locations': {'top_tier': ['Zurich']}, 'role_keywords': ['Warehouse worker']}
 ASKED = ('k1', ['Switzerland'], ['Warehouse worker'], ['logistics'], ['zurich'])
 OWN = [{'name': f'Board {i}', 'search_url': f'https://b{i}.test/?q={{role}}', 'countries': ['Switzerland'], 'kinds': ['logistics'],
         'source_kind': 'general'} for i in range(3)]

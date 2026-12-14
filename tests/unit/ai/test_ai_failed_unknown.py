@@ -23,6 +23,7 @@ CALLERS = {
     'src/geo.py': 'its own batches', 'src/role_kinds.py': 'unknown = no kind, left out of a mix',
     'src/scout_kind_counts.py': 'cap shared', 'src/scout_title_seed.py': 'remember only',
     'src/sources/aggregators.py': 'unknown place = left out', 'src/sources/board_check.py': 'unknown = the board stands as found',
+    'src/sources/board_country.py': 'unknown = read without the AI page reader, its jobs get no place (tests/unit/sources/test_board_in_country.py)',
     'src/scout_boards.py': 'unknown = the Google site waits for the next run (scout_google_boards TRIES); a board country unknown: its place-less jobs do not count',
     'src/sources/board_sections.py': 'unknown = retried (found_boards, FAILED)', 'src/sources/found_boards.py': 'FAILED retry',
     'src/sources/careers_parse.py': 'unknown = the JSON-LD title stays (tests/unit/sources/test_jsonld_title_placeholder.py)',
