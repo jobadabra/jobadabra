@@ -88,9 +88,9 @@ test('the quit question knows of a tailoring the person pressed, until it ends o
   t.mock.method(modules['cv.js'],'tailor',(...args)=>{seen.push(critical.labels());return make(...args);});
   await p.tailorCv('J1','Job',{show:false});assert.deepEqual(seen,[['Tailoring your CV']]);assert.deepEqual(critical.labels(),[]);
   await p.tailorCv('J1','Job',{show:false,quiet:true});assert.deepEqual(seen.at(-1),[]);
-  const from=Date.now();p.state.providerError='busy';
+  assert.deepEqual(critical.failedSince(0),[]);p.state.providerError='busy';
   assert.equal((await p.tailorCv('J1','Job',{show:false})).ok,false);
-  assert.deepEqual(critical.labels(),[]);assert.deepEqual(critical.failedSince(from),['Tailoring your CV'],'"Quit when done" keeps the app open when the CV failed');
+  assert.deepEqual(critical.labels(),[]);assert.deepEqual(critical.failedSince(0),['Tailoring your CV'],'"Quit when done" keeps the app open when the CV failed');
 });
 test('quiet errors and stopped/eligibility parsing remain canonical',async t=>{
   const p=rig(t,{missingAI:true});setLocale('ru');
