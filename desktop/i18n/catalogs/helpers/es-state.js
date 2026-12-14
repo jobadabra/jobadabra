@@ -322,5 +322,13 @@ export const messages = {
   "skippedJobs": {"one":"{count} oferta omitida ({ids}): {reason}","other":"{count} ofertas omitidas ({ids}): {reason}","many":"{count} ofertas omitidas ({ids}): {reason}"},
   "readFormFields": {"one":"Formulario leído: {count} campo obligatorio","other":"Formulario leído: {count} campos obligatorios","many":"Formulario leído: {count} campos obligatorios"},
   "answersSuggested": {"one":"{count} respuesta sugerida para revisar","other":"{count} respuestas sugeridas para revisar","many":"{count} respuestas sugeridas para revisar"},
-  "yourTurnFields": {"one":"Tu turno: queda {count} campo, luego envía en Chrome","other":"Tu turno: quedan {count} campos, luego envía en Chrome","many":"Tu turno: quedan {count} campos, luego envía en Chrome"}
+  "yourTurnFields": {"one":"Tu turno: queda {count} campo, luego envía en Chrome","other":"Tu turno: quedan {count} campos, luego envía en Chrome","many":"Tu turno: quedan {count} campos, luego envía en Chrome"},
+  "unusableTitle": "{name} no pudo evaluar tus ofertas",
+  "unusableWhy": {"one": "Sus cinco primeras respuestas no se pudieron usar, así que la evaluación se detuvo. {count} oferta espera una evaluación.", "other": "Sus cinco primeras respuestas no se pudieron usar, así que la evaluación se detuvo. {count} ofertas esperan una evaluación.", "many": "Sus cinco primeras respuestas no se pudieron usar, así que la evaluación se detuvo. {count} ofertas esperan una evaluación."},
+  "unusableHint": "La IA integrada lee tu perfil y estas ofertas a través de nuestro servicio de IA. Tu IA en Ajustes sigue igual.",
+  "unusableBuiltIn": "Usar la IA integrada para esta búsqueda",
+  "unusableAgain": "Reintentar",
+  "freeLimitWhy": {"one": "Tu clave de {name} alcanzó su límite gratuito. {count} oferta espera una evaluación.", "other": "Tu clave de {name} alcanzó su límite gratuito. {count} ofertas esperan una evaluación.", "many": "Tu clave de {name} alcanzó su límite gratuito. {count} ofertas esperan una evaluación."},
+  "keyLimitWhy": {"one": "Tu clave de {name} alcanzó su límite. {count} oferta espera una evaluación.", "other": "Tu clave de {name} alcanzó su límite. {count} ofertas esperan una evaluación.", "many": "Tu clave de {name} alcanzó su límite. {count} ofertas esperan una evaluación."},
+  "tooOldWhy": {"one": "Esta versión de {name} es demasiado antigua para Jobadabra. {count} oferta espera una evaluación.", "other": "Esta versión de {name} es demasiado antigua para Jobadabra. {count} ofertas esperan una evaluación.", "many": "Esta versión de {name} es demasiado antigua para Jobadabra. {count} ofertas esperan una evaluación."}
 };

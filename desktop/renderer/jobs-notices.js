@@ -1,12 +1,14 @@
 import '../i18n/screens-pages.js';
 import '../i18n/screens.js';
-import {t} from '../i18n/index.js';
+import {getLocale, t} from '../i18n/index.js';
+import {completionText, stopReason} from '../i18n/completion-notices.js';
+import {STOP_REASONS} from './ai-stop.js';
 // The Jobs page's own notices as items of its one attention bar (owner, 8 Dec 2026: "I want ONE notice area on Jobs, and it should be the existing attention bar"):
 // jobs still marked Applying with no open session, and jobs not scored yet; plus the bar's urgency order and its two groups. Free of the DOM so the tests can check it.
 // The counts are set by pages/jobs-render.js (stuck) and pages/jobs-score-call.js (unscored); pages/focus-suggestions.js draws the bar. A later notice is one more
 // row here (its kind in suggestions.js LOOK and PROBLEMS, its action in NOTICE_DOES and focus-suggestions.js RUN). Guarded by test/unit/renderer/jobs-notices.test.js.
 
-export const NOTICE_DOES = ['show_stuck', 'check_now', 'update_extension', 'open_suggestions'];
+export const NOTICE_DOES = ['show_stuck', 'check_now', 'update_extension', 'open_suggestions', 'switch_ai'];
 
 const counts = {stuck: 0, unscored: 0};
 /** Set one notice's count (`stuck` | `unscored`, 0 = nothing to say); the bar is redrawn on the `jobs-notices` event only when it changed. */
@@ -28,6 +30,14 @@ export function setExtensionNotice(view) {
 // A row of the pool's shape (question-entries.js row): no Not now, a count is not a suggestion to dismiss; it goes when the count does.
 const row = (kind, fields) => ({kind, home: 'jobs', topic: 'applying', source: '', evidence: [], answers: [], ...fields});
 
+/** The lasting line of Jobs and Focus while the AI in use is paused (settings.aiPaused, lib/ai-paused.js): one row with its reason and Switch AI; [] when it runs, or when another AI is in use. */
+export function pausedEntries({settings = null, engine = ''} = {}) {
+  const kept = settings?.aiPaused;
+  if (!kept || kept.engine !== engine || !STOP_REASONS.includes(kept.reason)) return [];
+  const title = completionText(getLocale(), 'aiPausedLine', {reason: stopReason(kept, getLocale())});
+  return [row('ai-paused', {key: 'ai:paused', blocking: true, title, short: title, detail: completionText(getLocale(), 'aiPausedDetail'), actions: [{label: completionText(getLocale(), 'aiSwitch'), do: 'switch_ai'}]})];
+}
+
 /** The notices' rows for these counts (the ones set last by default): [] when there is nothing to say. */
 export function noticeEntries({stuck = counts.stuck, unscored = counts.unscored, update = extension} = {}) {
   const rows = [];
@@ -43,7 +53,7 @@ export function noticeEntries({stuck = counts.stuck, unscored = counts.unscored,
 // missing, search suggestions)". Kinds not named keep their own order after these, in the second group.
 export const BLOCKS = ['stuck', 'letter'];
 const IMPROVES = ['extension', 'rescore', 'unscored', 'details'];
-const ORDER = [...BLOCKS, ...IMPROVES];
+const ORDER = ['ai-paused', ...BLOCKS, ...IMPROVES];   // a paused AI first: the scores and kits of every other row wait for it
 const rank = entry => { const at = ORDER.indexOf(entry.kind); return at < 0 ? ORDER.length : at; };
 
 /** The bar's entries, most urgent first (stable inside a rank). */

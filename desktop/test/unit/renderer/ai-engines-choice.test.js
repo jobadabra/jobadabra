@@ -133,7 +133,7 @@ test('Antigravity\'s card says Google may review what it is sent, and where to t
 });
 
 test('a plan being tried: the AI that stays is in the card, and a state with no button of its own gets "Check again", once; a good check switches', async t => {
-  for (const state of ['nothing', 'app-only', 'broken', 'elsewhere', 'sign-in', 'limit', 'check-failed']) for (const family of Object.keys(CLI_OF)) {
+  for (const state of ['nothing', 'app-only', 'broken', 'too-old', 'elsewhere', 'sign-in', 'limit', 'check-failed']) for (const family of Object.keys(CLI_OF)) {
     const shown = whileTrying(guide(state, {family, inApp: true}), 'Gemini (API key)');
     assert.equal(shown.after, 'Your AI stays Gemini (API key).');
     assert.equal(shown.actions.length, 1, `${family} ${state}: one button`);

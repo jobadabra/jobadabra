@@ -82,6 +82,18 @@ test('Antigravity\'s check: a good answer is ready, "authentication required" is
   assert.equal(await state({}, () => ''), 'nothing');
 });
 
+test('an Antigravity older than 1.2.1 is never asked: the card says to update it, and an updated one is read again', async () => {
+  let version = '1.2.0';
+  const kept = store(), asked = [], say = (file, args, options, done) => done(null, args[0] === '--version' ? `agy ${version}\n` : '');
+  const good = agy({out: `${JSON.stringify({event: 'result', result: {status: 'SUCCESS', response: 'OK', usage: {}}})}\n`});
+  const check = () => verifyAntigravity(kept, {binary: () => '/fake/agy-old', run: say, spawnFn: (...args) => { asked.push(args); return good(...args); }});
+  assert.equal((await check()).failure, 'too-old');
+  assert.equal(asked.length, 0);
+  assert.equal(readiness({installed: true, verified: true, failure: 'too-old'}), 'too-old');
+  version = '1.5.30';
+  assert.deepEqual([(await check()).failure, asked.length], ['', 1]);
+});
+
 // Why (14 Dec 2026, owner's screen): started from a cmux shell, the app took cmux's own `agy` script for Google's program and said "We could not check Antigravity just now".
 const onMac = {skip: process.platform === 'win32' && 'shell scripts named agy are a Mac and Linux thing'};
 const folderWith = (root, name, content) => {

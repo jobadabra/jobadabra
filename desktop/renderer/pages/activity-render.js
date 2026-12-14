@@ -1,7 +1,9 @@
 // Recent activity: renderActivity, the Recent activity panel redraw, its panel height and its list state.
 // Split out of activity.js as a pure move. Guarded by the tests that read the activity-*.js sources (desktop/test/activity-source.js) and the e2e activity suites.
 import '../../i18n/screens-pages.js';
-import {t} from '../../i18n/index.js';
+import {getLocale, t} from '../../i18n/index.js';
+import {stopTitle} from '../../i18n/completion-notices.js';
+import {aiStop} from '../ai-stop.js';
 import {DEFAULT_SCHEDULE} from '../schedule-line.js';
 import {number as displayNumber} from '../../i18n/format.js';
 import {billingLabel} from '../ai-engine-view.js';
@@ -99,6 +101,8 @@ function removeLink(run) {
 // The employers Find jobs added to the ones it watches, only when it added some (owner, 12 Dec 2026): its report's one line about the finder.
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
+// The bottom bar's words for the last search: why its AI stopped, else its outcome.
+const barOutcome = run => { const stop = aiStop(run); return stop ? stopTitle(stop, getLocale()) : outcome(run, lastRunNew({runs: [run]}, shared.allJobs)); };
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
 /** Since when a run this app does not run has been silent, in words (renderer/live-log.js quietNews), or ''. */
 const quietWords = run => { const at = quietNews(run); return at ? t('pagesActivity.quietNews', {when: hhmm(Date.parse(at))}) : ''; };
@@ -158,8 +162,8 @@ export function renderActivity(fresh) {
   } else if (lastSearch || lastMail) {
     barLabel();
     $('activity-title').textContent = lastSearch ? (lastSearch.ok ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
-    // Why (owner, 8 Dec 2026): the bar says the header's and the New card's lastRunNew, not a third count.
-    $('activity-step').textContent = lastSearch ? `${clockTime(lastSearch.endedAt || lastSearch.startedAt)} · ${outcome(lastSearch, lastRunNew({runs: [lastSearch]}, shared.allJobs))}` +
+    // Why (owner, 8 Dec 2026): the bar says the header's and the New card's lastRunNew, not a third count; 14 Dec 2026: a search whose AI stopped says that reason instead (barOutcome), never "results unavailable".
+    $('activity-step').textContent = lastSearch ? `${clockTime(lastSearch.endedAt || lastSearch.startedAt)} · ${barOutcome(lastSearch)}` +
       (lastSearch.ok ? '' : t('pagesActivityMore.clickWhy')) : '';
     // The next jobs check, unless the open panel's Upcoming checks already says it.
     $('activity-meta').textContent = [mailNote, nextSearchAt && t('pagesDynamicActivity.m24', {"nextWords": nextWords(nextSearchAt)})].filter(Boolean).join(' · ');

@@ -14,6 +14,7 @@ import {log as appLog} from './log.js';
 import {reportedEngine} from './ai/names.js';
 import {keyHealth as keyHealthOf, watchKeyHealth} from './ai-key-health.js';
 import {watchPlanHealth} from './plan-health.js';
+import {watchPaused} from './ai-paused.js';
 import * as claudeCode from './claude-code.js';
 
 /** Did the provider refuse the AI key saved for the engine the person chose? {rejected, engine, at} (lib/ai-key-health.js). */
@@ -46,6 +47,7 @@ export function createAppAllowance(ctx) {
     onRefused(({cap}) => (cap ? tellCap(cap) : aiCaps.heard()));
     watchKeyHealth(getStorage, {onRejected: engine => { appLog('ai', `the ${engine} key was refused (401)`); toWindow('aiKeyRejected', {engine}); }});   // one rejected call tells Connections and the window
     watchPlanHealth(getStorage, {onSignedOut: family => appLog('ai', `a task said the ${family} plan is signed out`)});   // Settings' plan card and the AI question read it
+    watchPaused(getStorage);   // a good answer ends the "AI paused" line
   };
   // Guard for what starts NEW work (Prepare kit, Fill in Chrome / Apply with Claude, manual searches): once the free allowance
   // is over and there is no key, the window says so and the action answers with why. Never used for what is already under way.

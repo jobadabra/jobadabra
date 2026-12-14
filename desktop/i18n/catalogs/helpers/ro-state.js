@@ -390,5 +390,13 @@ export const messages = {
     "one": "E rândul tău: rămâne {count} câmp, apoi trimite în Chrome",
     "few": "E rândul tău: rămân {count} câmpuri, apoi trimite în Chrome",
     "other": "E rândul tău: rămân {count} de câmpuri, apoi trimite în Chrome"
-  }
+  },
+  "unusableTitle": "{name} nu a putut evalua joburile tale",
+  "unusableWhy": {"one": "Primele cinci răspunsuri nu au putut fi folosite, așa că evaluarea s-a oprit. {count} job așteaptă un scor.", "other": "Primele cinci răspunsuri nu au putut fi folosite, așa că evaluarea s-a oprit. {count} joburi așteaptă un scor.", "few": "Primele cinci răspunsuri nu au putut fi folosite, așa că evaluarea s-a oprit. {count} joburi așteaptă un scor."},
+  "unusableHint": "AI integrată îți citește profilul și aceste joburi prin serviciul nostru AI. AI-ul tău din Setări rămâne același.",
+  "unusableBuiltIn": "Folosește AI integrată pentru această căutare",
+  "unusableAgain": "Încearcă din nou",
+  "freeLimitWhy": {"one": "Cheia ta {name} a atins limita gratuită. {count} job așteaptă un scor.", "other": "Cheia ta {name} a atins limita gratuită. {count} joburi așteaptă un scor.", "few": "Cheia ta {name} a atins limita gratuită. {count} joburi așteaptă un scor."},
+  "keyLimitWhy": {"one": "Cheia ta {name} a atins limita. {count} job așteaptă un scor.", "other": "Cheia ta {name} a atins limita. {count} joburi așteaptă un scor.", "few": "Cheia ta {name} a atins limita. {count} joburi așteaptă un scor."},
+  "tooOldWhy": {"one": "Această versiune de {name} este prea veche pentru Jobadabra. {count} job așteaptă un scor.", "other": "Această versiune de {name} este prea veche pentru Jobadabra. {count} joburi așteaptă un scor.", "few": "Această versiune de {name} este prea veche pentru Jobadabra. {count} joburi așteaptă un scor."}
 };

@@ -48,7 +48,13 @@ class GeminiTests(unittest.TestCase):
             if isinstance(answer, Exception):
                 raise answer
             return answer
-        return gemini_api.GeminiApi(api_key='g-key', post=post, sleep=self.waits.append, log=lambda text: None)
+        self.clock = [1000.0]
+
+        def sleep(seconds):
+            self.waits.append(round(seconds, 1))
+            self.clock[0] += seconds
+        self.pace = gemini_api.Pace(now=lambda: self.clock[0])
+        return gemini_api.GeminiApi(api_key='g-key', post=post, sleep=sleep, log=lambda text: None, pace=self.pace)
 
     def test_the_request_google_gets(self):
         client = self.client(said('{"answer":"yes","why":null}'))
@@ -98,6 +104,46 @@ class GeminiTests(unittest.TestCase):
         self.assertTrue(cost.refused_key(caught.exception))
         self.assertEqual(self.client(refusal(429, details=[{'retryDelay': '3s'}]), said('back')).create(**ask()).content[0].text, 'back')
         self.assertEqual(self.waits, [3.0])
+
+
+    # Google's documented 429 (ai.google.dev, RetryInfo and QuotaFailure); only our own summary line of the person's run exists.
+    MINUTE = refusal(429, 'RESOURCE_EXHAUSTED', details=[
+        {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'}]},
+        {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '38s'}])
+
+    def test_a_spent_minute_holds_every_call_for_what_google_asks(self):
+        """A person's search, 14 Dec 2026: each step waited at most 10 s on its own and ran into the same 429 again."""
+        client = self.client(self.MINUTE, said('back'))
+        self.assertEqual(client.create(**ask()).content[0].text, 'back')
+        self.assertEqual((len(self.sent), self.waits), (2, [38.0]))
+        self.pace.hold(20)   # another step's 429: this call waits for it before it asks at all
+        client.create(**ask())
+        self.assertEqual((len(self.sent), self.waits), (3, [38.0, 20.0]))
+
+    def test_the_keys_limit_is_said_in_plain_words_once_and_names_the_model_really_asked(self):
+        client = self.client(self.MINUTE)
+        with self.assertRaises(contract.AiLimit) as caught:
+            client.create(**ask())
+        self.assertEqual(len(self.sent), 3)
+        self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: your Gemini key reached its free limit')
+        facts = contract.named(caught.exception)
+        self.assertIn('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', facts)
+        self.assertIn('model gemini-', facts)
+        self.assertNotIn('claude', facts)
+        with self.assertRaises(contract.AiLimit):   # the next step, in the same minute
+            client.create(**ask())
+        self.assertEqual(len(self.sent), 3, 'Google is not asked again')
+        self.clock[0] += 60
+        with self.assertRaises(contract.AiLimit):
+            client.create(**ask())
+        self.assertGreater(len(self.sent), 3, 'a new minute is tried')
+
+    def test_a_key_that_pays_is_not_called_free_and_a_long_wait_is_not_waited(self):
+        paid = refusal(429, 'RESOURCE_EXHAUSTED', details=[{'retryDelay': '300s'}])
+        with self.assertRaises(contract.AiLimit) as caught:
+            self.client(paid).create(**ask())
+        self.assertEqual((len(self.sent), self.waits), (1, []))
+        self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: your Gemini key reached its limit')
 
 
 class OpenRouterTests(unittest.TestCase):
@@ -159,13 +205,16 @@ def agy_result(**extra):
 
 
 class AntigravityTests(unittest.TestCase):
-    def client(self, *runs, code=0, stderr=''):
+    def client(self, *runs, code=0, stderr='', version='agy 1.5.30'):
         self.calls, runs = [], list(runs)
         antigravity_cli._models.clear()
+        antigravity_cli._versions.clear()
 
         def run(args, **options):
             if args[1:] == ['models']:
                 return SimpleNamespace(stdout=LISTED, stderr='', returncode=0)
+            if args[1:] == ['--version']:
+                return SimpleNamespace(stdout=version, stderr='', returncode=0)
             folder = Path(options['cwd'])
             agent = folder / '.agents' / 'agents' / 'jobadabra' / 'agent.md'
             schema = Path(args[args.index('--json-schema') + 1]).read_text() if '--json-schema' in args else ''
@@ -199,6 +248,15 @@ class AntigravityTests(unittest.TestCase):
         head = self.calls[0].agent.split('---')[1]
         self.assertIn('\nexcludeDefaultComponents: true\n', head)
         self.assertIn('\ntools: []\n', head)
+
+    def test_an_agy_too_old_to_only_answer_is_not_asked(self):
+        for version in ('1.2.0', 'agy version 1.1.28\n'):
+            with self.subTest(version=version), self.assertRaises(contract.AiLimit) as caught:
+                self.client([agy_result()], version=version).create(**ask())
+            self.assertEqual(self.calls, [])
+            self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: Antigravity is too old for Jobadabra: update it')
+        for version in ('1.2.1', '1.10.0', 'no number'):   # one that does not say is asked as usual
+            self.assertEqual(self.client([agy_result()], version=version).create(**ask()).content[0].text, 'ok')
 
     def test_an_answer_reached_with_a_tool_is_thrown_away_and_the_tool_is_named(self):
         # The step as Google's headless page documents it (no raw output of the failed run was kept).

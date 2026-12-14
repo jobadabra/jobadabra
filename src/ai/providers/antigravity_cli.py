@@ -15,11 +15,12 @@ import subprocess
 from pathlib import Path
 
 from ..slots import Slots
-from .cli_base import CliAdapter, CliError, CliLimitError, conversation, without_ai_keys as cli_env
+from .cli_base import CliAdapter, CliError, CliLimitError, CliUnusable, conversation, without_ai_keys as cli_env
 from .contract import SUBSCRIPTION, AiError, Usage
 from .schema import drop_nulls, without_limits
 
 PARALLEL = 2
+OLDEST = (1, 2, 1)   # the first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026); an older one opens files instead of answering, so it is not asked
 AGENT = 'jobadabra'
 LIMIT = re.compile(r'resource_exhausted|quota|usage limit|limit reached|rate.?limit|too many requests|\b429\b', re.I)
 SIGNED_OUT = re.compile(r'authentication required|not (?:signed|logged) in|sign in|log ?in again|unauthenticated|\b401\b', re.I)
@@ -35,7 +36,8 @@ CANNOT = 'Antigravity cannot {what} when an app asks it: use a Gemini API key or
 MODELS = {'small': ('gemini-4-hydrogen-low', 'gemini-3.8-flash-medium', 'gemini-3.6-flash-medium'),
           'main': ('gemini-4-hydrogen-medium', 'gemini-3.8-flash-high', 'gemini-3.6-flash-high'),
           'big': ('gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high')}
-_models = {}
+TOO_OLD_TEXT = 'Antigravity is too old for Jobadabra (version {version}): update it in Settings → Connections → AI, or run `agy update`.'
+_models, _versions = {}, {}
 
 
 NATIVE = (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\x7fELF', b'MZ')   # how a Mac, universal Mac, Linux or Windows program starts
@@ -76,10 +78,22 @@ def listed(binary, run=subprocess.run):
     return _models[binary]
 
 
+def version_of(binary, run=subprocess.run):
+    """This agy's version as (1, 2, 1), once per binary and run; () when it does not say (then it is asked as usual)."""
+    if binary not in _versions:
+        try:
+            out = run([binary, '--version'], capture_output=True, text=True, timeout=15, env=cli_env())
+            said = re.search(r'(\d+)\.(\d+)\.(\d+)', out.stdout or '')
+        except (OSError, subprocess.SubprocessError):
+            said = None
+        _versions[binary] = tuple(int(part) for part in said.groups()) if said else ()
+    return _versions[binary]
+
+
 def classify(text):
     """What a failed `agy` call said (its error and stderr) as the contract's error: signed out, the plan's limit, or any other failure with its first 300 characters."""
     if SIGNED_OUT.search(text or ''):
-        return CliLimitError(SIGNED_OUT_TEXT, final=True, stopped='Antigravity is not signed in')
+        return CliLimitError(SIGNED_OUT_TEXT, final=True, stopped='Antigravity is not signed in', why='signedOut')
     if LIMIT.search(text or ''):
         return CliLimitError(LIMIT_TEXT)
     return CliError(f'Antigravity failed: {(text or "no output").strip()[:300]}')
@@ -114,6 +128,9 @@ class Antigravity(CliAdapter):
             raise AiError(CANNOT.format(what='search the web'))
         if request.attachments:
             raise AiError(CANNOT.format(what='look at a picture'))
+        version = version_of(self.binary, self.run) if self.binary else ()
+        if version and version < OLDEST:
+            raise CliLimitError(TOO_OLD_TEXT.format(version='.'.join(map(str, version))), final=True, stopped='Antigravity is too old for Jobadabra: update it', why='tooOld')
         return super().complete(request)
 
     def build(self, request, folder, files):
@@ -153,7 +170,7 @@ class Antigravity(CliAdapter):
         used = next((step for step in (item.get('step_update') or {} for item in found) if step.get('step_type') in ('tool', 'subagent')), None)
         if used:   # its name only, never what it read: the line goes to the log
             name = re.sub(r'\W', '', str(used.get('tool_name') or used['step_type']))[:40]
-            raise CliError(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')
+            raise CliUnusable(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')
         model = args[args.index('--model') + 1] if '--model' in args else ''
         self.log(f'Antigravity {model or "(its own model)"}: answered in {ran_s:.0f} s{f", waited {queued_s:.0f} s for a free slot" if queued_s >= 1 else ""}')
         return dict(result, model=model), 'end_turn'

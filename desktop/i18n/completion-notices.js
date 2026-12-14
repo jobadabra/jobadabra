@@ -1,5 +1,6 @@
 // Explicit saved-language presentation for desktop completion notices and scrubbed private-user error framing.
 import {warningReason} from '../renderer/warning-reason.js';
+import {aiStop, stopWords} from '../renderer/ai-stop.js';
 import {renderCopy} from '../shared/app-core/notification-copy.js';
 import en from './catalogs/completion-notices/en.js';
 import de from './catalogs/completion-notices/de.js';
@@ -34,8 +35,14 @@ export const completionGuide = locale => ({
   formatNumber: value => new Intl.NumberFormat(Object.hasOwn(guideCatalogs, locale) ? locale : 'en').format(value),
 });
 
+/** Why an AI stopped (renderer/ai-stop.js aiStop), to follow a colon: "your Gemini key reached its limit"; no full stop. */
+export const stopReason = (stop, locale = 'en') => { const {key, name} = stopWords(stop); return completionText(locale, key, {name}); };
+/** The same as a title: "Your Gemini key reached its limit". */
+export const stopTitle = (stop, locale = 'en') => stopReason(stop, locale).replace(/^\p{Ll}/u, letter => letter.toLocaleUpperCase(locale));
 /** What a warned run's pop-up adds after its result: the reason in plain words, when its record has one, then where the detail is. Why (12 Dec 2026, owner): "with warnings" never said what warned. */
 export function warnedWords(run, locale = 'en') {
+  const stop = aiStop(run);
+  if (stop) return ` ${completionText(locale, 'aiStopNext', {reason: stopTitle(stop, locale)})}`;   // the AI stopped: its reason and the one step, never a count of steps
   const why = warningReason(run);
   return (why ? ` ${completionText(locale, why.key, {count: why.count})}` : '') + completionText(locale, 'look');
 }

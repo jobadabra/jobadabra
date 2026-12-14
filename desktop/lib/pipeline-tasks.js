@@ -35,17 +35,19 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   const send = deliveryReady(storage);   // Why (2 Dec 2026, owner): the queue inherits the search's channel choice captured when that search starts.
   // A Find jobs press ends the scoring queue of the search before it: the engine runs one process at a time, and the new search scores the waiting jobs first itself.
   if (running()?.note === SCORE_QUEUE_NOTE) stopTask();
-  let left = 0, waits = false;   // found jobs this search said it did not score; whether it kept jobs or postings waiting for the check after it
-  const seen = line => { left = waitingOf(line) ?? left; waits = waits || waitsOf(line); };
+  let left = 0, waits = false, unusable = false;   // found jobs this search said it did not score; whether it kept jobs or postings waiting for the check after it
+  const seen = line => { left = waitingOf(line) ?? left; waits = waits || waitsOf(line); unusable = unusable || answersUnusable(line); };
   const health = searchFlow(trigger, {ai: () => aiReadyOf(storage)});   // how the search ends, for Flow health
   return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage), {note})
     .then(done => {
-      const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped, ai: aiReadyOf(storage)}) : 0;
+      const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped || unusable, ai: aiReadyOf(storage)}) : 0;
       const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
       void health.end(done?.run, queue);
       return done;
     });
 }
+/** Whether a line says the person's AI gave answers nothing could use (src/ai/providers/contract.py AiUnusable): its queue would only fail again, so the card asks what next (owner, 14 Dec 2026). */
+export const answersUnusable = line => /^AI stopped: .+(?:'s answers could not be used|key reached its (?:free )?limit|is too old for Jobadabra)/.test(String(line));
 // The engine's own lines for found jobs a search did not score (src/daily_search_scoring.py score_batches, src/press/clock.py).
 const WAITING = /^⏱ (?:Time is up for this refresh: )?(\d+) (?:found )?job\(s\) (?:wait for the next refresh|left for the next one)/;
 const SCORE_CEILING = 60;   // scores one Find jobs run makes, the search and its queue together (pipeline-args.js --score-max)
@@ -72,10 +74,10 @@ export const SCORE_QUEUE_END = 'Score queue: done';
  * Invariant: its last line is SCORE_QUEUE_END however it ended (done, stopped, failed), so the window's queue state (renderer/pages/score-queue.js) always clears.
  * Its row is of kind 'today' (a list refresh) but it is its own task (key 'score'): it waits its turn behind a visits read, never joins one, and none joins it.
  */
-export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILING, send = false} = {}) {
+export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILING, send = false, aiEnv = {}} = {}) {   // aiEnv: Built-in AI for this one run (lib/ai-free.js oneRun)
   return tracked(storage, 'today', trigger, onLine, async tee => {
     try {
-      const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), tee, triggerEnv(trigger));
+      const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), tee, {...triggerEnv(trigger), ...aiEnv});
       return {ok: code === 0, result};
     } finally { tee(SCORE_QUEUE_END); }
   }, null, () => ({scoreQueue: true}), {note: SCORE_QUEUE_NOTE, key: 'score'});

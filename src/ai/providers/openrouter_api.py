@@ -29,9 +29,9 @@ def error_of(error):
     """An SDK error as the contract's, by its HTTP status; OpenRouter's own words stay out of the person's text."""
     status = getattr(error, 'status_code', None)
     if status == 401:
-        mapped = AiLimit(KEY_TEXT, final=True, stopped='OpenRouter API key was refused')
+        mapped = AiLimit(KEY_TEXT, final=True, stopped='OpenRouter API key was refused', why='refused')
     elif status == 402:
-        mapped = AiLimit(LIMIT_TEXT, final=True)
+        mapped = AiLimit(LIMIT_TEXT, final=True, why='credits')
     elif status is None or status in (408, 429) or status >= 500:
         mapped = AiUnavailable(f'OpenRouter unavailable ({f"HTTP {status}" if status else type(error).__name__})')
     else:
@@ -50,18 +50,21 @@ class OpenRouterApi(Adapter):
         from .. import models as default_models
         self.models = models or default_models
 
+    def model_of(self, request):
+        return self.models.for_family(request.model, 'openrouter')[0]
+
     def params_of(self, request):
         params = {key: value for key, value in for_api(request.params).items() if key != 'extra_headers'}   # the AI step's name is for our own relay only
         body = {'provider': {'data_collection': 'deny', 'require_parameters': True}}
         if any(part.kind == 'pdf' for part in request.attachments):
             body['plugins'] = [{'id': 'file-parser', 'pdf': {'engine': 'native'}}]
-        return dict(params, model=self.models.for_family(request.model, 'openrouter')[0], extra_body=body)
+        return dict(params, model=self.model_of(request), extra_body=body)
 
     def complete(self, request):
         if self.client is None:
             key = os.environ.get('OPENROUTER_API_KEY', '')
             if not key:
-                raise AiLimit(MISSING_TEXT, final=True)
+                raise AiLimit(MISSING_TEXT, final=True, why='missing')
             self.client = sdk(key)
         try:
             response = self.client.messages.create(**self.params_of(request))

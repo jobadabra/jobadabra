@@ -79,7 +79,7 @@ def features(binary, run=subprocess.run):
 
 def classify(text):
     if SIGNED_OUT.search(text or ''):
-        return CliLimitError(SIGNED_OUT_TEXT, stopped='Codex is not signed in')
+        return CliLimitError(SIGNED_OUT_TEXT, stopped='Codex is not signed in', why='signedOut')
     if LIMIT.search(text or ''):
         return CliLimitError(LIMIT_TEXT)
     return CliError(f'Codex failed: {(text or "no output").strip()[:300]}')

@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from ..slots import Slots
-from .contract import Adapter, AiError, AiLimit, Attachment, Response, SUBSCRIPTION, TextBlock, plus
+from .contract import Adapter, AiError, AiUnusable, AiLimit, Attachment, Response, SUBSCRIPTION, TextBlock, plus
 from .schema import parse_json, problems
 
 TIMEOUT_S = 240        # a hard stop per call; a call that reads files gets at least FILES_TIMEOUT_S
@@ -41,6 +41,10 @@ def without_ai_keys(parent=None):
 
 class CliError(AiError):
     """The CLI didn't give an answer (timeout, a crash, unreadable output)."""
+
+
+class CliUnusable(CliError, AiUnusable):
+    """The CLI answered, and its answer cannot be used (contract.AiUnusable)."""
 
 
 class CliLimitError(CliError, AiLimit):
@@ -119,9 +123,9 @@ class CliAdapter(Adapter):
     # ----- shared -----
     def call(self, args, prompt, folder):
         if not self.binary:
-            raise CliLimitError(self.missing_text, final=True, stopped=f'{self.tool} is not installed')
+            raise CliLimitError(self.missing_text, final=True, stopped=f'{self.tool} is not installed', why='missing')
         if self._timeouts >= TIMEOUTS_BEFORE_STOP:  # it already failed to answer: nothing waits again in this run
-            raise CliLimitError(self.not_answering_text.format(seconds=self.timeout), stopped=f'{self.tool} did not answer')
+            raise CliLimitError(self.not_answering_text.format(seconds=self.timeout), stopped=f'{self.tool} did not answer', why='silent')
         wait = max(self.timeout, FILES_TIMEOUT_S) if self.reads_files(args) and not os.getenv(self.timeout_env) else self.timeout
         asked = time.monotonic()
         key = self.coming(args)   # a warm engine starts this call's process now, while it waits for its slot
@@ -141,10 +145,10 @@ class CliAdapter(Adapter):
                 except subprocess.TimeoutExpired:
                     self._timeouts += 1
                     if self._timeouts >= TIMEOUTS_BEFORE_STOP:
-                        raise CliLimitError(self.not_answering_text.format(seconds=wait), stopped=f'{self.tool} did not answer') from None
+                        raise CliLimitError(self.not_answering_text.format(seconds=wait), stopped=f'{self.tool} did not answer', why='silent') from None
                     raise CliError(f'{self.tool} did not answer within {wait} s') from None
                 except OSError as error:
-                    raise CliLimitError(self.missing_text, final=True, stopped=f'{self.tool} is not installed') from error
+                    raise CliLimitError(self.missing_text, final=True, stopped=f'{self.tool} is not installed', why='missing') from error
         finally:
             if not reached:
                 self.left(key)
@@ -181,7 +185,7 @@ class CliAdapter(Adapter):
                     except ValueError:
                         found = ['not JSON']
                     if found:   # fields left out and no JSON at all read the same in the first real Antigravity log (14 Dec 2026): say which; a wrong value is not repeated, only that field's name
-                        raise CliError(f'{self.tool} gave no valid JSON answer for this step (twice): {"; ".join(one.partition(": ")[0] if one.startswith("$") else one for one in found[:3])}')
+                        raise CliUnusable(f'{self.tool} gave no valid JSON answer for this step (twice): {"; ".join(one.partition(": ")[0] if one.startswith("$") else one for one in found[:3])}')
                 text = json.dumps(parse_json(text), ensure_ascii=False)
         return Response(content=[TextBlock(text)], usage=usage, model=request.model, stop_reason=stop, engine=self.name,
                         raw=data if isinstance(data, dict) else {})

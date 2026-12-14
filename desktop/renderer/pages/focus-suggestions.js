@@ -8,7 +8,7 @@ import {copyField} from '../../i18n/display-copy.js';
 import {el, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {SHOWN, barView, bySeverity, countWords, entryParts, focusRows, homeEntries, jobsEntries} from '../suggestions.js';
-import {barEntries, groupDots, groupOf, groupTitle, noticeEntries, summaryWords, toggleWords} from '../jobs-notices.js';
+import {barEntries, groupDots, groupOf, groupTitle, noticeEntries, pausedEntries, summaryWords, toggleWords} from '../jobs-notices.js';
 import {rescoreEntries} from '../rescore-entry.js';
 import {knownOutdated, rescoring} from './rescore-run.js';
 import {askRescore} from './score-first.js';
@@ -18,6 +18,8 @@ import {jobsState} from './jobs-state.js';
 import {NO_PLACE} from '../targets.js';
 import {keepBlock, keptBlock} from '../late-blocks.js';
 import {$, show} from './core.js';
+import {shared} from './shared.js';
+import {chosen, ownKeys} from '../ai-engine-view.js';
 import {focusItems, loadFocus, openLink, prepAction} from './focus.js';
 import {openJobPanel} from './job-panel.js';
 import {loadJobs, showJobsIn, startSearch} from './jobs.js';
@@ -103,6 +105,7 @@ export const RUN = {
   // The Jobs page's own notices (renderer/jobs-notices.js): what their banner's and callout's buttons did.
   show_stuck: () => document.dispatchEvent(new Event('jobs-show-stuck')),   // pages/jobs.js filters the list to them
   check_now: () => $('refresh').click(),   // Find jobs: the check scores what is not scored yet
+  switch_ai: () => import('./settings.js').then(({openSetting}) => openSetting('ai')),
   update_extension: () => openExtensionUpdate(),   // the browser's extensions page and the step to take there (pages/extension-update.js)
   open_funnel: () => { openView('reports'); loadReports('funnel'); },   // the funnel advice item: Reports → Funnel, where the funnels live
   open_suggestions: () => { showAll = true; redraw(); openView('focus'); $('focus-suggestions')?.scrollIntoView({block: 'start'}); },   // where they live, opened to all: Always on or Analyze may be past the first 3
@@ -222,6 +225,7 @@ async function loadHostedOffer() {
 let funnelNow = null;
 /** Focus's latest funnel, for its advice item; the next draw shows it. */
 export const setFunnel = funnel => { funnelNow = funnel || null; };
+const pausedNow = () => pausedEntries({settings: shared.state?.settings, engine: chosen(shared.state?.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY)});
 const withRows = () => [...funnelEntries(funnelNow).filter(entry => !held.has(entry.key) && !hiddenKeys.has(entry.key)), ...notifyEntries({state: notifyContext.state, held, hidden: hiddenKeys}), ...hostedEntries({...hostedContext, held, hidden: hiddenKeys}), ...linkedinEntries({view: linkedinView, held, hidden: hiddenKeys}), ...gmailEntries({view: gmailView}), ...withQuestions(shownPool(), rowsNow())];
 let lastArgs = null;
 let questionsAsked = false;
@@ -242,7 +246,7 @@ export function renderFocusSuggestions({entries, items, card, hidden, refreshHos
   if (refreshHosted) { loadHostedOffer(); loadNotifyOffer(); refreshLinkedin().then(redraw).catch(() => {}); refreshGmail().catch(() => {}); }
   if (!bank) loadBank();
   if (!questionsAsked) { questionsAsked = true; loadQuestions().catch(() => {}); }   // Jobs' count: cached on this Mac, read again after 10 minutes (jobs-questions.js)
-  const rows = focusRows(withRows(), items);
+  const rows = focusRows([...pausedNow(), ...withRows()], items);
   show($('focus-suggestions'), rows.length > 0);
   const shown = showAll ? rows : rows.slice(0, SHOWN);
   $('focus-suggestions-list').replaceChildren(...shown.map(row => (row.entry ? entryRow(row.entry) : card(row.item))));
@@ -258,8 +262,8 @@ function redraw() { if (lastArgs) renderFocusSuggestions({entries: pool, hidden:
 // The bar opened in place (this run only): every item, grouped; folded, the most urgent item in full and "+N more".
 let barOpen = false;
 // Kinds that need no Focus read (counts this window already has), so a Focus that cannot be read must not hide them.
-// Why (5 Nov 2026): the old-scores row is the one place that offers the re-score; 8 Dec 2026: the stuck and not-scored notices moved in beside it; 12 Dec 2026: the extension's version notice too.
-const LOCAL = new Set(['rescore', 'stuck', 'unscored', 'extension']);
+// Why (5 Nov 2026): the old-scores row is the one place that offers the re-score; 8 Dec 2026: the stuck and not-scored notices moved in beside it; 12 Dec 2026: the extension's version notice too; 14 Dec 2026: the paused AI's line, read from the settings.
+const LOCAL = new Set(['ai-paused', 'rescore', 'stuck', 'unscored', 'extension']);
 
 // Open: each group's heading, then its items (owner, 8 Dec 2026: "Replace the unlabelled coloured count badges with clear grouping").
 // Only the first item's button is filled (owner, 8 Dec 2026); the rest are outlined.
@@ -278,7 +282,7 @@ let focusAsked = false, focusUnavailable = false;
 export function renderJobsSuggestions() {
   const bar = $('jobs-suggestions');
   if (!bar) return;
-  const found = [...noticeEntries(), ...jobsEntries(withRows())];
+  const found = [...pausedNow(), ...noticeEntries(), ...jobsEntries(withRows())];
   const entries = barEntries(!lastArgs && focusUnavailable ? found.filter(entry => LOCAL.has(entry.kind)) : found);
   const view = barView({focusRead: Boolean(lastArgs) || (focusUnavailable && entries.length > 0), unavailable: focusUnavailable, kept: keptBlock('jobs-suggestions'), entries});
   const open = barOpen && view.rest > 0;
@@ -349,6 +353,7 @@ export function initSuggestions() {
     barOpen = !barOpen;
     renderJobsSuggestions();
   });
+  document.addEventListener('ai-paused', () => { redraw(); renderJobsSuggestions(); });   // a run ended with the AI stopped, or answering again (pages/activity-panel.js)
   document.addEventListener('jobs-notices', renderJobsSuggestions);   // a notice's count changed (renderer/jobs-notices.js)
   document.addEventListener('rescore-ask', () => RUN.rescore());   // ⌘K's Re-score N (pages/nav.js): the same dialog as the row's button
   document.addEventListener('rescore-state', () => { if (lastArgs) redraw(); else renderJobsSuggestions(); });   // old scores read, or a re-score started or ended (pages/rescore-run.js)
