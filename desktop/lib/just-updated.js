@@ -1,7 +1,7 @@
 // The version this start was updated to, told to the window once, so it can link to what is new in it (pages/whats-new.js).
 // Why (owner, 14 Dec 2026: "when the users make the update, can we show them a link to the full changelog?"): the "New in this version" card shows only when a release lists something, so a fixes-only update said nothing.
 // Guard: test/unit/main/just-updated.test.js.
-import {changelogOf} from './build-handlers.js';
+import {changelogOf} from '../renderer/changelog-url.js';
 import {newer} from './updater.js';
 
 let version = '';

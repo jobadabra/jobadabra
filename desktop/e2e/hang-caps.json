@@ -602,6 +602,20 @@
         "provisional": true,
         "reason": "provisional: 3 x its slowest calm sample, 30 s floor, rounded up to 5 s; regenerate after 5 main runs (tools/e2e-step-timings.mjs)"
       },
+      "a toast says the new version is ready, once: the next check that finds it says nothing": {
+        "seconds": 30,
+        "n": 1,
+        "maxSeconds": 1,
+        "provisional": true,
+        "reason": "provisional: 3 x its slowest calm sample, 30 s floor, rounded up to 5 s; regenerate after 5 main runs (tools/e2e-step-timings.mjs)"
+      },
+      "Update opens the pop-up with the changelog link, also when the notes cannot be read, and Later installs nothing": {
+        "seconds": 30,
+        "n": 1,
+        "maxSeconds": 1,
+        "provisional": true,
+        "reason": "provisional: 3 x its slowest calm sample, 30 s floor, rounded up to 5 s; regenerate after 5 main runs (tools/e2e-step-timings.mjs)"
+      },
       "a pre-release the gate has not approved is never offered, even on the beta channel": {
         "seconds": 30,
         "n": 4,

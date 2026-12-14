@@ -79,6 +79,8 @@ export function bestSession() {
 }
 /** Whether a form is being filled right now (the hints wait: pages/feature-hints.js). */
 export const fillingNow = () => sessionList.some(item => !item.endedAt && urgency(item) === 2);
+/** Whether applications are running: one is being filled, or the next of a batch waits its turn (the toast about a new version waits: pages/update.js). */
+export const applyingNow = () => fillingNow() || sessionList.some(item => !item.endedAt && item.background?.state === 'queued');
 // The menu's foot: "1 session needs you" (amber), "2 sessions open" (blue), "1 session filled" (green), else how many there are.
 function renderNavBadge() {
   const open = sessionList.filter(item => !item.endedAt || sessionReview(item, formReady(item)));

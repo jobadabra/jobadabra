@@ -56,7 +56,8 @@ export function hintLine(hint, doors = {}, done = () => {}) {
 
 let busy = () => false, draft = () => {}, doors = {};
 const unseen = () => document.hidden || !!document.querySelector('dialog[open]') || $('app').hidden || !$('wizard').hidden;   // nothing shown now would be seen
-const quiet = () => unseen() || !!document.querySelector('.menu-tour') || busy();
+/** Nothing may come up by itself now: it would not be seen, or forms are being filled. */
+export const quiet = () => unseen() || !!document.querySelector('.menu-tour') || busy();
 
 /** The hint for a place now, or null. */
 export const hintAt = async (place, context = {}) => (quiet() ? null : ask({ask: 'hint', place, ...context}));
