@@ -1,0 +1,61 @@
+// A Gmail check whose mail server does not answer, from the engine's read to what the app says and counts (Sentry JOB-PILOTTO-APP-5J, 14 Dec 2026); registered by journeys.test.js.
+// The engine's real check (src/ai/mail.py) runs against a server on this computer, in a temporary data folder, with no AI, no Keychain and no real mailbox.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {mailEnding} from '../lib/everyday-flows.js';
+import {mailProblem} from '../lib/run-result.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+// The reader is the real one, given the local address and a short wait (30 s in the app); the AI is a stand-in that is never asked, as no email arrives.
+const CHECK = `
+import sys
+from unittest import mock
+from src.ai import engine, mail
+from src.sources import gmail_truto
+gmail_truto.TIMEOUT = 1
+reader = gmail_truto.GmailTruto('t' * 43, 'acc-1', site=sys.argv[1])
+with mock.patch.object(mail, 'reader', return_value=reader), mock.patch.object(engine, 'client', return_value=object()):
+    sys.exit(mail.main(['--no-calendar']))
+`;
+
+/** One whole check against a mail server that stays silent for its first `silent` requests -> {code, said, asked}. */
+async function check(t, silent) {
+  let asked = 0;
+  const server = http.createServer((request, response) => {
+    request.resume();
+    if (++asked > silent) response.setHeader('content-type', 'application/json').end(JSON.stringify({result: []}));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-mail-silent-'));
+  t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(home, {recursive: true, force: true}); });
+  const env = {...process.env, JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, JOBADABRA_STORE: 'sqlite', NOTION_TOKEN: '', PYTHONUTF8: '1'};
+  const child = spawn(python, ['-c', CHECK, `http://127.0.0.1:${server.address().port}`], {cwd: root, env});
+  let said = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { said += data; });
+  const code = await new Promise(resolve => child.on('close', resolve));
+  return {code, said, asked};
+}
+
+test('scenario: the mail server never answers: the check asks twice, ends normally and says Gmail did not answer; Flow health counts it', async t => {
+  const {code, said, asked} = await check(t, Infinity);
+  assert.equal(code, 0, said);
+  assert.equal(asked, 2, 'once more, never a third time');
+  assert.doesNotMatch(said, /Traceback/);
+  const problem = mailProblem(said);
+  assert.equal(problem, 'not checked: Gmail did not answer; it runs again later');
+  assert.deepEqual(mailEnding({ok: false, problem}), {outcome: 'failed', reason: 'unreachable'}, 'a silent relay may be ours, so it is counted, not called the person\'s turn');
+});
+
+test('scenario: the mail server is slow once: the check goes on as if nothing happened', async t => {
+  const {code, said} = await check(t, 1);
+  assert.equal(code, 0, said);
+  assert.equal(mailProblem(said), null);
+  assert.match(said, /^Mail: 0 new email/m);
+});
