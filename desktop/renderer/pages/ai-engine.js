@@ -51,6 +51,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     if (id === inUse() || id === `family-${familyInUse()}`) return [t('aiSwitch.inUse'), 'good'];
     return id === notYet() || (trying && id === `family-${familyOf(trying)}`) ? [t('aiSwitch.notYet'), 'warn'] : null;
   };
+  const staysLine = () => (context === 'settings' && !trying && notYet() ? [el('p', 'muted small engine-not-yet', t('aiSwitch.stays', {name: stays()}))] : []);   // a company opened, nothing tried yet
   // A company's click in Settings: its AI in use is shown again; a company with one way in, or whose plan program already works, goes on to that one (owner, 14 Dec 2026:
   // "Yes, switch directly"; replaces his 16 Oct "only opens its two cards" for those); any other only opens its cards.
   const openedCompany = id => {
@@ -102,7 +103,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const parts = [head];
     parts.push(free, el('p', 'muted small engine-own', TEXT.ownAccount), familyCards(), el('p', 'muted small engine-quality', TEXT.ownQuality), el('p', 'muted small engine-headroom', TEXT.ownHeadroom));
     if (cards) parts.push(cards);
-    if (context === 'settings' && !trying && notYet()) parts.push(el('p', 'muted small engine-not-yet', t('aiSwitch.stays', {name: stays()})));
+    parts.push(...staysLine());
     if (shown.note) parts.push(el('p', 'muted small engine-notice', TEXT.plans[family].notice));   // under the selected card, quiet: it asks for nothing (owner, 24 Oct and 14 Dec 2026)
     // Only the picked subscription card says more: one line (ready, or what is missing), the rest folded under "More about this".
     const aboutCli = !!CLI_OF[family] && (trying || picked) === CLI_OF[family];
