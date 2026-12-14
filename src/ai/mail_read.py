@@ -113,14 +113,14 @@ def invited(email):
 
 def classify(client, model, apps, items, stats=None, corrected=''):
     """Haiku results for items (dicts with from, subject, date, body), in batches; index -> result. corrected: the owner's own corrections (not_a_job.examples)."""
-    results = {}
+    results, corrections = {}, corrected and f'\n\n{corrected}'   # a plain slot of the system text: tools/ai-format-python-capture.py reads it
     for start in range(0, len(items), BATCH):
         chunk = items[start:start + BATCH]
         text = '\n\n'.join(f"### Item {start + i}\nFrom: {m['from']}\nDate: {m['date']}\nSubject: {m['subject']}{invited(m)}\n\n{m['body'][:3000]}"
                            for i, m in enumerate(chunk))
         response = client.messages.create(
             model=model, max_tokens=4000,
-            system=[{'type': 'text', 'text': SYSTEM + (f'\n\n{corrected}' if corrected else '') + '\n\nApplications:\n' + (listing(apps) or '(none)'),
+            system=[{'type': 'text', 'text': SYSTEM + corrections + '\n\nApplications:\n' + (listing(apps) or '(none)'),
                      'cache_control': {'type': 'ephemeral'}}],
             messages=[{'role': 'user', 'content': text}],
             output_config=engine.structured(SCHEMA, model, 'low'),

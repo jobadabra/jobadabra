@@ -171,7 +171,7 @@ def capture_engine(prompts=False):
         entries[-1].update(kind='app.interview', baseSystem=interviews.SYSTEM)
     mail_config = load('src/ai/mail_config.py', ['OUTREACH', 'KINDS', 'BATCH', 'SCHEMA', 'SYSTEM'],
                        REPLY='Reply received', employer_feedback=NS(RECEIVED='Feedback received'))
-    mail = load('src/ai/mail_read.py', ['classify'], SYSTEM=mail_config.SYSTEM, SCHEMA=mail_config.SCHEMA,
+    mail = load('src/ai/mail_read.py', ['invited', 'classify'], SYSTEM=mail_config.SYSTEM, SCHEMA=mail_config.SCHEMA,
                 BATCH=mail_config.BATCH, listing=lambda apps: '', engine=engine, cost=NS(add=lambda *a: None))
     client = Client({'results': []})
     mail_items = [dict(subject='Fixture subject', body='Fixture mail text',
@@ -411,7 +411,7 @@ def mixed_prompt_template(entry, source, template, joins):
                             ('src/ai/score_search.py', 'block'), ('src/ai/locations.py', 'block'),
                             ('src/ai/hints.py', 'TEMPLATES'), ('src/ai/hints.py', 'text'), ('src/ai/score_evidence.py', 'NOTE')],
                'app.enrich': [('src/ai/enrich.py', 'AGAIN')],
-               'app.interview': [('src/ai/interviews_ai.py', 'analyse')], 'mail': [('src/ai/mail_read.py', 'listing')]}
+               'app.interview': [('src/ai/interviews_ai.py', 'analyse')], 'mail': [('src/ai/mail_read.py', 'listing'), ('src/ai/mail_read.py', 'invited')]}
     entry['itemTemplates'] += [dict(instructions=strings(node)) for source, name in helpers[entry['kind']]
                               for node in ast.parse(read(source)).body if getattr(node, 'name', None) == name
                               or isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)]
