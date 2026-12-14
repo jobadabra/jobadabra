@@ -8,8 +8,8 @@ import urllib.parse
 HOST = re.compile(r'[a-z0-9.-]+\.[a-z]{2,}')
 URL = re.compile(r'https://[^\s#]{4,200}')
 OTHER_BRACES = re.compile(r'\{(?!role\}|place\})')
-NEEDS_BODY = {'layout': 'recipe', 'browser_read': 'read', 'route': 'route'}
-KINDS = ('jobpage', 'browser', 'dead', 'layout', 'board', 'browser_read', 'route')
+NEEDS_BODY = {'layout': 'recipe', 'browser_read': 'read', 'route': 'route', 'board_host': 'board'}
+KINDS = ('jobpage', 'browser', 'dead', 'layout', 'board', 'browser_read', 'route', 'board_host')
 
 
 def _board_ok(fact, host):
@@ -32,6 +32,8 @@ def takes(fact):
         return bool(URL.fullmatch(fact.get('url') or ''))
     if kind == 'board':
         return _board_ok(fact, host)
+    if kind == 'board_host':   # a board the person added: its name and countries, never an address (src/sources/added_boards.py)
+        return not fact.get('url') and bool((fact.get('board') or {}).get('countries'))
     return kind not in NEEDS_BODY or bool(fact.get(NEEDS_BODY[kind]))
 
 

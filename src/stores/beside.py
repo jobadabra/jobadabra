@@ -1,7 +1,7 @@
 """The run's store for a thread that writes Job Matches beside the run's own thread (src/daily_search_scoring.py: the waiting jobs scored while the
 search reads). A SQLite connection belongs to the thread that opened it (sqlite3's check_same_thread), so on this Mac's store the thread gets a
 connection of its own to the same tracker file; Notion and the memory store hold nothing bound to a thread and are shared as they are.
-Only `matches` is replaced: the thread writes nothing else. Tests: tests/unit/stores/test_store_beside.py."""
+Only `matches` (written) and `employers` (read: the boards the person added, src/sources/boards_first.py) are replaced. Tests: tests/unit/stores/test_store_beside.py."""
 import contextlib
 import dataclasses
 
@@ -19,7 +19,7 @@ def opener(stores):
         from . import sqlite
         db = sqlite.connect(path)
         try:
-            yield dataclasses.replace(stores, matches=sqlite.Matches(db))
+            yield dataclasses.replace(stores, matches=sqlite.Matches(db), employers=sqlite.Employers(db))
         finally:
             db.close()
     return here

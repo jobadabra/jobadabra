@@ -33,7 +33,7 @@ class TheSliceNeverWaitsForTheWebSearch(unittest.TestCase):
         after it, past the read cut: board jobs on a first run in 1 of 49 runs since 26 Oct."""
         source = (Path(__file__).resolve().parents[3] / 'src' / 'daily_search.py').read_text()
         body = source[source.index('def search('):]
-        self.assertLess(body.index('start_boards_first(listed=first_jobs.board_jobs)'), body.index('first_jobs.run('), 'the lane starts before the slice')
+        self.assertLess(body.index('start_boards_first(listed=first_jobs.board_jobs'), body.index('first_jobs.run('), 'the lane starts before the slice')
         self.assertIn('lane=first,', body, 'the slice keeps and shows the lane\'s groups as they land')
         self.assertNotIn('boards_first.run(', body, 'no board read waits after the slice')
 

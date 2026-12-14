@@ -83,6 +83,8 @@ def pool_facts():
             out.setdefault('route', {})[fact['host']] = fact['route']   # how a site's posting text is read (src/sources/read_routes.py)
         elif isinstance(fact, dict) and fact.get('kind') == 'layout' and isinstance(fact.get('host'), str):
             out.setdefault('layout', {})[fact['host']] = fact.get('recipe')
+        elif isinstance(fact, dict) and fact.get('kind') == 'board_host' and isinstance(fact.get('host'), str) and isinstance(fact.get('recipe'), dict):
+            out.setdefault('board_host', {})[fact['host']] = {'countries': fact['recipe'].get('countries') or []}   # a board people added (src/ai/board_ideas.py served)
         elif isinstance(fact, dict) and fact.get('kind') == 'board' and isinstance(fact.get('host'), str) and isinstance(fact.get('recipe'), dict):
             out.setdefault('board', {})[fact['host']] = {'url': fact.get('url'), 'countries': fact['recipe'].get('countries') or [],
                                                          'relevant': _cells(fact.get('relevant')),

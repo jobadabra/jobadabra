@@ -274,8 +274,8 @@ def site_facts(limit=300, db=None):
         add(visits.host_of(url), 'dead', str(url).split('#')[0].split('?')[0])
     from .sources import refused_reads   # what this install's browser met on refused sites (owner, 20 Oct 2026: every install learns from it)
     out += [fact for fact in refused_reads.shared() if re.fullmatch(r'[a-z0-9.-]+\.[a-z]{2,}', fact['host'])]
-    from .sources import read_routes
-    out += read_routes.facts()   # which way a site's posting text is read, as the pool's fixed words
+    from .sources import added_boards, read_routes
+    out += read_routes.facts() + added_boards.facts()   # which way a site's posting text is read; the boards the person added (name and countries, never the address)
     from . import site_facts_gate
     return site_facts_gate.shareable(out)[:limit]
 
