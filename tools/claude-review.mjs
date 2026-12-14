@@ -105,6 +105,22 @@ export function submitReview(payload, post) {
   throw last;
 }
 
+/** The ids of our own reviews that still block the PR: `reviews` is GitHub's REST list ({id, user:{login}, state, body}). Ours = posted by the Actions login AND carrying our marker; a person's review, or another workflow's, is never in it. */
+export const blockingReviews = reviews => (Array.isArray(reviews) ? reviews : []).filter(r => r?.state === 'CHANGES_REQUESTED' && r.user?.login === `${BOT}[bot]` && MARK.test(r.body || '')).map(r => r.id);
+
+/** After an approval: dismisses our own older "Changes requested". A refusal is only said in the log: the review itself is posted. -> how many were dismissed.
+ * Why (14 Dec 2026, #4713): our approvals are posted as comments, which GitHub does not count, so an approved, green PR stayed blocked by our first review. */
+export function clearBlocks(repo, number, head, run = gh) {
+  let cleared = 0;
+  try {
+    for (const id of blockingReviews(JSON.parse(run('api', `repos/${repo}/pulls/${number}/reviews?per_page=100`)))) {
+      try { run('api', '-X', 'PUT', `repos/${repo}/pulls/${number}/reviews/${id}/dismissals`, '-f', `message=superseded by the approval of ${head.slice(0, 7)}`); cleared += 1; }
+      catch (error) { console.error(`claude-review: review ${id} not dismissed: ${error.message}`); }
+    }
+  } catch (error) { console.error(`claude-review: the older reviews could not be read: ${error.message}`); }
+  return cleared;
+}
+
 /** Tokens, turns and time of the run from the action's execution file (an array of Claude Code messages; the last "result" message), as one summary line; '' when unreadable. */
 export function usageLine(messages) {
   const result = [...(Array.isArray(messages) ? messages : [])].reverse().find(m => m?.type === 'result');
@@ -183,7 +199,8 @@ function gate(env = process.env, run = gh) {
   summary(`Claude review of #${number} on ${pr.head.slice(0, 7)}: ${verdict.reason}; review ${today + 1} of ${cap} today${from ? `; diff since ${from.slice(0, 7)}` : ''}.`);
 }
 
-function post(env = process.env, run = gh) {
+/** Posts the review of the head, unless it moved meanwhile; an approval also lifts our own older blocks. */
+export function post(env = process.env, run = gh) {
   const repo = env.GITHUB_REPOSITORY, number = env.PR, head = env.HEAD;
   let result;
   try { result = JSON.parse(env.STRUCTURED || ''); } catch { throw new Error('claude-review: the run returned no structured review (its output is not JSON)'); }
@@ -193,6 +210,7 @@ function post(env = process.env, run = gh) {
   const file = path.join(os.tmpdir(), `claude-review-${process.pid}.json`);
   const posted = submitReview(payload, p => { fs.writeFileSync(file, JSON.stringify({commit_id: head, ...p})); run('api', '-X', 'POST', `repos/${repo}/pulls/${number}/reviews`, '--input', file); });
   summary(`Claude review of #${number} posted on ${head.slice(0, 7)}: ${posted.event}, ${posted.inline} inline comment(s), ${(result.findings || []).length} finding(s).`);
+  if (verdictOf(result.findings) === 'APPROVE') { const cleared = clearBlocks(repo, number, head, run); if (cleared) summary(`Claude review of #${number}: ${cleared} older "Changes requested" of ours dismissed.`); }
   try { const line = usageLine(JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8'))); if (line) summary(line); } catch { /* no execution file: no usage line */ }
 }
 
