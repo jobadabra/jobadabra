@@ -10,6 +10,8 @@ import path from 'node:path';
 import * as critical from './critical.js';
 import {log as appLog} from './log.js';
 import * as pipeline from './pipeline.js';
+import {saidLine} from './pipeline-lines.js';
+import {errorLineOf} from './run-failure.js';
 import {byStore} from './store/words.js';
 import {writePrivate} from './private-file.js';
 
@@ -201,7 +203,7 @@ async function notionCall(storage, args, run) {
   const lines = [];
   const {stdout} = await run(storage, ['src.ai.interviews', ...args], line => lines.push(line));
   try { return JSON.parse(String(stdout).trim().split('\n').pop()); } catch {
-    return {ok: false, error: lines.filter(Boolean).pop() || byStore(storage, 'Notion could not be reached', 'The interview could not be read or saved')};
+    return {ok: false, error: saidLine(lines) || byStore(storage, 'Notion could not be reached', 'The interview could not be read or saved'), detail: errorLineOf(lines)};
   }
 }
 
@@ -209,7 +211,7 @@ async function notionCall(storage, args, run) {
 // so too, but the log is where a failure that only shows as "nothing on the page" is found.
 export async function saved(storage, run = pipeline.run, log = appLog) {
   const result = await notionCall(storage, ['list'], run);
-  if (!result?.ok) log('interviews', `library read failed: ${String(result?.error || 'no answer').slice(0, 300)}`);
+  if (!result?.ok) log('interviews', `library read failed: ${String(result?.detail || result?.error || 'no answer').slice(0, 300)}`);   // detail: the crash's own line, for the log only
   else if (result.insight_error) log('interviews', `insights unreadable (the library still shows): ${String(result.insight_error).slice(0, 300)}`);
   return result;
 }
@@ -230,7 +232,7 @@ async function refreshOnce(storage, run) {
   const lines = [];
   const {stdout} = await run(storage, ['src.ai.interview_insights', 'refresh'], line => lines.push(line));
   try { return JSON.parse(String(stdout).trim().split('\n').pop()); } catch {
-    return {ok: false, error: lines.filter(Boolean).pop() || 'Could not refresh the insights'};
+    return {ok: false, error: saidLine(lines) || 'Could not refresh the insights'};
   }
 }
 
@@ -246,7 +248,7 @@ export async function insightStep(storage, text, done, run = pipeline.run) {
   const lines = [];
   const {stdout} = await run(storage, ['src.ai.interview_insights', 'step', '--text', String(text), '--done', done ? 'yes' : 'no'], line => lines.push(line));
   try { return JSON.parse(String(stdout).trim().split('\n').pop()); } catch {
-    return {ok: false, error: lines.filter(Boolean).pop() || 'Could not save the tick'};
+    return {ok: false, error: saidLine(lines) || 'Could not save the tick'};
   }
 }
 
@@ -313,7 +315,7 @@ export async function review(storage, pageId, run = pipeline.run) {
   const {code} = await run(storage, [...pipeline.dailyArgs(storage, {mode: 'interview', interview: pageId})], line => lines.push(line));
   const done = lines.find(line => line.startsWith('Interview analysed'));
   if (code !== 0 || !done) {
-    return {ok: false, error: lines.map(line => line.replace(/<[^>]+>/g, '')).filter(Boolean).pop() || 'The review failed'};
+    return {ok: false, error: saidLine(lines.map(line => line.replace(/<[^>]+>/g, ''))) || 'The review failed'};
   }
   return {ok: true, summary: done.replace(/ https:\S+$/, ''), url: (done.match(/https:\/\/\S+$/) || [''])[0]};
 }

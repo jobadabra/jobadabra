@@ -27,9 +27,10 @@ def ask(stores, email, result, suggested, index, lines, stats):
                       interview_at=result.get('interview_at') or '',
                       changes=changes_of({}, email, result.get('feedback') or '', read=result))
     index[0].add(email['id'])
-    guess = f" (maybe {_label(suggested)})" if suggested is not None else ''
+    company = result.get('company') or ''
+    guess = cards.words('mail.maybe', {'job': _label(suggested)}) if suggested is not None else cards.words('mail.noneThere', {'company': escape(company)}) if company else ''
     lines.append(cards.block(cards.words('mail.whichJob'), cards.join('', [escape(result.get('company') or email['subject'][:60]), ': ',
-                              escape(result.get('summary') or kind), cards.words('mail.maybe', {'job': _label(suggested)}) if suggested is not None else '']),
+                              escape(result.get('summary') or kind), guess]),
                               cards.fact(cards.words('notice.nextStep'), cards.words('mail.answerFocus'))))
     if stats is not None:
         stats.setdefault('updates', []).append(f"{kind} · {result.get('company') or subject[:60]} — which job?"[:140])

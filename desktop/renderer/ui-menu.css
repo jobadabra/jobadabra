@@ -2,10 +2,8 @@
 /* ⋯ button and its menu */
 .ui-more { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--ink); border-radius: var(--r-sm); flex: none; }
 .ui-more[aria-expanded="true"], .ui-more:hover { background: var(--bg); }
-/* On a job: the word beside the dots and a stronger outline, so the menu is seen next to Apply (owner, 13 Dec 2026). A board card is too narrow for the word. */
-.ui-more.is-labelled { width: auto; padding: 0 var(--sp-2); display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-.ui-more.is-labelled, .board-card .ui-more { border-color: var(--line-strong); }
-@media (max-width: 900px) { .ui-more.is-labelled { width: 32px; padding: 0; justify-content: center; } .ui-more.is-labelled span { display: none; } }   /* no room for the word beside Apply: the page scrolled sideways in a 640 px window */
+/* On a job: a stronger outline, so the dots are seen next to Apply (owner, 13 and 14 Dec 2026: more visible, the dots alone). */
+:is(.job-row, .board-card) .ui-more { border-color: var(--line-strong); }
 .ui-menu { position: fixed; z-index: 60; min-width: 190px; display: grid; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-md); padding: 5px; box-shadow: var(--shadow-lg); }
 .ui-menu.is-picture { position: static; justify-self: end; }   /* the tour's drawing of an open menu (pages/tour-sample.js) */

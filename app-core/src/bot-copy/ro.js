@@ -28,6 +28,7 @@ export default {
   "focusDoneSaved": "Marcat ca răspuns trimis.",
   "focusFeedbackSaved": "Marcat ca rezolvat.",
   "focusDismissed": "Respins",
+  "focusNotJob": "Eliminat. Jobadabra ține cont de asta.",
   "focusAsk": "Respingi oferta? Atinge din nou",
   "focusTapAgain": "Atinge din nou",
   "thanks": "Mulțumim — observațiile viitoare vor ține cont de asta.",

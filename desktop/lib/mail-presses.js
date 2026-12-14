@@ -9,8 +9,8 @@ import {telegramEnv} from './telegram.js';
 
 const URL_OF = `${FREE_BASE.replace(/\/api\/ai$/, '')}/api/mail/presses`;   // GET /api/mail/presses, POST /api/mail/presses/applied
 const SOON = 20_000, EVERY = 5 * 60_000;
-// The answer can never be written any more: feedback asked for, received or skipped since the mail went (app-core/src/notion-events.js, src/feedback.py act).
-const NO_LONGER_FITS = /already requested or received/i;
+// The answer can never be written any more: feedback asked for, received or skipped since the mail went (app-core/src/notion-events.js, src/feedback.py act), or the e-mail is gone (src/ai/not_a_job.py).
+const NO_LONGER_FITS = /already requested or received|no longer in your list/i;
 
 const written = storage => storage.settings().mailPressesWritten || [];
 

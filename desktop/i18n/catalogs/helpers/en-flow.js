@@ -290,6 +290,7 @@ export const messages = {
   "runsTimesDaily": "runs {count} times a day",
   "scheduleNext": "{every} · next {day} {clock}",
   "emailNames": "The email names {company} but doesn't specify the role.",
+  "noneThere": "No {company} application found.",
   "invitationNames": "The invitation names {company} but doesn't specify the role.",
   "emailUnclear": "The check couldn't tell which job this is about, so it moved nothing.",
   "emailLinkPicked": "This email will be linked to the job you pick.",

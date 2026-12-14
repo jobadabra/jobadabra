@@ -106,16 +106,21 @@ def listing(apps):
                      for i, r in enumerate(apps))
 
 
-def classify(client, model, apps, items, stats=None):
-    """Haiku results for items (dicts with from, subject, date, body), in batches; index -> result."""
-    results = {}
+def invited(email):
+    """The line that tells the AI an item is a calendar invitation and its time. Why (owner, 14 Dec 2026): code turned every relevant invitation into an interview; now the AI decides, so it gets the fact."""
+    return f"\nCalendar invitation for: {email['invite_at']}" if email.get('invite_at') else ''
+
+
+def classify(client, model, apps, items, stats=None, corrected=''):
+    """Haiku results for items (dicts with from, subject, date, body), in batches; index -> result. corrected: the owner's own corrections (not_a_job.examples)."""
+    results, corrections = {}, corrected and f'\n\n{corrected}'   # a plain slot of the system text: tools/ai-format-python-capture.py reads it
     for start in range(0, len(items), BATCH):
         chunk = items[start:start + BATCH]
-        text = '\n\n'.join(f"### Item {start + i}\nFrom: {m['from']}\nDate: {m['date']}\nSubject: {m['subject']}\n\n{m['body'][:3000]}"
+        text = '\n\n'.join(f"### Item {start + i}\nFrom: {m['from']}\nDate: {m['date']}\nSubject: {m['subject']}{invited(m)}\n\n{m['body'][:3000]}"
                            for i, m in enumerate(chunk))
         response = client.messages.create(
             model=model, max_tokens=4000,
-            system=[{'type': 'text', 'text': SYSTEM + '\n\nApplications:\n' + (listing(apps) or '(none)'),
+            system=[{'type': 'text', 'text': SYSTEM + corrections + '\n\nApplications:\n' + (listing(apps) or '(none)'),
                      'cache_control': {'type': 'ephemeral'}}],
             messages=[{'role': 'user', 'content': text}],
             output_config=engine.structured(SCHEMA, model, 'low'),

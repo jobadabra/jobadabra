@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Du kannst gerade nicht benachrichtigt werden",
   "nothingReachBody": "Vollautomatik ist an und läuft weiter. Wenn eine Bewerbung dich braucht, können wir dich aber nicht benachrichtigen. Füge eine E-Mail-Adresse hinzu oder verbinde Telegram.",
   "doneNotChecked": "{name} nicht geprüft",
+  "doneNoAnswer": "{who} hat nicht geantwortet",
   "doneProblems": "{name} hatte Probleme",
   "doneTimed": "{name} am Zeitlimit beendet",
   "doneWarnings": "{name} mit Warnungen abgeschlossen",
@@ -372,5 +373,13 @@ export const messages = {
   "yourTurnFields": {
     "one": "Du bist dran: noch {count} Feld, dann in Chrome senden",
     "other": "Du bist dran: noch {count} Felder, dann in Chrome senden"
-  }
+  },
+  "unusableTitle": "{name} konnte deine Jobs nicht bewerten",
+  "unusableWhy": {"one": "Die ersten fünf Antworten waren nicht verwendbar, deshalb wurde die Bewertung gestoppt. {count} Job wartet auf eine Bewertung.", "other": "Die ersten fünf Antworten waren nicht verwendbar, deshalb wurde die Bewertung gestoppt. {count} Jobs warten auf eine Bewertung."},
+  "unusableHint": "Die integrierte KI liest dein Profil und diese Jobs über unseren KI-Dienst. Deine KI in den Einstellungen bleibt gleich.",
+  "unusableBuiltIn": "Integrierte KI für diese Suche verwenden",
+  "unusableAgain": "Erneut versuchen",
+  "freeLimitWhy": {"one": "Dein {name}-Schlüssel hat sein kostenloses Limit erreicht. {count} Job wartet auf eine Bewertung.", "other": "Dein {name}-Schlüssel hat sein kostenloses Limit erreicht. {count} Jobs warten auf eine Bewertung."},
+  "keyLimitWhy": {"one": "Dein {name}-Schlüssel hat sein Limit erreicht. {count} Job wartet auf eine Bewertung.", "other": "Dein {name}-Schlüssel hat sein Limit erreicht. {count} Jobs warten auf eine Bewertung."},
+  "tooOldWhy": {"one": "Diese Version von {name} ist zu alt für Jobadabra. {count} Job wartet auf eine Bewertung.", "other": "Diese Version von {name} ist zu alt für Jobadabra. {count} Jobs warten auf eine Bewertung."}
 };

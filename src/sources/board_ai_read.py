@@ -8,7 +8,7 @@ def _own_country(board):
     """The one country a general job board was proposed for, as the place of its jobs that name none (24 Oct 2026: the AI page reader read a Moldovan
     board's IT field as 8 jobs with no place, and every one failed the place check). A sector or remote board lists jobs from anywhere: no place."""
     countries = board.get('countries') or []
-    return countries[0] if board.get('source_kind') == 'general' and len(countries) == 1 else ''
+    return countries[0] if board.get('source_kind') == 'general' and len(countries) == 1 and not board.get('country_unsure') else ''
 
 
 def _shaped(board, found):
@@ -22,9 +22,9 @@ def _read_by_ai(board, search, fetch):
     board whose page rules gave jobs but none relevant (owner, 19 Oct 2026: a music board's menu, "Berufe beginnend mit a: ... z:", was
     read as 30 jobs). [] with the reader off or no answer."""
     from .found_boards import _places, _terms
-    if careers.READER is None:   # the page reader is off (tests, a user who keeps pages from the AI): nothing is fetched
+    if careers.READER is None or board.get('country_unsure'):   # the page reader is off (tests, a user who keeps pages from the AI): nothing is fetched
         return []
-    place = (_places(search) or [''])[0] if '{place}' in board['search_url'] else ''
+    place = (_places(search, board) or [''])[0] if '{place}' in board['search_url'] else ''
     with stage.guard('found boards: AI page read') as caught:
         url, page = board_paths.read(fetch, board, _terms(search, 1)[0], place)   # in the board's own charset (board_paths.read)
     if caught:   # the page does not answer now: the other ways stand

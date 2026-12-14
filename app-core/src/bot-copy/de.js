@@ -28,6 +28,7 @@ export default {
   "focusDoneSaved": "Als beantwortet markiert.",
   "focusFeedbackSaved": "Als erledigt markiert.",
   "focusDismissed": "Verworfen",
+  "focusNotJob": "Entfernt. Jobadabra lernt daraus.",
   "focusAsk": "Angebot verwerfen? Nochmals tippen",
   "focusTapAgain": "Nochmals tippen",
   "thanks": "Danke — künftige Erkenntnisse berücksichtigen das.",

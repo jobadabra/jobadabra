@@ -10,6 +10,7 @@ import * as notionGate from './notion-gate.js';
 import * as pipeline from './pipeline.js';
 import * as poolShare from './pool-share.js';
 import * as reminders from './interview-reminders.js';
+import {notificationLanguage} from './notification-language.js';
 import * as runHistory from './run-history.js';
 import * as startupMove from './startup-move.js';
 import * as telegramCloud from './telegram-cloud.js';
@@ -127,7 +128,7 @@ export function registerBackgroundHandlers(ctx) {
       if (!items.length) return;
       const next = {...sent};
       for (const item of items) {
-        const words = reminders.text(item);
+        const words = reminders.text(item, notificationLanguage(storage));
         notify(words.title, words.body, () => toWindow('openInterviews'), 'info', {system: true, place: {view: 'interviews'}});   // in front too: a missed interview costs the most (owner, 13 Dec 2026)
         for (const key of item.keys) next[key] = true;
       }

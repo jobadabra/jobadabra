@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Rien ne peut vous prévenir actuellement",
   "nothingReachBody": "L'automatisation complète est activée et continue. Mais si une candidature a besoin de vous, nous ne pouvons pas vous prévenir. Ajoutez une adresse e-mail ou connectez Telegram.",
   "doneNotChecked": "{name} non vérifié",
+  "doneNoAnswer": "{who} n’a pas répondu",
   "doneProblems": "{name} a rencontré des problèmes",
   "doneTimed": "{name} terminé à la limite de temps",
   "doneWarnings": "{name} terminé avec avertissements",
@@ -321,5 +322,13 @@ export const messages = {
   "skippedJobs": {"one":"{count} offre ignorée ({ids}) : {reason}","other":"{count} offres ignorées ({ids}) : {reason}","many":"{count} offres ignorées ({ids}) : {reason}"},
   "readFormFields": {"one":"Formulaire lu : {count} champ obligatoire","other":"Formulaire lu : {count} champs obligatoires","many":"Formulaire lu : {count} champs obligatoires"},
   "answersSuggested": {"one":"{count} réponse proposée à vérifier","other":"{count} réponses proposées à vérifier","many":"{count} réponses proposées à vérifier"},
-  "yourTurnFields": {"one":"À vous : {count} champ restant, puis envoyez dans Chrome","other":"À vous : {count} champs restants, puis envoyez dans Chrome","many":"À vous : {count} champs restants, puis envoyez dans Chrome"}
+  "yourTurnFields": {"one":"À vous : {count} champ restant, puis envoyez dans Chrome","other":"À vous : {count} champs restants, puis envoyez dans Chrome","many":"À vous : {count} champs restants, puis envoyez dans Chrome"},
+  "unusableTitle": "{name} n’a pas pu évaluer vos offres",
+  "unusableWhy": {"one": "Ses cinq premières réponses étaient inutilisables, l’évaluation s’est donc arrêtée. {count} offre attend une évaluation.", "other": "Ses cinq premières réponses étaient inutilisables, l’évaluation s’est donc arrêtée. {count} offres attendent une évaluation.", "many": "Ses cinq premières réponses étaient inutilisables, l’évaluation s’est donc arrêtée. {count} offres attendent une évaluation."},
+  "unusableHint": "L’IA intégrée lit votre profil et ces offres via notre service d’IA. Votre IA dans les paramètres reste la même.",
+  "unusableBuiltIn": "Utiliser l’IA intégrée pour cette recherche",
+  "unusableAgain": "Réessayer",
+  "freeLimitWhy": {"one": "Votre clé {name} a atteint sa limite gratuite. {count} offre attend une évaluation.", "other": "Votre clé {name} a atteint sa limite gratuite. {count} offres attendent une évaluation.", "many": "Votre clé {name} a atteint sa limite gratuite. {count} offres attendent une évaluation."},
+  "keyLimitWhy": {"one": "Votre clé {name} a atteint sa limite. {count} offre attend une évaluation.", "other": "Votre clé {name} a atteint sa limite. {count} offres attendent une évaluation.", "many": "Votre clé {name} a atteint sa limite. {count} offres attendent une évaluation."},
+  "tooOldWhy": {"one": "Cette version de {name} est trop ancienne pour Jobadabra. {count} offre attend une évaluation.", "other": "Cette version de {name} est trop ancienne pour Jobadabra. {count} offres attendent une évaluation.", "many": "Cette version de {name} est trop ancienne pour Jobadabra. {count} offres attendent une évaluation."}
 };

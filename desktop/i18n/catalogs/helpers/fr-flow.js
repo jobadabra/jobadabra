@@ -284,6 +284,7 @@ export const messages = {
   "runsTimesDaily": "{count} fois par jour",
   "scheduleNext": "{every} · prochain {day} {clock}",
   "emailNames": "L’e-mail nomme {company}, mais ne précise pas le poste.",
+  "noneThere": "Aucune candidature trouvée chez {company}.",
   "invitationNames": "L’invitation nomme {company}, mais ne précise pas le poste.",
   "emailUnclear": "La vérification n’a pas identifié l’offre et n’a donc rien déplacé.",
   "emailLinkPicked": "Cet e-mail sera lié à l’offre choisie.",

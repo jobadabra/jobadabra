@@ -4,6 +4,8 @@ No network, no key, no CLI, no SDK. Also the family rule: no run on a new engine
 test_ai_providers.py; the app's twin is desktop/test/unit/main/ai-engines-more.test.js.
 """
 import base64
+import contextlib
+import io
 import json
 import os
 import sys
@@ -15,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.ai import cost, engine, models, providers  # noqa: E402
-from src.ai.providers import antigravity_cli, claude_code, codex_cli, contract, gemini_api, openrouter_api  # noqa: E402
+from src.ai.providers import antigravity_cli, claude_code, cli_base, codex_cli, contract, gemini_api, openrouter_api  # noqa: E402
 
 SCHEMA = {'type': 'object', 'required': ['answer'], 'properties': {'answer': {'type': 'string'}, 'why': {'type': 'string'},
                                                                   'list': {'type': 'array', 'maxItems': 2, 'items': {'type': 'string'}}}}
@@ -46,7 +48,13 @@ class GeminiTests(unittest.TestCase):
             if isinstance(answer, Exception):
                 raise answer
             return answer
-        return gemini_api.GeminiApi(api_key='g-key', post=post, sleep=self.waits.append, log=lambda text: None)
+        self.clock = [1000.0]
+
+        def sleep(seconds):
+            self.waits.append(round(seconds, 1))
+            self.clock[0] += seconds
+        self.pace = gemini_api.Pace(now=lambda: self.clock[0])
+        return gemini_api.GeminiApi(api_key='g-key', post=post, sleep=sleep, log=lambda text: None, pace=self.pace)
 
     def test_the_request_google_gets(self):
         client = self.client(said('{"answer":"yes","why":null}'))
@@ -96,6 +104,46 @@ class GeminiTests(unittest.TestCase):
         self.assertTrue(cost.refused_key(caught.exception))
         self.assertEqual(self.client(refusal(429, details=[{'retryDelay': '3s'}]), said('back')).create(**ask()).content[0].text, 'back')
         self.assertEqual(self.waits, [3.0])
+
+
+    # Google's documented 429 (ai.google.dev, RetryInfo and QuotaFailure); only our own summary line of the person's run exists.
+    MINUTE = refusal(429, 'RESOURCE_EXHAUSTED', details=[
+        {'@type': 'type.googleapis.com/google.rpc.QuotaFailure', 'violations': [{'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'}]},
+        {'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '38s'}])
+
+    def test_a_spent_minute_holds_every_call_for_what_google_asks(self):
+        """A person's search, 14 Dec 2026: each step waited at most 10 s on its own and ran into the same 429 again."""
+        client = self.client(self.MINUTE, said('back'))
+        self.assertEqual(client.create(**ask()).content[0].text, 'back')
+        self.assertEqual((len(self.sent), self.waits), (2, [38.0]))
+        self.pace.hold(20)   # another step's 429: this call waits for it before it asks at all
+        client.create(**ask())
+        self.assertEqual((len(self.sent), self.waits), (3, [38.0, 20.0]))
+
+    def test_the_keys_limit_is_said_in_plain_words_once_and_names_the_model_really_asked(self):
+        client = self.client(self.MINUTE)
+        with self.assertRaises(contract.AiLimit) as caught:
+            client.create(**ask())
+        self.assertEqual(len(self.sent), 3)
+        self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: your Gemini key reached its free limit')
+        facts = contract.named(caught.exception)
+        self.assertIn('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', facts)
+        self.assertIn('model gemini-', facts)
+        self.assertNotIn('claude', facts)
+        with self.assertRaises(contract.AiLimit):   # the next step, in the same minute
+            client.create(**ask())
+        self.assertEqual(len(self.sent), 3, 'Google is not asked again')
+        self.clock[0] += 60
+        with self.assertRaises(contract.AiLimit):
+            client.create(**ask())
+        self.assertGreater(len(self.sent), 3, 'a new minute is tried')
+
+    def test_a_key_that_pays_is_not_called_free_and_a_long_wait_is_not_waited(self):
+        paid = refusal(429, 'RESOURCE_EXHAUSTED', details=[{'retryDelay': '300s'}])
+        with self.assertRaises(contract.AiLimit) as caught:
+            self.client(paid).create(**ask())
+        self.assertEqual((len(self.sent), self.waits), (1, []))
+        self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: your Gemini key reached its limit')
 
 
 class OpenRouterTests(unittest.TestCase):
@@ -157,13 +205,16 @@ def agy_result(**extra):
 
 
 class AntigravityTests(unittest.TestCase):
-    def client(self, *runs, code=0, stderr=''):
+    def client(self, *runs, code=0, stderr='', version='agy 1.5.30'):
         self.calls, runs = [], list(runs)
         antigravity_cli._models.clear()
+        antigravity_cli._versions.clear()
 
         def run(args, **options):
             if args[1:] == ['models']:
                 return SimpleNamespace(stdout=LISTED, stderr='', returncode=0)
+            if args[1:] == ['--version']:
+                return SimpleNamespace(stdout=version, stderr='', returncode=0)
             folder = Path(options['cwd'])
             agent = folder / '.agents' / 'agents' / 'jobadabra' / 'agent.md'
             schema = Path(args[args.index('--json-schema') + 1]).read_text() if '--json-schema' in args else ''
@@ -178,7 +229,9 @@ class AntigravityTests(unittest.TestCase):
         call = self.calls[0]
         self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'})
         self.assertNotRegex(' '.join(call.args), 'My CV|Secret|dangerously')
-        self.assertEqual(json.loads(call.prompt), {'event': 'user', 'message': {'content': 'My CV é'}})
+        sent = json.loads(call.prompt)
+        self.assertEqual(sent['event'], 'user')
+        self.assertTrue(sent['message']['content'].startswith('My CV é'))
         self.assertRegex(call.agent, r'(?s)^---\nname: jobadabra\n.*tools: \[\]\n.*---\nSecret rules\.$')
         self.assertIn('--sandbox', call.args)
         self.assertEqual(call.args[call.args.index('--model') + 1], 'gemini-4-hydrogen-low')
@@ -188,9 +241,69 @@ class AntigravityTests(unittest.TestCase):
         self.assertEqual((answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens, answer.usage.billing), (70, 30, 7, 'subscription'))
         self.assertEqual(cost.usd('claude-haiku-5-5', answer.usage), 0.0)
 
-    def test_an_answer_reached_with_a_tool_is_thrown_away(self):
-        with self.assertRaisesRegex(contract.AiError, 'used a tool'):
-            self.client([{'event': 'step_update', 'step_update': {'step_type': 'tool'}}, agy_result()]).create(**ask())
+    # Why (owner, 14 Dec 2026, the first real run, "fix this problem"): 0 of 60 jobs were scored. An empty `tools` list is agy's default and takes nothing away, so the
+    # model opened files instead of answering; `excludeDefaultComponents` is the documented way to take its own tools and prompt away.
+    def test_its_own_tools_and_prompt_are_left_out(self):
+        self.client([agy_result()]).create(**ask(system='Rules.'))
+        head = self.calls[0].agent.split('---')[1]
+        self.assertIn('\nexcludeDefaultComponents: true\n', head)
+        self.assertIn('\ntools: []\n', head)
+
+    def test_an_agy_too_old_to_only_answer_is_not_asked(self):
+        for version in ('1.2.0', 'agy version 1.1.28\n'):
+            with self.subTest(version=version), self.assertRaises(contract.AiLimit) as caught:
+                self.client([agy_result()], version=version).create(**ask())
+            self.assertEqual(self.calls, [])
+            self.assertEqual(cost.stop_line(caught.exception), 'AI stopped: Antigravity is too old for Jobadabra: update it')
+        for version in ('1.2.1', '1.10.0', 'no number'):   # one that does not say is asked as usual
+            self.assertEqual(self.client([agy_result()], version=version).create(**ask()).content[0].text, 'ok')
+
+    def test_an_answer_reached_with_a_tool_is_thrown_away_and_the_tool_is_named(self):
+        # The step as Google's headless page documents it (no raw output of the failed run was kept).
+        step = {'conversation_id': 'c', 'step_index': 4, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'view_file',
+                'tool_info': {'name': 'view_file', 'parameters': {'AbsolutePath': '/private/cv.pdf'}, 'output': 'private words'}}
+        with self.assertRaisesRegex(contract.AiError, r'used a tool \(view_file\)') as caught:
+            self.client([{'event': 'step_update', 'step_update': step}, agy_result()]).create(**ask())
+        self.assertNotIn('private', str(caught.exception), 'only the name: what it read stays out of the log')
+
+    def test_the_schema_is_in_the_question_and_in_the_second_ask(self):
+        """The same run: answers came without two required fields, and the second ask did not say what the fields are either."""
+        shape = {'format': {'type': 'json_schema', 'schema': {'type': 'object', 'required': ['score', 'confidence', 'requirements'], 'properties': {
+            'score': {'type': 'integer'}, 'confidence': {'type': 'string', 'enum': ['low', 'high']}, 'requirements': {'type': 'array', 'items': {'type': 'string'}}}}}}
+        short, whole = {'score': 70}, {'score': 70, 'confidence': 'high', 'requirements': ['AWS']}
+        answer = self.client([agy_result(structured_output=short)], [agy_result(structured_output=whole)]).create(**ask(output_config=shape))
+        self.assertEqual(json.loads(answer.content[0].text), whole)
+        self.assertEqual(len(self.calls), 2)
+        for call in self.calls:
+            self.assertIn('"required": ["score", "confidence", "requirements"]', json.loads(call.prompt)['message']['content'])
+            self.assertIn('--json-schema', call.args, 'its own check stays on')
+
+    def test_the_job_facts_of_a_real_add_a_job(self):
+        """A person's log, 14 Dec 2026, Add a job: `$.on_call: missing; $.contract: missing; $.confidence: missing`, then no valid answer again."""
+        from src.ai import enrich
+        shape = {'format': {'type': 'json_schema', 'schema': enrich.SCHEMA}}
+        short = agy_result(structured_output={'seniority': 'senior'})
+        for second, said in ((short, r'\(twice\): \$\.languages'), (agy_result(response='Here is what I found.'), r'\(twice\): not JSON')):
+            with self.subTest(said=said), self.assertRaisesRegex(contract.AiError, said):
+                self.client([short], [second]).create(**ask(output_config=shape))
+            for call in self.calls:
+                asked = json.loads(call.prompt)['message']['content']
+                self.assertFalse([name for name in enrich.SCHEMA['required'] if f'"{name}"' not in asked], 'every required field is in both asks')
+
+    def test_every_command_line_engines_second_ask_carries_the_schema(self):
+        """Claude Code and Codex are given the schema as a flag: the first ask leaves it there; the second, after an answer that missed it, says it."""
+        asked = []
+
+        class Native(cli_base.CliAdapter):
+            name = tool = 'native'
+            build = lambda self, request, folder, files: ([], 'Q', True)
+            call = lambda self, args, prompt, folder: (asked.append(prompt), ({}, 'end_turn'))[1]
+            answer = lambda self, data, schema: '{}' if len(asked) == 1 else '{"answer": "ok"}'
+            usage = lambda self, data: contract.Usage(0, 0, 0, 0, 'subscription', 'google', '')
+        Native(binary='/x', log=lambda text: None).create(**ask(output_config=SHAPE))
+        self.assertEqual(asked[0], 'Q')
+        self.assertIn('must match this JSON schema', asked[1])
+        self.assertIn('"answer"', asked[1])
 
     def test_what_it_cannot_do_is_refused_before_it_runs(self):
         for extra in (dict(content=[PNG]), dict(content=[PDF]), dict(tools=[{'type': 'web_search_20250305'}])):
@@ -284,6 +397,25 @@ class FamilyTests(unittest.TestCase):
         for name, spec in providers.ENGINES.items():
             if spec.key:
                 self.assertEqual(connection_test.ai_secret_name({'JOBADABRA_AI_ENGINE': name}), spec.key)
+
+
+class ChosenLineTests(unittest.TestCase):
+    """Why (14 Dec 2026): a person who believed they had switched to Claude read "Antigravity" in the log, and no line said Settings still had it."""
+
+    def test_a_run_names_its_ai_and_who_decided_it(self):
+        line = providers.chosen_line
+        self.assertEqual(line({'JOBADABRA_AI_ENGINE': 'antigravity'}), 'AI for this run: Antigravity (your Google AI plan) (the AI in use in Settings → Connections → AI)')
+        self.assertIn('Claude Code (your plan)', line({'JOBADABRA_AI_ENGINE': 'cli'}))
+        self.assertIn('Built-in AI (the AI in use', line({'JOBADABRA_AI_ENGINE': 'api', 'ANTHROPIC_API_KEY': 'JPF1.a.b'}))
+        self.assertIn('no AI was named', line({}))
+        self.assertIn('online run', line({'JOBADABRA_AI_ENGINE': 'gemini', 'GITHUB_ACTIONS': 'true'}))
+
+    def test_it_is_said_once_for_a_run_and_never_for_a_preview_or_with_no_ai(self):
+        def said(quiet, ready):
+            with mock.patch.object(providers, 'ready', lambda: ready), contextlib.redirect_stdout(io.StringIO()) as out:
+                providers.say_chosen(quiet)
+            return out.getvalue().count('AI for this run: ')
+        self.assertEqual([said(False, True), said(True, True), said(False, False)], [1, 0, 0])
 
 
 if __name__ == '__main__':

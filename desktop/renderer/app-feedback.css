@@ -1,0 +1,2 @@
+/* Send feedback stays at full strength over any dialog's dimming: its button's shape is cut out of the backdrop (--feedback-hole, set by pages/app-feedback.js), because it works there. Not over feedback's own dialog. */
+dialog:not(#app-feedback-dialog)::backdrop { clip-path: var(--feedback-hole, none); }

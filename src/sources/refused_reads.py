@@ -72,7 +72,7 @@ def _recent(kept, host, now):
 
 def _board_url(board, search):
     from . import board_paths, found_boards
-    place = (found_boards._places(search) or [''])[0] if '{place}' in board['search_url'] else ''
+    place = (found_boards._places(search, board) or [''])[0] if '{place}' in board['search_url'] else ''
     terms = found_boards._terms(search, 1)
     if not terms:
         return None

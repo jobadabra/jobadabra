@@ -9,6 +9,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {mailEnding} from '../lib/everyday-flows.js';
+import {notCheckedNotice} from '../lib/not-checked-notice.js';
 import {mailProblem} from '../lib/run-result.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -28,9 +29,11 @@ with mock.patch.object(mail, 'reader', return_value=reader), mock.patch.object(e
 /** One whole check against a mail server that stays silent for its first `silent` requests -> {code, said, asked}. */
 async function check(t, silent) {
   let asked = 0;
+  // Why (14 Dec 2026, red main on 31931d38, Windows only): it answered and closed before the request's body had arrived; a body sent to a closed connection resets it, and the check
+  // ended on that reset, not on a slow answer. The whole request is read first, as a real server does.
   const server = http.createServer((request, response) => {
-    request.resume();
-    if (++asked > silent) response.setHeader('content-type', 'application/json').end(JSON.stringify({result: []}));
+    const silentNow = ++asked <= silent;
+    request.resume().on('end', () => { if (!silentNow) response.setHeader('content-type', 'application/json').end(JSON.stringify({result: []})); });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-mail-silent-'));
@@ -51,6 +54,8 @@ test('scenario: the mail server never answers: the check asks twice, ends normal
   const problem = mailProblem(said);
   assert.equal(problem, 'not checked: Gmail did not answer; it runs again later');
   assert.deepEqual(mailEnding({ok: false, problem}), {outcome: 'failed', reason: 'unreachable'}, 'a silent relay may be ours, so it is counted, not called the person\'s turn');
+  const {title, body} = notCheckedNotice({id: 1, kind: 'mail', ok: false, problem}, 'en');
+  assert.deepEqual([title, body], ['Gmail did not answer', 'It tries again at the next check.'], 'and the person is told who, and that nothing is asked of them');
 });
 
 test('scenario: the mail server is slow once: the check goes on as if nothing happened', async t => {

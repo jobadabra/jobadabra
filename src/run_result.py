@@ -1,7 +1,7 @@
 """The versioned result of one engine process, written for the desktop app.
 
 stdout stays human text. When JOBADABRA_RESULT_FILE is set, this module writes one JSON object
-there: v, ok, run_id, warnings, job, notion_url, mail. The same run_id is the Notion "Run id"
+there: v, ok, run_id, warnings, job, notion_url, mail, added, ai (src/ai/outcome.py). The same run_id is the Notion "Run id"
 column (src/notion/cron_runs.py) and the id in logs/app.log and logs/engine.log.
 """
 import atexit
@@ -9,9 +9,12 @@ import json
 import os
 import uuid
 
+from .ai import outcome
+
 _job = None
 _notion = None
 _mail = None
+_added = None
 _published = False
 _minted = ''
 
@@ -46,6 +49,12 @@ def note_mail(code):
     _mail = code
 
 
+def note_added(outcome):
+    """How "Add a job" ended (src/daily_modes.py import_mode): {state: '' | 'unscored' | 'refused', reason, title, url}; the app words it."""
+    global _added
+    _added = outcome
+
+
 def publish(run, failed=False):
     """Write the result file. Later calls overwrite, so the end of the run wins over an earlier note.
     No file is set (a terminal, a test): nothing is written. Never raises."""
@@ -63,6 +72,8 @@ def publish(run, failed=False):
         'job': _job,
         'notion_url': _notion,
         'mail': {'skipped': _mail} if _mail else None,
+        'added': _added,
+        'ai': outcome.now(),
     }
     try:
         with open(path, 'w', encoding='utf-8') as handle:
@@ -74,8 +85,8 @@ def publish(run, failed=False):
 
 def reset():
     """Drop notes. Tests only: one process is one run."""
-    global _job, _notion, _mail, _published, _minted
-    _job = _notion = _mail = None
+    global _job, _notion, _mail, _added, _published, _minted
+    _job = _notion = _mail = _added = None
     _published = False
     _minted = ''
 

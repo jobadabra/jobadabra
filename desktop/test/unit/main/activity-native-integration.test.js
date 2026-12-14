@@ -83,7 +83,7 @@ test('Ready callbacks localize display errors after registration without changin
       response = {ok: true, jobs: [{state: 'prepared'}, {state: 'partial'}], batch: {night: `fictional-${locale}`}};
       const before = notices.length;
       assert.equal((await handlers.readyState()).owner, true);
-      assert.deepEqual(notices.at(-1), [activityText('overnightTitle'), activityText('overnight', {count: 2, left: activityText('overnightLeft', {count: 1})}), {view: 'actions'}, 'good', {stay: true}]);
+      assert.deepEqual(notices.at(-1), [activityText('overnightTitle'), activityText('overnight', {count: 2, left: activityText('overnightLeft', {count: 1})}), {view: 'actions'}, 'good']);
       await handlers.readyState();
       assert.equal(notices.length, before + 1, 'the same night is still announced once');
       response = {ok: true, jobs: []};

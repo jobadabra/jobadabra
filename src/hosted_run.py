@@ -2,6 +2,7 @@
 Spec private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §1-2. The run token is the only credential: it asks the Worker for the state (GET /api/hosted/state), is the AI key
 (x-api-key on /api/ai), and posts the one result (POST /api/hosted/result). No Notion, Gmail, Telegram or user key is ever here. Guard: tests/unit/engine/test_hosted_run.py.
 """
+import contextlib
 import io
 import json
 import os
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -160,14 +162,19 @@ def postings_or_none(env, urls):
 def run(site, token, folder, search=None):
     """One hosted run in `folder`. -> the result body that was posted. `search` is the engine process (a test swaps it)."""
     site, started = site.rstrip('/'), time.time()
-    pull_state(site, token, folder)   # none yet on the first run: the stores start empty
-    configured = pull_config(site, token, folder)
+    try:
+        pull_state(site, token, folder)   # none yet on the first run: the stores start empty
+        configured = pull_config(site, token, folder)
+    except Exception as error:   # the run ends here: without this post it stayed "running" until its token expired, and nobody knew why
+        with contextlib.suppress(OSError):   # a site that cannot be reached cannot be told either
+            _call(f'{site}/api/hosted/result', token, 'POST', json.dumps({'status': 'failed', 'matches': [], 'error': run_reason.masked(f'{type(error).__name__}: {error}')}).encode())
+        raise
     env = environment(folder, site, token, started=started)
-    status, matches = 'failed', []
+    status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
     if configured:
         try:
             before = read_matches(env)
-            done = (search or (lambda e: subprocess.run([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS], env=e, timeout=14 * 60).returncode))(env)
+            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS], env, 14 * 60)
             if done == 0:
                 after = read_matches(env)
                 matches = new_matches(before, after, postings_or_none(env, [m.get('url') for m in after if m.get('url') not in {b.get('url') for b in before}]))
@@ -175,7 +182,9 @@ def run(site, token, folder, search=None):
                 push_state(site, token, folder)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
-    body = {'status': status, 'matches': matches}
+            # a store read that crashed in its own process says why in its output, not in the error about that process
+            reason = run_reason.reason_of(error.stderr.splitlines(), error.returncode) if getattr(error, 'stderr', None) else run_reason.masked(f'{type(error).__name__}: {error}')
+    body = {'status': status, 'matches': matches, **({'error': reason} if status == 'failed' and reason else {})}
     _call(f'{site}/api/hosted/result', token, 'POST', json.dumps(body).encode())
     return body
 

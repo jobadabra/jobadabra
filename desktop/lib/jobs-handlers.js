@@ -1,6 +1,7 @@
 // The jobs and runs IPC (moved out of main.js, 8 Oct 2026): the page's view of a run, the runs list and a run's detail, checking mail, the first search,
 // the logs (days, tail, search, show), the jobs list and the calendar's jobs, the cached view and a refresh. main.js passes in the services they
 // share. Guards: the jobs, runs, logs and shared-read tests in desktop/test.
+import * as aiFree from './ai-free.js';
 import * as analyticsLib from './analytics.js';
 import * as cvlib from './cv.js';
 import * as github from './github.js';
@@ -118,7 +119,11 @@ export function registerJobsHandlers(ctx) {
     if (blocked) return blocked;
     const count = Math.max(0, Math.round(Number(why?.count) || 0));
     // A row's "Score" press: the scoring queue for found jobs without a score (lib/pipeline-tasks.js scoreQueue); on this Mac only, a cloud search scores in its own run.
-    if (why?.reason === 'score') return cloud() ? {ok: false, error: 'Scores come with the next Find jobs while Always on runs your searches'} : pipeline.scoreQueue(storage, log, 'you');
+    if (why?.reason === 'score') {
+      if (cloud()) return {ok: false, error: 'Scores come with the next Find jobs while Always on runs your searches'};
+      const builtIn = why?.builtIn === true ? await aiFree.oneRun(storage) : {ok: true, env: {}};   // the card's "Use Built-in AI for this search"
+      return builtIn.ok ? pipeline.scoreQueue(storage, log, 'you', {aiEnv: builtIn.env}) : builtIn;
+    }
     if (why?.reason === 'rescore') return rescoreAsked(why, count, {storage, log, cloud, dispatchCloud});
     if (!cloud()) return pipeline.refresh(storage, log, 'run', searchTrigger(storage.settings()), {note: '', employers: !!why?.employers});
     const started = await dispatchCloud('Run now (Refresh)', {mode: 'run'});

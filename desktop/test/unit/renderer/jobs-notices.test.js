@@ -49,8 +49,8 @@ test('the bar is only for problems: every suggestion and insight is one "N searc
 
 test('every suggestion the bar counts is in Focus → Suggestions, where Review lands, and Review opens it in full', () => {
   const page = read('renderer/pages/focus-suggestions.js');
-  assert.match(page, /const found = \[\.\.\.noticeEntries\(\), \.\.\.jobsEntries\(withRows\(\)\)\]/, 'the bar counts from withRows');
-  assert.match(page, /const rows = focusRows\(withRows\(\), items\)/, 'Focus lists all of withRows');
+  assert.match(page, /const found = \[\.\.\.pausedNow\(\), \.\.\.noticeEntries\(\), \.\.\.jobsEntries\(withRows\(\)\)\]/, 'the bar counts from withRows');
+  assert.match(page, /const rows = focusRows\(\[\.\.\.pausedNow\(\), \.\.\.withRows\(\)\], items\)/, 'Focus lists all of withRows');
   const pool = [row('hosted'), {...row('analyze'), topic: 'search'}, {...row('skills'), topic: 'profile'}];
   for (const entry of jobsEntries(pool)) assert.ok(pool.includes(entry), `${entry.kind} is a Focus row`);
   assert.match(page, /open_suggestions: \(\) => \{ showAll = true; redraw\(\); openView\('focus'\)/, 'not hidden past the first 3');

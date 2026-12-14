@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="plan.css">
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="notices.css">
+<link rel="stylesheet" href="app-feedback.css">
 <link rel="stylesheet" href="actions-layout.css">
 <link rel="stylesheet" href="jobs-pick.css">
 <link rel="stylesheet" href="magic.css">
@@ -316,12 +317,12 @@
       <button class="nav" data-view="settings"><i data-icon="settings"></i><span data-i18n="screenCommon.settings" data-i18n-slot>Settings</span></button>
       <button class="allowance-chip" id="allowance-chip" hidden aria-live="polite"><span class="allowance-chip-plan" id="allowance-chip-plan"></span><span class="allowance-chip-text" id="allowance-chip-text"></span><span class="allowance-chip-bar"><i id="allowance-chip-fill"></i></span></button>
       <div class="nav-tools">
-        <button class="theme-toggle notice-bell" id="nav-notices" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" data-i18n-title="noticeHistory.title" data-i18n-aria-label="noticeHistory.title"><i data-icon="bell"></i></button>
-        <button class="nav" id="nav-feedback" title="Send feedback: tell the maker what works and what doesn't" aria-label="Send feedback" data-i18n-title="screenStaticAttributes.text11" data-i18n-aria-label="screenStaticMain.text19"><i data-icon="chat"></i><span hidden data-i18n="screenStaticMain.text19">Send feedback</span></button>
+        <button class="theme-toggle notice-bell" id="nav-notices" type="button" title="Notifications" aria-label="Notifications" aria-expanded="false" data-i18n-title="noticeHistory.title" data-i18n-aria-label="noticeHistory.title"><i data-icon="bell"></i><span class="nav-badge tone-warn notice-count" id="nav-notices-count" hidden></span></button>
+        <button class="nav" id="nav-feedback" data-over-panel title="Send feedback: tell the maker what works and what doesn't" aria-label="Send feedback" data-i18n-title="screenStaticAttributes.text11" data-i18n-aria-label="screenStaticMain.text19"><i data-icon="chat"></i><span hidden data-i18n="screenStaticMain.text19">Send feedback</span></button>
         <button class="theme-toggle" id="theme-toggle" title="Switch theme" aria-label="Switch theme" data-i18n-title="screenStaticAttributes.text12" data-i18n-aria-label="screenStaticAttributes.text12"><i data-icon="moon"></i><span id="theme-toggle-label" hidden data-i18n="screenStaticMain.text20">Dark theme</span></button>
         <button class="theme-toggle rail-toggle" id="rail-toggle" title="Collapse the menu" aria-label="Collapse the menu" data-i18n-title="screenStaticAttributes.text13" data-i18n-aria-label="screenStaticAttributes.text13"><i data-icon="collapse"></i><span id="rail-toggle-label" hidden data-i18n="screenStaticMain.text21">Collapse menu</span></button>
       </div>
-      <button class="palette-hint" id="palette-hint" title="Search every command" data-i18n-title="screenStaticAttributes.text14"><i data-icon="search"></i><kbd>⌘K</kbd><span data-i18n="screenStaticMain.text23">Search &amp; commands</span></button>
+      <button class="palette-hint" id="palette-hint" data-over-panel title="Search every command" data-i18n-title="screenStaticAttributes.text14"><i data-icon="search"></i><kbd>⌘K</kbd><span data-i18n="screenStaticMain.text23">Search &amp; commands</span></button>
       <button class="nav-update" id="nav-update" hidden><i data-icon="upload"></i><span id="nav-update-text" data-i18n="screenStaticMain.text24">Update available</span></button>
       <button class="nav-update" id="nav-restart" hidden><i data-icon="upload"></i><span id="nav-restart-text" data-i18n="screenCommon.restart">Restart</span></button>
       <p class="build-line" id="build-line" hidden><span id="build-text"></span><button class="link" id="build-news" type="button" hidden data-i18n="screenStaticMain.text25">What's new</button></p>
@@ -333,7 +334,7 @@
     <!-- The owner's answer to a feedback this person sent (pages/feedback-reply.js ← lib/app-feedback-replies.js): one card each, closed with "Got it". -->
     <div id="feedback-replies" hidden></div>
     <!-- The invitation to tell us what went wrong (pages/ask-card.js ← lib/asks.js): one card, "Tell us" opens Send feedback, "Not now" waits 14 days. -->
-    <div id="ask-card" hidden></div>
+    <div id="ask-card" data-over-panel hidden></div>
     <!-- The practice run's banner (renderer/practice.js): drawn only when npm run practice started the app. -->
     <div id="practice-banner" hidden></div>
     <div class="view" data-view="jobs">
@@ -1895,7 +1896,7 @@
   <div class="job-drawer-layer" id="notices-layer" hidden>
     <div class="job-drawer-backdrop" id="notices-backdrop"></div>
     <aside class="job-drawer notices" role="dialog" aria-labelledby="notices-title">
-      <div class="notices-head"><h2 id="notices-title" data-i18n="noticeHistory.title">Notifications</h2><button type="button" class="link small" id="notices-read" data-i18n="noticeHistory.markAll" hidden>Mark all read</button><button type="button" class="icon-btn" id="notices-close" title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
+      <div class="notices-head"><h2 id="notices-title" data-i18n="noticeHistory.title">Notifications</h2><button type="button" class="link small" id="notices-read" data-i18n="noticeHistory.markAll" hidden>Mark all as read</button><button type="button" class="icon-btn" id="notices-close" title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
       <div class="notices-body"><ul class="notices-list" id="notices-list"></ul><div class="notices-empty" id="notices-empty" hidden><b data-i18n="noticeHistory.emptyTitle">Nothing yet</b><p class="muted" data-i18n="noticeHistory.emptyText">What the app tells you stays here for 30 days.</p></div></div>
     </aside>
   </div>

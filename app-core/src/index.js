@@ -257,15 +257,17 @@ async function handleFocusPress(env, query, press, answer) {
   }
   await writeFocusPress(env, press);
   await editButtons(env, query, focusPressed(markup, press, env));
-  return answer(botText(env, { done: 'focusDoneSaved', req: 'focusFeedbackSaved', rev: 'focusFeedbackSaved' }[what] || 'focusDismissed'));
+  return answer(botText(env, { done: 'focusDoneSaved', req: 'focusFeedbackSaved', rev: 'focusFeedbackSaved', not: 'focusNotJob' }[what] || 'focusDismissed'));
 }
 
 /** The presses that write something ('ask' only asks). */
-export const BUTTONS = ['done', 'drop', ...Object.keys(FEEDBACK)];
+export const BUTTONS = ['done', 'drop', 'not', 'hide', ...Object.keys(FEEDBACK)];
 
 /** What a Focus button saves, the same from Telegram and from an e-mail (desktop/lib/mail-presses.js, which sets env.PRESSED_IN: where the event says it came from). */
 export async function writeFocusPress(env, { what, page }) {
   const where = env.PRESSED_IN === 'E-mail' ? 'an e-mail' : 'Telegram', feedback = FEEDBACK[what];
+  // What an e-mail made is the engine's to take back (src/ai/not_a_job.py), on either store: the app gives env.placeEmail; a bot running elsewhere cannot.
+  if (what === 'not' || what === 'hide') { if (!env.placeEmail) throw new Error(botText(env, 'unknownButton')); return env.placeEmail(page, what === 'not' ? 'none' : 'hide'); }
   if (feedback) return env.store ? env.store.feedback(page, feedback.action) : recordFeedback(env, page, { ...feedback, note: feedback.note.replace('Telegram', where) });
   if (what === 'drop') return env.store ? env.store.recordOutcome(page, 'Withdrawn', env.PRESSED_IN) : recordOutcome(env, page, 'Withdrawn');
   const note = `You answered (marked done in ${where})`;

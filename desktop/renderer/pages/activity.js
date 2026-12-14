@@ -3,10 +3,11 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {toggleOnBar} from '../components.js';
+import {escapesPanel} from '../overlay-slot.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
-import {loadJobs, renderJobs} from './jobs.js';
+import {loadJobs, renderJobs, startScoreQueue} from './jobs.js';
 import {loadFocus} from './focus.js';
 import {openView} from './nav.js';
 import {showFullReport} from './full-report.js';
@@ -84,11 +85,12 @@ export async function init() {
   document.addEventListener('focus-rendered', () => { if (lastActivity && !$('activity-panel').hidden) renderActivity(lastActivity); });
   $('activity-warnings-fix').addEventListener('click', event => {
     event.preventDefault();
-    const {view, rerun, sites, go} = event.currentTarget.dataset;
-    if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
+    const {view, rerun, sites, go, score} = event.currentTarget.dataset;
+    if (score) void startScoreQueue({builtIn: score === 'built-in'});   // the person's pick after their AI's answers could not be used
+    else if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
     else if (rerun) rerunKind(rerun, sites ? JSON.parse(sites) : null); else if (view) openView(view);   // a browser run's dialog ticks this run's sites (pages/actions.js)
   });
-  $('activity-warnings-again').addEventListener('click', event => rerunKind(event.currentTarget.dataset.rerun));
+  $('activity-warnings-again').addEventListener('click', event => { const {score, rerun} = event.currentTarget.dataset; if (score) void startScoreQueue({builtIn: score === 'built-in'}); else rerunKind(rerun); });
   $('log').addEventListener('scroll', showJumpToLatest);
   $('log-latest').addEventListener('click', () => { $('log').scrollTop = $('log').scrollHeight; showJumpToLatest(); });
   $('activity-log').addEventListener('click', event => { if ($('activity-log').classList.contains('is-empty') && event.target.closest('summary')) event.preventDefault(); });
@@ -149,12 +151,12 @@ export async function init() {
   // Close it with Escape, its ✕, the bar ("Hide activity"), or a press outside it and its bar. On pointerdown, so a button
   // that opens it (View activity, Run) still does: it closes first, then the click opens it again.
   document.addEventListener('pointerdown', event => {
-    if ($('activity-panel').hidden || event.target.closest('#activity, .ui-menu, .toast, dialog')) return;
+    if ($('activity-panel').hidden || event.target.closest('#activity, .ui-menu, .toast, dialog, [data-over-panel]')) return;   // data-over-panel: a button whose window opens on top (Send feedback, ⌘K)
     if (event.button === 3 || event.button === 4) return;   // the mouse's back/forward buttons: pages/nav.js steps through history
     openActivity(false);
   });
   // Close it with Escape, its ✕, or the bar ("Hide activity").
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('activity-panel').hidden) openActivity(false); });
+  document.addEventListener('keydown', event => { if (!$('activity-panel').hidden && escapesPanel(event)) openActivity(false); });
   window.addEventListener('focus-updated', () => { if (!$('activity-panel').hidden && lastActivity) renderActivity(lastActivity); });
   window.pilot.runs().then(runsNow => { renderActivity(runsNow); renderFindCard(runsNow); }).catch(() => {});  // at once, not after the first 2 s tick: the Find jobs card too (it came 2-3 s late, 26 Oct 2026)
   // Which session tabs are open, at once too: until it is known the session cards say they are checking (the 2 s tick below redraws them as their phase moves on).

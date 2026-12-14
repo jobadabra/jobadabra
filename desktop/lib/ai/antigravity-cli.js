@@ -1,8 +1,8 @@
 // The Antigravity engine ('antigravity'): the app's own AI calls on the user's own signed-in Antigravity CLI (`agy`, their Google AI plan), in its headless mode.
 // Google moved people's free and AI Pro/Ultra plans from Gemini CLI to it on 18 June 2026, so Gemini CLI is not an engine here.
 // One call is one `agy` in the call's own folder (cli-base.js), the prompt as one stream-json line on stdin (never on a command line, where any local
-// process could read it), the system prompt as an agent file in that folder whose tool list is empty, the schema as a file, the terminal sandbox on.
-// Antigravity has no switch that turns every tool off, so the floor is here: an answer it reached by using a tool is thrown away (a web page's text inside a
+// process could read it), the system prompt as an agent file in that folder that leaves out Antigravity's own tools and prompt, the schema as a file and in the question, the
+// terminal sandbox on. The floor is here too: an answer it reached by using a tool is thrown away (a web page's text inside a
 // prompt could ask it to open a file). Its headless input takes text only: a PDF goes as its text; a picture, a scanned PDF and a web search are refused with a
 // clear error. It never reads or copies ~/.gemini and never signs in for the user; the env drops the API keys the app holds. Mirror: src/ai/providers/antigravity_cli.py.
 // Guarded by test/unit/main/ai-engines-more.test.js (recorded output shapes from antigravity.google/docs/cli/headless, no real agy).
@@ -99,6 +99,22 @@ async function asText(request, read) {
   return {...request, messages: messages.map(message => ({...message, parts: message.parts.filter(part => typeof part === 'string')}))};
 }
 
+/** The first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026): an older one opens files instead of answering, so it is never asked (owner, 14 Dec 2026). */
+export const OLDEST = [1, 2, 1];
+const versions = new Map();
+/** Is this agy older than OLDEST? Its version is read once per binary; a too old one is read again each time (the person may have just updated it); one that does not say is asked as usual. -> '1.1.0' or ''. */
+export async function tooOld(binary, run = execFile) {
+  if (versions.has(binary)) return '';
+  const said = await new Promise(resolve => {
+    try { run(binary, ['--version'], {timeout: 15000, env: agyEnv()}, (error, stdout) => resolve(error ? '' : String(stdout || ''))); } catch { resolve(''); }
+  });
+  const version = /(\d+)\.(\d+)\.(\d+)/.exec(said), parts = version?.slice(1).map(Number);
+  const at = parts ? parts.findIndex((part, i) => part !== OLDEST[i]) : -1;
+  if (at >= 0 && parts[at] < OLDEST[at]) return version[0];
+  versions.set(binary, version?.[0] || '');
+  return '';
+}
+
 export class Antigravity extends CliAdapter {
   static engine = 'antigravity';
   static family = 'google';
@@ -114,7 +130,11 @@ export class Antigravity extends CliAdapter {
 
   env() { return agyEnv(this.parentEnv); }
 
-  async complete(request) { return super.complete(await asText(request, this.pdfReader)); }
+  async complete(request) {
+    const old = this.binary && await tooOld(this.binary, this.run);
+    if (old) throw cliError({kind: 'too-old', text: `Antigravity is too old for Jobadabra (version ${old}): update it in Settings → Connections → AI, or run \`agy update\`.`});
+    return super.complete(await asText(request, this.pdfReader));
+  }
 
   async build(request, folder) {
     const args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--agent', AGENT, '--sandbox', '--disable-slash-commands'];
@@ -122,14 +142,17 @@ export class Antigravity extends CliAdapter {
     if (model) args.push('--model', model);
     const agent = path.join(folder, '.agents', 'agents', AGENT);
     fs.mkdirSync(agent, {recursive: true});
-    fs.writeFileSync(path.join(agent, 'agent.md'), `---\nname: ${AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\ncommandExecutionPolicy: off\nsubagent: false\n---\n`
+    // Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt
+    // (antigravity.google/docs/subagents; added in agy 1.2.1, 11 Sep 2026: antigravity.google/docs/changelog). An older agy keeps its tools; parse() still throws such an answer away.
+    fs.writeFileSync(path.join(agent, 'agent.md'), `---\nname: ${AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\nexcludeDefaultComponents: true\ncommandExecutionPolicy: off\nsubagent: false\n---\n`
       + (request.system || 'Answer the question from the text you are given.'));
     if (request.schema) {
       const file = path.join(folder, 'answer-schema.json');
       fs.writeFileSync(file, JSON.stringify(withoutLimits(request.schema)));
       args.push('--json-schema', file);
     }
-    return {args, prompt: conversation(request), native: !!request.schema};
+    // Why false (the same run): answers came without required fields although --json-schema was given, so the question says the schema too (cli-base.js complete).
+    return {args, prompt: conversation(request), native: false};
   }
 
   runCall(args, prompt, folder) {
@@ -141,8 +164,9 @@ export class Antigravity extends CliAdapter {
     const found = String(stdout || '').split('\n').map(jsonLine);
     const result = found.findLast(item => item.event === 'result')?.result;
     if (!result || result.status !== 'SUCCESS' || code !== 0) throw cliError(classify(`${result?.error || ''}\n${stderr || ''}`.trim() || `exit code ${code}`));
-    const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type));
-    if (used) throw cliError({kind: 'failed', text: 'Antigravity used a tool instead of only answering, so its answer was not kept.'});
+    const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type))?.step_update;
+    const name = String(used?.tool_name || used?.step_type || '').replace(/\W/g, '').slice(0, 40);   // its name only, never what it read: the line goes to the log
+    if (used) throw cliError({kind: 'failed', text: `Antigravity used a tool (${name}) instead of only answering, so its answer was not kept.`});
     return {data: {...result, model: args.includes('--model') ? args[args.indexOf('--model') + 1] : ''}, stop: 'end_turn'};
   }
 

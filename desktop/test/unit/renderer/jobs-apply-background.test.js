@@ -60,7 +60,7 @@ test('pressing Apply on a row queued in Background mode marks Applying, rereads 
   assert.match(toast.textContent, /Applying started1 application queued in the background/);
   assert.equal(toast.classList.contains('tone-good'), true);
   assert.equal(toast.classList.contains('toast-link'), true);
-  toast.click();
+  toast.querySelector('.toast-next').click();
   assert.equal(views.at(-1), 'sessions', 'the outcome target opens Sessions');
 });
 

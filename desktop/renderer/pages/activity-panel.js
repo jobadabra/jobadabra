@@ -4,11 +4,13 @@ import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {asSentence, completionText, warnedWords} from '../../i18n/completion-notices.js';
+import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
 import {scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
-import {aiLimitHead, doneTitle, partialSearch, runWarned} from '../run-status.js';
+import {aiLimitHead, deliveryHead, doneTitle, notChecked, partialSearch, runWarned, silentWho} from '../run-status.js';
 import {shared} from './shared.js';
+import {aiStop} from '../ai-stop.js';
 import {$, aiReady, show} from './core.js';
 import {panelClosed, panelOpened, remembered} from './nav.js';
 import {toastMessage} from './startup.js';
@@ -59,13 +61,25 @@ export function announceRuns({running}) {
   const kind = KIND[kindOf(running)] || KIND.search;
   if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
 }
-const raised = run => ({notice: true, kind: kindOf(run), slot: slotOf(run), stay: ['warn', 'bad'].includes(runTone(run))});   // a run that failed or warns waits for a click, like lib/app-notify.js notify
+const raised = run => ({notice: true, kind: kindOf(run), slot: slotOf(run)});
+// The lasting "AI paused" line of Jobs and Focus follows the run that just ended, before the next read of the settings (lib/ai-paused.js keeps the same verdict).
+function paintPaused(run) {
+  const stop = aiStop(run), settings = shared.state?.settings;
+  if (!settings || (!stop && !(run.ai?.answered > 0 && !run.ai.stopped))) return;
+  settings.aiPaused = stop;
+  document.dispatchEvent(new Event('ai-paused'));
+}
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
+  paintPaused(run);
   if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row
   if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: {view: 'sessions', tab: 'ready'}, tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
-  const said = `${capital(outcome(run))}${whereOf(run)}`;
+  // A check that read nothing records its reason in English (lib/run-result.js): another language says where the reason is.
+  const unread = silentWho(run) ? 'noAnswerBody' : notChecked(run) && !run.off && getLocale() !== 'en' ? 'gmailWhy' : '';
+  const said = unread ? completionText(getLocale(), unread) : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
+  const stop = aiStop(run);   // the person's own AI stopped: the reason is the title, and the one step is the button (owner, 14 Dec 2026)
+  if (stop) { toastMessage({title: stopTitle(stop, getLocale()), body: `${stopText(getLocale(), 'aiPausedBody')} ${asSentence(run.new > 0 ? said : t('helperState.couldNotFinish', {name: kind.name}))}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopText(getLocale(), 'aiSwitch')}, target: {card: 'ai'}, tone: 'warn', ...raised(run)}); return; }
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }
   toastMessage({title: doneTitle(nameOf(run), run), body: run.fewJobs ? asSentence(said) + completionText(getLocale(), 'fewMore') : runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run), ...raised(run)});   // a click opens this run's result

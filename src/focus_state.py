@@ -12,6 +12,8 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from . import crash_reporting
+from .ai.mail_match import may_be_about, of_company
+from .focus_mail import said
 from .notion import funnel as funnel_steps
 from .notion import origin as origin_rule
 from .notion.ledger import OUTCOME_STAGES
@@ -147,6 +149,12 @@ def thin(row):
     return missing
 
 
+def _asker(event):
+    """Who an unplaced e-mail is from, in a few words: the company the check read in it, else the sender's name."""
+    changes = event.get('changes') or {}
+    return str(changes.get('company') or '') or re.sub(r'\s*<.*', '', str(changes.get('from') or '')).strip('" ')
+
+
 def questions(rows, events):
     """Emails the Gmail check wasn't sure about (events on no job with needs_you, src/ai/mail.py ask): "Is this
     about …?" with the likeliest job, or "Which job is this email about?". src/ai/reassign.py applies the answer."""
@@ -160,15 +168,20 @@ def questions(rows, events):
             crash_reporting.warn('suggested_job is not text', {'type': type(link).__name__, 'keys': ','.join(sorted(map(str, link)))[:80] if isinstance(link, dict) else '',
                                                                'store': chosen()})
             link = ''
+        changes = event.get('changes') or {}
+        company = str(changes.get('company') or '')
         suggested = by_url.get(link or '')
+        if suggested and not may_be_about(suggested, company, {'from': changes.get('from') or '', 'subject': changes.get('subject') or '', 'body': event.get('note') or ''}):
+            suggested = None   # asked before 14 Dec 2026, when a job of another company could be offered
         note, kind = event.get('note') or '', event.get('kind') or ''
         at = _when(event.get('at') or '')
         label = f"{_field(suggested, 'company') or _field(suggested, 'via') or '?'} — {_role(suggested)[:60]}" if suggested else ''
         title = text('focusCards.state.m004', 'Is this email about {label}?', {'label': label}) if suggested else text('focusCards.state.m005', 'Which job is this email about?')
         detail = join('', [enum_words(kind), join('', [', ', date_words(at.astimezone(TZ), '%a %d %b %H:%M')]) if at else '', ': ', note[:220]])
         asked.append(_item(1, 'which_job', '🔎', title, detail, suggested, at=event.get('at') or '', event_id=event['id'], event_kind=kind, note=note,
-                           subject=_asked_subject(event),
-                           suggested_url=_field(suggested, 'url') if suggested else '', suggested_label=label))
+                           subject=_asked_subject(event), who=_asker(event), said=said(note), interview_at=event.get('interview_at') or '',
+                           suggested_url=_field(suggested, 'url') if suggested else '', suggested_label=label,
+                           none_at='' if suggested or not company or any(of_company(r, company) for r in rows) else company))
     return asked
 
 

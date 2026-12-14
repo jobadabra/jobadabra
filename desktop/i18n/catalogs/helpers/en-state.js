@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Nothing can reach you now",
   "nothingReachBody": "Full automation is on and keeps running. But when an application needs you, we have no way to tell you. Add an e-mail address or connect Telegram.",
   "doneNotChecked": "{name} not checked",
+  "doneNoAnswer": "{who} did not answer",
   "doneProblems": "{name} had problems",
   "doneTimed": "{name} ended at the time limit",
   "doneWarnings": "{name} done with warnings",
@@ -372,5 +373,13 @@ export const messages = {
   "yourTurnFields": {
     "one": "Your turn: {count} field left, then submit in Chrome",
     "other": "Your turn: {count} fields left, then submit in Chrome"
-  }
+  },
+  "unusableTitle": "{name} could not score your jobs",
+  "unusableWhy": {"one": "Its first five answers could not be used, so scoring stopped. {count} job waits for a score.", "other": "Its first five answers could not be used, so scoring stopped. {count} jobs wait for a score."},
+  "unusableHint": "Built-in AI reads your profile and these jobs through our AI service. Your AI in Settings stays the same.",
+  "unusableBuiltIn": "Use Built-in AI for this search",
+  "unusableAgain": "Try again",
+  "freeLimitWhy": {"one": "Your {name} key reached its free limit. {count} job waits for a score.", "other": "Your {name} key reached its free limit. {count} jobs wait for a score."},
+  "keyLimitWhy": {"one": "Your {name} key reached its limit. {count} job waits for a score.", "other": "Your {name} key reached its limit. {count} jobs wait for a score."},
+  "tooOldWhy": {"one": "This version of {name} is too old for Jobadabra. {count} job waits for a score.", "other": "This version of {name} is too old for Jobadabra. {count} jobs wait for a score."}
 };

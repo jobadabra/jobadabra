@@ -367,7 +367,7 @@ export function renderJobs() {
         toastMessage(t('pagesJobsFinal.deleted'), result.trashed ? byStore(t('pagesJobsFinal.pagesTrash'), t('pagesJobsFinal.isDeleted')) : t('pagesJobsFinal.notComeBack'), {view: 'jobs'}, 'good');
         renderJobs();
       }});
-    box.append(moreButton(menu, t('pagesJobsFinal.moreJob'), t('pagesCommon.more')));   // Why (owner, 13 Dec 2026: "Maybe let's change the button to be more visible"): the word beside the dots
+    box.append(moreButton(menu, t('pagesJobsFinal.moreJob')));
 
     row.append(fit, role, company, place, status, box);
     const pick = pickBox(job, renderJobs);   // Tailor for selected (pages/jobs-pick.js)

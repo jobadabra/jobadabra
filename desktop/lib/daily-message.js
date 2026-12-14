@@ -49,13 +49,27 @@ export function botDue({now, cameAt, botAt, cadence}) {
 }
 
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** The parts as one Telegram message: {text (HTML), reply_markup}. One link button, then Done and Dismiss per person who waits (app-core/src/focus-buttons.js reads the presses). Pure. */
+const link = (url, text) => (url ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${esc(text)}</a>` : esc(text));
+const WORD = {done: 'done', not: 'notJob'};   // every other press is Dismiss
+/** The parts as one Telegram message: {text (HTML), reply_markup}. The main link button, then the buttons of each item: an item with buttons has a number, in the text and on its buttons ("See it · 1"), because a name is too long for
+ * four buttons on a phone. app-core/src/focus-buttons.js reads the presses. Pure. */
 export function botMessage(parts, locale = 'en') {
-  const said = parts.map(part => (part.quiet ? esc(part.title) : [`${part.n ? `<b>${part.n}</b> · ` : ''}${esc(part.title)}`, ...part.lines.map(line => `<i>${esc(line.text ?? line)}</i>`)].join('\n')));
+  const rows = [];
+  const buttonsOf = (line, n) => {
+    const buttons = [...(line.see ? [{text: `${line.see.text} · ${n}`, url: line.see.url}] : []), ...(line.press ? line.press.kinds.map(kind => ({callback_data: `f${kind}:${line.press.page}`,
+      text: kind === 'not' ? `${dailyText(locale, WORD.not)} · ${n}` : dailyText(locale, WORD[kind] || 'dismiss', {who: String(n)})})) : [])];
+    if (buttons.length > 3) rows.push(buttons.slice(0, 2), buttons.slice(2)); else rows.push(buttons);
+  };
+  let count = 0;
+  const said = line => {
+    const n = line.see || line.press ? ++count : 0, name = `${n ? `${n}. ` : ''}${line.url ? link(line.url, line.text) : esc(line.text ?? line)}`;
+    if (n) buttonsOf(line, n);
+    if (Number.isInteger(line.fit)) return `• ${[name, line.sub && esc(line.sub), `<b>${line.fit}</b>`].filter(Boolean).join(' · ')}`;
+    return n ? [`${[`<b>${name}</b>`, line.chip && esc(line.chip)].filter(Boolean).join(' · ')}`, line.sub && `<i>${esc(line.sub)}</i>`].filter(Boolean).join('\n') : `<i>${name}</i>`;
+  };
+  const blocks = parts.map(part => (part.quiet ? esc(part.title) : [`${part.n ? `<b>${part.n}</b> · ` : ''}${esc(part.title)}`, ...part.lines.map(said), part.more && link(part.more.url, part.more.text)].filter(Boolean).join('\n')));
   const head = parts.filter(part => part.short).slice(0, 3).map(part => part.short).join(', '), main = parts.find(part => part.button)?.button;
-  const people = parts.flatMap(part => part.lines).filter(line => line.press).map(({press: {page, who, kinds}}) =>
-    kinds.map(kind => ({text: dailyText(locale, kind === 'done' ? 'done' : 'dismiss', {who: who.slice(0, 30)}), callback_data: `f${kind}:${page}`})));
-  return {text: [head && `<b>${esc(head)}</b>`, ...said].filter(Boolean).join('\n\n'), reply_markup: {inline_keyboard: [...(main ? [[main]] : []), ...people]}};
+  return {text: [head && `<b>${esc(head)}</b>`, ...blocks].filter(Boolean).join('\n\n'), reply_markup: {inline_keyboard: [...(main ? [[main]] : []), ...rows]}};
 }
 
 /**

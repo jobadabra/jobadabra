@@ -7,11 +7,11 @@ import sys
 from .. import notification_cards as cards, tz
 from ..notion import ledger
 from ..notion.ledger import REPLY
-from . import cost, mail_triage
+from . import cost, mail_triage, not_a_job
 from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
 from .mail_lines import _head, _job_name, _label, _short, _who, ask
-from .mail_match import ENDED, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org
+from .mail_match import ENDED, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job
 from .mail_read import _field, _people, _unread_invitation, _when, classify, extra_query, query, verified_feedback
 from .mail_record import changes_readable, gmail_link, record
 
@@ -31,7 +31,7 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
         return [], 0
     limited = False
     try:
-        results = classify(client, model, apps, emails, stats)
+        results = classify(client, model, apps, emails, stats, not_a_job.examples(stores.events.list()))
     except Exception as error:  # noqa: BLE001 — only the spend limit is handled here
         if not cost.limit_reached(error):
             raise
@@ -57,14 +57,16 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
             continue  # not read: not marked seen, so the next check (with AI) reads it
         result = results.get(i) or {'relevant': False}
         if email.get('invite_at') and result.get('relevant'):
-            # The invitation's own start (its calendar part), never a time the AI read from the text. A calendar
-            # invitation books a time, even when it asks "does this work?": an interview, not a reply.
+            # The invitation's own start (its calendar part), never a time the AI read from the text. What it is stays the AI's word.
+            # Why (14 Dec 2026, owner: "Web case is not an interview, just a meeting with one of my partners"): every relevant invitation was made an interview here.
             result['interview_at'] = email['invite_at']
-            if result.get('kind') == REPLY:
-                result['kind'] = 'Interview scheduled'
         elif result.get('relevant'):  # an AI reading: never an impossible time (a wrong year), for any job or question
             result['interview_at'] = ledger.plausible_interview(tz.local_iso(result.get('interview_at'), result.get('interview_zone')), email['date'])
+        unplaced = False   # a job made from this e-mail whose role nobody knows: its one line also asks for the details
+        company = (result.get('company') or '').strip()
+        ours = [r for r in apps if may_be_about(r, company, email)]   # never another company's job, matched or offered
         row = apps[result['application']] if result.get('relevant') and 0 <= result.get('application', -1) < len(apps) else None
+        row = row if row in ours else None
         guess = None  # the job the AI picked but can't be trusted with: suggested when the owner is asked
         if row is not None and not _names_it(row, email):
             # The AI matched on the role alone (an SRE invitation from one agency, a DevOps pitch from another): an
@@ -78,7 +80,7 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
         named = result.get('relevant') and not row and result.get('role') and result.get('company') \
             and result.get('kind') in TRACKABLE
         if result.get('relevant') and not row and not named:  # e.g. a scheduler email naming only the recruiter
-            row = _by_mention(apps, f"{email['from']} {email['subject']} {email['body'][:1500]}")
+            row = _by_mention(ours, f"{email['from']} {email['subject']} {email['body'][:1500]}")
         if dry_run:
             print(f"{email['date'][:16]} {email['subject'][:60]!r}: {result}")
             continue
@@ -99,6 +101,8 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
         if row and result.get('relevant') and re.search(r'transcript|recording', email['subject'], re.I):
             lines.append(cards.block(_head(row, 'Transcript'), escape(email['subject'][:90]),
                                       cards.fact(cards.words('notice.nextStep'), cards.words('mail.downloadTranscript'))))
+            if stats is not None:
+                stats.setdefault('loose', []).append(lines[-1])   # no event keeps it (src/ai/mail.py run)
         if result.get('kind') == 'Other':
             note(email, 'reviewed', _job_name(row) if row else (result.get('company') or ''), 'nothing to record')
             continue
@@ -116,21 +120,20 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
                 row = same[0]
         # Why (5 Nov 2026, #3316): a nameless job the AI picked may be this very interview, so it is asked below, never tracked as a second job
         if not row and result.get('kind') == 'Interview scheduled' and not (guess and _nameless(guess)) and not _about_tracked(
-                apps, f"{result['company']} {email['from']} {email['subject']} {email['body'][:1500]}"):
+                ours, f"{result['company']} {email['from']} {email['subject']} {email['body'][:1500]}"):
             # An interview for a job not tracked yet (often via an agency, the employer unnamed): track it from the
             # email and let Focus ask for the missing details, rather than drop it or name the job after the agency.
             row = interview_lead(stores, client, model, email, apps, result, stats)
-            if row is not None:
-                lines.append(cards.block(cards.words('mail.whichJob'), cards.words('mail.unknownRole', {'job': _label(row)}),
-                                          cards.fact(cards.words('notice.nextStep'), cards.words('mail.addDetails'))))
+            unplaced = row is not None
         if not row and named:
             # The email names a role: the job it is on (tracked, or on your list and applied to without marking it). None found: asked below.
             row = _from_email(stores, apps, result, email, stats, lines, on_new)
+        row = row or (None if guess else only_job(apps, company, result.get('role')))
         if not row:
             # Not sure which job (or whether it's one you track): never guess, ask. Focus shows "Is this about …?"
             # with the likeliest job; the answer is applied by src/ai/reassign.py.
             text = f"{result.get('company') or ''} {email['from']} {email['subject']} {email['body'][:1500]}"
-            candidates = [r for r in apps if _about_tracked([r], text)]
+            candidates = [r for r in ours if of_company(r, company)] or [r for r in ours if _about_tracked([r], text)]
             suggested = guess or (candidates[0] if candidates else None)
             ask(stores, email, result, suggested, index, lines, stats)
             note(email, 'asked', _job_name(suggested) if suggested is not None else (result.get('company') or ''),
@@ -150,7 +153,9 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
             continue
         when = _when(result['interview_at'] or '')
         extra = f" · {when.astimezone(TZ):%a %d %b %H:%M}" if when else ''
-        lines.append(cards.block(_head(row, result['kind']), escape(result['summary']) + escape(extra)))
+        # One e-mail, one line. Why (14 Dec 2026, owner's screenshot): an invitation for a new job was said twice, as a question and as an interview.
+        lines.append(cards.block(cards.words('mail.whichJob'), f"{_label(row)}: {escape(result['summary'])}{escape(extra)}", cards.fact(cards.words('notice.nextStep'), cards.words('mail.addDetails')))
+                     if unplaced else cards.block(_head(row, result['kind']), escape(result['summary']) + escape(extra)))
         _short(stats, result['kind'], row, extra, changes=changes_readable(fields))
         note(email, 'recorded', _job_name(row), changes_readable(fields))
         if changed == 'Rejected' and rejected is not None:

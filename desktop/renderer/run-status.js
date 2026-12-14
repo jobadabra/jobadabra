@@ -1,7 +1,9 @@
 // How a run ended, in one word and a tone: the Actions page and Recent activity both use this, so they cannot disagree.
 import '../i18n/screens-helpers.js';
 import '../i18n/ai-engines.js';
-import {t} from '../i18n/index.js';
+import {getLocale, t} from '../i18n/index.js';
+import {stopText, stopTitle} from '../i18n/ai-stop-words.js';
+import {aiStop} from './ai-stop.js';
 import {date as displayDate} from '../i18n/format.js';
 import {AI_BUSY, isSpendingLimit, runWarningLines, stopCause} from './run-warnings.js';
 
@@ -14,6 +16,8 @@ export const partialResult = run => { const m = /(\d+) of (\d+) (?:tailored|draf
 // A Gmail check that read nothing: Gmail not connected (off) or a recorded "not checked: <why>" (a revoked Google sign-in, no AI engine).
 // ONE state for the pill, the result card, the Actions card, the toast and the footer (#605, #540, #1661, #541): not a failure, a connection or setting to fix.
 export const notChecked = run => !!run && (!!run.off || /^not checked:/i.test(String(run.problem || '')));
+/** Who gave no answer in time ("Gmail"), from the run's recorded reason (src/slow_read.py); '' for any other reason: those keep "not checked". */
+export const silentWho = run => /^not checked: (\w+) did not answer/.exec(String(run?.problem || ''))?.[1] || '';
 export const runWarned = run => !!run && !run.live && !run.waiting && !!run.ok && !run.off && (!!run.warned || runWarningLines(run).length > 0 || !!deliveryHead(run) || partialResult(run));
 
 // A search that ran out of its 3 minutes (the press sets `endedByTime` once: lib/search-steps.js): not failed, not finished. Why (4 Nov 2026, #3108, a tester on 0.9.2: such a run read
@@ -22,6 +26,7 @@ export const partialSearch = run => !!run && !run.live && !run.waiting && !!run.
 
 // The title of the toast when a run ends: a run that worked but warned is not "done" with a green check, the detail pane says "Completed with warnings" (#276).
 export function doneTitle(name, run) {
+  if (silentWho(run)) return t('helperState.doneNoAnswer', {who: silentWho(run)});   // owner, 14 Dec 2026: "Gmail did not answer", not "Gmail check not checked"
   if (notChecked(run)) return t('helperState.doneNotChecked', {name});
   if (!run?.ok) return t('helperState.doneProblems', {name});
   if (partialSearch(run)) return t('helperState.doneTimed', {name});
@@ -68,11 +73,38 @@ export function freeLine(lines, title = '') {
   const [said, hint] = FREE_WORDS[FREE_LINE.exec(hit)[1]];
   return {problem: hit, said: true, title, summary: `${t(said)}.`, hint: t(hint), fix: {label: t('helperState.openAiSettings'), view: 'settings'}};
 }
+// The person's own AI answered, and none of its answers could be used (src/ai/providers/contract.py AiUnusable): scoring stopped after five (owner, 14 Dec 2026: "Stop + ask"). Nothing switches by itself.
+// The same question when their Gemini key is at its limit or their Antigravity is too old: scoring stops, and the person picks the way on.
+const STOPS = [
+  {test: /(?:^AI stopped: |job\(s\) not scored: )(.+?)'s answers could not be used/, why: 'unusableWhy'},
+  {test: /(?:^AI stopped: |job\(s\) not scored: )your (\w+) key reached its free limit/, why: 'freeLimitWhy'},
+  {test: /(?:^AI stopped: |job\(s\) not scored: )your (\w+) key reached its limit/, why: 'keyLimitWhy'},
+  {test: /(?:^AI stopped: |job\(s\) not scored: )(\w+) is too old for Jobadabra/, why: 'tooOldWhy', update: true},
+];
+/** Scoring stopped on unusable answers -> {title, summary, hint, fix, again, problem}, with how many jobs wait; null when it did not. `score` on fix and again: the AI that scores the waiting jobs. */
+export function unusableHead(run) {
+  const lines = [run.problem, ...(run.report || []), ...(run.log || [])].filter(Boolean).map(String);
+  const stop = STOPS.find(one => lines.some(line => one.test.test(line))), hit = stop && lines.find(line => stop.test.test(line));
+  if (!hit) return null;
+  const last = pattern => Number(lines.map(line => pattern.exec(line)?.[1]).filter(Boolean).at(-1) || 0);
+  const count = (last(/^(\d+) job\(s\) not scored: /) || last(/^AI stopped: .*, (\d+) job\(s\) left/)) + last(/^⏱ (\d+) found job\(s\) wait for the next refresh/);
+  const name = stop.test.exec(hit)[1], builtIn = {label: t('helperState.unusableBuiltIn'), score: 'built-in'};
+  return {problem: hit, said: true, title: t('helperState.unusableTitle', {name}), summary: t(`helperState.${stop.why}`, {count, name}), hint: t('helperState.unusableHint'),
+    ...(stop.update ? {fix: {label: t('aiEngines.tooOldUpdate', {name}), view: 'settings'}, again: builtIn} : {fix: builtIn, again: {label: t('helperState.unusableAgain'), score: 'own'}})};
+}
 const cappedRun = run => [...(run.log || []), ...(run.report || [])].some(line => FREE_LINE.test(String(line)));
 const FINDING = new Set(['insight', 'weekly']);   // their one AI answer is the whole result: without it the run made nothing, though it ended in order ("paused")
+// Two things can go wrong in one run: the AI stopped and Telegram refused the message. The AI's card says both (guard: integration/store/run-faults-telegram.test.mjs).
+const alsoMissed = (head, run) => { const missed = deliveryHead(run); return missed ? {...head, hint: `${head.hint} ${missed.hint}`} : head; };
 /** Describe a recorded spending or stop condition and its existing remedy; return null for active or unaffected runs. */
 export function aiLimitHead(run, name = t('helperState.runTask')) {
-  if (!run || run.live || run.waiting || (run.ok && !run.off && !FINDING.has(run.kind))) return null;
+  if (!run || run.live || run.waiting) return null;
+  const unusable = unusableHead(run);   // a search ends in order without its scores
+  if (unusable) return alsoMissed(unusable, run);
+  // Every other stop of the person's own AI, on every step, in the engine's own reason (renderer/ai-stop.js): never another provider's words, even when the run ended in order.
+  const stopped = aiStop(run);
+  if (stopped) return alsoMissed({problem: 'ai', said: true, title: stopTitle(stopped, getLocale()), summary: t('helperState.couldNotFinish', {name}), hint: stopText(getLocale(), 'aiPausedDetail'), fix: {label: stopText(getLocale(), 'aiSwitch'), view: 'settings'}}, run);
+  if (run.ok && !run.off && !FINDING.has(run.kind)) return null;
   const lines = [run.problem, run.result, ...(run.log || []), ...(run.report || [])].filter(Boolean).map(String);
   const free = freeLine(lines, t('helperState.couldNotFinish', {name}));
   if (free || (run.ok && !run.off)) return free;

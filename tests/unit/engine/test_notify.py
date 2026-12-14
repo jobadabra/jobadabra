@@ -173,6 +173,10 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac schedule'}), (1, 1))
         self.assertEqual(went({'JOBADABRA_DAILY': 'email', 'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='matches'), (0, 1))
         self.assertEqual(went({'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='matches'), (1, 1))
+        # The mail check's items are in it too (owner, 14 Dec 2026: the mail said them a second time, as a wall of text); a check the person asked for answers in the chat.
+        self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='mail'), (0, 0))
+        self.assertEqual(went({**joined, 'JOBADABRA_TRIGGER': 'Mac (you)'}, kind='mail'), (0, 1))
+        self.assertEqual(went({'JOBADABRA_TRIGGER': 'Mac schedule'}, kind='mail'), (1, 1))
 
     def test_nothing_held_sends_nothing(self):
         site = Site()

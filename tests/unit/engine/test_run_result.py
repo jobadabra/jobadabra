@@ -9,7 +9,7 @@ from src import run_result
 from src.notion import cron_runs
 
 FIXTURE = Path(__file__).resolve().parents[3] / 'tests' / 'fixtures' / 'run-result.json'
-REQUIRED = ('v', 'ok', 'run_id', 'warnings', 'job', 'notion_url', 'mail')
+REQUIRED = ('v', 'ok', 'run_id', 'warnings', 'job', 'notion_url', 'mail', 'added', 'ai')
 
 
 class RunResultTest(unittest.TestCase):

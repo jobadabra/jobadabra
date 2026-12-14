@@ -8,7 +8,8 @@ import path from 'node:path';
 import {test} from 'node:test';
 
 import * as ai from '../../../lib/ai/index.js';
-import {AiError, AiLimit, AiUnavailable, requestFrom} from '../../../lib/ai/contract.js';
+import {AiError, AiLimit, AiUnavailable, requestFrom, usage as usageOf} from '../../../lib/ai/contract.js';
+import {CliAdapter} from '../../../lib/ai/cli-base.js';
 import {Antigravity, agyEnv, antigravityBinary, pickModel} from '../../../lib/ai/antigravity-cli.js';
 import {GeminiApi, body, checkGeminiKey} from '../../../lib/ai/gemini-api.js';
 import {OpenRouterApi, checkOpenRouterKey, listModels} from '../../../lib/ai/openrouter-api.js';
@@ -201,7 +202,9 @@ test('Antigravity: the prompt on stdin and the rules in a file, never on the com
   assert.deepEqual(JSON.parse(answer.content[0].text), {summary: 'done'});
   const [call] = calls;
   assert.doesNotMatch(call.args.join(' '), /My CV|Secret rules|dangerously/);
-  assert.deepEqual(JSON.parse(call.prompt), {event: 'user', message: {content: 'My CV says /help'}});
+  const sent = JSON.parse(call.prompt);
+  assert.equal(sent.event, 'user');
+  assert.ok(sent.message.content.startsWith('My CV says /help'));
   assert.ok(call.prompt.endsWith('\n') && call.prompt.trim().split('\n').length === 1, 'one JSON line');
   assert.match(call.agent, /^---\nname: jobadabra\n[\s\S]*tools: \[\]\n[\s\S]*---\nSecret rules\.$/);
   for (const flag of ['--sandbox', '--disable-slash-commands']) assert.ok(call.args.includes(flag), flag);
@@ -212,9 +215,41 @@ test('Antigravity: the prompt on stdin and the rules in a file, never on the com
   assert.deepEqual([answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens, answer.usage.billing], [70, 30, 7, 'subscription']);
 });
 
-test('Antigravity: an answer it reached by using a tool is thrown away (a page\'s text can ask it to open a file)', async () => {
-  const {client} = agy([{event: 'step_update', step_update: {step_type: 'tool', tool_name: 'view_file'}}, result()]);
-  await assert.rejects(client.messages.create(ask()), error => error instanceof AiError && /tool/.test(error.message));
+// Why (owner, 14 Dec 2026, the first real run, "fix this problem"): 0 of 60 jobs scored. An empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents is the documented way.
+test('Antigravity: its own tools and prompt are left out, and an answer it still reached with a tool is thrown away, the tool named and nothing it read', async () => {
+  const {client, calls} = agy([{event: 'step_update', step_update: {step_type: 'tool', tool_name: 'view_file', tool_info: {name: 'view_file', output: 'private words'}}}, result()]);
+  await assert.rejects(client.messages.create(ask()), error => error instanceof AiError && /used a tool \(view_file\)/.test(error.message) && !/private/.test(error.message));
+  const head = calls[0].agent.split('---')[1];
+  assert.match(head, /\nexcludeDefaultComponents: true\n/);
+  assert.match(head, /\ntools: \[\]\n/);
+});
+
+test('Antigravity: the schema is in the question and in the second ask, so a missing required field can be given', async () => {
+  const schema = {type: 'object', required: ['score', 'confidence'], properties: {score: {type: 'integer'}, confidence: {type: 'string'}}};
+  const {client, calls} = agy(n => [result({structured_output: n === 1 ? {score: 70} : {score: 70, confidence: 'high'}})]);
+  const answer = await client.messages.create(ask('x', {output_config: {format: {type: 'json_schema', schema}}}));
+  assert.deepEqual(JSON.parse(answer.content[0].text), {score: 70, confidence: 'high'});
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.ok(JSON.parse(call.prompt).message.content.includes('"required":["score","confidence"]'));
+    assert.ok(call.args.includes('--json-schema'), 'its own check stays on');
+  }
+});
+
+// Claude Code and Codex are given the schema as a flag: the first ask leaves it there, the second, after an answer that missed it, says it.
+test('every command-line engine: the second ask carries the schema', async () => {
+  const prompts = [];
+  class Native extends CliAdapter {
+    static tool = 'Native'; static queue = run => run();
+    async build() { return {args: [], prompt: 'Q', native: true}; }
+    async runCall(args, prompt) { prompts.push(prompt); return {}; }
+    parse() { return {data: {}, stop: 'end_turn'}; }
+    answer() { return prompts.length === 1 ? '{}' : '{"summary":"ok"}'; }
+    usage() { return usageOf({}); }
+  }
+  await new Native({binary: '/x', log: () => {}}).messages.create(ask('x', json));
+  assert.equal(prompts[0], 'Q');
+  assert.ok(prompts[1].includes('"summary"') && /must match this JSON schema/.test(prompts[1]));
 });
 
 test('Antigravity: a PDF goes as its text; a scanned one, a picture and a web search are refused before it runs, saying why', async () => {

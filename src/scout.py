@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor, wait  # noqa: F401 -- scout_r
 from html import escape
 from pathlib import Path
 from . import budget_tape, read_methods, run_exit, contribute, employer_index, finder_reads, scout_carry, scout_need, scout_overrun, scout_queue, scout_role_search, run_log, scout_core, store, telegram, notification_cards as cards  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
+from .features import disabled
 from .notion import client as notion, cron_runs  # noqa: F401 -- notion: tests patch scout.notion (its Tracker)
 from .paths import CONFIG, JOBS_DB, load_search_config
 from .sources import ats, careers, feeds  # noqa: F401 -- `feeds` is also reached as scout.feeds by tests
@@ -329,7 +330,6 @@ def main():
         for item in failed:
             print(f"  left out {item['company']} ({item['ats']}:{item['slug']}): {item['error']}")
         return 0
-    from .features import disabled
     if disabled('scout'):
         print('Source scout is off (JOBADABRA_DISABLE includes scout).')
         return 0

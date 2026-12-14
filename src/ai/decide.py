@@ -21,7 +21,7 @@ import threading
 from datetime import datetime, timezone
 
 from .. import budget_tape, finder_reads
-from . import cost, decide_gate, engine
+from . import cost, decide_gate, engine, outcome
 from .models import SMALL_MODEL
 from .providers.contract import detail, error_facts
 
@@ -307,6 +307,7 @@ def remember(topic, found, answers, older_than='', db=None):
             db.close()
 
 
+OUTCOME = outcome.RUN   # which AI answered this run and what stopped it (src/ai/outcome.py), part of the Run's `ai`
 GATES = decide_gate.Gates()   # the questions being asked right now, shared by every caller of decide(); it keeps its own state (src/ai/decide_gate.py)
 
 

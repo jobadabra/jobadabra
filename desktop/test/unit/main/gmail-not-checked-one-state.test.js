@@ -47,6 +47,16 @@ test('every not-checked Gmail run: the notification says it was not checked', ()
   assert.match(notice({kind: 'search', ok: false}).title, /had problems/);   // other kinds keep theirs
 });
 
+// Owner, 14 Dec 2026: "Gmail check not checked" becomes "Gmail did not answer", only when that is what happened: a sign-in or a limit keeps its own words.
+test('a Gmail check that got no answer says who did not answer, in the notification and in the toast', () => {
+  const run = {kind: 'mail', ok: false, problem: 'not checked: Gmail did not answer; it runs again later'};
+  assert.equal(notCheckedNotice(run).title, 'Gmail did not answer');
+  assert.equal(notCheckedNotice(run).body, 'It tries again at the next check.');
+  assert.equal(doneTitle('Gmail check', run), 'Gmail did not answer');
+  assert.equal(notCheckedNotice(run, 'de').title, 'Gmail hat nicht geantwortet');
+  assert.equal(notCheckedNotice({...run, problem: 'not checked: Google did not answer; it runs again later'}).title, 'Google did not answer');
+});
+
 test('the footer does not promise a first Gmail check while Gmail is not connected', () => {
   assert.match(activitySource(), /gmailConnected\(\) === false \? 'Gmail not checked · not connected'/);
 });

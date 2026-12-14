@@ -6,7 +6,7 @@ tests/unit/notion/test_notion_retry.py tests every cell).
   first looked up in its database and returned if Notion made it anyway (Job Tracker, Job Matches: never made twice).
 - Cloudflare's 520/522/524 (the answer was lost; never retried before): a read, a query, a search, a property update or archive is sent
   again; a new page only after that Job URL lookup; appended blocks, a page with no Job URL and anything else fail as before.
-- No answer in time (ask_again): a read is asked once more, then it is "Notion did not answer"; a write fails as before, it may have been done.
+- No answer in time, or the connection dropped (ask_again): a read is asked once more, then it is "Notion did not answer"; a write fails as before, it may have been done.
 9 Oct 2026: a 520 on POST pages stopped a Move to Notion (mac-e4 chose the 502-504 cells: keep today's retries, add the lookup).
 """
 from .. import notion_outage, slow_read
@@ -52,7 +52,7 @@ def ask_again(error, method, path, last=False):
     While Notion is already unreachable in this run the wait is not doubled, so an outage costs one extra wait, not one per read."""
     already = notion_outage.seen()
     notion_outage.mark(error)
-    if not (slow_read.timed_out(error) and reads(method, path)):
+    if not (slow_read.unanswered(error) and reads(method, path)):
         return False
     if already or last:
         raise slow_read.NoAnswer('Notion') from error

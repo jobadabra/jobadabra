@@ -12,6 +12,7 @@ this file in desktop/lib/ai/contract.js. Guarded by tests/unit/ai/test_ai_provid
 from dataclasses import dataclass, field
 import re
 import sys
+import threading
 import time
 
 API, SUBSCRIPTION = 'api', 'subscription'
@@ -25,6 +26,10 @@ class AiError(RuntimeError):
     """The AI gave no usable answer for this call."""
 
 
+class AiUnusable(AiError):
+    """The AI answered, and the answer cannot be used (fields missing, not JSON, a tool used instead). When a step's first five answers are all like this, the step stops (Adapter.create); one usable answer shows the AI can do the step, so later ones are not counted."""
+
+
 class AiUnavailable(AiError):
     """Transient: the provider is down, overloaded or rate-limited after its own retries. The run stops; the next one continues."""
 
@@ -33,12 +38,12 @@ class AiLimit(AiError):
     """The user's plan or spend limit, or an engine that cannot run (not signed in, not installed). `final`: no fallback can help.
     `stopped`: the cause in a few words when it is no limit ("Claude Code is not signed in"); every line a run writes reads it from here (cost.stopped).
     `said`: a command-line engine's own words about the limit ("You've hit your usage limit · resets 5pm"), for the technical line only (error_facts),
-    never the person's text, which stays the product's sentence."""
+    never the person's text, which stays the product's sentence. `why`: the app's key for the cause (src/ai/outcome.py REASONS)."""
     ai_limit = True
 
-    def __init__(self, text, final=False, stopped='', said=''):
+    def __init__(self, text, final=False, stopped='', said='', why='limit'):
         super().__init__(text)
-        self.final, self.stopped, self.said = final, stopped, said
+        self.final, self.stopped, self.said, self.why = final, stopped, said, why
 
 
 def scrubbed(text):
@@ -203,6 +208,18 @@ class Response:
 
 # ---------- the adapter ----------
 
+# Why (owner, 14 Dec 2026, "Stop + ask"): the first real Antigravity run went through 60 jobs and scored none, each answer unusable. A step whose first UNUSABLE_STOP answers cannot be used stops and says so;
+# the person chooses what next (the app's card: Try again, or Built-in AI), it never switches by itself. Running out of time never counts. Guard: tests/unit/ai/test_unusable_answers.py.
+UNUSABLE_STOP = 5
+_unusable, _unusable_lock = {}, threading.Lock()   # (engine, step) -> unusable answers since the run began, or None once one was usable: a step's later passes have clients of their own
+
+
+def forget_unusable():
+    """A new run's empty count (tests; a run is one process)."""
+    with _unusable_lock:
+        _unusable.clear()
+
+
 class Adapter:
     """One provider behind the contract. A subclass sets the class attributes and implements `complete(request) -> Response`.
 
@@ -220,6 +237,7 @@ class Adapter:
         self.fallback = fallback
         self.log = log or (lambda text: print(text, file=sys.stderr, flush=True))
         self._fallen = None
+        self._own = object()   # the step's key for a client no step named
         self.messages = self
 
     @property
@@ -234,17 +252,30 @@ class Adapter:
                           'and its text (the app does, desktop/lib/ai), or choose another engine in Settings → Connections → AI.')
         if self._fallen is not None:
             return self._fallen.messages.create(**params)
+        step = (self.name, self.action or self._own)
+        from .. import outcome
+        if (_unusable.get(step) or 0) >= UNUSABLE_STOP:
+            raise self._not_usable()
         from .. import call_log, slots
         asked = time.monotonic()
         slots.waited(reset=True)
         try:
             try:
-                return self.complete(request)
+                answer = self.complete(request)
+                with _unusable_lock:
+                    _unusable[step] = None
+                outcome.answered(self.name)
+                return answer
             except Exception as error:   # every provider's error leaves with the model and engine it was asked on (named() in the log lines)
                 try:
-                    error.ai_model, error.ai_engine = request.model, self.name
+                    error.ai_model, error.ai_engine = self.model_of(request), self.name
                 except Exception:   # noqa: BLE001 — an error that takes no attributes is logged without them
                     pass
+                if isinstance(error, AiUnusable) and self._counted(step) >= UNUSABLE_STOP:
+                    error = self._not_usable()
+                    outcome.stopped(self.name, error)
+                    raise error
+                outcome.stopped(self.name, error)
                 raise
             finally:
                 call_log.say(self.action or self.name, request.model, asked, slots.waited(reset=True))
@@ -254,6 +285,20 @@ class Adapter:
             self.log(f'Warning: {error} Using {self.fallback_label} for the rest of this run (Settings → Connections → AI).')
             self._fallen = self.fallback()
             return self._fallen.messages.create(**params)
+
+    def model_of(self, request):
+        """The model a request is really asked of, for the log: an adapter of another family maps the Claude id to its own (14 Dec 2026: a Gemini refusal read "model claude-haiku-5-5")."""
+        return request.model
+
+    def _counted(self, step):
+        with _unusable_lock:
+            if _unusable.get(step, 0) is not None:
+                _unusable[step] = _unusable.get(step, 0) + 1
+            return _unusable[step] or 0
+
+    def _not_usable(self):
+        tool = getattr(self, 'tool', '') or self.label or self.name
+        return AiLimit(f"{tool}'s answers could not be used, {UNUSABLE_STOP} times in a row, so this step stopped.", final=True, stopped=f"{tool}'s answers could not be used", why='unusable')
 
     def complete(self, request):
         raise NotImplementedError

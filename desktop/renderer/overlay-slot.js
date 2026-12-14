@@ -16,5 +16,9 @@ export function claimOverlay(name) {
   return displaced;
 }
 
+/** True when this Escape is for the panel itself: nothing on top has taken it, and no dialog is open over the panel (that Escape closes the dialog, and the person is back in the panel).
+ *  Why (14 Dec 2026, a user: pressing Send feedback closed the run and its log): every panel's Escape asks here, so a dialog opened over one never closes both. */
+export const escapesPanel = event => event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]');
+
 export function releaseOverlay(name) { if (surfaces.has(name)) surfaces.get(name).shown = false; }
 export function reopenOverlay(name) { surfaces.get(name)?.open(); }

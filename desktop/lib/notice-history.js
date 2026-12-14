@@ -8,7 +8,7 @@ const FILE = 'notices.json', SAME_MS = 10000;
 export const KEEP_DAYS = 30, KEEP_ITEMS = 500;
 
 function read(storage) {
-  try { const book = JSON.parse(storage.readText(FILE)); return {items: Array.isArray(book.items) ? book.items : [], seenAt: Number(book.seenAt) || 0}; } catch { return {items: [], seenAt: 0}; }
+  try { const book = JSON.parse(storage.readText(FILE)); return {items: Array.isArray(book.items) ? book.items : []}; } catch { return {items: []}; }
 }
 const write = (storage, book) => storage.writeText(FILE, JSON.stringify(book));
 const fresh = (items, now) => items.filter(item => now - item.at < KEEP_DAYS * 86400000).slice(0, KEEP_ITEMS);
@@ -21,21 +21,18 @@ export function keep(storage, {title, body, target = null, tone = 'info', kind =
   const book = read(storage);
   if (book.items.some(item => item.title === said.title && item.body === said.body && Math.abs(now - item.at) < SAME_MS)) return null;
   const item = {id: `${now}-${Math.random().toString(36).slice(2, 8)}`, at: now, ...said, target: clean(target), tone: toneOf(tone), kind: /^\w{1,40}$/.test(kind) ? kind : '', read: false};
-  write(storage, {...book, items: fresh([item, ...book.items], now)});
+  write(storage, {items: fresh([item, ...book.items], now)});
   return item;
 }
 
-/** The kept notices, newest first. dot: something unread came after the list was last opened. */
+/** The kept notices, newest first, and how many are unread: the bell's number. Opening the list marks nothing (owner, 14 Dec 2026: "Mark as read" is the person's press). */
 export function list(storage, now = Date.now()) {
-  const {items, seenAt} = read(storage), kept = fresh(items, now);
-  return {items: kept, dot: kept.some(item => !item.read && item.at > seenAt)};
+  const kept = fresh(read(storage).items, now);
+  return {items: kept, unread: kept.filter(item => !item.read).length};
 }
-
-/** The list was opened: the bell's dot goes, the lines stay unread. */
-export const seen = (storage, now = Date.now()) => write(storage, {...read(storage), seenAt: now});
 
 /** One line (its id) or 'all' is read. */
 export function markRead(storage, id) {
   const book = read(storage);
-  write(storage, {...book, items: book.items.map(item => (id === 'all' || item.id === id ? {...item, read: true} : item))});
+  write(storage, {items: book.items.map(item => (id === 'all' || item.id === id ? {...item, read: true} : item))});
 }

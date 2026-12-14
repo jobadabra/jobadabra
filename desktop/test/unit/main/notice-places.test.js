@@ -20,15 +20,8 @@ function world(focused) {
 test('the app in front: a toast and no system notification; behind another app: the notification and no toast', () => {
   const front = world(true), behind = world(false);
   for (const w of [front, behind]) w.notify('CV ready', 'Cedar Labs', {view: 'jobs', job: 'a'}, 'good');
-  assert.deepEqual([front.native.length, front.sent.map(([name, toast]) => [name, toast.title, toast.notice, toast.stay])], [0, [['toast', 'CV ready', true, false]]]);
+  assert.deepEqual([front.native.length, front.sent.map(([name, toast]) => [name, toast.title, toast.notice])], [0, [['toast', 'CV ready', true]]]);
   assert.deepEqual([behind.native.map(one => one.options.title), behind.sent], [['CV ready'], []]);
-});
-
-test('what failed or needs the person stays; good news goes by itself, unless it is asked to stay', () => {
-  const w = world(true);
-  for (const tone of ['good', 'info', 'warn', 'bad']) w.notify('x', 'y', {view: 'jobs'}, tone);
-  w.notify('Ready to send', 'y', {view: 'actions'}, 'good', {stay: true});
-  assert.deepEqual(w.sent.map(([, toast]) => toast.stay), [false, false, true, true, true]);
 });
 
 test('an interview reminder is a system notification in front too', () => {

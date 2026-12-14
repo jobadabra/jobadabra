@@ -42,6 +42,7 @@ select:not([multiple]):not([size]) { appearance: none; -webkit-appearance: none;
 .message { min-height: 1.4em; margin-top: 8px; overflow-wrap: anywhere; }
 .message.error, .message.bad { color: var(--bad); }
 .message.ok { color: var(--good); }
+.message.warn { color: var(--warn); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: var(--fs-lg); margin-bottom: 24px; }
 .mark { width: 30px; height: 30px; border-radius: var(--r-md); display: block; }
 
@@ -297,9 +298,9 @@ table.runs tr.run:hover, table.runs tr.run.open { background: var(--surface-2); 
 .head-actions button { white-space: nowrap; }
 .toasts { position: fixed; top: 16px; right: 16px; z-index: 50; display: grid; gap: 8px; width: 340px; }
 :where(.toast) { --tone: var(--info); --tone-soft: var(--info-soft); --tone-line: var(--info-line); }   /* a pop-up's kind (renderer/toast-tone.js): .tone-bad / -warn / -good / -info win (owner, 27 Oct 2026) */
-.toast { background: var(--tone-soft); border: 1px solid var(--tone-line); color: var(--ink); border-radius: var(--r-md); padding: 12px 14px; box-shadow: 0 10px 30px rgb(var(--shadow-rgb) / .3); display: grid; gap: 4px; cursor: pointer; font-size: var(--fs-md); }
+.toast { background: var(--tone-soft); border: 1px solid var(--tone-line); color: var(--ink); border-radius: var(--r-md); padding: 12px 14px; box-shadow: 0 10px 30px rgb(var(--shadow-rgb) / .3); display: grid; gap: 4px; cursor: default; font-size: var(--fs-md); }
 .toast:has(> .toast-icon) { grid-template-columns: 20px 1fr; column-gap: var(--sp-3); } .toast:has(> .toast-icon) > :not(.toast-icon) { grid-column: 2; } .toast > .toast-icon { grid-row: 1 / span 4; width: 20px; height: 20px; color: var(--tone); margin-top: 1px; }
-.toast.tone-bad { --tone-line: var(--bad-line); } .toast.tone-warn { --tone-line: var(--warn-line); } .toast.tone-good { --tone-line: color-mix(in srgb, var(--good) 35%, transparent); } .toast b { font-size: var(--fs-base); } .toast small { color: var(--ink-2); } .toast .toast-next { margin-top: var(--sp-1); color: var(--tone); font-weight: 600; }
+.toast.tone-bad { --tone-line: var(--bad-line); } .toast.tone-warn { --tone-line: var(--warn-line); } .toast.tone-good { --tone-line: color-mix(in srgb, var(--good) 35%, transparent); } .toast b { font-size: var(--fs-base); } .toast small { color: var(--ink-2); } .toast .toast-next { justify-self: start; margin-top: var(--sp-1); padding: 0; border: 0; background: none; color: var(--tone); font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; } .toast .toast-next:hover { text-decoration: underline; }
 .toast:has(> .toast-close) { grid-template-columns: 20px 1fr auto; } .toast:has(> .toast-icon) > .toast-close { grid-column: 3; grid-row: 1 / span 2; align-self: start; margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) 0 0; }
 .toasts { max-height: calc(100vh - 32px); overflow-y: auto; }   /* many that stay: they scroll, never past the window */
 /* Row main button: one colour per step, so the next action stands out. */
@@ -453,7 +454,7 @@ body[data-rescoring] #rescore-card { display: block; }
 body[data-rescoring] #find-card { display: none; }
 .fit-cell.is-stale:is(.high, .mid, .low) { --tone: var(--line-strong); --track: var(--line); }   /* beats the band's colours, which come later in this file */
 body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, #jobs-count, #jobs-more, #jobs-filter) { display: none !important; }
-.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 256px; gap: 14px; align-items: start; }
+.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 208px; gap: 14px; align-items: start; }
 /* Why (7 Nov 2026): long translated column headings must stay within their own column. */ .job-list-head > span { min-width: 0; overflow-wrap: anywhere; } .job-list-head > span:last-child { text-align: end; }
 .job-list-head { padding: 0 14px 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .job-list { display: grid; gap: 8px; }
@@ -2245,6 +2246,7 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .engine .ui-choice.is-selected { background: var(--surface); }
 .engine .ui-choice.is-selected .ui-tile { --tone-soft: var(--surface-2); }
 .engine .ui-choices.is-pair .ui-choice.is-selected .ui-choice-check { visibility: visible; }
+.engine .ui-choices .ui-choice.is-selected:has(.ui-pill.tone-warn) .ui-choice-check { visibility: hidden; }   /* "Not in use yet": the border says open, a tick would say it runs */
 /* Claude Code status: one tinted line (the state, then Verify), its install path folded under it. */
 .engine-status { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
   background: var(--surface-2); border-radius: var(--r-md); }
@@ -2331,10 +2333,10 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .coverage-chip:disabled { opacity: .5; cursor: default; }
 
 /* The one-tap "why?" after Dismiss: chips inside a toast. */
-.why-toast { cursor: default; }
+.toast.why-toast:has(> .toast-close) { grid-template-columns: 1fr auto; } .why-toast > .why-chips { grid-column: 1 / -1; } .why-toast > .toast-close { grid-area: 1 / 2; margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) 0 0; }
 .why-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
-.why-chip { border: 1px solid var(--navy-line); background: transparent; color: var(--on-navy); border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-xs); cursor: pointer; }
-.why-chip:hover { background: var(--navy-hover); color: var(--on-accent); }
+.why-chip { border: 1px solid var(--field-line); background: transparent; color: var(--ink); border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-xs); cursor: pointer; }
+.why-chip:hover { border-color: var(--ink-2); background: var(--surface); }
 
 .callout.tone-warn { background: var(--warn-soft); color: var(--warn); }
 

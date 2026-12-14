@@ -4,6 +4,7 @@
 // the app's own task code (pipeline.addApplied) runs the real engine on a temp install; the AI is the kit's proxy, which refuses every call, and the engine's own "AI stages skipped" line
 // is the valid end: tracking never waits for the AI. Rows are read through the engine's own commands, never hand-written.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import {after, before, test} from 'node:test';
 import {startEngineKit} from './engine-kit.mjs';
 
@@ -62,4 +63,28 @@ test('A recruiter who wrote first: the job is added as Applied and Inbound, once
   const listed = await jobsAt(url);
   assert.equal(listed.length, 1);
   assert.equal(listed[0].origin, 'Inbound', 'the Jobs list says the recruiter wrote first');
+});
+
+// Why (14 Dec 2026, 0.9.55): the AI failed while a job was added by its link, and the dialog said "Cronjob run logged: store:cron_runs/…" in red. The real engine's output, through the app's own importJob.
+test('Add a job while the AI refuses every call: the job is in the list without a score, and the answer says so, never the run\'s bookkeeping', async t => {
+  const posting = {'@type': 'JobPosting', title: 'Example Engineer', hiringOrganization: {name: 'Gamma Probe'}, jobLocation: {address: {addressLocality: 'Zurich', addressCountry: 'CH'}},
+    description: 'Gamma Probe is hiring an Example Engineer. You run Kubernetes, Terraform and Python in production. '.repeat(3)};
+  const site = http.createServer((request, response) => response.writeHead(200, {'content-type': 'text/html'})
+    .end(request.url === '/empty' ? '<html><body>Hello</body></html>' : `<html><script type="application/ld+json">${JSON.stringify(posting)}</script></html>`));
+  await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+  t.after(() => site.close());
+  const at = path => `http://127.0.0.1:${site.address().port}${path}`;
+  const lines = [], add = async url => { const result = await kit.tasks.importJob(kit.storage, url, line => lines.push(String(line))); await kit.settled(); return result; };
+
+  const added = await add(at('/jobs/1'));
+  assert.ok(lines.some(line => /^Cronjob run logged: /.test(line)), 'the run wrote its bookkeeping line: the test plays the recorded case');
+  assert.deepEqual([added.ok, added.state, added.reason], [true, 'unscored', ''], added.text);
+  assert.match(added.text, /^Added · Example Engineer — Gamma Probe · not scored yet/);
+  assert.equal(added.job.jobUrl, at('/jobs/1'), 'the window can open the added job');
+  const [listed, ...copies] = await jobsAt(at('/jobs/1'));
+  assert.deepEqual([listed?.fit, copies.length], [null, 0], 'listed once, waiting for its score');
+
+  const refused = await add(at('/empty'));
+  assert.deepEqual([refused.ok, refused.reason, refused.job], [false, 'unreadable', null]);
+  assert.doesNotMatch(refused.text, /Cronjob/);
 });

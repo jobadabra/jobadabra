@@ -3,6 +3,7 @@
 
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
+import {aiStop} from './ai-stop.js';
 export const STEPS = [
   {key: 'search', label: t('helperFlow.findJobs'), hint: t('helperFlow.onboardingSearch'), button: t('helperFlow.run')},
   {key: 'notion', label: t('helperMore.connectNotion'), hint: t('helperFlow.onboardingTracking'), button: t('helperFlow.connect')},
@@ -46,7 +47,7 @@ export const focusMode = ({notionConnected = false, gettingStarted = false} = {}
 // fewer than ENOUGH_FEEDS employer sites (owner, 6 Oct 2026: "the call to action"). null = nothing to suggest.
 export const ENOUGH_FEEDS = 10;
 export function employersAdvice(run, {runs = [], settings = {}} = {}) {
-  if (!run || run.kind !== 'search' || run.live || run.ok === false) return null;
+  if (!run || run.kind !== 'search' || run.live || run.ok === false || aiStop(run)) return null;   // the AI stopped: another search cannot go wider; the stop's own card is the only next step (14 Dec 2026)
   const scouted = !!settings.lastScoutAt || [run, ...runs].some(one => one.newEmployers != null) || finished(runs, 'scout').length > 0;   // newEmployers: the finder ran inside that search; a 'scout' row: from before 12 Dec 2026
   if (!scouted) return {text: t('helperFlow.searchWider')};
   if (run.feeds != null && run.feeds < ENOUGH_FEEDS) {

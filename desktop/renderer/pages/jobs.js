@@ -17,6 +17,7 @@ import {$, message, savedAgo} from './core.js';
 import {refreshSessions, sessionJob, sessionList} from './sessions.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {afterAdded, clearOpenJob} from './job-added.js';
+import {addTone, addWords} from './add-result.js';
 import {releaseOrder, scoreQueueLine} from './score-queue.js';
 import {refusal} from '../refusal.js';
 import {hostStats, snapshot} from '../intel.js';
@@ -77,7 +78,7 @@ async function linkToJob(dialogId, result, title, stay = false) {
   const job = !added?.jobUrl ? null : (shared.allJobs || []).find(row => row.url === added.jobUrl || (added.url && row.notion_url === added.url))
     || {url: added.jobUrl, title: added.title, notion_url: added.url};
   afterAdded({dialog: $(dialogId), job, openJob: openJobPanel, button: () => document.createElement('button'), label: t('pagesJobsFinal.openJob'), stay,
-    say: () => toastMessage(t(title), result.text, {view: 'jobs'}, 'good')});
+    say: () => toastMessage(t(title), result.text, {view: 'jobs'}, addTone(result) === 'warn' ? 'warn' : 'good')});
 }
 
 const WALLED = /(^|\.)(linkedin\.com|glassdoor\.[a-z.]+|indeed\.[a-z.]+|levels\.fyi|reddit\.com)$/i;
@@ -266,8 +267,8 @@ async function runSearch(why) {
 }
 
 /** A row's "Score" press: starts the scoring queue for the found jobs without a score (main: the 'refresh' channel's fixed reason 'score'); a refusal is said, never silent. */
-export async function startScoreQueue() {
-  const result = await window.pilot.refresh({reason: 'score'}).catch(error => ({ok: false, error: error.message}));
+export async function startScoreQueue({builtIn = false} = {}) {   // builtIn: on Built-in AI, this once
+  const result = await window.pilot.refresh({reason: 'score', ...(builtIn ? {builtIn} : {})}).catch(error => ({ok: false, error: error.message}));
   if (refusal(result)) sayRefused(t('pagesJobsHelp.queueNotStarted'), result, {place: {view: 'jobs'}});
   return result;
 }
@@ -319,9 +320,9 @@ export async function init() {
     if (!/^https?:\/\//.test(url)) { message('import-message', t('pagesJobsFinal.pasteLink'), 'error'); return; }
     $('import-go').disabled = true;
     message('import-message', t('pagesJobsFinal.readingScoring'), 'waiting');
-    const result = await window.pilot.importJob(url);
+    const answer = await window.pilot.importJob(url), result = {...answer, text: addWords(answer)};
     $('import-go').disabled = false;
-    message('import-message', result.text, result.ok ? 'ok' : 'error');
+    message('import-message', result.text, addTone(result));
     if (!result.ok) return;
     $('import-url').value = '';
     setFilters(['open']);

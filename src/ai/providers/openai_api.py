@@ -11,7 +11,7 @@ Guarded by tests/unit/ai/test_ai_providers.py (recorded responses, no network).
 import json
 import os
 
-from .contract import API, Adapter, AiError, AiLimit, AiUnavailable, Attachment, Response, TextBlock, Usage
+from .contract import API, Adapter, AiError, AiUnusable, AiLimit, AiUnavailable, Attachment, Response, TextBlock, Usage
 from .schema import drop_nulls, parse_json, strict
 
 EFFORTS = {'low': 'low', 'medium': 'medium', 'high': 'high', 'max': 'high'}
@@ -54,7 +54,7 @@ def error_of(error):
     apart from a model the key may not use."""
     text, name, status = str(error), type(error).__name__, getattr(error, 'status_code', None)
     if status in (401, 403):
-        return _with(AiLimit(f'{KEY_TEXT} (OpenAI said: {status} {code_of(error) or name})', final=True, stopped='OpenAI API key was refused'), status, error)
+        return _with(AiLimit(f'{KEY_TEXT} (OpenAI said: {status} {code_of(error) or name})', final=True, stopped='OpenAI API key was refused', why='refused'), status, error)
     if status == 429 and ('insufficient_quota' in text or code_of(error) == 'insufficient_quota'):
         return _with(AiLimit(f'{LIMIT_TEXT} (OpenAI said: {status} {code_of(error) or name})', final=True), status, error)
     if name in UNREACHABLE or status == 429 or (status or 0) >= 500:
@@ -126,7 +126,7 @@ def answer_of(raw, request):
         try:
             text = json.dumps(drop_nulls(parse_json(text), request.schema), ensure_ascii=False)
         except ValueError:
-            raise AiError('OpenAI gave no valid JSON answer for this step') from None
+            raise AiUnusable('OpenAI gave no valid JSON answer for this step') from None
     return text, 'end_turn'
 
 
@@ -148,6 +148,9 @@ class OpenAIApi(Adapter):
         self.action = action
         from .. import models as default_models
         self.models = models or default_models
+
+    def model_of(self, request):
+        return self.models.for_family(request.model, 'openai', request.effort)[0]
 
     def complete(self, request):
         model, effort = self.models.for_family(request.model, 'openai', request.effort)

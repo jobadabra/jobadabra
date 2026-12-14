@@ -35,7 +35,7 @@ export function showSampleRow(list) {
   fit.append(ring);
   role.append(el('div', 'title-line', el('b', '', job.title)), pill(t('helperGuide.sampleTag'), 'info'));
   state.append(pill(status.label, status.tone));
-  actions.append(el('button', 'row-main state-apply', rowApply().label), moreButton([], '', t('pagesCommon.more')));
+  actions.append(el('button', 'row-main state-apply', rowApply().label), moreButton([]));
   row.append(fit, role, companyCell(rowModel(job)), placeCell(job), state, actions);
   const holder = Object.assign(el('div', 'tour-job-row'), {id: 'tour-job-row', inert: true});
   holder.append(row, menuPicture(menuLines()));

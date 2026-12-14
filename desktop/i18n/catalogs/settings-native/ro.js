@@ -13,8 +13,6 @@ export default {
   "updateLimited": "GitHub limitează verificările din această rețea; următoarea încercare la {time}",
   "toastPermissionWindows": "Notificările Windows sunt oprite pentru această aplicație: Setări → Sistem → Notificări → Jobadabra → Activat.",
   "toastPermissionMac": "Notificările macOS sunt oprite pentru această aplicație: Configurări sistem → Notificări → Jobadabra → Permite notificările.",
-  "toastClickAction": "Apasă: {action}",
-  "toastClickOpen": "Apasă pentru a deschide",
   "retry": "Reîncearcă",
   "toastKeyRejected": "Cheia ta IA a fost refuzată",
   "toastKeyRejectedDetail": "Pașii IA necesită o cheie validă (Setări → Conexiuni → IA).",

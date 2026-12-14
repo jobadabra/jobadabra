@@ -13,8 +13,6 @@ export default {
   "updateLimited": "GitHub is limiting update checks from this network; trying again at {time}",
   "toastPermissionWindows": "Windows notifications are off for this app: Settings → System → Notifications → Jobadabra → On.",
   "toastPermissionMac": "macOS notifications are off for this app: System Settings → Notifications → Jobadabra → Allow notifications.",
-  "toastClickAction": "Click: {action}",
-  "toastClickOpen": "Click to open",
   "retry": "Retry",
   "toastKeyRejected": "Your AI key was refused",
   "toastKeyRejectedDetail": "AI steps cannot run until you paste a working key (Settings → Connections → AI).",

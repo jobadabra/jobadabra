@@ -37,6 +37,11 @@ test('the checker tells a target from none', () => {
   assert.deepEqual(topLevel("'a, b', `c ${d, e}`, {f: 1, g: 2}"), ["'a, b'", '`c ${d, e}`', '{f: 1, g: 2}']);
 });
 
+test('an item of the daily message is shown by its opaque id, never by an address', () => {
+  assert.deepEqual(plan({view: 'jobs', item: '0123456789abcdef'}), ['view:jobs', 'item:0123456789abcdef']);
+  assert.deepEqual(plan({view: 'jobs', item: 'https://evil.example'}), ['view:jobs']);
+});
+
 test('a card target opens that card, and a NO_PLACE reason opens nothing', () => {
   assert.deepEqual(clean({card: 'license'}), {card: 'license'});
   assert.deepEqual(plan({card: 'license'}), ['card:license']);
@@ -44,15 +49,13 @@ test('a card target opens that card, and a NO_PLACE reason opens nothing', () =>
   for (const reason of Object.values(NO_PLACE)) assert.equal(clean(reason), null);
 });
 
-// Owner, 27 Oct 2026: "The toast notifications shouldn't really have a button, but just clicking them, should produce an action, or higlight a
-// section or direct to a a screen/tab". The one exception: the "Why dismiss?" pop-up (dismiss-reason.js), whose chips are the answers it asks for.
-// Owner, 13 Dec 2026 (pictures approved): a toast that stays until handled has ×, which only closes it.
-test('a toast has no button but the × of one that stays: its click runs its action or opens its place', () => {
+// Owner, 14 Dec 2026 (replacing 27 Oct's "just clicking them, should produce an action"): a press on a toast closes it, only its words run the step; what each press does: toast-click.test.js.
+// No button LOOK inside a toast (27 Oct 2026). The one exception: the "Why dismiss?" pop-up (dismiss-reason.js), whose chips are the answers it asks for.
+test('a toast is built from the shared parts (its words, its ×) and has no button look', () => {
   const read = file => fs.readFileSync(path.join(DESKTOP, file), 'utf8');
   const maker = read('renderer/pages/startup.js').split('export function toastMessage')[1].split('\nexport ')[0];
   assert.doesNotMatch(maker, /createElement\('button'\)|<button/, 'toastMessage draws no button');
-  assert.match(maker, /addEventListener\('click', \(\) => \{ toast\.remove\(\); if \(action\) action\.run\(\); else if \(place\) openTarget\(place\); \}\)/);
-  assert.match(maker, /if \(stay\) toast\.append\(closeToast\(toast\)\)/, 'only a toast that stays has ×');
+  assert.match(maker, /^ {2}toast\.append\(closeToast\(toast\)\);/m, 'every toast has ×');
   assert.match(read('renderer/own-popup.js').split('export function closeToast')[1].split('\n}')[0], /stopPropagation\(\); toast\.remove\(\);/, '× opens nothing');
   const css = read('renderer/style.css');
   assert.doesNotMatch(css, /\.toast \.toast-action|\.toast button/, 'no button style inside a pop-up');

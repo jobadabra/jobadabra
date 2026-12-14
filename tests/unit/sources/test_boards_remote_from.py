@@ -55,7 +55,7 @@ class BoardsRemoteFrom(unittest.TestCase):
         with mock.patch('src.paths.load_search_config', lambda *a, **k: us), mock.patch.object(google_jobs, 'print', lambda *a: None, create=True), \
                 mock.patch('src.sources.google_jobs.place_countries', lambda words: {'zurich': 'ch'}, create=True), mock.patch.object(aggregators, 'place_countries', lambda words: {word.lower(): 'ch' for word in words if word == 'Zurich'}):
             told = {'portals': [item['url'] for item in visits_portals.portals(us)], 'linkedin': visits_portals.linkedin_searches(us), 'filters': visit_filters.facts(us), 'context': desktop_visits._visit_context(None, None)[0],
-                    'company sites': ats_sites._strategy_terms()[1], 'found': found_boards._places(us), 'words': places.place_words(us), 'asked': places.words_of(us), 'google': google_jobs.settings(us)}
+                    'company sites': ats_sites._strategy_terms()[1], 'found': found_boards._places(us, {'countries': ['United States']}), 'words': places.place_words(us), 'asked': places.words_of(us), 'google': google_jobs.settings(us)}
         for name, value in told.items():
             with self.subTest(name):
                 self.assertNotRegex(str(value).lower(), 'z(ü|u|%c3%bc)rich|switzerland|london|/ch\\.')
@@ -71,7 +71,7 @@ class BoardsRemoteFrom(unittest.TestCase):
         self.assertIn('switzerland', asked[2], 'remote beside on-site: the places, as before')
 
     def test_europe_is_no_town_to_type_into_a_countrys_board(self):
-        self.assertEqual(found_boards._places(search('Remote only', 'Europe')), [''])
+        self.assertEqual(found_boards._places(search('Remote only', 'Europe'), {'countries': ['Portugal']}), [''])
         self.assertEqual(visits_portals.linkedin_searches(search('Remote only', 'Europe'))[0]['place'], 'Europe')
 
     def test_another_pick_is_another_read(self):

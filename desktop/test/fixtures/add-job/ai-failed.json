@@ -1,0 +1,16 @@
+{
+  "what": "One Add a job run on 0.9.55 whose AI gave no usable answer (14 Dec 2026). Its frames and messages as recorded; the run id is invented, and it holds no link, job or person.",
+  "code": 1,
+  "stdout": ["Cronjob run logged: store:cron_runs/0000000000000000000000000000abcd"],
+  "stderr": [
+    "Warning: Antigravity answer did not match the schema ($.on_call is missing; $.contract is missing; $.confidence is missing); asking once more",
+    "Traceback (most recent call last):",
+    "  File \"src/daily_modes.py\", line 60, in import_mode",
+    "    outcome = import_url.run(db, _job_arg(args.job), stores=stores, read_profile=profile_source(stores), stats=run)",
+    "  File \"src/import_url.py\", line 78, in run",
+    "    facts, usage = enrich.extract(client, enrich.DEFAULT_MODEL, item)",
+    "  File \"src/ai/providers/cli_base.py\", line 180, in complete",
+    "    raise CliError(f'{self.tool} gave no valid JSON answer for this step (twice)') from None",
+    "src.ai.providers.cli_base.CliError: Antigravity gave no valid JSON answer for this step (twice)"
+  ]
+}

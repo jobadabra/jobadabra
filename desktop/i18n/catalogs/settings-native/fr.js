@@ -13,8 +13,6 @@ export default {
   "updateLimited": "GitHub limite les vérifications depuis ce réseau ; nouvel essai à {time}",
   "toastPermissionWindows": "Les notifications Windows sont désactivées : Paramètres → Système → Notifications → Jobadabra → Activé.",
   "toastPermissionMac": "Les notifications macOS sont désactivées : Réglages Système → Notifications → Jobadabra → Autoriser les notifications.",
-  "toastClickAction": "Cliquer : {action}",
-  "toastClickOpen": "Cliquer pour ouvrir",
   "retry": "Réessayer",
   "toastKeyRejected": "Votre clé d’IA a été refusée",
   "toastKeyRejectedDetail": "Les étapes d’IA nécessitent une clé valide (Paramètres → Connexions → IA).",

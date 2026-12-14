@@ -5,6 +5,7 @@
 //   {run: 123}                          a finished task's result: Recent activity with that run selected
 //   {activity: true}                    Recent activity, as it is
 //   {view: 'jobs', job: 'abc123'}       a job's row on a page (its code, else its address), scrolled to and flashed
+//   {view: 'jobs', item: '<16 or 32 hex>'}   one item of the daily message (lib/daily-parts.js): a job's page, or the box that asks about an e-mail
 //   {view: 'sessions', session: 'a094bc8f'}   an application session's card, selected (owner, 8 Oct 2026: "Filling the application…" opened the list only)
 //   {view: 'sessions', tab: 'ready'}    the Applying page's Ready to send tab (a scheduled run's report)
 //   {card: 'license'}                   a card by its id (setting-<id> or <id>, on any page): its page opens, it scrolls into view and glows (pages/settings.js openSetting)
@@ -35,6 +36,7 @@ export function clean(target) {
   if (Number.isFinite(Number(target.run)) && target.run !== null && target.run !== '') out.run = Number(target.run);
   if (target.activity === true) out.activity = true;
   if (typeof target.job === 'string' && target.job.trim()) out.job = target.job.trim().slice(0, 300);
+  if (typeof target.item === 'string' && /^[0-9a-f]{16}(?:[0-9a-f]{16})?$/.test(target.item)) out.item = target.item;
   if (typeof target.session === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(target.session)) out.session = target.session;
   if (typeof target.card === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(target.card)) out.card = target.card;
   return Object.keys(out).length ? out : null;
@@ -45,6 +47,6 @@ export function plan(target) {
   const t = clean(target);
   if (!t) return [];
   return [...(t.run !== undefined ? [`run:${t.run}`] : t.activity ? ['activity'] : []), ...(t.view ? [`view:${t.view}`] : []),
-    ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.session ? [`session:${t.session}`] : []),
+    ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.item ? [`item:${t.item}`] : []), ...(t.session ? [`session:${t.session}`] : []),
     ...(t.card ? [`card:${t.card}`] : [])];
 }

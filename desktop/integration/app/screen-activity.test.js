@@ -88,7 +88,7 @@ before(() => {
       const byPoll = [...document.querySelectorAll('.toast.toast-link')].filter(one => /Gmail check/i.test(one.textContent)).length;
       announceEnded(mail);
       const toast = await kit.until(() => [...document.querySelectorAll('.toast.toast-link')].find(one => /Gmail check/i.test(one.textContent)), 'the Gmail pop-up');
-      toast.click();
+      toast.querySelector('.toast-next').click();
       const after = await kit.until(() => /Gmail check/i.test(kit.text('#activity-selected')) && kit.text('#activity-selected').replace(/\s+/g, ' ').trim(), 'the panel to show the announced run');
       return {before, after, byPoll};
     });

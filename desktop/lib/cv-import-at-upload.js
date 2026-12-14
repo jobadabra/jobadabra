@@ -3,6 +3,8 @@
 // (cv/import.json holds the hash of the PDF cv.json came from); a failure is logged and toasted, never blocks the upload; Tailor
 // and the cover letter call ensure() too, so a missed import is retried there and two imports at once share one call (a CV set while one runs is read after it).
 // Guarded by test/unit/cv/cv-import-at-upload.test.js (it also fails when a new caller bypasses these functions).
+import {completionText} from '../i18n/completion-notices.js';
+import {notificationLanguage} from './notification-language.js';
 import * as cvChange from './cv-change.js';
 import * as cvlib from './cv.js';
 import {writePrivate} from './private-file.js';
@@ -51,7 +53,8 @@ export function setCv(storage, file, name, {client = null, key = '', look = null
     const message = String(error?.message || error).slice(0, 200);
     state('failed', {error: message});
     log('cv', 'CV not read at upload', {error: message});
-    toast({title: 'CV not read yet', body: 'Your CV is saved. It will be read again when you tailor a CV.', target: {card: 'cv'}, tone: 'warn'});
+    const locale = notificationLanguage(storage);
+    toast({title: completionText(locale, 'cvUnreadTitle'), body: completionText(locale, 'cvUnreadBody'), target: {card: 'cv'}, tone: 'warn'});
     return {ok: false, code: {401: 'refused', 402: 'refused', 429: 'limit'}[error?.status] || 'failed'};
   });
   return {...set, done};

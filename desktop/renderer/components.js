@@ -250,15 +250,14 @@ export function menuPicture(items) {
   return picture;
 }
 
-/** The ⋯ button that opens a menu. items: an array, or a function returning one (built when opened). `label`: a word beside the dots, where the menu is easy to miss (a job row). */
-export function moreButton(items, title = t('helpers.moreActions'), label = '') {
-  const button = el('button', `secondary ui-more${label ? ' is-labelled' : ''}`);
+/** The ⋯ button that opens a menu: the dots alone, its name in the tooltip (owner, 14 Dec 2026: "Let's leave only the dots"). items: an array, or a function returning one (built when opened). */
+export function moreButton(items, title = t('helpers.moreActions')) {
+  const button = el('button', 'secondary ui-more');
   button.title = title;
   button.setAttribute('aria-label', t('helpers.moreActions'));
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   button.append(icon('more'));
-  if (label) button.append(el('span', '', label));
   button.addEventListener('click', () => openMenu(button, typeof items === 'function' ? items() : items));
   return button;
 }

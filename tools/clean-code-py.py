@@ -6,7 +6,7 @@ Run by tools/pre-push-check.sh (the push gate, and CI's pr-gate job through it).
 ~/.cache/jobadabra (no manual step); with no network and no Ruff it says so and checks nothing.
 Why (28 Oct 2026, owner): "our code is very clean so that AI hallucinations are less prone to introduce bugs". Rules kept by a 20-finding sample on the
 whole tree (docs/superpowers/plans/2026-10-28-clean-code-checks.md): McCabe complexity, unused imports and locals, a lambda over a loop variable, a raise
-inside except without `from`. Dropped as noise or style: star imports, argument and statement counts, `open()` without a with, redefined re-exports."""
+inside except without `from`, an undefined name (anywhere in a changed file). Dropped as noise or style: star imports, argument and statement counts, `open()` without a with, redefined re-exports."""
 import json
 import os
 import re
@@ -18,9 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RUFF_VERSION = '0.17.3'
 MAX_COMPLEXITY = 15   # McCabe; the Python baseline has 87 functions over 10, 33 over 15
-RULES = 'C901,F401,F841,B023,B904'
+RULES = 'C901,F401,F821,F841,B023,B904'
 SCOPE = re.compile(r'^(src|tools)/.*\.py$')
 FIXES = {'C901': 'split the function into named steps', 'F401': 'remove the import, or `# noqa: F401 (<why>)` for a deliberate re-export',
+         'F821': 'import or define the name where it is used (an import inside another function does not reach here)',
          'F841': 'remove the unused local', 'B023': 'bind the loop variable (a default argument)', 'B904': 'raise ... from error (or from None)'}
 
 
@@ -106,6 +107,9 @@ def check(files, ruff):
             # Why (29 Oct 2026, owner: "do we have PR CI guardrails to not get back again in this situation"): desktop.py main (64) and
             # daily_search search (84) grew a few lines at a time, each change passing because C901 is reported on the def line only.
             message = item['message'] if row in file['added'] else grown(file, item, ruff, before)
+            # Why (14 Dec 2026, Sentry APP-5M): scout.py tell() used a name another function imported; a change can break a line it does not touch, so this one counts anywhere in the file.
+            if item['code'] == 'F821':
+                message = item['message']
             if message:
                 found.append({'path': file['path'], 'line': row, 'rule': item['code'], 'message': message})
     return found

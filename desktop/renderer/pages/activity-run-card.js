@@ -1,6 +1,7 @@
 // Recent activity: the run card (a run's message as counts and items), its skeleton and the job box.
 // Split out of activity.js as a pure move. Guarded by the tests that read the activity-*.js sources (desktop/test/activity-source.js) and the e2e activity suites.
 import '../../i18n/screens-pages.js';
+import {aiStop} from '../ai-stop.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {fitTooltip} from '../jobs-view.js';
@@ -52,6 +53,13 @@ export function refreshActivity() {
   activityTimer = setTimeout(async () => { activityTimer = null; renderActivity(await window.pilot.runs()); }, 250);
 }
 let expandedCard = '';  // the employers card showing all its rows (by its companies)
+// The few-jobs tips in the pane's slot; none for a run whose AI stopped: its own card is the only next step.
+function drawHelp(slot, run, help) {
+  if (!slot) return;
+  const tips = aiStop(run) ? null : help;
+  slot.replaceChildren(...(tips ? [tips] : []));
+  show(slot, !!tips);
+}
 // A run's message as a card: a row of counts, then one line per item (the full text: Open in Notion).
 export function renderRunCard(card, run = null, target = $('activity-card')) {
   // One light line of counts ("37 open · 2 in your places · 18 applied"), then one line per item.
@@ -156,7 +164,7 @@ export function renderRunCard(card, run = null, target = $('activity-card')) {
   body.append(el('h4', 'run-card-title', heading), rows, ...(more && more.childNodes.length ? [more] : []));
   // The few-jobs cards are siblings of this card, never inside it (a card in a card): the pane's own slot, else after the card.
   const slot = target.id === 'activity-card' ? $('activity-help') : null;
-  if (slot) { slot.replaceChildren(...(help ? [help] : [])); show(slot, !!help); }
+  drawHelp(slot, run, help);
   // A search that added nothing has no bottom in the run panel: its top says "No jobs added to your list", and a run that never finished
   // must not read "Nothing new since the last check" (owner's shot, 25 Oct 2026). The ways to find more stay below (#activity-help).
   // Nor one that lists no job rows: "They are in Jobs · Open Jobs" would repeat the top's next step.

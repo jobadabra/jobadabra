@@ -1,8 +1,8 @@
 """The `antigravity` engine: the user's own signed-in Antigravity CLI (`agy`, their Google AI plan), headless. Shared CLI rules: cli_base.py.
 
 One call is one `agy` in the call's own temp folder: the prompt as one stream-json line on stdin (never on a command line, where any local process could
-read it), the system prompt as an agent file in that folder whose tool list is empty, the schema as a file, the terminal sandbox on. Antigravity has no
-switch that turns every tool off, so the floor is here: an answer it reached by using a tool is thrown away (a web page's text inside a prompt could ask
+read it), the system prompt as an agent file in that folder that leaves out Antigravity's own tools and prompt, the schema as a file and in the question, the
+terminal sandbox on. The floor is here too: an answer it reached by using a tool is thrown away (a web page's text inside a prompt could ask
 it to open a file). Its headless input takes text only: a PDF, an image and a web search are refused with a clear error. It drops the API keys the app
 gives Python, so it runs on the user's own sign-in; never signs in for them, never reads ~/.gemini. The app's twin: desktop/lib/ai/antigravity-cli.js.
 Guarded by tests/unit/ai/test_ai_engines_more.py (recorded output shapes, no real agy).
@@ -15,11 +15,12 @@ import subprocess
 from pathlib import Path
 
 from ..slots import Slots
-from .cli_base import CliAdapter, CliError, CliLimitError, conversation, without_ai_keys as cli_env
+from .cli_base import CliAdapter, CliError, CliLimitError, CliUnusable, conversation, without_ai_keys as cli_env
 from .contract import SUBSCRIPTION, AiError, Usage
 from .schema import drop_nulls, without_limits
 
 PARALLEL = 2
+OLDEST = (1, 2, 1)   # the first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026); an older one opens files instead of answering, so it is not asked
 AGENT = 'jobadabra'
 LIMIT = re.compile(r'resource_exhausted|quota|usage limit|limit reached|rate.?limit|too many requests|\b429\b', re.I)
 SIGNED_OUT = re.compile(r'authentication required|not (?:signed|logged) in|sign in|log ?in again|unauthenticated|\b401\b', re.I)
@@ -35,7 +36,8 @@ CANNOT = 'Antigravity cannot {what} when an app asks it: use a Gemini API key or
 MODELS = {'small': ('gemini-4-hydrogen-low', 'gemini-3.8-flash-medium', 'gemini-3.6-flash-medium'),
           'main': ('gemini-4-hydrogen-medium', 'gemini-3.8-flash-high', 'gemini-3.6-flash-high'),
           'big': ('gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high')}
-_models = {}
+TOO_OLD_TEXT = 'Antigravity is too old for Jobadabra (version {version}): update it in Settings → Connections → AI, or run `agy update`.'
+_models, _versions = {}, {}
 
 
 NATIVE = (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\x7fELF', b'MZ')   # how a Mac, universal Mac, Linux or Windows program starts
@@ -76,10 +78,22 @@ def listed(binary, run=subprocess.run):
     return _models[binary]
 
 
+def version_of(binary, run=subprocess.run):
+    """This agy's version as (1, 2, 1), once per binary and run; () when it does not say (then it is asked as usual)."""
+    if binary not in _versions:
+        try:
+            out = run([binary, '--version'], capture_output=True, text=True, timeout=15, env=cli_env())
+            said = re.search(r'(\d+)\.(\d+)\.(\d+)', out.stdout or '')
+        except (OSError, subprocess.SubprocessError):
+            said = None
+        _versions[binary] = tuple(int(part) for part in said.groups()) if said else ()
+    return _versions[binary]
+
+
 def classify(text):
     """What a failed `agy` call said (its error and stderr) as the contract's error: signed out, the plan's limit, or any other failure with its first 300 characters."""
     if SIGNED_OUT.search(text or ''):
-        return CliLimitError(SIGNED_OUT_TEXT, final=True, stopped='Antigravity is not signed in')
+        return CliLimitError(SIGNED_OUT_TEXT, final=True, stopped='Antigravity is not signed in', why='signedOut')
     if LIMIT.search(text or ''):
         return CliLimitError(LIMIT_TEXT)
     return CliError(f'Antigravity failed: {(text or "no output").strip()[:300]}')
@@ -114,6 +128,9 @@ class Antigravity(CliAdapter):
             raise AiError(CANNOT.format(what='search the web'))
         if request.attachments:
             raise AiError(CANNOT.format(what='look at a picture'))
+        version = version_of(self.binary, self.run) if self.binary else ()
+        if version and version < OLDEST:
+            raise CliLimitError(TOO_OLD_TEXT.format(version='.'.join(map(str, version))), final=True, stopped='Antigravity is too old for Jobadabra: update it', why='tooOld')
         return super().complete(request)
 
     def build(self, request, folder, files):
@@ -125,14 +142,17 @@ class Antigravity(CliAdapter):
             args += ['--model', model]
         agent = Path(folder) / '.agents' / 'agents' / AGENT
         agent.mkdir(parents=True)
+        # Why (owner, 14 Dec 2026, 0 of 60 jobs scored): an empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents drops its own tools and prompt
+        # (antigravity.google/docs/subagents; added in agy 1.2.1, 11 Sep 2026: antigravity.google/docs/changelog). An older agy keeps its tools; parse() still throws such an answer away.
         (agent / 'agent.md').write_text(f'---\nname: {AGENT}\ndescription: Answers one question from the text it is given.\ntools: []\n'
-                                        'commandExecutionPolicy: off\nsubagent: false\n---\n'
+                                        'excludeDefaultComponents: true\ncommandExecutionPolicy: off\nsubagent: false\n---\n'
                                         + (request.system or 'Answer the question from the text you are given.'), encoding='utf-8')
         if request.schema is not None:
             path = Path(folder) / 'answer-schema.json'
             path.write_text(json.dumps(without_limits(request.schema)), encoding='utf-8')
             args += ['--json-schema', str(path)]
-        return args, conversation(request), request.schema is not None
+        # Why False (the same run): answers came without required fields although --json-schema was given, so the question says the schema too (cli_base.complete).
+        return args, conversation(request), False
 
     def env(self, args):
         return cli_env()
@@ -147,8 +167,10 @@ class Antigravity(CliAdapter):
         result = next((item['result'] for item in reversed(found) if item.get('event') == 'result' and isinstance(item.get('result'), dict)), {})
         if result.get('status') != 'SUCCESS' or out.returncode != 0:
             raise classify(f'{result.get("error") or ""}\n{out.stderr or ""}'.strip() or f'exit code {out.returncode}')
-        if any((item.get('step_update') or {}).get('step_type') in ('tool', 'subagent') for item in found):
-            raise CliError('Antigravity used a tool instead of only answering, so its answer was not kept.')
+        used = next((step for step in (item.get('step_update') or {} for item in found) if step.get('step_type') in ('tool', 'subagent')), None)
+        if used:   # its name only, never what it read: the line goes to the log
+            name = re.sub(r'\W', '', str(used.get('tool_name') or used['step_type']))[:40]
+            raise CliUnusable(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')
         model = args[args.index('--model') + 1] if '--model' in args else ''
         self.log(f'Antigravity {model or "(its own model)"}: answered in {ran_s:.0f} s{f", waited {queued_s:.0f} s for a free slot" if queued_s >= 1 else ""}')
         return dict(result, model=model), 'end_turn'
