@@ -14,6 +14,7 @@ from . import trial
 from . import contribute, digest, employer_index, features, import_url, role_kinds, run_log, scout, store, telegram, tgcard
 from . import doctor
 from . import coverage
+from .ai import providers
 from .ai import added, budget, cost, enrich, inbox, insights, interview_insights, interviews, kit, provenance, score
 from .notion import client as notion  # noqa: F401 -- tests patch daily.notion (its Tracker, job codes)
 from pathlib import Path
@@ -44,6 +45,7 @@ def main():
         parser.error('--only-visits needs --mode today')
     if not 1 <= args.limit <= 50:
         parser.error('--limit must be between 1 and 50')
+    providers.say_chosen(args.propose)
     apply_switches(args)
     stores = open_run()   # the active store, opened once; Notion's client stays inside it (store_access.notion_of)
     if trial.pause_run(args, stores):   # Always on after the free trial: no new searches, scoring or kits (src/trial.py); tracking modes go on

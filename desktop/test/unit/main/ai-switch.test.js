@@ -11,6 +11,7 @@ import {keysOf, ready} from '../../../lib/ai/index.js';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {chosen} from '../../../renderer/ai-engine-view.js';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
+import {pipelineVariables} from '../../../lib/claude-code.js';
 import {aiNeed, cliStates, needFields} from '../../../lib/ai-needed.js';
 import {keyless} from '../../keyless-ai.js';
 
@@ -200,4 +201,13 @@ test('an API key AI is never saved without its key: setAiEngine refuses it and t
   assert.equal(storage.settings().aiEngine, 'cli');
   storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-test');
   assert.equal((await invoke('setAiEngine', 'api')).aiEngine, 'api', 'with its key saved first, it is saved');
+});
+
+test('Antigravity, then Claude Code, then a restart: the next run gets Claude Code and nothing of Antigravity', async t => {
+  const {storage, invoke} = app(t, {antigravity: {path: '/fake/agy'}, claudeCode: {path: '/fake/claude', authenticated: true}});
+  const nextRun = () => pipelineVariables(createStorage(storage.dir, {encrypt: value => value, decrypt: value => value}).settings());   // a new storage reads the files, as a restarted app does
+  await invoke('setAiEngine', 'antigravity');
+  assert.equal(nextRun().JOBADABRA_AI_ENGINE, 'antigravity');
+  await invoke('setAiEngine', 'cli');
+  assert.deepEqual(nextRun(), {JOBADABRA_AI_ENGINE: 'cli', JOBADABRA_CLAUDE_BIN: '/fake/claude'});
 });

@@ -41,17 +41,34 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   let trying = null;   // Settings: the engine card clicked whose AI is not proven yet; its plan block or key box shows, the AI in use stays (owner, 11 Dec 2026)
   let saves = 0;   // Why (3 Dec 2026, PR #4467): a Settings refresh must not replace the person's pick while its IPC save still owns it.
   let lastInUse = inUse();   // a Settings refresh follows the AI in use only while the shown card is that one
+  let toldStays = '';   // the card whose "not in use yet" was already said on the way out
+  // Why (14 Dec 2026, a person on 0.9.55: "switched to Claude, pressed Find jobs and it still goes to Antigravity"): a clicked card is drawn selected before anything is saved,
+  // so every card says which AI really runs, and leaving with another one open says it again.
+  const familyInUse = () => (inUse() && inUse() !== 'free' ? familyOf(inUse()) : null);
+  const notYet = () => trying || (family && family !== familyInUse() ? `family-${family}` : '');   // the card opened that runs nothing yet, or ''
+  const badgeOf = id => {
+    if (context !== 'settings') return null;   // the wizard saves its pick with Continue: nothing is in use before
+    if (id === inUse() || id === `family-${familyInUse()}`) return [t('aiSwitch.inUse'), 'good'];
+    return id === notYet() || (trying && id === `family-${familyOf(trying)}`) ? [t('aiSwitch.notYet'), 'warn'] : null;
+  };
+  const staysLine = () => (context === 'settings' && !trying && notYet() ? [el('p', 'muted small engine-not-yet', t('aiSwitch.stays', {name: stays()}))] : []);   // a company opened, nothing tried yet
+  // A company's click in Settings: its AI in use is shown again; a company with one way in, or whose plan program already works, goes on to that one (owner, 14 Dec 2026:
+  // "Yes, switch directly"; replaces his 16 Oct "only opens its two cards" for those); any other only opens its cards.
+  const openedCompany = id => {
+    if (familyInUse() === id) { picked = inUse(); render(); }
+    else if (FAMILY_CARDS[id].length === 1) pick(FAMILY_CARDS[id][0]);
+    else if (cliStatus(statusOf(), id).usable) pick(CLI_OF[id]);
+  };
   const statusOf = () => statuses[family];   // family is null while Free leads: nothing to read
   // The two small family cards under Free (owner, 16 Oct 2026; was a Claude | OpenAI switch): picking one opens that family's two cards, it picks no engine.
   const familyCards = () => {
-    const cards = choiceCards(Object.entries(TEXT.families).map(([id, title]) => ({id: `family-${id}`, logo: COMPANY_LOGO[id], title, size: 'compact',
+    const cards = choiceCards(Object.entries(TEXT.families).map(([id, title]) => ({id: `family-${id}`, logo: COMPANY_LOGO[id], title, size: 'compact', badge: badgeOf(`family-${id}`),
       text: TEXT.familyHint[id]})), {selected: family && `family-${family}`, label: TEXT.ownAccount, onPick: choice => {
       const id = choice.replace('family-', '');
       if (family !== id) {
         ({picked, family} = afterClick({picked, family}, choice)); problem = ''; confirming = ''; trying = null; render();
-        // The wizard also picks its method, so one card carries the check; in Settings a provider card only opens its two cards (a pick there switches the AI).
-        // A family with one card (OpenRouter: its key) has nothing to choose between: it is picked at once, in Settings too.
-        if (context !== 'settings' || FAMILY_CARDS[id].length === 1) pick(defaultMethod(id, {saved: chosen(shared.state?.settings, hasKey(), context), cliUsable: cliStatus(statusOf(), id).usable}));
+        // The wizard also picks its method, so one card carries the check.
+        if (context === 'settings') openedCompany(id); else pick(defaultMethod(id, {saved: chosen(shared.state?.settings, hasKey(), context), cliUsable: cliStatus(statusOf(), id).usable}));
       }   // one selection: Free and the other family's pick let go
     }});
     cards.classList.add('is-pair');
@@ -64,7 +81,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const ids = FAMILY_CARDS[family] || [];
     if (ids.length < 2) return null;
     const cliMissing = status && ['app-only', 'nothing', 'elsewhere', 'broken'].includes(status.state);
-    return choiceCards(ids.map(id => ({id, icon: iconOf(id), title: TEXT[id].title, text: context === 'settings' ? TEXT[id].short : TEXT[id].text,
+    return choiceCards(ids.map(id => ({id, icon: iconOf(id), title: TEXT[id].title, badge: badgeOf(id), text: context === 'settings' ? TEXT[id].short : TEXT[id].text,
       note: id === CLI_OF[family] && cliMissing ? t('pagesShortActivity.m63', {"cli": FAMILY[family].cli}) : ''})), {selected: chosenCards.find(id => ids.includes(id)), onPick: pick, label: TEXT.title});
   };
   const render = () => {
@@ -76,7 +93,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const chosenCards = shown.cards;
     // Free leads: one big card (owner, 16 Oct 2026: most early users are not technical), in the wizard and in Settings.
     const builtIn = builtInText(shared.plan?.plan);
-    const free = choiceCards([{id: 'free', icon: 'sparkle', title: builtIn.title, size: 'hero', text: context === 'settings' ? builtIn.short : builtIn.text}],
+    const free = choiceCards([{id: 'free', icon: 'sparkle', title: builtIn.title, size: 'hero', badge: badgeOf('free'), text: context === 'settings' ? builtIn.short : builtIn.text}],
       {selected: chosenCards.includes('free') ? 'free' : null, onPick: pick, label: TEXT.free.title});
     free.classList.add('is-single');
     const cards = methodCards(status, chosenCards);
@@ -86,6 +103,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     const parts = [head];
     parts.push(free, el('p', 'muted small engine-own', TEXT.ownAccount), familyCards(), el('p', 'muted small engine-quality', TEXT.ownQuality), el('p', 'muted small engine-headroom', TEXT.ownHeadroom));
     if (cards) parts.push(cards);
+    parts.push(...staysLine());
     if (shown.note) parts.push(el('p', 'muted small engine-notice', TEXT.plans[family].notice));   // under the selected card, quiet: it asks for nothing (owner, 24 Oct and 14 Dec 2026)
     // Only the picked subscription card says more: one line (ready, or what is missing), the rest folded under "More about this".
     const aboutCli = !!CLI_OF[family] && (trying || picked) === CLI_OF[family];
@@ -127,11 +145,17 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     refreshClaudeHelp();
     onChange(picked);
   }
+  // Leaving with a card open that is not in use yet: a pop-up that informs, once per card; the AI in use works, so nothing is held.
+  const sayStays = () => {
+    const card = context === 'settings' ? notYet() : '';
+    if (card && card !== toldStays) say({title: t('aiSwitch.still', {name: stays()}), body: t('aiSwitch.notInUse', {name: trying ? engineName(trying) : companyName(family)}), tone: 'warn', target: {card: 'ai'}});
+    toldStays = card;
+  };
   // Leaving the AI settings (nav.js guardLeave, settings.js settingsPage) or the setup's AI step with an AI that cannot run: Stay and fix, or Use Built-in AI, which always
   // runs (owner, 11 Dec 2026: "If everything he tries doesn't work and he still wants to leave, we should suggest to fallback to Built-in AI"). -> true: go on.
   const guard = proceed => {
     const found = problemNow();
-    if (!found) return true;
+    if (!found) { sayStays(); return true; }
     askAiGuard({reason: found.reason, where: 'settings', builtIn: inUse() === 'free' ? '' : engineName('free'),
       onFix: () => document.querySelector(context === 'settings' ? `#setting-ai [data-family="${familyOf(inUse())}"] input` : WIZARD_KEY[inUse()] || '#anthropic-key')?.focus(),
       onBuiltIn: async () => { if (await switchTo('free', {back: true})) proceed(); }});
@@ -338,8 +362,9 @@ export function aiLeaveGuard(proceed) {
   if (!settingsGuard || !document.getElementById('setting-ai')) return true;
   return settingsGuard(proceed);
 }
-// The engine's name in "Switched to <name>", the card notes and the guard's "Use <name>".
-export const engineName = id => ({free: builtInText(shared.plan?.plan).title}[id] || (isKeyEngine(id) ? `${TEXT.families[familyOf(id)].split(' (')[0]} (${t('helperMore.apiKey')})` : ENGINE[id]?.program) || id);
+const companyName = family => TEXT.families[family].split(' (')[0];   // 'Claude (Anthropic)' -> 'Claude'
+/** Takes 'free' or an id of ai-engines.js ENGINE; returns its name in "Switched to <name>", the card notes and the guard's "Use <name>" (the id itself when unknown). Words: the catalogs, read when called. */
+export const engineName = id => ({free: builtInText(shared.plan?.plan).title}[id] || (isKeyEngine(id) ? `${companyName(familyOf(id))} (${t('helperMore.apiKey')})` : ENGINE[id]?.program) || id);
 
 export function showEngineSettings() {
   const box = document.getElementById('ai-engine-settings');
