@@ -113,6 +113,7 @@ test('Antigravity\'s card says Google may review what it is sent, and where to t
   card(box, 'family-google').click(); await settle();
   card(box, 'antigravity').click(); await settle();
   assert.match(box.textContent, /Google may review what Antigravity is sent, your CV included, unless you turn off Enable Telemetry in it \(type \/config\)/);
+  assert.match(box.textContent, /Jobadabra uses its Gemini models, whatever model you pick in Antigravity\./);   // owner, 14 Dec 2026: a Claude model picked inside Antigravity changes nothing here
   const notice = box.querySelectorAll('.engine-notice');
   assert.equal(notice.length, 1);
   assert.equal(notice[0].classList.contains('alert'), false, 'quiet words, no amber box: it asks for nothing (owner, 14 Dec 2026: "too many yellow backgrounds")');

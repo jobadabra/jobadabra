@@ -339,5 +339,17 @@ class FamilyTests(unittest.TestCase):
                 self.assertEqual(connection_test.ai_secret_name({'JOBADABRA_AI_ENGINE': name}), spec.key)
 
 
+class ChosenLineTests(unittest.TestCase):
+    """Why (14 Dec 2026): a person who believed they had switched to Claude read "Antigravity" in the log, and no line said Settings still had it."""
+
+    def test_a_run_names_its_ai_and_who_decided_it(self):
+        line = providers.chosen_line
+        self.assertEqual(line({'JOBADABRA_AI_ENGINE': 'antigravity'}), 'AI for this run: Antigravity (your Google AI plan) (the AI in use in Settings → Connections → AI)')
+        self.assertIn('Claude Code (your plan)', line({'JOBADABRA_AI_ENGINE': 'cli'}))
+        self.assertIn('Built-in AI (the AI in use', line({'JOBADABRA_AI_ENGINE': 'api', 'ANTHROPIC_API_KEY': 'JPF1.a.b'}))
+        self.assertIn('no AI was named', line({}))
+        self.assertIn('online run', line({'JOBADABRA_AI_ENGINE': 'gemini', 'GITHUB_ACTIONS': 'true'}))
+
+
 if __name__ == '__main__':
     unittest.main()

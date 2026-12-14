@@ -2245,6 +2245,7 @@ body.is-demo > .app, body.is-demo > .wizard { height: auto; flex: 1; min-height:
 .engine .ui-choice.is-selected { background: var(--surface); }
 .engine .ui-choice.is-selected .ui-tile { --tone-soft: var(--surface-2); }
 .engine .ui-choices.is-pair .ui-choice.is-selected .ui-choice-check { visibility: visible; }
+.engine .ui-choices .ui-choice.is-selected:has(.ui-pill.tone-warn) .ui-choice-check { visibility: hidden; }   /* "Not in use yet": the border says open, a tick would say it runs */
 /* Claude Code status: one tinted line (the state, then Verify), its install path folded under it. */
 .engine-status { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
   background: var(--surface-2); border-radius: var(--r-md); }

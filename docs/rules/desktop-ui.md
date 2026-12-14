@@ -84,6 +84,7 @@ One shared version of each, never a page's own (`renderer/page-parts.js` + `page
   chip and the tab badge (`data-count-of`) are painted from the same function, so they never disagree; 0 hides them unless `data-count-zero="show"`.
 - **Page header** (`header.view-head`): `h1` + one muted lead line, then `.head-actions`: the sync status (`.synced`), quiet buttons, the ⋯ menu (`moreButton`,
   "View source in Notion" lives there), **at most one** `button.primary`; the page's `.tabs` come right under it. Profile uses the same parts in `.settings-page-head.has-action`.
+- **The AI chooser says which AI runs** (owner, 14 Dec 2026, after a person "switched to Claude" and Find jobs still used Antigravity): in Settings the AI in use carries "In use", also while another card is open; an opened card that runs nothing yet carries "Not in use yet" and no tick, and leaving with it open says so in a toast. A company whose plan program already works is checked and switched on its own click (owner: "Yes, switch directly"; replaces 16 Oct's "a provider card only opens its two cards" for those). Nothing is saved before it is proven (11 Dec). `renderer/pages/ai-engine.js`, test `ai-switch-cards.test.js`.
 - **What fails a change:** `desktop/test/unit/renderer/page-parts.test.js` (each block's shape; a page header with a second primary button; Strategy's tabs not right under its header).
 
 ## Read views, lists, buttons and choices (owner's UI feedback, 18 Oct 2026) [approved]

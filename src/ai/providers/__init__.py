@@ -83,6 +83,26 @@ def who(env=None):
     return 'Free AI' if chosen.name == 'api' and (env.get('ANTHROPIC_API_KEY') or '').startswith('JPF1.') else chosen.who
 
 
+def chosen_line(env=None):
+    """A run's first line about its AI: which engine answers and who decided it. Why (14 Dec 2026, a person who believed they had switched to Claude): the log named Antigravity
+    but not that Settings still said so."""
+    env = os.environ if env is None else env
+    chosen, named = spec(env), (env.get('JOBADABRA_AI_ENGINE') or '').strip().lower() in ENGINES
+    name = 'Built-in AI' if who(env) == 'Free AI' else chosen.label
+    if env.get('GITHUB_ACTIONS'):
+        why = 'the engine set for this online run'
+    else:
+        why = 'the AI in use in Settings → Connections → AI' if named else 'no AI was named for this run, so the default'
+    return f'AI for this run: {name} ({why})'
+
+
+
+def say_chosen(quiet=False):
+    """Print chosen_line at a run's start; nothing for a preview (quiet) or when no AI can run."""
+    if not quiet and ready():
+        print(chosen_line(), flush=True)
+
+
 def fallback_allowed(env=None):
     """The user ticked "use my API key when my plan's limit is hit", and that key is there."""
     env = os.environ if env is None else env

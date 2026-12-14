@@ -260,3 +260,57 @@ test('Claude Code that cannot run: leaving asks Stay and fix or Use Built-in AI;
   assert.equal(left, 0, 'the person stays to fix it');
   assert.deepEqual(calls, [], 'nothing was switched');
 });
+
+// Why (14 Dec 2026, a person on 0.9.55): "switched to Claude, pressed Find jobs and it still goes to Antigravity". Claude was drawn selected, nothing was saved, and no word said so.
+async function onAntigravity(t, claude = {}) {
+  const box = await onFree(t), pilot = globalThis.window.pilot, kept = {status: pilot.claudeCodeStatus, verify: pilot.verifyClaudeCode};
+  pilot.antigravityStatus = async () => ({...missing, family: 'google', state: 'ready', installed: true, authenticated: true, login: 'signed-in', path: '/fake/agy'});
+  t.after(() => { delete pilot.antigravityStatus; pilot.claudeCodeStatus = kept.status; pilot.verifyClaudeCode = kept.verify; });
+  pilot.claudeCodeStatus = pilot.verifyClaudeCode = async () => ({...missing, ...claude});
+  shared.state = {settings: {aiEngine: 'antigravity'}, secrets: {}, ownSecrets: {}};
+  box.replaceChildren(); mountEngine(box, {context: 'settings'}); await settle();
+  calls.length = 0; toasts.length = 0;
+  return box;
+}
+const mark = (box, id) => card(box, id)?.querySelector('.ui-pill')?.textContent || '';
+
+test('the AI in use is marked "In use", also while another company is open; the card tried is marked "Not in use yet" and the words say who stays', async t => {
+  const box = await onAntigravity(t);
+  assert.deepEqual([mark(box, 'family-google'), mark(box, 'antigravity'), mark(box, 'family-claude')], ['In use', 'In use', '']);
+  card(box, 'family-claude').click(); await settle();
+  assert.deepEqual(calls, [], 'Claude Code is not on this computer: nothing to switch to');
+  assert.deepEqual([mark(box, 'family-google'), mark(box, 'family-claude')], ['In use', 'Not in use yet']);
+  assert.match(box.textContent, /Your AI stays Antigravity\./);
+  card(box, 'cli').click(); await settle();
+  assert.deepEqual([mark(box, 'cli'), mark(box, 'api'), mark(box, 'family-google')], ['Not in use yet', '', 'In use']);
+  assert.deepEqual(calls, []);
+});
+
+test('leaving the AI settings with a card that is not in use yet says which AI runs, once, and lets the person go', async t => {
+  const box = await onAntigravity(t);
+  assert.equal(aiLeaveGuard(() => {}), true);
+  assert.deepEqual(toasts, [], 'nothing was tried: nothing to say');
+  card(box, 'family-claude').click(); await settle();
+  assert.equal(aiLeaveGuard(() => {}), true);
+  assert.deepEqual([toasts.length, toasts[0].title, toasts[0].body], [1, 'Your AI is still Antigravity', 'Claude is not in use yet.']);
+  aiLeaveGuard(() => {});
+  assert.equal(toasts.length, 1, 'said once');
+  card(box, 'cli').click(); await settle();
+  aiLeaveGuard(() => {});
+  assert.equal(toasts.at(-1).body, 'Claude Code is not in use yet.');
+});
+
+test('a company whose plan program already works switches on its own click (owner, 14 Dec 2026: "Yes, switch directly"); the AI in use is never switched away by opening its own company', async t => {
+  const box = await onAntigravity(t, {state: 'ready', installed: true, authenticated: true, login: 'signed-in', path: '/fake/claude'});
+  card(box, 'family-claude').click(); await settle();
+  assert.deepEqual(calls, [['setAiEngine', 'cli']]);
+  assert.equal(toasts.at(-1).title, 'Switched to Claude Code');
+  assert.deepEqual([mark(box, 'family-claude'), mark(box, 'cli'), mark(box, 'family-google')], ['In use', 'In use', '']);
+  calls.length = 0;
+  shared.state = {settings: {aiEngine: 'api'}, secrets: {ANTHROPIC_API_KEY: true}, ownSecrets: {ANTHROPIC_API_KEY: true}};
+  box.replaceChildren(); mountEngine(box, {context: 'settings'}); await settle();
+  card(box, 'family-openai').click(); await settle();
+  card(box, 'family-claude').click(); await settle();
+  assert.deepEqual(calls, [], 'the Claude API key in use stays, though Claude Code works too');
+  assert.equal(mark(box, 'api'), 'In use');
+});
