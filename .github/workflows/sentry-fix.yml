@@ -1,6 +1,6 @@
 name: CI · Sentry fixer
 
-# THE SENTRY FIXER, once a day. It reads the unresolved issues of the app's Sentry project (org job-pilotto, project job-pilotto-app, EU region), keeps only what is REAL and
+# THE SENTRY FIXER, once a day. It reads the unresolved issues of the app's Sentry project (org jobadabra, project jobadabra-app, EU region), keeps only what is REAL and
 # FRESH, picks the most critical (people affected, then events) and lets Codex (the owner's plan, one broker call) fix it and open ONE pull request for the owner to review. Never merges anything.
 # Left out, and said so in the run log: reports of end-to-end runs (environment e2e) unless tagged expected:no (a surprise in a suite that breaks nothing on purpose = synthetic monitoring), warnings (the app telling the user something, e.g. a spend limit), issues not seen for
 # 7 days (stale), one-offs (one event, one person, unless fatal), issues in Sentry already resolved or ignored, issues that already have a pull request (open, or merged/closed within 14 days),
@@ -112,7 +112,7 @@ jobs:
           python -m unittest discover -s tests
           title=$(head -1 .heal/pr-body.md 2>/dev/null || echo "Fix Sentry issue $SHORT_ID")
           { sed -n '2,$p' .heal/pr-body.md 2>/dev/null || true; echo
-            echo "Sentry issue: $SHORT_ID (org job-pilotto, project job-pilotto-app)."; echo
+            echo "Sentry issue: $SHORT_ID (org jobadabra, project jobadabra-app)."; echo
             echo "Opened by the Sentry fixer (once a day) for the most critical real, fresh issue. Review it like any change; it never merges itself. After it ships, resolve the issue in Sentry; if it comes back the fixer will see it again after 14 days."; } > .heal/body.md
           branch="sentry-fix/$(echo "$SHORT_ID" | tr '[:upper:]' '[:lower:]')"
           git config user.name 'github-actions[bot]'
