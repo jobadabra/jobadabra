@@ -1,5 +1,5 @@
 """Floors that only rise (finish-line spec G2, docs/superpowers/specs/2026-11-10-find-jobs-finish-line.md): per series, person and number, the best level held on
-3 measured nights in a row (seconds to first job: met on 5 of 7 days, HOLD); a night below a floor by more than the person's spread, twice in a row, is red. The one owner of the floors' state, which lives under
+3 measured nights in a row (seconds to first job and new jobs on run 2: met on 5 of 7 days, HOLD); a night below a floor by more than the person's spread, twice in a row, is red. The one owner of the floors' state, which lives under
 `refs/tags/search-floors` (owner, 2 Nov 2026: "let's use tags not branches for storing things"; sa's decision (d), 10 Nov 2026).
 Why (10 Nov 2026, owner: "Let's not forget about guardrails. Fixed guardrails"): one session's gain was undone by the next and nothing said so: #3685's first
 build halved scoring, and the week of 30 Oct to 5 Nov read 0 right jobs every night.
@@ -96,10 +96,11 @@ def worse(direction, now, floor, spread):
 
 
 # number: (window, met): its floor is the best level met on `met` of `window` levels in a row; one level a day. The rest: 3 of 3, every run a level.
-# Why (8 Dec 2026, owner: "Met on 5 of 7 nights (Recommended)"): on one commit (a80a6dd1, 15-27 Nov) p2's first job came at 15-79 s, so 3 of 3 made its floor
-# the lucky 23 s of 20-22 Nov and every usual night red; p5's 20 s floor was two runs of 12 Nov counted as two nights.
-HOLD = {'first_s': (7, 5)}
-ONE_A_DAY = {'first_s'}
+# Why (8 Dec 2026, owner: "Met on 5 of 7 nights (Recommended)"; new_on_2 since 15 Dec 2026, owner: "Use 5 of 7 (Recommended)"): 3 of 3 makes a swinging
+# number's lucky stretch its floor and every usual night red. On one commit (a80a6dd1, 15-27 Nov) p2's first job came at 15-79 s and its floor was the 23 s of
+# 20-22 Nov; p5's 20 s floor was two runs of 12 Nov counted as two nights; p2's new jobs on run 2 were 13, 6, 4, 1, 2, 2, 2 on 8-14 Dec and its floor was 4.
+HOLD = {'first_s': (7, 5), 'new_on_2': (7, 5)}
+ONE_A_DAY = {'first_s', 'new_on_2'}
 
 
 def held(levels, direction, window=3, met=3):

@@ -103,7 +103,7 @@ PARTS = (('S1', 'the 18 people the check measures', people),
          ('S3', 'the fixed source list of the market count', sources),
          ('S4', "the check's AI: Codex, Claude as its replacement, never Free AI", chain),
          ('S5', "what counts as a listed job: the app's Jobs list once the search has ended, beside every open job", listed),
-         ('S6', 'how a floor is held: 3 nights in a row; seconds to first job met on 5 of 7 days, one level a day', floors_rule))
+         ('S6', 'how a floor is held: 3 nights in a row; seconds to first job and new jobs on run 2 met on 5 of 7 days, one level a day', floors_rule))
 
 
 def lock():

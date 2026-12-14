@@ -86,6 +86,16 @@ class FloorsOnlyRise(unittest.TestCase):
         right, _ = run([night({1: ('measured', {'local': v})}) for v in (5, 6, 7, 8)])
         self.assertEqual(entry(right, 1, 'right')['floor'], 6, 'right jobs keep the 3-nights-in-a-row floor')
 
+    def test_new_jobs_on_run_2_are_held_on_5_of_7_days(self):
+        """Owner, 15 Dec 2026: "Use 5 of 7 (Recommended)". p2's real nights of 8-14 Dec; a floor of 4 (3 in a row) made its usual 2 red every night."""
+        def nights(values):
+            return [night({2: ('measured', {'local': 1, 'runs': [{'new_right': 5}, {'new_right': v}]})}) for v in values]
+        state, report = run(nights([13, 6, 4, 1, 2, 2, 2]))
+        self.assertEqual((entry(state, 2, 'new_on_2')['floor'], report['red']), (2, []))
+        state, _ = run(nights([9, 8, 9, 8, 9, 8, 9]))
+        _, report = run(nights([0, 0]), state)
+        self.assertEqual([(r['number'], r['floor'], r['now']) for r in report['red']], [('new_on_2', 8, 0)], 'a real fall is still red')
+
     def test_how_a_floor_is_held_is_part_of_the_locked_measure(self):
         import scoreboard
         self.assertIn('S6', dict((pid, gets) for pid, gets, _ in scoreboard.PARTS), 'a new floors rule is a Scoreboard-change: it starts a new series')
