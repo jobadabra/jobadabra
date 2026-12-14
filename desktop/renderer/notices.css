@@ -20,7 +20,7 @@
 .notice-when { display: grid; align-items: center; justify-items: end; }
 .notice-when > * { grid-area: 1 / 1; }
 /* "Mark as read on hover" (owner, 14 Dec 2026): it takes the time's place on the line the pointer or the keyboard is on. */
-.notice-row .notice-mark { padding: 0; font-weight: 500; opacity: 0; }
+.notice-row .notice-mark { opacity: 0; }
 .notice-row:is(:hover, :focus-within) .notice-mark { opacity: 1; }
 .notice-row.is-new:is(:hover, :focus-within) .notice-time { visibility: hidden; }
 @media (hover: none) { .notice-row .notice-mark { opacity: 1; } .notice-row.is-new .notice-time { visibility: hidden; } }

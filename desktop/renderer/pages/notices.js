@@ -23,7 +23,7 @@ function line(item) {
   words.append(el('b', '', item.title), ...(item.body ? [' ', el('span', 'muted', item.body)] : []));
   row.append(el('i', 'notice-new'), icon(iconOf(item, kind => KIND[kind]?.line)), words, when);
   if (!item.read) {
-    const mark = Object.assign(el('button', 'link notice-mark', t('noticeHistory.markOne')), {type: 'button'});
+    const mark = Object.assign(el('button', 'secondary notice-mark', t('noticeHistory.markOne')), {type: 'button'});
     mark.addEventListener('click', async () => take(await window.pilot.noticesRead(item.id)));
     when.append(mark);
   }

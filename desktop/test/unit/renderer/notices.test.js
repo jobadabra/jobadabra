@@ -33,14 +33,16 @@ test('one group a day, in the order given', () => {
 });
 
 // Owner, 14 Dec 2026: "We should have though a 'Mark as read' button on the notifications drawer". The real page on the real list, in one file as on disk.
-test('mark one line, then all: the bell counts what is unread, opening marks nothing, and a restart keeps it', async () => {
+test('mark one line, then all: the bell counts what is unread, opening marks nothing, and a restart keeps it', async t => {
+  const now = Date.parse('2026-12-14T10:00:00Z');
+  t.mock.timers.enable({apis: ['Date'], now});
   install();
   const realInterval = globalThis.setInterval;
   globalThis.setInterval = (...args) => realInterval(...args).unref();   // the pages' own clocks must not keep this process open
   const doc = globalThis.document, found = doc.getElementById.bind(doc), files = {};
   doc.getElementById = id => found(id) || (() => { const node = doc.createElement('div'); node.id = id; doc.body.append(node); return node; })();
   const $ = id => doc.getElementById(id), settle = () => new Promise(resolve => setImmediate(resolve));
-  const storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }}, now = Date.now();
+  const storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
   for (const [i, title] of ['one', 'two', 'three'].entries()) keep(storage, {title, body: 'x', target: i ? null : {job: 'abc'}}, now - 60000 * (3 - i));
   const calls = {noticesList: async () => list(storage), noticesRead: async id => { markRead(storage, id); return list(storage); }, onNotices() {}};
   globalThis.window.pilot = new Proxy(calls, {get: (all, key) => all[key] || (async () => null)});
@@ -56,7 +58,7 @@ test('mark one line, then all: the bell counts what is unread, opening marks not
   assert.deepEqual([count(), marks().length], ['2', 2]);
   assert.deepEqual(list(storage).items.map(item => [item.title, item.read]), [['three', true], ['two', false], ['one', false]], 'the line pressed, on disk: a restart reads the same');
   const last = $('notices-list').querySelectorAll('.notice-row').at(-1);
-  last.querySelector('.secondary').click(); await settle();
+  last.children.at(-1).click(); await settle();
   assert.deepEqual([count(), list(storage).items.at(-1).read, $('notices-layer').hidden], ['1', true, true], 'a line\'s own button marks it read and opens its place');
   await openNotices(true);
   $('notices-read').click(); await settle();

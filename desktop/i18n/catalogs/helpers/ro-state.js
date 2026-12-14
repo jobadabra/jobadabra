@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Nimic nu te poate anunța acum",
   "nothingReachBody": "Automatizarea completă este activă și continuă. Dar când o candidatură are nevoie de tine, nu te putem anunța. Adaugă un e-mail sau conectează Telegram.",
   "doneNotChecked": "{name} neverificat",
+  "doneNoAnswer": "{who} nu a răspuns",
   "doneProblems": "{name} a avut probleme",
   "doneTimed": "{name} s-a oprit la limita de timp",
   "doneWarnings": "{name} finalizat cu avertismente",

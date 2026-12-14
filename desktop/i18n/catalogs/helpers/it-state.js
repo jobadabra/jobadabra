@@ -96,6 +96,7 @@ export const messages = {
   "nothingReach": "Ora non puoi ricevere avvisi",
   "nothingReachBody": "L'automazione completa è attiva e continua. Ma quando serve il tuo intervento non possiamo avvisarti. Aggiungi un'email o collega Telegram.",
   "doneNotChecked": "{name} non controllato",
+  "doneNoAnswer": "{who} non ha risposto",
   "doneProblems": "{name} ha avuto problemi",
   "doneTimed": "{name} terminato al limite di tempo",
   "doneWarnings": "{name} completato con avvisi",

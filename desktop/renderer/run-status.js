@@ -1,8 +1,7 @@
 // How a run ended, in one word and a tone: the Actions page and Recent activity both use this, so they cannot disagree.
 import '../i18n/screens-helpers.js';
 import '../i18n/ai-engines.js';
-import {getLocale, t} from '../i18n/index.js';
-import {completionText} from '../i18n/completion-notices.js';
+import {t} from '../i18n/index.js';
 import {date as displayDate} from '../i18n/format.js';
 import {AI_BUSY, isSpendingLimit, runWarningLines, stopCause} from './run-warnings.js';
 
@@ -25,7 +24,7 @@ export const partialSearch = run => !!run && !run.live && !run.waiting && !!run.
 
 // The title of the toast when a run ends: a run that worked but warned is not "done" with a green check, the detail pane says "Completed with warnings" (#276).
 export function doneTitle(name, run) {
-  if (silentWho(run)) return completionText(getLocale(), 'noAnswer', {who: silentWho(run)});   // owner, 14 Dec 2026: "Gmail did not answer", not "Gmail check not checked"
+  if (silentWho(run)) return t('helperState.doneNoAnswer', {who: silentWho(run)});   // owner, 14 Dec 2026: "Gmail did not answer", not "Gmail check not checked"
   if (notChecked(run)) return t('helperState.doneNotChecked', {name});
   if (!run?.ok) return t('helperState.doneProblems', {name});
   if (partialSearch(run)) return t('helperState.doneTimed', {name});
