@@ -77,7 +77,8 @@ def install_addon(run=subprocess.run):
     requirements = Path(__file__).resolve().parents[2] / 'requirements-transcribe.txt'
     progress('addon', 0)
     done = run([sys.executable, '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--no-input',
-                '--upgrade', '--target', str(addon_dir()), '-r', str(requirements)], capture_output=True, text=True)
+                '--upgrade', '--target', str(addon_dir()), '-r', str(requirements)],
+               capture_output=True, text=True, env={**os.environ, 'PIP_USER': '0'})   # a pip set to install per user (pip.conf, PIP_USER) refuses --target (Sentry APP-54)
     if done.returncode != 0:
         raise RuntimeError(f'Installing the transcription add-on failed (is this Mac online?): {(done.stderr or "").strip()[-300:]}')
     progress('addon', 100)

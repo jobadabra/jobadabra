@@ -204,6 +204,21 @@ class CodexTests(unittest.TestCase):
         self.assertIn('page images', str(caught.exception))
         self.assertEqual(seen, [])   # nothing ran
 
+    def test_a_model_the_account_does_not_have_is_asked_again_on_the_accounts_own(self):
+        """Sentry APP-5B, APP-5C (17 Nov 2026): Tailor CV ended on "model is not supported when using Codex with a ChatGPT account" at every press."""
+        refusal = [{'type': 'error', 'message': json.dumps({'type': 'error', 'status': 400, 'error': {'message': "The 'gpt-6-luna' model is not supported when using Codex with a "
+                                                                                                     "ChatGPT account.", 'code': 'model_not_found'}})}]
+        seen, said = [], []
+
+        def account(args, **kwargs):
+            return codex_run(refusal if '-m' in args else DONE, returncode=1 if '-m' in args else 0, seen=seen)(args, **kwargs)
+        self.addCleanup(codex_cli._refused.clear)
+        client = codex_cli.Codex(binary='/fake/codex', run=account, log=said.append)
+        for _ in range(2):
+            self.assertEqual(json.loads(client.messages.create(**PARAMS).content[0].text), {'answer': 'no'})
+        self.assertEqual(['-m' in call['args'] for call in seen], [True, False, False])   # told no once, not at every call
+        self.assertIn('has no gpt-6-luna', ' '.join(said))
+
     def test_limits_and_sign_in_stop_the_run_with_what_to_do(self):
         for message, words in (('You\'ve hit your usage limit. Try again later.', 'usage limit'),
                                ('401 Unauthorized: please run codex login', 'codex login')):

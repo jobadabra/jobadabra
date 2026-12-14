@@ -43,7 +43,7 @@ class BoardsRestOneByOne(unittest.TestCase):
         boards = [board('old.test'), board('stale.test'), board('aviation.test')]
         fresh, said = lines(lambda: board_yield.not_read_since(boards, kept(), NOW - timedelta(hours=aggregators.SPACING_HOURS)))
         self.assertEqual([b['host'] for b in fresh], ['stale.test', 'aviation.test'])
-        self.assertIn('Job boards: 1 read in the last 6 h skipped; reading 2 new ones', said)
+        self.assertIn('Job boards: 1 already read in the last 6 h; reading 2 new ones', said)
         self.assertEqual(board_yield.not_read_since(boards, kept(), None), boards, 'outside the rest: every board')
 
     def test_the_scan_reads_new_boards_within_the_rest(self):

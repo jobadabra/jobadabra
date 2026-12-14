@@ -189,10 +189,10 @@ def market_stats(db, profile, now):
 
 
 def _log_quality(kind, headline, action, sample_size=None):
-    """A line in the run's output (a 'Warning' is never shown as a step) when the AI's words break the HONEST rules."""
+    """A technical line in the run's output when the AI's words break the HONEST rules: nothing went wrong for the person, so it is no warning (Sentry APP-50, APP-56)."""
     found = quality.problems(headline, action, sample_size)
     if found:
-        print(f"Warning: {kind} quality: {'; '.join(found)}")
+        print(f"Technical: {kind} quality: {'; '.join(found)}")
 
 
 def generate(client, model, profile, stats):

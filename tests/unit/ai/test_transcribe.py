@@ -130,8 +130,9 @@ class TranscribeTests(unittest.TestCase):
     def test_addon_installs_into_its_own_folder_and_reports_failure(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(transcribe.os.environ, {'JOBADABRA_MODELS_DIR': f'{folder}/models'}), \
                 mock.patch('sys.stderr', io.StringIO()) as err:
-            calls = []
-            transcribe.install_addon(lambda cmd, **kw: calls.append(cmd) or mock.Mock(returncode=0, stderr=''))
+            calls, envs = [], []
+            transcribe.install_addon(lambda cmd, **kw: calls.append(cmd) or envs.append(kw['env']) or mock.Mock(returncode=0, stderr=''))
+            self.assertEqual(envs[0]['PIP_USER'], '0')   # Sentry APP-54: a pip set to install per user refuses --target
             self.assertIn(str(Path(folder) / 'addon'), calls[0])
             self.assertIn('progress addon 100', err.getvalue())
             with self.assertRaisesRegex(RuntimeError, 'is this Mac online'):
