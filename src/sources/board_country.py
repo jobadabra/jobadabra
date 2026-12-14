@@ -19,25 +19,25 @@ def _countries(words):
     return set() if not all(names) or remote_scope.EUROPE in names else set(names)
 
 
-def _wanted(search):
-    """(the countries of the person's places, the countries they may work remotely from); the first empty while a place's country is not known."""
-    return _countries(places.countries(search, limit=None)), {NAMES[code] for code in remote_scope.codes_of(my_places.remote_from(search))}
+def _wanted(search, home=None):
+    """(the countries of the person's places (home: already worked out by the caller), the countries they may work remotely from); the first empty while a place's country is not known."""
+    return _countries(places.countries(search, limit=None) if home is None else home), {NAMES[code] for code in remote_scope.codes_of(my_places.remote_from(search))}
 
 
-def _key(search):
-    return ', '.join(sorted(set().union(*_wanted(search))))
+def _key(home, remote):
+    return ', '.join(sorted(home | remote))
 
 
-def fitting(boards, search, kept=None):
+def fitting(boards, search, kept=None, home=None):
     """The boards that may hold jobs in the person's countries, in their order; the others are named in the log. kept: the board memory, with what a
-    board's own page said (elsewhere)."""
-    home, remote = _wanted(search)
+    board's own page said (elsewhere). home: the countries of their places, when the caller asked for boards by them."""
+    home, remote = _wanted(search, home)
     if not home:
         return list(boards)
     out, left = [], []
     for board in boards:
         tied, said = _countries(board.get('countries')), ((kept or {}).get(board['host']) or {}).get('country_said') or {}
-        abroad = (tied and not tied & (home | remote)) or (said.get('for') == _key(search) and said.get('answer') == 'another country')
+        abroad = (tied and not tied & (home | remote)) or (said.get('for') == _key(home, remote) and said.get('answer') == 'another country')
         (left if abroad else out).append(board)
     if left:
         print(f"Job boards: {', '.join(board['name'] for board in left)} left out: jobs in other countries only, not {', '.join(sorted(home))}", flush=True)
@@ -52,7 +52,7 @@ def elsewhere(board, entry, fetch, search):
     address = NAMES.get(board['host'].rsplit('.', 1)[-1].upper())
     if not (home and tied and address) or address in tied | home | remote or careers.READER is None:
         return None
-    key, said = _key(search), entry.get('country_said') or {}
+    key, said = _key(home, remote), entry.get('country_said') or {}
     answer = said.get('answer') if said.get('for') == key else board_check.lists_country(board, fetch, key, ask=lambda topic, host, *rest: _ask(topic, f'{host} · {key}', *rest))
     if answer is None:
         board['country_unsure'] = True
