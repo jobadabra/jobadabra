@@ -67,7 +67,6 @@ on:
       - 'tools/record-env.mjs'
       - 'tools/red-main-verdict.mjs'
       - 'tools/rung-trailer.mjs'
-      - 'tools/seed-ai-answer-requests.mjs'
       - 'tools/sentry-fixer/codex-fix.mjs'
       - 'tools/sentry-fixer/lib.mjs'
       - 'tools/suspend-flip.mjs'

@@ -1,7 +1,8 @@
 // Ask linked prompts and a bounded set of prose judges through the subscription broker only.
 // Job: serve stored answers
 // Invariants: all broker attempts share one counter; refusals stop the night; no answer is recorded or replayed.
-import {buildReport, loadRequests, resolveRequest} from './answer-drift.mjs';
+import {buildReport, resolveRequest} from './answer-drift.mjs';
+import {storedRequests} from './answer-drift-requests.mjs';
 import {answerViaBroker} from './broker-relay.mjs';
 import {askBroker, failureOf} from './broker-client.mjs';
 import {modelFetch} from './model.mjs';
@@ -67,7 +68,7 @@ async function judgeProse(report, entries, options, budget, env) {
 }
 
 /** Run at most 20 prompts directly through the relay and at most 4 fresh suite judges, with injectable broker I/O for offline tests. */
-export async function runLive({entries = loadRequests(), env = process.env, ask = askBroker, ...options} = {}) {
+export async function runLive({entries = storedRequests(), env = process.env, ask = askBroker, ...options} = {}) {
   requireOidc(env);
   // Why (30 Oct 2026, owner, JOB-45): neither the repository provider switch nor an inherited replay/record mode may alter live drift evidence.
   env = {...env, E2E_AI_PROVIDER: 'codex', CI_AI_PROVIDER: 'codex', E2E_AI_ANSWERS: 'off', E2E_AI_REPLAY: '0', E2E_AI_CACHE: '', E2E_ARTIFACTS: ''};
