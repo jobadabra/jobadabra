@@ -1,16 +1,18 @@
-// Seed deterministic prompt references from committed captures without copying request bodies.
+// List the stored prompts the nightly drift check may ask, read from the committed captures at run time.
 // Job: serve stored answers
+// Why (15 Dec 2026, nightly red since 12 Dec): the list was a committed file with each prompt's hash; #4622 and #4631 changed two stored prompts, nothing re-made the file, and one stale
+// hash ended every night before its first question. Read from the captures each time, it cannot go stale.
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadTable, questionOf, answerFor} from '../desktop/e2e/lib/ai-answers.mjs';
-import {canonical, hash} from '../desktop/e2e/lib/ai-answers-engine-items.mjs';
+import {loadTable, questionOf, answerFor} from './ai-answers.mjs';
+import {canonical, hash} from './ai-answers-engine-items.mjs';
 
-const GOLDEN = fileURLToPath(new URL('../desktop/e2e/fixtures/golden/', import.meta.url));
+const GOLDEN = fileURLToPath(new URL('../fixtures/golden/', import.meta.url));
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
-/** Seed only exact keyed joins; provenance describes the request, never an AI-authored baseline. */
-export function seedRequests({golden = GOLDEN, table = loadTable(path.join(golden, 'ai-answers.json'))} = {}) {
+/** Every stored prompt with an answer, as references: only exact keyed joins; provenance describes the request, never an AI-authored baseline. */
+export function storedRequests({golden = GOLDEN, table = loadTable(path.join(golden, 'ai-answers.json'))} = {}) {
   const seeds = [];
   const read = file => JSON.parse(fs.readFileSync(path.join(golden, file), 'utf8'));
   const add = (file, pointer, body, provenance, action = '', evidence = '') => {
@@ -52,14 +54,4 @@ export function seedRequests({golden = GOLDEN, table = loadTable(path.join(golde
   const rank = {'captured': 0, reconstructed: 1, 'sender capture': 2};
   seeds.sort((a, b) => rank[a.provenance] - rank[b.provenance] || cmp(a.source.file, b.source.file) || cmp(canonical(a.source.path), canonical(b.source.path)));
   return [...new Map(seeds.reverse().map(entry => [entry.id, entry])).values()].sort((a, b) => cmp(a.kind, b.kind) || cmp(a.id, b.id));
-}
-
-/** Serialize a JSON array with one prompt reference per line for independent fixture additions. */
-export const serializeRequests = entries => `[\n${entries.map(entry => `  ${JSON.stringify(entry)}`).join(',\n')}\n]\n`;
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const file = path.join(GOLDEN, 'ai-answer-requests.json');
-  const entries = seedRequests();
-  fs.writeFileSync(file, serializeRequests(entries));
-  console.log(`${entries.length} prompt references written to ${file}`);
 }

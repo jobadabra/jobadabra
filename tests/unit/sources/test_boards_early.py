@@ -86,15 +86,19 @@ class SpareTests(unittest.TestCase):
 
     def test_each_refusing_board_is_replaced_at_once_and_its_replacements_follow_it(self):
         """12 Nov 2026 (vb): the replacements were kept after every board, when the AI time was gone. Board 1 refuses, takes Board 7 (refuses
-        too), then Board 8: each follows Board 1 and Board 2, still open then, comes after them."""
+        too), then Board 8: each follows Board 1."""
         jobs, kept_order, said = self.read(refusing={'b1.example', 'b7.example'}, slow='b2.example')
-        self.assertEqual(kept_order, [f'Board {n}' for n in (1, 7, 8, 2, 3, 4, 5, 6)], 'a board, then the boards read in its place')
-        self.assertEqual(sorted(job['url'] for job in jobs), sorted(f'https://b{n}.example/1' for n in (2, 3, 4, 5, 6, 8)))
+        # Boards are kept as their reads end, so only a board and its replacements stand together in the log; the jobs come in the list's order (found_boards.read).
+        first = kept_order.index('Board 1')
+        self.assertEqual(kept_order[first:first + 3], ['Board 1', 'Board 7', 'Board 8'], 'a board, then the boards read in its place')
+        self.assertEqual(sorted(kept_order), [f'Board {n}' for n in range(1, 9)])
+        self.assertEqual([job['url'] for job in jobs], [f'https://b{n}.example/1' for n in (8, 2, 3, 4, 5, 6)])
         self.assertTrue(any('Board 1 refuses automated reading; reading Board 7 in its place' in line for line in said), said)
 
     def test_no_refusal_reads_no_spare(self):
         jobs, kept_order, _ = self.read(refusing=set())
-        self.assertEqual(kept_order, [f'Board {n}' for n in range(1, 7)])
+        self.assertEqual(sorted(kept_order), [f'Board {n}' for n in range(1, 7)], 'the six boards, no spare')
+        self.assertEqual([job['url'] for job in jobs], [f'https://b{n}.example/1' for n in range(1, 7)], "the list's order, whichever read ended first")
 
 
 class OnceTests(unittest.TestCase):

@@ -8,14 +8,12 @@ import {loadTable, questionOf, answerFor} from './ai-answers.mjs';
 import {itemOperation} from './ai-answers-engine.mjs';
 import {canonical, hash, object, replyData, requestParts} from './ai-answers-engine-items.mjs';
 import {normalizedPlace} from './ai-answers-places.mjs';
+import {storedRequests} from './answer-drift-requests.mjs';
 import {problems} from '../../lib/ai/schema.js';
 
 const GOLDEN = fileURLToPath(new URL('../fixtures/golden/', import.meta.url));
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const schemaOf = body => body.output_config?.format?.schema ?? body.text?.format?.schema;
-
-/** Load the prompt-reference sidecar; bodies remain in their original fixture. */
-export const loadRequests = (file = path.join(GOLDEN, 'ai-answer-requests.json')) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 /** Resolve and validate every declared key with the same table and question registry as offline replay. */
 export function resolveRequest(entry, {golden = GOLDEN, table = loadTable()} = {}) {
@@ -260,7 +258,7 @@ function finishCoverage(report) {
 }
 
 /** Build coverage offline; only a caller-supplied transport can request fresh replies, with no judge calls. */
-export async function buildReport({entries = loadRequests(), table = loadTable(), history = {}, limit = 20, transport, stopWhen = () => false, golden = GOLDEN} = {}) {
+export async function buildReport({entries = storedRequests(), table = loadTable(), history = {}, limit = 20, transport, stopWhen = () => false, golden = GOLDEN} = {}) {
   // Resolve the entire manifest first: even an unsampled bogus key is an invalid baseline inventory.
   const resolved = entries.map(entry => resolveRequest(entry, {table, golden})), byId = new Map(resolved.map(row => [row.entry.id, row]));
   if (byId.size !== entries.length) throw new Error('duplicate prompt ids');
