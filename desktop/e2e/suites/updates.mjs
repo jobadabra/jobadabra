@@ -42,23 +42,21 @@ export async function run(ctx) {
       .catch(() => { throw new Error('the menu foot does not show the update'); });
   });
 
-  await ctx.run('a toast says the new version is ready, once: the next check that finds it says nothing', async () => {
-    const said = () => page.evaluate(version => [...document.querySelectorAll('.toast')].filter(toast => toast.textContent.includes(version)).length, STABLE);
-    await pollUntil(said, count => count === 1, {capMs: stepTimeLeft(), what: 'the toast about the new version'});
-    await page.evaluate(version => [...document.querySelectorAll('.toast')].filter(toast => toast.textContent.includes(version)).forEach(toast => toast.remove()), STABLE);
-    await check(false, [server.release(STABLE)]);
-    if (await page.evaluate(version => window.pilot.updateTold(version), STABLE)) throw new Error('the version was not kept as told: a restart would say it again');
-    if (await said()) throw new Error('the same version was said twice');
-  });
-
-  await ctx.run('Update opens the pop-up with the changelog link, also when the notes cannot be read, and Later installs nothing', async () => {
-    await page.click('#nav-update');
-    await pollUntil(() => page.evaluate(() => !!document.querySelector('#update-dialog[open] #update-now:not([disabled])')), ready => ready, {capMs: stepTimeLeft(), what: 'the update pop-up'});
+  await ctx.run('the pop-up about it opens by itself with the link to what is new, and Later installs nothing', async () => {
+    await pollUntil(() => page.evaluate(() => !!document.querySelector('#update-dialog[open] #update-now:not([disabled])')), ready => ready, {capMs: stepTimeLeft(), what: 'the pop-up opening by itself'});
     const link = await page.getAttribute('#update-all', 'href');
     if (!link.endsWith(`/changelog/${STABLE}`)) throw new Error(`the link does not lead to ${STABLE}: ${link}`);
     await page.click('#update-later');
     await pollUntil(() => page.evaluate(() => !document.getElementById('update-dialog')), gone => gone, {capMs: stepTimeLeft(), what: 'the pop-up closing after Later'});
-    if (await page.evaluate(() => document.getElementById('nav-update').disabled || document.getElementById('nav-update').hidden)) throw new Error('after Later the update is no longer on offer');
+  });
+
+  await ctx.run('the next check that finds the same version opens nothing; the Update button still opens the pop-up', async () => {
+    await check(false, [server.release(STABLE)]);
+    if (await page.evaluate(version => window.pilot.updateTold(version), STABLE)) throw new Error('the version was not kept as shown: a restart would open the pop-up again');
+    if (await page.evaluate(() => !!document.getElementById('update-dialog'))) throw new Error('the same version opened the pop-up twice');
+    await page.click('#nav-update');
+    await pollUntil(() => page.evaluate(() => !!document.querySelector('#update-dialog[open]')), open => open, {capMs: stepTimeLeft(), what: 'the pop-up after a press on Update'});
+    await page.click('#update-later');
   });
 
   await ctx.run('an approved beta is offered only on the beta channel', async () => {

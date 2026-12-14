@@ -15,6 +15,3 @@
 .news-more { display: block; width: fit-content; margin: var(--sp-3) 0 0; font-size: var(--fs-md); font-weight: 600; line-height: normal; text-decoration: none; }
 .news-more:hover { text-decoration: underline; }
 .news-row > .icon { flex: none; color: var(--ink-2); }
-/* The pop-up before an update (pages/update-dialog.js): one row per headline. */
-.update-notes { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-3); }
-.update-notes p { margin: 0; }
