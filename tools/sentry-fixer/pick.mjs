@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {VERDICT_LABEL, choose, eventFacts, exceptionType} from './lib.mjs';
 
-const ORG = 'job-pilotto', PROJECT = 'job-pilotto-app', HOST = 'https://de.sentry.io';
+const ORG = 'jobadabra', PROJECT = 'jobadabra-app', HOST = 'https://de.sentry.io';
 const api = async route => {
   const response = await fetch(`${HOST}/api/0/${route}`, {headers: {Authorization: `Bearer ${process.env.SENTRY_AUTH_TOKEN}`}});
   if (!response.ok) throw new Error(`Sentry ${route.split('?')[0]}: HTTP ${response.status}`);
