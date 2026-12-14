@@ -213,16 +213,16 @@ ROLE_SYSTEM = ("You name one job's own kind of work for a job-search tool, from 
 
 def extract(client, model, job):
     """Return (data, usage) for one job via a schema-constrained response; an empty fact a reader needs is asked once more, alone."""
-    data, usage = _ask(client, model, job, SCHEMA)
+    data, usage = _shaped(client, model, job, SCHEMA)
     data['seniority'] = settle(job['title'], data.get('seniority'))   # the title's own level word, where it decides (ai/seniority.py)
     empty = [field for field, is_empty in ASK_AGAIN.items() if is_empty(data)]
     if empty:
-        again, more = _ask(client, model, job, _only(empty), AGAIN.format(fields=', '.join(empty)))
+        again, more = _shaped(client, model, job, _only(empty), AGAIN.format(fields=', '.join(empty)))
         data.update({field: again[field] for field in empty if field in again})
         data['seniority'] = settle(job['title'], data.get('seniority'))
         usage = cost.combined(usage, more)
     if data.get('role_family') in IT_FAMILIES:
-        again, more = _ask(client, model, job, _role_schema(), system=ROLE_SYSTEM)
+        again, more = _shaped(client, model, job, _role_schema(), system=ROLE_SYSTEM)
         data['role_family'] = again.get('role_family') or data['role_family']
         usage = cost.combined(usage, more)
     return data, usage
@@ -231,19 +231,19 @@ def extract(client, model, job):
 SHAPE = "\n\nYour last answer gave {facts} in the wrong shape. Give each exactly as the schema says: an object with its named fields, never a plain word."
 
 
-def _ask(client, model, job, schema, note='', system=SYSTEM):
+def _shaped(client, model, job, schema, note='', system=SYSTEM):
     """One answer in the schema's shape: a misshapen one is asked again once, then the job is skipped and stays for the next search."""
-    data, usage = _ask_once(client, model, job, schema, note, system)
+    data, usage = _ask(client, model, job, schema, note, system)
     wrong = misshapen(data)
     if wrong:
-        data, more = _ask_once(client, model, job, schema, note + SHAPE.format(facts=', '.join(wrong)), system)
+        data, more = _ask(client, model, job, schema, note + SHAPE.format(facts=', '.join(wrong)), system)
         usage = cost.combined(usage, more)
         if misshapen(data):
             raise RuntimeError(f"the AI gave {', '.join(misshapen(data))} in the wrong shape twice")
     return data, usage
 
 
-def _ask_once(client, model, job, schema, note, system):
+def _ask(client, model, job, schema, note='', system=SYSTEM):
     response = client.messages.create(
         model=model,
         max_tokens=2000,
