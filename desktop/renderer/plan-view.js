@@ -40,6 +40,12 @@ const packageCard = offer => ({kind: offer.id, name: offer.name, price: euro(off
 
 // What the Plan card shows for the site's answer: null when the plan is off (nothing about Pro is on screen) or the site offered nothing.
 export function planView(plan = {}) {
+  return plan.plan === 'pro' && plan.source === 'promo' ? includedView(plan) : paidView(plan);
+}
+/** Our AI comes with a Pro promo code, with no daily line and no credit to buy (owner, 14 Dec 2026: "Pro lane, no daily cap"). */
+const includedView = plan => ({mode: plan.mode, title: t('helperMore.yourPlan'), kind: 'pro', pill: 'Pro', upgrade: null, topups: [], hasCredit: false, included: true, label: t('helperMore.aiIncluded'), note: t('helperMore.aiIncludedNote')});
+/** The card of everyone else: the offers, or a Pro's AI credit. */
+function paidView(plan) {
   // Pro by a promo code while paying is off (owner, 27 Oct 2026: "I clicked 'add credit' ... I see nothing relevant"): the card still shows the AI credit, and a promo
   // code is the way to add some (credit codes); no packs to buy.
   if (plan.mode === 'promo' && plan.plan === 'pro') {
@@ -87,10 +93,17 @@ export const redeemWords = answer => (!answer.ok ? PROMO_WORDS[answer.error] || 
 // action: what was pressed ('Find jobs'), or '' for a step nobody pressed.
 export const UPGRADE = t('helperMore.upgradePro'), TOP_UP = t('helperMore.topUp');
 const inWords = ms => (ms < 3600000 ? t('helperMore.minuteDuration', {count: Math.max(1, Math.round(ms / 60000))}) : ms < 2 * 86400000 ? t('helperMore.hourMinuteDuration', {hours: Math.floor(ms / 3600000), minutes: Math.round((ms % 3600000) / 60000)}) : t('helperMore.daysDuration', {count: Math.round(ms / 86400000)}));
+// A Pro at one of our AI's lines (an older site's answer, or our AI paused for everyone): nothing to buy, so the way on is their own AI. Why (14 Dec 2026): the owner, Pro, read "Free … Upgrade to Pro".
+const PRO_PAUSED = {day: ['usedToday', 'freeDayHint'], month: ['usedMonth', 'freeMonthHint'], trial: ['freePaused', 'freeTrialHint']};
+function proPaused(why) {
+  const [title, hint] = PRO_PAUSED[why.cap] || ['freePaused', 'freeTrialHint'];
+  return {tag: `Pro · ${t('helperMore.builtInAi')}`, title: t(`helperMore.${title}`), body: t(`helperState.${hint}`), wait: t('helperMore.tryLater'), primary: t('pagesMisc.useOwnKey'), pro: false, own: true};
+}
 export function topupWords(why = {}, action = '', now = Date.now()) {
   const uses = action ? t('helperMore.actionUsesAi', {action}) : t('helperMore.aiStepsPaused');
   const left = why.resetsAt ? Date.parse(why.resetsAt) - now : NaN;
   const resets = left > 0 ? t('helperMore.resetsIn', {duration: inWords(left)}) : '';
+  if (why.pro && why.cap && why.cap !== 'credit') return proPaused(why);
   const free = {primary: UPGRADE, pro: false};
   switch (why.cap) {
     case 'day': return {...free, tag: t('helperMore.freeTodayReached'), title: t('helperMore.usedToday'), body: t('helperMore.resetTomorrow', {resets}), wait: t('helperMore.waitTomorrow')};

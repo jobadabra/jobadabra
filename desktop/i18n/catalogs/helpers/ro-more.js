@@ -172,6 +172,8 @@ export const messages = {
   "codeAlreadyAdded": "Codul a fost deja adăugat pe acest computer.",
   "creditAdded": "S-au adăugat {amount} credit AI{buys}.",
   "proAlreadyOn": "Pro este deja activ.",
+  "aiIncluded": "Inclus, fără limită zilnică",
+  "aiIncludedNote": "AI-ul integrat vine cu codul tău Pro. Merge și propriul tău AI.",
   "proThankYou": "Pro este activ. Mulțumim.",
   "upgradePro": "Treci la Pro",
   "topUp": "Reîncarcă",

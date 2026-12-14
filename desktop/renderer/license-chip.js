@@ -10,6 +10,7 @@ export function chip(state) {
   if (state?.license?.kind === 'pro') {   // a Pro account: the AI credit left, a thin bar, red from 10%
     // On our AI the bar is the credit left, also when there is none (owner, 27 Oct 2026: "if he is using in-house AI, then we should show the bar of how much AI credit
     // left"); on an own key or CLI a full bar, unlimited ("if user uses his own AI, then this bar is ok").
+    if (state.pro?.ourAi && state.pro.included) return {plan: 'Pro', text: t('helperFlow.proPlan'), tone: 'info', percent: 100, left: 0, used: state.used || 0, title: t('helperMore.aiIncludedNote')};   // Pro by a promo code: no credit to count
     if (state.pro?.ourAi) {
       const left = state.pro.hasCredit === false ? 0 : Math.max(0, Math.min(100, state.pro.creditPercent ?? 0));
       return {plan: 'Pro', text: t('helperFlow.aiCreditPercent', {percent: left}), tone: left <= 10 ? 'bad' : 'info', percent: Math.max(2, left), left: 0, used: state.used || 0,

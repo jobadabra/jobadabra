@@ -57,9 +57,10 @@ export async function openTopupDialog(why = {}, {action = '', retry = null} = {}
       const again = result.ok && retry && action;
       answer.textContent = `${result.ok ? '✓ ' : ''}${redeemWords(result)}${again ? t('pagesShortSettings.m372', {"action": action}) : ''}`;
       answer.className = `message ${result.ok ? 'ok' : 'error'}`;
-      if (result.ok) setTimeout(() => { close(); if (again) retry(); }, 1200);
+      if (result.ok) { field.value = ''; setTimeout(() => { close(); if (again) retry(); }, 1200); }
     };
     go.addEventListener('click', redeem);
+    field.addEventListener('input', () => { answer.textContent = ''; });   // the old answer is about the old code (owner, 14 Dec 2026)
     field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); redeem(); } });
     row.append(field, go);
     promo.replaceChildren(row, answer);
@@ -74,7 +75,8 @@ export async function openTopupDialog(why = {}, {action = '', retry = null} = {}
   own.addEventListener('click', () => { close(); openSetting('ai'); });
   // Paying off (owner, 27 Oct 2026: "I have no button to topup"): Top up / Upgrade to Pro opens the promo code field, the one way in until paying is on.
   const packs = await tiles();
-  add.addEventListener('click', () => { if (!packs.paying) { if (!promo.querySelector('input')) openField(); else promo.querySelector('input').focus(); return; } close(); openSetting('plan'); });
+  if (words.own) add.addEventListener('click', () => { close(); openSetting('ai'); });
+  else add.addEventListener('click', () => { if (!packs.paying) { if (!promo.querySelector('input')) openField(); else promo.querySelector('input').focus(); return; } close(); openSetting('plan'); });
   const wait = words.wait ? el('button', 'secondary', words.wait) : null;
   if (wait) { wait.type = 'button'; wait.addEventListener('click', close); }
   foot.append(...[wait || own, add]);

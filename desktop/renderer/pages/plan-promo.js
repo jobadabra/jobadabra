@@ -25,6 +25,7 @@ export function openPromoDialog(onDone = () => {}) {
       if (result.ok) { field.value = ''; onDone(); setTimeout(() => dialog.close(), 1200); }
     };
     go.addEventListener('click', redeem);
+    field.addEventListener('input', () => { answer.textContent = ''; });   // the old answer is about the old code (owner, 14 Dec 2026)
     field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); redeem(); } });
     dialog.append(head, el('label', '', t('pagesPlans.promo')), field, answer, el('div', 'dialog-foot', ''));
     dialog.querySelector('.dialog-foot').append(cancel, go);

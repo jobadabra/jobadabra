@@ -172,6 +172,8 @@ export const messages = {
   "codeAlreadyAdded": "Il codice è già stato aggiunto su questo computer.",
   "creditAdded": "Aggiunti {amount} di credito IA{buys}.",
   "proAlreadyOn": "Pro è già attivo.",
+  "aiIncluded": "Inclusa, senza limite giornaliero",
+  "aiIncludedNote": "L’IA integrata è compresa nel tuo codice Pro. Funziona anche la tua IA.",
   "proThankYou": "Pro è attivo. Grazie.",
   "upgradePro": "Passa a Pro",
   "topUp": "Ricarica",

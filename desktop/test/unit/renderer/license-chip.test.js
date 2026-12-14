@@ -40,3 +40,8 @@ test('Settings → Plan counts the same thing as the chip: applications used, fr
   assert.doesNotMatch(page, /state\.used \/ state\.limit/, 'no second, filling bar');
   assert.deepEqual([chip(state({used: 0})).used, chip(state({used: 12})).used, chip(state({used: 50})).used], [0, 12, 20]);
 });
+
+test('Pro by a promo code on our AI: "Pro plan" and a full bar, never "AI credit 0%" in red (owner, 14 Dec 2026)', () => {
+  const shown = chip({licensed: true, license: {kind: 'pro'}, used: 0, pro: {ourAi: true, included: true, hasCredit: false, creditPercent: null}});
+  assert.deepEqual([shown.text, shown.tone, shown.percent], ['Pro plan', 'info', 100]);
+});
