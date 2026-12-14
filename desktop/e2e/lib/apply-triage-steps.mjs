@@ -35,6 +35,16 @@ const sessionsFile = ctx => path.join(ctx.profile, 'sessions.json');
 /** The saved sessions file as text ('' when none): a step compares it before and after to prove nothing started. */
 export const sessionsNow = ctx => { try { return fs.readFileSync(sessionsFile(ctx), 'utf8'); } catch { return ''; } };
 
+/**
+ * Ends what is left of a check: stops one still going, waits until its progress is gone, closes the dialog. Each acts now or finds nothing to do.
+ * Why (14 Dec 2026, red main 49194028509): a finished check closes its own dialog (13 Dec 2026, it ends in Ready to send), and a Playwright click on its hidden button then waits 30 s; the step took 71-88 s of its 90.
+ */
+export async function endCheck(page) {
+  await page.evaluate(() => document.getElementById('triage-cancel').click());   // does nothing when no check runs (renderer/pages/jobs-triage.js)
+  await stepWait('the triage progress went away', timeout => page.waitForSelector('#triage-progress', {state: 'hidden', timeout}));
+  await page.evaluate(() => document.getElementById('triage-close').click());
+}
+
 /** Opens Jobs with the fictional jobs listed (the list is read again from the store, never the page's older copy). */
 async function openJobs(ctx) {
   const {page} = ctx;
@@ -77,7 +87,7 @@ export async function runTriageSteps(ctx) {
       const told = (await toasts.last().innerText()).replace(/\s+/g, ' ');
       if (!catalogLine(controlStatus.en.checkedSome).test(told)) throw new Error(`with no form read and no kit the toast should say "${controlStatus.en.checkedSome}", it says "${told}"`);
       if (await page.locator('#triage-progress:visible').count()) throw new Error('the progress bar is still showing after the run');
-      await page.click('#triage-close').catch(() => {});
+      await endCheck(page);
       // Why (13 Dec 2026, run 49125278035): with the browser linked the check really reads the suite's other fixture jobs among the ten best, and those say "Simple form"; only this step's jobs have no page to read.
       const chips = await page.evaluate(({selector, own}) => [...document.querySelectorAll('article.job-row')].filter(row => own.includes(row.dataset.url)).flatMap(row => [...row.querySelectorAll(selector)]).map(chip => chip.textContent.trim()), {selector: CHIP_VALUE, own: urls});
       if (!chips.length) throw new Error('no job row shows a triage chip (.role > .chip-tag, renderer/pages/jobs-render.js)');

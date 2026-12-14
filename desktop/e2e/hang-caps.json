@@ -339,6 +339,10 @@
         "seconds": 420,
         "reason": "Preserved inline cap; see provenance."
       },
+      "nothing in this Mac's real Keychain changed (a test run keeps its secrets in its own file)": {
+        "seconds": 30,
+        "reason": "Runs on a person's Mac only; 30 s floor, as in quality."
+      },
       "checking jobs before the form read exists": {
         "seconds": 90,
         "reason": "Preserved inline cap; see provenance."

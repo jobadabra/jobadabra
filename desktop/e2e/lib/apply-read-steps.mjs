@@ -8,7 +8,7 @@ import {addKitJob, removeJobsByUrl} from './seed-data.mjs';
 import {HIDDEN_NEED, autoFormOf, closeHiddenBrowser, describeHidden, evaluateOn, hiddenTargets, linkRuntime, withFormJudge} from './background-proof.mjs';
 import {pollUntil, stepTimeLeft, stepWait} from './wait-on-state.mjs';
 import {assertReadUntyped, sampleBeforeClose, TYPED_SNAPSHOT} from './typed-recorder.mjs';
-import {CHIP_VALUE, CHIP_WORDS, sessionsNow} from './apply-triage-steps.mjs';
+import {CHIP_VALUE, CHIP_WORDS, endCheck, sessionsNow} from './apply-triage-steps.mjs';
 
 /** The http pages the hidden browser of `profile` holds, [] when it is not running. */
 const hiddenPages = profile => hiddenTargets(profile).then(targets => targets.filter(item => item.type === 'page' && /^https?:/.test(item.url)), () => []);
@@ -120,9 +120,7 @@ export async function runReadSteps(ctx) {
         if (forms.posts.length !== posted) throw new Error('a read posted the form');
         if (sessionsNow(ctx) !== sessions) throw new Error('a read created or changed a session; it is not an application');
       } finally {
-        await page.click('#triage-cancel').catch(() => {});   // a run still going would read on into the next hidden-browser step
-        await stepWait('the triage progress went away', timeout => page.waitForSelector('#triage-progress', {state: 'hidden', timeout})).catch(() => {});
-        await page.click('#triage-close').catch(() => {});
+        await endCheck(page).catch(error => console.log(`  the check was not ended: ${error.message}`));   // a run still going would read on into the next hidden-browser step; said, so it never hides the step's own red
         await page.fill('#filter-text', '').catch(() => {});
         await watch.stop();
         proxy.setCanned(previous);

@@ -69,6 +69,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   let asking = 0, askedAt = 0;   // the person's own checks and drafts: at work now, and when the last one ended
   let matching = 0;   // matches at work: the app's own retry waits for them
+  const atWork = new Map();   // url -> the last check of that job still under way
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
 
@@ -169,14 +170,25 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    * 'failures' for a batch or Ready's night (a job that could not be prepared is said; the rest is the batch's summary), 'none' for the Jobs check (each job's line says it). `form`: the form check is what was asked for, so while no form can be read nothing is drafted and the check says why. → {kit, check, stored}.
    */
   async function applyReadiness(job, {schedule = false, ...options} = {}) {
-    if (schedule) return oneJob(job, options);
+    if (schedule) return inTurn(job, options);
     asking++;
-    try { return await oneJob(job, options); } finally { asking--; askedAt = clock().getTime(); }
+    try { return await inTurn(job, options); } finally { asking--; askedAt = clock().getTime(); }
   }
   /** Whether somebody's own check or draft is at work, or ended less than a minute ago (the next job of its list follows): the schedule prepares nothing meanwhile (lib/scheduled-apply.js). `schedule: true` marks the schedule's own. */
   const askedNow = () => asking > 0 || clock().getTime() - askedAt < 60 * 1000;
 
-  async function oneJob(job, {notices = 'none', form = false} = {}) {
+  // One check of a job at a time: a second one waits for the first and takes its kit and its read; what the first did not get (a failed draft, an unreadable page) is tried again. A Stop ends a check that waits, never an Apply press.
+  // Why (14 Dec 2026, red main 49194028509): the schedule was reading a job when the person pressed Check, so its kit was drafted twice and the employer's page opened twice.
+  async function inTurn(job, options) {
+    const {url} = job, before = atWork.get(url), asked = cancels;
+    const run = !before ? oneJob(job, options) : before.then(first => (options.form && cancels !== asked ? {kit: null, check: null, stored: false, cancelled: true}
+      : oneJob(first?.drafted ? {...job, kit: true} : job, {...options, held: first?.check?.unreadable === true ? null : first?.check})));
+    const done = run.then(result => ({check: result.check, drafted: !job.kit && result.kit?.ok === true}), () => null);
+    atWork.set(url, done);
+    try { return await run; } finally { if (atWork.get(url) === done) atWork.delete(url); }
+  }
+
+  async function oneJob(job, {notices = 'none', form = false, held: joined = null} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
     // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
     if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
@@ -187,7 +199,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
-    const stored = await keptCheck(job);
+    const stored = await keptCheck(job) || joined;
     if (stored) return {kit, check: stored, stored: true};
     const read = await readForm(job);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
