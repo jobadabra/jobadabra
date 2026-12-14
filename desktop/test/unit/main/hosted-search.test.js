@@ -86,7 +86,32 @@ test('without a regular install key nothing is sent, and export writes the data 
   const file = path.join(st.dir, 'out.json');
   assert.deepEqual(await exportTo(st, file, {fetcher: s.fetcher}), {ok: true, file});
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).inbox, [{title: 'T'}]);
-  assert.deepEqual(config(st).profile, 'My profile');
+  assert.deepEqual((await config(st)).profile, 'My profile');
+});
+
+// Why (14 Dec 2026, run_961e8ac0): a person with Notion has no profile.md on this computer; our server got an empty profile, so their searches found jobs and scored none.
+const onNotion = {hostedSearch: {on: true}, notionIds: {NOTION_PROFILE_PAGE_ID: 'page-1'}};
+function notionStore(profilePage) {
+  const st = store({...onNotion}), s = site({'PUT /api/hosted/config': {ok: true}, 'GET /v1/blocks/page-1/children': profilePage});
+  fs.rmSync(path.join(st.dir, 'profile.md'));
+  return {st: {...st, secret: name => (name === 'NOTION_TOKEN' ? 'ntn_test' : st.secret(name))}, s, pushed: () => s.calls.filter(c => c.key.startsWith('PUT'))};
+}
+
+test('a profile kept in Notion is the one our servers get', async () => {
+  const {st, s, pushed} = notionStore({results: [{id: 'b1', type: 'paragraph', paragraph: {rich_text: [{plain_text: 'A nurse in Geneva'}]}}], has_more: false});
+  assert.equal((await pushConfig(st, {fetcher: s.fetcher})).ok, true);
+  assert.deepEqual(pushed()[0].body, {search: {role_keywords: ['sre']}, profile: 'A nurse in Geneva', cv: ''});
+});
+
+test('a profile that cannot be read, or is empty, never replaces the good copy on our servers', async () => {
+  for (const page of [{status: 400, body: {message: 'no'}}, {results: [], has_more: false}]) {
+    const {st, s, pushed} = notionStore(page);
+    const done = await pushConfig(st, {fetcher: s.fetcher});
+    assert.equal(done.ok, false);
+    assert.ok(done.error);
+    assert.deepEqual(pushed(), []);
+    assert.equal(state(st).copiedAt, undefined);
+  }
 });
 
 test('Always on stays in Settings while setup ends after strategy with the shared finish action', async () => {

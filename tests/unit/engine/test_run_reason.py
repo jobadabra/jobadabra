@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from src import hosted_run, run_reason
+from src.daily_helpers import NO_PROFILE, none_scored
 
 # What run_e7866acb (13 Dec 2026) printed last, in its order; the job words are made up.
 CRASH = ['Titles: asking Claude about 2 job title(s)', 'Traceback (most recent call last):', '  File "/engine/src/sources/feeds.py", line 368, in record',
@@ -45,6 +46,17 @@ class RunReason(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn('stopped after', reason)
 
+    def test_a_search_that_ended_well_but_scored_nothing_says_why(self):
+        for said in (NO_PROFILE, none_scored(3, {})[0], 'scoring skipped: ValueError'):
+            with contextlib.redirect_stdout(io.StringIO()):
+                done = run_reason.watched([sys.executable, '-c', f'print("Warning: " + {said!r}); print("x\\n" * 900)'], None, 60)   # said long before the end
+            self.assertEqual(done, (0, said))
+
+    def test_a_search_with_nothing_to_score_gives_no_reason(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            done = run_reason.watched([sys.executable, '-c', 'print("0 job(s) to score"); print("Warning: 2 job(s) not scored, they wait")'], None, 60)
+        self.assertEqual(done, (0, ''))
+
 
 class PostedReason(unittest.TestCase):
     def posted(self, **patches):
@@ -62,6 +74,30 @@ class PostedReason(unittest.TestCase):
             self.assertEqual(self.posted(), {'status': 'failed', 'matches': [], 'error': 'sqlite3.OperationalError: database is locked'})
         with mock.patch.object(run_reason, 'watched', return_value=(0, '')):
             self.assertEqual(self.posted(), {'status': 'ok', 'matches': []})
+
+    def test_a_search_that_added_jobs_and_scored_none_is_failed_and_keeps_what_it_found(self):
+        kept = mock.Mock()
+        with mock.patch.object(run_reason, 'watched', return_value=(0, '3 job(s) waiting, none scored this run')):
+            self.assertEqual(self.posted(push_state=kept), {'status': 'failed', 'matches': [], 'error': '3 job(s) waiting, none scored this run'})
+        kept.assert_called_once()   # the jobs it added are there for the next search to score
+
+    def test_a_search_with_matches_to_give_stays_ok(self):
+        new = {'url': 'https://a/2', 'title': 'New', 'fit': 7}
+        with mock.patch.object(run_reason, 'watched', return_value=(0, '3 job(s) waiting, none scored this run')):
+            body = self.posted(read_matches=mock.Mock(side_effect=[[], [new]]))
+        self.assertEqual((body['status'], len(body['matches']), 'error' in body), ('ok', 1, False))
+
+    def test_an_empty_profile_fails_before_the_search_starts(self):
+        calls, search = [], mock.Mock()
+        given = {'/state': b'', '/config': json.dumps({'search': {'role_keywords': ['nurse']}, 'profile': ' '}).encode()}
+        def site(url, token, method='GET', data=None):
+            if method == 'GET':
+                return given['/' + url.rsplit('/', 1)[1]]
+            calls.append((method, json.loads(data)))
+        with mock.patch.multiple(hosted_run, pull_state=mock.Mock(), _call=site):
+            hosted_run.run('https://s.test', 'HR1.r.t', Path(tempfile.mkdtemp()), search=search)
+        self.assertEqual(calls, [('POST', {'status': 'failed', 'matches': [], 'error': 'no profile was sent for this person, so no job could be scored'})])
+        search.assert_not_called()
 
     def test_a_profile_that_cannot_be_read_ends_the_run_with_its_reason(self):
         calls = []

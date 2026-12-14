@@ -11,6 +11,9 @@ import {handOverRefusal} from './cloud-test.js';
 import {refusedToday} from './install-token.js';
 import {siteOffForUser} from './recipes.js';
 import {cadence} from './cadence.js';
+import {notionInUse} from './notion-gate.js';
+import {log as appLog} from './log.js';
+import {openStore} from './store/index.js';
 import {isTwin} from './twin.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
@@ -74,15 +77,22 @@ export async function isOpen(storage, options = {}, now = Date.now()) {
 }
 
 // What the hosted run reads: the search settings and the profile text as they are on this Mac. (The CV file is not sent: the profile is what the search scores against.)
-export function config(storage) {
+// The profile comes from where the store keeps it: Notion's page when Notion is in use, else profile.md. Throws when Notion cannot be read. `fetcher` is for tests.
+// Why (14 Dec 2026, run_961e8ac0): once Notion has the profile, this computer's profile.md is removed (strategy-settings.js dropLocalCopies), so people on Notion sent an empty profile and no job of theirs was ever scored.
+export async function config(storage, {fetcher} = {}) {
   const read = name => { try { return fs.readFileSync(storage.path(name), 'utf8'); } catch { return ''; } };
   let search = {};
   try { search = JSON.parse(read('config/search.json')); } catch { /* none yet: the wizard saves it before this step */ }
-  return {search, profile: read('profile.md'), cv: ''};
+  const profile = notionInUse(storage) ? await openStore(storage, {fetcher}).page('profile').text() : read('profile.md');
+  return {search, profile, cv: ''};
 }
 // A good copy is remembered with its time: the card says when the profile was last copied to our servers (owner, 27 Oct 2026).
-export async function pushConfig(storage, options) {
-  const done = await call(storage, '/api/hosted/config', {method: 'PUT', body: config(storage), ...options});
+// Invariant: an empty or unreadable profile is never sent, so it cannot replace the good copy there; the next start tries again.
+export async function pushConfig(storage, options = {}) {
+  let body, why = 'empty';
+  try { body = await config(storage, options); } catch (error) { why = error.message; }
+  if (!body?.profile.trim()) { appLog('hosted', 'profile not sent to our servers', {why}); return {ok: false, error: 'Your profile could not be read just now.'}; }
+  const done = await call(storage, '/api/hosted/config', {method: 'PUT', body, ...options});
   if (done.ok) save(storage, {copiedAt: new Date().toISOString()});
   return done;
 }

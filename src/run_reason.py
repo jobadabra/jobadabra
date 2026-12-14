@@ -8,6 +8,8 @@ import threading
 from collections import deque
 
 TAIL = 200   # last lines kept to look for the crash: a traceback and the lines printed after it
+# The engine's own warnings that say no job was scored (src/daily_helpers.py none_scored, NO_PROFILE; src/daily_search_scoring.py).
+UNSCORED = re.compile(r'Warning: (\d+ job\(s\) waiting, none scored this run|scoring skipped: .*)')
 LIMIT = 200   # characters of the reason, as the site keeps it (jobadabra-web shared/hosted.js reasonOf)
 
 
@@ -31,14 +33,18 @@ def reason_of(lines, code):
 
 
 def watched(command, env, timeout):
-    """Runs the engine, passing its output on line by line. -> (exit code, why it failed or ''). Past `timeout` seconds it is killed and the reason says so."""
-    tail = deque(maxlen=TAIL)
+    """Runs the engine, passing its output on line by line. -> (exit code, why it failed or ''). Past `timeout` seconds it is killed and the reason says so.
+    A search that ended well but scored no job gives its own warning about it with exit code 0.
+    Why (14 Dec 2026, run_961e8ac0): a person's search added 390 jobs, scored none for want of a profile, and counted as a good one."""
+    tail, unscored = deque(maxlen=TAIL), []
     engine = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
 
     def pass_on():
         with engine.stdout:
             for line in engine.stdout:
                 tail.append(line)
+                if not unscored and (said := UNSCORED.match(line)):
+                    unscored.append(masked(said[1]))
                 sys.stdout.write(line)
                 sys.stdout.flush()
     reader = threading.Thread(target=pass_on, daemon=True)
@@ -53,4 +59,4 @@ def watched(command, env, timeout):
     reader.join(5)   # not for ever: a browser the engine left behind can hold the pipe open
     if late:
         return code, f'stopped after {timeout / 60:.0f} min, its time limit'
-    return code, '' if code == 0 else reason_of(list(tail), code)
+    return code, ''.join(unscored) if code == 0 else reason_of(list(tail), code)
