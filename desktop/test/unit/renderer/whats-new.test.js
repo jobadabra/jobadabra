@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/pages/discovery-tours.js';
 import {NEWS} from '../../../renderer/whats-new-list.js';
+import {updatedToast} from '../../../renderer/updated-toast.js';
 import {MINI, stopsNow} from '../../../renderer/pages/mini-tours.js';
 
 const html = fs.readFileSync(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
@@ -30,4 +31,15 @@ test('an empty page has nothing to walk through: fewer than two stops on screen 
   assert.equal(stopsNow('interviews', target => target !== '#iv-glance-prep').length, 2);
   assert.deepEqual(stopsNow('sessions', target => target === '#ss-decision'), []);
   assert.deepEqual(stopsNow('reports', () => true), []);
+});
+
+test('an update without a card: a toast with the version, its step opens that version\'s page', t => {
+  const opened = [], url = 'https://www.jobadabra.top/changelog/0.9.56';
+  globalThis.window = {pilot: {openExternal: address => opened.push(address)}};
+  t.after(() => { delete globalThis.window; });
+  const toast = updatedToast({version: '0.9.56', url});
+  assert.deepEqual([toast.title, toast.action.label, opened.length], ['Updated to 0.9.56', 'See what’s new', 0]);
+  toast.action.run();
+  assert.deepEqual(opened, [url]);
+  for (const key of ['updatedTo', 'seeNew', 'seeNewIn']) assert.deepEqual(said(key), [], key);
 });

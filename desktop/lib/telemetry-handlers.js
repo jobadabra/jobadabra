@@ -27,6 +27,7 @@ import {startFeatureSteps, tellFeatureSteps} from './feature-steps.js';
 import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
+import {noteUpdate} from './just-updated.js';
 import {runFailure} from './run-failure.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
@@ -79,6 +80,7 @@ export function registerTelemetryHandlers(ctx) {
     setAnalytics(analytics);
     track('app_start', {});
     const updated = analyticsLib.updateStep(storage.settings().lastRunVersion, identity.version);   // the first start after an update says so, once
+    noteUpdate(updated);
     if (updated) track('update_installed', updated);
     if (storage.settings().lastRunVersion !== identity.version) storage.saveSettings({lastRunVersion: identity.version});
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)

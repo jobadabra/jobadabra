@@ -12,6 +12,9 @@ import {$} from './core.js';
 import {openPrepEvent, showIvTab} from './interview-tabs.js';
 import {stopsNow} from './mini-tours.js';
 import {onSettingsPage} from './open-hooks.js';
+import {NO_PLACE} from '../targets.js';
+import {updatedToast} from '../updated-toast.js';
+import {toastMessage} from './startup.js';
 import {newsCard} from './whats-new.js';
 
 const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
@@ -85,12 +88,18 @@ async function tourAt(place, still) {
   doors.tour({own: stops, ended: answer => void ask({ask: 'toured', place, answer})});
   return true;
 }
-/** Draws "New in this version" on Focus, or takes away yesterday's. `ids`: for a picture or a test; else the app is asked. */
-export async function drawNews(ids = null) {
+/** Draws "New in this version" on Focus, or takes away yesterday's. `ids`, `page`: for a picture or a test; else the app is asked. */
+export async function drawNews(ids = null, page = null) {
   const now = ids || (quiet() ? [] : await ask({ask: 'news'})) || [], grid = document.querySelector('.view[data-view="focus"] .focus-grid');
   grid.parentNode.querySelector(':scope > .news-card')?.remove();
-  const card = newsCard(now, doors.open, () => void ask({ask: 'news-done'}));
+  const build = now.length && !page ? await window.pilot.buildState().catch(() => null) : null;
+  const card = newsCard(now, doors.open, () => void ask({ask: 'news-done'}), page || (build?.whatsNew ? {version: build.version, url: build.whatsNew} : null));
   if (card) grid.before(card);
+}
+/** The first start after an update: the card on Focus has the link; without one, a toast says it. `given`: for a picture or a test; else the app is asked. */
+export async function tellUpdate(given = null) {
+  const update = given || await ask({ask: 'updated'});
+  if (update && !document.querySelector('.view[data-view="focus"]:not([hidden]) .news-card')) toastMessage({...updatedToast(update), tone: 'good', target: NO_PLACE.app});
 }
 let turn = 0;
 async function look(place) {
@@ -121,5 +130,5 @@ export function init({filling, openDraft, ...rest}) {
   document.addEventListener('page-opened', now);
   document.addEventListener('iv-tab-shown', now);
   onSettingsPage.profile = () => setTimeout(now, 0);   // the section is shown first
-  now();   // the page the app started on
+  void look(placeNow()).then(() => tellUpdate());   // the page the app started on
 }

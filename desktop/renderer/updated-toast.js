@@ -1,0 +1,14 @@
+// What an update says when Focus shows no "New in this version" card (pages/whats-new.js): a toast with the version, whose step opens the version's page on the website.
+// Why (owner, 14 Dec 2026: "when the users make the update, can we show them a link to the full changelog?"): a fixes-only update said nothing.
+// Guard: test/unit/renderer/whats-new.test.js.
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+
+/** Opens a version's changelog page in the browser. */
+export const openPage = url => void window.pilot.openExternal(url);
+
+/**
+ * The toast's words and step, for pages/startup.js toastMessage. `update`: {version, url} (lib/just-updated.js).
+ * Why it does not take the day's one unasked thing (lib/feature-hints.js): it asks nothing and points at no feature; it says what just happened to the app, once per version, and goes by itself.
+ */
+export const updatedToast = ({version, url}) => ({title: t('pagesDiscoveryTours.updatedTo', {version}), body: '', action: {label: t('pagesDiscoveryTours.seeNew'), run: () => openPage(url)}});

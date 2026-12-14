@@ -12,4 +12,5 @@
 .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
 .news-row { display: flex; align-items: center; gap: var(--sp-3); }
 .news-row p { margin: 0; }
+.news-more { margin: var(--sp-3) 0 0; }
 .news-row > .icon { flex: none; color: var(--ink-2); }
