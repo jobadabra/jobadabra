@@ -8,7 +8,7 @@ import {jobFrom} from './job-line.js';
 import {partialSearch, runWarned} from '../renderer/run-status.js';   // pure (no DOM): the Actions page and this pop-up must call a run "with warnings" by the same rule
 import {asSentence, completionGuide, completionWords, warnedWords} from '../i18n/completion-notices.js';
 import {scheduledTarget, scheduledWords} from '../i18n/scheduled-words.js';
-import {partialWords} from '../renderer/find-card-model.js';
+import {partialSites, partialWords, readNone} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
 
 export {fromRow, jobFrom, result};
@@ -208,6 +208,9 @@ export function notice(run, locale) {
 function searchNotice(run, {where, verdict, look}, locale) {
   const text = (key, variables, canonical) => completionWords(locale, key, variables, canonical);
   const name = text(run.trigger === 'schedule' ? 'scheduled' : 'kind_search', {}, run.trigger === 'schedule' ? 'Scheduled job search' : 'Find jobs');
+  const sites = partialSites(run.log);   // a search that read no employer site says so, and what to press (owner, 15 Dec 2026: "Plain cause + Find jobs")
+  if (partialSearch(run) && readNone(sites)) return {title: text('noSiteTitle', {name, where}, `${name} read no site${where}`),
+    body: text('noSiteBody', {total: Number(sites.total).toLocaleString(locale || 'en')}, `It ran out of time before it could read any of the ${sites.total} employer sites. Press Find jobs to try now.`)};
   if (partialSearch(run)) return {title: text('limitTitle', {name, where}, `${name} ended at the time limit${where}`), body: partialNoticeBody(run, locale)};
   const fresh = run.new;
   return {title: text(runWarned(run) ? 'warned' : 'done', {name, where}, `${name} ${verdict}${where}`),

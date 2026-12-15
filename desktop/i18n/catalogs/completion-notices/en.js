@@ -27,6 +27,8 @@ export default {
   "noAdded": "No jobs added this time.",
   "fallback": "Done.",
   "limitTitle": "{name} ended at the time limit{where}",
+  "noSiteTitle": "{name} read no site{where}",
+  "noSiteBody": "It ran out of time before it could read any of the {total} employer sites. Press Find jobs to try now.",
   "error": "⚠️ Jobadabra fill error{host}{version}: {message}",
   "host": " on {host}",
   "version": " (extension {version})",

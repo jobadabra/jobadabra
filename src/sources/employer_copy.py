@@ -140,7 +140,7 @@ def from_row(jobs):
     Why (Gitar on #4264): the bookkeeping write (feed_sources) never costs the jobs already read: a locked or read-only file is logged and skipped."""
     from .. import employer_index, paths, scout_core
     from ..features import disabled
-    index = [] if disabled('index') else employer_index.load()
+    index = [] if disabled('index') else employer_index.load_beside()   # never a download inside the press when a copy is kept
     try:
         db = store.connect(paths.jobs_db())
     except (OSError, sqlite3.Error) as problem:

@@ -6,6 +6,7 @@ import {aiText} from './ai/names.js';
 import * as controlEvents from './control-events.js';
 import * as github from './github.js';
 import * as pipeline from './pipeline.js';
+import {startIndexChecks} from './index-early.js';
 import * as strategy from './strategy.js';
 import * as goals from './goals.js';
 import {levelFollowsGoal} from './goal-level.js';
@@ -59,6 +60,7 @@ export function registerSearchTuningHandlers(ctx) {
   registerListMeaningsHandlers({ipcMain, storage, DEMO, log: appLog});   // Strategy's chips: one per meaning, typos flagged (lib/list-meanings-handlers.js)
   // Every change to the search (Strategy edits and suggestions, Tune) says "Your search changed · Refresh jobs" until a refresh applies it
   // (renderer/search-changed.js). 7 Oct 2026: only Edit did, so a role added from a suggestion left no next step.
+  startIndexChecks({storage, run: pipeline.run, DEMO});   // the employer index, soon after start (lib/index-early.js)
   const markSearchChanged = result => {
     if ([result?.added, result?.removed, result?.changed].some(list => list?.length)) storage.saveSettings({searchChangedAt: new Date().toISOString()});
     return result;

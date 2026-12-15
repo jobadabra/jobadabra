@@ -182,10 +182,10 @@ class RelevantTest(unittest.TestCase):
         index = [{'company': 'Zh', 'ats': 'lever', 'slug': 'zh', 'places': ['Nowhere-land']}]
         # The run's own switches (JOBADABRA_DISABLE, keys present) must not decide this test.
         self.enterContext(mock.patch.object(features, 'disabled', lambda name: False))
-        with mock.patch.object(employer_index, 'load', return_value=index), \
+        with mock.patch.object(employer_index, 'load_beside', return_value=index), \
                 mock.patch.dict('os.environ', {'JOBADABRA_INDEX_ALL': ''}):
             self.assertEqual(daily.downloaded_index(), [])
-        with mock.patch.object(employer_index, 'load', return_value=index), \
+        with mock.patch.object(employer_index, 'load_beside', return_value=index), \
                 mock.patch.dict('os.environ', {'JOBADABRA_INDEX_ALL': '1'}):
             self.assertEqual(len(daily.downloaded_index()), 1)
 

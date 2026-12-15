@@ -112,6 +112,7 @@ export const messages = {
   "endedLimit": "arrêtée à la limite de 3 minutes",
   "searchedSites": ", {done} sites sur {total} consultés",
   "readSites": "{done} sites sur {total} lus en 3 minutes ; la prochaine recherche continue avec le reste",
+  "readNoSite": "aucun des {total} sites lu : le temps a manqué avant le début de la lecture",
   "partial": "Partiel : {text}",
   "logRetry": "(nouvel essai à la prochaine actualisation)",
   "logFailed": ", {count} échecs",
