@@ -1,5 +1,6 @@
 """The person's own AI whose answers cannot be used: the step stops after the first five in a row and says why (owner, 14 Dec 2026: "Stop + ask"), it never goes through all 60 jobs to score none."""
 import unittest
+from unittest import mock
 
 from src.ai import cost
 from src.ai.providers import contract
@@ -51,6 +52,17 @@ class StopAfterFive(unittest.TestCase):
         other = Scripted(GOOD)
         other.action = 'enrich'
         self.assertEqual(self.ask(other, 1), [None], 'another step still runs')
+
+    def test_a_stop_for_answers_we_could_not_use_is_reported_to_us(self):
+        """The toast says "this one is on our side, and it was reported to us" (owner, 16 Dec 2026): the stop sends one warning, engine and step, never what the AI wrote."""
+        client = Scripted(contract.AiUnusable('Antigravity gave no valid JSON answer for this step (twice): $.languages'))
+        client.action = 'kit'
+        with mock.patch('src.crash_reporting.warn') as warn:
+            self.ask(client, 6)
+        warn.assert_called_once()
+        topic, details = warn.call_args.args
+        self.assertEqual((topic, details['engine'], details['step']), ('antigravity answers unusable', 'antigravity', 'kit'))
+        self.assertIn('$.languages', details['error'])
 
     def test_one_good_answer_and_the_step_never_stops_for_this(self):
         client = Scripted(BAD, BAD, BAD, BAD, GOOD, BAD)

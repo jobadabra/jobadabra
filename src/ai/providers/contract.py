@@ -272,6 +272,9 @@ class Adapter:
                 except Exception:   # noqa: BLE001 — an error that takes no attributes is logged without them
                     pass
                 if isinstance(error, AiUnusable) and self._counted(step) >= UNUSABLE_STOP:
+                    # The toast says this one is on our side "and it was reported to us" (owner, 16 Dec 2026): it is, once a day per engine, with no answer text.
+                    from ... import crash_reporting
+                    crash_reporting.warn(f'{self.name} answers unusable', {'engine': self.name, 'step': self.action or 'other', 'error': str(error)[:120]})
                     error = self._not_usable()
                     outcome.stopped(self.name, error)
                     raise error

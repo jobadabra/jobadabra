@@ -4,7 +4,7 @@ import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {asSentence, completionText, warnedWords} from '../../i18n/completion-notices.js';
-import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
+import {stopToast} from '../../i18n/ai-stop-words.js';
 import {scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
@@ -22,6 +22,7 @@ import {KIND, kindOf, nameOf, capital, outcome, refreshGmailConnection} from './
 import {lastActivity, renderActivity} from './activity-render.js';
 import {mountInDrawer, pinDefault, runsTabShown, showRunsTab} from './runs-tab.js';
 import {runTone, slotOf} from '../toast-tone.js';
+import {rerunTask} from './activity-problem-box.js';
 // The bar's action: hide the open panel, watch what's running, or see the details.
 export function barLabel() {
   $('activity-open').textContent = !$('activity-panel').hidden ? t('pagesStatus.hideActivity') : lastActivity?.running ? t('pagesStatus.viewProgress') : t('pagesStatus.detailsUp');
@@ -79,7 +80,9 @@ export function announceEnded(run) {
   const unread = silentWho(run) ? 'noAnswerBody' : notChecked(run) && !run.off && getLocale() !== 'en' ? 'gmailWhy' : '';
   const said = unread ? completionText(getLocale(), unread) : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
   const stop = aiStop(run);   // the person's own AI stopped: the reason is the title, and the one step is the button (owner, 14 Dec 2026)
-  if (stop) { toastMessage({title: stopTitle(stop, getLocale()), body: `${stopText(getLocale(), 'aiPausedBody')} ${asSentence(run.new > 0 ? said : t('helperState.couldNotFinish', {name: kind.name}))}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopText(getLocale(), 'aiSwitch')}, target: {card: 'ai'}, tone: 'warn', ...raised(run)}); return; }
+  // Whose side it is, and Try again (owner, 16 Dec 2026, via coordinator 27; words approved as rendered): the person's own AI, or an answer we could not use (reported to us).
+  if (stop) { const words = stopToast(stop, kind.name, getLocale()); toastMessage({title: words.title, body: `${words.body}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopToast.label(getLocale()), run: () => rerunTask(run)},
+    target: {run: run.id}, tone: words.ours ? 'bad' : 'warn', ...raised(run)}); return; }
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }
   toastMessage({title: doneTitle(nameOf(run), run), body: run.fewJobs ? asSentence(said) + completionText(getLocale(), 'fewMore') : runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: {run: run.id}, tone: runTone(run), ...raised(run)});   // a click opens this run's result

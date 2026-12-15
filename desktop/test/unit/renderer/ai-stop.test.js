@@ -76,13 +76,47 @@ test('Add a job says the reason and the one step; with no known reason, its own 
   assert.equal(stopText('en', 'aiSwitch'), 'Switch AI');
 });
 
-test('the pop-up: the reason is its title, what did not finish its body, Switch AI its button; never "results unavailable" (owner, 14 Dec 2026)', async () => {
+// Why (owner, 16 Dec 2026, via coordinator 27: "Either user subscription works, other not"; the words approved as rendered): the pop-up says whose side a stop is on, and its
+// one button runs the task again; it no longer offers to switch AI.
+test('the pop-up says whose side the stop is on, with Try again; your own AI: nothing is wrong on Jobadabra\'s side', async () => {
   const {announceEnded} = await import('../../../renderer/pages/activity-panel.js');
+  doc.getElementById('toasts').replaceChildren();
   announceEnded({id: 7, kind: 'insight', ok: true, warned: true, log: INSIGHT, ai: {engine: 'gemini', answered: 0, stopped: 'limit'}});
   const words = node => [node.textContent || '', ...(node.children || []).map(words)].join(' ');
   const said = words(doc.getElementById('toasts'));
-  for (const part of ['Your Gemini key reached its limit', 'AI steps are paused.', 'Insight couldn’t finish', 'Switch AI']) assert.ok(said.includes(part), `${part} in: ${said}`);
-  assert.doesNotMatch(said, /unavailable|Anthropic/i);
+  for (const part of ['Your AI: your Gemini key reached its limit', 'stopped because your own AI did not answer', "Nothing is wrong on Jobadabra's side", 'Try again']) {
+    assert.ok(said.includes(part), `${part} in: ${said}`);
+  }
+  assert.doesNotMatch(said, /unavailable|Anthropic|Switch AI|our side/i);
+});
+
+test('an answer we could not use is ours, reported to us, and Try again runs the task again', async () => {
+  const {announceEnded} = await import('../../../renderer/pages/activity-panel.js');
+  doc.getElementById('toasts').replaceChildren();
+  let pressed = 0;
+  doc.getElementById('tailor-top').click = () => { pressed += 1; };
+  announceEnded({id: 8, kind: 'tailor', ok: true, log: [], ai: {engine: 'antigravity', answered: 0, stopped: 'unusable'}});
+  const toast = doc.getElementById('toasts').children[0];
+  const words = node => [node.textContent || '', ...(node.children || []).map(words)].join(' ');
+  for (const part of ["Jobadabra couldn't use Antigravity's answer", 'This one is on our side, and it was reported to us', 'Your AI is fine', 'Try again']) {
+    assert.ok(words(toast).includes(part), `${part} in: ${words(toast)}`);
+  }
+  assert.ok(toast.className.includes('tone-bad'));
+  [...toast.children].find(node => node.className === 'toast-next').click();
+  assert.equal(pressed, 1, 'Try again pressed the task\'s own Run button');
+});
+
+test('every stop has its toast words in every language: whose side, the next step, Try again', async () => {
+  const {stopToast} = await import('../../../i18n/ai-stop-words.js');
+  for (const locale of ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru']) {
+    for (const reason of STOP_REASONS) {
+      const words = stopToast({engine: 'antigravity', reason}, 'Tailor', locale);
+      assert.equal(words.ours, reason === 'unusable', `${locale} ${reason}`);
+      for (const part of [words.title, words.body]) assert.doesNotMatch(part, /\{\w+\}/, `${locale} ${reason}: ${part}`);
+      assert.ok(words.body.includes('Tailor'), `${locale} ${reason}`);
+    }
+    assert.notEqual(stopToast.label(locale), locale === 'en' ? '' : stopToast.label('en'), locale);
+  }
 });
 
 // A person's 0.9.55 search, 14 Dec 2026: every answer of Antigravity was unusable, and the card said "Your search hasn't gone wider yet. Find jobs again searches wider".
