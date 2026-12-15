@@ -114,10 +114,10 @@ def unread_picks(db_path=None, limit=30):
         with sqlite3.connect(db_path or jobs_db()) as db:
             rows = db.execute("""SELECT name, COALESCE(NULLIF(careers, ''), website), origin FROM scout_candidates
                 WHERE status IN ('none', 'watch') AND COALESCE(NULLIF(careers, ''), website, '') LIKE 'http%'
-                AND origin NOT LIKE 'Tier 1%' AND origin NOT LIKE 'Seed%' ORDER BY priority DESC, checked_at DESC LIMIT ?""", (limit,)).fetchall()
+                AND origin NOT LIKE 'Tier 1%' AND origin NOT LIKE 'Seed%' ORDER BY priority DESC, checked_at DESC LIMIT ?""", (2 * limit,)).fetchall()   # room for the names left out below
     except sqlite3.Error:
         return []
     from ..ai import employer_names
     fake = employer_names.not_employers([name for name, _, _ in rows])   # a board's test ad or no employer is never offered (15 Dec 2026: "Please do not apply!")
-    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows if name.strip() not in fake]   # origin: which list or search named it
+    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows if name.strip().lower() not in fake][:max(0, int(limit))]   # origin: which list or search named it
 

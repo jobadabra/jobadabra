@@ -12,9 +12,10 @@ TASK = ('A company name as a job ad gives it. Answer employer when it names a co
 
 
 def not_employers(names, ask=True):
-    """The names (as given) the AI judged a test ad or no employer; a name it did not judge (no AI, busy, ask=False and not kept) is not in it."""
+    """The names, lower-case, the AI judged a test ad or no employer (compare name.strip().lower()); a name it did not judge (no AI, busy, ask=False and
+    not kept) is not in it."""
     items = {str(name).strip().lower(): str(name).strip() for name in names if str(name or '').strip()}
     if not items:
         return set()
     found = decide.decide(TOPIC, items, ANSWERS, TASK, floor=False, ask=ask) or {}
-    return {items[key] for key, answer in found.items() if key in items and answer in ('test', 'not_employer')}
+    return {key for key, answer in found.items() if key in items and answer in ('test', 'not_employer')}

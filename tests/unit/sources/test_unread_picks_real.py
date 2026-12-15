@@ -27,12 +27,20 @@ class UnreadPicksRealTest(unittest.TestCase):
     def judged(self, answers):
         def fake(topic, items, choices, task, **kwargs):
             self.assertEqual(topic, employer_names.TOPIC)
-            return {key: answers[text] for key, text in items.items() if text in answers}
+            known = {text.lower(): answer for text, answer in answers.items()}   # the AI is asked one spelling of a name
+            return {key: known[key] for key in items if key in known}
         return mock.patch.object(decide, 'decide', fake)
 
     def test_a_test_ad_is_not_offered_and_a_name_not_judged_stays(self):
         with self.judged({'Studio Lumière': 'employer', TEST_AD: 'test'}):
             names = [pick['name'] for pick in visits.unread_picks(self.db)]
+        self.assertEqual(names, ['Studio Lumière', 'Unjudged AG'])
+
+    def test_a_test_ad_left_out_makes_room_for_the_next_pick_and_any_case_of_its_name_goes(self):
+        with sqlite3.connect(self.db) as db:
+            db.execute('INSERT INTO scout_candidates VALUES (?, ?, ?, ?, ?, ?, ?)', (TEST_AD.upper(), 'https://two.board.example/', '', 'jobs.ch employer', 'none', 85, '2026-12-14'))
+        with self.judged({TEST_AD: 'test'}):
+            names = [pick['name'] for pick in visits.unread_picks(self.db, limit=2)]
         self.assertEqual(names, ['Studio Lumière', 'Unjudged AG'])
 
     def test_without_ai_every_pick_stays_as_before(self):
