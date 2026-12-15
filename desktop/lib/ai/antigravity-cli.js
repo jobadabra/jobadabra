@@ -41,6 +41,7 @@ export function antigravitySearchDirs(env = process.env, platform = process.plat
   return [...String(env.PATH || '').split(win ? ';' : ':').filter(Boolean),
     ...(win ? [env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, 'agy', 'bin')].filter(Boolean) : [p.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'])];
 }
+export const OWN_TASK_LIST = 'manage_task';   // Why (15 Dec 2026, JOBADABRA-APP-63/-66): agy keeps it whatever the agent file says; the twin of antigravity_cli.py OWN_TASK_LIST
 const NATIVE = ['cffaedfe', 'cafebabe', '7f454c46', '4d5a'];   // how a Mac, universal Mac, Linux or Windows program starts
 /** Is this `agy` another program's? Google ships a native program; the only script that starts it is Homebrew's. Read, never run; a file that cannot be read is left to the real check.
  *  Why (14 Dec 2026, owner's screen): cmux puts its own `agy` script on PATH; it was taken for Google's, and its failure read as "We could not check Antigravity just now". */
@@ -164,7 +165,8 @@ export class Antigravity extends CliAdapter {
     const found = String(stdout || '').split('\n').map(jsonLine);
     const result = found.findLast(item => item.event === 'result')?.result;
     if (!result || result.status !== 'SUCCESS' || code !== 0) throw cliError(classify(`${result?.error || ''}\n${stderr || ''}`.trim() || `exit code ${code}`));
-    const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type))?.step_update;
+    // agy's own task list is kept even with excludeDefaultComponents (antigravity-cli#1015) and reads nothing: allowed by its exact name only (src/ai/providers/antigravity_cli.py OWN_TASK_LIST).
+    const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type) && !(item.step_update.step_type === 'tool' && item.step_update.tool_name === OWN_TASK_LIST))?.step_update;
     const name = String(used?.tool_name || used?.step_type || '').replace(/\W/g, '').slice(0, 40);   // its name only, never what it read: the line goes to the log
     if (used) throw cliError({kind: 'failed', text: `Antigravity used a tool (${name}) instead of only answering, so its answer was not kept.`});
     return {data: {...result, model: args.includes('--model') ? args[args.indexOf('--model') + 1] : ''}, stop: 'end_turn'};
