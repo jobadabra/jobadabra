@@ -12,7 +12,8 @@ import {setWeekly} from './weekly-line.js';
 /** The channel `discovery`: {ask: 'hint', place, url?, from?, to?} -> a hint or null (any other page's name only notes the day of use); {ask: 'answer', feature, answer}; {ask: 'free'} -> boolean or null; {ask: 'take'};
  * {ask: 'tour', place} -> whether the place's mini-tour goes now; {ask: 'toured', place, answer}; {ask: 'news'} -> the ids to show; {ask: 'news-done'}; {ask: 'updated'} -> {version, url, card: whether the card on Focus has the link} once after an update, else null;
  * the "turn on a feature" pop-ups (lib/discovery-popups.js): {ask: 'pop', offered: [feature]} -> {feature, cfg} or null; {ask: 'popped', feature}; {ask: 'pop-answer', feature, answer: 'accepted' | 'not_now'}.
- * -> {used(secs)}: the window's active seconds, for those pop-ups' hour of use (lib/jobs-handlers.js usage). */
+ *
+ * Registers that channel on ipcMain. -> {used(secs)}: takes the window's active seconds, for those pop-ups' hour of use (lib/jobs-handlers.js usage). */
 export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = process.env, facts = () => factsOf(storage)}) {
   const asked = DEMO && env.JOBADABRA_DEMO_HINTS === '1';   // integration/app/screen-feature-hints.test.js: the real picker on the demo's data, where no feature was used and nothing is sent
   const steps = asked ? {isUsed: () => false, uses: () => 0} : {isUsed: featureUsedEver, uses: featureUses};
