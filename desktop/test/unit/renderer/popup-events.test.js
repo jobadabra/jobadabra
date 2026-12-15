@@ -5,7 +5,7 @@ import {actionOf, createPopupEvents, popupId} from '../../../renderer/popup-even
 import {usageEvent} from '../../../lib/analytics.js';
 
 // A <dialog> and its buttons as the hook sees them: closest(), matches(), dataset, classList.
-const dialogOf = (attrs = {}) => ({open: false, id: attrs.id || '', dataset: attrs.dataset || {}});
+const dialogOf = (attrs = {}) => ({open: false, isConnected: true, id: attrs.id || '', dataset: attrs.dataset || {}});
 const buttonIn = (dialog, {id = '', action = '', value = '', classes = [], close = false} = {}) => ({
   id, value, dataset: action ? {action} : {}, classList: {contains: name => classes.includes(name)},
   closest: selector => (selector === 'button' ? 'self' : selector === 'dialog' ? dialog : null), matches: () => close,
@@ -42,4 +42,12 @@ test('no free text reaches PostHog: a word on screen as a name, or any extra fie
   const ok = {kind: 'popup', popup: 'delete-job', how: 'button', action: 'yes', secs: 2};
   assert.deepEqual(usageEvent({...ok, title: 'Delete Night Nurse at Acme?', company: 'Acme'}), {name: 'popup', props: {popup: 'delete-job', how: 'button', action: 'yes', secs: 2}});
   for (const bad of [{popup: 'Delete Night Nurse?'}, {action: 'Not now'}, {how: 'typed'}, {secs: 9999}, {secs: 1.5}, {action: 'x'.repeat(41)}]) assert.equal(usageEvent({...ok, ...bad}), null, JSON.stringify(bad));
+});
+
+test('a pop-up taken out of the page while open counts as closed, once', () => {
+  const {sent, events} = world(), dialog = dialogOf({id: 'ai-switch-guard'});
+  events.opened(dialog); dialog.open = true;
+  events.gone();
+  dialog.isConnected = false; events.gone(); events.gone();
+  assert.deepEqual(sent.map(one => one.how), ['shown', 'dismiss']);
 });

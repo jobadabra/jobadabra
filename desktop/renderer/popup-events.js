@@ -11,18 +11,18 @@ const CLOSE = '[data-close], .dialog-close, .dialog-head button, .icon-button[ar
 /** The pop-up's stable name: data-popup, else its id, when in the fixed shape; else 'unnamed' (the guard keeps that list empty). */
 export const popupId = dialog => [dialog?.dataset?.popup, dialog?.id].find(name => name && NAME.test(name)) || 'unnamed';
 
-/** The pressed button's stable name from its markup, never its text: data-action, id, a form button's value, else its role (primary, secondary, danger). */
+/** The pressed button's stable name from its markup, never its text: data-action, id, a form button's value, else its role (primary, secondary, danger), else 'button'. */
 export function actionOf(button) {
   const named = [button.dataset?.action, button.id, button.value].find(name => name && ACTION.test(String(name).toLowerCase()));
   if (named) return String(named).toLowerCase();
-  return ['primary', 'danger', 'danger-outline', 'secondary', 'link'].find(role => button.classList?.contains(role)) || 'button';
+  return ['primary', 'danger', 'secondary'].find(role => button.classList?.contains(role)) || 'button';
 }
 
 const secondsSince = (from, now) => Math.min(3600, Math.max(0, Math.round((now - from) / 1000)));
 
 /** The counting, with its outside parts handed in: `send(payload)`, `now()`. -> {opened(dialog), pressed(target), closed(dialog)}. */
 export function createPopupEvents({send, now = Date.now}) {
-  const open = new WeakMap();   // dialog -> {at, answered}
+  const open = new Map();   // dialog -> {at, answered}: only the open ones, so a dialog taken out of the page while open is found (gone())
   const say = (dialog, how, action = '') => send({kind: 'popup', popup: popupId(dialog), how, action, secs: how === 'shown' ? 0 : secondsSince(open.get(dialog)?.at ?? now(), now())});
   return {
     opened(dialog) { if (open.get(dialog) && dialog.open) return; open.set(dialog, {at: now(), answered: false}); say(dialog, 'shown'); },
@@ -34,6 +34,8 @@ export function createPopupEvents({send, now = Date.now}) {
       say(dialog, 'button', actionOf(button));
     },
     closed(dialog) { const seen = open.get(dialog); if (!seen) return; open.delete(dialog); if (!seen.answered) say(dialog, 'dismiss', ''); },
+    // A dialog removed from the page while open (ai-switch-guard.js replaces its old one) fires no close: it is a close all the same (review of #4784).
+    gone() { for (const dialog of [...open.keys()]) if (!dialog.isConnected) this.closed(dialog); },
   };
 }
 
@@ -51,6 +53,7 @@ export function installPopupEvents(win = window, send = payload => { try { win.p
   // A close in code is seen at once: the app's own questions close and remove their dialog in one go, and a removed dialog's 'close' event reaches no listener.
   const close = proto.close;
   proto.close = function counted(...args) { const was = this.open; const out = close.apply(this, args); if (was) events.closed(this); return out; };
+  new win.MutationObserver(() => events.gone()).observe(win.document.body, {childList: true, subtree: true});
   win.document.addEventListener('close', event => { if (event.target instanceof win.HTMLDialogElement) events.closed(event.target); }, {capture: true});   // Esc and form closes; 'close' does not bubble: the capture phase sees it
   return events;
 }
