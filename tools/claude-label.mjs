@@ -68,15 +68,15 @@ export function setLabel(repo, pr, wanted, have, run = gh) {
   return changed;
 }
 
-/** Reads the PR and writes its label until a fresh read wants no change (at most 4 rounds); a closed or merged PR is left alone. -> the label name, or '' when it was left.
- * Why (13 Nov 2026, Gitar's finding on #4119): the review job and the push's pr-labels run both write this label, in different concurrency groups; a writer that read before the other one's review landed could
- * leave a stale state. Each writer therefore re-reads after its write and corrects until the PR agrees with the newest review. */
 /** 'limit' | 'failed' | '': how the newest note of claude-review.mjs failed() about `head` says its review ended. */
 export function stoppedOf(comments, head) {
   const last = [...(comments || [])].reverse().find(c => (c || '').match(new RegExp(`<!-- claude-review-(skipped|failed) sha=${head} -->`)));
   return !last ? '' : last.includes('claude-review-skipped') ? 'limit' : 'failed';
 }
 
+/** Reads the PR and writes its label until a fresh read wants no change (at most 4 rounds); a closed or merged PR is left alone. -> the label name, or '' when it was left.
+ * Why (13 Nov 2026, Gitar's finding on #4119): the review job and the push's pr-labels run both write this label, in different concurrency groups; a writer that read before the other one's review landed could
+ * leave a stale state. Each writer therefore re-reads after its write and corrects until the PR agrees with the newest review. */
 export function sync(repo, pr, run = gh, on = enabled()) {
   let wanted = '';
   for (let round = 1; round <= 4; round++) {
