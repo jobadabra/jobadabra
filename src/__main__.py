@@ -27,6 +27,8 @@ def main():
         print(__doc__)
         return 2
     name = sys.argv.pop(1)
+    from . import cpu_samples
+    cpu_samples.start_if_asked()   # a cloud search only (src/hosted_run.py): which engine code uses the CPU, once a minute
     sys.argv[0] = f'python -m src {name}'
     import importlib
     if name == 'daily' and '--mode' in sys.argv[:-1] and sys.argv[sys.argv.index('--mode') + 1] == 'prepare' and '--job' in sys.argv:
