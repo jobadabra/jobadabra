@@ -29,8 +29,15 @@ function line(item) {
   }
   if (item.target) {
     const go = Object.assign(el('button', 'secondary', t(`noticeHistory.${buttonOf(item.target)}`)), {type: 'button'});
-    go.addEventListener('click', async () => { take(await window.pilot.noticesRead(item.id)); openNotices(false); openTarget(item.target); });
+    const open = async () => { take(await window.pilot.noticesRead(item.id)); openNotices(false); openTarget(item.target); };
+    go.addEventListener('click', open);
     row.append(go);
+    // Why (15 Dec 2026, owner: "let's add a slight hover on each notification. By clicking anywhere on it it will Open / See result"): the whole line is its button;
+    // a press on one of its own buttons (Open, Mark as read) is that button's alone. The keyboard reaches it too: Tab, then Enter.
+    row.classList.add('is-go');
+    row.tabIndex = 0;
+    row.addEventListener('click', event => { if (!event.target.closest?.('button')) open(); });
+    row.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target === row) open(); });
   } else row.append(el('span', ''));
   return row;
 }
