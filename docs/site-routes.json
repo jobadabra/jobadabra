@@ -295,6 +295,10 @@
    "kind": "ci"
   },
   {
+   "path": "/api/board-asks",
+   "kind": "app"
+  },
+  {
    "path": "/api/brain/log",
    "kind": "ci"
   },
@@ -517,6 +521,13 @@
    "path": "/admin/form-filling/lab/video",
    "methods": [
     "GET"
+   ],
+   "kind": "owner"
+  },
+  {
+   "path": "/admin/job-search/scouting/boards",
+   "methods": [
+    "POST"
    ],
    "kind": "owner"
   },

@@ -399,6 +399,10 @@ class Employers(_Table):
             return self._update(same['id'], {k: v for k, v in employer.items() if k != 'name'})
         return self.add(employer)
 
+    def remove(self, name):
+        with self.db:
+            self.db.execute('DELETE FROM employers WHERE name_key = ?', (name.casefold(),))
+
 
 class AgentRuns(_Table):
     table, fields = 'agent_runs', base.AGENT_RUN_FIELDS

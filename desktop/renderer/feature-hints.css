@@ -15,3 +15,7 @@
 .news-more { display: block; width: fit-content; margin: var(--sp-3) 0 0; font-size: var(--fs-md); font-weight: 600; line-height: normal; text-decoration: none; }
 .news-more:hover { text-decoration: underline; }
 .news-row > .icon { flex: none; color: var(--ink-2); }
+/* Add a job board (pages/employers-board.js): the ask under a board that cannot be read. */
+.board-ask { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-3); }
+.board-ask p { margin: 0; }
+.board-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
