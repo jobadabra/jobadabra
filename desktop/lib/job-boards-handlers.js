@@ -4,6 +4,7 @@
 // Guarded by test/unit/main/job-boards-handlers.test.js.
 import * as engine from './store/engine.js';
 import * as pipelineRun from './pipeline-run.js';
+import * as hosted from './hosted-search.js';
 import {installId} from './app-feedback.js';
 import {forgetToken, installToken} from './install-token.js';
 import {SITE, betaHeader, enabled} from './recipes.js';
@@ -31,6 +32,10 @@ export function withReads(storage, rows) {
     return {...row, ...(read.state === 'browser' ? {feed_status: 'Manual watch'} : {}), last: {state: read.state, fit: Number(read.relevant) || 0, at: read.at}};   // refused now: "Feed found" would be untrue
   });
 }
+
+/** The added boards as Always on takes them (jobadabra-web api/hosted-state.js boardsOf): [{url, name}], each at the address its searches read. Throws when the store does not answer. */
+export const ownBoards = async (storage, call = engine.call) => ((await call(storage, 'employers', 'list', {active: true})) || []).filter(isOwn)
+  .map(row => ({url: row.feed || row.careers_url, name: row.name}));
 
 /** Everything the handlers do, with its outside parts handed in: `run` the engine, `call` the store, `fetcher` the site. */
 export function jobBoards(storage, {log = () => {}, run = pipelineRun.run, call = engine.call, fetcher = globalThis.fetch, base = SITE, token = installToken, now = Date.now} = {}) {
@@ -127,7 +132,7 @@ export function jobBoards(storage, {log = () => {}, run = pipelineRun.run, call 
 }
 
 // Registers the IPC answers of the "Add a job board" dialog (boardCheck, boardAdd, boardRemove, boardAsk, boardNews) on ipcMain; called by employers-handlers.js.
-// In the demo the answers are made up and nothing is written. A failure comes back to the window as {ok: false, reason}; never thrown.
+// In the demo the answers are made up and nothing is written. A failure comes back to the window as {ok: false, reason}; never thrown. It also hands Always on its list (ownBoards).
 export function registerJobBoardsHandlers({ipcMain, storage, DEMO, log, call}) {
   const boards = jobBoards(storage, {log, ...(call ? {call} : {})});
   const safe = (work, demo) => async (_, ...args) => {
@@ -135,8 +140,11 @@ export function registerJobBoardsHandlers({ipcMain, storage, DEMO, log, call}) {
     try { return await work(...args); } catch (error) { log('boards', 'not done', {error: error.message}); return {ok: false, reason: 'later', error: error.message}; }
   };
   ipcMain.handle('boardCheck', safe(url => boards.check(String(url || '').trim()), demoAnswer));
-  ipcMain.handle('boardAdd', safe(url => boards.add(String(url || '').trim()), demoAnswer));
-  ipcMain.handle('boardRemove', safe(boards.remove, () => ({ok: true})));
+  hosted.listBoardsWith(own => ownBoards(own, call || engine.call));
+  // Always on searches the same boards: a change goes to our servers at once (only while it is on; a failed copy is sent again at the next start).
+  const told = work => async (...args) => { const out = await work(...args); if (out?.ok && hosted.state(storage).on) hosted.pushConfig(storage).catch(() => {}); return out; };
+  ipcMain.handle('boardAdd', safe(told(url => boards.add(String(url || '').trim())), demoAnswer));
+  ipcMain.handle('boardRemove', safe(told(boards.remove), () => ({ok: true})));
   ipcMain.handle('boardAsk', safe((url, reason) => boards.ask(String(url || '').trim(), reason), () => ({ok: true})));
   ipcMain.handle('boardNews', async () => (DEMO ? [] : boards.news().catch(error => { log('boards', 'news not read', {error: error.message}); return []; })));
 }

@@ -52,7 +52,7 @@ def pull_state(site, token, folder):
 
 
 def pull_config(site, token, folder):
-    """What the app pushed ({search, profile, cv}) into config/search.json, profile.md, cv.md. -> True when there was a config."""
+    """What the app pushed ({search, profile, cv, boards}) into config/search.json, profile.md, cv.md and the store's added boards. -> True when there was a config."""
     try:
         given = json.loads(_call(f'{site}/api/hosted/config', token))
     except urllib.error.HTTPError as error:
@@ -63,7 +63,20 @@ def pull_config(site, token, folder):
     (folder / 'config' / 'search.json').write_text(json.dumps(given.get('search') or {}))
     (folder / 'config' / 'profile.md').write_text(given.get('profile') or '')
     (folder / 'config' / 'cv.md').write_text(given.get('cv') or '')
+    _boards(folder, given.get('boards'))
     return bool(given.get('search'))
+
+
+def _boards(folder, sent):
+    """The job boards the person added on their computer, into this run's store (src/sources/added_boards.py take); none sent: theirs are removed."""
+    from .sources import added_boards
+    from .stores import sqlite
+    (folder / 'data').mkdir(parents=True, exist_ok=True)   # a first run has no state yet
+    store = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder / 'data'), 'JOBADABRA_CONFIG_DIR': str(folder / 'config')})
+    try:
+        added_boards.take(sent, store.employers)
+    finally:
+        store.matches.db.close()
 
 
 def push_state(site, token, folder):
