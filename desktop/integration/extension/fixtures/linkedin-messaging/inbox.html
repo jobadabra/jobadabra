@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- A hand-written stand-in of LinkedIn's messaging list (owner, 15 Dec 2026: build from a hand-written fixture; the owner's first real try validates it). The shapes the reader relies on:
+     each conversation is a link to /messaging/thread/<id>/ inside a list item with a name heading, a <time> and a line whose class names a snippet. Its own script does what
+     LinkedIn's does on load: opens the newest conversation and tells the server it was seen (a POST), and sends a tracking beacon; the read must let neither leave. -->
+<html lang="en"><head><meta charset="utf-8"><title>Messaging | LinkedIn</title></head><body>
+<main class="msg-overlay">
+  <ul class="msg-conversations-container__conversations-list">
+    <li class="msg-conversation-listitem">
+      <a class="msg-conversation-listitem__link msg-conversation-card__convo-item-container--unread" href="/messaging/thread/2-ZjQ5abc/">
+        <h3 class="msg-conversation-listitem__participant-names">Jane Doe</h3>
+        <time class="msg-conversation-listitem__time-stamp">13:35</time>
+        <p class="msg-conversation-card__message-snippet">Jane: Hi Sam, I am hiring a Platform Engineer for…</p>
+      </a>
+    </li>
+    <li class="msg-conversation-listitem">
+      <a class="msg-conversation-listitem__link" href="/messaging/thread/2-YmF5def/">
+        <h3 class="msg-conversation-listitem__participant-names">Bob Roe</h3>
+        <time class="msg-conversation-listitem__time-stamp">Dec 12</time>
+        <p class="msg-conversation-card__message-snippet">You: Thanks Bob, talk soon</p>
+      </a>
+    </li>
+    <li class="msg-conversation-listitem">
+      <a class="msg-conversation-listitem__link" href="/messaging/thread/2-Q2xvghi/">
+        <h3 class="msg-conversation-listitem__participant-names">Ana Lima</h3>
+        <time class="msg-conversation-listitem__time-stamp">Dec 9</time>
+        <p class="msg-conversation-card__message-snippet">Ana: Congrats on the new role!</p>
+      </a>
+    </li>
+  </ul>
+</main>
+<script>
+  fetch('/voyager/api/messaging/conversations/2-ZjQ5abc?action=markAllItemsAsSeen', {method: 'POST', body: '{}'}).catch(() => {});
+  navigator.sendBeacon('/li/track', 'opened-inbox');
+</script>
+</body></html>

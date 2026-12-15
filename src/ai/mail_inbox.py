@@ -7,7 +7,7 @@ import sys
 from .. import notification_cards as cards, tz
 from ..notion import ledger
 from ..notion.ledger import REPLY
-from . import cost, mail_triage, not_a_job
+from . import cost, linkedin_ledger, mail_triage, not_a_job
 from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
 from .mail_lines import _head, _job_name, _label, _short, _who, ask
@@ -17,8 +17,8 @@ from .mail_record import changes_readable, gmail_link, record
 
 
 def mail_pass(stores, google, client, model, apps, index, state, days, stats, dry_run=False, now=None, rejected=None,
-              on_new=None):
-    """Process new emails; returns (lines for Telegram, count classified)."""
+              on_new=None, linkedin_ledger_path=None):
+    """Process new emails; returns (lines for Telegram, count classified). linkedin_ledger_path: the LinkedIn ledger beside the check's own state."""
     seen = set(state['seen'])
     found = list(dict.fromkeys(google.search(query(apps, days), limit=60) + google.search(extra_query(days), limit=30) + google.search(mail_triage.subject_query(days), limit=60)))
     # Any other new inbox email: Claude says whether it is about your job search, in any language (src/ai/mail_triage.py).
@@ -27,6 +27,14 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
         state['seen'] += other   # judged once: not about your job search
     ids = [i for i in dict.fromkeys(found + job) if i not in seen and i not in index[0]]
     emails = sorted((google.message(i) for i in ids), key=lambda m: m['date'])
+    # LinkedIn's notification mails: one item with the direct read of LinkedIn messaging (src/ai/linkedin_ledger.py).
+    emails = linkedin_ledger.from_gmail(emails, state, now=now, dry_run=dry_run, path=linkedin_ledger_path)
+    return handle(stores, client, model, apps, index, state, emails, stats, dry_run, now, rejected, on_new)
+
+
+def handle(stores, client, model, apps, index, state, emails, stats, dry_run=False, now=None, rejected=None, on_new=None):  # noqa: C901 (Why: the Gmail pass's own per-email body moved as is out of mail_pass, whose complexity it had; split it in its own PR, not inside this feature)
+    """Classify `emails` (dicts with id, from, subject, date, body; `source` and `link` for an item that is not a Gmail email, e.g. a LinkedIn
+    message read directly) and record, ask, track a lead or skip each. Returns (lines for Telegram, count classified)."""
     if not emails:
         return [], 0
     limited = False
@@ -43,7 +51,7 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
     trail = []  # one record per email read: what it was, what the check concluded, and what it did — for the run's page
     def note(email, action, label='', changes='', link=''):
         record = {'subject': email.get('subject', ''), 'from': email.get('from', ''), 'at': email.get('date', ''),
-                  'action': action, 'label': label, 'changes': changes, 'link': link or gmail_link(email.get('id', ''))}
+                  'action': action, 'label': label, 'changes': changes, 'link': link or email.get('link') or gmail_link(email.get('id', ''))}
         # 'reviewed' is the placeholder a matched email starts with; the real outcome replaces it, so each email is
         # one record (an email read twice would otherwise appear twice, once with nothing done).
         if action == 'reviewed' and trail and trail[-1].get('action') == 'reviewed' and trail[-1].get('subject') == record['subject']:
@@ -142,7 +150,7 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
         fields = {}
         known = index[0]
         already = email['id'] in known
-        changed = record(stores, row, result['kind'], email['date'], 'Gmail', email['id'],
+        changed = record(stores, row, result['kind'], email['date'], email.get('source', 'Gmail'), email['id'],
                          f"{result['summary']} (email: \"{email['subject'][:120]}\")", index, result['interview_at'], now,
                          feedback_text=verified_feedback(result.get('feedback'), email['body']), email=email,
                          fields=fields)

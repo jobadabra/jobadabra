@@ -375,6 +375,15 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
   .service-card.is-row .service-state { grid-area: 2 / 2 / auto / -1; justify-self: start; }
   .service-card.is-row .service-actions > button { grid-area: 1 / 3; }
 }
+/* A row with more than one way in (LinkedIn messages: its switch and Read now, pages/linkedin-messages-row.js) needs more room: under 900 px its state and its controls
+   each take their own line under the text (the 12 Dec rule above, one step earlier), so the text keeps its width. */
+.service-buttons { display: flex; align-items: center; gap: var(--sp-4); }
+@container (max-width: 900px) {
+  .service-card.is-row:has(.service-buttons) { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--sp-2); }
+  .service-card.is-row:has(.service-buttons) .service-actions { display: contents; }
+  .service-card.is-row:has(.service-buttons) .service-state { grid-area: 2 / 2; justify-self: start; }
+  .service-card.is-row .service-actions > .service-buttons { grid-area: 3 / 2; justify-self: start; }
+}
 .keychain-note { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-5); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
 .keychain-note svg { width: 16px; height: 16px; }
 .troubleshoot { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); background: var(--surface); }

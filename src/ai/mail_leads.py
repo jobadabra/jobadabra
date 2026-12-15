@@ -57,7 +57,7 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
             changes['applied_on'] = applied
         stores.applications.update(row['id'], changes)
         row.update(changes)
-        rules.add_event(stores, row, 'Applied', 'Gmail', at=applied or None,
+        rules.add_event(stores, row, 'Applied', email.get('source', 'Gmail'), at=applied or None,
                         note=f'Applied without marking it; found in the email "{email["subject"][:120]}" (date is an upper bound)')
         apps.append(row)
         lines.append(cards.block(_head(row, 'Applied'), cards.words('mail.markedApplied', {'before': escape(before)})))
@@ -68,6 +68,14 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
     # inbox's own past, each a row with a Gmail link for its posting, no description, and fit 5). The caller asks "Which job?" in Focus; the
     # answer can be a job, a new job (src/ai/reassign.py, made then, with your OK) or none.
     return None
+
+
+def _url(lead, text, email):
+    """The new job's address: the posting the message links, else where the message is (an item read elsewhere than Gmail carries its own
+    `link`: a LinkedIn conversation), else the Gmail message."""
+    if email.get('link') and not str(lead.get('job_url') or '').startswith(('http://', 'https://')):
+        return email['link']
+    return opportunity.lead_url(lead, text, email['id'])
 
 
 def interview_lead(stores, client, model, email, apps, result, stats):
@@ -97,8 +105,8 @@ def interview_lead(stores, client, model, email, apps, result, stats):
         lead['recruiter_email'] = address.strip()
         lead['recruiter_name'] = lead.get('recruiter_name') or person_name(name)
     try:
-        row, _ = opportunity.track(stores, lead, text, source='Gmail', event_source='Gmail', talking=True,
-                                   at=email['date'], gmail_id=email['id'],
+        row, _ = opportunity.track(stores, lead, text, source=email.get('source', 'Gmail'), event_source=email.get('source', 'Gmail'), talking=True,
+                                   at=email['date'], gmail_id=email['id'], url=_url(lead, text, email),
                                    note=f"{result.get('summary') or 'Interview invitation'} (email: \"{email['subject'][:120]}\")", changes=changes_of({}, email))
     except Exception as error:  # noqa: BLE001
         print(f"Warning: interview email {email['id']} not tracked: {type(error).__name__}: {error}", file=sys.stderr)
@@ -120,12 +128,12 @@ def new_lead(stores, client, model, email, apps, stats, on_new=None):
         return [], None
     if not lead.get('is_opportunity'):
         return [], None
-    row, _ = opportunity.track(stores, lead, text, source='Gmail', event_source='Gmail', at=email['date'],
-                               gmail_id=email['id'], note=f"Recruiter email: \"{email['subject'][:120]}\"", changes=changes_of({}, email))
+    row, _ = opportunity.track(stores, lead, text, source=email.get('source', 'Gmail'), event_source=email.get('source', 'Gmail'), at=email['date'],
+                               gmail_id=email['id'], url=_url(lead, text, email), note=f"Recruiter email: \"{email['subject'][:120]}\"", changes=changes_of({}, email))
     if not row:
         return [], None
     apps.append(row)  # a second email in this batch about the same role matches it
-    fit = on_new(opportunity.lead_url(lead, text, email['id']), {
+    fit = on_new(_url(lead, text, email), {
         'title': opportunity.title(lead), 'company': lead.get('company') or '', 'location': lead.get('location') or '',
         'work_mode': lead.get('work_mode') or '', 'description': text[:8000]}, row) if on_new else None
     if stats is not None:

@@ -4,7 +4,7 @@
 // The job boards that refuse plain reading are read beside it the same way, in their own headless Chrome (lib/headless-boards.js; owner, 12 Nov 2026: "Yes, as boards (Recommended)").
 // The steps are registered once by the visits handlers (they need visits.js, which imports pipeline.js: registering here keeps the imports one-way).
 // Guards: test/unit/main/search-beside.test.js, test/guards/safety/headless-boards-gate.test.js.
-import {noteRun} from './linkedin-session.js';
+import {noteRun, takeScheduledRead} from './linkedin-session.js';
 
 let registered = null, registeredScore = null, registeredBoards = null, registeredTell = null;
 /** Register the LinkedIn step: (signal, onLine) -> Promise<{state, jobs, fits?, ...}>, and the light scoring (fits, onLine). null removes them (tests, tools). */
@@ -15,14 +15,21 @@ export const setLinkedinTell = fn => { registeredTell = fn; };
 export const setBoardsStep = fn => { registeredBoards = fn; };
 
 /**
- * True for a person's own Find jobs press (the button, Telegram's run, a resumed press, the first press): the only runs that read LinkedIn.
- * Why (31 Oct 2026, Gitar on #2699 + spec: "scheduling LinkedIn outside Find jobs" is parked): the timer, a re-score and "Search wider" also pass through the search task,
- * and the session must not be used with nobody at the keyboard (owner, 26 Oct 2026: not started automatically in the background).
+ * True for a person's own Find jobs press (the button, Telegram's run, a resumed press, the first press): the runs that read LinkedIn and the job boards.
+ * Why (31 Oct 2026, Gitar on #2699): a re-score and "Search wider" also pass through the search task and never read them. The timer's own run reads LinkedIn jobs only, at most
+ * twice a day (scheduledRun below; owner, 15 Dec 2026: "Yes, at most twice a day", ending the 26 Oct "not started automatically in the background" for this read).
  */
 export const ownPress = ({mode, trigger, employers = false, note = ''}) => mode === 'run' && ['you', 'first'].includes(trigger) && !employers && !note;
 
-/** The search task's one call: the LinkedIn and job boards steps beside `steps` for a person's own press (ownPress), `steps` alone for every other run. -> steps' result. */
-export const besideSteps = (storage, onLine, signal, press, steps) => (ownPress(press) ? withBeside(storage, onLine, signal, steps) : steps());
+/** A scheduled Find jobs on this Mac (the timer's own run, nothing narrower): it may read LinkedIn jobs, at most twice a day (lib/linkedin-session.js takeScheduledRead). */
+export const scheduledRun = ({mode, trigger, employers = false, note = ''}) => mode === 'run' && trigger === 'schedule' && !employers && !note;
+
+/**
+ * The search task's one call: the LinkedIn and job boards steps beside `steps` for a person's own press (ownPress); the LinkedIn step alone beside a scheduled run that still has a
+ * LinkedIn turn today (owner, 15 Dec 2026: "Yes, at most twice a day"; the boards stay a person's press only); `steps` alone for every other run. -> steps' result.
+ */
+export const besideSteps = (storage, onLine, signal, press, steps, {turn = takeScheduledRead} = {}) => (ownPress(press) ? withBeside(storage, onLine, signal, steps)
+  : scheduledRun(press) && registered && turn(storage) ? withBeside(storage, onLine, signal, steps, {boards: null}) : steps());
 
 const SCORE_NEEDS_MS = 40000;   // under this much of the press left, the jobs wait for the next search (an engine step needs a few seconds to start)
 /**

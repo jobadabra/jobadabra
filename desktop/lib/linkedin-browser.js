@@ -9,6 +9,7 @@ import path from 'node:path';
 import {createBackgroundBrowser, holdStartsUntil} from './background-browser.js';
 
 export const READ_FOLDER = 'linkedin-read';
+export const MESSAGES_FOLDER = 'linkedin-messages-read';   // the messages read's own (lib/linkedin-messages.js): it may run beside a jobs read, so never the same folder
 export const KEPT_FOLDER = 'background-browser';
 const COOKIE_FILES = [['Default', 'Network', 'Cookies'], ['Default', 'Cookies']];
 const LINKEDIN_HOST = "(host_key = 'linkedin.com' OR host_key = '.linkedin.com' OR host_key LIKE '%.linkedin.com')";
@@ -17,8 +18,8 @@ const LINKEDIN_HOST = "(host_key = 'linkedin.com' OR host_key = '.linkedin.com' 
  * The LinkedIn read's own hidden browser: its own folder, a worker that never gets the backgroundOwner (it reads pages, never claims a queued application).
  * -> the background browser plus dispose(): close it, wait until it is gone, delete its folder. dispose() -> true when the folder is gone.
  */
-export function linkedinReadBrowser(storage, deps = {}) {
-  const browser = createBackgroundBrowser(storage, {...deps, name: READ_FOLDER, claims: false});
+export function linkedinReadBrowser(storage, deps = {}, name = READ_FOLDER) {
+  const browser = createBackgroundBrowser(storage, {...deps, name, claims: false});
   const dispose = async () => {
     await browser.quit().catch(() => false);
     return removeFolder(browser.folder);
@@ -54,6 +55,8 @@ export async function sweepLinkedinLeftovers(storage, {fetchImpl = globalThis.fe
   const readFolder = storage.path(READ_FOLDER), kept = path.join(storage.path(KEPT_FOLDER), 'profile');
   const out = {readFolder: 'none', rows: 0};
   if (fs.existsSync(readFolder)) out.readFolder = (await inUse(path.join(readFolder, 'profile'), fetchImpl)) ? 'kept' : ((await removeFolder(readFolder)) ? 'removed' : 'kept');
+  const messages = storage.path(MESSAGES_FOLDER);   // the same for the messages read's folder
+  if (fs.existsSync(messages)) out.messagesFolder = (await inUse(path.join(messages, 'profile'), fetchImpl)) ? 'kept' : ((await removeFolder(messages)) ? 'removed' : 'kept');
   if (await inUse(kept, fetchImpl)) return {...out, keptRunning: true};   // its browser runs again: its cookies are taken out through it, never from under it
   for (const parts of COOKIE_FILES) {
     const file = path.join(kept, ...parts);
@@ -70,7 +73,7 @@ export async function sweepLinkedinLeftovers(storage, {fetchImpl = globalThis.fe
  */
 export function sweepBeforeAnyStart(storage, log, options = {}) {
   const swept = sweepLinkedinLeftovers(storage, options).then(
-    done => { if (done.rows || done.readFolder === 'removed') log('linkedin-jobs', 'leftover session removed', done); return done; },
+    done => { if (done.rows || done.readFolder === 'removed' || done.messagesFolder === 'removed') log('linkedin-jobs', 'leftover session removed', done); return done; },
     error => { log('linkedin-jobs', 'leftover sweep failed', {error: error.message}); return null; });
   holdStartsUntil(swept);
   return swept;

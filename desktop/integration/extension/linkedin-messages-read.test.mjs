@@ -1,0 +1,105 @@
+// Guard: safety — reading LinkedIn messages must change nothing on LinkedIn: no message sent, no conversation marked seen or read, no write of any kind leaves the browser.
+// Job: assert state
+// Why (owner, 15 Dec 2026: "let's not rely on gmail. Let's read it directly from linkedin"; choice (A): "every non-GET request to linkedin.com blocked via CDP Fetch"): LinkedIn's own
+// page tells the server a conversation was seen or read as soon as it is open. This proves, on a real headless Chromium, that the read (lib/linkedin-messages-read.js) with its guard
+// lets none of those writes out while the page's own script sends them (the positive control: the same page opened without the guard does reach the server with them), and that
+// the page readers (lib/linkedin-messages-page.js) read the hand-written messaging pages in fixtures/linkedin-messaging: the list, and the whole text of a changed conversation.
+// Real: Chromium, the read, its guard, its readers, its walls. Stood in: LinkedIn (www.linkedin.com mapped to a local https server serving the fixtures), the session (a FAKE value).
+// Nothing reaches the owner's app, a profile, their LinkedIn or a real site.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {test} from 'node:test';
+import {chromium} from '../../e2e/lib/visit-page.mjs';
+import {CLOSE_MS, clocked} from '../../e2e/lib/test-clock.mjs';
+import {readMessages} from '../../lib/linkedin-messages-read.js';
+import {nextCursor} from '../../lib/linkedin-messages-page.js';
+
+const TEST_MS = 60000;
+const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'linkedin-messaging');
+const SESSION = {li_at: 'FAKE-LI-AT-integration-0003'};
+
+async function linkedinStandIn() {
+  const certs = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-li-msg-certs-'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=jp-li', '-keyout', path.join(certs, 'key.pem'), '-out', path.join(certs, 'cert.pem')], {stdio: 'ignore'});
+  const requests = [];
+  const server = https.createServer({key: fs.readFileSync(path.join(certs, 'key.pem')), cert: fs.readFileSync(path.join(certs, 'cert.pem'))}, (request, response) => {
+    requests.push({method: request.method, path: request.url, cookie: String(request.headers.cookie || '')});
+    request.resume();
+    const thread = /^\/messaging\/thread\/([^/]+)\//.exec(request.url)?.[1];
+    const file = request.url.startsWith('/messaging/') && !thread ? 'inbox.html' : thread ? `thread-${thread}.html` : null;
+    if (request.method === 'GET' && file && fs.existsSync(path.join(PAGES, file))) { response.writeHead(200, {'content-type': 'text/html'}); return response.end(fs.readFileSync(path.join(PAGES, file))); }
+    response.writeHead(204); response.end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return {requests, server, port: server.address().port, certs};
+}
+
+/** The read's browser seams over a Playwright browser: browser-level CDP for cookies, a page per tab, a page-level CDP session for the tab. */
+function asOwnedBrowser(context, level) {
+  const pages = new Map();
+  return {
+    send: async (method, params) => {
+      if (method === 'Target.createTarget') { const page = await context.newPage(); const id = `P${pages.size + 1}`; pages.set(id, page); return {targetId: id}; }
+      if (method === 'Target.closeTarget') { await pages.get(params.targetId)?.close(); return {}; }
+      // The owned browser's tabs share its one cookie jar; here the jar is the test's context.
+      if (method === 'Storage.getCookies') return {cookies: await context.cookies()};
+      if (method === 'Storage.setCookies') {
+        await context.addCookies(params.cookies.map(({url, domain, path: at = '/', ...c}) => ({...c, ...(url ? {url} : {domain, path: at}), sameSite: c.sameSite || 'Lax', ...(c.expires !== undefined ? {expires: c.expires} : {})})));
+        return {};
+      }
+      return level.send(method, params);
+    },
+    targetSocket: async id => id,
+    openCdp: async id => context.newCDPSession(pages.get(id)),
+  };
+}
+
+test('reading LinkedIn messages lets no write out (positive control: the same page without the guard does) and reads the whole text of a changed conversation', {timeout: TEST_MS + CLOSE_MS}, clocked(TEST_MS, async () => {
+  const site = await linkedinStandIn();
+  const browser = await chromium.launch({headless: true, args: [`--host-resolver-rules=MAP www.linkedin.com 127.0.0.1:${site.port}`, '--ignore-certificate-errors', '--headless=new']});
+  try {
+    // Positive control: LinkedIn's page, opened as a person would, tells the server it was seen.
+    const plain = await browser.newContext({ignoreHTTPSErrors: true});
+    const page = await plain.newPage();
+    await page.goto('https://www.linkedin.com/messaging/');
+    await page.waitForTimeout(500);
+    assert.ok(site.requests.some(r => r.method === 'POST'), 'the fixture\'s own script sends its "seen" write');
+    await plain.close();
+    site.requests.length = 0;
+
+    const context = await browser.newContext({ignoreHTTPSErrors: true});
+    const level = await browser.newBrowserCDPSession();
+    const owned = asOwnedBrowser(context, level);
+    // The first read only notes the list; Jane's conversation then changed (the cursor had an older line for it).
+    const first = await readMessages({browser: owned, session: SESSION, cursor: null, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+    assert.equal(first.state, 'done');
+    assert.deepEqual(Object.keys(first.cursor.threads), ['2-ZjQ5abc', '2-YmF5def', '2-Q2xvghi']);
+    assert.deepEqual(first.conversations, []);
+    const older = {...first.cursor, threads: {...first.cursor.threads, '2-ZjQ5abc': {sig: '11:02|Jane: earlier line', last: 'urn:li:msg_message:(urn:li:fsd_profile:me,2-ZjQ5abc-1)'}}};
+    const second = await readMessages({browser: owned, session: SESSION, cursor: older, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+    assert.equal(second.state, 'done');
+    const [jane] = second.conversations;
+    assert.equal(jane.name, 'Jane Doe');
+    assert.deepEqual(jane.messages.map(m => [m.from, m.mine]), [['Jane Doe', false], ['Jane Doe', false]], 'the grouped second message is Jane\'s too');
+    assert.match(jane.messages[1].text, /WHOLE-TEXT-7781/);
+    assert.deepEqual(second.cursor.pending, []);
+    assert.equal(nextCursor(second.cursor, [], [], 'x').pending.length, 0);
+
+    const writes = site.requests.filter(r => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
+    assert.deepEqual(writes, [], 'no write reached LinkedIn');
+    assert.ok(second.blocked >= 2, 'the page\'s own "seen" and "read" writes were stopped in the browser');
+    assert.ok(site.requests.some(r => r.cookie.includes(SESSION.li_at)), 'the reads went with the session');
+    const left = {cookies: await context.cookies()};
+    assert.equal(left.cookies.filter(c => c.name === 'li_at' && c.value).length, 0, 'the session left the browser');
+    await context.close();
+  } finally {
+    await browser.close();
+    site.server.close();
+    fs.rmSync(site.certs, {recursive: true, force: true});
+  }
+}));

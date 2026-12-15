@@ -146,3 +146,35 @@ test('the steps are told when the engine\'s steps ended, so a step waiting for t
   assert.equal(told, false, 'ended is not Stop: the step may still finish what it began');
   assert.ok(Date.now() - started < 2000, 'not held to the deadline');
 });
+
+test('a scheduled Find jobs reads LinkedIn jobs (never the boards) at most twice a day, only while LinkedIn jobs is on, signed in and not paused (owner, 15 Dec 2026: "Yes, at most twice a day")', async () => {
+  const ran = [], boards = [];
+  const day = Date.parse('2026-12-15T09:00:00'), next = Date.parse('2026-12-16T09:00:00');
+  const settings = {linkedinJobs: {on: true, login: {state: 'kept', at: 1}}};
+  const memory = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch)};
+  const {takeScheduledRead} = await import('../../../lib/linkedin-session.js');
+  let now = day;
+  const turn = storage => takeScheduledRead(storage, {now: () => now});
+  setLinkedinStep(async () => { ran.push('step'); return {state: 'done', jobs: 0}; });
+  const {setBoardsStep} = await import('../../../lib/search-beside.js');
+  setBoardsStep(async () => { boards.push('boards'); return {state: 'done', jobs: 0}; });
+  const scheduled = () => besideSteps(memory, () => {}, null, {mode: 'run', trigger: 'schedule'}, async () => ({code: 0}), {turn});
+  try {
+    for (let n = 0; n < 3; n++) await scheduled();
+    assert.equal(ran.length, 2, 'two scheduled reads a day, the third runs the engine alone');
+    assert.equal(boards.length, 0, 'the boards stay a person\'s own press');
+    await besideSteps(memory, () => {}, null, {mode: 'run', trigger: 'you'}, async () => ({code: 0}), {turn});
+    assert.equal(ran.length, 3, 'a person\'s own press is not counted against the two');
+    now = next;
+    await scheduled();
+    assert.equal(ran.length, 4, 'a new day, new turns');
+    settings.linkedinJobs.pauseUntil = new Date(next + 3600000).toISOString();
+    await scheduled();
+    assert.equal(ran.length, 4, 'the shared pause holds');
+    delete settings.linkedinJobs.pauseUntil;
+    settings.linkedinJobs.on = false;
+    await scheduled();
+    assert.equal(ran.length, 4, 'LinkedIn jobs off: no read, no turn used');
+    assert.equal(settings.linkedinJobs.scheduled.count, 1);
+  } finally { setLinkedinStep(null); setBoardsStep(null); }
+});
