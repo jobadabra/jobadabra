@@ -43,6 +43,14 @@ test('a second search on the same board is its own row and never writes over the
   assert.equal((await boards.check(URL_)).reason, 'already');
 });
 
+test('the same board typed another way is already added (the engine saves its own address)', async () => {
+  const {boards, rows} = world();
+  await boards.add('harbour.example/search?q=night+nurse&where=leeds');
+  assert.equal((await boards.check('HTTPS://Harbour.example/search?q=night+nurse&where=leeds')).reason, 'already');
+  assert.equal((await boards.add('harbour.example/search?q=night+nurse&where=leeds')).reason, 'already');
+  assert.deepEqual(rows.map(row => row.name), ['Harbour Jobs'], 'never a second row for one board');
+});
+
 test('at most 10, counting only the boards the person added', async () => {
   const rows = [{id: 'x', name: 'Found', kind: 'Job board', origin: 'Find employers', active: true}, ...Array.from({length: MAX_BOARDS}, (_, n) => ({...ROW, id: `b${n}`, name: `B${n}`, careers_url: `https://b${n}.example/`}))];
   const {boards, runs} = world({rows});

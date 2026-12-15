@@ -45,6 +45,8 @@ export function jobBoards(storage, {log = () => {}, run = pipelineRun.run, call 
     let answer = null;
     try { answer = code === 0 ? JSON.parse(String(stdout).trim().split('\n').pop()) : null; } catch { answer = null; }
     answer ||= {ok: false, reason: 'later'};   // the engine itself stopped: no verdict on the board
+    // The same board typed another way (no https://, capitals in the host): the engine's own address, the one saved, is what decides.
+    if (answer.ok && answer.kind === 'board' && own.some(row => row.active && row.careers_url === answer.row?.careers_url)) answer = {ok: false, reason: 'already'};
     log('boards', 'checked', {ok: !!answer.ok, kind: answer.kind || '', partly: !!answer.partly, reason: answer.reason || '', ms: now() - started});
     last = {url, answer};
     return answer;
@@ -56,7 +58,7 @@ export function jobBoards(storage, {log = () => {}, run = pipelineRun.run, call 
     const rows = await list(), taken = name => rows.find(row => String(row.name).toLowerCase() === name.toLowerCase());
     let name = answer.row.name;
     // One row per name in every store: a second search on the same board is its own row, and never writes over the first or over an employer of that name.
-    if (answer.kind === 'board') for (let n = 2; taken(name) && taken(name).careers_url !== url; n++) name = `${answer.row.name} ${n}`;
+    if (answer.kind === 'board') for (let n = 2; taken(name) && taken(name).careers_url !== answer.row.careers_url; n++) name = `${answer.row.name} ${n}`;
     const known = answer.kind === 'employer' && taken(name);
     const row = known ? {name: known.name, active: true, ...(known.slug ? {} : {ats: answer.row.ats, slug: answer.row.slug, feed: answer.row.feed, feed_status: answer.row.feed_status, integration: answer.row.integration})}
       : {...answer.row, name, added: new Date(now()).toISOString().slice(0, 10)};
