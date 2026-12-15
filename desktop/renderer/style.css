@@ -302,7 +302,8 @@ table.runs tr.run:hover, table.runs tr.run.open { background: var(--surface-2); 
 .toast:has(> .toast-icon) { grid-template-columns: 20px 1fr; column-gap: var(--sp-3); } .toast:has(> .toast-icon) > :not(.toast-icon) { grid-column: 2; } .toast > .toast-icon { grid-row: 1 / span 4; width: 20px; height: 20px; color: var(--tone); margin-top: 1px; }
 .toast.tone-bad { --tone-line: var(--bad-line); } .toast.tone-warn { --tone-line: var(--warn-line); } .toast.tone-good { --tone-line: color-mix(in srgb, var(--good) 35%, transparent); } .toast b { font-size: var(--fs-base); } .toast small { color: var(--ink-2); } .toast .toast-next { justify-self: start; margin-top: var(--sp-1); padding: 0; border: 0; background: none; color: var(--tone); font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; } .toast .toast-next:hover { text-decoration: underline; }
 .toast:has(> .toast-close) { grid-template-columns: 20px 1fr auto; } .toast:has(> .toast-icon) > .toast-close { grid-column: 3; grid-row: 1 / span 2; align-self: start; margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) 0 0; }
-.toasts { max-height: calc(100vh - 32px); overflow-y: auto; }   /* many that stay: they scroll, never past the window */
+.toasts { max-height: calc(100vh - 32px); overflow-y: auto; }
+.toasts.toasts-waiting { visibility: hidden; }   /* a side panel fills the window: they wait until it closes (renderer/toast-place.js) */   /* many that stay: they scroll, never past the window */
 /* Row main button: one colour per step, so the next action stands out. */
 .row-actions .row-main { border-radius: var(--r-md); font-weight: 700; border: 1.5px solid transparent; }
 .row-actions .state-prepare { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }

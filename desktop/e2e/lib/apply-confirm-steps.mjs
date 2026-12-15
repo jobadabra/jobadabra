@@ -5,9 +5,15 @@
 // Job: wait on state
 import {autoFormOf, kitSeeder, sessionOf} from './background-proof.mjs';
 import {removeJobsByUrl} from './seed-data.mjs';
+import {askedBy} from './ai-proxy.mjs';
 import {pollUntil, stepTimeLeft} from './wait-on-state.mjs';
 import {FORMS} from './forms.mjs';
 import {POSTING} from './apply-fixtures.mjs';
+
+// The asks of the app's own read of the saved questions ("Fill your details", lib/question-lists.js openShown), which runs after a kit is seeded and at start-up, whatever Start does.
+// Why (15 Dec 2026, beta run 49400184415, Windows apply-8of8): that read's 7 asks landed inside the refused Start's half second; a local run named them, and a refused Start made none.
+// Any other ask during the refused Start, an apply or fill one above all, still fails the step.
+const QUESTIONS_READ = new Set(['organize_lines', 'answer_home', 'contact_asks', 'missing_facts_wording', 'covered_facts', 'question_words', 'reuse_verdict']);
 
 let seen = '';   // what the step last waited on and read, for the hang report
 /** Waits until `read()` gives a value `accepts` takes, for as long as the step's hang cap leaves (lib/wait-on-state.mjs stepTimeLeft: no clock of its own); -> that value, or throws `what` with the last read. */
@@ -66,12 +72,13 @@ export async function runConfirmSteps(ctx, {urls}) {
       await page.evaluate(at => window.pilot.saveSettings({apply: {mode: 'auto', chosenAt: at, auto: {waitMin: 0}}}), chosenAt);
       const saved = await savedApply(page);
       if (saved.mode !== 'auto' || saved.autoConfirmedAt) throw new Error(`the starting point did not take: ${JSON.stringify(saved)}`);   // positive control: Full automation saved, no confirmation
-      const asked = proxy.stats.calls, posted = forms.posts.length;
+      const asked = proxy.stats.asks.length, posted = forms.posts.length;
       const started = await page.evaluate(() => window.pilot.apply({n: 1, mode: 'settings'}));   // lib/background-apply-controller.js enqueue
       if (started?.ok !== false || !/Full automation is off until you confirm it in Settings → Apply/.test(started?.error || '')) throw new Error(`Start did not refuse Full automation without its confirmation: ${JSON.stringify(started)}`);
       if (await sessionOf(page, form.url)) throw new Error('the refused Start left a session for the job');
       if (forms.posts.length !== posted) throw new Error(`the refused Start posted the form ${forms.posts.length - posted} time(s)`);
-      if (proxy.stats.calls !== asked) throw new Error(`the refused Start asked the AI ${proxy.stats.calls - asked} time(s)`);
+      const ownAsks = proxy.stats.asks.slice(asked).filter(ask => !QUESTIONS_READ.has(ask.action));
+      if (ownAsks.length) throw new Error(`the refused Start asked the AI ${ownAsks.length} time(s): ${askedBy({asks: ownAsks})} (all asks meanwhile: ${askedBy(proxy.stats, asked)})`);
     } finally {
       await removeJobsByUrl(ctx, [form.url]);   // no session holds it, so it stays eligible and the next proof's Start would take it
       await page.evaluate(at => window.pilot.saveSettings({apply: {mode: 'fill', chosenAt: at}}), new Date().toISOString());

@@ -16,14 +16,14 @@ export function toastStep(toast, label, run) {
   return node;
 }
 
-/** Every toast goes by itself (owner, 14 Dec 2026: "Since now we have a notification tab... the toast notifications can disappear automatically"): what it said stays behind the bell. The pointer or the keyboard on it stops its clock. */
+/** Every toast goes by itself (owner, 14 Dec 2026: "Since now we have a notification tab... the toast notifications can disappear automatically"): what it said stays behind the bell. The pointer or the keyboard on it stops its clock, and so does waiting behind a side panel with no room beside it (toast-place.js). */
 export function goesByItself(toast, ms) {
   let left = ms, since = 0, timer = null;
   const hold = () => { if (!timer) return; clearTimeout(timer); timer = null; left -= Date.now() - since; };
   const run = () => { if (timer) return; since = Date.now(); timer = setTimeout(() => toast.remove(), Math.max(left, 0)); };
-  for (const type of ['pointerenter', 'focusin']) toast.addEventListener(type, hold);
-  for (const type of ['pointerleave', 'focusout']) toast.addEventListener(type, run);
-  run();
+  for (const type of ['pointerenter', 'focusin', 'toast-wait']) toast.addEventListener(type, hold);
+  for (const type of ['pointerleave', 'focusout', 'toast-show']) toast.addEventListener(type, run);
+  if (!toast.parentElement?.classList?.contains('toasts-waiting')) run();   // shown behind a full-width panel: its clock starts when it shows
 }
 
 /** The × every toast has: closes it without opening what it is about. */
