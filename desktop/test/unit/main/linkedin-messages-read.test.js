@@ -21,11 +21,14 @@ function rig({items = [], threads = {}, inboxPath = '/messaging/', status = 0, t
     send: async (method, params = {}) => {
       calls.push(method);
       if (method === 'Page.navigate') {
-        url = params.url; navigated.push(url);
+        url = params.url;
+        if (url === 'about:blank') { calls.push('blank'); return {}; }   // the way out (lib/linkedin-messages-read.js leave): not a LinkedIn page
+        navigated.push(url);
         if (status) listeners['Network.responseReceived']?.forEach(fn => fn({type: 'Document', response: {status, url}}));
         return {};
       }
       if (method !== 'Runtime.evaluate') return {};
+      if (params.expression === 'location.href') return {result: {value: url}};
       const thread = /thread\/([^/]+)/.exec(url)?.[1];
       if (params.expression.includes('function readList')) return {result: {value: {path: inboxPath, items}}};
       return {result: {value: {path: threadPath || `/messaging/thread/${thread}/`, messages: threads[thread] || []}}};
@@ -159,4 +162,58 @@ test('a timeout: a conversation whose page answers but whose messages never show
   assert.deepEqual(out.conversations, [], 'no empty conversation is handed on as read');
   assert.deepEqual(out.cursor.pending, ['2-T5']);
   assert.deepEqual(changedSince([item(5), item(1)], out.cursor).map(i => i.thread), ['2-T5'], 'the next read opens it again');
+});
+
+test('the way out: the tab goes to about:blank with the guard still on, every pending verdict is settled, and only then the tab closes and the guard goes', async () => {
+  const order = [], listeners = {};
+  let release;
+  const slowVerdict = new Promise(resolve => { release = resolve; });
+  let page = 'https://www.linkedin.com/messaging/thread/2-T1/';
+  const cdp = {
+    on: (event, fn) => { listeners[event] = fn; },
+    detach: async () => { order.push('detach'); },
+    send: async (method, params = {}) => {
+      if (method === 'Fetch.failRequest') { order.push('fail'); return slowVerdict; }
+      if (method === 'Page.navigate') { page = params.url; order.push(`navigate ${page}`); if (page === 'about:blank') listeners['Fetch.requestPaused']({requestId: 'beacon', request: {method: 'POST'}}); return {}; }
+      if (method === 'Runtime.evaluate') return {result: {value: params.expression === 'location.href' ? page : {path: '/messaging/', items: [item(1)]}}};
+      return {};
+    },
+  };
+  const browser = {
+    send: async method => { if (method === 'Target.closeTarget') order.push('close'); if (method === 'Target.createTarget') return {targetId: 'T1'}; return {}; },
+    targetSocket: async () => 'ws://127.0.0.1/x',
+  };
+  setTimeout(() => { order.push('verdict settled'); release({}); }, 20);
+  const out = await readMessages({browser, session: SESSION, cursor: null, openCdp: async () => cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
+  const at = name => order.indexOf(name);
+  assert.ok(at('navigate about:blank') >= 0 && at('fail') > at('navigate about:blank'), 'the page is left while the guard still fails its writes');
+  assert.ok(at('verdict settled') < at('close'), 'the tab closes only after every verdict settled');
+  assert.ok(at('close') < at('detach'), 'the guard goes last');
+  assert.equal(out.blocked, 1, 'the way-out beacon was refused and counted');
+});
+
+test('a verdict that never settles never holds the way out: the tab closes, the guard goes and the session leaves the browser all the same', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const order = [], listeners = {};
+  let page = 'https://www.linkedin.com/messaging/';
+  const cdp = {
+    on: (event, fn) => { listeners[event] = fn; },
+    detach: async () => { order.push('detach'); },
+    send: async (method, params = {}) => {
+      if (method === 'Fetch.failRequest') return new Promise(() => {});   // the browser never answers this one
+      if (method === 'Page.navigate') { page = params.url; if (page === 'about:blank') listeners['Fetch.requestPaused']({requestId: 'stuck', request: {method: 'POST'}}); return {}; }
+      if (method === 'Runtime.evaluate') return {result: {value: params.expression === 'location.href' ? page : {path: '/messaging/', items: [item(1)]}}};
+      return {};
+    },
+  };
+  const cookies = [];
+  const browser = {
+    send: async (method, params) => { if (method === 'Target.closeTarget') order.push('close'); if (method === 'Storage.setCookies') cookies.push(params.cookies); if (method === 'Target.createTarget') return {targetId: 'T1'}; return {}; },
+    targetSocket: async () => 'ws://127.0.0.1/x',
+  };
+  const pause = ms => { const done = new Promise(resolve => setTimeout(resolve, ms)); t.mock.timers.tick(ms); return done; };
+  const out = await readMessages({browser, session: SESSION, cursor: null, openCdp: async () => cdp, now: () => NOW, pause, waitMs: 0, gap: () => 0});
+  assert.deepEqual(order, ['close', 'detach'], 'closed and detached despite the stuck verdict');
+  assert.ok(cookies.at(-1).every(c => c.value === '' && c.expires < NOW / 1000), 'the session left the browser');
+  assert.equal(out.state, 'done');
 });

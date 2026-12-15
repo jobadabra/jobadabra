@@ -73,7 +73,7 @@
       "start.js",
       "main.js",
       "preload.cjs",
-      "lib/**",
+      "lib/**", "ready-fill/settle.mjs",
       "i18n/**",
       "cv/**",
       "renderer/**",

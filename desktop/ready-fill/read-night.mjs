@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {pageKind, sketchBody} from '../../desktop/lib/ladder/rung2-sketch.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {createTriageReader} from '../../desktop/lib/triage-reader.js';
 import {openNightBrowser} from './night-browser.mjs';
-import {net} from './no-submit.mjs';
+import {leaveAll, net} from './no-submit.mjs';
 import {NIGHT_OWNER, readAnswer} from './read-commands.mjs';
 import {createStandIn} from './stand-in.mjs';
 
@@ -38,8 +38,9 @@ export async function readAll({batch, chromium, extensionDir, tell, client, told
   try { opened = await openNightBrowser({chromium, standIn, extensionDir, extraArgs, launchOptions, owned: true, storage: {backgroundOwner: NIGHT_OWNER}}); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }
   const {context, worker, profile} = opened, results = new Map();
+  let guard = null;
   try {
-    const guard = await net(context);   // a read never sends a form: the night's net refuses one all the same
+    guard = await net(context);   // a read never sends a form: the night's net refuses one all the same
     for (const job of batch.jobs) {
       const started = now(), onStep = tell.stepper(job.id);
       let stopped = false, current = true, heard = Promise.resolve();
@@ -66,6 +67,7 @@ export async function readAll({batch, chromium, extensionDir, tell, client, told
   } finally {
     stepOf = () => {};
     reader.cancelAll();
+    await leaveAll(context, guard);   // every page leaves with the net still on (no-submit.mjs leave)
     await context.close().catch(() => {}); await standIn.close().catch(() => {});
     fs.rmSync(profile, {recursive: true, force: true});
   }
