@@ -22,6 +22,7 @@ import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
 import {clean} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
+import {placeToasts, watchPanels} from '../toast-place.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
 import {TONES, toneOf} from '../toast-tone.js';
@@ -38,7 +39,7 @@ function overDialog(toasts) {
   const dialog = [...document.querySelectorAll('dialog:modal')].at(-1);
   if ((dialog || document.body) === toasts.parentElement) return;
   (dialog || document.body).append(toasts);
-  dialog?.addEventListener('close', () => { if (toasts.parentElement === dialog) document.body.append(toasts); }, {once: true});
+  dialog?.addEventListener('close', () => { if (toasts.parentElement === dialog) document.body.append(toasts); placeToasts(toasts); }, {once: true});
 }
 
 // toastMessage(title, body, target, tone) or toastMessage({title, body, target, tone, action, hint, notice}).
@@ -73,9 +74,11 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   toast.addEventListener('click', () => toast.remove());
   overDialog($('toasts'));
   $('toasts').append(toast);
+  placeToasts($('toasts'));   // beside an open side panel, never over its × (renderer/toast-place.js)
   goesByItself(toast, hint || action || place || ['bad', 'warn'].includes(kind) ? 15000 : 8000);   // a step to take, or a problem to read, gets longer
   return toast;
 }
+watchPanels();
 bindSettingToast(toastMessage);   // every Settings save (setting-save.js)
 bindConsentToast(toastMessage);   // a scheduled run our servers refused (pages/cloud-consent.js)
 bindToast(toastMessage);   // LinkedIn jobs' messages (pages/linkedin-consent.js)

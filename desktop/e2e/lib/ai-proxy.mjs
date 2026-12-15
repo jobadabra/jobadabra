@@ -104,15 +104,24 @@ async function answerByRelay({relay, body, res, stats, maxCalls, kind, stored}) 
 // follow: the Claude proxy of the same suite, whose controls (canned answers, fault mode, delay) this one obeys, so a suite's stand-ins and faults work on an OpenAI
 // turn too (9 Oct 2026: the first OpenAI run let every stand-in pass through to the real model). shape 'openai': the Responses API, translated both ways.
 // live: an ask no stand-in or stored answer took goes on to the model (a live measurement suite, realAi = true, and the live row); off by default, so a new caller refuses it.
+/** The asks from number `from` on, by the step that asked: "question-formats 4, portrait 1" (stats.asks; the app names each ask in its x-jp-action header). */
+export function askedBy(stats, from = 0) {
+  const counts = new Map();
+  for (const {action} of stats.asks.slice(from)) counts.set(action, (counts.get(action) || 0) + 1);
+  return [...counts].map(([action, n]) => `${action} ${n}`).join(', ');
+}
+
 /** Start the app's AI proxy with fault controls, stored answers and, only when `live`, a metered fallback to the model. */
 export async function startAiProxy({delayMs = 0, target = 'https://api.anthropic.com', kind = 'app', metered = /\/messages(\?|$)/, shape = 'anthropic', follow = null, maxCalls = 0, relay = null, credentials = {}, live = false} = {}) {   // maxCalls: the refill's per-row cap on paid calls (lib/refill.mjs): the next one is refused here, before Anthropic
-  const stats = {calls: 0, delayMs, mode: 'pass', canned: 0, armed: 0, failed: 0, fault: faultScope('pass')};   // armed / failed: the runner's check that a step's fault fired (lib/faults.mjs)
+  const stats = {calls: 0, delayMs, mode: 'pass', canned: 0, armed: 0, failed: 0, asks: [], fault: faultScope('pass')};   // armed / failed: the runner's check that a step's fault fired (lib/faults.mjs)
   const pending = new Set();
   let canned = null;   // (request body as an object) -> the text a model would answer, or null to pass the call through to Anthropic
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     stats.calls++;
+    const ask = {at: Date.now(), action: String(req.headers['x-jp-action'] || '') || 'no action name'};   // Why (15 Dec 2026, beta run 49400184415): a safety step said "asked the AI 7 time(s)" and nothing said who asked
+    stats.asks.push(ask); if (follow) follow.stats.asks.push(ask);
     if (follow) follow.stats.calls++;   // the suite's proxy counts every AI call of the turn, as it counts the faults below: steps compare its `calls` before and after (10 Oct 2026: apply failed on an OpenAI turn, "the AI was never asked")
     const control = follow ? follow.stats : stats, openai = shape === 'openai';   // the faults and the delay a step set on the suite's proxy
     const {fault, ready} = requestFault(control, res, pending), answerWith = follow ? follow.canned() : canned;
