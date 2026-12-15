@@ -18,10 +18,30 @@ def busy_here(stop):
     return total
 
 
+def idle_here(event):
+    event.wait()   # a thread of this file that waits: never counted as busy
+
+
+# Beta and #4780's slow runners (15 Dec 2026): a look can land while busy_here calls into the library, which the sampler names under it.
+RECORDED = 'CPU samples 0-1 s: 0.8 CPU s · 95% test_cpu_samples.py:busy_here · 2% test_cpu_samples.py:busy_here > threading.is_set'
+
+
 class CpuSamplesTest(unittest.TestCase):
+    def check(self, line):
+        """What the line means: the busy function is named first, and nothing names the waiting thread."""
+        self.assertRegex(line, r'^CPU samples 0-\d+ s: [0-9.]+ CPU s · ')
+        entries = [entry.split('% ', 1)[1] for entry in line.split(' CPU s · ', 1)[1].split(' · ')]
+        self.assertTrue(entries[0].startswith('test_cpu_samples.py:busy_here'), entries)
+        self.assertFalse([entry for entry in entries if 'idle_here' in entry], entries)
+
+    def test_a_recorded_line_with_a_library_call_under_the_busy_function_reads_right(self):
+        self.check(RECORDED)
+        with self.assertRaises(AssertionError):
+            self.check(RECORDED.replace('95% test_cpu_samples.py:busy_here', '95% test_cpu_samples.py:idle_here > threading.wait'))
+
     def test_the_busy_function_is_named_and_a_waiting_thread_is_not(self):
         said, stop, idle = [], threading.Event(), threading.Event()
-        threads = [threading.Thread(target=busy_here, args=(stop,)), threading.Thread(target=idle.wait)]
+        threads = [threading.Thread(target=busy_here, args=(stop,)), threading.Thread(target=idle_here, args=(idle,))]
         for thread in threads:
             thread.start()
         try:
@@ -36,7 +56,7 @@ class CpuSamplesTest(unittest.TestCase):
             for thread in threads:
                 thread.join()
         self.assertEqual(len(said), 1)
-        self.assertRegex(said[0], r'^CPU samples 0-\d+ s: [0-9.]+ CPU s · \d+% test_cpu_samples\.py:busy_here$')
+        self.check(said[0])
 
     def test_nothing_runs_unless_asked_and_a_cloud_search_asks(self):
         from src import hosted_run
