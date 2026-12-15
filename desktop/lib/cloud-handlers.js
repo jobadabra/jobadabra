@@ -68,7 +68,7 @@ export function registerCloudHandlers(ctx) {
     const repo = storage.settings().cloud?.repo;
     if (!repo) return {ok: true, already: true};
     const {response} = await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
-      {type: 'question', buttons: [t('native.cloudOffButton'), t('native.cancel')], defaultId: 1, cancelId: 1, message: t('native.cloudOffTitle'),
+      {popup: 'cloud-off', type: 'question', buttons: [t('native.cloudOffButton'), t('native.cancel')], defaultId: 1, cancelId: 1, message: t('native.cloudOffTitle'),
         detail: t('native.cloudOffDetail', {repo})});   // App-owned template only: the repository value is preserved.
     if (response !== 0) return {ok: false, cancelled: true};
     await turnCloudOff();

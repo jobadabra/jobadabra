@@ -24,7 +24,7 @@ export async function askInstalledTwice({dialog, shell, storage, window, package
   try {
     if (platform !== 'win32' || !packaged || env.JOBADABRA_USER_DATA || !installedTwice(copies) || storage.settings().installedTwiceAsked) return 'skipped';
     storage.saveSettings({installedTwiceAsked: true});
-    const options = noticeOptions({self});
+    const options = {...noticeOptions({self}), popup: 'two-installs'};
     const {response} = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
     if (response === 0) shell.openExternal(APPS_SETTINGS);
     return 'asked';

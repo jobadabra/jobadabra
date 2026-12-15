@@ -183,7 +183,7 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     if (cloud === 'on') {
       if (!askBox || asking || !window) { native(); return; }
       asking = true;
-      onScreen(window).then(() => askBox({type: 'question', glyph: 'clock', stay: true, ...sessionsBox(), defaultId: 0, cancelId: 0})).then(({response}) => response, () => 0).then(choice => { asking = false; sessionsSaid(choice); });
+      onScreen(window).then(() => askBox({popup: 'quit-sessions', type: 'question', glyph: 'clock', stay: true, ...sessionsBox(), defaultId: 0, cancelId: 0})).then(({response}) => response, () => 0).then(choice => { asking = false; sessionsSaid(choice); });
       return;
     }
     if (!popup.ask({rows: rowsOf({busy, queue, sessions, important, label, taskName: pipeline.taskName}), helps: alwaysOnHelps({busy, queue, sessions, important})}, fromPopup({storage, window, sessions, onlySessions, native}))) native();

@@ -10,6 +10,7 @@ let dialog = null;
 export function openPromoDialog(onDone = () => {}) {
   if (!dialog) {
     dialog = el('dialog', 'save-dialog panel-dialog', '');
+    dialog.id = 'plan-promo';   // its name in the pop-up counts (popup-events.js)
     const head = el('div', 'dialog-head', ''), field = el('input', '', ''), answer = el('p', 'message', ''), cancel = el('button', 'secondary', t('pagesCommon.cancel')), go = el('button', 'primary', t('pagesPlans.redeem'));
     Object.assign(field, {type: 'text', id: 'promo-code', placeholder: t('pagesPlans.enterCode'), autocomplete: 'off', spellcheck: false, maxLength: 64});
     head.append(el('h2', '', t('pagesPlans.redeemPromo')));

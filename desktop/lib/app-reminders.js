@@ -56,7 +56,7 @@ export function createAppReminders(ctx) {
     }
     const names = [...canonical].map(([name, kind]) => taskLabel(kind, () => name));
     const parent = getWindow() && !getWindow().isDestroyed() ? getWindow() : null;
-    const {start, decidedBy} = await askResume(names, {ask: options => (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))})
+    const {start, decidedBy} = await askResume(names, {ask: given => { const options = {...given, popup: 'resume-runs'}; return parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options); }})
       .catch(error => { appLog('run', 'resume question failed', {error: error.message}); return {start: false, decidedBy: 'question failed'}; });
     appLog('run', start ? 'started again after a quit' : 'left stopped after a quit', {kinds: jobs.map(job => job.kind).join(','), decidedBy});
     // The Notion row of a run the quit killed: the engine closes it itself now (src/notion/cron_runs.py); this is for one that could not (Windows ends the whole tree).

@@ -189,7 +189,7 @@ export function registerExtServerHandlers(ctx) {
   visits.onWaiting(() => {   // once a run: a pop-up (a notification behind another app) that brings Chrome forward
     if (Date.now() - waitingSaid < 10 * 60000) return null;
     waitingSaid = Date.now();
-    return notify(t('serverNotice.waitingTitle'), t('serverNotice.waitingBody'), NO_PLACE.outside, 'warn', {popup: {yes: own('ownPopup.showChrome'), no: own('ownPopup.later'), glyph: 'globe', run: () => visits.focusBrowser(), atOnce: true}});
+    return notify(t('serverNotice.waitingTitle'), t('serverNotice.waitingBody'), NO_PLACE.outside, 'warn', {popup: {name: 'extension-waiting', yes: own('ownPopup.showChrome'), no: own('ownPopup.later'), glyph: 'globe', run: () => visits.focusBrowser(), atOnce: true}});
   });   // the extension waits on the person: said, not "reading"   // a tab the Actions task opened has been read
   server.setVisitHandler(async page => {
     const answer = await visits.read(storage, page);

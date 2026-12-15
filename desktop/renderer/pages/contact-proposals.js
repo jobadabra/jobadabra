@@ -46,6 +46,7 @@ function askToFill(list) {
   if (!list.length) return;
   dialog ||= (() => {
     const node = el('dialog', 'panel-dialog');
+    node.id = 'contact-proposals';   // its name in the pop-up counts (popup-events.js)
     document.body.append(node);
     return node;
   })();

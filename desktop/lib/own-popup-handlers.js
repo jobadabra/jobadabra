@@ -8,8 +8,8 @@ export const DRAWN_MS = 2000, LOAD_MS = 20_000;
 const GONE = ['destroyed', 'render-process-gone', 'did-start-loading'], LOST = 'lost';
 
 /** Electron's box options as the window's plain words; `danger` (ours, Electron ignores it) draws the action in red. */
-export const viewOf = ({message = '', detail = '', buttons = [], type = '', defaultId = 0, cancelId = buttons.length - 1, danger = false, glyph = '', then = '', stay = false}) =>
-  ({title: String(message), text: String(detail || ''), buttons: buttons.map(String), type, defaultId, cancelId, danger: !!danger, glyph, then, ...(stay ? {stay} : {})});
+export const viewOf = ({message = '', detail = '', buttons = [], type = '', defaultId = 0, cancelId = buttons.length - 1, danger = false, glyph = '', then = '', stay = false, popup = ''}) =>
+  ({title: String(message), text: String(detail || ''), buttons: buttons.map(String), type, defaultId, cancelId, danger: !!danger, glyph, then, ...(stay ? {stay} : {}), ...(/^[a-z][a-z0-9-]{0,39}$/.test(popup) ? {popup} : {})});   // popup: its name in the pop-up counts (ours, Electron ignores it)
 
 /** deps: {ipcMain, system: Electron's dialog, app, getWindow, toWindow, log}. -> {dialog, show}. */
 export function createOwnPopup({ipcMain, system, app = null, getWindow, toWindow, log = () => {}, drawnMs = DRAWN_MS}) {

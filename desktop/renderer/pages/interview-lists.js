@@ -63,7 +63,7 @@ export function renderDrafts(drafts, env) {
     menu.push({label: t('pagesFieldsStatus.showFinder'), run: () => iv.recordings(), title: t('pagesInterviews.recordingsLocal')});
     if (!busy) {
       menu.push('-', {label: draft.pageId ? byStore(t('pagesInterviews.deleteBoth'), t('pagesCommon.delete')) : t('pagesJobs.deleteRecording'), danger: true, run: async () => {
-        if (!await confirmPopup(draft.pageId ? t('pagesShortJobs.m150', {"title": draft.title, "byStore": byStore(t('pagesAuditSecond.a92'), '')}) : t('pagesDynamicFocusInterviews.m195', {"title": draft.title}), t('ownPopup.delete'), {danger: true})) return;
+        if (!await confirmPopup(draft.pageId ? t('pagesShortJobs.m150', {"title": draft.title, "byStore": byStore(t('pagesAuditSecond.a92'), '')}) : t('pagesDynamicFocusInterviews.m195', {"title": draft.title}), t('ownPopup.delete'), {danger: true, popup: 'delete-interview-draft'})) return;
         await iv.discard(draft.id);
         if (env.openId() === draft.id) env.closeEditor();
         renderDrafts(await iv.drafts(), env);

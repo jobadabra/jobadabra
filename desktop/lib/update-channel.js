@@ -23,7 +23,7 @@ export function createUpdateChannel(ctx) {
     if (isLocked()) return locked();
     if (want) {
       const ask = ASK(name);
-      const {response} = await dialog.showMessageBox(parentWindow(), {...ask, defaultId: 1, cancelId: 1});
+      const {response} = await dialog.showMessageBox(parentWindow(), {...ask, defaultId: 1, cancelId: 1, popup: 'update-channel'});
       if (response !== 0) return {ok: false, cancelled: true};
     }
     storage.saveSettings(name === 'test' ? {testChannel: !!want, ...(want ? {betaChannel: false} : {})}
@@ -40,7 +40,7 @@ export function createUpdateChannel(ctx) {
     const stable = await updater.stableRelease(app.getVersion()).catch(error => ({error}));
     if (stable?.error) return {ok: false, text: t('native.updateGithubFailed', {error: displayText(stable.error, stable.error.message)})};
     if (!stable?.ahead) return {ok: false, reason: 'notAhead', text: t('native.updateNotAhead')};
-    const {response} = await dialog.showMessageBox(parentWindow(), {type: 'question', message: t('native.updateStableQuestion', {version: stable.version}), buttons: [t('native.updateStableAction'), t('native.cancel')], defaultId: 0, cancelId: 1,
+    const {response} = await dialog.showMessageBox(parentWindow(), {popup: 'update-stable', type: 'question', message: t('native.updateStableQuestion', {version: stable.version}), buttons: [t('native.updateStableAction'), t('native.cancel')], defaultId: 0, cancelId: 1,
       detail: t('native.updateStableDetail', {version: app.getVersion()})});
     if (response !== 0) return {ok: false, cancelled: true};
     storage.saveSettings({betaChannel: false, testChannel: false});

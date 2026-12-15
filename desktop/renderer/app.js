@@ -2,6 +2,8 @@
 // (pages/). It only talks to the app through window.pilot (preload.cjs); it never sees a key's value.
 // Each page's start-up code runs here in the order it always has.
 import {init as core} from './pages/core.js';
+import {installPopupEvents} from './popup-events.js';
+installPopupEvents();   // every pop-up counted by its name, before any page can open one (owner, 15 Dec 2026)
 import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot feeds the live card the pictures main would send
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';

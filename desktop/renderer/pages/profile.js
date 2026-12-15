@@ -198,7 +198,7 @@ export async function init() {
     $('cv-message').textContent = !result.ok ? cvError(result.error, 'show') : result.overflow?.length ? t('pagesDynamicProfileReady.m303', {"value1": result.overflow.join(', ')}) : '';
   });
   readCvPdf = async () => {
-    if ((await window.pilot.cvStatus()).base && !await confirmPopup(t('pagesSetup.replaceCvData'), t('ownPopup.replace'))) return;
+    if ((await window.pilot.cvStatus()).base && !await confirmPopup(t('pagesSetup.replaceCvData'), t('ownPopup.replace'), {popup: 'replace-cv'})) return;
     $('cv-message').textContent = t('pagesProfile.readingCv');
     const result = await window.pilot.importCv();
     cvReadBlocked = !result.ok && isSpendingLimit(humanError(result.error));

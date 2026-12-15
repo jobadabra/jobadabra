@@ -393,7 +393,7 @@ function renderSaved() {
       '-',
       {label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesControlStatus.deleteInterviewNotion'), t('pagesControlStatus.deleteInterviewLocal')), run: async () => {
         if (!await confirmPopup(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
-          t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true})) return;
+          t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true, popup: 'delete-interview'})) return;
         const done = await iv.remove(row.id);
         message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": done.removed ? t('pagesDynamicFocusInterviews.recordingRemoved') : ''}),
           t('pagesShortJobs.m163', {"title": row.title, "value2": done.removed ? t('pagesAuditSecond.a94') : ''}))

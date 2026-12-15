@@ -36,20 +36,21 @@ export function closeToast(toast) {
 }
 
 /** One pop-up: {title, text, buttons, defaultId, cancelId, closeId, type, danger, glyph}; closeId: what × and Escape answer when that is none of the buttons (else the cancel button). -> {answer: a promise of the pressed button's number, close()}. */
-export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = '', stay = false}) {
+/** `popup`: its stable name in the pop-up counts (renderer/popup-events.js), required by test/guards/rules/popup-ids.test.js; its buttons are named yes, cancel or choice-<n>. */
+export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = buttons.length - 1, closeId = cancelId, type = '', danger = false, glyph = '', stay = false, popup = ''}) {
   const dialog = el('dialog', 'save-dialog panel-dialog own-popup'), name = el('h2', '', title), shut = el('button', 'icon-button');
-  name.id = `own-popup-${++count}`; dialog.setAttribute('aria-labelledby', name.id);
+  name.id = `own-popup-${++count}`; dialog.setAttribute('aria-labelledby', name.id); dialog.dataset.popup = popup || 'own-popup';
   let settle;
   const answer = new Promise(resolve => { settle = resolve; });
   const end = said => { if (dialog.open) dialog.close(); dialog.remove(); settle(said); };
-  Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.addEventListener('click', () => end(closeId));
+  Object.assign(shut, {type: 'button', title: t('ownPopup.close')}); shut.setAttribute('aria-label', t('ownPopup.close')); shut.append(icon('close')); shut.dataset.close = ''; shut.addEventListener('click', () => end(closeId));
   const head = el('div', 'dialog-head'), mark = el('span', 'dialog-icon'), foot = el('div', 'dialog-foot');
   mark.append(icon(glyph || GLYPHS[type] || 'info')); head.append(mark, name, shut);
   const main = defaultId === cancelId && !stay && buttons.length > 1 ? buttons.findIndex((_, i) => i !== cancelId) : defaultId;   // the action, also when Enter is Cancel; `stay`: staying is what we suggest (a quit), so that button stands out
   const order = [cancelId, ...buttons.keys()].filter((i, at, all) => i !== main && all.indexOf(i) === at).concat(main);
   const nodes = new Map(order.map(i => {
     const node = el('button', i !== main ? 'secondary' : danger ? 'danger-outline' : 'primary', buttons[i]);
-    node.type = 'button'; node.dataset.answer = i; node.addEventListener('click', () => end(i));
+    node.type = 'button'; node.dataset.answer = i; node.dataset.action = i === cancelId ? 'cancel' : i === main ? 'yes' : `choice-${i}`; node.addEventListener('click', () => end(i));
     return [i, node];
   }));
   foot.append(...nodes.values());
@@ -62,8 +63,8 @@ export function openPopup({title, text = '', buttons, defaultId = 0, cancelId = 
 }
 
 /** A page's yes/no question, what confirm() was. `yes` names the action; danger (it deletes): red, and Enter is Cancel. -> true when the person pressed it. */
-export async function confirmPopup(question, yes, {danger = false} = {}) {
-  const {answer} = openPopup({...wordsOf(question), buttons: [yes, t('ownPopup.cancel')], cancelId: 1, defaultId: danger ? 1 : 0, danger, glyph: danger ? 'alert' : ''});
+export async function confirmPopup(question, yes, {danger = false, popup = ''} = {}) {
+  const {answer} = openPopup({...wordsOf(question), buttons: [yes, t('ownPopup.cancel')], cancelId: 1, defaultId: danger ? 1 : 0, danger, glyph: danger ? 'alert' : '', popup});
   return await answer === 0;
 }
 

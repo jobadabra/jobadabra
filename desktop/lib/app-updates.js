@@ -68,7 +68,7 @@ export function createAppUpdates(ctx) {
   async function pickChannel(name) {
     const result = await channels.pick(name);
     buildMenu();   // a cancelled dialog puts the radio back where it was
-    if (result.ok === false && result.text) dialog.showMessageBox(parentWindow(), {type: 'warning', message: t('native.updateChannelUnchanged'), detail: result.text, buttons: [t('native.ok')]});
+    if (result.ok === false && result.text) dialog.showMessageBox(parentWindow(), {popup: 'update-channel-unchanged', type: 'warning', message: t('native.updateChannelUnchanged'), detail: result.text, buttons: [t('native.ok')]});
     if (result.check) await checkForUpdatesNow();
   }
   function buildMenu() {
@@ -114,12 +114,12 @@ export function createAppUpdates(ctx) {
   async function checkForUpdatesNow() {
     const shown = appMenu.answer(await checkForUpdate(true), app.getVersion());
     const parent = parentWindow();
-    const {response} = await dialog.showMessageBox(parent, {type: shown.type, message: shown.message, detail: shown.detail,
+    const {response} = await dialog.showMessageBox(parent, {popup: 'update-ready', type: shown.type, message: shown.message, detail: shown.detail,
       buttons: shown.buttons, defaultId: 0, cancelId: shown.buttons.length - 1});
     if (!shown.install || response !== 0) return;
     const result = await installUpdate();
     if (result.manual && result.url) openExternal(result.url);
-    if (!result.ok) dialog.showMessageBox(parent, {type: 'warning', message: t('native.updateInstallFailed'), detail: result.text, buttons: [t('native.ok')]});
+    if (!result.ok) dialog.showMessageBox(parent, {popup: 'update-install-failed', type: 'warning', message: t('native.updateInstallFailed'), detail: result.text, buttons: [t('native.ok')]});
   }
   return {getUpdateOffer: () => updateOffer, setUpdateOffer: value => { updateOffer = value; }, getUpdateCheckedAt: () => updateCheckedAt, FROM_SOURCE, FROM_STORE, betaOn, testerOn, testerLogsOn, checkForUpdate, buildMenu, trackSetup, installUpdate, checkForUpdatesNow, channels};
 }
