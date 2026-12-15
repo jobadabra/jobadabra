@@ -35,6 +35,13 @@ test('the ••• beside Find jobs also holds Add, Check apply readiness and E
   assert.match(nav, /openExportMenu\(\$\('find-more'\)\)/, 'Export from ⌘K opens its menu where it now lives');
 });
 
+// Why (owner, 15 Dec 2026, "Yes, both"): a board is added where jobs are found too, in the one dialog of Settings; "+ Add" said nothing of what it adds.
+test('the ••• beside Find jobs adds a job board through Settings\' own dialog, and its Add says "Add a job"', () => {
+  assert.match(actions, /import \{openBoard\} from '\.\/employers-board\.js'/, 'the same dialog, not a copy');
+  assert.match(actions, /\$\('board-run'\)\.disabled\},\s*(?:\/\/[^\n]*\n\s*)?\{label: 'Add a job board…', icon: 'globe', run: \(\) => openBoard\(\)\}, '-'/, 'right under Read this board');
+  assert.match(actions, /\{label: 'Add a job', icon: 'plus'[^\n]*\$\('add-open'\)\.click\(\)/);
+});
+
 test('a task\'s answer is said where it was pressed: on Actions its box, elsewhere a toast', () => {
   assert.match(actions, /export function answer\(text\) \{[\s\S]{0,400}data-view="actions"[\s\S]{0,200}toastMessage\(/);
 });

@@ -19,6 +19,7 @@ import {initFocusIncognito} from './focus-incognito.js';
 import {initFocusCheck} from './focus-check.js';
 import {refusal} from '../refusal.js';
 import {exportState, openExportMenu} from './jobs-export.js';
+import {openBoard} from './employers-board.js';
 
 // A pressed task button is held off (syncRunButtons in runs-page.js turns it on again when its task ends); a refusal releases it at once.
 const hold = button => { if (button) { button.disabled = true; button.dataset.runBusy = '1'; } };
@@ -92,8 +93,10 @@ export async function init() {
   const named = id => $(id).querySelector('[data-i18n]')?.textContent.trim() || '';
   $('find-more').addEventListener('click', () => openMenu($('find-more'), [
     {label: t('pagesActivity.browserFind'), run: () => $('visits-run').click(), disabled: $('visits-run').disabled},   // off while its task runs, as its Run
-    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click(), disabled: $('board-run').disabled}, '-',
-    {label: named('add-open'), icon: 'plus', title: $('add-open').title, run: () => $('add-open').click()},
+    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click(), disabled: $('board-run').disabled},
+    // Owner, 15 Dec 2026 ("Yes, both"): the add-board dialog of Settings → Employers & job boards, the same one; the board goes to every search and Always on.
+    {label: t('pagesActivity.addBoard'), icon: 'globe', run: () => openBoard()}, '-',
+    {label: t('pagesActivity.addJob'), icon: 'plus', title: $('add-open').title, run: () => $('add-open').click()},
     {label: named('triage-open'), icon: 'zap', title: $('triage-open').title, run: () => $('triage-open').click()},
     {label: named('jobs-export'), icon: 'external', run: () => setTimeout(() => openExportMenu($('find-more'))), ...(exportState(shared.licenseState || {}) === 'locked' ? {badge: ['Pro', 'info']} : {})}]));
   $('tailor-top-n').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); $('tailor-top').click(); } });   // Enter in the count box = Run
