@@ -18,14 +18,34 @@ const DAY_MS = 24 * 3600 * 1000;
 export const wallOf = path => Object.entries(WALL).find(([start]) => String(path || '').startsWith(start))?.[1] || null;
 const onLinkedin = url => { try { return /(^|\.)linkedin\.com$/.test(new URL(url).hostname); } catch { return false; } };
 
-/** The tab's guard: GET/HEAD/OPTIONS go on, anything else is failed in the browser (counted, never logged with its address). */
+/** The tab's guard: GET/HEAD/OPTIONS go on, anything else is failed in the browser (counted, never logged with its address). Each verdict still on its way is kept in
+ * `blocked.pending`, so the read can wait for them before the guard goes (leave below). */
 export function guard(cdp, blocked) {
+  blocked.pending ||= new Set();
   cdp.on('Fetch.requestPaused', ({requestId, request}) => {
     const read = READS.has(String(request?.method || '').toUpperCase());
     if (!read) blocked.count += 1;
-    cdp.send(read ? 'Fetch.continueRequest' : 'Fetch.failRequest', read ? {requestId} : {requestId, errorReason: 'BlockedByClient'}).catch(() => {});
+    const verdict = cdp.send(read ? 'Fetch.continueRequest' : 'Fetch.failRequest', read ? {requestId} : {requestId, errorReason: 'BlockedByClient'}).catch(() => {});
+    blocked.pending.add(verdict);
+    verdict.finally(() => blocked.pending.delete(verdict));
   });
   return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]});
+}
+
+/**
+ * Leave LinkedIn with the guard still on: the tab goes to about:blank (the page's own way-out writes, a "seen" beacon on pagehide, are paused and failed here), and every
+ * verdict on its way is awaited. Only then may the tab close and the session detach.
+ * Why (#4779's CI run, 15 Dec 2026: a markRead POST with the session cookie reached the stand-in LinkedIn): Chrome lets a paused request go on when the client that paused it
+ * detaches or its tab closes, so a write the page sent as the read closed the tab got out with no verdict. Guard: integration/extension/linkedin-messages-read.test.mjs.
+ */
+export async function leave(cdp, blocked, pause) {
+  await cdp.send('Page.navigate', {url: 'about:blank'}).catch(() => {});
+  for (let tries = 0; tries < 40; tries++) {   // ≤ 2 s: the old page has gone once the tab shows about:blank
+    const href = await cdp.send('Runtime.evaluate', {expression: 'location.href', returnByValue: true}).then(answer => answer?.result?.value, () => null);
+    if (href === 'about:blank' || href === null) break;
+    await pause(50);
+  }
+  while (blocked.pending?.size) await Promise.allSettled([...blocked.pending]);
 }
 
 const evaluate = async (cdp, fn) => (await cdp.send('Runtime.evaluate', {expression: `(${fn.toString()})()`, returnByValue: true}))?.result?.value;
@@ -85,6 +105,7 @@ export async function readMessages({browser, session, cursor, openCdp = openCdpS
   } catch {
     return (out = {state: 'failed'});
   } finally {
+    if (cdp) await leave(cdp, blocked, pause);   // the guard stays on until the page is gone and every write it sent is failed
     if (targetId) await browser.send('Target.closeTarget', {targetId}).catch(() => {});
     await cdp?.detach().catch(() => {});
     await clearJar(browser, cookies, now()).catch(() => { out.state = 'failed'; });   // the session leaves the browser, whatever ended the read

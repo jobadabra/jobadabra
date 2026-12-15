@@ -21,5 +21,9 @@
     </div>
   </li>
 </ul>
-<script>fetch('/voyager/api/messaging/conversations/2-ZjQ5abc?action=markRead', {method: 'POST', body: '{"read":true}'}).catch(() => {});</script>
+<script>
+  fetch('/voyager/api/messaging/conversations/2-ZjQ5abc?action=markRead', {method: 'POST', body: '{"read":true}'}).catch(() => {});
+  // As a messaging page does when it is left: a "seen" receipt on the way out. It fires while the read closes the tab, the moment a guard that is being torn down could let it go.
+  addEventListener('pagehide', () => navigator.sendBeacon('/voyager/api/messaging/conversations/2-ZjQ5abc?action=seenReceipt', '{"seen":true}'));
+</script>
 </body></html>

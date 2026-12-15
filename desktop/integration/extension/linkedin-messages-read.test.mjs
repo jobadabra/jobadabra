@@ -90,6 +90,12 @@ test('reading LinkedIn messages lets no write out (positive control: the same pa
     assert.deepEqual(second.cursor.pending, []);
     assert.equal(nextCursor(second.cursor, [], [], 'x').pending.length, 0);
 
+    // Under repeats (the coordinator's ask after #4779's run let a markRead through): the same guarded read eight more times; the page's writes on load and its
+    // "seen" beacon on the way out must never reach LinkedIn, whatever the timing of the tab's close.
+    for (let again = 0; again < 8; again++) {
+      const more = await readMessages({browser: owned, session: SESSION, cursor: older, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+      assert.equal(more.state, 'done', `read ${again + 2}`);
+    }
     const writes = site.requests.filter(r => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
     assert.deepEqual(writes, [], 'no write reached LinkedIn');
     assert.ok(second.blocked >= 2, 'the page\'s own "seen" and "read" writes were stopped in the browser');
