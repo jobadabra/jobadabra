@@ -17,6 +17,7 @@ updated: 2026-11-03
 
 ## Key files
 - `desktop/lib/analytics.js`, `sentry.js`, `src/crash_reporting.py`: what is measured and how it is scrubbed.
+- `desktop/lib/settings-snapshot.js` (what is switched on, daily), `desktop/lib/action-events.js` (main presses): Admin → Growth → Feature adoption.
 - `docs/analytics.md`: the event list, what each reporter sends and never sends.
 - `docs/gtm-journeys.json`, `tools/coverage-report.mjs`: journey readiness.
 - `.github/workflows/extension-store-publish.yml`, `tools/webstore-publish.mjs`, `msix-store.yml`: store publishing.
