@@ -51,7 +51,7 @@ def run_end():
     49-59 s on a first press and the read cut stopped them at 67.5 s; they listed jobs in 1 of 49 first runs since the cut came (26 Oct, be074c43)."""
     if time_budget.DEADLINE is None or time_budget.BEGAN is None:
         return None
-    return time_budget.end() - time_budget.part(time_budget.TAIL)
+    return time_budget.end() - time_budget.tail()
 
 
 def pass_at(*, started=None, published=False):
@@ -99,7 +99,7 @@ def cut_at():
         return lane_end()
     cut = time_budget.BEGAN + time_budget.part(READ_SECONDS + READ_GRACE)
     if time_budget.STAGE_END is not None:   # a step with its share of the press (the job boards' step): its reads end with its AI calls
-        cut = min(cut, time_budget.STAGE_END - time_budget.part(time_budget.TAIL))
+        cut = min(cut, time_budget.STAGE_END - time_budget.tail())
     return cut
 
 

@@ -151,7 +151,7 @@ def judge(jobs, track=None):
     unplaced = [job for job in waiting if feeds.place_of(job) is None and not feeds.wanted_location(job) and (job.get('location') or '').strip()]
     track.plan = (waiting, unplaced, at)   # Why (#4219): publish the full plan before either round can land an answer
     measured = counts(waiting, unplaced)
-    end = time_budget.end() - time_budget.part(time_budget.TAIL)
+    end = time_budget.end() - time_budget.tail()
     print(f"Board pass: at {at}s of {int(end - began)}s: {measured['places']} location(s) and {measured['titles']} title(s) to ask", flush=True)
     said = lambda round_: print(f'Board pass: {round_} answered at {int(time_budget.now() - began)}s', flush=True)
     with time_budget.to_the_end():
