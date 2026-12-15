@@ -261,7 +261,7 @@ export default {
   "linkedin.explains": "Jobadabra poate citi căutările tale de joburi LinkedIn la fiecare apăsare pe Caută joburi, în fundal fără fereastră, folosind autentificarea LinkedIn din acest Chrome.",
   "linkedin.permissions": "Chrome va cere o dată două permisiuni: pagini LinkedIn și cookie-uri.",
   "linkedin.off": "Dezactivează din Jobadabra → Setări → Conexiuni → LinkedIn: autentificarea se șterge și permisiunile Chrome sunt retrase.",
-  "linkedin.warning": "LinkedIn poate limita conturile pe care le consideră automatizate; citim lent și doar căutările tale de joburi.",
+  "linkedin.warning": "LinkedIn poate limita conturile pe care le consideră automatizate; citim lent și doar căutările tale de joburi și mesajele tale.",
   "linkedin.button": "Permite și activează joburile LinkedIn",
   "linkedin.cookies": "Se citesc doar două cookie-uri LinkedIn (li_at, JSESSIONID), trimise doar aplicației Jobadabra de pe acest Mac (127.0.0.1). Aplicația le păstrează în Portchei.",
   "linkedin.pageTitle": "Jobadabra: joburi LinkedIn",

@@ -256,7 +256,7 @@ export default {
   "linkedin.explains": "Die Jobadabra-App kann bei jedem Drücken von Jobs finden deine LinkedIn-Jobsuchen lesen: im Hintergrund, ohne Fenster, mit deiner LinkedIn-Anmeldung aus diesem Chrome.",
   "linkedin.permissions": "Chrome fragt einmal nach zwei Berechtigungen: LinkedIn-Seiten und Cookies.",
   "linkedin.off": "Ausschalten in Jobadabra → Einstellungen → Verbindungen → LinkedIn: Die Anmeldung wird gelöscht und die Chrome-Berechtigungen werden zurückgegeben.",
-  "linkedin.warning": "LinkedIn kann Konten einschränken, die es für automatisiert hält; wir lesen langsam und nur deine Jobsuchen.",
+  "linkedin.warning": "LinkedIn kann Konten einschränken, die es für automatisiert hält; wir lesen langsam und nur deine Jobsuchen und Nachrichten.",
   "linkedin.button": "Erlauben und LinkedIn-Jobs einschalten",
   "linkedin.cookies": "Nur zwei LinkedIn-Cookies werden gelesen (li_at, JSESSIONID) und nur an die Jobadabra-App auf diesem Mac gesendet (127.0.0.1). Die App bewahrt sie im Schlüsselbund auf.",
   "linkedin.pageTitle": "Jobadabra: LinkedIn-Jobs",

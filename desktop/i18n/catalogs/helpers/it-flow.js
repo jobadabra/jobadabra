@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn può limitare gli account ritenuti automatizzati; leggiamo lentamente e solo le tue ricerche di lavoro.",
+  "linkedinWarning": "LinkedIn può limitare gli account ritenuti automatizzati; leggiamo lentamente e solo le tue ricerche di lavoro e i tuoi messaggi.",
   "linkedinWhere": "Impostazioni → Connessioni → LinkedIn",
-  "linkedinLead": "Jobadabra può leggere le ricerche LinkedIn ogni volta che premi Cerca lavoro, in background senza finestre. Accedi una volta, nel modo che scegli qui sotto: Jobadabra non vede mai la tua password. L’accesso resta su questo Mac. Puoi disattivarlo in qualsiasi momento in {where}.",
+  "linkedinLead": "Jobadabra può leggere le ricerche LinkedIn ogni volta che premi Cerca lavoro, in background senza finestre. Legge anche i tuoi messaggi LinkedIn ogni 3 ore mentre l’app è aperta: il messaggio di un recruiter diventa un Contatto recruiter. Accedi una volta, nel modo che scegli qui sotto: Jobadabra non vede mai la tua password. L’accesso resta su questo Mac. Puoi disattivarlo in qualsiasi momento in {where}.",
   "linkedinAsk": "Cercare anche su LinkedIn a ogni ricerca?",
   "linkedinSignin": "Accedi a LinkedIn",
   "linkedinWayWindowNote": "Accedi sulla pagina di LinkedIn. Con Google, se chiede una passkey, scegli Prova un altro metodo.",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Disattiva",
   "keepOn": "Mantieni attivo",
   "linkedinSuggestion": "Cerca anche su LinkedIn",
-  "linkedinSuggestionDetail": "In background, senza finestre. Accedi una volta a LinkedIn: con l'accesso di Chrome o in una finestra Jobadabra.",
+  "linkedinSuggestionDetail": "Le tue ricerche LinkedIn a ogni Cerca lavoro e i messaggi dei recruiter come Contatti recruiter. In background, senza finestre. Accedi una volta a LinkedIn: con l'accesso di Chrome o in una finestra Jobadabra.",
   "linkedinSuggestionEvidence": "La ricerca LinkedIn è disattivata, quindi Cerca lavoro non legge le tue ricerche LinkedIn.",
   "extensionNeeded": "Serve l’estensione Chrome",
   "linkedinExtensionHelp": "LinkedIn usa l’estensione Chrome Jobadabra. Collegala in Impostazioni → Connessioni → Estensione Chrome, poi riprova.",

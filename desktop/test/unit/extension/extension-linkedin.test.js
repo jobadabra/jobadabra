@@ -106,7 +106,7 @@ test('the look starts one alarm a minute, and the manifest declares the origin a
 
 test('the consent page shows the warning line and what is read before the button, and has no inline script', () => {
   const html = fs.readFileSync(new URL('../../../../extension/linkedin.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches.'));
+  assert.ok(html.includes('LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches and messages.'));
   assert.ok(html.indexOf('li_at') < html.indexOf('id="allow"'), 'what is read is told before the button');
   assert.ok(html.includes('127.0.0.1') && html.includes('Keychain'));
   assert.equal(/<script(?![^>]*src=)/.test(html), false, 'Chrome extension pages allow no inline script');

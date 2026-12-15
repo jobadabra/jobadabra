@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn poate limita conturile considerate automatizate; citim lent și doar căutările tale de locuri de muncă.",
+  "linkedinWarning": "LinkedIn poate limita conturile considerate automatizate; citim lent și doar căutările tale de locuri de muncă și mesajele tale.",
   "linkedinWhere": "Setări → Conexiuni → LinkedIn",
-  "linkedinLead": "Jobadabra poate citi căutările LinkedIn la fiecare apăsare pe Caută locuri de muncă, în fundal fără fereastră. Te autentifici o dată, în felul ales mai jos: Jobadabra nu îți vede niciodată parola. Autentificarea rămâne pe acest Mac. O poți dezactiva oricând în {where}.",
+  "linkedinLead": "Jobadabra poate citi căutările LinkedIn la fiecare apăsare pe Caută locuri de muncă, în fundal fără fereastră. Citește și mesajele tale LinkedIn la fiecare 3 ore cât aplicația e deschisă: mesajul unui recrutor devine un Contact de recrutor. Te autentifici o dată, în felul ales mai jos: Jobadabra nu îți vede niciodată parola. Autentificarea rămâne pe acest Mac. O poți dezactiva oricând în {where}.",
   "linkedinAsk": "Cauți și pe LinkedIn la fiecare căutare?",
   "linkedinSignin": "Autentifică-te în LinkedIn",
   "linkedinWayWindowNote": "Autentifică-te pe pagina LinkedIn. Cu Google, dacă îți cere o cheie de acces, alege Încearcă altă metodă.",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Dezactivează",
   "keepOn": "Păstrează activat",
   "linkedinSuggestion": "Caută și pe LinkedIn",
-  "linkedinSuggestionDetail": "În fundal, fără fereastră. Te autentifici o dată în LinkedIn: cu autentificarea din Chrome sau într-o fereastră Jobadabra.",
+  "linkedinSuggestionDetail": "Căutările tale LinkedIn la fiecare Caută locuri de muncă și mesajele recrutorilor drept Contacte de recrutor. În fundal, fără fereastră. Te autentifici o dată în LinkedIn: cu autentificarea din Chrome sau într-o fereastră Jobadabra.",
   "linkedinSuggestionEvidence": "Căutarea LinkedIn este oprită, deci Caută locuri de muncă nu citește căutările tale din LinkedIn.",
   "extensionNeeded": "Este necesară extensia Chrome",
   "linkedinExtensionHelp": "LinkedIn folosește extensia Chrome Jobadabra. Conecteaz-o în Setări → Conexiuni → Extensie Chrome, apoi reîncearcă.",

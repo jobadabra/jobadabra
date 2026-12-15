@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn puede limitar las cuentas que considere automatizadas; leemos despacio y solo tus búsquedas de empleo.",
+  "linkedinWarning": "LinkedIn puede limitar las cuentas que considere automatizadas; leemos despacio y solo tus búsquedas de empleo y tus mensajes.",
   "linkedinWhere": "Ajustes → Conexiones → LinkedIn",
-  "linkedinLead": "Jobadabra puede leer tus búsquedas de LinkedIn cada vez que pulsas Buscar empleo, en segundo plano sin ventanas. Inicias sesión una vez, de la forma que elijas abajo: Jobadabra nunca ve tu contraseña. La sesión queda en este Mac. Puedes desactivarla cuando quieras en {where}.",
+  "linkedinLead": "Jobadabra puede leer tus búsquedas de LinkedIn cada vez que pulsas Buscar empleo, en segundo plano sin ventanas. También lee tus mensajes de LinkedIn cada 3 horas mientras la app está abierta: el mensaje de un reclutador se convierte en un Contacto de reclutador. Inicias sesión una vez, de la forma que elijas abajo: Jobadabra nunca ve tu contraseña. La sesión queda en este Mac. Puedes desactivarla cuando quieras en {where}.",
   "linkedinAsk": "¿Buscar también en LinkedIn en cada búsqueda?",
   "linkedinSignin": "Iniciar sesión en LinkedIn",
   "linkedinWayWindowNote": "Inicia sesión en la propia página de LinkedIn. Con Google, si pide una llave de acceso, elige Probar otra manera.",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Desactivar",
   "keepOn": "Mantener activado",
   "linkedinSuggestion": "Busca también en LinkedIn",
-  "linkedinSuggestionDetail": "En segundo plano, sin ventanas. Inicia sesión una vez en LinkedIn: con la sesión de Chrome o en una ventana de Jobadabra.",
+  "linkedinSuggestionDetail": "Tus búsquedas de LinkedIn en cada Buscar empleo, y los mensajes de reclutadores como Contactos de reclutador. En segundo plano, sin ventanas. Inicia sesión una vez en LinkedIn: con la sesión de Chrome o en una ventana de Jobadabra.",
   "linkedinSuggestionEvidence": "La búsqueda LinkedIn está desactivada, así que Buscar empleo no lee tus búsquedas de LinkedIn.",
   "extensionNeeded": "Se necesita la extensión de Chrome",
   "linkedinExtensionHelp": "LinkedIn usa la extensión Chrome de Jobadabra. Conéctala en Ajustes → Conexiones → Extensión de Chrome y vuelve a intentarlo.",

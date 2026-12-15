@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches.",
+  "linkedinWarning": "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches and messages.",
   "linkedinWhere": "Settings → Connections → LinkedIn",
-  "linkedinLead": "Jobadabra can read your LinkedIn job searches every time you press Find jobs, in the background with no window. You sign in once, the way you choose below: Jobadabra never sees your password. The sign-in stays on this Mac, and you can turn it off any time in {where}.",
+  "linkedinLead": "Jobadabra can read your LinkedIn job searches every time you press Find jobs, in the background with no window. It also reads your LinkedIn messages every 3 hours while the app is open, so a recruiter's message becomes a Recruiter lead. You sign in once, the way you choose below: Jobadabra never sees your password. The sign-in stays on this Mac, and you can turn it off any time in {where}.",
   "linkedinAsk": "Also search LinkedIn on every Find jobs?",
   "linkedinSignin": "Sign in to LinkedIn",
   "linkedinWays": "How do you want to sign in?",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Turn off",
   "keepOn": "Keep on",
   "linkedinSuggestion": "Also search LinkedIn when you find jobs",
-  "linkedinSuggestionDetail": "In the background, no window. You sign in to LinkedIn once: with Chrome's sign-in, or in a Jobadabra window.",
+  "linkedinSuggestionDetail": "Your LinkedIn job searches on every Find jobs, and recruiters' messages as Recruiter leads. In the background, no window. You sign in to LinkedIn once: with Chrome's sign-in, or in a Jobadabra window.",
   "linkedinSuggestionEvidence": "LinkedIn jobs is off, so Find jobs does not read your LinkedIn searches.",
   "extensionNeeded": "Chrome extension needed",
   "linkedinExtensionHelp": "LinkedIn jobs uses the Jobadabra Chrome extension. Connect it in Settings → Connections → Chrome extension, then try again.",
