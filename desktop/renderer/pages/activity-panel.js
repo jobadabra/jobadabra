@@ -18,11 +18,10 @@ import {renderDraft, showDraftIntro} from './strategy-review.js';
 import {goStep} from './wizard.js';
 import {showCvEmail} from './cv-email-consent.js';
 import {CV_FILES} from '../cv-files.js';
-import {KIND, kindOf, nameOf, capital, outcome, refreshGmailConnection} from './activity-basics.js';
+import {KIND, kindOf, nameOf, capital, outcome, refreshGmailConnection, runButton} from './activity-basics.js';
 import {lastActivity, renderActivity} from './activity-render.js';
 import {mountInDrawer, pinDefault, runsTabShown, showRunsTab} from './runs-tab.js';
 import {runTone, slotOf} from '../toast-tone.js';
-import {rerunTask} from './activity-problem-box.js';
 // The bar's action: hide the open panel, watch what's running, or see the details.
 export function barLabel() {
   $('activity-open').textContent = !$('activity-panel').hidden ? t('pagesStatus.hideActivity') : lastActivity?.running ? t('pagesStatus.viewProgress') : t('pagesStatus.detailsUp');
@@ -81,7 +80,7 @@ export function announceEnded(run) {
   const said = unread ? completionText(getLocale(), unread) : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
   const stop = aiStop(run);   // the person's own AI stopped: the reason is the title, and the one step is the button (owner, 14 Dec 2026)
   // Whose side it is, and Try again (owner, 16 Dec 2026, via coordinator 27; words approved as rendered): the person's own AI, or an answer we could not use (reported to us).
-  if (stop) { const words = stopToast(stop, kind.name, getLocale()); toastMessage({title: words.title, body: `${words.body}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopToast.label(getLocale()), run: () => rerunTask(run)},
+  if (stop) { const words = stopToast(stop, kind.name, getLocale()); toastMessage({title: words.title, body: `${words.body}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopToast.label(getLocale()), run: () => runButton(kindOf(run))?.click()}   /* the task's own Run button, as the run card's Run again (pages/activity-problem-box.js rerunKind; importing it closes a cycle) */,
     target: {run: run.id}, tone: words.ours ? 'bad' : 'warn', ...raised(run)}); return; }
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }
