@@ -2,6 +2,8 @@
 // Why (10 Nov 2026, cs 3/4, owner chose Build it now): the one exception is the press of the auto night that submit-gate.js permitted, let through by `allow` below; fill and readiness keep the full net.
 // Every request the night's browser makes goes through `net`: a form submission (a POST that navigates a page) or a POST/PUT whose address ends in a submit or apply word is refused and counted. A CV upload on choice
 // (a multipart POST that is not a navigation) goes through: the fill needs it. A word list is a safety floor here, never a meaning. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {SETTLE_MS, settlePending} from './settle.mjs';
+
 const SUBMIT_PATH = /\/(submit|apply|applications?)(\.json)?\/?$/i;
 
 // Pure: is this request a submit? `request` is {method, url, navigation}.
@@ -28,7 +30,6 @@ export async function net(context, {allow = () => false, refused = () => {}} = {
   return state;
 }
 
-export const SETTLE_MS = 3000;
 /** The page's own CDP interception for its way out: every submit-like send is refused (counted in `guard.blocked`), the rest goes on; each verdict is kept in `guard.pending`. -> the session, or null. */
 async function wayOut(page, guard) {
   const cdp = await Promise.resolve().then(() => page.context().newCDPSession(page)).catch(() => null);
@@ -52,8 +53,7 @@ export async function leave(page, guard) {
   if (!page || page.isClosed?.()) return;
   await wayOut(page, guard).catch(() => null);   // nothing is let through on the way out, not even the auto night's press (it is over by then)
   await Promise.resolve().then(() => page.goto('about:blank', {timeout: SETTLE_MS})).catch(() => {});
-  // Bounded: a verdict that never settles (a hung browser) never holds the close; the page closes after SETTLE_MS whatever happens.
-  for (const until = Date.now() + SETTLE_MS; guard?.pending?.size && Date.now() < until; ) await Promise.race([Promise.allSettled([...guard.pending]), new Promise(resolve => setTimeout(resolve, 100))]);
+  await settlePending(guard?.pending);   // bounded (ready-fill/settle.mjs): a verdict that never settles never holds the close
   await Promise.resolve().then(() => page.close()).catch(() => {});
 }
 
