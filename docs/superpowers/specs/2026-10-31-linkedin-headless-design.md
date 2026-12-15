@@ -85,7 +85,7 @@ After lt's by-hand check (one press, signed in, LinkedIn answered: 0 jobs kept, 
 - Never solves a captcha or check, never uses an SMS code, never types a password; a login page or checkpoint ends LinkedIn for the run.
 - **Never disguises the browser**: honest user agent (measured: `HeadlessChrome/156`, `navigator.webdriver=false`), no stealth plugin, no UA/fingerprint override. If a signed-in read needs disguise to work, **stop: new owner decision**.
 - The copied session is a credential: Keychain only; never in logs, telemetry, the store, Notion or an upload; deleted when the switch goes off or on sign-out; refreshed only while on; removed from the owned profile at the end of each step.
-- Pace: ≤ 9 pages per run, waits between pages, one LinkedIn step per Find jobs. Warning shown once, in the switch's own row: "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches."
+- Pace: ≤ 9 pages per run, waits between pages, one LinkedIn step per Find jobs. Warning shown once, in the switch's own row: "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches and messages." (15 Dec 2026, owner: "…your job searches and messages", once a sign-in also read LinkedIn messages; 31 Oct: "…only your job searches.")
 - Tests never use the owner's LinkedIn session or Chrome profile (see Test plan).
 - `extension/refused-read.js` NEVER list and `src/sources/refused_reads.py` are **not touched**: this is not the refused-read path.
 
