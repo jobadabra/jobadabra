@@ -74,7 +74,7 @@ export function missedWords(iso) {
 }
 
 /** The one question after an update, for an install set up before the wizard offered Always on (lib/always-on-moments.js 'update'). */
-export const updateWords = () => ({title: t('helperMore.hostedUpdate'), body: t('helperMore.hostedUpdateBody')});
+export const updateWords = () => ({title: t('helperMore.hostedUpdate'), body: `${t('helperMore.hostedWizardLine')}.`, lines: [t('helperMore.hostedWizardAgree')]});   // one line, and the one line of the yes (owner, 15 Dec 2026: smooth, no extra step)
 
 /** The question after the first search that found jobs: {title, body, lines}. `latest`: no search ran since, so the number is that search's. Says nothing about filling forms on our servers: that needs the owner's switch and the person's own yes. */
 export const firstWords = ({count = 0, latest = false, pro = false} = {}) => ({title: t('helperMore.hostedFirst'),

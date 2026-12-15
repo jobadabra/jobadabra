@@ -82,3 +82,22 @@ test('a turn-on that fails after the yes says so, and is not taken for a no', as
   assert.deepEqual(said.map(([, body, , tone]) => [body, tone]), [['Our servers did not answer.', 'warn']]);
   assert.ok(!calls.includes('off'), 'not marked as a no: the first search that finds jobs offers it again');
 });
+
+// Owner, 15 Dec 2026: "This auto enablement of Always on should be very smooth … The user shouldn't feel as more information to process or big extra step."
+test('the press on "Go to my jobs" is the yes: the line beside it says so while the switch is on, and no second dialog opens', async () => {
+  const finish = bar();
+  await buildRow(finish, {pilot: {hostedState: async () => OPEN, emailConsentView: async () => ({address: 'alex@example.com'})}});
+  const agree = doc.getElementById('setup-always-on-agree'), toggle = doc.getElementById('setup-always-on-on');
+  assert.equal(agree.hidden, false);
+  toggle.checked = false; toggle.dispatch('change');
+  assert.equal(agree.hidden, true, 'switched off: nothing to agree to');
+  const asked = [];
+  const app = {hostedOn: async given => { asked.push(given); return asked.length === 1 ? {ok: false, needsConsent: 3} : {ok: true}; }};
+  const {calls, pilot} = recorder(), before = globalThis.window.pilot;
+  globalThis.window.pilot = {...before, ...app, notifyState: async () => null};
+  try {
+    assert.equal(await finishAlwaysOn({pilot, picked: true, typedEmail: 'alex@example.com'}), 'on');
+  } finally { globalThis.window.pilot = before; }
+  assert.deepEqual(asked, [{email: 'alex@example.com'}, {email: 'alex@example.com', agreed: 3}], 'the consent version answered by the press itself (cloud-consent-ask.js), the address with it');
+  assert.deepEqual(calls, ['shown update']);
+});

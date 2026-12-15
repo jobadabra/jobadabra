@@ -46,14 +46,16 @@ export function init() {
       const go = $('hosted-moment-go'), email = hosted.email || hosted.shared || '';
       $('hosted-moment-body').replaceChildren();
       if (first) draft.value ||= email;   // the field always shows, with the known address in it: the person sees where the jobs go
-      const turnOn = bindHostedOffer({body: $('hosted-moment-body'), button: go, email: first ? '' : email, emailField: () => emailField('hosted-moment-email'), draft,
-        turnOn: turnOnAsked, onSuccess: async sentTo => {
+      // The update question (lib/always-on-moments.js 'update'): its press is the yes, said in its one line, so no second dialog; its field has no helper line (owner, 15 Dec 2026: "very smooth").
+      const update = moment.moment === 'update';
+      const turnOn = bindHostedOffer({body: $('hosted-moment-body'), button: go, email: first ? '' : email, emailField: () => (update ? emailField('hosted-moment-email', undefined, '') : emailField('hosted-moment-email')), draft,
+        turnOn: update ? given => turnOnAsked(given, {ask: async () => true}) : turnOnAsked, onSuccess: async sentTo => {
           dialog.close();
           toastMessage(t('pagesFocusReports.alwaysOn'), await turnedOnText(sentTo), NO_PLACE.itself, 'good');
           window.dispatchEvent(new Event('hosted-changed'));
           window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
         }});
-      if (first) $('hosted-moment-body').append(...words.lines.map(line => el('p', 'muted small', line)));
+      $('hosted-moment-body').append(...(words.lines || []).map(line => el('p', 'muted small', line)));
       go.onclick = turnOn;
       await window.pilot.hostedMomentShown(moment.moment);   // once: recorded as it opens, so Escape or Not now never brings it back
       dialog.showModal();

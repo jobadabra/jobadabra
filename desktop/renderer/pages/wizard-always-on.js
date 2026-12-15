@@ -1,49 +1,64 @@
-// Always on in the setup wizard: a switch on the strategy screen's finish bar, ON by default, and the one yes at Finish.
-// Owner, 15 Dec 2026 ("we should have this setting in the wizard, being on/enabled by default" · "the user should be aware we're activating this"), asked via AskUserQuestion:
-// "Yes, build it (Recommended)": a ticked box is not a yes (EU: Planet49, GDPR recital 32), so Finish opens the existing consent question once and only Agree turns it on.
+// Always on in the setup wizard: one light switch row on the strategy screen's finish bar, ON by default, and the yes folded into "Go to my jobs".
+// Owner, 15 Dec 2026 ("we should have this setting in the wizard, being on/enabled by default" · "the user should be aware we're activating this" ·
+// "Shouldn't complicate/clutter the wizard setup more than it is right now"): one title, one line with the address inline, one line beside the button.
 // Guard: test/unit/renderer/wizard-always-on.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
-import {icon} from '../icons.js';
 import {turnOnAsked} from '../cloud-consent-ask.js';
 import {turnedOnText, validEmail} from '../hosted-suggestion.js';
-import {emailField} from '../hosted-step-parts.js';
-import {HELPER} from '../hosted-words.js';
 import {NO_PLACE} from '../targets.js';
 import {LINK as PROTECT} from '../always-on-protect-words.js';
 import {openProtect} from './always-on-protect.js';
 
-/** The switch row, built once before the finish button: switch, name, one line, the e-mail it uses, and "How we protect your data". pilot: injectable for tests. */
-export async function buildRow(bar = document.getElementById('setup-finish'), {pilot = window.pilot} = {}) {
-  if (!bar || document.getElementById('setup-always-on')) return;
+const $ = id => document.getElementById(id);
+// A small link inside the row's sentence (not a button: it reads as part of the line).
+function inlineLink(text, run) {
+  const link = Object.assign(el('a', 'setup-always-on-link', text), {href: '#'});
+  link.addEventListener('click', event => { event.preventDefault(); run(); });
+  return link;
+}
+
+/** The switch row, built once before the finish button: the switch, "Always on", one line with the address (or a small field when the CV gave none) and "How we protect your data". pilot: injectable for tests. */
+export async function buildRow(bar = $('setup-finish'), {pilot = window.pilot} = {}) {
+  if (!bar || $('setup-always-on')) return;
   const now = await pilot.hostedState();
-  if (!now?.available || now.on || !(now.canRun || now.canGetKey) || document.getElementById('setup-always-on')) return;   // our servers off for this build, or on already: nothing to offer
+  if (!now?.available || now.on || !(now.canRun || now.canGetKey) || $('setup-always-on')) return;   // our servers off for this build, or on already: nothing to offer
   const toggle = Object.assign(el('input'), {type: 'checkbox', id: 'setup-always-on-on', checked: true});
   toggle.setAttribute('aria-label', t('helperMore.hostedWizardTitle'));
   const knob = el('span', 'switch', toggle); knob.append(el('span'));
-  const more = el('button', 'secondary with-icon setup-always-on-more', icon('shield'));
-  more.type = 'button'; more.append(PROTECT); more.addEventListener('click', openProtect);
-  // The address it uses, read from the CV (the CV step's e-mail switch reads the same one) and editable here; empty: Always on waits, and says so (owner, 15 Dec 2026: "ask their email … on the wizard").
-  const view = await pilot.emailConsentView?.().catch(() => null);
-  const field = emailField('setup-always-on-email'), input = field.querySelector('input'), hint = field.querySelector('.field-hint');
-  input.value = view?.address || '';
-  const paint = () => { hint.textContent = validEmail(input.value.trim()) ? HELPER : t('helperMore.hostedWizardWaiting'); };
-  input.addEventListener('input', paint); paint();
-  const words = el('span'); words.append(el('span', '', t('helperMore.hostedWizardTitle')), el('span', 'muted small', t('helperMore.hostedWizardText')), field, more);
+  // The address read from the CV (the CV step's e-mail switch reads the same one): shown inline with "change"; none: a small field in the same line.
+  const address = (await pilot.emailConsentView?.().catch(() => null))?.address || '';
+  const input = Object.assign(el('input', 'setup-always-on-email'), {type: 'email', id: 'setup-always-on-email', value: address, placeholder: t('helperMore.hostedWizardEmail'), autocomplete: 'email'});
+  input.setAttribute('aria-label', t('helperMore.hostedEmailQuestion'));
+  const line = el('span', 'muted small setup-always-on-line', `${t('helperMore.hostedWizardLine')} `);
+  if (address) {
+    const shown = el('span', '', `${t('helperMore.hostedWizardTo', {email: address})} · `);
+    input.hidden = true;
+    shown.append(inlineLink(t('helperMore.hostedWizardChange'), () => { shown.hidden = true; input.hidden = false; input.focus(); }));
+    line.append(shown);
+  }
+  line.append(input, ' · ', inlineLink(PROTECT, openProtect));
+  const words = el('span'); words.append(el('span', '', t('helperMore.hostedWizardTitle')), line);
   const row = el('div', 'switch-row', knob); row.id = 'setup-always-on'; row.append(words);
   const options = el('div', 'setup-options'); options.id = 'setup-options';   // the two switches stacked, the finish button beside them
-  bar.querySelector('#finish').before(options);
-  options.append(...[document.getElementById('setup-ready')].filter(Boolean), row);
+  // The yes, in one line beside "Go to my jobs" while the switch is on: that press is the person's own act (owner, 15 Dec 2026: no extra step).
+  const agree = el('p', 'muted small setup-always-on-agree', t('helperMore.hostedWizardAgree')); agree.id = 'setup-always-on-agree';
+  const go = el('div', 'setup-go'); go.id = 'setup-go';
+  bar.querySelector('#finish').before(options, go);
+  options.append(...[$('setup-ready')].filter(Boolean), row);
+  go.append(agree, $('finish'));
+  toggle.addEventListener('change', () => { agree.hidden = !toggle.checked; });
 }
 
 /**
- * At Finish: the wizard asked, so no update pop-up comes later (lib/always-on-moments.js 'update'). Switched off: an explicit no (`skipped`, never asked again).
- * On: the consent question opens once with the row's address; Agree turns Always on on, Cancel is a no too. No valid address: it waits (off, not a no), and the first-search moment asks with its e-mail field.
- * A turn-on that failed says so; the first-search moment is its second chance too.
+ * At Finish ("Go to my jobs"): the wizard asked, so no update pop-up comes later (lib/always-on-moments.js 'update'). Switched off: an explicit no (`skipped`, never asked again).
+ * On with an address: the press was the yes (the line beside the button said what it agrees to), so the consent version is answered without a second dialog.
+ * No valid address: it waits (off, not a no), and the first-search moment asks with its e-mail field. A turn-on that failed says so; the first-search moment is its second chance too.
  * -> 'on' | 'off' | 'no-address' | 'failed'. say: the window's toast, handed in by the caller (importing startup.js here closes an import cycle); pilot, turnOn: injectable for tests.
  */
-export async function finishAlwaysOn({pilot = window.pilot, picked = document.getElementById('setup-always-on-on')?.checked ?? null, typedEmail = document.getElementById('setup-always-on-email')?.value, turnOn = turnOnAsked, say = () => {}} = {}) {
+export async function finishAlwaysOn({pilot = window.pilot, picked = $('setup-always-on-on')?.checked ?? null, typedEmail = $('setup-always-on-email')?.value,
+  turnOn = given => turnOnAsked(given, {ask: async () => true}), say = () => {}} = {}) {
   // Recorded first and always, the row shown or not: this install went through the wizard, so the pop-up for installs set up before it never comes (Claude review of #4786).
   await pilot.hostedMomentShown('update');
   if (picked === null) return 'off';   // the row was not offered (our servers off for this build): nothing asked
