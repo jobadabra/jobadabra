@@ -13,12 +13,14 @@ export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'f
   'feature_hint',   // a hint at a feature was shown, opened or answered Not now (lib/feature-hints.js; owner, 13 Dec 2026)
   'popup',   // a pop-up shown, a button in it pressed, or closed without one: names only (renderer/popup-events.js; owner, 15 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
-  'ai_setup_state'];   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
+  'ai_setup_state',   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
+  'settings_snapshot', 'setting_changed',   // what this install has switched on, daily and on change (lib/settings-snapshot.js; owner, 15 Dec 2026: Feature adoption)
+  'action'];   // one press of a main action from a fixed list (lib/action-events.js; owner, 15 Dec 2026: "as many analytics as possible")
 export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'interviews', 'strategy', 'settings', 'reports'];
 // What the window may report about use (renderer/usage-signals.js): seconds on a screen, split active/idle, and a click as a control's own name plus its place in the window
 // (whole percents). Anything else is dropped; no label, text or content ever travels.
 /** Signals of use, not steps: they stay out of the crash trail (lib/telemetry-handlers.js). */
-export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty', 'feature_step', 'feature_hint', 'popup'];
+export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty', 'feature_step', 'feature_hint', 'popup', 'settings_snapshot', 'setting_changed', 'action'];   // action: a press, as ui_click
 /** The crash trail's writer, given steps only: a press is no step. */
 export const stepsOnly = note => (event, props) => { if (!USE_SIGNALS.includes(event)) note(event, props); };
 const NAME = /^[a-z][a-z0-9_-]{0,29}$/;   // its own copy, not the window's (renderer/usage-signals.js CONTROL): this side checks what the window sends
@@ -41,10 +43,13 @@ const VERSION = /^\d+\.\d+\.\d+(?:[-.][\w.]{1,20})?$/;
 export const updateStep = (last, now) => VERSION.test(String(last)) && VERSION.test(String(now)) && last !== now ? {from: String(last), to: String(now)} : null;
 const FLUSH_AT = 20, FLUSH_MS = 30_000, QUEUE_MAX = 100;
 
-// Properties: lower-case names, and values that are a flag, a number, or a short word (a mode, a page, a step), scrubbed.
-export function cleanProps(props = {}) {
+// Properties: lower-case names, and values that are a flag, a number, or a short word (a mode, a page, a step), scrubbed. At most 12, or `max`:
+// the settings snapshot carries one flag per setting (lib/settings-snapshot.js FIELDS), still only flags, numbers and short words.
+export const PROPS_MAX = {settings_snapshot: 80};
+/** props {name: value} -> the same with only the first `max` entries, valid names and flag/number/short-word values (scrubbed); anything else is dropped, never thrown on. */
+export function cleanProps(props = {}, max = 12) {
   const out = {};
-  for (const [name, value] of Object.entries(props || {}).slice(0, 12)) {
+  for (const [name, value] of Object.entries(props || {}).slice(0, max)) {
     if (!/^[a-z][a-z0-9_]{0,29}$/.test(name)) continue;
     if (typeof value === 'boolean') out[name] = value;
     else if (typeof value === 'number' && Number.isFinite(value)) out[name] = Math.round(value * 100) / 100;
@@ -74,7 +79,7 @@ export function create({key, host = 'https://eu.i.posthog.com', installId, versi
     try {
       if (!active || !enabled() || !EVENTS.includes(event)) return false;
       queue.push({event, distinct_id: installId, timestamp: new Date(now()).toISOString(),
-        properties: {...cleanProps(props), app_version: version, platform, os: String(os).slice(0, 20), $lib: 'jobadabra', $process_person_profile: false, $geoip_disable: true}});
+        properties: {...cleanProps(props, PROPS_MAX[event]), app_version: version, platform, os: String(os).slice(0, 20), $lib: 'jobadabra', $process_person_profile: false, $geoip_disable: true}});
       if (queue.length > QUEUE_MAX) queue.shift();
       if (queue.length >= FLUSH_AT) void flush();
       else if (timers && !timer) { timer = setTimeout(() => { timer = null; void flush(); }, FLUSH_MS); timer.unref?.(); }

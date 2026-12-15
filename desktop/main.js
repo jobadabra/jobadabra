@@ -4,7 +4,7 @@ import {initializeStartupLocale} from './lib/locale-startup.js';
 import {refreshDeliveryLanguage} from './lib/notification-refresh.js';
 import {ownSecretsPresent} from './lib/secrets.js'; import {registerLocaleHandlers} from './lib/locale-handlers.js';
 import {app, BrowserWindow, clipboard, crashReporter, Menu, desktopCapturer, dialog as systemDialog, ipcMain, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences} from 'electron';
-import {guard as applyChoiceGuard} from './lib/apply-choice-gate.js';
+import {guard as applyChoiceGuard} from './lib/apply-choice-gate.js'; import {countActions} from './lib/action-events.js';
 import {aiNameOf, claudeFamily} from './lib/ai/names.js';
 import {keysOf} from './lib/ai/index.js';
 import {takeoverOffered, takeoverOn} from './lib/claude-ready.js';
@@ -189,7 +189,7 @@ function handlers() {
   // Demo mode: what would reach outside or change this computer answers "demo" instead (lib/demo.js BLOCKED).
   if (DEMO) ipcMain.handle = demo.guard(ipcMain.handle.bind(ipcMain), appLog);
   // End-to-end run: log every call the window makes (the interaction probe reads it, see lib/e2e-ipc.js).
-  ipcMain.handle = applyChoiceGuard(ipcMain.handle.bind(ipcMain), () => storage, appLog);   // first Apply: choose how to apply first (lib/apply-choice-gate.js)
+  ipcMain.handle = applyChoiceGuard(ipcMain.handle.bind(ipcMain), () => storage, appLog); ipcMain.handle = countActions(ipcMain.handle, track);   // first Apply: choose how to apply first (lib/apply-choice-gate.js); then a listed press is counted (lib/action-events.js)
   if (process.env.JOBADABRA_E2E) { globalThis.__jpIpc = []; ipcMain.handle = recordIpc(ipcMain.handle.bind(ipcMain), globalThis.__jpIpc); }
   standInHost({shell, clipboard, app}); watchRunner(() => app.exit(0));   // a test run's calls to the owner's browser, Finder, clipboard and login items are recorded, never made; the app ends when its runner does (lib/e2e-host.js)
   // Notion later: without Notion the app only tries; a tracking action returns notionGate.needs(reason) and the window
