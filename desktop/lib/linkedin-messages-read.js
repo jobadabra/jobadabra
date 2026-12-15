@@ -39,7 +39,7 @@ async function waitFor(cdp, fn, ready, {seen, signal, waitMs, pause}) {
     const wall = wallOf(value?.path);
     if (wall) return {stop: wall};
     if (value && ready(value)) return {value};
-    if (Date.now() >= until) return value ? {value} : {stop: 'failed'};
+    if (Date.now() >= until) return {stop: 'failed'};   // never ready in time: not a page read (an empty conversation is not "nothing new")
     await pause(500);
   }
 }
@@ -64,23 +64,23 @@ export async function readMessages({browser, session, cursor, openCdp = openCdpS
     const options = {seen, signal, waitMs, pause};
     await cdp.send('Page.navigate', {url: INBOX});
     const list = await waitFor(cdp, readList, value => value.items?.length > 0, options);
-    if (list.stop) return (out = {state: list.stop});
-    const items = list.value.items || [];
-    if (!items.length) return (out = {state: 'failed'});   // no conversation link at all: not a messaging page we know; never guessed
+    if (list.stop) return (out = {state: list.stop});   // 'failed' too when no conversation link ever showed: not a messaging page we know; never guessed
+    const items = list.value.items;
     const changed = changedSince(items, cursor), conversations = [], opened = [];
+    let stopped = null;   // why a conversation ended the read early (a wall, a slow-down, Stop, or one that did not load), kept as the read's verdict
     for (const item of changed) {
       await pause(gap());
       if (signal?.aborted) return (out = {state: 'stopped'});
       await cdp.send('Page.navigate', {url: item.url});
       const thread = await waitFor(cdp, readThread, value => value.messages?.length > 0 && value.path.includes(item.thread), options);
-      if (thread.stop) { out = {state: thread.stop}; break; }
+      if (thread.stop) { stopped = thread.stop; break; }
       const messages = thread.value.messages || [];
       const fresh = newMessages(messages, item.name, cursor?.threads?.[item.thread]?.last);
       conversations.push({thread: item.thread, url: item.url, name: item.name, messages: fresh});
       opened.push({thread: item.thread, last: messages.at(-1)?.id || ''});
     }
     const at = new Date(now()).toISOString();
-    out = {...(out.state === 'failed' ? {state: 'done'} : out), conversations, cursor: nextCursor(cursor, items, opened, at), baseline: !cursor?.threads};
+    out = {state: stopped || 'done', conversations, cursor: nextCursor(cursor, items, opened, at), baseline: !cursor?.threads};
     return out;
   } catch {
     return (out = {state: 'failed'});

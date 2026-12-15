@@ -137,3 +137,12 @@ test('which paths are walls', () => {
   assert.equal(wallOf('/checkpoint/lg/login-submit'), 'check');
   assert.equal(wallOf('/messaging/'), null);
 });
+
+test('a conversation that does not load ends the read as failed, never done; what was read before it is kept and it stays changed', async () => {
+  const cursor = nextCursor(null, [item(1)], [], 'x');
+  const r = rig({items: [item(7), item(8), item(1)], threads: {'2-T7': [{id: 'a', from: 'Person 7', text: 'x', other: true}]}});   // 2-T8 shows no message: it never loads
+  const out = await r.run(cursor);
+  assert.equal(out.state, 'failed');
+  assert.deepEqual(out.conversations.map(c => c.thread), ['2-T7']);
+  assert.deepEqual(changedSince([item(7), item(8), item(1)], out.cursor).map(i => i.thread), ['2-T8']);
+});
