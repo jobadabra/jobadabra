@@ -1,8 +1,10 @@
 """What the Insights messages say: the honesty rules shared by both prompts, the weekly report's schema and prompt, and the weekly Telegram text and Notion page body.
 Guarded by tests/unit/ai/test_insights.py."""
+import re
 from html import escape
 
-from .. import notification_cards as cards
+from .. import notification_cards as cards, notification_language
+from ..notion import funnel
 from . import learning, try_line
 from .writing_rules import RULES as WRITING_RULES
 from ..suggestions import DOOR_LABEL_MAX, DOORS
@@ -120,3 +122,36 @@ def weekly_blocks(report, stats):
 def plural(count, singular):
     """'1 application', '4 applications' — a sample size of one is common, and "1 applications" read as a bug."""
     return f"{count} {singular if count == 1 else singular + 's'}"
+
+
+OPEN_ACTIVITY = 'https://www.jobadabra.top/open?view=activity'   # Recent activity, where the whole report is (desktop/lib/app-links.js)
+ACTION_MAX = 80
+
+
+def action_of(change):
+    """The action of one "change" line, as the AI wrote it: the words before its reason ("Clear the backlog of 38 prepared applications in Applying: only 1 went
+    out…" → "Clear the backlog of 38 prepared applications in Applying"), cut at a word when still long. Its reason stays in the whole report."""
+    first = re.split(r'\s*:\s', str(change or '').strip(), maxsplit=1)[0].strip()
+    return first if len(first) <= ACTION_MAX else first[:ACTION_MAX].rsplit(' ', 1)[0].rstrip(',;') + '…'
+
+
+def week_part(report, data, day, locale='en'):
+    """The weekly report as one part of the daily e-mail (jobadabra-web shared/daily-mail.js cleanPart): up to 4 figures from the numbers the report was written from,
+    and the actions of its "change" lines (owner, 15 Dec 2026: "Right now it's too much text. It's like a novel."; picture approved). No AI call; the report is not cut.
+    The reply rate is low (red) only where the funnel itself says so: enough decided applications and below its rule of thumb (src/notion/funnel.py focus)."""
+    say = lambda key, **values: notification_language.render(f'weekly.{key}', values, locale=locale)
+    applications, market = data.get('applications') or {}, data.get('market') or {}
+    good = next((value for key, value in market.items() if key.startswith('good_fit')), None)
+    figures = [{'n': str(applications.get('applied_last_7_days') or 0), 'label': say('figSent')}]
+    if good is not None:
+        figures.append({'n': str(good), 'label': say('figGood')})
+    if market.get('new_last_7_days') is not None:
+        figures.append({'n': str(market['new_last_7_days']), 'label': say('figNew')})
+    steps = (applications.get('funnel') or {}).get('steps') or []
+    reply = steps[2] if len(steps) > 2 else {}   # 💬 Human reply (funnel.STEPS)
+    if reply.get('decided_conversion') is not None and reply.get('benchmark'):
+        low = reply['decided'] >= funnel.MIN_DECIDED and reply['decided_conversion'] < reply['benchmark']
+        figures.append({'n': f"{round(100 * reply['decided_conversion'])}%", 'label': say('figReplied', usual=f"{round(100 * reply['benchmark'])}%"), **({'low': True} if low else {})})
+    return {'id': 'week', 'row': 'app-weekly', 'title': say('week'), 'listTitle': say('toChange'), 'figures': figures,
+            'lines': [action_of(change) for change in (report.get('change') or [])[:3] if action_of(change)],
+            'more': {'text': say('fullReportShort'), 'url': OPEN_ACTIVITY}, 'keys': [f'week:{day}'], 'once': True}

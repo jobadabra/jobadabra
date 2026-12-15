@@ -364,5 +364,12 @@
   "inbox.alreadyLogged": "ℹ️ Уже записано: {label} ({stage})",
   "inbox.tracked": "{emoji} Добавлено: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
   "inbox.updated": "{emoji} Обновлено: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
-  "inbox.added": " Добавлено {fields}."
+  "inbox.added": " Добавлено {fields}.",
+  "weekly.week": "Ваша неделя",
+  "weekly.toChange": "Что изменить",
+  "weekly.fullReportShort": "Полный отчёт",
+  "weekly.figSent": "отправлено за неделю",
+  "weekly.figGood": "подходящих вакансий",
+  "weekly.figNew": "новых вакансий",
+  "weekly.figReplied": "ответов (обычно {usual})"
 }

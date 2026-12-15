@@ -322,5 +322,12 @@
   "inbox.alreadyLogged": "ℹ️ Déjà enregistré : {label} ({stage})",
   "inbox.tracked": "{emoji} Suivie : {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
   "inbox.updated": "{emoji} Mise à jour : {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
-  "inbox.added": " Ajout de {fields}."
+  "inbox.added": " Ajout de {fields}.",
+  "weekly.week": "Votre semaine",
+  "weekly.toChange": "À changer",
+  "weekly.fullReportShort": "Rapport complet",
+  "weekly.figSent": "envoyées cette semaine",
+  "weekly.figGood": "bonnes offres ouvertes",
+  "weekly.figNew": "nouvelles offres",
+  "weekly.figReplied": "réponses (en général {usual})"
 }

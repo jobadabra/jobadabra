@@ -316,5 +316,12 @@
   "inbox.alreadyLogged": "ℹ️ Already logged: {label} ({stage})",
   "inbox.tracked": "{emoji} Tracked: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
   "inbox.updated": "{emoji} Updated: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
-  "inbox.added": " Added {fields}."
+  "inbox.added": " Added {fields}.",
+  "weekly.week": "Your week",
+  "weekly.toChange": "What to change",
+  "weekly.fullReportShort": "Full report",
+  "weekly.figSent": "sent this week",
+  "weekly.figGood": "good fits open",
+  "weekly.figNew": "new jobs",
+  "weekly.figReplied": "replied (usual {usual})"
 }

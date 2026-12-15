@@ -29,6 +29,8 @@ IN_DAILY = ('matches', 'mail')   # what the app's one daily message says itself:
 KINDS = tuple(_QUEUE)
 ROW_OF = {'matches': 'app-matches', 'weekly': 'app-weekly'}   # the row a held kind goes out under; 'activity' (the digest) has none
 _registered = []
+_ALONE = []   # (kind, item, part): a message with its daily-message part, posted alone at flush
+_PART = []   # the daily message's short form of the next queued message (with_part)
 
 
 def channels(env=None):
@@ -99,16 +101,27 @@ def daily(channel, env=None):
     return joined and (channel == 'email' or env.get('JOBADABRA_TRIGGER') == 'Mac schedule')
 
 
+def with_part(part):
+    """The next queue() call's message carries `part`: its short form in the app's one daily e-mail (jobadabra-web shared/daily-mail.js cleanPart; the weekly report's
+    figures and bullets, owner 15 Dec 2026: "too much text… like a novel"). Such a message goes as its own e-mail post, so the site never draws a part for a batch of
+    other messages. Telegram is not changed."""
+    _PART[:] = [part] if part else []
+
+
 def queue(text, markup=None, urgent=False, kind='activity', mail='', presses=()):
     """Hold a message for this run's e-mail. urgent=True sends it at once, alone (an interview notice). kind: 'matches' = the run's one new-matches mail; 'weekly' = the weekly report, its own mail (held by the site for the digest like 'activity', carrying its row);
     'activity' = held by the site for the digest; 'mail' = the mail check's items, 'activity' where the daily message has not joined. mail: the row an urgent message goes out under ('' = none); a held kind uses ROW_OF. A row the person turned off is not sent (True: nothing failed)."""
+    part, _PART[:] = (_PART[0] if _PART else None), []
     if not wants_email():
         return True
     if (mail if urgent else ROW_OF.get(kind, '')) in mail_off() or (kind in IN_DAILY and not urgent and daily('email')):
         return True
     if urgent:
         return _post([(text, markup, presses)], mail=mail)
-    _QUEUE[kind if kind in KINDS else 'activity'].append((text, markup, presses))
+    if part:
+        _ALONE.append((kind if kind in KINDS else 'activity', (text, markup, presses), part))
+    else:
+        _QUEUE[kind if kind in KINDS else 'activity'].append((text, markup, presses))
     if not _registered:
         _registered.append(True)
         atexit.register(flush)
@@ -122,10 +135,15 @@ def flush(kind=None):
         items, _QUEUE[name][:] = list(_QUEUE[name]), []
         if items and not _post(items, kind=name, mail=ROW_OF.get(name, '')):
             ok = False
+        alone = [each for each in _ALONE if each[0] == name]
+        _ALONE[:] = [each for each in _ALONE if each[0] != name]
+        for _name, item, part in alone:
+            if not _post([item], kind=name, mail=ROW_OF.get(name, ''), part=part):
+                ok = False
     return ok
 
 
-def _post(items, urlopen=None, env=None, kind='matches', mail=''):
+def _post(items, urlopen=None, env=None, kind='matches', mail='', part=None):
     env = os.environ if env is None else env
     urlopen = urlopen or urllib.request.urlopen
     key = _key(env)
@@ -140,7 +158,7 @@ def _post(items, urlopen=None, env=None, kind='matches', mail=''):
     buttons = [b for item in items for b in _buttons(item[1])][:6]
     # Why (7 Nov 2026, end-user language design): this install-authenticated mail path supplies explicit delivery context; titles/body and canonical diagnostics are never globally translated.
     locale = notification_language.language(env)
-    body = json.dumps({'language': locale, 'subject': _subject(items, locale), 'html': html, 'buttons': buttons, **({'presses': presses} if presses else {}), **({'kind': 'activity'} if kind in ('activity', 'weekly') else {}), **({'mail': mail} if mail else {})}).encode()
+    body = json.dumps({'language': locale, 'subject': _subject(items, locale), 'html': html, 'buttons': buttons, **({'presses': presses} if presses else {}), **({'kind': 'activity'} if kind in ('activity', 'weekly') else {}), **({'mail': mail} if mail else {}), **({'part': part} if part else {})}).encode()
     request = urllib.request.Request(f'{base}/api/notify/email', data=body, method='POST', headers={'x-api-key': key, 'content-type': 'application/json', 'User-Agent': USER_AGENT})   # Why (5 Nov 2026, hr 6/6 try 5): Cloudflare answers urllib's own agent with 403 1010 before our Worker sees the call
     try:
         with urlopen(request, timeout=20) as response:
