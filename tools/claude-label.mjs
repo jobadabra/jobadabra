@@ -28,15 +28,18 @@ export const LABELS = {
   none: {name: 'Claude: not reviewed', color: 'f97316', description: 'Claude has not reviewed this PR yet; it does when the checks are green, or on "@claude review"'},
   approvedOld: {name: 'Claude: approved' + OLD, color: '86d98d', description: 'Claude approved an earlier head; the newest push is not reviewed yet'},
   changesOld: {name: 'Claude: changes requested' + OLD, color: 'f0a1a8', description: 'Claude asked for changes on an earlier head; the newest push is not reviewed yet'},
+  limit: {name: 'Claude: limit reached', color: 'c5def5', description: 'The Claude plan limit was reached on the current head; comment "@claude review" once it resets'},
 };
 export const ALL = Object.values(LABELS);
 const NOTES = /^Claude: approved · \d+ notes? open$/;
 /** The label of an approved head with `count` of our threads unresolved: one name per count, made the first time a repository needs it. */
 export const notesLabel = count => ({name: `Claude: approved · ${count} ${count === 1 ? 'note' : 'notes'} open`, color: 'fbca04', description: 'Claude approved the current head; fix or answer its open notes, then resolve them'});
 
-/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()). */
-export function wantedLabel(reviews, head, notes = 0) {
+/** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()),
+ * `skipped` = the review of this head was skipped on a plan limit (claude-review.mjs failed() left its note). Why (15 Dec 2026, coordinator 27): "not reviewed" hid that the plan was out. */
+export function wantedLabel(reviews, head, notes = 0, skipped = false) {
   const last = [...(reviews || [])].pop();
+  if (skipped && last?.sha !== head) return LABELS.limit.name;
   if (!last) return LABELS.none.name;
   const approved = last.verdict === 'APPROVE';
   if (last.sha === head && approved && notes) return notesLabel(notes).name;
@@ -69,9 +72,9 @@ export function setLabel(repo, pr, wanted, have, run = gh) {
 export function sync(repo, pr, run = gh, on = enabled()) {
   let wanted = '';
   for (let round = 1; round <= 4; round++) {
-    const {pr: p, reviews, notes} = readPr(repo, pr, run);
+    const {pr: p, reviews, notes, comments = []} = readPr(repo, pr, run);
     if (p.state !== 'OPEN') return wanted;
-    wanted = on ? wantedLabel(reviews, p.head, notes) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
+    wanted = on ? wantedLabel(reviews, p.head, notes, comments.some(c => (c || '').includes(`<!-- claude-review-skipped sha=${p.head} -->`))) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
     const changed = setLabel(repo, pr, wanted, p.labels, run);
     console.log(`claude-label: #${pr} → ${wanted || '(reviewer off: no label)'}${changed ? '' : ' (unchanged)'}`);
     if (!changed) break;

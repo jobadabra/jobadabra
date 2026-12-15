@@ -176,6 +176,13 @@ class ClaudeReviewTest(unittest.TestCase):
             talks_about_quotas = {'type': 'user', 'message': {'content': 'the diff adds a quota check and retries on 429 too many requests, rate limit reached'}}
             self.assertNotEqual(failed([talks_about_quotas, {'type': 'result', 'is_error': True, 'result': 'Unsupported event type: push'}]).returncode, 0)
             self.assertNotEqual(failed([talks_about_quotas]).returncode, 0, 'no error result at all is not a plan limit')
+            # Runs 49474812275, 49474666233 (15 Dec 2026): the plan's weekly limit, answered in 3 s as an error the words above do not name: 0 cost, 1 turn, no review written. It is a skip too.
+            weekly = {'type': 'result', 'subtype': 'success', 'is_error': True, 'num_turns': 1, 'total_cost_usd': 0, 'duration_ms': 2900, 'result': "You've hit your weekly limit · resets Dec 18"}
+            self.assertEqual(failed([weekly]).returncode, 0)
+            self.assertIn('plan limit is reached', failed([weekly]).stdout)
+            self.assertNotEqual(failed([{**weekly, 'total_cost_usd': 0.42, 'num_turns': 9}]).returncode, 0, 'a run that reached the model and failed stays red')
+            self.assertNotEqual(failed([{**weekly, 'is_error': False}]).returncode, 0, 'a result without an error is not a plan limit')
+            self.assertNotEqual(failed([{k: v for k, v in weekly.items() if k not in ('num_turns', 'total_cost_usd')}]).returncode, 0, 'no cost or turns said: only the words decide')
 
     def test_a_skipped_review_leaves_one_note_on_the_pr_per_head(self):
         """Gitar's finding on #4119: nothing on the PR said why READY never came. The note carries a marker, so a second skip of the same head posts nothing."""

@@ -36,6 +36,20 @@ class ClaudeLabelTest(unittest.TestCase):
             got = node(f'm.ourReviews([{json.dumps(review)}])', REVIEW)
             self.assertEqual([r['verdict'] for r in got], [verdict], text)
 
+    def test_a_head_skipped_on_the_plan_limit_says_limit_reached_until_it_is_reviewed(self):
+        """15 Dec 2026 (#4772-#4774, coordinator 27): the plan was out and the label said "not reviewed"; the skip note of THIS head now reads as "limit reached". A review of the head wins over the
+        skip, and a skip of an older head says nothing about the new one."""
+        A, B = 'a' * 40, 'b' * 40
+        self.assertEqual(node(f"m.wantedLabel([], '{A}', 0, true)"), 'Claude: limit reached')
+        self.assertEqual(node(f"m.wantedLabel([{{sha: '{B}', verdict: 'APPROVE'}}], '{A}', 0, true)"), 'Claude: limit reached')
+        self.assertEqual(node(f"m.wantedLabel([{{sha: '{A}', verdict: 'APPROVE'}}], '{A}', 0, true)"), 'Claude: approved')
+        self.assertEqual(node(f"m.wantedLabel([], '{A}')"), 'Claude: not reviewed')
+        pr = lambda comments: {'data': {'repository': {'pullRequest': {'number': 7, 'state': 'OPEN', 'isDraft': False, 'title': 't', 'headRefOid': A, 'baseRefName': 'main', 'headRepository': {'nameWithOwner': 'o/r'},
+              'commits': {'nodes': []}, 'reviews': {'nodes': []}, 'reviewThreads': {'nodes': []}, 'comments': {'nodes': [{'body': c} for c in comments]}, 'labels': {'nodes': [{'name': 'Claude: limit reached'}]}}}}}
+        for comments, label in [([f'skipped\n<!-- claude-review-skipped sha={A} -->'], 'Claude: limit reached'), ([f'skipped\n<!-- claude-review-skipped sha={B} -->'], 'Claude: not reviewed')]:
+            answer = json.dumps(json.dumps(pr(comments)))
+            self.assertEqual(node(f"m.sync('o/r', 7, (...a) => a[1] === 'graphql' ? {answer} : '', true)"), label)
+
     def test_the_label_is_set_alone_removing_the_other_claude_labels_and_created_once(self):
         calls = node("(() => { const seen = []; m.setLabel('o/r', 7, 'Claude: approved', ['Claude: not reviewed', 'bug'], (...a) => { seen.push(a.slice(0, 3).join(' ')); if (a[0] === 'pr' && a.includes('--add-label') && seen.filter(s => s.startsWith('pr edit')).length === 1) throw new Error(\"'Claude: approved' not found\"); }); return seen; })()")
         self.assertEqual(calls, ['pr edit 7', 'label create Claude: approved', 'pr edit 7', 'pr edit 7'])   # add (refused: no such label), create, add again, remove "not reviewed"; "bug" untouched

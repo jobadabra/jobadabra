@@ -260,11 +260,21 @@ export function post(env = process.env, run = gh) {
   try { const line = usageLine(JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8'))); if (line) summary(line); } catch { /* no execution file: no usage line */ }
 }
 
+/** True when the run's last result says the Claude plan is out: its words (planLimitHit), or its shape: an error with 0 cost after at most 1 turn, so no model call was paid for.
+ * Why (15 Dec 2026, #4772-#4774): the plan hit its weekly limit and every review answered in 3 s with is_error, cost 0 and 1 turn, in words the regex did not know; each job went red as "not a plan limit"
+ * and the label kept "not reviewed" (coordinator 27: "an instant result with is_error true, cost 0 and 1 turn … must count as a plan limit"). A run that reached the model costs more than 0, so a real
+ * failure after it still stays red. */
+export function planLimitOf(messages) {
+  if (planLimitHit(finalError(messages))) return true;
+  const result = [...(Array.isArray(messages) ? messages : [])].reverse().find(m => m?.type === 'result');
+  return !!result?.is_error && result.total_cost_usd === 0 && Number.isInteger(result.num_turns) && result.num_turns <= 1;
+}
+
 /** After a failed Review step: a plan limit is a green job with one clear line and ONE note on the PR per head (the review is skipped, nothing is blocked, the owner sees why); any other failure stays red. */
 export function failed(env = process.env, run = gh) {
   let messages = [];
   try { messages = JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8')); } catch { /* no execution file: nothing says it was a plan limit */ }
-  if (!planLimitHit(finalError(messages))) throw new Error('claude-review: the Review step failed (not a plan limit): see its log');
+  if (!planLimitOf(messages)) throw new Error('claude-review: the Review step failed (not a plan limit): see its log');
   summary(`Claude review of #${env.PR} skipped: the Claude plan limit is reached (it resets by itself); no review of this head, nothing is blocked.`);
   const mark = `<!-- claude-review-skipped sha=${env.HEAD} -->`;
   if (!env.HEAD || !env.GITHUB_REPOSITORY) return;
