@@ -306,7 +306,7 @@ export function paletteCommands() {
   button('jobs', 'apply-open', 'apply fill forms');
   // Add and Check apply readiness live in the ••• beside Find jobs (owner, 8 Dec 2026): their buttons are out of sight, so the sweep skips them; each entry presses its button.
   // The three flows behind "+ Add" keep their own entries too: each opens its flow directly.
-  [['add-open', labelOf($('add-open')), $('add-open').title, 'add new job application message update recruiter'],
+  [['add-open', t('pagesActivity.addJob'), $('add-open').title, 'add new job application message update recruiter'],
    ['triage-open', labelOf($('triage-open')), $('triage-open').title, 'check apply readiness kits forms ready prepare triage'],
    ['import-open', finalText('addJob'), finalText('addJobHint'), 'add job link paste posting'],
    ['applied-open', finalText('addApplication'), finalText('addApplicationHint'), 'track add application applied elsewhere outside'],

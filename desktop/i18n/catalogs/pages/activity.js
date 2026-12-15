@@ -1,6 +1,8 @@
 // Reusable dynamic page labels in all seven supported display languages.
 const locales = ["en","de","fr","it","es","ro","ru"];
 const rows = {
+  addBoard: ["Add a job board…","Jobportal hinzufügen…","Ajouter un site d’offres…","Aggiungi un sito di annunci…","Añadir un portal de empleo…","Adaugă un portal de joburi…","Добавить сайт вакансий…"],
+  addJob: ["Add a job","Job hinzufügen","Ajouter une offre","Aggiungi un'offerta","Añadir una oferta","Adaugă un job","Добавить вакансию"],
   readBoard: ["Read this board","Dieses Jobportal lesen","Lire ce site d’offres","Leggi questo portale","Leer este portal","Citește acest portal","Прочитать эту доску вакансий"],
   discovery: ["DISCOVERY","ENTDECKUNG","DÉCOUVERTE","SCOPERTA","DESCUBRIMIENTO","DESCOPERIRE","ПОИСК"],
   boardLogin: ["A job list behind a sign-in: opens it in your Chrome, you sign in there, then it reads the list","Eine Jobliste mit Anmeldung: Öffnet sie in deinem Chrome. Du meldest dich dort an, dann wird die Liste gelesen.","Une liste nécessitant une connexion : elle s’ouvre dans votre Chrome, vous vous connectez, puis la liste est lue.","Un elenco che richiede l’accesso: si apre nel tuo Chrome, accedi e poi viene letto.","Una lista que requiere inicio de sesión: se abre en tu Chrome, inicias sesión y después se lee.","O listă care necesită autentificare: se deschide în Chrome, te autentifici, apoi lista este citită.","Список с авторизацией: открывается в вашем Chrome, вы входите, затем приложение читает список."],
