@@ -26,8 +26,12 @@ class IndexBesideSearchTest(unittest.TestCase):
         self.addCleanup(regions.stop)
 
     def keep(self, age):
-        fetched = (datetime.now(timezone.utc) - age).isoformat(timespec='seconds')
+        fetched = (datetime.now(timezone.utc) - age).isoformat(timespec='seconds')   # clock: relative the copy's age against load_beside's own now
         self.cache.write_text(json.dumps({'fetched': fetched, 'etag': '"v1"', 'regions': ['europe'], 'feeds': OLD}))
+
+    def checks_end(self):
+        for check in [thread for thread in threading.enumerate() if thread.name == employer_index.CHECK_THREAD]:
+            check.join(5)
 
     def slow_server(self, release):
         def get(url, headers):
@@ -43,15 +47,16 @@ class IndexBesideSearchTest(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 1, 'the search waited for the download')
         self.assertEqual([feed['slug'] for feed in feeds], ['oldco'])
         release.set()
-        employer_index.BESIDE[-1].join(5)
+        self.checks_end()
         self.assertEqual([feed['slug'] for feed in json.loads(self.cache.read_text())['feeds']], ['newco'])
 
     def test_a_fresh_copy_starts_no_check(self):
         self.keep(timedelta(minutes=5))
-        before = len(employer_index.BESIDE)
-        feeds = employer_index.load_beside(self.cache, get=lambda *_: self.fail('asked the server'), mint=lambda *_: '')
+        asked = []
+        feeds = employer_index.load_beside(self.cache, get=lambda *call: asked.append(call), mint=lambda *_: '')
+        self.checks_end()
         self.assertEqual([feed['slug'] for feed in feeds], ['oldco'])
-        self.assertEqual(len(employer_index.BESIDE), before)
+        self.assertEqual(asked, [])
 
     def test_with_no_copy_the_first_search_downloads_it(self):
         feeds = employer_index.load_beside(self.cache, get=lambda url, headers: (200, json.dumps({'feeds': NEW}), '"v2"'), mint=lambda *_: '')
@@ -91,7 +96,7 @@ class IndexBesideSearchTest(unittest.TestCase):
         began = time.monotonic()
         with mock.patch('builtins.print'):
             feeds = employer_index.load_beside(self.cache, get=down, mint=lambda *_: '', retry_wait=0)
-            employer_index.BESIDE[-1].join(5)
+            self.checks_end()
         self.assertLess(time.monotonic() - began, 2)
         self.assertEqual([feed['slug'] for feed in feeds], ['oldco'])
         self.assertEqual([feed['slug'] for feed in json.loads(self.cache.read_text())['feeds']], ['oldco'])

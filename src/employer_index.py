@@ -212,7 +212,7 @@ def _read(cache):
         return None
 
 
-BESIDE = []   # the checks load_beside started, newest last (tests join them)
+CHECK_THREAD = 'index-check'   # the check beside a search (tests wait for it by this name)
 INDEX_LOCK = 'index'   # one download at a time per data folder: the app's check at start, after setup, beside a search
 FIRST_WAIT = 120   # seconds a search with no copy waits for a download already running, rather than starting a second one
 
@@ -255,9 +255,7 @@ def load_beside(cache=None, **options):
     except ValueError:
         fresh = False
     if not fresh:
-        check = threading.Thread(target=_locked, args=(cache, options), daemon=True, name='index-check')
-        BESIDE.append(check)
-        check.start()
+        threading.Thread(target=_locked, args=(cache, options), daemon=True, name=CHECK_THREAD).start()
     return stored['feeds']
 
 
