@@ -40,3 +40,8 @@
 /* The Settings → Notifications card borrowed by the Test pop-up: no box inside the dialog's own box (owner, 5 Nov 2026). */
 .aon-notify-dialog .setting.panel { border: 0; box-shadow: none; background: none; padding: 0; margin: 0; }
 .aon-notify-dialog .panel-lead { display: none; }
+/* Setup's last step: Ready to send and Always on stacked on the left, the finish button right (pages/wizard-always-on.js). */
+.setup-options { display: flex; flex-direction: column; gap: var(--sp-4); margin-inline-end: auto; }
+.setup-options #setup-ready { margin-inline-end: 0; }
+.setup-options .setup-always-on-more { align-self: flex-start; margin-top: var(--sp-2); }
+.setup-options #setup-always-on-email { max-width: 40ch; }   /* an address, sized to one (design system: short text ≤ 40ch) */

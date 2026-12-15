@@ -7,7 +7,9 @@ import {firstWords, missedWords} from '../../../renderer/hosted-words.js';
 const HOUR = 3600 * 1000;
 const at = (h, m = 0) => new Date(2026, 10, 2, h, m).getTime();
 // A Mac that last searched at 3:00 with a 4-hour schedule: due at 7:00.
-const base = (patch = {}) => ({setupDone: true, lastSearchAt: new Date(at(3)).toISOString(), schedule: {search: 4}, ...patch});
+// Its update question was answered already (the wizard asked, or an earlier start): the moments below are tested on their own.
+const ASKED = {moments: {update: '2026-12-15T00:00:00.000Z'}};
+const base = (patch = {}) => ({setupDone: true, lastSearchAt: new Date(at(3)).toISOString(), schedule: {search: 4}, hostedSearch: ASKED, ...patch});
 const fake = settings => {
   const store = {settings: () => settings, saveSettings: patch => { Object.assign(settings, patch); }};
   return store;
@@ -78,7 +80,7 @@ test('the words: the due time in the person\'s own clock, honest about asleep or
 });
 
 test('the first search that ended is asked about once, also after a restart; a stopped first search and any later one are not', () => {
-  const settings = {setupDone: true}, again = () => createMoments(fake(settings));
+  const settings = {setupDone: true, hostedSearch: ASKED}, again = () => createMoments(fake(settings));
   const moments = again();
   moments.searched({trigger: 'first', stopped: true});
   assert.equal(moments.next(), null, 'stopped: nothing was found yet');
@@ -116,4 +118,20 @@ test('the first question says what the plan gives, and promises no form filling 
   assert.match(firstWords({count: 1, latest: true}).body, /found 1 job\./);
   assert.doesNotMatch(firstWords({count: 24, latest: false}).body, /\d/);
   for (const words of [free, pro]) assert.doesNotMatch(JSON.stringify(words), /form|submit|appl(y|ies|ication)/i);
+});
+
+// Owner, 15 Dec 2026: "popup to be enabled on app update, for old installs" (asked via AskUserQuestion: "Yes, once (Recommended)").
+test('an install set up before the wizard offered Always on is asked once after the update; never after a Skip, never during setup, never twice', () => {
+  const ask = hostedSearch => createMoments(fake({setupDone: true, ...(hostedSearch ? {hostedSearch} : {})})).next();
+  assert.deepEqual(ask(null), {moment: 'update'}, 'an old install that never answered');
+  assert.equal(ask({skipped: true}), null, 'Skip in the wizard, or turned off: an explicit no is never asked again');
+  assert.equal(ask({on: true}), null, 'on already');
+  assert.equal(ask(ASKED), null, 'asked once (the wizard records it at Finish)');
+  assert.equal(createMoments(fake({setupDone: false})).next(), null, 'still in setup: the wizard asks there');
+  const settings = {setupDone: true}, moments = createMoments(fake(settings));
+  moments.shown('update');
+  assert.equal(moments.next(), null, 'shown once: Not now or Escape never brings it back');
+  const missed = base({hostedSearch: {}});
+  const both = createMoments(fake(missed)); both.note(at(9));
+  assert.equal(both.next().moment, 'missed', 'a missed check, when there is one, is the better moment to ask');
 });

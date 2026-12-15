@@ -5,7 +5,7 @@
 import {nextAt} from './schedule.js';
 
 /** The moments the window may say it showed. */
-export const MOMENTS = Object.freeze(['first', 'missed']);
+export const MOMENTS = Object.freeze(['first', 'missed', 'update']);
 
 // Why (2 Nov 2026): the schedule ticks every 10 minutes and announces a search a minute ahead (lib/schedule.js), so a Mac that was awake with the app open starts it within ~11 minutes; later than 30 means it was not running.
 export const MISSED_GRACE_MS = 30 * 60 * 1000;
@@ -32,11 +32,14 @@ export function createMoments(storage, {available = () => true, busy = () => fal
       storage.saveSettings({hostedSearch: {...state, moments: {...state.moments, firstDue: storage.settings().lastSearchAt || new Date().toISOString()}}});
     },
     next() {
-      const {on, moments = {}} = mine();
+      const {on, skipped, moments = {}} = mine();
       if (on || !available()) return null;
       if (moments.firstDue && !moments.first) return {moment: 'first', latest: moments.firstDue === storage.settings().lastSearchAt};
-      if (!missed || moments.missed) return null;
-      return {moment: 'missed', at: new Date(missed.at).toISOString()};
+      if (missed && !moments.missed) return {moment: 'missed', at: new Date(missed.at).toISOString()};
+      // Why (15 Dec 2026, owner: "popup to be enabled on app update, for old installs", asked via AskUserQuestion: "Yes, once (Recommended)"): an install set up before the wizard
+      // offered Always on is asked once. Never after a Skip or a Turn off (`skipped`), and never for an install whose wizard already asked (it records `update` at Finish).
+      if (!skipped && !moments.update && storage.settings().setupDone) return {moment: 'update'};
+      return null;
     },
     shown(moment, now = Date.now()) {
       const state = mine();

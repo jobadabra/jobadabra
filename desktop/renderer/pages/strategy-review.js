@@ -178,7 +178,9 @@ async function finishSetup() {
   openView('jobs');
   loadJobs();
   // Jobs opens on the big Find jobs card (pages/jobs-find.js): the first search starts when the person presses it (owner, 24 Oct 2026).
-  import('./missing-facts-open.js').then(page => page.openOnceAfterSetup()).catch(() => {});   // the most important missing fact, asked once (lib/missing-facts.js)
+  // Always on's one yes first (pages/wizard-always-on.js), then the most important missing fact: two questions never open at once.
+  import('./wizard-always-on.js').then(page => page.finishAlwaysOn()).catch(() => {})
+    .then(() => import('./missing-facts-open.js')).then(page => page.openOnceAfterSetup()).catch(() => {});   // asked once (lib/missing-facts.js)
 }
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).

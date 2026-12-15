@@ -73,6 +73,9 @@ export function missedWords(iso) {
     body: t('helperMore.hostedMissedBody')};
 }
 
+/** The one question after an update, for an install set up before the wizard offered Always on (lib/always-on-moments.js 'update'). */
+export const updateWords = () => ({title: t('helperMore.hostedUpdate'), body: t('helperMore.hostedUpdateBody')});
+
 /** The question after the first search that found jobs: {title, body, lines}. `latest`: no search ran since, so the number is that search's. Says nothing about filling forms on our servers: that needs the owner's switch and the person's own yes. */
 export const firstWords = ({count = 0, latest = false, pro = false} = {}) => ({title: t('helperMore.hostedFirst'),
   body: latest ? t('helperMore.hostedFirstBody', {count}) : t('helperMore.hostedFirstLater'), lines: [t(pro ? 'helperMore.hostedFirstPro' : 'helperMore.hostedFirstFree'), STORED]});

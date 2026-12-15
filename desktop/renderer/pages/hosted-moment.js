@@ -7,7 +7,7 @@ import {NO_PLACE} from '../targets.js';
 import {bindHostedOffer, canOffer, turnedOnText} from '../hosted-suggestion.js';
 import {turnOnAsked} from '../cloud-consent-ask.js';
 import {emailField} from '../hosted-step-parts.js';
-import {firstWords, missedWords} from '../hosted-words.js';
+import {firstWords, missedWords, updateWords} from '../hosted-words.js';
 import {jobCounts} from '../jobs-view.js';
 import {el} from '../components.js';
 import {slot} from '../popup-slot.js';
@@ -34,7 +34,7 @@ export function init() {
     if (!moment || !hosted || !canOffer(hosted) || hosted.on) return;
     if (document.querySelector('dialog[open]')) { if (tries > 0) setTimeout(() => ask(tries - 1, pressed), RETRY_MS); return; }
     // One connection pop-up per app open (renderer/popup-slot.js): this one waits its turn; "shown once" is written only when it really opens.
-    const first = moment.moment === 'first', words = first ? await firstOffer(moment).catch(() => null) : missedWords(moment.at);
+    const first = moment.moment === 'first', words = first ? await firstOffer(moment).catch(() => null) : moment.moment === 'update' ? updateWords() : missedWords(moment.at);
     if (!words) return;
     // Why (14 Dec 2026): the first search's question continues the person's own Find jobs press, so a hint shown earlier that day does not push it to tomorrow; at a later start it waits its turn like the others.
     const show = first && pressed ? slot.follow : slot.offer;
