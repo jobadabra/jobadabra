@@ -39,8 +39,8 @@ export function createDiscovery({storage, day, track = () => {}, config = () => 
       state.use.secs = Math.min(state.use.secs + secs, DAY_MS / 1000);
       save();
     },
-    /** The feature to ask about now: {feature, cfg} or null. `isOffered(feature)`: is it off and can it be turned on (the window's own conditions). */
     due,
+    /** The feature to ask about now: {feature, cfg} or null. `isOffered(feature)`: is it off and can it be turned on (the window's own conditions). */
     async next(isOffered) {
       if (!await due()) return null;
       const cfg = config();
