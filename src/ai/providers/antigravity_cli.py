@@ -22,6 +22,10 @@ from .schema import drop_nulls, without_limits
 PARALLEL = 2
 OLDEST = (1, 2, 1)   # the first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026); an older one opens files instead of answering, so it is not asked
 AGENT = 'jobadabra'
+# agy's own task list, the one tool `excludeDefaultComponents` does not take away (google-antigravity/antigravity-cli#1015: 1.2.2, still on 1.5.22). It reads no file, page or
+# command, so an answer after it is still from the text it was given. Why (15 Dec 2026, JOBADABRA-APP-63/-66, an adopter on Windows, agy on 0.9.57): every Tailor CV and kit failed
+# as "used a tool (manage_task)". Only this exact name: any other tool still throws the answer away.
+OWN_TASK_LIST = 'manage_task'
 LIMIT = re.compile(r'resource_exhausted|quota|usage limit|limit reached|rate.?limit|too many requests|\b429\b', re.I)
 SIGNED_OUT = re.compile(r'authentication required|not (?:signed|logged) in|sign in|log ?in again|unauthenticated|\b401\b', re.I)
 LIMIT_TEXT = "Antigravity: your Google AI plan's usage limit is reached, so this AI step is paused; try again later, when the limit resets."
@@ -167,7 +171,8 @@ class Antigravity(CliAdapter):
         result = next((item['result'] for item in reversed(found) if item.get('event') == 'result' and isinstance(item.get('result'), dict)), {})
         if result.get('status') != 'SUCCESS' or out.returncode != 0:
             raise classify(f'{result.get("error") or ""}\n{out.stderr or ""}'.strip() or f'exit code {out.returncode}')
-        used = next((step for step in (item.get('step_update') or {} for item in found) if step.get('step_type') in ('tool', 'subagent')), None)
+        used = next((step for step in (item.get('step_update') or {} for item in found)
+                     if step.get('step_type') in ('tool', 'subagent') and not (step.get('step_type') == 'tool' and step.get('tool_name') == OWN_TASK_LIST)), None)
         if used:   # its name only, never what it read: the line goes to the log
             name = re.sub(r'\W', '', str(used.get('tool_name') or used['step_type']))[:40]
             raise CliUnusable(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')

@@ -266,6 +266,21 @@ class AntigravityTests(unittest.TestCase):
             self.client([{'event': 'step_update', 'step_update': step}, agy_result()]).create(**ask())
         self.assertNotIn('private', str(caught.exception), 'only the name: what it read stays out of the log')
 
+    # Why (15 Dec 2026, JOBADABRA-APP-63/-66, an adopter on Windows): agy keeps its own task list (manage_task) whatever the agent file says (antigravity-cli#1015), and
+    # every Tailor CV and kit failed as "used a tool (manage_task)". The stream as agy prints it: the task-list step first, the answer in the final result.
+    def test_its_own_task_list_is_allowed_by_name_and_every_other_tool_still_throws_the_answer_away(self):
+        plan = {'event': 'step_update', 'step_update': {'conversation_id': 'c', 'step_index': 1, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'manage_task',
+                'tool_info': {'name': 'manage_task', 'parameters': {'action': 'create', 'title': 'Draft the cover letter'}}}}
+        said = {'event': 'step_update', 'step_update': {'conversation_id': 'c', 'step_index': 2, 'state': 'DONE', 'step_type': 'planner_response'}}
+        answer = self.client([plan, said, agy_result(structured_output={'answer': 'yes'})]).create(**ask(output_config=SHAPE))
+        self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'}, 'the final answer after its task list is kept')
+        view = {'event': 'step_update', 'step_update': {'step_type': 'tool', 'tool_name': 'view_file', 'tool_info': {'name': 'view_file', 'output': 'private words'}}}
+        for stream, named in (([plan, view, agy_result()], 'view_file'), ([view, plan, agy_result()], 'view_file'),
+                              ([{'event': 'step_update', 'step_update': {'step_type': 'tool', 'tool_name': 'manage_task_and_read'}}, agy_result()], 'manage_task_and_read'),
+                              ([{'event': 'step_update', 'step_update': {'step_type': 'subagent', 'tool_name': 'manage_task'}}, agy_result()], 'manage_task')):
+            with self.subTest(named=named), self.assertRaisesRegex(contract.AiError, rf'used a tool \({named}\)'):
+                self.client([*stream]).create(**ask())
+
     def test_the_schema_is_in_the_question_and_in_the_second_ask(self):
         """The same run: answers came without two required fields, and the second ask did not say what the fields are either."""
         shape = {'format': {'type': 'json_schema', 'schema': {'type': 'object', 'required': ['score', 'confidence', 'requirements'], 'properties': {

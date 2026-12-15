@@ -215,6 +215,16 @@ test('Antigravity: the prompt on stdin and the rules in a file, never on the com
   assert.deepEqual([answer.usage.input_tokens, answer.usage.cache_read_input_tokens, answer.usage.output_tokens, answer.usage.billing], [70, 30, 7, 'subscription']);
 });
 
+// Why (15 Dec 2026, JOBADABRA-APP-63/-66, an adopter on Windows): agy keeps its own task list (manage_task) whatever the agent file says (antigravity-cli#1015).
+test('Antigravity: its own task list is allowed by its exact name; any other tool still throws the answer away', async () => {
+  const plan = {event: 'step_update', step_update: {step_type: 'tool', tool_name: 'manage_task', tool_info: {name: 'manage_task', parameters: {action: 'create'}}}};
+  assert.equal((await agy([plan, result()]).client.messages.create(ask())).content[0].text.length > 0, true);
+  const view = {event: 'step_update', step_update: {step_type: 'tool', tool_name: 'view_file', tool_info: {name: 'view_file', output: 'private words'}}};
+  for (const stream of [[plan, view, result()], [view, plan, result()]]) {
+    await assert.rejects(agy(stream).client.messages.create(ask()), error => error instanceof AiError && /used a tool \(view_file\)/.test(error.message));
+  }
+});
+
 // Why (owner, 14 Dec 2026, the first real run, "fix this problem"): 0 of 60 jobs scored. An empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents is the documented way.
 test('Antigravity: its own tools and prompt are left out, and an answer it still reached with a tool is thrown away, the tool named and nothing it read', async () => {
   const {client, calls} = agy([{event: 'step_update', step_update: {step_type: 'tool', tool_name: 'view_file', tool_info: {name: 'view_file', output: 'private words'}}}, result()]);
