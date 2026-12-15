@@ -117,5 +117,7 @@ def unread_picks(db_path=None, limit=30):
                 AND origin NOT LIKE 'Tier 1%' AND origin NOT LIKE 'Seed%' ORDER BY priority DESC, checked_at DESC LIMIT ?""", (limit,)).fetchall()
     except sqlite3.Error:
         return []
-    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows]   # origin: which list or search named it
+    from ..ai import employer_names
+    fake = employer_names.not_employers([name for name, _, _ in rows])   # a board's test ad or no employer is never offered (15 Dec 2026: "Please do not apply!")
+    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows if name.strip() not in fake]   # origin: which list or search named it
 

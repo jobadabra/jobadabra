@@ -1,6 +1,12 @@
 {
   "_": "Each AI prompt and the fixed case set that protects it (tools/prompt-cases.mjs; owner, 27 Oct 2026: a prompt change adds the case it fixed, and the set replays on any prompt change). live: manual workflow_dispatch only; compares the selected ref with main on Haiku 5.5 through the API key (.github/workflows/prompt-cases.yml), not a PR check. A prompt in no set: its change says 'Prompt-case: none <why>' until it gets one.",
   "sets": {
+    "employer-name": {
+      "live": false,
+      "about": "Whether a company name on a job ad is a real employer (owner, 15 Dec 2026): a job board's test ad, \"Please do not apply!\", was offered as a site to read; offline stub checks of what is kept.",
+      "cases": ["tests/unit/sources/test_unread_picks_real.py"],
+      "prompts": {"src/ai/employer_names.py": ["TASK"]}
+    },
     "board-words": {
       "live": false,
       "about": "The Central Scout's board search words in each country's language (owner, 12 Nov 2026, asked via AskUserQuestion: \"Scout asks once per country (Recommended)\"): a local board gave 0 jobs for the English word and 5 for its own; offline stub-client checks of what is sent and what the code keeps.",

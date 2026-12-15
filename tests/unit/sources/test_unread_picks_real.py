@@ -1,0 +1,44 @@
+"""A site offered to the person is a real employer's (src/ai/employer_names.py): a job board's test ad taken as an employer is never offered.
+Why (owner, 15 Dec 2026): "Recommended next step" named "Test int. jc.ai (Please do not apply! Bitte nicht bewerben! Veuillez ne pas postuler!)"."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from src.ai import decide, employer_names
+from src.sources import visits
+
+TEST_AD = 'Test int. jc.ai (Please do not apply! Bitte nicht bewerben! Veuillez ne pas postuler!)'
+
+
+class UnreadPicksRealTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = Path(self.tmp.name) / 'jobs.sqlite'
+        with sqlite3.connect(self.db) as db:
+            db.execute('CREATE TABLE scout_candidates (name TEXT, careers TEXT, website TEXT, origin TEXT, status TEXT, priority INTEGER, checked_at TEXT)')
+            db.executemany('INSERT INTO scout_candidates VALUES (?, ?, ?, ?, ?, ?, ?)', [
+                ('Studio Lumière', 'https://studio.example/jobs', '', 'jobs.ch employer', 'none', 85, '2026-12-15'),
+                (TEST_AD, 'https://one.board.example/', '', 'jobs.ch employer', 'none', 85, '2026-12-15'),
+                ('Unjudged AG', 'https://unjudged.example/', '', 'jobs.ch employer', 'none', 75, '2026-12-15')])
+
+    def judged(self, answers):
+        def fake(topic, items, choices, task, **kwargs):
+            self.assertEqual(topic, employer_names.TOPIC)
+            return {key: answers[text] for key, text in items.items() if text in answers}
+        return mock.patch.object(decide, 'decide', fake)
+
+    def test_a_test_ad_is_not_offered_and_a_name_not_judged_stays(self):
+        with self.judged({'Studio Lumière': 'employer', TEST_AD: 'test'}):
+            names = [pick['name'] for pick in visits.unread_picks(self.db)]
+        self.assertEqual(names, ['Studio Lumière', 'Unjudged AG'])
+
+    def test_without_ai_every_pick_stays_as_before(self):
+        with mock.patch.object(decide, 'decide', lambda *a, **k: None):
+            self.assertEqual(len(visits.unread_picks(self.db)), 3)
+
+
+if __name__ == '__main__':
+    unittest.main()
