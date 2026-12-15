@@ -43,6 +43,12 @@ class UnreadPicksRealTest(unittest.TestCase):
             names = [pick['name'] for pick in visits.unread_picks(self.db, limit=2)]
         self.assertEqual(names, ['Studio Lumière', 'Unjudged AG'])
 
+    def test_a_row_with_no_name_is_skipped_not_a_crash(self):
+        with sqlite3.connect(self.db) as db:
+            db.execute('INSERT INTO scout_candidates VALUES (?, ?, ?, ?, ?, ?, ?)', (None, 'https://noname.example/', '', 'jobs.ch employer', 'none', 90, '2026-12-15'))
+        with self.judged({TEST_AD: 'test'}):
+            self.assertEqual([pick['name'] for pick in visits.unread_picks(self.db)], ['Studio Lumière', 'Unjudged AG'])
+
     def test_without_ai_every_pick_stays_as_before(self):
         with mock.patch.object(decide, 'decide', lambda *a, **k: None):
             self.assertEqual(len(visits.unread_picks(self.db)), 3)

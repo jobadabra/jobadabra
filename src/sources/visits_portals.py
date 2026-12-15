@@ -119,5 +119,5 @@ def unread_picks(db_path=None, limit=30):
         return []
     from ..ai import employer_names
     fake = employer_names.not_employers([name for name, _, _ in rows])   # a board's test ad or no employer is never offered (15 Dec 2026: "Please do not apply!")
-    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows if name.strip().lower() not in fake][:max(0, int(limit))]   # origin: which list or search named it
+    return [{'name': name, 'url': url, 'origin': origin or ''} for name, url, origin in rows if name and name.strip().lower() not in fake][:max(0, int(limit))]   # origin: which list or search named it
 
