@@ -268,6 +268,10 @@ async function runSearch(why) {
 
 /** A row's "Score" press: starts the scoring queue for the found jobs without a score (main: the 'refresh' channel's fixed reason 'score'); a refusal is said, never silent. */
 export async function startScoreQueue({builtIn = false} = {}) {   // builtIn: on Built-in AI, this once
+  // The panel follows the run it starts, as a search's press does (runSearch): the run card's "Use Built-in AI" and "Try again" showed the finished run's banner
+  // with no change while the score ran (owner, 15 Dec 2026: "by clicking ... it should happen something. It should disappear this banner").
+  shared.selectedRun = null;
+  setTimeout(refreshActivity, 300);
   const result = await window.pilot.refresh({reason: 'score', ...(builtIn ? {builtIn} : {})}).catch(error => ({ok: false, error: error.message}));
   if (refusal(result)) sayRefused(t('pagesJobsHelp.queueNotStarted'), result, {place: {view: 'jobs'}});
   return result;
