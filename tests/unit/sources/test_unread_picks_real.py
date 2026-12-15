@@ -49,6 +49,13 @@ class UnreadPicksRealTest(unittest.TestCase):
         with self.judged({TEST_AD: 'test'}):
             self.assertEqual([pick['name'] for pick in visits.unread_picks(self.db)], ['Studio Lumière', 'Unjudged AG'])
 
+    def test_when_most_of_the_first_rows_are_test_ads_the_next_rows_fill_the_list(self):
+        ads = [f'Test ad {n} (do not apply)' for n in range(4)]
+        with sqlite3.connect(self.db) as db:
+            db.executemany('INSERT INTO scout_candidates VALUES (?, ?, ?, ?, ?, ?, ?)', [(ad, f'https://ad{n}.example/', '', 'jobs.ch employer', 'none', 99, '2026-12-15') for n, ad in enumerate(ads)])
+        with self.judged({**{ad: 'test' for ad in ads}, TEST_AD: 'test'}):
+            self.assertEqual([pick['name'] for pick in visits.unread_picks(self.db, limit=2)], ['Studio Lumière', 'Unjudged AG'])
+
     def test_without_ai_every_pick_stays_as_before(self):
         with mock.patch.object(decide, 'decide', lambda *a, **k: None):
             self.assertEqual(len(visits.unread_picks(self.db)), 3)
