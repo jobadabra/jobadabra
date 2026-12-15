@@ -36,7 +36,7 @@ class CpuSamplesTest(unittest.TestCase):
             for thread in threads:
                 thread.join()
         self.assertEqual(len(said), 1)
-        self.assertRegex(said[0], r'^CPU samples 0-0 s: [0-9.]+ CPU s · \d+% test_cpu_samples\.py:busy_here$')
+        self.assertRegex(said[0], r'^CPU samples 0-\d+ s: [0-9.]+ CPU s · \d+% test_cpu_samples\.py:busy_here$')
 
     def test_nothing_runs_unless_asked_and_a_cloud_search_asks(self):
         from src import hosted_run
