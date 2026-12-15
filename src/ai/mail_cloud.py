@@ -64,7 +64,9 @@ def cloud(reader, client, seen, *, model=DEFAULT_MODEL, days=DAYS, stats=None):
     results = classify(client, model, [], emails, stats)
     decisions = []
     for i, email in enumerate(emails):
-        result = results.get(i) or {'relevant': False}
+        result = results.get(i)
+        if not result:   # the AI's answer left it out (review on #4780): no decision, so it stays unread and the next run reads it again, never "not relevant" by default
+            continue
         lead = None
         if result.get('relevant') and result.get('kind') == OUTREACH:
             from . import engine

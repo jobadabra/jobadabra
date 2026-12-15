@@ -156,5 +156,13 @@ class MailCloudTests(unittest.TestCase):
         self.assertNotIn('new email(s) decided', out.getvalue())
 
 
+    def test_an_email_the_ai_left_out_of_its_answer_gets_no_decision(self):
+        other = {**PITCH, 'id': '9999aaaabbbbcccc', 'subject': 'Your interview at Zeta', 'date': '2026-12-15T10:00:00+00:00'}
+        client = Client({'results': [OUTREACH]}, LEAD)   # an answer for item 0 only: item 1 is missing
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            decisions = mail_cloud.cloud(Reader([PITCH, other]), client, seen=[])
+        self.assertEqual([d['id'] for d in decisions], [PITCH['id']], 'the one left out stays unread for the next run')
+
+
 if __name__ == '__main__':
     unittest.main()
