@@ -1,7 +1,7 @@
 // The job boards the person adds (lib/job-boards-handlers.js): what is saved, what is refused, what the site is told (a name and a fixed word, never the pasted address), and the answer said once.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {ASKED_FILE, MAX_BOARDS, isOwn, jobBoards, withReads} from '../../../lib/job-boards-handlers.js';
+import {ASKED_FILE, MAX_BOARDS, isOwn, jobBoards, ownBoards, withReads} from '../../../lib/job-boards-handlers.js';
 import {setSiteOff} from '../../../lib/recipes.js';
 
 const URL_ = 'https://harbour.example/search?q=night+nurse&where=leeds';
@@ -49,6 +49,11 @@ test('the same board typed another way is already added (the engine saves its ow
   assert.equal((await boards.check('HTTPS://Harbour.example/search?q=night+nurse&where=leeds')).reason, 'already');
   assert.equal((await boards.add('harbour.example/search?q=night+nurse&where=leeds')).reason, 'already');
   assert.deepEqual(rows.map(row => row.name), ['Harbour Jobs'], 'never a second row for one board');
+});
+
+test('Always on gets only the boards the person added, at the address each search reads', async () => {
+  const rows = [{...ROW, feed: 'https://harbour.example/jobs/{role}'}, {...ROW, name: 'Found', origin: 'Find employers'}, {name: 'A clinic', kind: 'Employer', origin: 'Your list'}];
+  assert.deepEqual(await ownBoards({}, async () => rows), [{url: 'https://harbour.example/jobs/{role}', name: 'Harbour Jobs'}]);
 });
 
 test('at most 10, counting only the boards the person added', async () => {

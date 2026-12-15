@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {wizardFixture} from '../../setup-step-fixture.js';
-import {canRun, config, exportTo, pullInbox, pushConfig, state, testRead, testStart, turnOff, turnOn} from '../../../lib/hosted-search.js';
+import {canRun, config, exportTo, listBoardsWith, pullInbox, pushConfig, state, testRead, testStart, turnOff, turnOn} from '../../../lib/hosted-search.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const FREE = 'JPF1.install-0001.tok';
@@ -28,6 +28,17 @@ function site(routes) {
   };
   return {calls, fetcher};
 }
+
+test('the job boards the person added go with the search; unreadable, nothing is sent and what we hold stays', async (t) => {
+  t.after(() => listBoardsWith(null));
+  const st = store(), s = site({'PUT /api/hosted/config': {ok: true}}), boards = [{url: 'https://harbour.example/jobs?q=nurse', name: 'Harbour Jobs'}];
+  listBoardsWith(async () => boards);
+  assert.equal((await pushConfig(st, {fetcher: s.fetcher})).ok, true);
+  assert.deepEqual(s.calls[0].body.boards, boards);
+  listBoardsWith(async () => { throw new Error('The store did not answer'); });
+  assert.equal((await pushConfig(st, {fetcher: s.fetcher})).ok, false);
+  assert.equal(s.calls.length, 1, 'sent without its boards, our servers would drop them');
+});
 
 test('turning on sends the e-mail and the profile (never a news answer) with the install key, and remembers it', async () => {
   const st = store(), s = site({'PUT /api/hosted/schedule': {ok: true}, 'PUT /api/hosted/config': {ok: true}});

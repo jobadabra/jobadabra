@@ -4,7 +4,8 @@ ORIGIN (one copy, on every store); what the last read gave is data/added_boards.
 Why not through found_boards.read (owner, 15 Dec 2026: "exactly as pasted"): that read drops a board after 3 empty searches and swaps its address for
 its own search form or section; a person's filters must stay, and only the person removes their board.
 Invariants: at most MAX_BOARDS, BOARD_SECONDS for a board's first page, nothing past the lane's end; a refusal is never retried in the run; the pasted
-address never leaves this computer (facts: the site's name and countries only). Tests: tests/unit/sources/test_added_boards.py."""
+address leaves this computer only for Always on, while it is on (owner, 15 Dec 2026; deleted with the rest when it goes off; take() is that run's
+side); facts name the site and countries only. Tests: tests/unit/sources/test_added_boards.py."""
 import json
 import time
 import urllib.parse
@@ -56,6 +57,23 @@ def listed(stores):
     rows.sort(key=lambda row: str(row.get('added') or row.get('created_at') or ''))
     boards = [board(row.get('name'), row.get('feed') or row.get('careers_url') or '') for row in rows]
     return [one for one in boards if one['host'] and one['search_url'].startswith('https://')][:MAX_BOARDS]
+
+
+def take(sent, employers):
+    """Always on (src/hosted_run.py): the boards the app sent with the search, [{url, name}] as jobadabra-web api/hosted-state.js boardsOf keeps them,
+    become this run's added rows; a row the person removed on their computer goes. -> the addresses kept. The site's URL parser writes the {role} of a
+    path as %7Brole%7D: put back, or the board would be asked for that text."""
+    wanted = {}
+    for item in (sent or [])[:MAX_BOARDS]:
+        url = str((item or {}).get('url') or '').replace('%7Brole%7D', '{role}').replace('%7brole%7d', '{role}')
+        if url.startswith('https://') and host_of(url):
+            wanted[url] = str(item.get('name') or host_of(url))[:80]
+    for row in employers.list(active=None):
+        if row.get('kind') == KIND and row.get('origin') == ORIGIN and (row.get('feed') or row.get('careers_url')) not in wanted:
+            employers.remove(row['name'])
+    for url, name in wanted.items():
+        employers.upsert({'name': name, 'kind': KIND, 'origin': ORIGIN, 'active': True, 'careers_url': url, 'feed': url, 'website': f'https://{host_of(url)}/'})
+    return list(wanted)
 
 
 def beside(lane, stores):

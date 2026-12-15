@@ -86,13 +86,20 @@ export async function config(storage, {fetcher} = {}) {
   const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : read('profile.md');
   return {search, profile, cv: ''};
 }
+// The job boards the person added go with the search while Always on is on, and are deleted with the rest (owner, 15 Dec 2026; src/hosted_run.py _boards).
+// lib/job-boards-handlers.js sets the lister at start; before that (tests, a start with no window) no boards are sent.
+let boardsOf = null;
+/** Sets how pushConfig lists the added boards: async storage -> [{url, name}]. */
+export const listBoardsWith = lister => { boardsOf = lister; };
 // A good copy is remembered with its time: the card says when the profile was last copied to our servers (owner, 27 Oct 2026).
 // Invariant: an empty or unreadable profile is never sent, so it cannot replace the good copy there; the next start tries again.
+// The same for the added boards: sent without them, our servers would drop the person's boards, so the push waits for the next one.
 export async function pushConfig(storage, options = {}) {
-  let body, why = 'empty';
+  let body, why = 'empty', boards;
   try { body = await config(storage, options); } catch (error) { why = error.message; }
   if (!body?.profile.trim()) { appLog('hosted', 'profile not sent to our servers', {why}); return {ok: false, error: 'Your profile could not be read just now.'}; }
-  const done = await call(storage, '/api/hosted/config', {method: 'PUT', body, ...options});
+  try { boards = boardsOf ? await boardsOf(storage) : undefined; } catch (error) { appLog('hosted', 'boards not sent to our servers', {why: error.message}); return {ok: false, error: 'Your job boards could not be read just now.'}; }
+  const done = await call(storage, '/api/hosted/config', {method: 'PUT', body: {...body, ...(boards ? {boards} : {})}, ...options});
   if (done.ok) save(storage, {copiedAt: new Date().toISOString()});
   return done;
 }

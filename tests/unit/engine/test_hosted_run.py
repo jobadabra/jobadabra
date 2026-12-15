@@ -108,6 +108,15 @@ class HostedRun(unittest.TestCase):
             self.assertTrue((self.folder / 'config' / name).exists(), name)
         self.assertEqual(json.loads((self.folder / 'config' / 'search.json').read_text()), {'role_keywords': ['sre']})
 
+    def test_the_boards_sent_with_the_config_are_in_the_runs_store(self):
+        """Always on reads the boards the person added on their computer (src/sources/added_boards.py take)."""
+        FakeWorker.config = {**FakeWorker.config, 'boards': [{'url': 'https://harbour.example/jobs?q=nurse', 'name': 'Harbour Jobs'}]}
+        self.assertTrue(hosted_run.pull_config(self.site, 'HR1.r.t', self.folder))
+        from src.stores import sqlite
+        store = sqlite.open_store({'JOBADABRA_DATA_DIR': str(self.folder / 'data')})
+        self.addCleanup(store.matches.db.close)
+        self.assertEqual([(one['name'], one['feed']) for one in store.employers.list(active=None)], [('Harbour Jobs', 'https://harbour.example/jobs?q=nurse')])
+
     def test_state_round_trips_and_the_token_is_the_only_credential(self):
         FakeWorker.state = tar_of({'data/jobs.sqlite': 'x'})
         self.assertTrue(hosted_run.pull_state(self.site, 'HR1.r.t', self.folder))

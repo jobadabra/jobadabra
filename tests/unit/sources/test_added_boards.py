@@ -99,6 +99,21 @@ class TheStore(Added):
         self.assertEqual([one['search_url'] for one in out], [PASTED])
 
 
+class AlwaysOn(Added):
+    def test_the_boards_sent_become_the_runs_rows_and_a_removed_one_goes(self):
+        """Always on (src/hosted_run.py _boards): the app's list is the list; the site's URL parser wrote the {role} of a path as %7Brole%7D."""
+        from src.stores import memory
+        employers = memory.open_store().employers
+        employers.upsert(row('Old board', 'https://old.example/jobs'))
+        employers.upsert({'name': 'A clinic', 'kind': 'Employer', 'origin': 'Find employers', 'active': True})
+        sent = [{'url': 'https://harbour.example/jobs/%7Brole%7D?where=Oslo', 'name': 'Harbour Jobs'}, {'url': 'http://plain.example/', 'name': 'Plain'}, {'url': 'nonsense'}]
+        self.assertEqual(added_boards.take(sent, employers), ['https://harbour.example/jobs/{role}?where=Oslo'])
+        self.assertEqual(sorted(one['name'] for one in employers.list(active=None)), ['A clinic', 'Harbour Jobs'])
+        self.assertEqual([one['search_url'] for one in added_boards.listed(SimpleNamespace(employers=employers))], ['https://harbour.example/jobs/{role}?where=Oslo'])
+        added_boards.take(None, employers)   # the person removed their last board: nothing sent
+        self.assertEqual([one['name'] for one in employers.list(active=None)], ['A clinic'])
+
+
 class TheRead(Added):
     def test_the_pasted_address_is_read_as_it_is_even_when_it_gives_no_job_that_fits(self):
         board = added_boards.board('Harbour Jobs', PASTED)
