@@ -115,6 +115,7 @@ def _parse_args(argv):
     sub.add_parser('visit-recipe').add_argument('file')   # the recipe kept for a site (JSON: url, forget), or null   # a page the extension sent (JSON: url, html, cards, title, session): its jobs, kept as a feed
     sub.add_parser('role-ideas')   # roles suggested from the Profile, counted in the places' titles; the words set aside come from the store
     sub.add_parser('next-step')   # what a finished Find jobs run's card says comes next (src/press/plan.py next_steps)
+    sub.add_parser('board-check').add_argument('url')   # a job board's address before the person adds it: what it gives (src/sources/added_board_check.py)
     sub.add_parser('coverage')   # how much of the market the role keywords catch, and what adding a term would add (src/coverage.py)
     return parser.parse_args(argv)
 
@@ -340,6 +341,13 @@ def _linkedin_searches(db, args):
     return {'ok': True, 'searches': visits_portals.linkedin_searches()}, False
 
 
+# -> what a pasted job board's address gives, before the person adds it.
+def _board_check(db, args):
+    from .paths import load_search_config
+    from .sources import added_board_check
+    return added_board_check.check(args.url, load_search_config()), False
+
+
 # Handlers return (payload, ensure_ascii); command-specific imports stay in their bodies.
 _COMMANDS = {
     'jobs': _jobs,
@@ -379,6 +387,7 @@ _COMMANDS = {
     'visit-understand': _visit_understand,
     'visit-recipe': _visit_recipe,
     'role-ideas': _role_ideas,
+    'board-check': _board_check,
     'coverage': _coverage,
     'next-step': _next_step,
 }

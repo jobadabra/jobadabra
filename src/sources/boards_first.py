@@ -141,6 +141,18 @@ class Beside:
             if rest:
                 self._put(rest)
 
+    def also(self, read):
+        """One more source of the lane, started now in its own thread: read(on_board) hands each board's jobs as it ends (added_boards.beside, the boards
+        the person added). The lane is open until it ends too. At FIRST, the level of a first press's own local boards: at NORMAL the questions about
+        their pages' links waited 79-96 s behind the search's other calls and 1 of 5 boards was read in time (15 Dec 2026, p10)."""
+        import threading
+        from ..ai import slots
+        from . import read_budget
+        with self.count:
+            self.left += 1
+            self.done.clear()
+        threading.Thread(target=slots.carry(self._read, slots.FIRST), args=(lambda _wait: read(self._hand), read_budget.run_end(), None), name='boards-added', daemon=True).start()
+
     def _hand(self, found):
         """One board's jobs, kept by found_boards.read: judged and queued now, remembered so its group does not queue them twice."""
         with self.count:

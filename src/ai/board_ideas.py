@@ -364,6 +364,14 @@ def served(countries):
                 cells = [cell for cell in fact.get('relevant') or [] if cell['country'] in wanted]
                 out.append({**board, **({'cells': cells} if cells else {}), **({'browser': True} if fact.get('browser') else {}),
                             **({'layout': fact['layout']} if fact.get('layout') else {})})   # how its job cards are laid out (src/sources/board_layout.py)
+    # Boards people added (3 installs, or the owner's word): only the site's name is shared, so it is read from its home page's own search form
+    # (src/sources/board_search_first.py), and leaves by itself after 3 empty reads as any found board (board_yield.dead).
+    known = {board['host'] for board in out}
+    for host, fact in (pool_facts().get('board_host') or {}).items():
+        if host not in known and wanted & set(fact.get('countries') or []):
+            board = valid({'name': host, 'search_url': f'https://{host}/', 'countries': [pool_tags.COUNTRIES.get(c, c) for c in fact['countries']]}, listing=True)
+            if board and board['host'] == host:
+                out.append(board)
     return out
 
 
