@@ -92,8 +92,8 @@ export async function init() {
   // search, filter, sort"): each row presses its own button, kept out of sight in the toolbar (index.html), so its dialog, its Pro gate and its ⌘K entry stay.
   const named = id => $(id).querySelector('[data-i18n]')?.textContent.trim() || '';
   $('find-more').addEventListener('click', () => openMenu($('find-more'), [
-    {label: t('pagesActivity.browserFind'), run: () => $('visits-run').click(), disabled: $('visits-run').disabled},   // off while its task runs, as its Run
-    {label: t('pagesActivity.readBoard'), run: () => $('board-run').click(), disabled: $('board-run').disabled},
+    {label: t('pagesActivity.browserFind'), icon: 'search', run: () => $('visits-run').click(), disabled: $('visits-run').disabled},   // off while its task runs, as its Run
+    {label: t('pagesActivity.readBoard'), icon: 'file-text', run: () => $('board-run').click(), disabled: $('board-run').disabled},
     // Owner, 15 Dec 2026 ("Yes, both"): the add-board dialog of Settings → Employers & job boards, the same one; the board goes to every search and Always on.
     {label: t('pagesActivity.addBoard'), icon: 'globe', run: () => openBoard()}, '-',
     {label: t('pagesActivity.addJob'), icon: 'plus', title: $('add-open').title, run: () => $('add-open').click()},

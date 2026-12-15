@@ -162,6 +162,8 @@ export const messages = {
   "moveTexts": "your texts",
   "tourFocus": "What needs you today, most important first.",
   "tourJobs": "Your matches. Find jobs starts here.",
+  "tourFindMenuTitle": "More ways to find jobs",
+  "tourFindMenu": "Search with your own browser, read the board you have open, or add your own job boards.",
   "tourJobMenuTitle": "A menu on every job",
   "tourJobMenu": "Press ⋯ on any job to choose how to apply, tailor your CV, re-score it, save it or dismiss it. This one is only a sample.",
   "tourJobTitle": "Open a job",

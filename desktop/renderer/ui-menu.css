@@ -7,6 +7,7 @@
 .ui-menu { position: fixed; z-index: 60; min-width: 190px; display: grid; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-md); padding: 5px; box-shadow: var(--shadow-lg); }
 .ui-menu.is-picture { position: static; justify-self: end; }   /* the tour's drawing of an open menu (pages/tour-sample.js) */
+.ui-menu.is-picture.is-floating { position: absolute; }   /* the Find jobs menu drawn under its own button (showFindMenu); not fixed: the tour counts a fixed box as not on screen */
 .ui-menu button { background: transparent; text-align: left; font-weight: 500; font-size: var(--fs-sm); padding: 7px 9px;
   border-radius: var(--r-sm); color: var(--ink); }
 .ui-menu button.with-menu-icon { display: flex; align-items: center; gap: var(--sp-2); }

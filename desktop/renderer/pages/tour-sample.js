@@ -43,6 +43,24 @@ export function showSampleRow(list) {
   return () => holder.remove();
 }
 
+// The lines of the ⋯ beside Find jobs, in the order pages/actions.js lists them (owner, 15 Dec 2026: a stop that shows them); the last two take the words of
+// their hidden buttons, as that menu does.
+const named = id => document.getElementById(id)?.querySelector('[data-i18n]')?.textContent.trim() || '';
+const findLines = () => [
+  {icon: 'search', label: t('pagesActivity.browserFind')}, {icon: 'file-text', label: t('pagesActivity.readBoard')}, {icon: 'globe', label: t('pagesActivity.addBoard')},
+  '-', {icon: 'plus', label: t('pagesActivity.addJob')}, {icon: 'zap', label: named('triage-open')}, {icon: 'external', label: named('jobs-export')},
+];
+
+/** Draws the Find jobs ⋯ menu open under its `button`, as a picture: nothing in it can be pressed. -> the function that takes it away again (safe to call twice). */
+export function showFindMenu(button) {
+  const rect = button.getBoundingClientRect(), picture = menuPicture(findLines());
+  picture.id = 'tour-find-menu';
+  picture.classList.add('is-floating');
+  Object.assign(picture.style, {top: `${Math.round(rect.bottom + 6 + window.scrollY)}px`, right: `${Math.round(document.documentElement.clientWidth - rect.right)}px`});
+  document.body.append(picture);
+  return () => picture.remove();
+}
+
 /** Draws the sample into the drawer `layer` and `panel` and shows it. -> the function that takes it away again (safe to call twice). */
 export function showSample(layer, panel) {
   const job = sampleJob();

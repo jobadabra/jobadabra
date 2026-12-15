@@ -1,11 +1,13 @@
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 // The first-launch menu tour: which stops, in which order, and whether it was seen.
-// Why (owner, 13 Dec 2026: "Shorten to 8"): what it no longer names is told by a mini-tour or a hint when the person gets there (pages/mini-tours.js, pages/feature-hints.js).
+// Why (owner, 13 Dec 2026: "Shorten to 8"; 9 since 15 Dec 2026, the Find jobs menu): what it no longer names is told by a mini-tour or a hint when the person gets there (pages/mini-tours.js, pages/feature-hints.js).
 // Never shown again once done or skipped. Guarded by test/unit/renderer/menu-reveal.test.js.
 export const STOPS = [
   {id: 'focus', target: '.nav[data-view="focus"]', title: t('helperGuide.focusTitle'), text: t('helperGuide.tourFocus')},
   {id: 'jobs', target: '.nav[data-view="jobs"]', title: t('helperGuide.jobsTitle'), text: t('helperGuide.tourJobs')},
+  // Why (owner, 15 Dec 2026, "Yes, in sc's PR"): the ⋯ beside Find jobs holds the other ways to find jobs, adding a job board too; drawn open, as the job's menu below.
+  {id: 'find-more', view: 'jobs', sample: 'find', target: '#tour-find-menu', also: '#find-more', before: true, title: t('helperGuide.tourFindMenuTitle'), text: t('helperGuide.tourFindMenu')},
   // Why (owner, 13 Dec 2026: "Let's make sure to include the 3 dots options menu of each job in the tour"): a sample row with its menu drawn open; no real job's menu opens.
   {id: 'more-on-job', view: 'jobs', sample: 'row', target: '#tour-job-row .ui-menu', also: '#tour-job-row .ui-more', before: true, title: t('helperGuide.tourJobMenuTitle'), text: t('helperGuide.tourJobMenu')},
   // Why (owner, 12 Dec 2026: "add to the initial tour of the app, the job drawer", then "we can add a sample/demo/empty/blank job just to demonstrate"): a tester did not find Tailor CV, the cover letter or the kept documents. A first launch has no job, so

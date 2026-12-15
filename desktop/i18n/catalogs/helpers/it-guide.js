@@ -162,6 +162,8 @@ export const messages = {
   "moveTexts": "i tuoi testi",
   "tourFocus": "Cosa richiede la tua attenzione oggi, in ordine di importanza.",
   "tourJobs": "Le offerte adatte. La ricerca parte da qui.",
+  "tourFindMenuTitle": "Altri modi per trovare offerte",
+  "tourFindMenu": "Cerca con il tuo browser, leggi il portale che hai aperto o aggiungi i tuoi siti di annunci.",
   "tourJobMenuTitle": "Un menu per ogni offerta",
   "tourJobMenu": "Premi ⋯ accanto a un'offerta per scegliere come candidarti, adattare il CV, rivalutarla, salvarla o ignorarla. Questa è solo un esempio.",
   "tourJobTitle": "Apri un'offerta",
