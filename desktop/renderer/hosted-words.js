@@ -73,12 +73,13 @@ export function missedWords(iso) {
     body: t('helperMore.hostedMissedBody')};
 }
 
-/** The one question after an update, for an install set up before the wizard offered Always on (lib/always-on-moments.js 'update'). */
-export const updateWords = () => ({title: t('helperMore.hostedUpdate'), body: `${t('helperMore.hostedWizardLine')}.`, lines: [t('helperMore.hostedWizardAgree')]});   // one line, and the one line of the yes (owner, 15 Dec 2026: smooth, no extra step)
+/** The one question after an update, for an install set up before this version (lib/always-on-moments.js 'update'): one line, and the line of the yes. */
+export const updateWords = () => ({title: t('helperMore.hostedUpdate'), body: t('helperMore.hostedFirstLater'), lines: [t('helperMore.hostedOfferAgree')]});
 
-/** The question after the first search that found jobs: {title, body, lines}. `latest`: no search ran since, so the number is that search's. Says nothing about filling forms on our servers: that needs the owner's switch and the person's own yes. */
-export const firstWords = ({count = 0, latest = false, pro = false} = {}) => ({title: t('helperMore.hostedFirst'),
-  body: latest ? t('helperMore.hostedFirstBody', {count}) : t('helperMore.hostedFirstLater'), lines: [t(pro ? 'helperMore.hostedFirstPro' : 'helperMore.hostedFirstFree'), STORED]});
+/** The question after the first search that found jobs: {title, body, lines}. `latest`: no search ran since, so the number is that search's. Light (owner, 15 Dec 2026: "as easy/smooth/quick as possible"):
+ *  the count in one line, and one line saying what Turn on agrees to. Says nothing about filling forms on our servers: that needs the owner's switch and the person's own yes. */
+export const firstWords = ({count = 0, latest = false} = {}) => ({title: t('helperMore.hostedFirst'),
+  body: latest ? t('helperMore.hostedFirstBody', {count}) : t('helperMore.hostedFirstLater'), lines: [t('helperMore.hostedOfferAgree')]});
 
 /** The line after Always on was turned on: matches go out only to a confirmed address (the site holds the mail of one nobody confirmed), so an unconfirmed one is told to press its link. */
 export const turnedOnLine = (email, confirmed) => (confirmed ? t('helperMore.hostedTurnedOn', {email}) : t('helperMore.hostedTurnedConfirm', {email}));

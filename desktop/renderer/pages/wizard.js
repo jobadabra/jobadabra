@@ -86,8 +86,6 @@ export function showSetupFinish() {
   show($('draft-actions'), false);
   showSetupLine();
   show($('setup-finish'));
-  // Why (15 Dec 2026, owner: "we should have this setting in the wizard, being on/enabled by default"): Always on is the one service offered here, ON, with its yes at Finish.
-  import('./wizard-always-on.js').then(page => page.buildRow()).catch(() => {});
 }
 
 // ---------- wizard ----------
