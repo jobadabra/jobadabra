@@ -13,17 +13,24 @@ const FILE = 'discovery.json', DAY_MS = 86400000;
 export const ANSWERS = ['accepted', 'not_now'];
 const quietly = work => { try { return work(); } catch { return undefined; } };
 
-/** deps: {storage, day: {free(), take()} (feature-hints), track(name, props), config(), now()}. -> {used(secs), next(isOffered), shown(feature), answer(feature, answer)}. */
+/** deps: {storage, day: {free(), take()} (feature-hints), track(name, props), config(), now()}. -> {used(secs), due(), next(isOffered), shown(feature), answer(feature, answer)}. */
 export function createDiscovery({storage, day, track = () => {}, config = () => discoveryConfig(storage), now = () => Date.now()}) {
   const kept = quietly(() => JSON.parse(storage.readText(FILE))) || {};
   const state = {use: kept.use || {day: '', secs: 0}, asks: {...kept.asks}, today: kept.today || {day: '', count: 0}};
   const save = () => quietly(() => storage.writeText(FILE, JSON.stringify(state)));
   const today = () => dayOf(now());
   const countToday = () => (state.today.day === today() ? state.today.count : 0);
-  const due = (feature, cfg) => {
+  const askable = (feature, cfg) => {
     const {times = 0, last = ''} = state.asks[feature] || {};
     return times < cfg.maxAsks && (!last || today() >= dayOf(new Date(`${last}T12:00:00`).getTime() + cfg.againDays * DAY_MS));
   };
+  /** Whether a pop-up could go now, before any feature is looked at: setup done, under the day's cap, the hour of use reached, the day not taken by another unasked thing. */
+  async function due() {
+    if (!quietly(() => storage.settings().setupDone)) return false;
+    const cfg = config(), count = countToday();
+    if (count >= cfg.dailyCap || state.use.day !== today() || state.use.secs < cfg.useMinutes * 60) return false;
+    return count > 0 || (await Promise.resolve(quietly(() => day.free())).catch(() => false)) === true;   // the first of the day needs the day free
+  }
   return {
     /** Active seconds the window reported (a screen's screen_time); a new day starts again from 0. */
     used(secs) {
@@ -33,14 +40,12 @@ export function createDiscovery({storage, day, track = () => {}, config = () => 
       save();
     },
     /** The feature to ask about now: {feature, cfg} or null. `isOffered(feature)`: is it off and can it be turned on (the window's own conditions). */
+    due,
     async next(isOffered) {
-      if (!quietly(() => storage.settings().setupDone)) return null;
-      const cfg = config(), count = countToday();
-      if (count >= cfg.dailyCap) return null;
-      if (state.use.day !== today() || state.use.secs < cfg.useMinutes * 60) return null;
-      if (count === 0 && (await Promise.resolve(quietly(() => day.free())).catch(() => false)) !== true) return null;   // another unasked thing had the day
+      if (!await due()) return null;
+      const cfg = config();
       for (const feature of cfg.order) {
-        if (cfg.off.includes(feature) || !due(feature, cfg)) continue;
+        if (cfg.off.includes(feature) || !askable(feature, cfg)) continue;
         if (await Promise.resolve(isOffered(feature)).catch(() => false)) return {feature, cfg: cfg.version};
       }
       return null;

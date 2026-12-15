@@ -18,8 +18,10 @@ const off = (...names) => feature => names.includes(feature);
 test('nothing before an hour of use that day; then the first feature in the order that is off', async () => {
   const w = world(), d = w.make();
   d.used(59 * 60);
+  assert.equal(await d.due(), false, 'not due: the pack is not even read (review of #4790)');
   assert.equal(await d.next(off('gmail', 'linkedin')), null, '59 minutes');
   d.used(60);
+  assert.equal(await d.due(), true);
   assert.deepEqual(await d.next(off('gmail', 'linkedin')), {feature: 'linkedin', cfg: 1});
   assert.deepEqual(await d.next(off('always_on')), {feature: 'always_on', cfg: 1}, 'a feature already on is skipped');
 });
