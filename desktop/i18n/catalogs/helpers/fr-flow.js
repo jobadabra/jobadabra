@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn peut limiter les comptes jugés automatisés ; nous lisons lentement et uniquement vos recherches d’emploi.",
+  "linkedinWarning": "LinkedIn peut limiter les comptes jugés automatisés ; nous lisons lentement et uniquement vos recherches d’emploi et vos messages.",
   "linkedinWhere": "Paramètres → Connexions → LinkedIn",
-  "linkedinLead": "Jobadabra peut lire vos recherches LinkedIn à chaque clic sur Rechercher des offres, en arrière-plan sans fenêtre. Connectez-vous une fois, de la façon choisie ci-dessous : Jobadabra ne voit jamais votre mot de passe. La connexion reste sur ce Mac. Désactivez-la à tout moment dans {where}.",
+  "linkedinLead": "Jobadabra peut lire vos recherches LinkedIn à chaque clic sur Rechercher des offres, en arrière-plan sans fenêtre. Il lit aussi vos messages LinkedIn toutes les 3 heures tant que l’app est ouverte : le message d’un recruteur devient un Contact recruteur. Connectez-vous une fois, de la façon choisie ci-dessous : Jobadabra ne voit jamais votre mot de passe. La connexion reste sur ce Mac. Désactivez-la à tout moment dans {where}.",
   "linkedinAsk": "Chercher aussi sur LinkedIn à chaque recherche ?",
   "linkedinSignin": "Se connecter à LinkedIn",
   "linkedinWayWindowNote": "Connectez-vous sur la page de LinkedIn. Avec Google, s’il demande une clé d’accès, choisissez Essayer une autre méthode.",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Désactiver",
   "keepOn": "Laisser activé",
   "linkedinSuggestion": "Cherchez aussi sur LinkedIn",
-  "linkedinSuggestionDetail": "En arrière-plan, sans fenêtre. Connectez-vous une fois à LinkedIn : avec la connexion de Chrome, ou dans une fenêtre Jobadabra.",
+  "linkedinSuggestionDetail": "Vos recherches LinkedIn à chaque Rechercher des offres, et les messages des recruteurs en Contacts recruteur. En arrière-plan, sans fenêtre. Connectez-vous une fois à LinkedIn : avec la connexion de Chrome, ou dans une fenêtre Jobadabra.",
   "linkedinSuggestionEvidence": "La recherche LinkedIn est désactivée, donc Rechercher des offres ne lit pas vos recherches LinkedIn.",
   "extensionNeeded": "Extension Chrome nécessaire",
   "linkedinExtensionHelp": "LinkedIn utilise l’extension Chrome Jobadabra. Connectez-la dans Paramètres → Connexions → Extension Chrome, puis réessayez.",

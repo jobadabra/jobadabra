@@ -4,7 +4,7 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {NO_PLACE} from './targets.js';
 export const KEY = 'linkedin:jobs';
-// The owner's line (31 Oct 2026: "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches.").
+// The owner's line (31 Oct 2026: "LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches."; 15 Dec 2026, asked in session sc: "…your job searches and messages", now that a sign-in also reads LinkedIn messages).
 export const LINE = t('helperFlow.linkedinWarning');
 const WHERE = t('helperFlow.linkedinWhere');
 const LEAD = t('helperFlow.linkedinLead', {where: WHERE});

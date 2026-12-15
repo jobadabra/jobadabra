@@ -136,7 +136,7 @@ test('the ask is for a real Find jobs press while it is due, not for a re-score 
 });
 
 test('the consent words: the owner\'s warning line verbatim, what is read, where it stays, and how to turn it off', () => {
-  assert.equal(LINE, 'LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches.');
+  assert.equal(LINE, 'LinkedIn may limit accounts it thinks are automated; we read slowly and only your job searches and messages.');
   for (const mode of ['ask', 'turn-on']) {
     const words = CONSENT[mode];
     assert.equal(words.line, LINE);

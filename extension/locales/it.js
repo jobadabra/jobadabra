@@ -256,7 +256,7 @@ export default {
   "linkedin.explains": "Jobadabra può leggere le tue ricerche di lavoro LinkedIn ogni volta che premi Trova lavoro, in background senza finestre, usando l’accesso LinkedIn di questo Chrome.",
   "linkedin.permissions": "Chrome chiederà una volta due permessi: pagine LinkedIn e cookie.",
   "linkedin.off": "Disattiva in Jobadabra → Impostazioni → Connessioni → LinkedIn: l’accesso viene eliminato e i permessi Chrome revocati.",
-  "linkedin.warning": "LinkedIn può limitare gli account che considera automatizzati; leggiamo lentamente e solo le tue ricerche di lavoro.",
+  "linkedin.warning": "LinkedIn può limitare gli account che considera automatizzati; leggiamo lentamente e solo le tue ricerche di lavoro e i tuoi messaggi.",
   "linkedin.button": "Consenti e attiva le offerte LinkedIn",
   "linkedin.cookies": "Vengono letti solo due cookie LinkedIn (li_at, JSESSIONID), inviati solo a Jobadabra su questo Mac (127.0.0.1). L’app li conserva nel Portachiavi.",
   "linkedin.pageTitle": "Jobadabra: offerte LinkedIn",

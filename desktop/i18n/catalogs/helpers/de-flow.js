@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn kann als automatisiert erkannte Konten einschränken; wir lesen langsam und nur Ihre Stellensuchen.",
+  "linkedinWarning": "LinkedIn kann als automatisiert erkannte Konten einschränken; wir lesen langsam und nur Ihre Stellensuchen und Nachrichten.",
   "linkedinWhere": "Einstellungen → Verbindungen → LinkedIn",
-  "linkedinLead": "Jobadabra kann bei jeder Stellensuche Ihre LinkedIn-Suchen im Hintergrund ohne Fenster lesen. Sie melden sich einmal an, auf die Art, die Sie unten wählen: Jobadabra sieht Ihr Passwort nie. Die Anmeldung bleibt auf diesem Mac. Jederzeit ausschaltbar unter {where}.",
+  "linkedinLead": "Jobadabra kann bei jeder Stellensuche Ihre LinkedIn-Suchen im Hintergrund ohne Fenster lesen. Außerdem liest es Ihre LinkedIn-Nachrichten alle 3 Stunden, solange die App offen ist: Die Nachricht eines Recruiters wird so zum Recruiter-Kontakt. Sie melden sich einmal an, auf die Art, die Sie unten wählen: Jobadabra sieht Ihr Passwort nie. Die Anmeldung bleibt auf diesem Mac. Jederzeit ausschaltbar unter {where}.",
   "linkedinAsk": "Bei jeder Stellensuche auch LinkedIn durchsuchen?",
   "linkedinSignin": "Bei LinkedIn anmelden",
   "linkedinWayWindowNote": "Melden Sie sich auf LinkedIns eigener Seite an. Mit Google: Fragt es nach einem Passkey, wählen Sie „Andere Option wählen“.",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Ausschalten",
   "keepOn": "Eingeschaltet lassen",
   "linkedinSuggestion": "Bei der Stellensuche auch LinkedIn durchsuchen",
-  "linkedinSuggestionDetail": "Im Hintergrund, ohne Fenster. Sie melden sich einmal bei LinkedIn an: mit der Anmeldung aus Chrome oder in einem Jobadabra-Fenster.",
+  "linkedinSuggestionDetail": "Ihre LinkedIn-Suchen bei jeder Stellensuche und Nachrichten von Recruitern als Recruiter-Kontakte. Im Hintergrund, ohne Fenster. Sie melden sich einmal bei LinkedIn an: mit der Anmeldung aus Chrome oder in einem Jobadabra-Fenster.",
   "linkedinSuggestionEvidence": "LinkedIn-Stellensuche ist aus, deshalb liest „Stellen suchen“ Ihre LinkedIn-Suchen nicht.",
   "extensionNeeded": "Chrome-Erweiterung erforderlich",
   "linkedinExtensionHelp": "LinkedIn nutzt die Jobadabra-Chrome-Erweiterung. Verbinden Sie sie unter Einstellungen → Verbindungen → Chrome-Erweiterung und versuchen Sie es erneut.",

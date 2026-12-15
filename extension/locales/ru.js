@@ -266,7 +266,7 @@ export default {
   "linkedin.explains": "Jobadabra может читать ваши поиски вакансий LinkedIn при каждом нажатии «Найти вакансии», в фоне без окна, используя вход в LinkedIn из этого Chrome.",
   "linkedin.permissions": "Chrome один раз запросит два разрешения: страницы LinkedIn и cookie.",
   "linkedin.off": "Выключите в Jobadabra → Настройки → Подключения → LinkedIn: сеанс входа будет удалён, а разрешения Chrome отозваны.",
-  "linkedin.warning": "LinkedIn может ограничивать аккаунты, которые считает автоматизированными; мы читаем медленно и только ваши поиски вакансий.",
+  "linkedin.warning": "LinkedIn может ограничивать аккаунты, которые считает автоматизированными; мы читаем медленно и только ваши поиски вакансий и сообщения.",
   "linkedin.button": "Разрешить и включить вакансии LinkedIn",
   "linkedin.cookies": "Читаются только два cookie LinkedIn (li_at, JSESSIONID) и отправляются только в Jobadabra на этом Mac (127.0.0.1). Приложение хранит их в Связке ключей.",
   "linkedin.pageTitle": "Jobadabra: вакансии LinkedIn",

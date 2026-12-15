@@ -1,8 +1,8 @@
 // App-owned flow and connection helper copy; data values and external messages remain original.
 export const messages = {
-  "linkedinWarning": "LinkedIn может ограничить аккаунты, которые считает автоматизированными; мы читаем медленно и только ваши поиски вакансий.",
+  "linkedinWarning": "LinkedIn может ограничить аккаунты, которые считает автоматизированными; мы читаем медленно и только ваши поиски вакансий и сообщения.",
   "linkedinWhere": "Настройки → Подключения → LinkedIn",
-  "linkedinLead": "Jobadabra может читать ваши поиски LinkedIn при каждом нажатии Найти вакансии, в фоне без окна. Вы входите один раз, способом, выбранным ниже: Jobadabra никогда не видит ваш пароль. Вход сохраняется на этом Mac. Отключить можно в любое время в {where}.",
+  "linkedinLead": "Jobadabra может читать ваши поиски LinkedIn при каждом нажатии Найти вакансии, в фоне без окна. Также каждые 3 часа, пока приложение открыто, читает ваши сообщения LinkedIn: письмо рекрутера становится Контактом рекрутера. Вы входите один раз, способом, выбранным ниже: Jobadabra никогда не видит ваш пароль. Вход сохраняется на этом Mac. Отключить можно в любое время в {where}.",
   "linkedinAsk": "Искать также в LinkedIn при каждом поиске?",
   "linkedinSignin": "Войти в LinkedIn",
   "linkedinWayWindowNote": "Войдите на странице LinkedIn. Если Google попросит ключ доступа, выберите «Другой способ».",
@@ -16,7 +16,7 @@ export const messages = {
   "turnOff": "Выключить",
   "keepOn": "Оставить включённым",
   "linkedinSuggestion": "Ищите также в LinkedIn",
-  "linkedinSuggestionDetail": "В фоне, без окна. Войдите в LinkedIn один раз: через вход в Chrome или в окне Jobadabra.",
+  "linkedinSuggestionDetail": "Ваши поиски LinkedIn при каждом Найти вакансии и сообщения рекрутеров как Контакты рекрутера. В фоне, без окна. Войдите в LinkedIn один раз: через вход в Chrome или в окне Jobadabra.",
   "linkedinSuggestionEvidence": "Поиск LinkedIn выключен, поэтому «Найти вакансии» не читает ваши поиски в LinkedIn.",
   "extensionNeeded": "Нужно расширение Chrome",
   "linkedinExtensionHelp": "LinkedIn использует расширение Jobadabra для Chrome. Подключите его в Настройки → Подключения → Расширение Chrome и повторите.",
