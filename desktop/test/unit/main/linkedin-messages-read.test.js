@@ -42,7 +42,7 @@ function rig({items = [], threads = {}, inboxPath = '/messaging/', status = 0, t
   };
   const run = cursor => readMessages({browser, session: SESSION, cursor, openCdp: async () => cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
   const cookieCalls = () => calls.filter(call => Array.isArray(call) && call[0] === 'Storage.setCookies').map(call => call[1].cookies);
-  return {run, calls, navigated, listeners, cookieCalls, cdp};
+  return {run, calls, navigated, listeners, cookieCalls, cdp, browser};
 }
 
 test('only GET, HEAD and OPTIONS leave the tab: a send, a "seen" receipt or any write is failed in the browser', async () => {
@@ -145,4 +145,18 @@ test('a conversation that does not load ends the read as failed, never done; wha
   assert.equal(out.state, 'failed');
   assert.deepEqual(out.conversations.map(c => c.thread), ['2-T7']);
   assert.deepEqual(changedSince([item(7), item(8), item(1)], out.cursor).map(i => i.thread), ['2-T8']);
+});
+
+test('a timeout: a conversation whose page answers but whose messages never show within the wait ends the read as failed, is not marked read, and is opened again next time', async () => {
+  const cursor = nextCursor(null, [item(1)], [], 'x');
+  let reads = 0;
+  const r = rig({items: [item(5), item(1)]});   // 2-T5's page answers on every poll with no message yet: never ready
+  const evaluate = r.cdp.send;
+  r.cdp.send = async (method, params) => { if (method === 'Runtime.evaluate' && !params.expression.includes('function readList')) reads++; return evaluate(method, params); };
+  const out = await readMessages({browser: r.browser, session: SESSION, cursor, openCdp: async () => r.cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
+  assert.ok(reads >= 1, 'the conversation was polled, then the wait ended');
+  assert.equal(out.state, 'failed');
+  assert.deepEqual(out.conversations, [], 'no empty conversation is handed on as read');
+  assert.deepEqual(out.cursor.pending, ['2-T5']);
+  assert.deepEqual(changedSince([item(5), item(1)], out.cursor).map(i => i.thread), ['2-T5'], 'the next read opens it again');
 });
