@@ -52,14 +52,15 @@ export function messagesActions() {
   box.setAttribute('aria-label', t('pagesLinkedinMessages.switchLabel'));
   box.addEventListener('change', () => { setOn(box.checked).catch(() => { box.checked = !box.checked; }); });
   label.append(box, el('span', '', t('pagesLinkedinMessages.switchLabel')));
-  const out = [label];
+  const group = el('span', 'service-buttons');   // one group, so a narrow row puts both on their own line (components.css)
+  group.append(label);
   if (view.on) {
     const button = el('button', 'secondary', reading ? t('pagesLinkedinMessages.reading') : t('pagesLinkedinMessages.readNow'));
     button.disabled = reading;
     button.addEventListener('click', () => { readNow().catch(() => {}); });
-    out.push(button);
+    group.append(button);
   }
-  return out;
+  return [group];
 }
 
 /** ⌘K: read now and the switch, while LinkedIn is signed in. `add(group, label, hint, keywords, run)` (pages/nav.js). */
