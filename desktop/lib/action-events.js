@@ -26,7 +26,7 @@ export const ACTIONS = Object.freeze({
   // Interviews
   ivRecordStart: 'interview_recording', ivReview: 'interview_reviewed', interviewPrep: 'interview_prep', ivLink: 'interview_linked', ivRemindSet: 'interview_reminder_set',
   // Connections and switches (the snapshot says what is on; these say when it was pressed)
-  hostedOn: 'always_on_on', hostedOff: 'always_on_off', hostedExport: 'always_on_export', hostedDelete: 'always_on_delete', cloudConsent: 'cloud_consent',
+  hostedOn: 'always_on_on', hostedOff: 'always_on_off', hostedExport: 'always_on_export', hostedDelete: 'always_on_delete', alwaysOnGmailSet: 'always_on_gmail_set', cloudConsent: 'cloud_consent',
   linkedinJobsOn: 'linkedin_jobs_on', linkedinJobsOff: 'linkedin_jobs_off', easyApplyOn: 'easy_apply_on', easyApplyOff: 'easy_apply_off',
   linkedinMessagesSet: 'linkedin_messages_set', linkedinMessagesReadNow: 'linkedin_messages_read',
   gmailDisconnect: 'gmail_disconnected', googleDisconnect: 'google_disconnected', desktopAiConnect: 'desktop_ai_connected', desktopAiDisconnect: 'desktop_ai_disconnected',

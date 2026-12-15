@@ -25,6 +25,7 @@ const count = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.min(99
 export const FIELDS = {
   // Always on
   always_on: {area: 'always', from: ['cloud', 'hostedSearch'], read: ({settings}) => (settings.cloud?.repo ? 'github' : settings.hostedSearch?.on ? 'servers' : 'off')},
+  always_on_gmail: {area: 'always', from: ['alwaysOnGmail'], read: ({settings}) => settings.alwaysOnGmail?.on !== false},
   cloud_consent: {area: 'always', from: ['cloudConsent'], read: ({settings}) => !!settings.cloudConsent?.at},
   // Search
   search_every_h: {area: 'search', from: ['schedule'], read: ({settings}) => count(cadence(settings).search)},
