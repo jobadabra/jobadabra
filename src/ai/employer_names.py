@@ -6,9 +6,8 @@ from . import decide
 
 TOPIC = 'employer-name'
 ANSWERS = ('employer', 'test', 'not_employer')
-TASK = ('A company name as a job ad gives it. Answer employer when it names a company or organisation that hires people; test when the ad is a '
-        'test, sample or placeholder ad (it may say not to apply); not_employer when it is no employer at all (a job board, a recruiter\'s '
-        'placeholder, a web page title).')
+PROMPT = """A company name as a job ad gives it. Answer employer when it names a company or organisation that hires people; test when the ad is a \
+test, sample or placeholder ad (it may say not to apply); not_employer when it is no employer at all (a job board, a recruiter's placeholder, a web page title)."""
 
 
 def not_employers(names, ask=True):
@@ -17,5 +16,5 @@ def not_employers(names, ask=True):
     items = {str(name).strip().lower(): str(name).strip() for name in names if str(name or '').strip()}
     if not items:
         return set()
-    found = decide.decide(TOPIC, items, ANSWERS, TASK, floor=False, ask=ask) or {}
+    found = decide.decide(TOPIC, items, ANSWERS, PROMPT, floor=False, ask=ask) or {}
     return {key for key, answer in found.items() if key in items and answer in ('test', 'not_employer')}

@@ -5,7 +5,7 @@
       "live": false,
       "about": "Whether a company name on a job ad is a real employer (owner, 15 Dec 2026): a job board's test ad, \"Please do not apply!\", was offered as a site to read; offline stub checks of what is kept.",
       "cases": ["tests/unit/sources/test_unread_picks_real.py"],
-      "prompts": {"src/ai/employer_names.py": ["TASK"]}
+      "prompts": {"src/ai/employer_names.py": ["PROMPT"]}
     },
     "board-words": {
       "live": false,
