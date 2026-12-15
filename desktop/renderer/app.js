@@ -86,6 +86,7 @@ import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
 import {init as confirmEmail} from './pages/confirm-email.js';   // waits for the link or code after an address is saved
 import {init as employers} from './pages/employers.js';
+import {sayBoardNews} from './pages/employers-board.js';
 import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
 import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
@@ -169,6 +170,7 @@ sessionCancelAll();
 await sessionLog();
 await runsPage();
 employers();
+setTimeout(() => void sayBoardNews(toastMessage), 20000);   // a board this person asked for is supported, or can't be: said once (pages/employers-board.js)
 featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
 tellReady(() => quiet() || applyingNow());   // a newer version: its pop-up, once per version
 

@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import base, matches_sync
+from . import base, matches_sync, sqlite_rows
 from .locked import unlocked as _unlocked
 
 # PRAGMA user_version: add a step to MIGRATIONS (never edit a shipped one) when the layout changes.
@@ -378,7 +378,7 @@ class Insights(_Table):
         return self._update(insight_id, base.insight_values(fields))
 
 
-class Employers(_Table):
+class Employers(sqlite_rows.ByName, _Table):
     table, fields = 'employers', base.EMPLOYER_FIELDS
 
     def columns(self, row):

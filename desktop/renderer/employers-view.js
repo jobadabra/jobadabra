@@ -1,3 +1,4 @@
+import '../i18n/screens-pages.js';
 import '../i18n/screens-helpers.js';
 import {number} from '../i18n/format.js';
 import {t} from '../i18n/index.js';
@@ -54,9 +55,12 @@ export function feedName(row) {
   try { return row.feed ? new URL(row.feed).hostname : ''; } catch { return ''; }
 }
 
+/** A board the person added by hand: the only kind of row with Remove. */
+export const ownBoard = row => row.kind === 'Job board' && row.origin === 'Your list';
+
 // Links to open: [label, url]; only http(s).
 export function researchLinks(row) {
-  return [[t('helperRest.website'), row.website], [t('helperRest.careers'), row.careers_url], [t('helperRest.feed'), row.feed], ['Glassdoor', row.glassdoor], ['levels.fyi', row.levels_fyi]]
+  return [[t('helperRest.website'), row.website], [row.kind === 'Job board' ? t('pagesEmployers.boardOpen') : t('helperRest.careers'), row.careers_url], [t('helperRest.feed'), ownBoard(row) && row.feed === row.careers_url ? '' : row.feed], ['Glassdoor', row.glassdoor], ['levels.fyi', row.levels_fyi]]
     .filter(([, url]) => /^https?:\/\//i.test(String(url || '')));
 }
 
@@ -65,10 +69,11 @@ export function researchLinks(row) {
 export const metaLine = row => [row.cities, row.size && t('helperRest.people', {count: row.size}), row.relevant_roles].filter(Boolean).join(' · ');
 
 // The rest of the record, for the row's detail: [label, value] with a value only.
-/** Label nonempty employer facts for display without rewriting their content. */
+const lastRead = ({last}) => last && (last.state === 'ok' ? t('pagesEmployers.boardLastFit', {fit: number(last.fit)}) : t(last.state === 'browser' ? 'pagesEmployers.boardLastRefused' : 'pagesEmployers.boardLastNone'));
+/** A row's facts as [label, value], the blank ones left out; `row.last` is an added board's last read (lib/job-boards-handlers.js withReads). */
 export function detailLines(row) {
   const yes = value => (value === true ? t('helperRest.yesLower') : value === false ? t('helperRest.noLower') : value);
-  return [[t('helperRest.notes'), row.notes], [t('helperRest.integration'), row.integration], [t('helperRest.verification'), row.verification],
+  return [[t('pagesEmployers.boardLastRead'), lastRead(row)], [t('helperRest.notes'), row.notes], [t('helperRest.integration'), ownBoard(row) ? '' : row.integration], [t('helperRest.verification'), row.verification],
     [t('helperRest.preferredPlaces'), yes(row.in_preferred_places)], [t('helperMore.added'), day(row.added || row.created_at)]]
     .filter(([, value]) => value !== undefined && value !== null && value !== '');
 }
@@ -86,3 +91,17 @@ export const SORT_COLUMNS = [
 
 // The date a row was checked, in the screens' one format (date.js).
 export const day = (iso, now = Date.now()) => shortDay(iso, now);
+
+// Add a job board (pages/employers-board.js): the check's reasons (src/sources/added_board_check.py, lib/job-boards-handlers.js) as catalog keys.
+const REASONS = {address: 'boardBadAddress', private: 'boardBadAddress', login: 'boardLogin', refuses: 'boardRefuses', unreadable: 'boardUnreadable', no_jobs: 'boardNoJobs', search_lost: 'boardSearchLost',
+  gone: 'boardGone', later: 'boardLater', full: 'boardFull', already: 'boardAlready'};
+const NOT_ABOUT_THE_PAGE = new Set(['later', 'full', 'already']);   // nothing was learned about the page: "can't read" would be untrue
+const w = (key, values) => t(`pagesEmployers.${key}`, values);
+
+/** A check's answer in words: {tone, title, text}. `found`: {ok, name, jobs (the ones that match the pasted page, never all that were read), fit, partly, searched (asked the person's roles from now on), kind: 'board' | 'employer'} or {ok: false, reason}. */
+export function boardWords(found) {
+  if (!found?.ok) return {tone: 'warn', title: w(!found || NOT_ABOUT_THE_PAGE.has(found.reason) ? 'boardNotAdded' : 'boardNotRead'), text: w(REASONS[found?.reason] || 'boardLater')};
+  if (found.partly) return {tone: 'warn', title: w('boardPartly', {name: found.name}), text: w(found.searched ? 'boardPartlyText' : 'boardPartlyPage')};
+  return {tone: 'good', title: w('boardReads', {name: found.name, jobs: found.jobs, fit: found.fit}),
+    text: found.kind === 'employer' ? w('boardEmployer', {name: found.name}) : found.fit ? w('boardReadsNext') : w('boardNoFit')};
+}

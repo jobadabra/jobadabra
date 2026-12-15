@@ -66,6 +66,12 @@ class NotionEmployers:
             return self._record(page)
         return self._record(without_missing(lambda p: self.tracker.update_page(page['id'], p), props) or page)
 
+    def remove(self, name):
+        """To Notion's trash (restorable there for 30 days)."""
+        page = self._find(name)
+        if page:
+            self.tracker.trash_page(page['id'])
+
     def put(self, record):
         """A record copied from another store (Notion sets its own created time)."""
         return self._create(dict(record))

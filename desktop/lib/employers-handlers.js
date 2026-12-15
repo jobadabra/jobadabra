@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import * as engine from './store/engine.js';
 import {demoPath} from './demo.js';
+import {registerJobBoardsHandlers, withReads} from './job-boards-handlers.js';
 
 // Every employer, active or not (list(active=None)), sorted by name.
 export async function employers(storage, {call = engine.call} = {}) {
@@ -30,6 +31,7 @@ export function fromPage(storage, text, scoutFromPage) {
 }
 
 export function registerEmployersHandlers({ipcMain, storage, DEMO, here, log, call = engine.call, scoutFromPage = async () => {}}) {
+  registerJobBoardsHandlers({ipcMain, storage, DEMO, log, call});   // the boards the person adds themselves
   const demo = () => JSON.parse(fs.readFileSync(demoPath(here, 'employers.json'), 'utf8'));
   ipcMain.handle('employers', async () => {
     if (DEMO) return {employers: demo()};
@@ -37,7 +39,7 @@ export function registerEmployersHandlers({ipcMain, storage, DEMO, here, log, ca
     try {
       const rows = await employers(storage, {call});
       log('employers', 'list read', {count: rows.length, active: rows.filter(row => row.active).length, ms: Date.now() - started});
-      return {employers: rows};
+      return {employers: withReads(storage, rows)};
     } catch (error) {
       log('employers', 'list not read', {error: error.message, ms: Date.now() - started});
       return {error: error.message};

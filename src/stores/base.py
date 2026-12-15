@@ -263,6 +263,7 @@ class Employers(Protocol):
     def list(self, active=True) -> list: ...
     def add(self, employer: dict) -> dict: ...     # one per name: an existing one is returned unchanged
     def upsert(self, employer: dict) -> dict: ...  # one per name: an existing one gets these fields (Find employers' re-check)
+    def remove(self, name: str) -> None: ...       # a board the person added and removes (desktop/lib/job-boards-handlers.js); none of that name: nothing
     def put(self, record: dict) -> dict: ...
 
 

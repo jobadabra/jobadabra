@@ -21,6 +21,7 @@ const NOT_A_CARD = {
   'pages/actions-board.js': 'Cancel a queued task on the Actions board',
   'pages/linkedin-import.js': 'the Import from LinkedIn dialog: Cancel ends the sign-in wait, Add is its own step (nothing is saved before it)',
   'pages/employers-paste.js': 'the Add employers dialog',
+  'pages/employers-board.js': 'the Add a job board dialog: Cancel closes it, Add is its own step (nothing is saved before it)',
   'pages/plan-waitlist.js': 'the Pro waitlist dialog',
   'pages/plan-promo.js': 'the promo code dialog',
   'pages/settings.js': 'Delete for good / Cancel confirm on Data & backup',

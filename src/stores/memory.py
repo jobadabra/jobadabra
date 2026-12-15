@@ -259,6 +259,9 @@ class Employers(_Table):
             return self._update(same['id'], {k: v for k, v in employer.items() if k != 'name'})
         return self.add(employer)
 
+    def remove(self, name):
+        self.rows = {key: row for key, row in self.rows.items() if row['name'].casefold() != name.casefold()}
+
 
 class AgentRuns(_Table):
     fields = base.AGENT_RUN_FIELDS

@@ -8,13 +8,14 @@ import {employerLabel} from '../../i18n/employer-labels.js';
 import {el, pill} from '../components.js';
 import {avatar} from '../jobs-view.js';
 import {byStore, storeName} from '../store-words.js';
-import {SORT_COLUMNS, day, detailLines, feedHelp, feedName, feedStatuses, feedTone, filterEmployers, metaLine, qualityHelp, researchLinks, statsLine} from '../employers-view.js';
+import {SORT_COLUMNS, day, detailLines, feedHelp, feedName, feedStatuses, feedTone, filterEmployers, metaLine, ownBoard, qualityHelp, researchLinks, statsLine} from '../employers-view.js';
 import {drawHeader, loadSort, nextSort, saveSort, sortRows} from '../table-sort.js';
 import {$, message as say, show} from './core.js';
 import {settingRefused, settingSaved} from '../setting-save.js';
 import {NO_PLACE} from '../targets.js';
 import {skeletonRows} from './interview-practice.js';
 import {gatedOut} from './notion-connect.js';
+import {addBoardButton, offerWholeBoard} from './employers-board.js';
 import {addPasteButton} from './employers-paste.js';
 
 // A line above the table only while there is something to say (an empty .message keeps its height).
@@ -75,6 +76,19 @@ function detailRow(row) {
       return link;
     }));
     lines.append(bar);
+  }
+  if (ownBoard(row)) {
+    const actions = el('div', 'alert-actions'), remove = Object.assign(el('button', 'danger-outline small-button', t('pagesEmployers.boardRemove')), {type: 'button'});
+    remove.addEventListener('click', async () => {
+      remove.disabled = true;
+      const done = await window.pilot.boardRemove(row.id).catch(error => ({ok: false, error: error.message}));
+      if (!done?.ok) { remove.disabled = false; settingRefused(done?.error || t('pagesEmployers.removeFailed'), {target: NO_PLACE.itself}); return; }
+      rows = rows.filter(each => each.id !== row.id);
+      settingSaved({body: t('pagesEmployers.boardRemoved', {name: row.name}), target: NO_PLACE.itself});
+      render();
+    });
+    actions.append(remove);
+    lines.append(actions);
   }
   td.append(lines);
   tr.append(td);
@@ -151,4 +165,6 @@ export function init() {
   for (const id of ['emp-filter', 'emp-kind', 'emp-feed', 'emp-active']) $(id).addEventListener('input', render);
   $('emp-refresh').addEventListener('click', loadEmployers);
   addPasteButton();
+  addBoardButton(found => { settingSaved({body: t('pagesEmployers.boardAdded', {name: found.name}), target: NO_PLACE.itself}); void loadEmployers(); });
+  offerWholeBoard();
 }

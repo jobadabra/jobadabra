@@ -127,5 +127,55 @@
   "active": false,
   "website": "https://oakridge.example",
   "cities": "Lisbon"
+ },
+ {
+  "id": "e7",
+  "name": "Harbour Jobs",
+  "kind": "Job board",
+  "tier": "Standard",
+  "quality": "",
+  "ats": "",
+  "slug": "",
+  "feed": "https://jobs.harbour.example/search?q=platform&where=zurich",
+  "feed_status": "Feed found",
+  "integration": "Working",
+  "origin": "Your list",
+  "notes": "",
+  "added": "2026-10-08",
+  "checked": "2026-10-09",
+  "active": true,
+  "website": "",
+  "careers_url": "https://jobs.harbour.example/search?q=platform&where=zurich",
+  "cities": "",
+  "last": {
+   "state": "ok",
+   "fit": 6,
+   "at": "2026-10-09T08:00:00+00:00"
+  }
+ },
+ {
+  "id": "e8",
+  "name": "Alpine Careers",
+  "kind": "Job board",
+  "tier": "Standard",
+  "quality": "",
+  "ats": "",
+  "slug": "",
+  "feed": "https://alpine.example/jobs",
+  "feed_status": "Manual watch",
+  "integration": "Working",
+  "origin": "Your list",
+  "notes": "",
+  "added": "2026-10-02",
+  "checked": "2026-10-09",
+  "active": true,
+  "website": "",
+  "careers_url": "https://alpine.example/jobs",
+  "cities": "",
+  "last": {
+   "state": "browser",
+   "fit": 0,
+   "at": "2026-10-09T08:00:00+00:00"
+  }
  }
 ]

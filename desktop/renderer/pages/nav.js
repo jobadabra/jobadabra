@@ -280,6 +280,7 @@ export function paletteCommands() {
   addOldScoresCommand(add);
   addScoreFoundCommand(add);
   button('employers', 'emp-refresh', 'reload employers sources job boards list');
+  button('employers', 'emp-board', 'add job board site website search address url support portal');
   button('employers', 'emp-paste', 'add employers companies paste page text address list newsletter portfolio talent agent matches startups');
   // The two drawers, one question at a time (pages/question-review.js; owner, 28 Oct 2026): the same drawers as Jobs' cards and the Profile tabs.
   add('Jobs', finalText('nav40'), finalText('nav41'), 'questions missing facts details contact name email phone notice period permit eligibility languages fill',
