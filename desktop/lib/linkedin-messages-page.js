@@ -3,6 +3,7 @@
 // here clicks, types or changes a page. Shapes read: a conversation is a link to /messaging/thread/<id>/ in the list (its name, its time label and its last line); a message is an
 // element with a data-event-urn in a thread (its sender, its text, whether it is someone else's). Guard: test/unit/main/linkedin-messages-page.test.js and the recorded page in
 // desktop/integration/extension/linkedin-messages-read.test.mjs.
+/* global document, location -- readList and readThread run inside the page (Runtime.evaluate of their source), never in Node */
 
 export const MAX_CHANGED = 5;     // owner, 15 Dec 2026 (A): "up to 5 changed conversations a read"
 export const KEEP_THREADS = 60;   // the cursor keeps this many conversations (the list shows ~20)
