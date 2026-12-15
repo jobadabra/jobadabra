@@ -124,6 +124,8 @@ export function jobBoards(storage, {log = () => {}, run = pipelineRun.run, call 
   return {check, add, remove, ask, news};
 }
 
+// Registers the IPC answers of the "Add a job board" dialog (boardCheck, boardAdd, boardRemove, boardAsk, boardNews) on ipcMain; called by employers-handlers.js.
+// In the demo the answers are made up and nothing is written. A failure comes back to the window as {ok: false, reason}; never thrown.
 export function registerJobBoardsHandlers({ipcMain, storage, DEMO, log, call}) {
   const boards = jobBoards(storage, {log, ...(call ? {call} : {})});
   const safe = (work, demo) => async (_, ...args) => {
