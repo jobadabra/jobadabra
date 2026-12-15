@@ -40,17 +40,20 @@ export async function buildRow(bar = document.getElementById('setup-finish'), {p
 /**
  * At Finish: the wizard asked, so no update pop-up comes later (lib/always-on-moments.js 'update'). Switched off: an explicit no (`skipped`, never asked again).
  * On: the consent question opens once with the row's address; Agree turns Always on on, Cancel is a no too. No valid address: it waits (off, not a no), and the first-search moment asks with its e-mail field.
+ * A turn-on that failed says so; the first-search moment is its second chance too.
  * -> 'on' | 'off' | 'no-address' | 'failed'. say: the window's toast, handed in by the caller (importing startup.js here closes an import cycle); pilot, turnOn: injectable for tests.
  */
 export async function finishAlwaysOn({pilot = window.pilot, picked = document.getElementById('setup-always-on-on')?.checked ?? null, typedEmail = document.getElementById('setup-always-on-email')?.value, turnOn = turnOnAsked, say = () => {}} = {}) {
-  if (picked === null) return 'off';   // the row was not offered (our servers off for this build): nothing asked, nothing recorded
+  // Recorded first and always, the row shown or not: this install went through the wizard, so the pop-up for installs set up before it never comes (Claude review of #4786).
   await pilot.hostedMomentShown('update');
+  if (picked === null) return 'off';   // the row was not offered (our servers off for this build): nothing asked
   if (!picked) { await pilot.hostedOff(); return 'off'; }
   const email = String(typedEmail ?? '').trim();
   if (!validEmail(email)) return 'no-address';   // waiting: nothing starts without an address, and the first-search moment asks again with its field
   const done = await turnOn({email});
   if (done?.cancelled) { await pilot.hostedOff(); return 'off'; }
-  if (!done?.ok) return 'failed';
+  // Why (15 Dec 2026, Claude review of #4786): a failed turn-on after the person agreed must not be silent; the first search that finds jobs offers it again.
+  if (!done?.ok) { say(t('pagesFocusReports.alwaysOn'), done?.error || t('helperMore.hostedFailed'), NO_PLACE.itself, 'warn'); return 'failed'; }
   say(t('pagesFocusReports.alwaysOn'), await turnedOnText(email), NO_PLACE.itself, 'good');
   window.dispatchEvent(new Event('hosted-changed'));
   window.dispatchEvent(new Event('always-on-turned-on'));

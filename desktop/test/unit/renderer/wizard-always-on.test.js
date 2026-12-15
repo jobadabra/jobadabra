@@ -69,8 +69,16 @@ test('the switch turned off, or Cancel on the data question, is an explicit no: 
   assert.deepEqual(cancel.calls, ['shown update', 'off']);
 });
 
-test('the row was never offered: Finish asks nothing and records nothing', async () => {
+test('the row was never offered: Finish asks nothing, and the install still never gets the pop-up meant for installs set up before the wizard', async () => {
   const {calls, pilot} = recorder();
   assert.equal(await finishAlwaysOn({pilot, picked: null, turnOn: async () => assert.fail('nothing to ask')}), 'off');
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls, ['shown update']);
+});
+
+test('a turn-on that fails after the yes says so, and is not taken for a no', async () => {
+  const {calls, pilot} = recorder(), said = [];
+  const result = await finishAlwaysOn({pilot, picked: true, typedEmail: 'a@b.co', turnOn: async () => ({ok: false, error: 'Our servers did not answer.'}), say: (...words) => said.push(words)});
+  assert.equal(result, 'failed');
+  assert.deepEqual(said.map(([, body, , tone]) => [body, tone]), [['Our servers did not answer.', 'warn']]);
+  assert.ok(!calls.includes('off'), 'not marked as a no: the first search that finds jobs offers it again');
 });
