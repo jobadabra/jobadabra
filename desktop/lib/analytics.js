@@ -46,6 +46,7 @@ const FLUSH_AT = 20, FLUSH_MS = 30_000, QUEUE_MAX = 100;
 // Properties: lower-case names, and values that are a flag, a number, or a short word (a mode, a page, a step), scrubbed. At most 12, or `max`:
 // the settings snapshot carries one flag per setting (lib/settings-snapshot.js FIELDS), still only flags, numbers and short words.
 export const PROPS_MAX = {settings_snapshot: 80};
+/** props {name: value} -> the same with only the first `max` entries, valid names and flag/number/short-word values (scrubbed); anything else is dropped, never thrown on. */
 export function cleanProps(props = {}, max = 12) {
   const out = {};
   for (const [name, value] of Object.entries(props || {}).slice(0, max)) {
