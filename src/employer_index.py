@@ -12,6 +12,7 @@ import time
 import os
 import re
 import secrets
+import threading
 import urllib.request
 
 from . import role_kinds, source_rank
@@ -211,6 +212,65 @@ def _read(cache):
         return None
 
 
+BESIDE = []   # the checks load_beside started, newest last (tests join them)
+INDEX_LOCK = 'index'   # one download at a time per data folder: the app's check at start, after setup, beside a search
+FIRST_WAIT = 120   # seconds a search with no copy waits for a download already running, rather than starting a second one
+
+
+def _locked(cache, options, wait=0):
+    """load() under the index lock; None when another process holds it past `wait` seconds (it is downloading now)."""
+    from .paths import LockTimeout, run_lock
+    try:
+        with run_lock(folder=cache.parent, name=INDEX_LOCK, label='downloading the employer index', wait_max=wait, poll=0.2):
+            return load(cache, **options)
+    except LockTimeout:
+        return None
+
+
+def _usable(stored):
+    return bool(stored and stored['feeds'] and stored['fetched'] and stored['regions'] == my_regions())
+
+
+def load_beside(cache=None, **options):
+    """The index for a search: the kept copy at once, whatever its age, and the hourly check in a thread beside the search, so the next search reads
+    what it wrote. With no copy, or a copy for other regions: downloaded here, or, when the app is downloading it now, that download is waited for
+    (at most FIRST_WAIT) instead of a second one. Options: load's.
+    Why (15 Dec 2026, a person's scheduled search): the 16.7 MB index was downloaded inside the 3 minutes, from 0:27 to 1:30, and every reading lane
+    waited for it: "read 0 of 2,379 sites" (owner: "the employer list download should happen in the background", "immediately after install").
+    A failed check beside the search keeps the copy and says so in the log, not on the run."""
+    cache = cache or CACHE
+    if os.getenv('JOBADABRA_FIXTURE_DIR'):
+        return load(cache, **options)
+    stored = _read(cache)
+    if not _usable(stored):
+        feeds = _locked(cache, options)
+        if feeds is not None:
+            return feeds
+        print(f'Employer index: the app is downloading the list of employers now; this search waits for it (at most {FIRST_WAIT // 60} min)', flush=True)
+        _wait_for(cache)
+        stored = _read(cache)
+        return stored['feeds'] if _usable(stored) else load(cache, **options)
+    try:
+        fresh = datetime.now(timezone.utc) - datetime.fromisoformat(stored['fetched']) < MAX_AGE
+    except ValueError:
+        fresh = False
+    if not fresh:
+        check = threading.Thread(target=_locked, args=(cache, options), daemon=True, name='index-check')
+        BESIDE.append(check)
+        check.start()
+    return stored['feeds']
+
+
+def _wait_for(cache):
+    """Until the download another process runs ends, at most FIRST_WAIT seconds."""
+    from .paths import LockTimeout, run_lock
+    try:
+        with run_lock(folder=cache.parent, name=INDEX_LOCK, label='search start', wait_max=FIRST_WAIT, poll=1):
+            pass
+    except LockTimeout:
+        pass
+
+
 problem = ''   # why the last load() could not download the index ('' when it could, or did not need to): the run reports it
 def _whole(parsed):
     """The answer without any lone UTF-16 half (JSON "\\ud83c", an emoji the site cut in two): it cannot be written as UTF-8, and the cache write would drop the whole index.
@@ -291,7 +351,9 @@ def load(cache=None, url=None, get=_get, now=None, install_id=None, retry_wait=N
                 time.sleep(retry_wait)
         entry = {'fetched': now.isoformat(timespec='seconds'), 'etag': etag, 'install': install_id, 'regions': regions, 'feeds': feeds, 'nofeed': dead, 'boards': boards, 'sites': sites, 'ranking': ranking, 'generated': generated}
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(entry, indent=1, ensure_ascii=False) + '\n')
+        part = cache.with_name(cache.name + '.part')   # whole or not at all: a check beside a search may be cut by the search's end (load_beside)
+        part.write_text(json.dumps(entry, indent=1, ensure_ascii=False) + '\n')
+        os.replace(part, cache)
         return feeds
     except Exception as error:  # noqa: BLE001 — the index is a bonus: any trouble means "use what we have"
         problem = f'{type(error).__name__}: {error}'
@@ -335,3 +397,21 @@ def relevant(index, wanted_location, wanted_kinds=None, me=None, keep=(), today=
             continue
         kept.append(f)
     return rank.sources(kept, rank.seen_hiring_there)   # the weight is the order: feeds naming your places, then the feeds with no place information
+
+
+def refresh():
+    """One check now, unless another process downloads it at this moment (then None): the app's start and the end of setup (src/search_prepared.py)."""
+    return _locked(CACHE, {})
+
+
+def main():
+    """`python -m src.employer_index`: the app's check at every start (desktop/lib/index-early.js), at low priority so the app stays quick."""
+    if hasattr(os, 'nice'):
+        os.nice(10)
+    feeds = refresh()
+    print('Employer index: another download runs now' if feeds is None else f'Employer index: {len(feeds)} employer(s) kept' + (f' ({problem})' if problem else ''), flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

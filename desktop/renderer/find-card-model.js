@@ -148,10 +148,13 @@ export function employersRead(log = []) {
 export const partialSites = log => { const sites = employersRead(log || []); return sites ? {done: sites.done, total: sites.total} : {}; };
 /** Whether the engine counted employer sites this search did not reach: the next one goes on with them (src/sources/site_turns.py). */
 export const sitesWait = (sites = {}) => Number(sites.total) > Number(sites.done);
-// Why (owner, 14 Dec 2026): "Partial" alone did not say that 2,200 of 2,283 sites waited, nor what becomes of them.
+// Why (owner, 14 Dec 2026): "Partial" alone did not say that 2,200 of 2,283 sites waited, nor what becomes of them; (15 Dec 2026) and a search that read none says so (readNone).
 // How a search that ended at the 3-minute limit says so, lower-case, for a title or a lead: with the engine's count when it gave one, else without any number (#3108).
-/** Describe the search time limit using only the employer counts the engine reported. */
-export const limitWords = (sites = {}, {text = t, formatNumber = number} = {}) => (sitesWait(sites) ? text('helperGuide.readSites', {done: formatNumber(sites.done), total: formatNumber(sites.total)})
+// Why (owner, 15 Dec 2026, "Plain cause + Find jobs"): "read 0 of 2,379 sites in 3 minutes; the next search continues with the rest" called a search that read nothing a time limit.
+/** Whether the engine counted employer sites and this search read none of them ({done, total} from partialSites); false with no count. */
+export const readNone = (sites = {}) => Number(sites.total) > 0 && Number(sites.done) === 0;
+/** Describe the search time limit using only the employer counts the engine reported; a search that read no site says that instead. */
+export const limitWords = (sites = {}, {text = t, formatNumber = number} = {}) => readNone(sites) ? text('helperGuide.readNoSite', {total: formatNumber(sites.total)}) : (sitesWait(sites) ? text('helperGuide.readSites', {done: formatNumber(sites.done), total: formatNumber(sites.total)})
   : text('helperGuide.endedLimit') + (sites.total ? text('helperGuide.searchedSites', {done: formatNumber(sites.done), total: formatNumber(sites.total)}) : ''));
 // The title of a search that ended at the 3-minute limit (#3108): says so, how many employer sites it read when the engine reported that, and the jobs it did add.
 // Never "No jobs added to your list" alone: that reads as a finished search that found nothing. Used by the result card, the pop-up and the Find card.

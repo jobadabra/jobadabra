@@ -41,7 +41,8 @@ class PreparedAtSave(unittest.TestCase):
                       mock.patch.object(meanings_pack, 'every', lambda *a, **k: []), mock.patch.object(meanings_pack, 'queue', lambda *a, **k: None),
                       mock.patch.object(contribute, 'load_search_config', lambda matching=True: SEARCH),
                       mock.patch.object(paths, 'load_search_config', lambda matching=True: SEARCH),
-                      mock.patch.object(places, 'refresh_quietly', lambda: self.placed.append(1)), mock.patch('builtins.print')):
+                      mock.patch.object(places, 'refresh_quietly', lambda: self.placed.append(1)), mock.patch('builtins.print'),
+                      mock.patch.object(employer_index, 'refresh', lambda: [])):   # the employer list: never downloaded by a test
             patch.start()
             self.addCleanup(patch.stop)
         decide.reset_run()
@@ -53,7 +54,7 @@ class PreparedAtSave(unittest.TestCase):
         role_kinds.of_search(SEARCH)
 
     def test_a_search_after_the_save_asks_nothing_the_save_already_asked(self):
-        self.assertEqual(search_prepared.prepare(out=lambda line: None), ['labels', 'kinds'])
+        self.assertEqual(search_prepared.prepare(out=lambda line: None), ['labels', 'kinds', 'employers'])
         asked = self.model.calls
         self.assertGreater(asked, 0, 'positive control: the save asked the model about the roles and places')
         self.assertEqual(self.placed, [1], 'and worked out the place words')
@@ -67,7 +68,7 @@ class PreparedAtSave(unittest.TestCase):
 
     def test_a_part_that_fails_leaves_the_others_and_never_raises(self):
         with mock.patch.object(employer_index, 'me_now', side_effect=RuntimeError('example')):
-            self.assertEqual(search_prepared.prepare(out=lambda line: None), ['kinds'])
+            self.assertEqual(search_prepared.prepare(out=lambda line: None), ['kinds', 'employers'])
 
     def test_a_search_started_during_the_preparation_waits_for_it(self):
         holding, release, order = threading.Event(), threading.Event(), []

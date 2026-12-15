@@ -112,6 +112,7 @@ export const messages = {
   "endedLimit": "oprită la limita de 3 minute",
   "searchedSites": ", {done} din {total} site-uri căutate",
   "readSites": "citite {done} din {total} site-uri în 3 minute; următoarea căutare continuă cu restul",
+  "readNoSite": "niciunul dintre cele {total} site-uri citit: timpul s-a terminat înainte de începerea citirii",
   "partial": "Parțial: {text}",
   "logRetry": "(se reîncearcă la următoarea actualizare)",
   "logFailed": ", {count} eșuate",

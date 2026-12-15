@@ -27,6 +27,8 @@ export default {
   "noAdded": "De data aceasta nu s-au adăugat locuri de muncă.",
   "fallback": "Gata.",
   "limitTitle": "{name}: limita de timp a fost atinsă{where}",
+  "noSiteTitle": "{name} nu a citit niciun site{where}",
+  "noSiteBody": "Timpul s-a terminat înainte să poată citi vreunul dintre cele {total} site-uri ale angajatorilor. Apasă Găsește joburi ca să încerci acum.",
   "error": "⚠️ Jobadabra: eroare la completare{host}{version}: {message}",
   "host": " pe {host}",
   "version": " (extensie {version})",

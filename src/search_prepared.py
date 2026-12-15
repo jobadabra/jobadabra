@@ -32,6 +32,11 @@ def prepare(out=print):
                 done.append(name)
             except Exception as error:  # noqa: BLE001 — the search asks this part itself, as before
                 print(f'Search not prepared ({name}): {type(error).__name__}', file=sys.stderr)
+    try:   # the employer list for these places, downloaded now, outside the lock a search waits for (owner, 15 Dec 2026: "immediately after install")
+        if employer_index.refresh() is not None:
+            done.append('employers')
+    except Exception as error:  # noqa: BLE001 — a search reads its kept copy, or downloads it, as before
+        print(f'Search not prepared (employers): {type(error).__name__}', file=sys.stderr)
     out(f"Search prepared: places{''.join(', ' + name for name in done)}")
     return done
 

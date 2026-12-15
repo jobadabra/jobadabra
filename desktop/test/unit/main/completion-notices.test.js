@@ -83,6 +83,18 @@ test('counts and warning/partial verdicts use explicit presentation without inve
   }
 });
 
+test('a search that read no employer site says so, never a time limit or "continues with the rest" (owner, 15 Dec 2026)', () => {
+  const log = ['⏳ Reading employer job sites: 0 of 2379', 'Employers: read 0 of 2379 sites in the time; the next search continues with the other 2379.'];
+  for (const locale of locales) {
+    const said = notice({kind: 'search', trigger: 'schedule', ok: true, new: 0, endedByTime: true, log}, locale);
+    assert.equal(said.title, completionText(locale, 'noSiteTitle', {name: completionText(locale, 'scheduled'), where: ''}));
+    assert.notEqual(said.title, completionText(locale, 'limitTitle', {name: completionText(locale, 'scheduled'), where: ''}));
+    assert.match(said.body, /2[,.\s\u00a0\u202f]?379/); assert.doesNotMatch(said.body, /undefined|NaN/);
+  }
+  const some = notice({kind: 'search', ok: true, new: 0, endedByTime: true, log: ['Employers: read 40 of 2379 sites in the time; the next search continues with the other 2339.']}, 'en');
+  assert.match(some.title, /time limit/, 'a search that read some sites keeps its time-limit words');
+});
+
 test('actual not-checked announceRuns short-circuit uses saved language without changing target or canonical verdict', t => {
   t.mock.timers.enable({apis: ['Date'], now: Date.parse('2026-11-07T12:00:00Z')});
   const titles = ['Gmail check not checked', 'Gmail wurde nicht geprüft', 'Gmail non vérifié', 'Gmail non controllato', 'Gmail sin revisar', 'Gmail nu a fost verificat', 'Gmail не проверен'];

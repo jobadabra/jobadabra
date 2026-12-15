@@ -112,6 +112,7 @@ export const messages = {
   "endedLimit": "ended at the 3-minute limit",
   "searchedSites": ", {done} of {total} sites searched",
   "readSites": "read {done} of {total} sites in 3 minutes; the next search continues with the rest",
+  "readNoSite": "read none of {total} sites: time ran out before reading began",
   "partial": "Partial: {text}",
   "logRetry": "(next refresh tries again)",
   "logFailed": ", {count} failed",

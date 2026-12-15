@@ -381,7 +381,7 @@ def downloaded_index():
     """The central employer index (cached, checked about hourly); [] when off or unreachable."""
     if features.disabled('index'):
         return []
-    index = employer_index.load()
+    index = employer_index.load_beside()   # never waits for a download when a copy is kept (15 Dec 2026: 63 s of a 3-minute search)
     # Default: only feeds with roles in your places. JOBADABRA_INDEX_ALL=1 crawls the whole worldwide index.
     if os.getenv('JOBADABRA_INDEX_ALL'):
         return index

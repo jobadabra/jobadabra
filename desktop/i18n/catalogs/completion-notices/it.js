@@ -27,6 +27,8 @@ export default {
   "noAdded": "Questa volta non sono state aggiunte offerte.",
   "fallback": "Completato.",
   "limitTitle": "{name}: limite di tempo raggiunto{where}",
+  "noSiteTitle": "{name}: nessun sito letto{where}",
+  "noSiteBody": "Il tempo è finito prima di leggere uno dei {total} siti dei datori di lavoro. Premi Trova lavori per riprovare ora.",
   "error": "⚠️ Jobadabra: errore di compilazione{host}{version}: {message}",
   "host": " su {host}",
   "version": " (estensione {version})",
