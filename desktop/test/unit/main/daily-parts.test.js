@@ -18,7 +18,7 @@ const part = (parts, id) => parts.find(each => each.id === id);
 test('everything that waits, in the order of the picture, with the first button for the main one', () => {
   const parts = dailyParts(ALL);
   assert.deepEqual(parts.map(each => each.id), ['forms', 'questions', 'reply', 'needs', 'tailored', 'matches', 'sent']);
-  assert.equal(parts.slice(0, 3).map(each => each.short).join(', '), '3 forms to send, 1 question, 1 reply');
+  assert.equal(parts.slice(0, 3).map(each => each.short).join(', '), '3 ready to send, 1 question, 1 reply waiting');   // owner, 15 Dec 2026: the subject reads "Jobadabra · 1 reply waiting, 38 ready to send"
   assert.deepEqual(part(parts, 'forms').lines, ['Nurse 1 · Demo 1, Nurse 2 · Demo 2 and 1 more']);
   assert.equal(parts[0].button.text, 'Review the 3 forms');
   assert.equal(part(parts, 'questions').title, 'Question that holds back 2 jobs');
@@ -39,7 +39,7 @@ mail: [{event_id: ID(4), page_id: ID(5), kind: 'Confirmation received', company:
   {event_id: ID(7), page_id: ID(2), kind: 'Interview scheduled'}, {event_id: ID(8), page_id: ID(9), kind: 'Reply received', company: 'Answered already'}]};
 test('an e-mail is one line with its status, its reason and its buttons; questions first; a job is said once', () => {
   const parts = dailyParts({groups: none, ...MAIL});
-  assert.deepEqual(parts.map(each => [each.id, each.n, each.short]), [['which', 2, '2 questions'], ['reply', 1, '1 reply'], ['updates', 1, '1 job e-mail']]);
+  assert.deepEqual(parts.map(each => [each.id, each.n, each.short]), [['which', 2, '2 questions'], ['reply', 1, '1 reply waiting'], ['updates', 1, '1 job e-mail']]);
   const [asked, named] = parts[0].lines;
   assert.equal(parts[0].title, 'Which job is this for?');
   assert.deepEqual({...asked, chip: ''}, {text: 'Studio Partner', chip: '', sub: 'Calendar invitation: audit', see: {text: 'Answer', url: `${OPEN}&item=${ID(1)}`}, press: {page: ID(1), who: 'Studio Partner', kinds: ['not', 'hide']}});

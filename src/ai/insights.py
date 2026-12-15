@@ -26,14 +26,14 @@ import os
 import re
 from statistics import mean
 
-from .. import digest, store, notification_cards as cards
+from .. import digest, notify, notification_language, store, notification_cards as cards
 from ..notion.ledger import REPLY
 from . import cost, engine, enrich, score
 from . import insights_data as data_of
 from . import learning, quality, try_line
 from .writing_rules import RULES as WRITING_RULES
 from .insights_text import (  # noqa: F401 — moved; kept importable from here
-    HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural,
+    HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural, week_part, action_of,
 )
 from .models import MAIN_MODEL
 from ..stores import open_stores
@@ -244,9 +244,11 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
         **door_field(report.get('next_action'))}})
     learning.publish(stores, report['issues'], now, model)
     if send:
+        notify.with_part(week_part(report, data, now.date().isoformat(), notification_language.language(os.environ)))   # the daily e-mail's short form
         tried = try_line.chosen()
         send(cards.with_buttons(weekly_message(report, stores.link(row['id']) or '', tried), keyboard(row['id']),
                                 [['insight.useful', 'insight.notUseful', 'insight.act']]), keyboard(row['id']))
+        notify.with_part(None)   # a send that queued nothing leaves no part for another message
         if tried:
             print(f'{try_line.SENT}{tried[1]}')
     return f"Weekly report sent: {report['headline']} ({usd:.3f} USD)"

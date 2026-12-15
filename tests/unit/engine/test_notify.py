@@ -33,6 +33,8 @@ class Site:
 def run_with(env, site, work):
     for held in notify._QUEUE.values():
         held.clear()
+    notify._ALONE.clear()
+    notify._PART.clear()
     with mock.patch.dict(os.environ, env, clear=True), mock.patch('src.notify.urllib.request.urlopen', site), mock.patch('src.notify.atexit.register'):
         return work()
 
@@ -113,6 +115,29 @@ class DeliveryTests(unittest.TestCase):
         self.assertNotIn('kind', matches['body'], 'new matches go at once')
         self.assertEqual(activity['body']['kind'], 'activity', 'everything else waits for the digest')
         self.assertEqual(activity['body']['subject'], 'Budget and 1 more')
+
+    def test_a_message_with_its_daily_part_goes_alone_and_the_others_stay_one_mail(self):
+        # Owner, 15 Dec 2026: "too much text. It's like a novel." The weekly report carries its short form for the daily e-mail; the site draws that part
+        # instead of the html it is posted with, so another message batched with it would be lost: it must go alone.
+        site, part = Site(), {'id': 'week', 'title': 'Your week', 'figures': [{'n': '1', 'label': 'sent this week'}]}
+
+        def work():
+            telegram.send('📧 <b>Job emails</b>\nAcme replied', None, None)
+            notify.with_part(part)
+            telegram.send('📊 <b>Search analysis</b>\nA long report', None, None)
+            telegram.send('🔔 <b>Budget</b>\n80% used', None, None)
+            return notify.flush()
+        self.assertTrue(run_with(EMAIL, site, work))
+        bodies = [each['body'] for each in site.sent]
+        self.assertEqual(len(bodies), 2)
+        batch, alone = bodies
+        self.assertNotIn('part', batch)
+        self.assertIn('Acme replied', batch['html'])
+        self.assertIn('80% used', batch['html'], 'the part belongs to the one message that was queued right after with_part')
+        self.assertEqual(alone['part'], part)
+        self.assertEqual(alone['kind'], 'activity')
+        self.assertIn('A long report', alone['html'], 'the long report still goes: the old digest draws it')
+        self.assertNotIn('Acme', alone['html'])
 
     def test_flushing_the_matches_leaves_the_activity_for_the_end_of_the_run(self):
         site = Site()

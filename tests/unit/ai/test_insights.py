@@ -285,6 +285,40 @@ class WeeklyTests(unittest.TestCase):
         self.assertEqual(sent[0][1]['inline_keyboard'][0][0]['callback_data'], f"ins:u:{row['id']}")
         self.assertEqual(stats['done'], 1)
 
+    def test_the_weekly_report_gives_the_daily_mail_its_short_form(self):
+        """Owner, 15 Dec 2026: "Right now it's too much text. It's like a novel." The daily e-mail shows the week as a few figures and the actions of the AI's
+        own "change" lines; the report itself is unchanged and no AI is asked again."""
+        monday = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc)
+        given = []
+        with patched(), mock.patch('src.ai.insights.notify.with_part', given.append):
+            insights.run(None, memory_store([app('p1', 'Screening', '2026-09-27')]), 'claude-sonnet-5-5', send=lambda t, k: None, now=monday, client=FakeClient(WEEKLY))
+        part, cleared = given
+        self.assertIsNone(cleared, 'cleared after the send, so no other message carries it')
+        self.assertEqual((part['id'], part['title'], part['listTitle'], part['keys'], part['more']['url']),
+                         ('week', 'Your week', 'What to change', ['week:2026-09-28'], 'https://www.jobadabra.top/open?view=activity'))
+        self.assertEqual(part['figures'][0], {'n': '1', 'label': 'sent this week'})
+        self.assertEqual(part['lines'], [insights.action_of(each) for each in WEEKLY['change']][:3])
+
+    def test_a_change_line_keeps_its_action_and_a_figure_is_red_only_where_the_funnel_says_so(self):
+        self.assertEqual(insights.action_of('Clear the backlog of 38 prepared applications in Applying: only 1 application went out in the last 7 days'),
+                         'Clear the backlog of 38 prepared applications in Applying')
+        self.assertEqual(insights.action_of('Envoyez les candidatures prêtes : une seule est partie'), 'Envoyez les candidatures prêtes')
+        self.assertTrue(insights.action_of('word ' * 40).endswith('…'))
+        reply = lambda decided, rate: {'applications': {'funnel': {'steps': [{}, {}, {'decided': decided, 'decided_conversion': rate, 'benchmark': 0.25}]}}, 'market': {}}
+        figure = lambda data: insights.week_part({'change': []}, data, '2026-12-14')['figures'][-1]
+        self.assertEqual(figure(reply(12, 1 / 12)), {'n': '8%', 'label': 'replied (usual 25%)', 'low': True})
+        self.assertNotIn('low', figure(reply(3, 0.0)), 'too few decided applications to say it is low')
+        self.assertNotIn('low', figure(reply(12, 0.5)))
+
+    def test_the_week_words_exist_in_every_language(self):
+        root = Path(__file__).resolve().parents[3] / 'src' / 'notification_catalogs'
+        keys = ['weekly.' + key for key in ('week', 'toChange', 'fullReportShort', 'figSent', 'figGood', 'figNew', 'figReplied')]
+        for locale in ('en', 'de', 'fr', 'it', 'es', 'ro', 'ru'):
+            catalog = json.loads((root / f'{locale}.json').read_text(encoding='utf-8'))
+            for key in keys:
+                self.assertTrue(catalog.get(key), f'{locale} {key}')
+            self.assertIn('{usual}', catalog['weekly.figReplied'], locale)
+
     def test_the_door_the_ai_picked_is_kept_on_the_row_and_any_other_is_dropped(self):
         """Your week's first button (src/suggestions.door): only a known door with a short label is kept; else Read the week alone."""
         monday = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc)

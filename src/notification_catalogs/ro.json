@@ -341,5 +341,12 @@
   "inbox.alreadyLogged": "ℹ️ Deja înregistrat: {label} ({stage})",
   "inbox.tracked": "{emoji} Urmărită: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
   "inbox.updated": "{emoji} Actualizată: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
-  "inbox.added": " Adăugat {fields}."
+  "inbox.added": " Adăugat {fields}.",
+  "weekly.week": "Săptămâna ta",
+  "weekly.toChange": "Ce să schimbi",
+  "weekly.fullReportShort": "Raportul complet",
+  "weekly.figSent": "trimise săptămâna asta",
+  "weekly.figGood": "potriviri bune deschise",
+  "weekly.figNew": "joburi noi",
+  "weekly.figReplied": "răspunsuri (de obicei {usual})"
 }

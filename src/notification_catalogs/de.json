@@ -322,5 +322,12 @@
   "inbox.alreadyLogged": "ℹ️ Bereits protokolliert: {label} ({stage})",
   "inbox.tracked": "{emoji} Erfasst: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
   "inbox.updated": "{emoji} Aktualisiert: {label} → {stage}. {summary}{fit}{added}{changes}{noted}{check}",
-  "inbox.added": " Ergänzt: {fields}."
+  "inbox.added": " Ergänzt: {fields}.",
+  "weekly.week": "Deine Woche",
+  "weekly.toChange": "Was du ändern kannst",
+  "weekly.fullReportShort": "Ganzer Bericht",
+  "weekly.figSent": "diese Woche gesendet",
+  "weekly.figGood": "gute Treffer offen",
+  "weekly.figNew": "neue Stellen",
+  "weekly.figReplied": "Antworten (üblich {usual})"
 }
