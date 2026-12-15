@@ -87,7 +87,7 @@ test('the palette does not list the More rows as pages (they are not .nav button
   assert.doesNotMatch(read('pages/menu.js'), /className: 'nav[ '"]/);
 });
 
-test('the tour: eight stops in order, only those on screen, shown once', () => {
+test('the tour: nine stops in order, only those on screen, shown once', () => {
   assert.deepEqual(STOPS.map(stop => stop.id), ['focus', 'jobs', 'find-more', 'more-on-job', 'job', 'applying', 'notify', 'palette', 'feedback']);
   assert.deepEqual(stopsFor(selector => !selector.includes('palette')).map(stop => stop.id), ['focus', 'jobs', 'find-more', 'more-on-job', 'job', 'applying', 'notify', 'feedback']);
   const store = new Map(), storage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
