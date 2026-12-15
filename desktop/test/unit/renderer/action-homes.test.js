@@ -39,6 +39,8 @@ test('the ••• beside Find jobs also holds Add, Check apply readiness and E
 test('the ••• beside Find jobs adds a job board through Settings\' own dialog, and its Add says "Add a job"', () => {
   assert.match(actions, /import \{openBoard\} from '\.\/employers-board\.js'/, 'the same dialog, not a copy');
   assert.match(actions, /\$\('board-run'\)\.disabled\},\s*(?:\/\/[^\n]*\n\s*)?\{label: 'Add a job board…', icon: 'globe', run: \(\) => openBoard\(\)\}, '-'/, 'right under Read this board');
+  // Review of #4771: opened from Jobs, nothing said the board was added; the dialog says it, wherever it was opened.
+  assert.match(read('pages/employers-board.js'), /box\.close\(\);\s*settingSaved\(\{body: [^\n]*added\.name/);
   assert.match(actions, /\{label: 'Add a job', icon: 'plus'[^\n]*\$\('add-open'\)\.click\(\)/);
 });
 

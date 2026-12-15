@@ -162,6 +162,8 @@ export const messages = {
   "moveTexts": "textele tale",
   "tourFocus": "Ce are nevoie de tine azi, în ordinea importanței.",
   "tourJobs": "Ofertele potrivite. Căutarea începe aici.",
+  "tourFindMenuTitle": "Mai multe moduri de a găsi joburi",
+  "tourFindMenu": "Caută cu browserul tău, citește portalul deschis sau adaugă propriile portaluri de joburi.",
   "tourJobMenuTitle": "Un meniu la fiecare job",
   "tourJobMenu": "Apasă ⋯ la un job ca să alegi cum aplici, să adaptezi CV-ul, să îl reevaluezi, să îl salvezi sau să îl respingi. Acesta este doar un exemplu.",
   "tourJobTitle": "Deschide un job",

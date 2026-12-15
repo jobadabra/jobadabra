@@ -162,6 +162,8 @@ export const messages = {
   "moveTexts": "tus textos",
   "tourFocus": "Lo que necesita tu atención hoy, por prioridad.",
   "tourJobs": "Tus coincidencias. La búsqueda empieza aquí.",
+  "tourFindMenuTitle": "Más formas de encontrar empleos",
+  "tourFindMenu": "Busca con tu propio navegador, lee el portal que tienes abierto o añade tus propios portales de empleo.",
   "tourJobMenuTitle": "Un menú en cada oferta",
   "tourJobMenu": "Pulsa ⋯ en una oferta para elegir cómo postular, adaptar el CV, reevaluarla, guardarla o descartarla. Esta es solo un ejemplo.",
   "tourJobTitle": "Abre una oferta",

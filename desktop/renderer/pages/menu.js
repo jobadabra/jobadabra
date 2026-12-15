@@ -9,7 +9,7 @@ import {openView} from './nav.js';
 import * as reveal from '../menu-reveal.js';
 import {ACT_MS, STEP_MS, captureRun, cardSpot, leaves, markSeen, nextPresent, seen, setUp, stopsFor} from '../menu-tour.js';
 import {moreGroup} from '../more-group.js';
-import {showSample, showSampleRow} from './tour-sample.js';
+import {showFindMenu, showSample, showSampleRow} from './tour-sample.js';
 
 let menu = reveal.load(window.localStorage);
 let more = null;   // the sidebar's More (renderer/more-group.js; its state is kept under jp.menu.more)
@@ -94,7 +94,7 @@ export function showTour({own = null, ended = null} = {}) {
     const stop = stops[at];
     goTo(stop.view ? stop : home);
     left = page().view;
-    if (stop.sample) dropSample = stop.sample === 'row' ? showSampleRow($('jobs-split')) : showSample($('job-drawer-layer'), $('job-panel'));
+    if (stop.sample) dropSample = stop.sample === 'row' ? showSampleRow($('jobs-split')) : stop.sample === 'find' ? showFindMenu($('find-more')) : showSample($('job-drawer-layer'), $('job-panel'));
     if (stop.view) {
       await new Promise(resolve => setTimeout(resolve, 80));   // the page draws its cards first
       if (stops[at] !== stop) return undefined;   // skipped, or moved on, meanwhile

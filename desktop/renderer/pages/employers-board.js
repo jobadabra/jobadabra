@@ -6,6 +6,8 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {boardWords} from '../employers-view.js';
 import {icon} from '../icons.js';
+import {settingSaved} from '../setting-save.js';
+import {NO_PLACE} from '../targets.js';
 import {$} from './core.js';
 
 export const BOARD_ID = 'emp-board';
@@ -57,7 +59,9 @@ function dialog() {
       const added = await window.pilot.boardAdd(url).catch(() => null);
       if (mine !== asked) return;
       if (!added?.ok) { found = null; go.disabled = false; go.textContent = w('boardCheck'); say(boardWords(added)); return; }
-      box.close(); after(added);
+      box.close();
+      settingSaved({body: t('pagesEmployers.boardAdded', {name: added.name}), target: NO_PLACE.itself});   // said here, wherever it was opened (Settings, the Find jobs menu)
+      after(added);
       return;
     }
     answer.replaceChildren(el('p', 'muted small', w('boardChecking')));

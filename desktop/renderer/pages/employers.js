@@ -165,6 +165,6 @@ export function init() {
   for (const id of ['emp-filter', 'emp-kind', 'emp-feed', 'emp-active']) $(id).addEventListener('input', render);
   $('emp-refresh').addEventListener('click', loadEmployers);
   addPasteButton();
-  addBoardButton(found => { settingSaved({body: t('pagesEmployers.boardAdded', {name: found.name}), target: NO_PLACE.itself}); void loadEmployers(); });
+  addBoardButton(() => void loadEmployers());   // the dialog says it was added (pages/employers-board.js)
   offerWholeBoard();
 }

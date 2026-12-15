@@ -162,6 +162,8 @@ export const messages = {
   "moveTexts": "Ihre Texte",
   "tourFocus": "Was Sie heute braucht, das Wichtigste zuerst.",
   "tourJobs": "Ihre Treffer. Hier beginnt die Stellensuche.",
+  "tourFindMenuTitle": "Weitere Wege zu Jobs",
+  "tourFindMenu": "Mit Ihrem eigenen Browser suchen, das geöffnete Jobportal lesen oder eigene Jobportale hinzufügen.",
   "tourJobMenuTitle": "Ein Menü bei jeder Stelle",
   "tourJobMenu": "Drücken Sie bei einer Stelle auf ⋯: Bewerbungsart wählen, Lebenslauf anpassen, neu bewerten, speichern oder verwerfen. Dies ist nur ein Beispiel.",
   "tourJobTitle": "Eine Stelle öffnen",
