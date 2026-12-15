@@ -22,6 +22,7 @@ CALLERS = {
     'src/ai/score_search.py': 'unknown = not a no',
     'src/geo.py': 'its own batches', 'src/role_kinds.py': 'unknown = no kind, left out of a mix',
     'src/scout_kind_counts.py': 'cap shared', 'src/scout_title_seed.py': 'remember only',
+    'src/ai/employer_names.py': 'unknown = the name is offered, as before (tests/unit/sources/test_unread_picks_real.py)',
     'src/sources/aggregators.py': 'unknown place = left out', 'src/sources/board_check.py': 'unknown = the board stands as found',
     'src/sources/board_country.py': 'unknown = read without the AI page reader, its jobs get no place (tests/unit/sources/test_board_in_country.py)',
     'src/scout_boards.py': 'unknown = the Google site waits for the next run (scout_google_boards TRIES); a board country unknown: its place-less jobs do not count',
