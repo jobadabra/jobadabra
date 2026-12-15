@@ -91,7 +91,7 @@ export function verdictOf(findings) {
 
 /** True when `text` (the final error message of a run) says the Claude plan is out: a usage limit, rate limit, quota or credit. Narrow on purpose: it is only ever given the run's LAST result message, never the transcript,
  * so a PR whose diff talks about quotas or 429s cannot turn a real failure into a skip (Gitar's finding on #4119). */
-export const planLimitHit = text => /usage limit|rate limit|limit reached|out of credit|credit balance|too many requests/i.test(String(text || ''));
+export const planLimitHit = text => /usage limit|rate limit|limit reached|weekly limit|hit your [\w -]{0,20}limit|out of credit|credit balance|too many requests/i.test(String(text || ''));
 
 /** The error text of the run's last `result` message when it is an error ('' otherwise or when unreadable): `messages` is the action's execution file (an array of Claude Code messages). */
 export function finalError(messages) {
@@ -260,16 +260,26 @@ export function post(env = process.env, run = gh) {
   try { const line = usageLine(JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8'))); if (line) summary(line); } catch { /* no execution file: no usage line */ }
 }
 
+/** True when the run's last result says, in words, that the Claude plan is out (planLimitHit). Only the words decide: a bad or expired token also ends in 1 turn at 0 cost, and must stay red.
+ * Why (15 Dec 2026, #4772-#4774): the plan's weekly limit answered every review in 3 s in words the check did not know ("weekly limit"); they are added. Any other failure is labelled
+ * "Claude: review failed" (failed() leaves the note the label reads), so a red job is never "not reviewed" (coordinator 27; Claude review on #4775). */
+export const planLimitOf = messages => planLimitHit(finalError(messages));
+
 /** After a failed Review step: a plan limit is a green job with one clear line and ONE note on the PR per head (the review is skipped, nothing is blocked, the owner sees why); any other failure stays red. */
 export function failed(env = process.env, run = gh) {
   let messages = [];
   try { messages = JSON.parse(fs.readFileSync(env.EXECUTION_FILE, 'utf8')); } catch { /* no execution file: nothing says it was a plan limit */ }
-  if (!planLimitHit(finalError(messages))) throw new Error('claude-review: the Review step failed (not a plan limit): see its log');
-  summary(`Claude review of #${env.PR} skipped: the Claude plan limit is reached (it resets by itself); no review of this head, nothing is blocked.`);
-  const mark = `<!-- claude-review-skipped sha=${env.HEAD} -->`;
-  if (!env.HEAD || !env.GITHUB_REPOSITORY) return;
-  if (readPr(env.GITHUB_REPOSITORY, env.PR, run).comments.some(c => (c || '').includes(mark))) return;
-  run('pr', 'comment', String(env.PR), '-R', env.GITHUB_REPOSITORY, '--body', `Claude review skipped on \`${env.HEAD.slice(0, 7)}\`: the Claude plan limit is reached; it resets by itself. Comment "@claude review" later to review this head.\n\n${mark}`);
+  const limit = planLimitOf(messages), head = env.HEAD || '';
+  if (limit) summary(`Claude review of #${env.PR} skipped: the Claude plan limit is reached (it resets by itself); no review of this head, nothing is blocked.`);
+  if (head && env.GITHUB_REPOSITORY) {   // ONE note per head and kind; the label reads it (tools/claude-label.mjs)
+    const mark = `<!-- claude-review-${limit ? 'skipped' : 'failed'} sha=${head} -->`;
+    if (!readPr(env.GITHUB_REPOSITORY, env.PR, run).comments.some(c => (c || '').includes(mark))) {
+      run('pr', 'comment', String(env.PR), '-R', env.GITHUB_REPOSITORY, '--body', limit
+        ? `Claude review skipped on \`${head.slice(0, 7)}\`: the Claude plan limit is reached; it resets by itself. Comment "@claude review" later to review this head.\n\n${mark}`
+        : `Claude review failed on \`${head.slice(0, 7)}\` (not a plan limit): see the "Review" step of the run's log. Comment "@claude review" to try again.\n\n${mark}`);
+    }
+  }
+  if (!limit) throw new Error('claude-review: the Review step failed (not a plan limit): see its log');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

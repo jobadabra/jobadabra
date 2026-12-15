@@ -176,6 +176,14 @@ class ClaudeReviewTest(unittest.TestCase):
             talks_about_quotas = {'type': 'user', 'message': {'content': 'the diff adds a quota check and retries on 429 too many requests, rate limit reached'}}
             self.assertNotEqual(failed([talks_about_quotas, {'type': 'result', 'is_error': True, 'result': 'Unsupported event type: push'}]).returncode, 0)
             self.assertNotEqual(failed([talks_about_quotas]).returncode, 0, 'no error result at all is not a plan limit')
+            # Runs 49474812275, 49474666233 (15 Dec 2026): the plan's weekly limit answered in 3 s, 0 cost, 1 turn, in words the check did not know. Its words now count; the shape alone never does:
+            # a bad or expired token ends the same way and must stay red (Claude review on #4775).
+            weekly = {'type': 'result', 'subtype': 'success', 'is_error': True, 'num_turns': 1, 'total_cost_usd': 0, 'duration_ms': 2900, 'result': "You've hit your weekly limit · resets Dec 18"}
+            self.assertEqual(failed([weekly]).returncode, 0)
+            self.assertIn('plan limit is reached', failed([weekly]).stdout)
+            for words in ('Invalid API key · Please run /login', 'OAuth token has expired', 'API Error: 401 authentication_error', 'Model not available'):
+                self.assertNotEqual(failed([{**weekly, 'result': words}]).returncode, 0, words)
+            self.assertNotEqual(failed([{**weekly, 'is_error': False}]).returncode, 0, 'a result without an error is not a plan limit')
 
     def test_a_skipped_review_leaves_one_note_on_the_pr_per_head(self):
         """Gitar's finding on #4119: nothing on the PR said why READY never came. The note carries a marker, so a second skip of the same head posts nothing."""
@@ -190,6 +198,11 @@ class ClaudeReviewTest(unittest.TestCase):
                 return node(f"(() => {{ const seen = []; const run = (...a) => {{ seen.push(a[0] + ' ' + a[1]); return a[1] === 'graphql' ? {answer} : ''; }}; m.failed({env}, run); return seen.filter(x => x.startsWith('pr comment')).length; }})()")
             self.assertEqual(notes([]), 1)
             self.assertEqual(notes([f'Claude review skipped\n<!-- claude-review-skipped sha={HEAD} -->']), 0)
+            # Any other failure leaves its own note once per head (the label reads it as "review failed") and the job still fails.
+            file.write_text(json.dumps([{'type': 'result', 'is_error': True, 'num_turns': 1, 'total_cost_usd': 0, 'result': 'Invalid API key'}]), encoding='utf-8')
+            broke = lambda existing: node(f"(() => {{ const seen = []; const run = (...a) => {{ seen.push(a.join(' ')); return a[1] === 'graphql' ? {json.dumps(json.dumps(pr(existing)))} : ''; }}; let red = false; try {{ m.failed({env}, run); }} catch {{ red = true; }} return [red, seen.filter(x => x.startsWith('pr comment')).map(x => x.includes('claude-review-failed sha={HEAD}'))]; }})()")
+            self.assertEqual(broke([]), [True, [True]])
+            self.assertEqual(broke([f'failed\n<!-- claude-review-failed sha={HEAD} -->']), [True, []])
 
     def test_a_push_is_reviewed_on_the_diff_since_the_last_reviewed_head_only_when_it_is_an_ancestor(self):
         self.assertEqual(node("m.diffBase('abc', 'ahead')"), 'abc')
