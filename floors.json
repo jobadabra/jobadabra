@@ -7192,11 +7192,790 @@
     "run": "48677705858",
     "sha": "2352095b8dc82a9318bb434072cc640618b9b988"
    }
+  },
+  "ea1516514085|codex,claude|eures-off|runs-2": {
+   "people": {
+    "1": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        12
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        24
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        1
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "2": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        18
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        36
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        1
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "3": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        24
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        2
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "4": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        18
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        38
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        21
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "5": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        46
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        29
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        49
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "6": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        7
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        15
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        10
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "7": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        15
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        67
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        6
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "8": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        50
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        19
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        7
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "9": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        90
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.056
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        19
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        13
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "10": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        214
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        16
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        72
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "11": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        23
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        15
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        41
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "12": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        40
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        16
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        85
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "13": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        14
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        67
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        24
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "14": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        24
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.357
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        22
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        2
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "15": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        58
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        67
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        10
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "16": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        4
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        67
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "17": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        1
+       ]
+      ],
+      "below": 0
+     },
+     "eures_inout": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        0.0
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        65
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        12
+       ]
+      ],
+      "below": 0
+     }
+    },
+    "18": {
+     "right": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        14
+       ]
+      ],
+      "below": 0
+     },
+     "first_s": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        17
+       ]
+      ],
+      "below": 0
+     },
+     "new_on_2": {
+      "floor": null,
+      "since": null,
+      "levels": [
+       [
+        "2026-12-15",
+        20
+       ]
+      ],
+      "below": 0
+     }
+    }
+   },
+   "last_green": {
+    "run": "49425002009",
+    "sha": "93ccd8f70e6b3427ff36f87d5064fade08c7730a"
+   }
   }
  },
  "lost": {
-  "open": [
-   "floor:p2 new_on_2"
-  ]
+  "open": []
  }
 }
