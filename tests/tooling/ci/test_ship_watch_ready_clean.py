@@ -96,10 +96,10 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         asked = self.tmp / 'asked'
         (self.tmp / 'recount.sh').write_text(f'#!/bin/sh\necho "$GITHUB_REPOSITORY $CLAUDE_REVIEW_ENABLED $1" >> "{asked.as_posix()}"\n')
         with mock.patch.dict(os.environ, {'SHIP_WATCH_CLAUDE_LABEL': f'sh {(self.tmp / "recount.sh").as_posix()}'}):
-            for label in ('Claude: approved · 1 note open', 'Claude: approved · 3 notes open'):
+            for label in ('Claude: 1 note to fix', 'Claude: 3 notes to fix', 'Claude: approved · 2 notes open'):   # the old name too, until every open PR is relabelled
                 lines = self.watch(['clean'], labels=label + ',Gitar: approved', reviews=[ok], heads=SHA, claude='true')
                 self.assertFalse(any('READY' in line for line in lines), (label, lines))
-            self.assertEqual(asked.read_text().splitlines(), ['o/r true 7'] * 2)
+            self.assertEqual(asked.read_text().splitlines(), ['o/r true 7'] * 3)
             asked.unlink()
             self.assertTrue(any('READY' in line for line in self.watch(['clean'], labels='Claude: approved', reviews=[ok], heads=SHA, claude='true')))
             self.assertFalse(asked.exists())
