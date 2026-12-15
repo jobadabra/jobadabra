@@ -62,7 +62,7 @@ function home() {
   const children = [];
   const spawnChild = (file, args, options) => { const child = spawn(file, [...args, ...EXTRA], {...options, env: {...process.env, ...E2E_ENV}}); children.push(child); return child; };
   const read = (name = READ_FOLDER) => linkedinReadBrowser(storage, {root, find: () => chromium.executablePath(), reaper: () => {}, spawn: spawnChild}, name);
-  // Why (#3711): cleanup of both folders; the one this test never started, or a browser the step already disposed, has nothing left to end (logged).
+  // Why (#3711; the messages read's own folder since #4797): cleanup of every read folder and the kept one; a folder this test never started, or a browser already disposed, has nothing left to end (logged).
   const close = async () => { for (const name of [READ_FOLDER, MESSAGES_FOLDER, KEPT_FOLDER]) await endBrowser({profile: path.join(storage.path(name), 'profile'), launched: true}).catch(error => console.log(`cleanup: endBrowser ${name}: ${error.message}`)); };
   return {folder, appHome, storage, read, children, close, async end() { await close(); fs.rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }};
 }
