@@ -6,7 +6,7 @@ import {aiText} from './ai/names.js';
 import * as controlEvents from './control-events.js';
 import * as github from './github.js';
 import * as pipeline from './pipeline.js';
-import {checkIndex, startIndexChecks} from './index-early.js';
+import {startIndexChecks} from './index-early.js';
 import * as strategy from './strategy.js';
 import * as goals from './goals.js';
 import {levelFollowsGoal} from './goal-level.js';
@@ -62,10 +62,7 @@ export function registerSearchTuningHandlers(ctx) {
   // (renderer/search-changed.js). 7 Oct 2026: only Edit did, so a role added from a suggestion left no next step.
   startIndexChecks({storage, run: pipeline.run, DEMO});   // the employer index, soon after start (lib/index-early.js)
   const markSearchChanged = result => {
-    if ([result?.added, result?.removed, result?.changed].some(list => list?.length)) {
-      storage.saveSettings({searchChangedAt: new Date().toISOString()});
-      if (!DEMO) void checkIndex(storage, pipeline.run);   // new places can mean another slice of the index: downloaded now, not in the next search
-    }
+    if ([result?.added, result?.removed, result?.changed].some(list => list?.length)) storage.saveSettings({searchChangedAt: new Date().toISOString()});
     return result;
   };
   ipcMain.handle('loosenSearch', async (_, asked = {}) => {
