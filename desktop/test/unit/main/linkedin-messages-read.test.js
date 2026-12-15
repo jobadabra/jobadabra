@@ -217,3 +217,18 @@ test('a verdict that never settles never holds the way out: the tab closes, the 
   assert.ok(cookies.at(-1).every(c => c.value === '' && c.expires < NOW / 1000), 'the session left the browser');
   assert.equal(out.state, 'done');
 });
+
+test('the read\'s own browser is killed with the net on, never closed: no tab closes, no page is left for about:blank, the guard is not detached before the kill', async () => {
+  const order = [];
+  const r = rig({items: [item(1)]});
+  const plain = r.browser.send;
+  r.browser.send = async (method, params) => { if (method === 'Target.closeTarget') order.push('close'); return plain(method, params); };
+  r.browser.kill = async () => { order.push('kill'); return true; };
+  const detach = r.cdp.detach;
+  r.cdp.detach = async () => { order.push('detach'); return detach(); };
+  const evaluate = r.cdp.send;
+  r.cdp.send = async (method, params) => { if (method === 'Page.navigate' && params.url === 'about:blank') order.push('blank'); return evaluate(method, params); };
+  const out = await readMessages({browser: r.browser, session: SESSION, cursor: null, openCdp: async () => r.cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
+  assert.equal(out.state, 'done');
+  assert.deepEqual(order, ['kill', 'detach'], 'killed first; nothing closed or navigated away');
+});

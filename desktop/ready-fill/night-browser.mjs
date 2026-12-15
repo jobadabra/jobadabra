@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {copyForNight} from './extension-copy.mjs';
 import {setExtensionStorage} from './extension-storage.mjs';
 
@@ -25,4 +26,38 @@ export async function openNightBrowser({chromium, standIn, extensionDir, extraAr
     if (profile) fs.rmSync(profile, {recursive: true, force: true});
     throw error;
   }
+}
+
+/**
+ * End a night's browser by killing it (SIGKILL), never by closing it (owner, 16 Dec 2026: "kill, don't close"): a killed browser's pages run no pagehide or unload, so
+ * no page can send a submission as it ends; #4787's CI showed a graceful close letting a beacon through about 1 in 60 even under the net. The browser is found by its
+ * own profile folder (a fresh temp folder per night, so no other process carries it). `list` returns [{pid, command}] (a test passes its own). -> the pids killed.
+ */
+export function killNight(profile, {list = processes, kill = pid => process.kill(pid, 'SIGKILL')} = {}) {
+  if (!profile) return [];
+  const mark = `--user-data-dir=${profile}`, killed = [];
+  for (const {pid, command} of list()) {
+    if (pid === process.pid || !command.includes(mark)) continue;
+    try { kill(pid); killed.push(pid); } catch { /* already gone */ }
+  }
+  return killed;
+}
+
+// Every process with its command line: /proc on Linux (the runner), `ps` elsewhere (a developer's Mac).
+function processes() {
+  if (fs.existsSync('/proc/self/cmdline')) {
+    return fs.readdirSync('/proc').filter(name => /^\d+$/.test(name)).map(name => {
+      try { return {pid: Number(name), command: fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ')}; } catch { return null; }
+    }).filter(Boolean);
+  }
+  return execFileSync('ps', ['-A', '-ww', '-o', 'pid=,command='], {encoding: 'utf8'}).split('\n').map(line => /^\s*(\d+)\s+(.*)$/.exec(line)).filter(Boolean).map(([, pid, command]) => ({pid: Number(pid), command}));
+}
+
+/** Kill the night's browser and remove its profile, after waiting (at most 5 s) for the browser to be gone. -> nothing; never throws. */
+export async function endNight(context, profile) {
+  const gone = new Promise(resolve => { try { context?.once?.('close', resolve); } catch { resolve(); } });
+  let killed = [];
+  try { killed = killNight(profile); } catch { /* nothing to kill */ }
+  if (killed.length) await Promise.race([gone, new Promise(resolve => setTimeout(resolve, 5000))]);   // nothing killed: nothing to wait for
+  fs.rmSync(profile, {recursive: true, force: true});
 }

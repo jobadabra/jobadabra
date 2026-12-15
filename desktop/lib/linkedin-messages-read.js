@@ -107,10 +107,17 @@ export async function readMessages({browser, session, cursor, openCdp = openCdpS
   } catch {
     return (out = {state: 'failed'});
   } finally {
-    if (cdp) await leave(cdp, blocked, pause);   // the guard stays on until the page is gone and every write it sent is failed
-    if (targetId) await browser.send('Target.closeTarget', {targetId}).catch(() => {});
-    await cdp?.detach().catch(() => {});
-    await clearJar(browser, cookies, now()).catch(() => { out.state = 'failed'; });   // the session leaves the browser, whatever ended the read
+    if (browser.kill) {
+      // The read's own browser ends here, killed with the net still on (owner, 16 Dec 2026: "kill, don't close"): no tab is closed or left and the guard is not detached
+      // first, so the page never runs pagehide or unload and nothing paused is let go. The session goes with the browser's folder (lib/linkedin-browser.js dispose).
+      await browser.kill().catch(() => {});
+      await cdp?.detach().catch(() => {});
+    } else {   // a browser this read cannot kill (none in the app today): the guarded way out of #4787
+      if (cdp) await leave(cdp, blocked, pause);   // the guard stays on until the page is gone and every write it sent is failed
+      if (targetId) await browser.send('Target.closeTarget', {targetId}).catch(() => {});
+      await cdp?.detach().catch(() => {});
+      await clearJar(browser, cookies, now()).catch(() => { out.state = 'failed'; });   // the session leaves the browser, whatever ended the read
+    }
     out.blocked = blocked.count;
     if (seen.status === 429 || seen.status === 999) out.pauseUntil = new Date(now() + DAY_MS).toISOString();
     if (seen.status) out.state = 'limited';
