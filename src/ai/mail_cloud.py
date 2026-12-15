@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from ..sources.gmail_truto import GmailHosted, TrutoRefused, _fetch
 from ..stores import open_stores
 from . import linkedin_ledger, opportunity
+from ..notion.ledger import REPLY
 from .mail_config import DEFAULT_MODEL, OUTREACH
 from .mail_read import applications, classify, extra_query, load_state, ledger_key, query, save_state
 from .mail_record import _events_index
@@ -68,8 +69,9 @@ def cloud(reader, client, seen, *, model=DEFAULT_MODEL, days=DAYS, stats=None):
         if result.get('relevant') and result.get('kind') == OUTREACH:
             try:
                 lead = opportunity.extract(client, model, f"Subject: {email['subject']}\n\n{email['body']}", sender=email['from'], stats=stats)
-            except Exception as error:  # noqa: BLE001 — the decision goes without its lead; the Mac then asks
-                print(f'Gmail (cloud): a recruiter email was not read ({type(error).__name__})', file=sys.stderr)
+            except Exception as error:  # noqa: BLE001 — no decision for it: it stays unread, so the next run (or the Mac's own check) reads it again
+                print(f'Gmail (cloud): a recruiter email was not read ({type(error).__name__}); left for the next read', file=sys.stderr)
+                continue
         decisions.append(decision_of(email, result, lead))
     return decisions
 
@@ -89,6 +91,11 @@ def apply(stores, decisions, *, state_path=None, now=None, on_new=None, stats=No
     ledger = (state_path.with_name(linkedin_ledger.LEDGER.name),) if state_path else ()
     emails = linkedin_ledger.from_gmail(emails, state, now=now, path=ledger[0] if ledger else None)
     decided = {i: {'index': i, 'application': -1, 'feedback': '', **{key: fresh[e['id']].get(key) for key in KEEP}} for i, e in enumerate(emails)}
+    for i, email in enumerate(emails):
+        # Review on #4780: a recruiter's pitch whose lead the cloud could not read would be marked seen and never tracked (no AI here to read it again). It is asked
+        # in Focus instead ("Which job is this for?": the answer can be a new job, src/ai/reassign.py), so it is never lost.
+        if decided[i].get('kind') == OUTREACH and not email.get('lead'):
+            decided[i]['kind'] = REPLY
     lines, _ = handle(stores, None, DEFAULT_MODEL, applications(stores), index, state, emails, stats, False, now, [], on_new, decided=decided)
     save_state(state, *path)
     taken = set(state['seen'])
@@ -123,7 +130,11 @@ def main(argv=None):
             print(json.dumps({'decisions': 0}))
             return 0
         if decisions:
-            _fetch('POST', f'{site}/api/hosted/gmail/run', headers={'Authorization': f'Bearer {token}'}, body={'decisions': decisions})
+            status, _ = _fetch('POST', f'{site}/api/hosted/gmail/run', headers={'Authorization': f'Bearer {token}'}, body={'decisions': decisions})
+            if status != 200:   # review on #4780: nothing was kept; said as a failure (a status only, never a mail), so the run's log does not read as done
+                print(f'Gmail (cloud): {len(decisions)} decision(s) not kept (the site answered {status})', file=sys.stderr)
+                print(json.dumps({'decisions': 0, 'failed': status}))
+                return 1
         print(f'Gmail (cloud): {len(decisions)} new email(s) decided')
         print(json.dumps({'decisions': len(decisions)}))
         return 0

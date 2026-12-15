@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -123,6 +124,35 @@ class MailCloudTests(unittest.TestCase):
             self.assertFalse(hosted_run.read_mail({}, 'https://site.example', runner=runner))
         self.assertEqual(seen[0][1:4], ['-m', 'src.ai.mail_cloud', 'cloud'])
         self.assertNotIn(SECRET, err.getvalue(), 'the pass\'s output is never repeated')
+
+
+    def test_a_recruiter_email_whose_lead_could_not_be_read_is_never_lost(self):
+        # In the cloud: no decision, so it stays unread for the next read.
+        failing = Client({'results': [OUTREACH]})   # the lead's reading has no answer: it raises
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(mail_cloud.cloud(Reader([PITCH]), failing, seen=[]), [])
+        # On the Mac, a pitch that comes without its lead (an older run) is asked in Focus, never marked seen and dropped.
+        decision = mail_cloud.decision_of(PITCH, OUTREACH)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            _, done = mail_cloud.apply(self.s, [decision], state_path=self.state, now=NOW, stats={})
+        self.assertEqual(done, [PITCH['id']])
+        [question] = self.s.events.list(source_id=PITCH['id'])
+        self.assertTrue(question['needs_you'], 'asked in Focus')
+
+    def test_a_post_the_site_refused_is_a_failure_and_says_no_mail(self):
+        calls = []
+        def fetch(method, url, headers=None, body=None):
+            calls.append((method, url))
+            return (200, {'ok': True, 'on': True, 'seen': []}) if method == 'GET' else (500, {})
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(mail_cloud, '_fetch', fetch), unittest.mock.patch.object(mail_cloud, 'cloud', lambda *a, **k: [mail_cloud.decision_of(PITCH, OUTREACH, LEAD)]), \
+                unittest.mock.patch.dict('os.environ', {'JOBADABRA_RUN_TOKEN': 'HR1.t'}), unittest.mock.patch('src.ai.engine.client', lambda **k: None), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mail_cloud.main(['cloud', '--site', 'https://site.example'])
+        self.assertEqual(code, 1)
+        self.assertIn('not kept', err.getvalue())
+        self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+        self.assertNotIn('new email(s) decided', out.getvalue())
 
 
 if __name__ == '__main__':
