@@ -104,3 +104,17 @@ test('once a day, and at once on a change: one setting_changed per switch that m
 test('the two events are on the analytics list and out of the crash trail', () => {
   for (const name of ['settings_snapshot', 'setting_changed']) { assert.ok(EVENTS.includes(name)); assert.ok(USE_SIGNALS.includes(name)); }
 });
+
+test('setting_changed carries only the snapshot\'s own values: a changed address, URL or chat id sends no text', () => {
+  const settings = {notifyEmail: 'anna@example.com', cloud: {repo: 'https://github.com/anna/jobs'}, telegramChatId: '111', aiEngine: 'api'};
+  const {storage} = install(settings), sent = [];
+  const deps = {storage, track: (name, props) => { sent.push({name, props}); return true; }, facts: () => ({gmail: false, calendar: false}), cache: {}};
+  look({...deps, now: 0});
+  Object.assign(settings, {notifyEmail: 'bob@example.org', cloud: {repo: 'https://github.com/bob/x'}, telegramChatId: '222', aiEngine: 'my own typed engine', displayLanguage: 'Hans Müller'});
+  sent.length = 0;
+  look({...deps, now: 1000});
+  const changes = sent.filter(one => one.name === 'setting_changed'), text = JSON.stringify(sent);
+  for (const value of ['anna', 'bob', 'example', 'github.com', '111', '222', 'typed', 'Hans']) assert.ok(!text.includes(value), `${value} left in an event`);
+  assert.deepEqual(changes.map(one => one.props), [{setting: 'ai', from: 'api', to: 'other'}]);
+  for (const {props} of sent) assert.deepEqual(cleanProps(props, 80), props);
+});
