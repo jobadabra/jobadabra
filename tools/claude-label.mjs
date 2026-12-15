@@ -6,7 +6,7 @@
 //   the same answer from the same inputs: never reviewed -> "not reviewed"; reviewed head -> approved | changes requested; a head moved on since the last review -> the same verdict "· not re-reviewed". There is no "reviewing" state:
 //   it was the only one with a second writer, and 4 Gitar rounds on #4124-#4134 came from it and from review windows.
 //   An approval of the current head with any of the reviewer's own threads unresolved, low ones included, reads "Claude: 2 notes to fix" and never "approved" until they are resolved (owner, 15 Dec 2026,
-//   via coordinator 27: "Approve only at 0 open notes"; before that "Label shows open notes"l shows open notes": on #4758 the plain
+//   via coordinator 27: "Approve only at 0 open notes"; before that "Label shows open notes": on #4758 the plain
 //   label hid an open low finding; a low one still never needs a new review). Resolving a thread starts no workflow on GitHub, so `notes` recounts: pr-labels on the tick and a push to main, tools/ship-watch.sh while it waits for READY.
 //   No comma in the name: `gh pr edit --add-label` splits at commas and would add the plain "Claude: approved".
 //   READY never trusts the label alone: it also reads the newest review's sha against the head (tools/ship-watch.sh).
