@@ -81,10 +81,10 @@ test('Telegram only: one message at 10:00 from the app, and the list never goes 
   assert.equal(w.calls.length, 0);
   const [{text, parse_mode, reply_markup}] = w.bots;
   assert.equal(parse_mode, 'HTML');
-  assert.match(text, /^<b>1 form to send, 1 reply<\/b>/);
+  assert.match(text, /^<b>1 reply, 1 form to send<\/b>/);   // the person waiting first (owner, 15 Dec 2026)
   assert.ok(text.includes('Nurse · &lt;Demo&gt;'));
-  assert.deepEqual(reply_markup.inline_keyboard, [[FORMS.button], [{text: 'Done · 1', callback_data: `fdone:${'a'.repeat(32)}`}, {text: 'Dismiss · 1', callback_data: `fdrop:${'a'.repeat(32)}`}]]);
-  assert.ok(text.includes('<b>1. Anna</b>'), 'the number on the buttons is the one in the text');
+  assert.deepEqual(reply_markup.inline_keyboard, [[{text: 'Done', callback_data: `fdone:${'a'.repeat(32)}`}], [FORMS.button]], 'one person: no number; Dismiss stays in the app');
+  assert.ok(text.includes('• <b>Anna</b>'), text);
   await w.tick(15, 10, 1);
   assert.equal(w.bots.length, 1, 'nothing new: nothing sent');
   w.parts = [{...FORMS, keys: ['s:1', 's:2']}, SENT];
@@ -146,20 +146,30 @@ test('never from the demo, a twin, a test or CI', () => {
   assert.equal(startDailyMessage(world().storage, {real: false, after: () => assert.fail('no timer'), every: () => assert.fail('no timer')}), null);
 });
 
-test('each item in Telegram: its number, status and reason, See it and its presses; the matches by name with their fit', () => {
-  const E = 'e'.repeat(32), url = 'https://www.jobadabra.top/open?view=jobs', see = {text: 'See it', url: `${url}&item=${E}`};
-  const {text, reply_markup: {inline_keyboard: rows}} = botMessage([
-    {id: 'which', n: 1, short: '1 question', title: 'Which job is this for?', lines: [{text: 'Studio <Partner>', chip: 'Interview scheduled', sub: 'Audit', see: {...see, text: 'Answer'}, press: {page: E, who: 'S', kinds: ['not', 'hide']}}], button: {text: 'Answer the question', url}, keys: []},
-    {id: 'reply', n: 1, short: '1 reply', title: 'Person waits', lines: [{text: 'Birch Bank', see, press: {page: E, who: 'B', kinds: ['done', 'not', 'drop']}}], keys: []},
-    {id: 'matches', n: 141, short: '', title: 'New matches', lines: [{text: 'Nurse', sub: 'Maple', fit: 77, url: see.url}], more: {text: 'See all 141', url}, keys: []}]);
-  assert.ok(text.includes('<b>1. Studio &lt;Partner&gt;</b> · Interview scheduled\n<i>Audit</i>'), text);
-  assert.ok(text.includes('<b>2. Birch Bank</b>'));
-  assert.ok(text.includes(`• <a href="${url}&amp;item=${E}">Nurse</a> · Maple · <b>77</b>\n<a href="${url}">See all 141</a>`), text);
-  assert.deepEqual(rows.map(row => row.map(button => button.text)), [['Answer the question'], ['Answer · 1', 'Not a job · 1', 'Dismiss · 1'], ['See it · 2', 'Done · 2'], ['Not a job · 2', 'Dismiss · 2']]);
-  assert.deepEqual(rows[1].map(button => button.callback_data || button.url), [see.url, `fnot:${E}`, `fhide:${E}`]);
+test('Telegram reads in 10 seconds: the person waiting first, the "which job" e-mails as one line, one plain line an item, few buttons', () => {
+  // Owner, 15 Dec 2026, of a message with 15 buttons and the AI's sentences under each e-mail: "let's improve the readability of this telegram message. it's very hard to read."
+  const E = 'e'.repeat(32), F = 'f'.repeat(32), url = 'https://www.jobadabra.top/open?view=jobs', see = {text: 'See it', url: `${url}&item=${E}`};
+  const asked = n => ({text: `Studio ${n}`, chip: 'Interview scheduled', sub: 'Jobadabra confirms application sent; not in tracked list. · No Studio application found.', see: {...see, text: 'Answer'}, press: {page: E, who: 'S', kinds: ['not', 'hide']}});
+  const parts = [
+    {id: 'which', n: 8, short: '8 questions', title: 'Which job is this for?', lines: [asked(1), asked(2), asked(3), asked(4)], button: {text: 'Answer the 8 questions', url}, keys: []},
+    {id: 'reply', n: 1, short: '1 reply waiting', title: 'Person waits', lines: [{text: 'Birch <Bank>', chip: 'Reply received', sub: 'Waiting since Tuesday · Asked about a call', when: 'Waiting since Tuesday', see, press: {page: F, who: 'B', kinds: ['done', 'not', 'drop']}}], keys: []},
+    {id: 'matches', n: 141, short: '', title: 'New matches', lines: [{text: 'Nurse', sub: 'Maple', fit: 77, url: see.url}], more: {text: 'See all 141', url}, keys: []},
+    {id: 'updates', n: 1, short: '', title: 'Job emails', lines: [{text: 'Oak', chip: 'Rejected', sub: 'Oak regrets to inform you', see, press: {page: E, who: 'O', kinds: ['not', 'hide']}}], button: {text: 'Open Focus', url}, keys: []}];
+  const {text, reply_markup: {inline_keyboard: rows}} = botMessage(parts);
+  assert.equal(text.split('\n\n')[0], '<b>1 reply waiting, 8 questions</b>');
+  assert.ok(text.includes('<b>To do today</b>\n• <b>Birch &lt;Bank&gt;</b> · Reply received\nWaiting since Tuesday\n• <b>8 e-mails to match to a job</b>'), text);
+  assert.ok(text.includes(`• <b><a href="${url}&amp;item=${E}">Nurse</a></b> · Maple · <b>77</b>\n<a href="${url}">See all 141</a>`), text);
+  assert.ok(text.includes('<b>Job emails</b>\n• <b>Oak</b> · Rejected'), text);
+  for (const said of ['Studio', 'tracked list', 'application found', 'Asked about a call', 'regrets']) assert.ok(!text.includes(said), said);
+  assert.deepEqual(rows.map(row => row.map(button => button.text)), [['See it', 'Done'], ['Answer them']]);
+  assert.deepEqual(rows[0].map(button => button.callback_data || button.url), [see.url, `fdone:${F}`]);
+  assert.equal(rows[1][0].url, url);
 });
 
-test('a long name never breaks a button, and a message of only a quiet line has no keyboard row', () => {
-  assert.ok(botMessage([{...REPLY, lines: [{text: 'N', press: {page: 'b'.repeat(32), who: 'N'.repeat(60), kinds: ['done', 'ask']}}]}]).reply_markup.inline_keyboard[1].every(button => button.text.length <= 50));
-  assert.deepEqual(botMessage([SENT]), {text: SENT.title, reply_markup: {inline_keyboard: []}});
+test('two people waiting are numbered on their buttons; a long name never breaks a button; a message of only a quiet line has no keyboard row', () => {
+  const two = botMessage([{...REPLY, n: 2, lines: [REPLY.lines[0], {text: 'Ben', see: {text: 'See it', url: 'https://x.test'}, press: {page: 'b'.repeat(32), who: 'Ben', kinds: ['done', 'drop']}}]}]);
+  assert.deepEqual(two.reply_markup.inline_keyboard.map(row => row.map(button => button.text)), [['Done · 1'], ['See it · 2', 'Done · 2']]);
+  assert.ok(two.text.includes('• 1. <b>Anna</b>\n• 2. <b>Ben</b>'), two.text);
+  assert.ok(botMessage([{...REPLY, lines: [{text: 'N'.repeat(200), press: {page: 'b'.repeat(32), who: 'N'.repeat(60), kinds: ['done', 'ask']}}]}]).reply_markup.inline_keyboard.flat().every(button => button.text.length <= 50));
+  assert.deepEqual(botMessage([SENT]), {text: `<i>${SENT.title}</i>`, reply_markup: {inline_keyboard: []}});
 });

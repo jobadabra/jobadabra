@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Offer",
   "kindFeedback": "Feedback received",
   "kindBook": "Pick a time",
-  "noneThere": "No {company} application found."
+  "noneThere": "No {company} application found.",
+  "todo": "To do today",
+  "whichLine": {"one": "{shown} e-mail to match to a job", "other": "{shown} e-mails to match to a job"},
+  "whichButton": "Answer them"
 };

@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Ofertă",
   "kindFeedback": "Feedback de la angajator primit",
   "kindBook": "Alege o oră",
-  "noneThere": "Nu am găsit nicio candidatură la {company}."
+  "noneThere": "Nu am găsit nicio candidatură la {company}.",
+  "todo": "De făcut azi",
+  "whichLine": {"one": "{shown} e-mail de legat de un job", "few": "{shown} e-mailuri de legat de un job", "other": "{shown} de e-mailuri de legat de un job"},
+  "whichButton": "Leagă-le"
 };

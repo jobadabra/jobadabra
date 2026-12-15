@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Предложение",
   "kindFeedback": "Получен отзыв работодателя",
   "kindBook": "Выбрать время",
-  "noneThere": "Отклик в {company} не найден."
+  "noneThere": "Отклик в {company} не найден.",
+  "todo": "Сделать сегодня",
+  "whichLine": {"one": "{shown} письмо: к какой вакансии?", "few": "{shown} письма: к какой вакансии?", "many": "{shown} писем: к какой вакансии?", "other": "{shown} письма: к какой вакансии?"},
+  "whichButton": "Ответить"
 };
