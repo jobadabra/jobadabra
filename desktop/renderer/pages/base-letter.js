@@ -125,7 +125,7 @@ async function act(button, working, run, {drafts = false} = {}) {
 async function draft(button) {
   if (draftPending) return draftPending;
   const text = $('letter-text').value.trim();
-  if (text && text !== (saved.text || '').trim() && !await confirmPopup(t('pagesLettersData.replaceDraft'), t('ownPopup.replace'))) return;
+  if (text && text !== (saved.text || '').trim() && !await confirmPopup(t('pagesLettersData.replaceDraft'), t('ownPopup.replace'), {popup: 'replace-letter-draft'})) return;
   draftPending = (async () => {
     const result = await act(button, '', () => window.pilot.coverLetterDraft($('letter-feedback').value.trim()), {drafts: true});
     if (result.ok) $('letter-feedback').value = '';

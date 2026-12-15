@@ -53,7 +53,7 @@ export function createAppNotify(ctx) {
   function notify(title, body, target = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = ''} = {}) {
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
-    const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then});
+    const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then, popup: popup.name});
     asked?.answer.then(said => { if (said === 0) popup.run?.(); });
     const close = () => asked?.close();
     const onClick = asked ? () => { if (popup.atOnce) { close(); popup.run?.(); } } : typeof target === 'function' ? target : () => openTarget(target);

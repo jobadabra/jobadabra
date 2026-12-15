@@ -159,6 +159,7 @@ export function pageSaveBar({host, tabs = {}, tabButton = () => null, openTab = 
     if (!count()) return true;
     if (!dialog) {
       dialog = el('dialog', 'panel-dialog');
+      dialog.id = 'unsaved-changes';   // its name in the pop-up counts (popup-events.js)
       const form = el('form');
       form.method = 'dialog';
       const foot = el('div', 'dialog-foot');

@@ -29,7 +29,7 @@ export function registerSystemHandlers(ctx) {
   // Danger zone: a last native confirmation, then restart; the folder goes at the next start (lib/reset.js).
   // A reset only clears this Mac and never calls Notion (owner, 16 Oct 2026); connecting Notion later is the normal first-time flow.
   handleImportant('resetProfile', 'Resetting this computer', async () => {
-    const {response: answer} = await dialog.showMessageBox(getWindow(), {type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.resetButton')], defaultId: 0, cancelId: 0,
+    const {response: answer} = await dialog.showMessageBox(getWindow(), {popup: 'reset-data', type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.resetButton')], defaultId: 0, cancelId: 0,
       message: t('native.resetTitle'), detail: t('native.resetDetail')});   // about Notion
     if (answer !== 1) return {ok: false};
     // The Gmail sign-in lives in the Keychain, outside the data folder: forgotten too, or the fresh setup shows the old account (9 Oct 2026).
@@ -94,7 +94,7 @@ export function registerSystemHandlers(ctx) {
     const picked = await dialog.showOpenDialog(getWindow(), {title: t('native.importData'), properties: ['openFile'],
       filters: [{name: t('native.exportFilter'), extensions: ['gz', 'tgz']}]});
     if (picked.canceled || !picked.filePaths[0]) return {ok: false};
-    const {response: answer} = await dialog.showMessageBox(getWindow(), {type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.importButton')], defaultId: 0, cancelId: 0,
+    const {response: answer} = await dialog.showMessageBox(getWindow(), {popup: 'import-data', type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.importButton')], defaultId: 0, cancelId: 0,
       message: t('native.importTitle'), detail: t('native.importDetail')});
     if (answer !== 1) return {ok: false};
     try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }

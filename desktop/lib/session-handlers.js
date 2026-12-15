@@ -71,8 +71,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     terminals.remove(old.id);
     return {ok: true, closed};
   }
-  const ask = async ({message, detail, buttons}) => (await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
-    {type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 1, cancelId: 1, message, detail})).response === 0;
+  const ask = async ({message, detail, buttons}, popup) => (await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
+    {popup, type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 1, cancelId: 1, message, detail})).response === 0;
   // Why (13 Dec 2026, owner's run): Submit was pressed and no confirmation came. A fill, Start again or Open in my browser here is the way to send the same application twice, so only the person's answer moves it.
   const UNSURE = {ok: false, error: 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.'};
   checkedSessions.handle('sessionCancel', async (_, id) => {
@@ -80,7 +80,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
     if (pressedUnsure(old.background)) return finish(old);
     if (beingSent(old)) return {ok: false, error: `${old.company || 'This application'} is being sent right now. Its reply from the site settles it; wait a moment.`};
-    if (!await ask(quitDialog.cancel(old.company))) return {ok: false, cancelled: true};
+    if (!await ask(quitDialog.cancel(old.company), 'cancel-application')) return {ok: false, cancelled: true};
     return cancelOne(old.id);
   });
   // Why (5 Nov 2026, owner: "remove the "Stop extension" button. And we should add another button isntead which woudl be … "Cancel all applications""): every
@@ -89,7 +89,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionsCancelAll', async () => {
     const open = cancellable(terminals.list()).filter(item => !item.cancelling);   // a second press while the first works asks and cancels nothing twice
     if (!open.length) return {ok: true, count: 0};
-    if (!await ask(quitDialog.cancelAll(open))) return {ok: false, cancelled: true};
+    if (!await ask(quitDialog.cancelAll(open), 'cancel-all-applications')) return {ok: false, cancelled: true};
     // Why (7 Nov 2026, owner: "Cancel all gives no feedback while it works… only a greyed button and the old list still showing"): the store is written one job at a time, so the last
     // row leaves seconds after the yes. Every row says "Cancelling…" from the yes (the window reads it in the session list) and leaves, or goes back to its state, at its own end.
     for (const old of open) terminals.setCancelling(old.id, true);
@@ -288,7 +288,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (found.background && !unsure) return {ok: false, error: 'Open the same form to review it. Jobadabra marks it Applied only when the site confirms submission.'};
     const {message, detail, buttons} = (unsure ? quitDialog.wasSent : quitDialog.submitted)(found.company);
     const {response} = unsure && said === 'notSent' ? {response: 1} : await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
-      {type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
+      {popup: unsure ? 'was-it-sent' : 'did-you-submit', type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
     if (response === 2) return {ok: false, cancelled: true};
     const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied') : await pipeline.unapply(storage, found.url);
     if (result.ok) terminals.setOutcome(String(id), response === 0 ? 'submitted' : 'not submitted');  // its statistics, before it goes

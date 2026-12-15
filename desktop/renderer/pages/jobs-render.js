@@ -345,7 +345,7 @@ export function renderJobs() {
       run: async () => {
         // Only a bare Applied: a stage past it (a confirmation, an interview) is the employer's own evidence.
         if (!await confirmPopup(t('pagesDynamicJobs.m235', {"storeName": storeName()})
-          + t('pagesJobsHelp.falseApplied'), t('ownPopup.notSubmitted'))) return;
+          + t('pagesJobsHelp.falseApplied'), t('ownPopup.notSubmitted'), {popup: 'not-submitted'})) return;
         const result = await onEveryCopy(job, url => window.pilot.notSubmitted(url));
         if (!result.ok) { toastMessage(t('pagesJobs.notChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
         jobsChanged(job, {stage: 'Applying', status: 'applied'});
@@ -357,7 +357,7 @@ export function renderJobs() {
     // A dismissed job can go for good (owner, 7 Oct 2026): its Notion pages to the trash (30 days there), and no search brings it back.
     else menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
       run: async () => {
-        if (!await confirmPopup(t('pagesShortJobs.m194', {"title": job.title, "company": job.company, "byStore": byStore(t('pagesJobsFinal.notionTrashHelp'), t('pagesJobsFinal.localDeleteHelp'))}), t('ownPopup.delete'), {danger: true})) return;
+        if (!await confirmPopup(t('pagesShortJobs.m194', {"title": job.title, "company": job.company, "byStore": byStore(t('pagesJobsFinal.notionTrashHelp'), t('pagesJobsFinal.localDeleteHelp'))}), t('ownPopup.delete'), {danger: true, popup: 'delete-job'})) return;
         const result = await onEveryCopy(job, url => window.pilot.deleteJob(url));
         if (!result?.ok) { toastMessage(t('pagesJobsFinal.notDeleted'), result?.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
         const left = shared.allJobs.filter(other => other !== job);

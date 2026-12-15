@@ -26,6 +26,6 @@ export function linkedinTell({storage, notify, now = Date.now}) {
     noteNoticed(storage, event === 'needs-you' ? now() : 0);
     const {title, body} = noticeWords(event === 'renewed' ? 'renewed' : why, notificationLanguage(storage));
     if (event === 'renewed') notify(title, body, TARGET, 'good');
-    else notify(title, body, TARGET, 'warn', {popup: {text: why === 'check' ? body : t('ownPopup.linkedinPaused'), yes: t('ownPopup.signInLinkedin'), no: t('ownPopup.later'), glyph: 'linkedin', then: 'linkedin-renew'}});
+    else notify(title, body, TARGET, 'warn', {popup: {name: 'linkedin-paused', text: why === 'check' ? body : t('ownPopup.linkedinPaused'), yes: t('ownPopup.signInLinkedin'), no: t('ownPopup.later'), glyph: 'linkedin', then: 'linkedin-renew'}});
   };
 }

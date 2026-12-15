@@ -167,7 +167,7 @@ export const WINDOWS_INSTALLER_ARGS = ['--updated', '--force-run'];
 
 // Downloads and installs `update`; calls quit() when the app should close. onStep(canonicalText, displayKey) for progress.
 // What a Windows person reads before the app closes for an update (lib/app-updates.js shows it as a dialog).
-export const windowsExplanation = update => ({type: 'info', buttons: [t('native.updateWindowsAction')], defaultId: 0, title: t('native.updateWindowsTitle'),
+export const windowsExplanation = update => ({popup: 'update-windows', type: 'info', buttons: [t('native.updateWindowsAction')], defaultId: 0, title: t('native.updateWindowsTitle'),
   message: t('native.updateWindowsInstalling', {version: update.version}),
   detail: t('native.updateWindowsDetail')});
 // explain(update): Windows only, awaited after the download and before the installer starts: says what happens next (the app

@@ -11,19 +11,23 @@ export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'f
   'ui_stuck', 'palette_empty',   // a button pressed with nothing happening or again and again, a ⌘K search that found nothing (owner, 13 Dec 2026)
   'feature_step',   // how far the person got with a feature: not ready, never saw it, saw it, used it (lib/feature-steps.js; owner, 13 Dec 2026)
   'feature_hint',   // a hint at a feature was shown, opened or answered Not now (lib/feature-hints.js; owner, 13 Dec 2026)
+  'popup',   // a pop-up shown, a button in it pressed, or closed without one: names only (renderer/popup-events.js; owner, 15 Dec 2026)
   'flow_start', 'flow_end',   // one attempt at a key flow and how it ended (lib/flow-health.js; owner, 12 Dec 2026)
   'ai_setup_state'];   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
 export const PAGES = ['focus', 'jobs', 'sessions', 'actions', 'calendar', 'interviews', 'strategy', 'settings', 'reports'];
 // What the window may report about use (renderer/usage-signals.js): seconds on a screen, split active/idle, and a click as a control's own name plus its place in the window
 // (whole percents). Anything else is dropped; no label, text or content ever travels.
 /** Signals of use, not steps: they stay out of the crash trail (lib/telemetry-handlers.js). */
-export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty', 'feature_step', 'feature_hint'];
+export const USE_SIGNALS = ['screen_time', 'ui_click', 'ui_stuck', 'palette_empty', 'feature_step', 'feature_hint', 'popup'];
 /** The crash trail's writer, given steps only: a press is no step. */
 export const stepsOnly = note => (event, props) => { if (!USE_SIGNALS.includes(event)) note(event, props); };
 const NAME = /^[a-z][a-z0-9_-]{0,29}$/;   // its own copy, not the window's (renderer/usage-signals.js CONTROL): this side checks what the window sends
+const POPUP = /^[a-z][a-z0-9-]{0,39}$/, ACTION = /^[a-z][a-z0-9_-]{0,39}$/, HOW = ['shown', 'button', 'dismiss'];   // the window's own copy: renderer/popup-events.js
 const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 export function usageEvent(payload) {
-  const {kind, page, active, idle, control, x, y, part, presses, changed} = payload || {};
+  const {kind, page, active, idle, control, x, y, part, presses, changed, popup, how, action, secs} = payload || {};
+  // A pop-up is about itself, on any page: its name, what happened, the button's name ('' for none), whole seconds open (renderer/popup-events.js).
+  if (kind === 'popup') return POPUP.test(popup) && HOW.includes(how) && (action === '' || ACTION.test(action)) && whole(secs, 3600) ? {name: 'popup', props: {popup, how, action, secs}} : null;
   if (!PAGES.includes(page)) return null;
   if (kind === 'screen_time' && whole(active, 3600) && whole(idle, 3600)) return {name: 'screen_time', props: {page, active, idle}};
   if (kind === 'ui_click' && typeof control === 'string' && NAME.test(control) && whole(x, 100) && whole(y, 100)) return {name: 'ui_click', props: {page, control, x, y}};

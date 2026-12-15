@@ -37,7 +37,7 @@ export function duplicateCopyOptions({self}) {
 
 /** Construct Claude permission copy; Cancel remains the default and the user reviews and submits. */
 export function claudeConsentOptions() {
-  return {type: 'warning', buttons: [text('allow'), text('cancel')], defaultId: 1, cancelId: 1,
+  return {popup: 'claude-consent', type: 'warning', buttons: [text('allow'), text('cancel')], defaultId: 1, cancelId: 1,
     message: text('consentMessage'), detail: text('consentDetail')};
 }
 

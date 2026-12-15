@@ -40,6 +40,7 @@ let dialog = null;
 export function askAiGuard({reason, where = 'task', builtIn = '', onFix = () => {}, onBuiltIn = () => {}}) {
   dialog?.remove();
   dialog = el('dialog', 'panel-dialog ai-guard');
+  dialog.id = 'ai-switch-guard';   // its name in the pop-up counts (popup-events.js)
   const form = el('form');
   form.method = 'dialog';
   const foot = el('div', 'dialog-foot');

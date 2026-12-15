@@ -37,7 +37,7 @@ async function tailoredFirst(job) {
   const gain = shared.openedInChrome.has(pageKey(job.url)) ? null : offerFor(job, shared.state?.settings);
   if (!gain) return true;
   const said = await openPopup({title: t('pagesTailorFirst.askTitle', {points: gain.possible}), text: t('pagesTailorFirst.askText', {from: job.fit, to: gain.to}), glyph: 'scissors',
-    buttons: [t('pagesTailorFirst.tailorApply'), t('pagesTailorFirst.asIs')], defaultId: 0, cancelId: 1, closeId: -1}).answer;
+    buttons: [t('pagesTailorFirst.tailorApply'), t('pagesTailorFirst.asIs')], defaultId: 0, cancelId: 1, closeId: -1, popup: 'tailor-first'}).answer;
   if (said < 0) return false;
   const patch = offerAfter(shared.state?.settings, said === 0 ? 'tailor' : 'asIs'), saved = await Promise.resolve(window.pilot.saveSettings(patch)).catch(() => null);
   if (shared.state) shared.state.settings = saved || {...shared.state.settings, ...patch};
