@@ -10,6 +10,10 @@
 .notice-day { grid-column: 1 / -1; margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sm); }
 .notice-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 44px; }
 .notice-row + .notice-row { border-top: 1px solid var(--line); }
+.notice-row { margin-inline: calc(-1 * var(--sp-2)); padding-inline: var(--sp-2); border-radius: var(--r-sm); }   /* room for the hover fill, the text where it was */
+.notice-row.is-go { cursor: pointer; }   /* the whole line opens its place (pages/notices.js) */
+.notice-row.is-go:is(:hover, :focus-visible) { background: var(--bg); }
+.notice-row.is-go:focus-visible { outline: 2px solid var(--signal-line); outline-offset: -2px; }
 .notice-row .icon { width: 17px; height: 17px; }
 .notice-words { padding: var(--sp-2) 0; overflow-wrap: anywhere; }   /* the whole text: a toast goes by itself, so this is where it is read */
 .notice-words b { font-weight: 500; }
