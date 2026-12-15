@@ -106,3 +106,27 @@ def started_shim(score_first=False):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TailTest(unittest.TestCase):
+    """The run's last seconds, where no AI call starts (TAIL), in a run longer than the app's 3 minutes.
+    Why (15 Dec 2026, run_8115f038): the cloud's 10-minute search kept 50 s, its first 3 jobs landed at 9 min 24 s and none was scored."""
+    def setUp(self):
+        out = contextlib.redirect_stdout(io.StringIO())
+        out.__enter__()
+        self.addCleanup(out.__exit__, None, None, None)
+
+    def test_a_job_landing_at_9_min_24_s_of_a_10_minute_search_is_still_scored(self):
+        clock = Clock()
+        clock.start(600, now=T0)
+        self.assertFalse(clock.ended(T0 + 564))
+        self.assertTrue(clock.may_score(T0 + 564))
+        self.assertTrue(clock.ended(T0 + 600 - clock.TAIL))
+
+    def test_the_apps_3_minutes_and_a_short_test_run_keep_their_tail(self):
+        for seconds, tail in ((180, 15.0), (18, 1.5)):
+            clock = Clock()
+            clock.start(seconds, now=T0)
+            with self.subTest(seconds=seconds):
+                self.assertEqual(clock.tail(), tail)
+                self.assertEqual(clock.end() - clock._stop('score'), tail)

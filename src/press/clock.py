@@ -134,6 +134,12 @@ class Clock:
             return seconds
         return seconds * (self.DEADLINE - self.BEGAN) / self.PLANNED
 
+    def tail(self):
+        """The TAIL in this run's seconds: its share of a shorter run (a test's 3 s), never more than its own seconds in a longer one.
+        Why (15 Dec 2026, run_8115f038): the cloud's 10-minute search scaled 15 s to 50 s, its first jobs landed 14 s after scoring stopped and none was
+        scored; an AI call takes no longer in a longer run. The owner's "always 3" floor gives way to this stop only (ended)."""
+        return min(self.TAIL, self.part(self.TAIL))
+
     def end(self):
         """When this process's time is over: its stage's end (STAGE_END) or the run's DEADLINE; None without a budget."""
         return self.STAGE_END if self.STAGE_END is not None else self.DEADLINE
@@ -141,14 +147,14 @@ class Clock:
     def ended(self, now=None):
         """The run's time is over: no AI call starts, TAIL before the deadline so a call running ends by it. The floors (FLOOR scores,
         LOCAL_TITLES) beat every step's reserve, never this (26 Oct 2026, a proof run: local-title calls started at 179 s ended the run at 188 s)."""
-        return self.DEADLINE is not None and (now if now is not None else time.monotonic()) >= self.end() - self.part(self.TAIL)
+        return self.DEADLINE is not None and (now if now is not None else time.monotonic()) >= self.end() - self.tail()
 
     def listing_due(self, key):
         """The jobs just sorted are to be listed now: no title call starts, the floor's neither (local_titles). The last judging pass (to_the_end) lists its own.
         On a search tape the recorded answer, per batch (`key`), as over()."""
         if self.DEADLINE is None or self.at_the_end():
             return False
-        return budget_tape.decide('listing_due', [str(key)], lambda: time.monotonic() >= self.end() - self.part(self.TAIL + self.LISTING))
+        return budget_tape.decide('listing_due', [str(key)], lambda: time.monotonic() >= self.end() - self.tail() - self.part(self.LISTING))
 
     def later(self, stage, n, noun):
         """Every line about work left over starts with "⏱ ": the e2e quality suite refreshes again on that mark (desktop/e2e/lib/quality.mjs workLeft).
@@ -259,10 +265,10 @@ class Clock:
     def reserve(self, step):
         """Seconds before the deadline at which `step` starts no new call (this run's part of them, the TAIL included)."""
         if step == 'titles' and self.scored_beside():
-            return self.part(self.TAIL)
+            return self.tail()
         if self.SCORE_FIRST:
-            return self.part({'titles': self.RESERVE['titles'], 'enrich': 0}.get(step, 0) + self.TAIL)
-        return self.part(self.RESERVE.get(step, 0) + self.TAIL)
+            return self.part({'titles': self.RESERVE['titles'], 'enrich': 0}.get(step, 0)) + self.tail()
+        return self.part(self.RESERVE.get(step, 0)) + self.tail()
 
     def scored_beside(self):
         """A scorer runs beside this search (src/press/scorer.py): the title sort keeps no seconds for it and plans its rounds on all the time left, to the run's
@@ -285,8 +291,8 @@ class Clock:
     def _stop(self, step):
         """When `step` starts no new call: the run's end minus what the later steps keep (reserve) and the TAIL. One line, drawn here, for over() and for the rounds that fit before it."""
         if self.at_the_end():
-            return self.end() - self.part(self.TAIL)
-        return min(self.DEADLINE - self.reserve(step), self.end() - self.part(self.TAIL))
+            return self.end() - self.tail()
+        return min(self.DEADLINE - self.reserve(step), self.end() - self.tail())
 
     def _over(self, step, now):
         if self.DEADLINE is None:
@@ -313,7 +319,7 @@ class Clock:
             return wanted
         floor = min(wanted, self.floor_left()) if step == 'score' and not self.ended(now) else 0   # never fewer than the search's first scores (may_score)
         stop = self.end()   # a stage's own end comes first; scoring keeps no seconds for the facts (ts, 10 Nov 2026)
-        left = stop - (now if now is not None else time.monotonic()) - self.part(self.TAIL)
+        left = stop - (now if now is not None else time.monotonic()) - self.tail()
         pace = max(0.5, self._paces().get(step, self.PACE[step]))
         share = 1.0 if self.at_the_end() or (step == 'title_rounds' and self.scored_beside()) else self.SHARE[step]
         n = max(floor, min(wanted, int(left * share / pace)))
