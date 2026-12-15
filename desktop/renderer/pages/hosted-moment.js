@@ -30,12 +30,6 @@ function addressLine(email, change) {
   line.append(link);
   return line;
 }
-// One small field, no label line or helper under it (its name is read out by screen readers).
-function smallEmailField() {
-  const input = Object.assign(document.createElement('input'), {type: 'email', id: 'hosted-moment-email', placeholder: t('helperMore.hostedOfferEmail'), autocomplete: 'email'});
-  input.setAttribute('aria-label', t('helperMore.hostedEmailQuestion'));
-  return el('div', 'step-field', input);
-}
 
 /**
  * Fills the dialog for one moment: its words, and the address line or field. The first-search and update questions are light (owner, 15 Dec 2026: "a pop-up after the person's first search",
@@ -56,7 +50,7 @@ export function fill({moment, words, email = '', draft = {}, dialog = $('hosted-
     body.replaceChildren();
     if (light && known) body.append(addressLine(known, () => bind('')));
     go.onclick = bindHostedOffer({body, button: go, email: known, draft, onSuccess,
-      emailField: () => (light ? smallEmailField() : emailField('hosted-moment-email')),
+      emailField: () => (light ? emailField('hosted-moment-email', undefined, '', {compact: true, placeholder: t('helperMore.hostedOfferEmail')}) : emailField('hosted-moment-email')),
       turnOn: light ? given => turnOnAsked(given, {ask: async () => true}) : turnOnAsked});
     body.append(...(words.lines || []).map(line => el('p', 'muted small', line)));
   };
