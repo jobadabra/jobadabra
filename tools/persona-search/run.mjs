@@ -42,6 +42,10 @@ const tape = option('--tape', '');
 const how = (() => { try { return tape && process.argv.includes('--replay') ? JSON.parse(fs.readFileSync(path.join(tape, 'replay.json'), 'utf8')) : {}; } catch { return {}; } })();
 const waitScale = option('--wait-scale', String(how.wait_scale ?? (process.argv.includes('--no-live') ? 0 : 1)));
 const engineName = option('--engine', how.engine || 'cli');
+// --engine antigravity: the person's own Antigravity, named by JOBADABRA_AGY_BIN (Google's `agy`, signed in by them; never a key). Why (15 Dec 2026, owner: "Install it, run once"): the one real
+//   Antigravity search before a release (docs/superpowers/plans/2026-12-14-more-ai-engines.md).
+const agy = engineName === 'antigravity' ? process.env.JOBADABRA_AGY_BIN || '' : '';
+if (engineName === 'antigravity' && !fs.existsSync(agy)) { console.error('--engine antigravity needs JOBADABRA_AGY_BIN: the path of Google\'s agy, signed in'); process.exit(2); }
 // Why (rf2, 8 Nov 2026; measured on p11 and p17, 5 runs each): at wait scale 0 no thread sleeps, so the recorded waits of calls that ran side by side are added up instead of overlapping (src/search_tape.py _wait), and with JOBADABRA_TAPE_BUDGET=0 the code's own clock then cuts
 // every stage somewhere else each run: the same replay gave 5 to 196 web pages missing (p17) and 148 to 183 (p11); at wait scale 1 five runs gave the same number every time (p17 0, p11 551). A replay of the code's own clock needs scale 1.
 if (tape && process.argv.includes('--replay') && Number(waitScale) === 0 && process.env.JOBADABRA_TAPE_BUDGET === '0') {
@@ -88,7 +92,7 @@ const api = engineName === 'api', replayOnly = api && process.argv.includes('--r
 const apiKey = process.env.JOBADABRA_PERSONA_CODEX === '1' ? 'codex-relay-placeholder' : process.env.RANDOM_DRAWS_ANTHROPIC_KEY || process.env.PR_PROOF_ANTHROPIC_KEY || (replayOnly ? 'replay-only' : '');
 if (api && !apiKey) { console.error('--engine api needs RANDOM_DRAWS_ANTHROPIC_KEY or PR_PROOF_ANTHROPIC_KEY'); process.exit(2); }
 if (api) storage.setSecret('ANTHROPIC_API_KEY', apiKey);
-storage.saveSettings({aiEngine: api ? 'api' : 'cli', ...(api ? {} : {claudeCode: {path: realClaude() || (process.env.JOBADABRA_TAPE_LIVE === '0' ? process.execPath : '')}}), store: 'sqlite', telemetry: false, shareEmployers: false});
+storage.saveSettings({aiEngine: api ? 'api' : agy ? 'antigravity' : 'cli', ...(api ? {} : agy ? {antigravityFile: agy} : {claudeCode: {path: realClaude() || (process.env.JOBADABRA_TAPE_LIVE === '0' ? process.execPath : '')}}), store: 'sqlite', telemetry: false, shareEmployers: false});
 
 const beside = process.argv.includes('--beside') ? await (await import('./beside.mjs')).besideFor(storage, dir, searchRun) : null;
 
