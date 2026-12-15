@@ -86,6 +86,7 @@ import {drawHint, drawNews, init as featureHints, quiet, tellUpdate} from './pag
 import {askUpdate} from './pages/update-dialog.js';
 import {stopsNow} from './pages/mini-tours.js';
 import {init as notifyMoment} from './pages/notify-moment.js';
+import {initDiscoveryPopup} from './pages/discovery-popup.js';
 import {init as confirmEmail} from './pages/confirm-email.js';   // waits for the link or code after an address is saved
 import {init as employers} from './pages/employers.js';
 import {sayBoardNews} from './pages/employers-board.js';
@@ -102,6 +103,7 @@ notionConnect();
 extensionNeeded();
 hostedMoment();
 notifyMoment();
+initDiscoveryPopup();   // one feature a day to turn on, after an hour of use (pages/discovery-popup.js; owner, 15 Dec 2026)
 confirmEmail();
 saveProgress();   // Search settings saves say how far they are (save-progress.js)
 await wizard();

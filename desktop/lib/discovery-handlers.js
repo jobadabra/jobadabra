@@ -2,12 +2,16 @@
 // Guard: test/unit/main/feature-hints.test.js.
 import {factsOf} from './base-facts.js';
 import {createFeatureHints} from './feature-hints.js';
+import {createDiscovery} from './discovery-popups.js';
+import {lookup as packLookup} from './aliases.js';
+import {ownBoards} from './job-boards-handlers.js';
 import {featureUsedEver, featureUses, setDayFree, setHinted} from './feature-steps.js';
 import {takeUpdate} from './just-updated.js';
 import {setWeekly} from './weekly-line.js';
 
 /** The channel `discovery`: {ask: 'hint', place, url?, from?, to?} -> a hint or null (any other page's name only notes the day of use); {ask: 'answer', feature, answer}; {ask: 'free'} -> boolean or null; {ask: 'take'};
  * {ask: 'tour', place} -> whether the place's mini-tour goes now; {ask: 'toured', place, answer}; {ask: 'news'} -> the ids to show; {ask: 'news-done'}; {ask: 'updated'} -> {version, url, card: whether the card on Focus has the link} once after an update, else null. */
+/** -> {used(secs)}: the window's active seconds, for the discovery pop-ups' hour of use (lib/jobs-handlers.js usage). */
 export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = process.env, facts = () => factsOf(storage)}) {
   const asked = DEMO && env.JOBADABRA_DEMO_HINTS === '1';   // integration/app/screen-feature-hints.test.js: the real picker on the demo's data, where no feature was used and nothing is sent
   const steps = asked ? {isUsed: () => false, uses: () => 0} : {isUsed: featureUsedEver, uses: featureUses};
@@ -16,7 +20,18 @@ export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = 
   // Your details are read only when a fact hint could show, so a page change costs no store read; a failed read hints at no fact.
   const heldNow = async place => (place === 'jobs' && hints.asksFact() ? (asked ? [] : await facts().catch(() => null)) : null);
   setWeekly(hints && !asked ? {pick: () => hints.weekly(() => facts().catch(() => null)), sent: hints.weeklySent} : null);
-  ipcMain.handle('discovery', async (_, {ask, place, url, from, to, feature, answer} = {}) => {
+  // The pop-ups that invite the person to turn a feature on (lib/discovery-popups.js), on the same day as the hints; the pack refreshes their settings (cached 6 h).
+  const discovery = hints && !asked ? createDiscovery({storage, day: hints, track}) : null;
+  const offeredHere = {job_boards: async () => !(await ownBoards(storage)).length};   // known here, not in the window: no board of the person's own yet
+  ipcMain.handle('discovery', async (_, {ask, place, url, from, to, feature, answer, offered} = {}) => {
+    if (ask === 'pop') {
+      if (!discovery) return null;
+      await packLookup(storage).catch(() => null);
+      const theirs = new Set(Array.isArray(offered) ? offered.map(String) : []);
+      return discovery.next(name => (offeredHere[name] ? offeredHere[name]() : theirs.has(name)));
+    }
+    if (ask === 'popped') { discovery?.shown(String(feature)); return null; }
+    if (ask === 'pop-answer') { discovery?.answer(String(feature), answer); return null; }
     if (ask === 'updated') { const update = takeUpdate(); return update && {...update, card: !!hints?.newsToday()}; }
     if (ask === 'free') return hints ? hints.free() : null;
     if (!hints) return null;
@@ -29,4 +44,5 @@ export function registerDiscoveryHandlers({DEMO, ipcMain, storage, track, env = 
     if (ask === 'news-done') hints.newsDone();
     return null;
   });
+  return {used: secs => discovery?.used(secs)};
 }
