@@ -17,7 +17,7 @@ import '../../journeys-reopen.js';
 import '../../journeys-background-queue.js';
 import '../../journeys-ai-need.js'; import '../../journeys-antigravity.js';
 import '../../journeys-submit-confirmation.js';
-import '../../journeys-stopped-tab.js'; import '../../journeys-gmail-connect.js'; import '../../journeys-replaced-cv.js'; import '../../journeys-search-report.js'; import '../../journeys-checked-jobs.js'; import '../../journeys-email-join.js'; import '../../journeys-mail-no-answer.js';
+import '../../journeys-stopped-tab.js'; import '../../journeys-gmail-connect.js'; import '../../journeys-replaced-cv.js'; import '../../journeys-search-report.js'; import '../../journeys-notion-always-on.js'; import '../../journeys-checked-jobs.js'; import '../../journeys-email-join.js'; import '../../journeys-mail-no-answer.js';
 import * as terminals from '../../../lib/terminals.js';
 import * as apply from '../../../lib/apply.js';
 import {createSessionFlow} from '../../../lib/session-flow.js';

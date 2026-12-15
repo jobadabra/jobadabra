@@ -171,6 +171,9 @@ def run(site, token, folder, search=None):
         raise
     env = environment(folder, site, token, started=started)
     status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
+    profile = folder / 'config' / 'profile.md'
+    if configured and profile.exists() and not profile.read_text().strip():   # nothing can be scored, so nothing would reach the person: no crawl is paid for
+        configured, reason = False, 'no profile was sent for this person, so no job could be scored'
     if configured:
         try:
             before = read_matches(env)
@@ -178,7 +181,7 @@ def run(site, token, folder, search=None):
             if done == 0:
                 after = read_matches(env)
                 matches = new_matches(before, after, postings_or_none(env, [m.get('url') for m in after if m.get('url') not in {b.get('url') for b in before}]))
-                status = 'ok'
+                status = 'failed' if reason and not matches else 'ok'   # jobs added and none scored is told as a failure; the state is kept, so the next search scores them
                 push_state(site, token, folder)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)

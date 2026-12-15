@@ -1,6 +1,9 @@
 // Always on gets this install's free key by itself (owner, 13 Dec 2026: "the app should help the user to do that easily … call to action right away"): lib/hosted-search.js ensureKey and turnOn,
 // and the window's hostedKey / hostedState answers (lib/hosted-handlers.js). The person's own AI choice never changes. No real site: the fetcher is the test's.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {afterEach, test} from 'node:test';
 import {TRIAL_KEY} from '../../../lib/ai-free.js';
 import {registerHostedHandlers} from '../../../lib/hosted-handlers.js';
@@ -9,12 +12,14 @@ import {setSiteOff} from '../../../lib/recipes.js';
 
 const OWN = 'sk-ant-fictional-own';
 const realFetch = globalThis.fetch;
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-hosted-key-'));
+fs.writeFileSync(path.join(folder, 'profile.md'), 'A nurse in Geneva');   // an empty profile is never sent
 afterEach(() => { setSiteOff(''); globalThis.fetch = realFetch; });
 
 function store(settings = {}, secrets = {ANTHROPIC_API_KEY: OWN}) {
   const mine = {aiEngine: 'api', poolInstallId: 'install-0001', ...settings};
   return {mine, secrets, settings: () => mine, saveSettings: patch => Object.assign(mine, patch), secret: name => secrets[name] || '', setSecret: (name, value) => { secrets[name] = value; },
-    path: name => `/nowhere/${name}`, readText: () => '', secretsPresent: () => ({})};
+    path: name => path.join(folder, name), readText: () => '', secretsPresent: () => ({})};
 }
 /** A stand-in site: `token` is its answer to the key request (a status, or an error to throw), everything else is accepted. */
 function site(token = 200) {

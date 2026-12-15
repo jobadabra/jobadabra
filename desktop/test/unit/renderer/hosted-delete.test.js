@@ -15,6 +15,7 @@ function store(settings = {}, key = FREE) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-hosted-del-')), mine = {...settings};
   fs.mkdirSync(path.join(dir, 'config'));
   fs.writeFileSync(path.join(dir, 'config', 'search.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'profile.md'), 'A nurse in Geneva');   // an empty profile is never sent
   return {dir, settings: () => mine, saveSettings: patch => Object.assign(mine, patch), secret: name => (name === 'ANTHROPIC_API_KEY' ? key : ''), setSecret: strictSetSecret(), path: name => path.join(dir, name)};
 }
 function site(routes) {
