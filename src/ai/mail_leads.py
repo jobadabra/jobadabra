@@ -84,7 +84,7 @@ def interview_lead(stores, client, model, email, apps, result, stats):
     interview). The employer is often unnamed: Focus then asks the owner to add the details. None if not tracked."""
     text = f"Subject: {email['subject']}\n\n{email['body']}"
     try:
-        lead = opportunity.extract(client, model, text, sender=email['from'], stats=stats)
+        lead = email.get('lead') or opportunity.extract(client, model, text, sender=email['from'], stats=stats)
     except Exception as error:  # noqa: BLE001 — the email's own facts are enough to track it
         print(f"Warning: interview email {email['id']} not read: {type(error).__name__}: {error}", file=sys.stderr)
         lead = {}
@@ -122,7 +122,7 @@ def new_lead(stores, client, model, email, apps, stats, on_new=None):
     """A recruiter's pitch -> a tracked recruiter lead (opportunity.track): (lines for Telegram, the lead's row or None)."""
     text = f"Subject: {email['subject']}\n\n{email['body']}"
     try:
-        lead = opportunity.extract(client, model, text, sender=email['from'], stats=stats)
+        lead = email.get('lead') or opportunity.extract(client, model, text, sender=email['from'], stats=stats)   # lead: read already (the cloud run's decision)
     except Exception as error:  # noqa: BLE001 — one unreadable email must not stop the check
         print(f"Warning: recruiter email {email['id']} not read: {type(error).__name__}: {error}", file=sys.stderr)
         return [], None

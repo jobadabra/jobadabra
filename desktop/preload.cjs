@@ -129,6 +129,7 @@ contextBridge.exposeInMainWorld('pilot', {
   linkedinImportState: call('linkedinImportState'), linkedinImportRun: call('linkedinImportRun'), linkedinImportApply: call('linkedinImportApply'), linkedinImportCancel: call('linkedinImportCancel'), linkedinImportDisconnect: call('linkedinImportDisconnect'),
   onLinkedinImportStep: callback => ipcRenderer.on('linkedinImportStep', (_, step) => callback(step)),
   linkedinJobsState: call('linkedinJobsState'), linkedinJobsAsked: call('linkedinJobsAsked'), linkedinJobsAnswer: call('linkedinJobsAnswer'), linkedinJobsConnect: call('linkedinJobsConnect'), linkedinJobsSignIn: call('linkedinJobsSignIn'), linkedinJobsOn: call('linkedinJobsOn'), linkedinJobsOff: call('linkedinJobsOff'),
+  alwaysOnGmailState: call('alwaysOnGmailState'), alwaysOnGmailSet: call('alwaysOnGmailSet'),   // Gmail on Always on (lib/hosted-gmail.js)
   linkedinMessagesState: call('linkedinMessagesState'), linkedinMessagesSet: call('linkedinMessagesSet'), linkedinMessagesReadNow: call('linkedinMessagesReadNow'),   // LinkedIn messages, read directly (lib/linkedin-messages.js)
   extensionUpdate: call('extensionUpdate'),
   easyApplyState: call('easyApplyState'), easyApplyOn: call('easyApplyOn'), easyApplyOff: call('easyApplyOff'),

@@ -4,6 +4,7 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {el, pill, tile} from './components.js';
 import {ROWS} from './always-on-device-only-words.js';
+import {gmailRow} from './always-on-gmail.js';
 
 /** One disabled row like the card's Notion / API key rows: a neutral tile, the name, a "This computer only" pill and why. */
 function row([id, glyph, title, line]) {
@@ -16,17 +17,20 @@ function row([id, glyph, title, line]) {
   return node;
 }
 
-/** The block: a lead line, then the rows. A new node each call (one per way card). */
-export function deviceOnlyBlock() {
+// Why (owner, 15 Dec 2026: "Yes, ON by default", Gmail through Truto only): on our servers Gmail is read (its own switch, renderer/always-on-gmail.js), so that card's
+// "stays on this computer" rows leave Gmail out; the "your own accounts" card keeps both rows as they were.
+const ON_SERVERS = new Set(['google']);
+/** The block: a lead line, then the rows. A new node each call (one per way card). `servers`: the "our servers" card. */
+export function deviceOnlyBlock({servers = false} = {}) {
   const block = el('div', 'aon-device-only');
-  block.append(el('p', 'muted small aon-device-only-lead', t('helperMore.deviceOnlyLead')), ...ROWS.map(row));
-  return block;
+  block.append(el('p', 'muted small aon-device-only-lead', t('helperMore.deviceOnlyLead')), ...ROWS.filter(([id]) => !(servers && ON_SERVERS.has(id))).map(row));
+  return servers ? [gmailRow(), block] : [block];
 }
 
 /** Adds the block to each Always on way card present (ids: setting-cloud, setting-hosted), once. */
 export function mountDeviceOnly(doc = document) {
   for (const id of ['setting-cloud', 'setting-hosted']) {
     const card = doc.getElementById(id);
-    if (card && !card.querySelector('.aon-device-only')) card.append(deviceOnlyBlock());
+    if (card && !card.querySelector('.aon-device-only')) card.append(...deviceOnlyBlock({servers: id === 'setting-hosted'}));
   }
 }

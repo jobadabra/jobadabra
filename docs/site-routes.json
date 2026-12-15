@@ -72,6 +72,22 @@
    "kind": "app"
   },
   {
+   "path": "/api/hosted/gmail",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/gmail/decisions",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/gmail/read",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/gmail/run",
+   "kind": "app"
+  },
+  {
    "path": "/api/hosted/inbox",
    "kind": "app"
   },

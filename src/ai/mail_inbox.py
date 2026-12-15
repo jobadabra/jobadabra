@@ -32,21 +32,25 @@ def mail_pass(stores, google, client, model, apps, index, state, days, stats, dr
     return handle(stores, client, model, apps, index, state, emails, stats, dry_run, now, rejected, on_new)
 
 
-def handle(stores, client, model, apps, index, state, emails, stats, dry_run=False, now=None, rejected=None, on_new=None):  # noqa: C901 (Why: the Gmail pass's own per-email body moved as is out of mail_pass, whose complexity it had; split it in its own PR, not inside this feature)
+def handle(stores, client, model, apps, index, state, emails, stats, dry_run=False, now=None, rejected=None, on_new=None, decided=None):  # noqa: C901 (Why: the Gmail pass's own per-email body moved as is out of mail_pass, whose complexity it had; split it in its own PR, not inside this feature)
     """Classify `emails` (dicts with id, from, subject, date, body; `source` and `link` for an item that is not a Gmail email, e.g. a LinkedIn
-    message read directly) and record, ask, track a lead or skip each. Returns (lines for Telegram, count classified)."""
+    message read directly) and record, ask, track a lead or skip each. Returns (lines for Telegram, count classified).
+    decided: {index: result} already made elsewhere (the cloud run's decisions, src/ai/mail_cloud.py): no AI is asked here; a lead's reading comes with its email (`lead`)."""
     if not emails:
         return [], 0
     limited = False
-    try:
-        results = classify(client, model, apps, emails, stats, not_a_job.examples(stores.events.list()))
-    except Exception as error:  # noqa: BLE001 — only the spend limit is handled here
-        if not cost.limit_reached(error):
-            raise
-        limited, results = True, without_ai(apps, emails)
-        why = cost.stopped(error) or ('the AI limit is reached' if cost.cli_limit(error) else 'the Anthropic API spend limit is reached')
-        print(f'Mail check: {why}. Only calendar invitations from a tracked job\'s '
-              'contact were read; the other emails stay unread for the next check.', file=sys.stderr)
+    if decided is not None:
+        results = decided
+    else:
+        try:
+            results = classify(client, model, apps, emails, stats, not_a_job.examples(stores.events.list()))
+        except Exception as error:  # noqa: BLE001 — only the spend limit is handled here
+            if not cost.limit_reached(error):
+                raise
+            limited, results = True, without_ai(apps, emails)
+            why = cost.stopped(error) or ('the AI limit is reached' if cost.cli_limit(error) else 'the Anthropic API spend limit is reached')
+            print(f'Mail check: {why}. Only calendar invitations from a tracked job\'s '
+                  'contact were read; the other emails stay unread for the next check.', file=sys.stderr)
     lines = []
     trail = []  # one record per email read: what it was, what the check concluded, and what it did — for the run's page
     def note(email, action, label='', changes='', link=''):
