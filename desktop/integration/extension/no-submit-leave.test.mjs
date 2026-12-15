@@ -10,6 +10,7 @@ import {test} from 'node:test';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {CLOSE_MS, clocked} from '../../e2e/lib/test-clock.mjs';
 import {leave, leaveAll, net} from '../../ready-fill/no-submit.mjs';
+import {cutNetwork} from '../../ready-fill/settle.mjs';
 
 const TEST_MS = 60000;
 // A filled form that, like some application pages, sends itself on the way out.
@@ -50,6 +51,16 @@ test('a night\'s page leaves with the net on: its beacon to /apply on pagehide n
     }
     for (let again = 0; again < 10; again++) await (await context.newPage()).goto(url);
     await leaveAll(context, guard);
+    // The network cut alone, with no interception at all (no net on this context): a page cut off before it closes sends nothing, whatever its pagehide does.
+    const bare = await browser.newContext();
+    for (let again = 0; again < 30; again++) {
+      const page = await bare.newPage();
+      await page.goto(url);
+      const cdp = await bare.newCDPSession(page);
+      await cutNetwork((method, params) => cdp.send(method, params));
+      await page.close({runBeforeUnload: true});
+    }
+    await bare.close();
     assert.equal(context.pages().length, 0);
     await context.close();
     await new Promise(resolve => setTimeout(resolve, 300));

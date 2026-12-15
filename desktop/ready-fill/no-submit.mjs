@@ -2,7 +2,7 @@
 // Why (10 Nov 2026, cs 3/4, owner chose Build it now): the one exception is the press of the auto night that submit-gate.js permitted, let through by `allow` below; fill and readiness keep the full net.
 // Every request the night's browser makes goes through `net`: a form submission (a POST that navigates a page) or a POST/PUT whose address ends in a submit or apply word is refused and counted. A CV upload on choice
 // (a multipart POST that is not a navigation) goes through: the fill needs it. A word list is a safety floor here, never a meaning. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
-import {SETTLE_MS, settlePending} from './settle.mjs';
+import {SETTLE_MS, cutNetwork, settlePending} from './settle.mjs';
 
 const SUBMIT_PATH = /\/(submit|apply|applications?)(\.json)?\/?$/i;
 
@@ -43,7 +43,7 @@ async function wayOut(page, guard) {
   return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]}).then(() => cdp, () => null);
 }
 /**
- * Close a page with a net on its way out too: the page's own CDP interception refuses every submit-like send (a beacon or keepalive POST on pagehide), the page goes to
+ * Close a page with a net on its way out too: the page is cut off the network (settle.mjs cutNetwork), its own CDP interception refuses every submit-like send, it goes to
  * about:blank under it, every verdict settles (at most SETTLE_MS), and only then it closes. `guard` is net's state (its counts and pending verdicts). -> nothing; never throws.
  * Why (15 Dec 2026, #4787, measured on Chromium): the route above refuses a beacon while the page lives, but one sent on pagehide escaped it every time (8 of 8): Playwright
  * lets a paused request go once its frame is gone, and Chrome lets one go when its tab closes or its client detaches. A session of the page's own needs no frame.
@@ -51,7 +51,8 @@ async function wayOut(page, guard) {
  */
 export async function leave(page, guard) {
   if (!page || page.isClosed?.()) return;
-  await wayOut(page, guard).catch(() => null);   // nothing is let through on the way out, not even the auto night's press (it is over by then)
+  const cdp = await wayOut(page, guard).catch(() => null);   // nothing is let through on the way out, not even the auto night's press (it is over by then)
+  if (cdp) await cutNetwork((method, params) => cdp.send(method, params));   // and the page is offline before it leaves: a send on pagehide fails at the network layer
   await Promise.resolve().then(() => page.goto('about:blank', {timeout: SETTLE_MS})).catch(() => {});
   await settlePending(guard?.pending);   // bounded (ready-fill/settle.mjs): a verdict that never settles never holds the close
   await Promise.resolve().then(() => page.close()).catch(() => {});

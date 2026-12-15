@@ -6,7 +6,7 @@
 // Guard: test/unit/main/linkedin-messages-read.test.js.
 import {openCdpSession} from './cdp-session.js';
 import {clearJar, jar} from './linkedin-jar.js';
-import {settlePending} from '../ready-fill/settle.mjs';
+import {cutNetwork, settlePending} from '../ready-fill/settle.mjs';
 import {changedSince, newMessages, nextCursor, readList, readThread} from './linkedin-messages-page.js';
 
 export const INBOX = 'https://www.linkedin.com/messaging/';
@@ -40,6 +40,7 @@ export function guard(cdp, blocked) {
  * detaches or its tab closes, so a write the page sent as the read closed the tab got out with no verdict. Guard: integration/extension/linkedin-messages-read.test.mjs.
  */
 export async function leave(cdp, blocked, pause) {
+  await cutNetwork((method, params) => cdp.send(method, params));   // offline first: a "seen" beacon on pagehide fails at the network layer (ready-fill/settle.mjs)
   await cdp.send('Page.navigate', {url: 'about:blank'}).catch(() => {});
   for (let tries = 0; tries < 40; tries++) {   // ≤ 2 s: the old page has gone once the tab shows about:blank
     const href = await cdp.send('Runtime.evaluate', {expression: 'location.href', returnByValue: true}).then(answer => answer?.result?.value, () => null);
