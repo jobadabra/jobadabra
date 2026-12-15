@@ -46,7 +46,7 @@ def stop_at(began):
     words and places went unasked. The run's end, not a step's share: the AI steps run in their own stage (benchmark 40504636029: a stage end of ~75 s cut every read)."""
     from .. import time_budget
     end = time_budget.DEADLINE
-    return began + time_budget.part(SECONDS) if end is None else end - time_budget.part(time_budget.RESERVE['titles']) + time_budget.tail()
+    return began + time_budget.part(SECONDS) if end is None else end - time_budget.part(time_budget.RESERVE['titles']) - time_budget.tail()
 
 
 def out_of_time(began, now=None):

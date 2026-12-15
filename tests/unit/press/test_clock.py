@@ -104,10 +104,6 @@ def started_shim(score_first=False):
     return time_budget
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class TailTest(unittest.TestCase):
     """The run's last seconds, where no AI call starts (TAIL), in a run longer than the app's 3 minutes.
     Why (15 Dec 2026, run_8115f038): the cloud's 10-minute search kept 50 s, its first 3 jobs landed at 9 min 24 s and none was scored."""
@@ -130,3 +126,15 @@ class TailTest(unittest.TestCase):
             with self.subTest(seconds=seconds):
                 self.assertEqual(clock.tail(), tail)
                 self.assertEqual(clock.end() - clock._stop('score'), tail)
+
+    def test_eures_stops_before_the_titles_reserve_and_the_tail(self):
+        from src.sources import eures
+        self.addCleanup(lambda: [setattr(time_budget, name, None) for name in ('DEADLINE', 'STARTED', 'BEGAN', 'STAGE_END')])
+        for seconds, stop in ((180, 95.0), (600, 600 - 70 * 600 / 180 - 15)):   # the titles' 70 s, scaled to the run; the tail, 15 s at most
+            time_budget.start(seconds, now=T0)
+            with self.subTest(seconds=seconds):
+                self.assertAlmostEqual(eures.stop_at(T0), T0 + stop)
+
+
+if __name__ == '__main__':
+    unittest.main()
