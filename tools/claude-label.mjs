@@ -5,7 +5,8 @@
 //   Design (owner, 14 Nov 2026: "Why it's so complicated?"; coordinator: drop "reviewing"): FOUR states, all computed from the newest review of ours and the head, so every writer (the review job's last step, pr-labels on a push) gets
 //   the same answer from the same inputs: never reviewed -> "not reviewed"; reviewed head -> approved | changes requested; a head moved on since the last review -> the same verdict "· not re-reviewed". There is no "reviewing" state:
 //   it was the only one with a second writer, and 4 Gitar rounds on #4124-#4134 came from it and from review windows.
-//   An approval of the current head also says how many of the reviewer's own threads are unresolved, "Claude: approved · 2 notes open", and is plain again once they are resolved (owner, 15 Dec 2026, "Label shows open notes": on #4758 the plain
+//   An approval of the current head with any of the reviewer's own threads unresolved, low ones included, reads "Claude: 2 notes to fix" and never "approved" until they are resolved (owner, 15 Dec 2026,
+//   via coordinator 27: "Approve only at 0 open notes"; before that "Label shows open notes": on #4758 the plain
 //   label hid an open low finding; a low one still never needs a new review). Resolving a thread starts no workflow on GitHub, so `notes` recounts: pr-labels on the tick and a push to main, tools/ship-watch.sh while it waits for READY.
 //   No comma in the name: `gh pr edit --add-label` splits at commas and would add the plain "Claude: approved".
 //   READY never trusts the label alone: it also reads the newest review's sha against the head (tools/ship-watch.sh).
@@ -32,9 +33,9 @@ export const LABELS = {
   failed: {name: 'Claude: review failed', color: 'b60205', description: 'The Claude review of the current head failed (not a plan limit); see its run, then comment "@claude review"'},
 };
 export const ALL = Object.values(LABELS);
-const NOTES = /^Claude: approved · \d+ notes? open$/;
+const NOTES = /^Claude: (\d+ notes? to fix|approved · \d+ notes? open)$/;   // the old name too, so a label already on an open PR is recounted and replaced
 /** The label of an approved head with `count` of our threads unresolved: one name per count, made the first time a repository needs it. */
-export const notesLabel = count => ({name: `Claude: approved · ${count} ${count === 1 ? 'note' : 'notes'} open`, color: 'fbca04', description: 'Claude approved the current head; fix or answer its open notes, then resolve them'});
+export const notesLabel = count => ({name: `Claude: ${count} ${count === 1 ? 'note' : 'notes'} to fix`, color: 'e36209', description: 'Claude found no high or medium problem; fix or answer its open notes, then resolve them'});
 
 /** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()),
  * `stopped` = 'limit' | 'failed' when the review of this head ended without a review (claude-review.mjs failed() left its note). Why (15 Dec 2026, coordinator 27): "not reviewed" hid that the plan

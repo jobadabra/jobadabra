@@ -86,7 +86,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           CLAUDE_REVIEW_ENABLED: ${{ vars.CLAUDE_REVIEW_ENABLED }}   # not "true" = the reviewer is off: this step removes the label instead of writing one
         run: node tools/claude-label.mjs "$PR"
-      # Why (15 Dec 2026, owner: "Label shows open notes"): GitHub has no workflow trigger for a resolved review thread, so the PRs whose label says "N notes open" are counted again here (one list call when there is none).
+      # Why (15 Dec 2026, owner: "Label shows open notes"): GitHub has no workflow trigger for a resolved review thread, so the PRs whose label says "N notes to fix" are counted again here (one list call when there is none).
       - name: Recount the open notes
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CLAUDE_REVIEW_ENABLED == 'true' }}
         env:

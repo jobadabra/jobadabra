@@ -97,7 +97,7 @@ class ClaudeLabelTest(unittest.TestCase):
     def test_open_notes_of_ours_show_beside_the_approval_and_go_when_resolved(self):
         """Owner, 15 Dec 2026 ("Label shows open notes", #4758): an approval with a low finding read plain "approved" and hid the open thread. Only our reviewer's unresolved threads count, and only on an approved current head."""
         ok = [{'sha': A, 'verdict': 'APPROVE'}]
-        for notes, label in ((0, 'Claude: approved'), (1, 'Claude: approved · 1 note open'), (3, 'Claude: approved · 3 notes open')):
+        for notes, label in ((0, 'Claude: approved'), (1, 'Claude: 1 note to fix'), (3, 'Claude: 3 notes to fix')):
             self.assertEqual(node(f"m.wantedLabel({json.dumps(ok)}, '{A}', {notes})"), label)
         self.assertEqual(node(f"m.wantedLabel({json.dumps(ok)}, '{B}', 2)"), 'Claude: approved · not re-reviewed')
         self.assertEqual(node(f"m.wantedLabel([{{sha: '{A}', verdict: 'REQUEST_CHANGES'}}], '{A}', 2)"), 'Claude: changes requested')
@@ -118,14 +118,14 @@ class ClaudeLabelTest(unittest.TestCase):
 
     def test_the_notes_label_is_created_once_replaces_the_plain_one_and_flips_back(self):
         script = ("(() => { const reads = %s, seen = []; let made = false; const run = (...a) => { if (a[1] === 'graphql') return JSON.stringify(reads.shift()); seen.push(a.slice(0, 5).join(' '));"
-                  " if (a[0] === 'label') made = true; if (a[3] === '--add-label' && a[4].includes('open') && !made) throw new Error(`'${a[4]}' not found`); return ''; }; return [m.sync('o/r', 7, run, true), seen]; })()")
-        wanted, seen = node(script % json.dumps([self.read([False, False], ['Claude: approved']), self.read([False, False], ['Claude: approved · 2 notes open'])]))
-        self.assertEqual(wanted, 'Claude: approved · 2 notes open')
-        self.assertEqual([s for s in seen if s.startswith('label')], ['label create Claude: approved · 2 notes open --color fbca04'])
+                  " if (a[0] === 'label') made = true; if (a[3] === '--add-label' && a[4].includes('to fix') && !made) throw new Error(`'${a[4]}' not found`); return ''; }; return [m.sync('o/r', 7, run, true), seen]; })()")
+        wanted, seen = node(script % json.dumps([self.read([False, False], ['Claude: approved']), self.read([False, False], ['Claude: 2 notes to fix'])]))
+        self.assertEqual(wanted, 'Claude: 2 notes to fix')
+        self.assertEqual([s for s in seen if s.startswith('label')], ['label create Claude: 2 notes to fix --color e36209'])
         self.assertIn('pr edit 7 --remove-label Claude: approved', seen)
-        wanted, seen = node(script % json.dumps([self.read([True, True], ['Claude: approved · 2 notes open']), self.read([True, True], ['Claude: approved'])]))
+        wanted, seen = node(script % json.dumps([self.read([True, True], ['Claude: 2 notes to fix']), self.read([True, True], ['Claude: approved'])]))
         self.assertEqual(wanted, 'Claude: approved')
-        self.assertEqual(sorted(seen), ['pr edit 7 --add-label Claude: approved', 'pr edit 7 --remove-label Claude: approved · 2 notes open'])
+        self.assertEqual(sorted(seen), ['pr edit 7 --add-label Claude: approved', 'pr edit 7 --remove-label Claude: 2 notes to fix'])
 
     def test_the_recount_reads_only_the_prs_that_show_open_notes(self):
         """GitHub starts no workflow when a thread is resolved, so the tick and a push to main recount; a PR without the notes label costs no read."""

@@ -156,9 +156,9 @@ while :; do
       if [ "$cvrc" = 0 ] && [ -n "$cv" ]; then [ "$(jq -r '.value // empty' <<<"$cv" 2>/dev/null)" = true ] && claude_on=true || claude_on=false
       elif [ "$(pr_last_status "$cvp")" = 404 ]; then claude_on=false; fi
     fi
-    # Why (15 Dec 2026, owner: "Label shows open notes"): "Claude: approved · N notes open" is not READY (the label is matched whole below), and a resolved thread starts no workflow on GitHub; only jobadabra has a tick, so a green PR that
+    # Why (15 Dec 2026, owner: "Label shows open notes", then "Approve only at 0 open notes"): "Claude: N notes to fix" (once "approved · N notes open") is not READY (the label is matched whole below), and a resolved thread starts no workflow on GitHub; only jobadabra has a tick, so a green PR that
     #   shows open notes is recounted here, one read a look, and the next look reads the new label.
-    if [ "$claude_on" = true ] && [ -n "$green" ] && jq -e 'any(.labels[]?; test("^Claude: approved · [0-9]+ notes? open$"))' <<<"$view" >/dev/null 2>&1; then
+    if [ "$claude_on" = true ] && [ -n "$green" ] && jq -e 'any(.labels[]?; test("^Claude: ([0-9]+ notes? to fix|approved · [0-9]+ notes? open)$"))' <<<"$view" >/dev/null 2>&1; then
       GITHUB_REPOSITORY="$repo" CLAUDE_REVIEW_ENABLED=true ${SHIP_WATCH_CLAUDE_LABEL:-node "$here/claude-label.mjs"} "$n" >/dev/null 2>&1 || true
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if ($on and ($l | any(startswith("Claude: ")))) then (($l | index("Claude: approved")) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "") | IN("jobadabra-review", "github-actions")) and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else (($l | index("Gitar: approved")) and ($l | index("Gitar: reviewing") | not) and ($l | index("Gitar: not started") | not)) end) and ($l | index("Working on PR comments") | not)'
