@@ -29,6 +29,7 @@ export const LABELS = {
   approvedOld: {name: 'Claude: approved' + OLD, color: '86d98d', description: 'Claude approved an earlier head; the newest push is not reviewed yet'},
   changesOld: {name: 'Claude: changes requested' + OLD, color: 'f0a1a8', description: 'Claude asked for changes on an earlier head; the newest push is not reviewed yet'},
   limit: {name: 'Claude: limit reached', color: 'c5def5', description: 'The Claude plan limit was reached on the current head; comment "@claude review" once it resets'},
+  failed: {name: 'Claude: review failed', color: 'b60205', description: 'The Claude review of the current head failed (not a plan limit); see its run, then comment "@claude review"'},
 };
 export const ALL = Object.values(LABELS);
 const NOTES = /^Claude: approved · \d+ notes? open$/;
@@ -36,10 +37,11 @@ const NOTES = /^Claude: approved · \d+ notes? open$/;
 export const notesLabel = count => ({name: `Claude: approved · ${count} ${count === 1 ? 'note' : 'notes'} open`, color: 'fbca04', description: 'Claude approved the current head; fix or answer its open notes, then resolve them'});
 
 /** The one label name the PR should hold: `reviews` = ourReviews() oldest first ({sha, verdict}), `head` = the PR's head sha, `notes` = our unresolved threads (claude-review.mjs openNotes()),
- * `skipped` = the review of this head was skipped on a plan limit (claude-review.mjs failed() left its note). Why (15 Dec 2026, coordinator 27): "not reviewed" hid that the plan was out. */
-export function wantedLabel(reviews, head, notes = 0, skipped = false) {
+ * `stopped` = 'limit' | 'failed' when the review of this head ended without a review (claude-review.mjs failed() left its note). Why (15 Dec 2026, coordinator 27): "not reviewed" hid that the plan
+ * was out, or that the review broke. */
+export function wantedLabel(reviews, head, notes = 0, stopped = '') {
   const last = [...(reviews || [])].pop();
-  if (skipped && last?.sha !== head) return LABELS.limit.name;
+  if (stopped && last?.sha !== head) return (stopped === 'limit' ? LABELS.limit : LABELS.failed).name;
   if (!last) return LABELS.none.name;
   const approved = last.verdict === 'APPROVE';
   if (last.sha === head && approved && notes) return notesLabel(notes).name;
@@ -69,12 +71,18 @@ export function setLabel(repo, pr, wanted, have, run = gh) {
 /** Reads the PR and writes its label until a fresh read wants no change (at most 4 rounds); a closed or merged PR is left alone. -> the label name, or '' when it was left.
  * Why (13 Nov 2026, Gitar's finding on #4119): the review job and the push's pr-labels run both write this label, in different concurrency groups; a writer that read before the other one's review landed could
  * leave a stale state. Each writer therefore re-reads after its write and corrects until the PR agrees with the newest review. */
+/** 'limit' | 'failed' | '': how the newest note of claude-review.mjs failed() about `head` says its review ended. */
+export function stoppedOf(comments, head) {
+  const last = [...(comments || [])].reverse().find(c => (c || '').match(new RegExp(`<!-- claude-review-(skipped|failed) sha=${head} -->`)));
+  return !last ? '' : last.includes('claude-review-skipped') ? 'limit' : 'failed';
+}
+
 export function sync(repo, pr, run = gh, on = enabled()) {
   let wanted = '';
   for (let round = 1; round <= 4; round++) {
     const {pr: p, reviews, notes, comments = []} = readPr(repo, pr, run);
     if (p.state !== 'OPEN') return wanted;
-    wanted = on ? wantedLabel(reviews, p.head, notes, comments.some(c => (c || '').includes(`<!-- claude-review-skipped sha=${p.head} -->`))) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
+    wanted = on ? wantedLabel(reviews, p.head, notes, stoppedOf(comments, p.head)) : '';   // off: no label at all, so setLabel removes every "Claude: …" one
     const changed = setLabel(repo, pr, wanted, p.labels, run);
     console.log(`claude-label: #${pr} → ${wanted || '(reviewer off: no label)'}${changed ? '' : ' (unchanged)'}`);
     if (!changed) break;
