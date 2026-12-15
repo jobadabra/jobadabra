@@ -49,7 +49,8 @@ class Client:
 
     def create(self, **params):
         self.calls.append(params)
-        return SimpleNamespace(stop_reason='end_turn', content=[SimpleNamespace(type='text', text=json.dumps(self.answers.pop(0)))],
+        answer = self.answers.pop(0)
+        return SimpleNamespace(stop_reason='end_turn', content=[SimpleNamespace(type='text', text=answer if isinstance(answer, str) else json.dumps(answer))],   # a str: the AI's raw text
                                usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0))
 
 
@@ -128,7 +129,7 @@ class MailCloudTests(unittest.TestCase):
 
     def test_a_recruiter_email_whose_lead_could_not_be_read_is_never_lost(self):
         # In the cloud: no decision, so it stays unread for the next read.
-        failing = Client({'results': [OUTREACH]})   # the lead's reading has no answer: it raises
+        failing = Client({'results': [OUTREACH]}, 'not the schema')   # the lead's reading comes back unreadable
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(mail_cloud.cloud(Reader([PITCH]), failing, seen=[]), [])
         # On the Mac, a pitch that comes without its lead (an older run) is asked in Focus, never marked seen and dropped.

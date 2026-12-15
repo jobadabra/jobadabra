@@ -67,9 +67,12 @@ def cloud(reader, client, seen, *, model=DEFAULT_MODEL, days=DAYS, stats=None):
         result = results.get(i) or {'relevant': False}
         lead = None
         if result.get('relevant') and result.get('kind') == OUTREACH:
+            from . import engine
             try:
                 lead = opportunity.extract(client, model, f"Subject: {email['subject']}\n\n{email['body']}", sender=email['from'], stats=stats)
-            except Exception as error:  # noqa: BLE001 — no decision for it: it stays unread, so the next run (or the Mac's own check) reads it again
+            # The AI's own failures (busy, refused, an answer that is not the schema): no decision for it, so it stays unread and the next run (or the Mac's own check)
+            # reads it again. Named, not a catch-all (tests/guards/rules/test_catch_alls_only_shrink.py).
+            except (*engine.transient_errors(), *engine.permanent_errors(), ValueError, KeyError, StopIteration, AttributeError, TypeError) as error:
                 print(f'Gmail (cloud): a recruiter email was not read ({type(error).__name__}); left for the next read', file=sys.stderr)
                 continue
         decisions.append(decision_of(email, result, lead))
