@@ -50,10 +50,10 @@ export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailor
   const day = (at, time) => (at ? new Intl.DateTimeFormat(locale, time ? {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'} : {weekday: 'long', day: 'numeric', month: 'long'}).format(new Date(at)) : '');
   const chip = (kind, at) => [KIND[kind] && say(KIND[kind]), day(at, true)].filter(Boolean).join(' · ');
   // One item: who and the role, its status, why it is here, the button that opens it, then its own buttons (pressed: lib/mail-presses.js, app-core/src/focus-buttons.js).
-  const item = ({who, role, status, why, id, button, kinds}) => {
+  const item = ({who, role, status, why, when, id, button, kinds}) => {
     const name = who || say('someone'), page = bare(id);
     const named = role && String(role).includes(name) ? role : [name, role].filter(Boolean).join(' · ');   // "Reply from Harbour" already says who
-    return {text: clip(named, 120), ...(status && {chip: clip(status, 60)}), ...(why && {sub: clip(why, 160)}),
+    return {text: clip(named, 120), ...(status && {chip: clip(status, 60)}), ...(why && {sub: clip(why, 160)}), ...(when && {when}),   // when: the one short line Telegram shows
       ...(page && {see: {text: say(button), url: openItem(page)}, ...(kinds && {press: {page, who: clip(name, 60), kinds}})})};
   };
   const rest = (n, shown, url = open('jobs')) => (n > shown ? {more: {text: say('seeAll', n), url}} : {});
@@ -85,7 +85,7 @@ export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailor
   if (people.length) {
     const lines = people.slice(0, LINES).map(each => item({who: each.company || each.via, role: each.job, id: each.page_id, button: 'seeIt',
       status: each.kind === 'book' ? say('kindBook') : chip(each.kind === 'offer' ? 'Offer' : each.lead ? 'Recruiter lead' : 'Reply received'),
-      why: [each.waited?.at && say('waitingSince', undefined, {day: day(each.waited.at)}), each.waited?.note].filter(Boolean).join(' · '),
+      why: [each.waited?.at && say('waitingSince', undefined, {day: day(each.waited.at)}), each.waited?.note].filter(Boolean).join(' · '), when: each.waited?.at && say('waitingSince', undefined, {day: day(each.waited.at)}),
       // "Not a job" only where an e-mail made or moved it: a chat the person logged is their own word.
       kinds: ['done', ...(each.from_mail ? ['not'] : []), each.kind === 'offer' ? 'ask' : 'drop']}));
     parts.push(part('reply', people.length, '', 'jobs', {lines, keys: keysOf('r', people.map(each => `${each.page_id || each.headline}:${each.waited?.at || ''}`)), ...rest(people.length, lines.length)}));

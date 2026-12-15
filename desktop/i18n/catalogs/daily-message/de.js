@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Angebot",
   "kindFeedback": "Arbeitgeber-Feedback erhalten",
   "kindBook": "Termin wählen",
-  "noneThere": "Keine Bewerbung bei {company} gefunden."
+  "noneThere": "Keine Bewerbung bei {company} gefunden.",
+  "todo": "Heute zu tun",
+  "whichLine": {"one": "{shown} E-Mail einer Stelle zuordnen", "other": "{shown} E-Mails einer Stelle zuordnen"},
+  "whichButton": "Jetzt zuordnen"
 };

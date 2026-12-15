@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Offerta",
   "kindFeedback": "Feedback del datore ricevuto",
   "kindBook": "Scegli un orario",
-  "noneThere": "Nessuna candidatura trovata per {company}."
+  "noneThere": "Nessuna candidatura trovata per {company}.",
+  "todo": "Da fare oggi",
+  "whichLine": {"one": "{shown} e-mail da collegare a un'offerta", "many": "{shown} e-mail da collegare a un'offerta", "other": "{shown} e-mail da collegare a un'offerta"},
+  "whichButton": "Collegale"
 };

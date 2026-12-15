@@ -23,7 +23,7 @@ test('everything that waits, in the order of the picture, with the first button 
   assert.equal(parts[0].button.text, 'Review the 3 forms');
   assert.equal(part(parts, 'questions').title, 'Question that holds back 2 jobs');
   assert.deepEqual(part(parts, 'questions').lines, [PERMIT]);
-  assert.deepEqual(part(parts, 'reply').lines, [{text: 'Demo Pflege', chip: 'Reply received', sub: 'Waiting since Friday, December 11', see: {text: 'See it', url: `${OPEN}&item=${BARE}`}, press: {page: BARE, who: 'Demo Pflege', kinds: ['done', 'drop']}}]);
+  assert.deepEqual(part(parts, 'reply').lines, [{text: 'Demo Pflege', chip: 'Reply received', sub: 'Waiting since Friday, December 11', when: 'Waiting since Friday, December 11', see: {text: 'See it', url: `${OPEN}&item=${BARE}`}, press: {page: BARE, who: 'Demo Pflege', kinds: ['done', 'drop']}}]);
   assert.deepEqual(part(parts, 'matches').lines[0], {text: 'Nurse 10', sub: 'Demo 10', fit: 91, url: `${OPEN}&item=${jobId('https://jobs.example.test/10')}`});
   assert.equal(part(parts, 'sent').title, 'Done for you: 2 applications sent.');
 });
@@ -46,7 +46,7 @@ test('an e-mail is one line with its status, its reason and its buttons; questio
   assert.match(asked.chip, /^Interview scheduled · Tue,? Dec 15/);
   assert.deepEqual([named.text, named.sub, named.press], ['Reply from Harbour Agency', 'Intro call', {page: ID(2), who: 'Harbour Agency', kinds: ['not', 'hide']}]);
   assert.equal(parts[0].button.url, `${OPEN}&item=${ID(1)}`, 'the main button opens the first question, not the list of jobs');
-  assert.deepEqual(parts[1].lines[0], {text: 'Birch Bank · Nurse', chip: 'Reply received', sub: 'Waiting since Wednesday, December 9 · asks for your CV', see: {text: 'See it', url: `${OPEN}&item=${ID(3)}`}, press: {page: ID(3), who: 'Birch Bank', kinds: ['done', 'not', 'drop']}});
+  assert.deepEqual(parts[1].lines[0], {text: 'Birch Bank · Nurse', chip: 'Reply received', sub: 'Waiting since Wednesday, December 9 · asks for your CV', when: 'Waiting since Wednesday, December 9', see: {text: 'See it', url: `${OPEN}&item=${ID(3)}`}, press: {page: ID(3), who: 'Birch Bank', kinds: ['done', 'not', 'drop']}});
   assert.deepEqual(parts[2].lines, [{text: 'Maple Health · Night Nurse', chip: 'Application received', sub: 'Application confirmation', see: {text: 'See it', url: `${OPEN}&item=${ID(4)}`}, press: {page: ID(4), who: 'Maple Health', kinds: ['not', 'hide']}}]);
   const both = dailyParts({...ALL, ...MAIL}).map(each => each.short);
   assert.ok(both.includes('2 questions') && both.includes('1 form question'), 'two kinds of question never read the same');

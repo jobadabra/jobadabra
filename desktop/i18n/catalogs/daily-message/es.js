@@ -51,5 +51,8 @@ export default {
   "kindOffer": "Oferta",
   "kindFeedback": "Comentarios del empleador recibidos",
   "kindBook": "Elegir hora",
-  "noneThere": "No se encontró ninguna candidatura en {company}."
+  "noneThere": "No se encontró ninguna candidatura en {company}.",
+  "todo": "Pendiente hoy",
+  "whichLine": {"one": "{shown} correo por asignar a una oferta", "many": "{shown} correos por asignar a una oferta", "other": "{shown} correos por asignar a una oferta"},
+  "whichButton": "Asignarlos"
 };
