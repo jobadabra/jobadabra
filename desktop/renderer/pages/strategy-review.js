@@ -179,7 +179,7 @@ async function finishSetup() {
   loadJobs();
   // Jobs opens on the big Find jobs card (pages/jobs-find.js): the first search starts when the person presses it (owner, 24 Oct 2026).
   // Always on's one yes first (pages/wizard-always-on.js), then the most important missing fact: two questions never open at once.
-  import('./wizard-always-on.js').then(page => page.finishAlwaysOn()).catch(() => {})
+  import('./wizard-always-on.js').then(page => page.finishAlwaysOn({say: toastMessage})).catch(() => {})
     .then(() => import('./missing-facts-open.js')).then(page => page.openOnceAfterSetup()).catch(() => {});   // asked once (lib/missing-facts.js)
 }
 
