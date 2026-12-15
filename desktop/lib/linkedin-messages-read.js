@@ -32,6 +32,7 @@ export function guard(cdp, blocked) {
   return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]});
 }
 
+export const SETTLE_MS = 3000;   // a verdict that has not settled by then (a hung browser, a stalled socket) never holds the close, the detach or the session's removal
 /**
  * Leave LinkedIn with the guard still on: the tab goes to about:blank (the page's own way-out writes, a "seen" beacon on pagehide, are paused and failed here), and every
  * verdict on its way is awaited. Only then may the tab close and the session detach.
@@ -45,7 +46,9 @@ export async function leave(cdp, blocked, pause) {
     if (href === 'about:blank' || href === null) break;
     await pause(50);
   }
-  while (blocked.pending?.size) await Promise.allSettled([...blocked.pending]);
+  // Bounded (review on #4787): the tab closes, the guard goes and the session leaves the browser after SETTLE_MS whatever happens; a write that never got its verdict
+  // goes with its tab, which closes next.
+  for (const until = Date.now() + SETTLE_MS; blocked.pending?.size && Date.now() < until; ) await Promise.race([Promise.allSettled([...blocked.pending]), pause(100)]);
 }
 
 const evaluate = async (cdp, fn) => (await cdp.send('Runtime.evaluate', {expression: `(${fn.toString()})()`, returnByValue: true}))?.result?.value;

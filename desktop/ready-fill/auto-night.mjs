@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import {AUTO_OWNER, PRESS_WINDOW_MS, createAutoLine} from './auto-commands.mjs';
 import {openNightBrowser} from './night-browser.mjs';
-import {net} from './no-submit.mjs';
+import {leave, leaveAll, net} from './no-submit.mjs';
 import {POLL, pageKindAnswer} from './read-night.mjs';
 import {createStandIn} from './stand-in.mjs';
 import {BLOCKED_STATUS} from './submit-gate.js';
@@ -56,11 +56,13 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   catch (error) { await standIn.close().catch(() => {}); throw error; }
   const {context, worker, profile} = opened, results = new Map();
   const kick = () => worker.evaluate(POLL).catch(() => {});   // a refused kick only waits for the extension's own poll
+  let leaving = null;   // the net, for the finally: every page leaves under it (no-submit.mjs leaveAll)
   try {
     // The one way through the net: a send from this job's own pages while its permit lasts (auto-commands.mjs PRESS_WINDOW_MS).
     // Why (10 Nov 2026, cs 3/4 review): a page that sends itself before the press (a form posting each step) can never go on here; the person finishes it, instead of AI calls until the hang guard.
     const guard = await net(context, {allow: request => auto.pressing() && pages.has(pageOf(request)),
       refused: request => { if (!auto.attempt() && request.isNavigationRequest() && mainFrame(request) && pages.has(pageOf(request))) auto.end('not_submitted', 'page_sends_early'); }});
+    leaving = guard;
     context.on('page', page => { if (current) pages.add(page); });
     context.on('response', response => { if (pages.has(pageOf(response.request()))) refusedBy(response, auto); });
     for (const job of batch.jobs) {
@@ -75,7 +77,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
         throw error;
       } finally {
         current = null;
-        for (const page of pages) await page.close().catch(() => {});
+        for (const page of pages) await leave(page, guard);   // the net still on while each page goes (no-submit.mjs leave)
       }
       if (auto.outcome().state === 'stopped') {   // the owner stopped it before any press: nothing is reported, the site already put the row back
         told.add(job.id); log('job stopped', {id: job.id});
@@ -88,6 +90,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
     }
     return {results, guard};
   } finally {
+    await leaveAll(context, leaving);   // every page leaves with the net still on (no-submit.mjs leave)
     await context.close().catch(() => {}); await standIn.close().catch(() => {});
     fs.rmSync(profile, {recursive: true, force: true});
   }

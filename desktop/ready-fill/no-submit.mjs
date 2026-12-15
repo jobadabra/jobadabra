@@ -14,14 +14,52 @@ export function looksLikeSubmit({method, url, navigation}) {
 // Routes a Playwright context: -> {blocked: [{host, method}], allowed} that fills as requests are refused or let through.
 // allow(request): the auto night's one way through (auto-night.mjs: only its job's own pages, only while submit-gate.js's permit lasts); the fill and readiness nights pass none, so nothing passes.
 // refused(request): told of each refused send after it was refused (the auto night ends a job whose page sent itself early).
+// Every verdict on its way is kept in `pending` (a Set of promises), so a page is closed only once its writes were refused (leave below).
 export async function net(context, {allow = () => false, refused = () => {}} = {}) {
-  const state = {blocked: [], allowed: 0};
+  const state = {blocked: [], allowed: 0, pending: new Set()};
+  const settle = verdict => { const kept = Promise.resolve(verdict).catch(() => {}); state.pending.add(kept); kept.finally(() => state.pending.delete(kept)); return kept; };
   await context.route('**/*', route => {
     const request = route.request();
     const submit = looksLikeSubmit({method: request.method(), url: request.url(), navigation: request.isNavigationRequest()});
-    if (submit && allow(request) === true) { state.allowed++; return route.continue(); }
-    if (submit) { state.blocked.push({host: new URL(request.url()).hostname, method: request.method()}); try { refused(request); } catch {} return route.abort('blockedbyclient'); }
-    return route.continue();
+    if (submit && allow(request) === true) { state.allowed++; return settle(route.continue()); }
+    if (submit) { state.blocked.push({host: new URL(request.url()).hostname, method: request.method()}); try { refused(request); } catch {} return settle(route.abort('blockedbyclient')); }
+    return settle(route.continue());
   });
   return state;
+}
+
+export const SETTLE_MS = 3000;
+/** The page's own CDP interception for its way out: every submit-like send is refused (counted in `guard.blocked`), the rest goes on; each verdict is kept in `guard.pending`. -> the session, or null. */
+async function wayOut(page, guard) {
+  const cdp = await Promise.resolve().then(() => page.context().newCDPSession(page)).catch(() => null);
+  if (!cdp) return null;
+  cdp.on('Fetch.requestPaused', ({requestId, request, resourceType}) => {
+    const submit = looksLikeSubmit({method: request?.method, url: request?.url, navigation: resourceType === 'Document'});
+    if (submit) { try { guard?.blocked.push({host: new URL(request.url).hostname, method: request.method}); } catch {} }
+    const verdict = cdp.send(submit ? 'Fetch.failRequest' : 'Fetch.continueRequest', submit ? {requestId, errorReason: 'BlockedByClient'} : {requestId}).catch(() => {});
+    guard?.pending.add(verdict); verdict.finally(() => guard?.pending.delete(verdict));
+  });
+  return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]}).then(() => cdp, () => null);
+}
+/**
+ * Close a page with a net on its way out too: the page's own CDP interception refuses every submit-like send (a beacon or keepalive POST on pagehide), the page goes to
+ * about:blank under it, every verdict settles (at most SETTLE_MS), and only then it closes. `guard` is net's state (its counts and pending verdicts). -> nothing; never throws.
+ * Why (15 Dec 2026, #4787, measured on Chromium): the route above refuses a beacon while the page lives, but one sent on pagehide escaped it every time (8 of 8): Playwright
+ * lets a paused request go once its frame is gone, and Chrome lets one go when its tab closes or its client detaches. A session of the page's own needs no frame.
+ * Guard: desktop/integration/extension/no-submit-leave.test.mjs.
+ */
+export async function leave(page, guard) {
+  if (!page || page.isClosed?.()) return;
+  await wayOut(page, guard).catch(() => null);   // nothing is let through on the way out, not even the auto night's press (it is over by then)
+  await Promise.resolve().then(() => page.goto('about:blank', {timeout: SETTLE_MS})).catch(() => {});
+  // Bounded: a verdict that never settles (a hung browser) never holds the close; the page closes after SETTLE_MS whatever happens.
+  for (const until = Date.now() + SETTLE_MS; guard?.pending?.size && Date.now() < until; ) await Promise.race([Promise.allSettled([...guard.pending]), new Promise(resolve => setTimeout(resolve, 100))]);
+  await Promise.resolve().then(() => page.close()).catch(() => {});
+}
+
+/** Every page of the context left as `leave` does, before the context closes. -> nothing; it never throws. */
+export async function leaveAll(context, guard) {
+  let pages = [];
+  try { pages = context?.pages?.() || []; } catch { /* a context already gone: nothing to leave */ }
+  for (const page of pages) await leave(page, guard);
 }
