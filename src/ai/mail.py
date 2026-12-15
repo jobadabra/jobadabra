@@ -69,9 +69,13 @@ from .mail_sent import (  # noqa: F401 — re-exported: callers and tests use `m
 from .mail_calendar import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     Notes, calendar_pass, prep_message, reminders, reviewed_since,
 )
+from .linkedin_ledger import LEDGER as _LEDGER
 from .mail_failure import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     NOT_CHECKED, NOT_CHECKED_OPENAI, failure_cause, failure_warning, not_checked,
 )
+
+
+LINKEDIN_LEDGER = _LEDGER.name   # beside the check's state file: the same file in the app (src/ai/linkedin_ledger.py), a test's own folder in a test
 
 
 def _allowed(google, part):
@@ -131,7 +135,7 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
         print('Gmail: reading new emails…')
         try:
             lines, count = mail_pass(stores, google, client, model, apps, index, state, days, stats, dry_run, now, rejected,
-                                     None if dry_run else on_new)
+                                     None if dry_run else on_new, linkedin_ledger_path=state_path.with_name(LINKEDIN_LEDGER))
             if stats is not None:
                 stats.update(pending=count, done=count)
             sent_pass(stores, google, apps, index, days, stats, dry_run)  # your own replies: for Focus's follow-ups

@@ -78,8 +78,8 @@ def answered_questions(rows, events):
 
 def _gmail(source_id):
     """The Gmail link of a message id. Only Gmail's own ids: a calendar event ("cal:") and a chat or screenshot you logged
-    ("paste:", "chat:") are not emails, so a LinkedIn conversation never gets an "Open email" button."""
-    return f'https://mail.google.com/mail/u/0/#all/{source_id}' if source_id and not source_id.startswith(('cal:', 'paste:', 'chat:')) else ''
+    ("paste:", "chat:") and a LinkedIn message read directly ("li:") are not emails, so a LinkedIn conversation never gets an "Open email" button."""
+    return f'https://mail.google.com/mail/u/0/#all/{source_id}' if source_id and not source_id.startswith(('cal:', 'paste:', 'chat:', 'li:')) else ''
 
 
 def _booking_link(note):

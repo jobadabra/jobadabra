@@ -1,5 +1,6 @@
 // The services Settings lists (Overview's "Your setup", Connections, the alert and the dot): each one's name, icon, words and whether it is required.
 // Moved out of pages/settings.js (26 Oct 2026, pure move, the file was past 450 lines). Guards: test/unit/renderer/notify-choice.test.js (Telegram's required rule), the settings tests.
+import {view as messagesView} from './linkedin-messages-row.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {shared} from './shared.js';
@@ -34,6 +35,7 @@ const ALL_SERVICES = [
   {id: 'extension', name: t('pagesDetails.extensionName'), icon: 'puzzle', what: t('pagesDetails.formFilling'), required: true,
     why: t('pagesDetails.extensionWhy')},
   {id: 'linkedin-jobs', name: t('pagesLinkedinServices.linkedinJobs'), icon: 'linkedin', what: t('pagesDynamicSessionReports.m333', {"LINE": LINE}), required: false, needed: always, connect: t('pagesCommon.turnOn')},   // opt-in (owner, 31 Oct 2026): pages/linkedin-consent.js
+  {id: 'linkedin-messages', name: t('pagesLinkedinMessages.name'), icon: 'linkedin', what: t('pagesLinkedinMessages.what'), required: false, needed: () => messagesView.signedIn},   // on by default while LinkedIn is signed in: pages/linkedin-messages-row.js
   {id: 'linkedin-easy-apply', name: 'LinkedIn Easy Apply', icon: 'linkedin', what: t('pagesEasyApply.what'), required: false, connect: t('pagesCommon.turnOn'),   // plan 1/5: pages/easy-apply-consent.js
     needed: () => rowOf(easyApplyView).shown},
   {id: 'telegram', name: 'Telegram', icon: 'send', what: t('pagesDetails.digests'), needed: always, required: () => telegramRequired(shared.state.notifyBy, shared.state.settings.notifyBy) || !!shared.state.settings.telegramChatId,   // always listed (owner, 13 Dec 2026); optional with e-mail unless chosen

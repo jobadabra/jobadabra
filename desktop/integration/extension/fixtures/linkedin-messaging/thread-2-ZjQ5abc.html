@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- A hand-written stand-in of one LinkedIn conversation (see inbox.html): each message is an element with a data-event-urn; a group of messages starts with its sender's
+     name; another person's message is marked "--other". Its own script marks the conversation read on load (a POST), which the read must stop. -->
+<html lang="en"><head><meta charset="utf-8"><title>Jane Doe | Messaging</title></head><body>
+<ul class="msg-s-message-list-content">
+  <li class="msg-s-message-list__event">
+    <span class="msg-s-message-group__name">Sam Me</span>
+    <div class="msg-s-event-listitem" data-event-urn="urn:li:msg_message:(urn:li:fsd_profile:me,2-ZjQ5abc-1)">
+      <p class="msg-s-event-listitem__body">Hello Jane, nice to meet you at the meetup.</p>
+    </div>
+  </li>
+  <li class="msg-s-message-list__event">
+    <span class="msg-s-message-group__name">Jane Doe</span>
+    <div class="msg-s-event-listitem msg-s-event-listitem--other" data-event-urn="urn:li:msg_message:(urn:li:fsd_profile:jane,2-ZjQ5abc-2)">
+      <p class="msg-s-event-listitem__body">Hi Sam, I am hiring a Platform Engineer for Zeta in Zurich, hybrid, CHF 140k.</p>
+    </div>
+  </li>
+  <li class="msg-s-message-list__event">
+    <div class="msg-s-event-listitem msg-s-event-listitem--other" data-event-urn="urn:li:msg_message:(urn:li:fsd_profile:jane,2-ZjQ5abc-3)">
+      <p class="msg-s-event-listitem__body">The team runs Kubernetes on bare metal. The part LinkedIn's e-mail never shows: WHOLE-TEXT-7781.</p>
+    </div>
+  </li>
+</ul>
+<script>fetch('/voyager/api/messaging/conversations/2-ZjQ5abc?action=markRead', {method: 'POST', body: '{"read":true}'}).catch(() => {});</script>
+</body></html>

@@ -21,7 +21,7 @@ EVENT_KIND = {OUTREACH: opportunity.LEAD_STAGE}
 def ask(stores, email, result, suggested, index, lines, stats):
     kind = EVENT_KIND.get(result['kind'], result['kind'])
     subject = email['subject'][:120]
-    stores.events.add('', kind, email['date'], source='Gmail', source_id=email['id'], needs_you=True,
+    stores.events.add('', kind, email['date'], source=email.get('source', 'Gmail'), source_id=email['id'], needs_you=True,
                       note=f"{result.get('summary') or kind} (email: \"{subject}\")"[:1990],
                       suggested_job=_field(suggested, 'url') if suggested is not None else '',
                       interview_at=result.get('interview_at') or '',

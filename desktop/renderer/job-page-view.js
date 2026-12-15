@@ -222,7 +222,7 @@ export const postingSource = (found = {}) => t('helpers.postingSource', {source:
 // The Messages tab: what was communicated about the job. Emails are the job's Gmail events (src/ai/mail_record.py: the subject and sender in `changes`, the
 // message id in `source_id`); notes are what you logged or a recruiter wrote (the 📥 sections). A Gmail link is the one the app always builds
 // (src/ai/mail_record.py); an id from a calendar invite, a paste or a chat has none.
-const NOT_EMAIL = /^(cal:|paste:|chat:)/;
+const NOT_EMAIL = /^(cal:|paste:|chat:|li:)/;   // li: a LinkedIn message read directly (src/ai/linkedin_messages.py), whose link is the job's own
 export const gmailUrl = id => (id && !NOT_EMAIL.test(String(id)) ? `https://mail.google.com/mail/u/0/#all/${id}` : '');
 const changesOf = event => {
   const changes = event?.changes;

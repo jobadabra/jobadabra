@@ -27,6 +27,7 @@ import {byStore} from '../store-words.js';
 import {SERVICES, isListed, isRequired} from './services-list.js';
 import {openLinkedinConsent, refreshLinkedin, view as linkedinView} from './linkedin-consent.js';
 import {openEasyApply, refreshEasyApply, view as easyApplyView} from './easy-apply-consent.js';
+import {messagesActions, refreshMessages, stateWords as messagesWords, view as messagesView} from './linkedin-messages-row.js';
 import {rowOf as easyApplyRow} from '../easy-apply-words.js';
 import {signinLine} from '../linkedin-words.js';
 import {emailSetupCard} from './setup-email-card.js';
@@ -106,12 +107,13 @@ function statusFrom({extension, google, gmail}) {
     : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,
-    telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on};
+    telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on,
+    'linkedin-messages': messagesView.on && messagesView.signedIn};
   const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), antigravity: t('aiEngines.connectedPlan'), openai: t('pagesFinalLabels.openaiApiKey'), gemini: keyTitle('gemini'), openrouter: keyTitle('openrouter'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && versionWords(extension.version, extension.standing),
     telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
-    cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
+    'linkedin-messages': messagesView.signedIn && messagesView.on && messagesWords(messagesView), cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
-  const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, ai: ai.words};
+  const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, 'linkedin-messages': messagesView.on ? messagesWords(messagesView) : t('pagesCommon.off'), ai: ai.words};
   const checking = {google: !google, extension: extension.checking};
   return {on, detail, words, checking, tone: {extension: standingTone(extension)}, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
 }
@@ -185,7 +187,8 @@ function renderConnections(status) {
     button.addEventListener('click', () => (service.id === 'linkedin-jobs' ? openLinkedinConsent({mode: needsYou ? 'renew' : on['linkedin-jobs'] ? 'manage' : 'turn-on'})
       : service.id === 'linkedin-easy-apply' ? openEasyApply() : connectsNow(service, status) ? connectExtension() : openSetting(service.id)));
     const actions = el('span', 'service-actions');
-    actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id], tone[service.id]), button);  // state, then the way in
+    actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id], tone[service.id]),
+      ...(service.id === 'linkedin-messages' ? messagesActions() : [button]));  // state, then the way in (LinkedIn messages: its switch and Read now)
     box.append(tile(service.icon, on[service.id] && !needsYou && tone[service.id] !== 'warn' ? 'good' : 'warn'), text, actions);
     return box;
   };
@@ -221,7 +224,7 @@ export function noteCheck(part) {
   refreshServices();
 }
 // A connection changed in the app (Always on turned on or off): the cards follow at once, from what's known.
-for (const name of ['linkedin-changed', 'easy-apply-changed', 'always-on-way']) window.addEventListener(name, () => refreshServices());
+for (const name of ['linkedin-changed', 'easy-apply-changed', 'linkedin-messages-changed', 'always-on-way']) window.addEventListener(name, () => refreshServices());
 export function refreshServices() {
   if (shared.state?.secrets) renderServices(quickStatus());
 }
@@ -232,6 +235,7 @@ export function showServicesNow() {
   if (!shared.state?.secrets) return;
   refreshLinkedin().catch(() => {});   // the LinkedIn row follows the app's switch (it redraws on 'linkedin-changed')
   refreshEasyApply().catch(() => {});   // so does Easy Apply's, beside it ('easy-apply-changed')
+  refreshMessages().then(() => window.dispatchEvent(new Event('linkedin-messages-changed'))).catch(() => {});   // and LinkedIn messages' (pages/linkedin-messages-row.js)
   renderServices(quickStatus());
   checkingLine(true);
   renderKnown();

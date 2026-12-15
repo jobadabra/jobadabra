@@ -205,3 +205,16 @@ export function noteAnswer(storage, answer) {
   if (answer !== 'not-now') throw new Error(`unknown answer: ${answer}`);
   save(storage, {declined: Math.min(MAX_ASKS, state(storage).declined + 1)});
 }
+
+// Why (owner, 15 Dec 2026, asked via AskUserQuestion: "Yes, at most twice a day"): a scheduled Find jobs on this Mac also reads LinkedIn jobs, at most SCHEDULED_PER_DAY a day (the shared pause and
+// the sign-in rules unchanged); a person's own press is not counted. The day is this computer's own calendar day.
+export const SCHEDULED_PER_DAY = 2;
+const dayOf = at => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** A scheduled run asks for its LinkedIn read: true (and counted) only while LinkedIn jobs is on, signed in, not paused and today's turns are not used up. */
+export function takeScheduledRead(storage, {now = Date.now} = {}) {
+  if (!state(storage).on || !signedIn(storage) || pausedUntil(storage) > now()) return false;
+  const day = dayOf(now()), kept = storage.settings().linkedinJobs?.scheduled || {}, count = kept.day === day ? Number(kept.count) || 0 : 0;
+  if (count >= SCHEDULED_PER_DAY) return false;
+  save(storage, {scheduled: {day, count: count + 1}});
+  return true;
+}

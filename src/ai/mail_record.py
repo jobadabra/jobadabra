@@ -131,7 +131,7 @@ def _moment(value):
 
 def gmail_link(message_id):
     """Where one email can be opened again (the same link the app uses for a message it tracked)."""
-    return f'https://mail.google.com/mail/u/0/#all/{message_id}' if message_id else ''
+    return f'https://mail.google.com/mail/u/0/#all/{message_id}' if message_id and not str(message_id).startswith('li:') else ''   # li: a LinkedIn message (src/ai/linkedin_messages.py)
 
 
 def changes_of(fields, email=None, feedback='', read=None):
