@@ -1,8 +1,10 @@
+import contextlib
 import io
 import json
 from src.stores import base
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -88,6 +90,18 @@ class KitTests(unittest.TestCase):
         self.assertEqual(questions[1]['options'], ['Yes', 'No'])
         self.assertEqual(questions[2]['kind'], 'Demographic')
         self.assertEqual(kit.form_questions('https://jobs.lever.co/acme/1', opener), [])
+
+    def test_a_closed_posting_is_no_warning(self):
+        # APP-65: Greenhouse's 404 for a closed posting is a plain line and no questions; any other error still raises (the callers warn).
+        def gone(code):
+            def raise_it(request, timeout=None):
+                raise urllib.error.HTTPError(request.full_url, code, 'Not Found', None, None)
+            return raise_it
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(kit.form_questions(URL, gone(404)), [])
+        self.assertNotIn('Warning', said.getvalue())
+        with self.assertRaises(urllib.error.HTTPError):
+            kit.form_questions(URL, gone(500))
 
     def test_covers_what_greenhouse_keeps_outside_its_question_list(self):
         # The education section is a flag, Hispanic/Latino comes with Race, and Country is on every new form: the kit

@@ -14,6 +14,7 @@ from html import escape
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
@@ -45,6 +46,7 @@ PRICES = cost.PRICES  # USD per million tokens; see cost.py
 PERSONAL_FIELDS = {'first_name', 'last_name', 'preferred_name', 'email', 'phone', 'resume', 'resume_text',
                    'cover_letter', 'cover_letter_text', 'longitude', 'latitude'}
 GREENHOUSE_JOB = re.compile(r'greenhouse\.io/([\w-]+)/jobs/(\d+)')
+CLOSED = (404, 410)   # what Greenhouse's board API answers for a closed posting (form_questions)
 
 SCHEMA = {
     'type': 'object',
@@ -146,8 +148,16 @@ def form_questions(url, opener=None):
         return []
     api = f'https://boards-api.greenhouse.io/v1/boards/{ref[0]}/jobs/{ref[1]}?questions=true'
     request = urllib.request.Request(api, headers={'User-Agent': 'Jobadabra/0.1 (personal job search)'})
-    with (opener or urllib.request.urlopen)(request, timeout=20) as response:
-        data = json.load(response)
+    try:
+        with (opener or urllib.request.urlopen)(request, timeout=20) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as error:
+        # Why (16 Dec 2026, Sentry APP-65): Greenhouse answers 404 for a posting the employer closed (its page goes back to the board),
+        # a normal state; as a "Warning:" line it made the run look broken and reached Sentry. The kit still drafts the likely questions.
+        if error.code not in CLOSED:
+            raise
+        print('Form questions: the posting is closed on its site; drafting the likely questions')
+        return []
     groups = [('', data.get('questions') or []), ('', data.get('location_questions') or [])]
     for block in data.get('compliance') or []:
         groups.append(('Demographic', block.get('questions') or []))
