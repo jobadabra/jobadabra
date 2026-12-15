@@ -33,10 +33,16 @@ export function placeToasts(toasts = document.getElementById('toasts')) {
   for (const toast of toasts.children) toast.dispatchEvent(new Event(waiting ? 'toast-wait' : 'toast-show'));
 }
 
-/** Places #toasts again whenever a side panel opens, closes or the window changes size. */
+/** Places #toasts again whenever a side panel opens, closes, changes width (the job panel's Expand) or the window changes size.
+ *  Why (15 Dec 2026, Claude review of #4767): watching `hidden` alone missed Expand, and read the width before the panel was drawn; a panel's own size is the signal. */
 export function watchPanels() {
-  if (typeof MutationObserver !== 'function') return;   // a window without one (a unit test's tiny DOM) places them at each toast only
-  const observer = new MutationObserver(() => placeToasts());
-  for (const id of LAYERS) { const layer = document.getElementById(id); if (layer) observer.observe(layer, {attributes: true, attributeFilter: ['hidden']}); }
+  if (typeof ResizeObserver === 'function') {
+    const sized = new ResizeObserver(() => placeToasts());
+    for (const id of LAYERS) for (const panel of document.getElementById(id)?.querySelectorAll('.job-drawer') || []) sized.observe(panel);
+  }
+  if (typeof MutationObserver === 'function') {   // a window without them (a unit test's tiny DOM) places them at each toast only
+    const shown = new MutationObserver(() => placeToasts());
+    for (const id of LAYERS) { const layer = document.getElementById(id); if (layer) shown.observe(layer, {attributes: true, attributeFilter: ['hidden']}); }
+  }
   window.addEventListener('resize', () => placeToasts());
 }
