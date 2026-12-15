@@ -20,17 +20,18 @@ export const FORBIDDEN_ENV = ['ANTHROPIC_API_KEY', 'LAB_HEAL_ANTHROPIC_KEY', 'RA
 
 export const cleanEnv = env => Object.fromEntries(Object.entries(env).filter(([key]) => !FORBIDDEN_ENV.includes(key)));
 
-// -> the steps of one check: the CV, then the one press on the plan engine (no --engine api: that is the CI draw).
+// -> the steps of one check: the CV, then the one press on the plan engine, or on Antigravity with --engine antigravity; any other --engine is refused (--engine api is the CI draw).
 // The process id is in the folder's name: two checks started in the same second (a browser-on/off pair) never share an install.
 export function plan(args, now = new Date(), tmp = os.tmpdir(), pid = process.pid) {
-  const [who, ...rest] = args, seedAt = rest.indexOf('--seed');
+  const [who, ...rest] = args, seedAt = rest.indexOf('--seed'), engineAt = rest.indexOf('--engine'), engine = engineAt >= 0 ? rest[engineAt + 1] : '';
+  if (engineAt >= 0 && engine !== 'antigravity') throw new Error(`search-check.mjs: --engine takes only antigravity (got ${engine || 'nothing'}); the Claude plan is the default`);
   if (!who || !(who === 'random' || CANDIDATES.includes(who))) throw new Error(`usage: search-check.mjs <${[...CANDIDATES, 'random'].join('|')}> [--seed <text>] [--dry]`);
   const stamp = `${now.toISOString().replace(/[-:]/g, '').slice(0, 15)}-${pid}`, out = path.join(tmp, `jp-search-check-${stamp}`);
   const random = who === 'random', seed = random ? (seedAt >= 0 ? rest[seedAt + 1] : `local-${stamp}`) : null, name = random ? 'draw' : who;
   return {who, name, seed, out, tag: `check-${stamp}`,
     cv: random ? ['python3', 'tools/persona-search/draw.py', seed, out] : ['python3', 'tools/persona-search/personas.py', out],
     run: ['node', 'tools/persona-search/run.mjs', name, out, '--presses', '1', '--fresh', '--tag', `check-${stamp}`, ...(rest.includes('--quick') ? ['--first-only'] : []),
-      ...(rest.includes('--engine') ? ['--engine', rest[rest.indexOf('--engine') + 1]] : [])]};
+      ...(engine ? ['--engine', engine] : [])], engine: engine || 'cli'};
 }
 
 const median = list => { const sorted = list.filter(value => value != null).sort((a, b) => a - b); return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null; };
@@ -57,7 +58,7 @@ export function rowFrom(step, info, press, now = new Date()) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   let step;
   try { step = plan(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exit(2); }
-  if (process.argv.includes('--dry')) { console.log(JSON.stringify({...step, engine: 'cli (the Claude plan)', env_removed: FORBIDDEN_ENV}, null, 2)); process.exit(0); }
+  if (process.argv.includes('--dry')) { console.log(JSON.stringify({...step, engine: step.engine === 'antigravity' ? 'antigravity (your own agy, JOBADABRA_AGY_BIN)' : 'cli (the Claude plan)', env_removed: FORBIDDEN_ENV}, null, 2)); process.exit(0); }
   // A worktree has no desktop/shared until it is staged (26 Oct 2026: the pilot check died at "Cannot find module desktop/shared/app-core/ai.js")
   if (!fs.existsSync(path.join(ROOT, 'desktop', 'shared', 'app-core', 'ai.js'))) execFileSync('node', ['scripts/stage.mjs'], {cwd: path.join(ROOT, 'desktop'), stdio: 'inherit'});
   const env = {...cleanEnv(process.env), JOBADABRA_NO_DOTENV: '1'};
