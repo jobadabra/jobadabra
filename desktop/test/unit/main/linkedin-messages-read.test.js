@@ -42,6 +42,7 @@ function rig({items = [], threads = {}, inboxPath = '/messaging/', status = 0, t
       return {};
     },
     targetSocket: async () => 'ws://127.0.0.1/x',
+    kill: async () => { calls.push('kill'); return true; },   // the read's own browser ends by a kill (lib/background-browser.js kill)
   };
   const run = cursor => readMessages({browser, session: SESSION, cursor, openCdp: async () => cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
   const cookieCalls = () => calls.filter(call => Array.isArray(call) && call[0] === 'Storage.setCookies').map(call => call[1].cookies);
@@ -104,14 +105,14 @@ for (const [kind, setup, verdict] of [
   ['a 999', {status: 999}, 'limited'],
   ['no conversation link at all', {items: []}, 'failed'],
 ]) {
-  test(`${kind} ends the read as ${verdict}, with no retry, and the session leaves the browser`, async () => {
+  test(`${kind} ends the read as ${verdict}, with no retry, and the session leaves with the killed browser`, async () => {
     const r = rig(setup);
     const out = await r.run(nextCursor(null, [item(1)], [], 'x'));
     assert.equal(out.state, verdict);
     assert.equal(r.navigated.length, 1);
-    const [set, clear] = r.cookieCalls();
+    const [set] = r.cookieCalls();
     assert.ok(set.some(c => c.value === SECRET));
-    assert.ok(clear.every(c => c.value === '' && c.expires < NOW / 1000));
+    assert.equal(r.calls.filter(call => call === 'kill').length, 1, 'the browser is killed, whatever ended the read (its folder, with the session, then goes: lib/linkedin-browser.js dispose)');
     if (setup.status === 429 || setup.status === 999) assert.ok(Date.parse(out.pauseUntil) > NOW);
     assert.doesNotMatch(JSON.stringify(out), new RegExp(SECRET));
   });
@@ -162,60 +163,6 @@ test('a timeout: a conversation whose page answers but whose messages never show
   assert.deepEqual(out.conversations, [], 'no empty conversation is handed on as read');
   assert.deepEqual(out.cursor.pending, ['2-T5']);
   assert.deepEqual(changedSince([item(5), item(1)], out.cursor).map(i => i.thread), ['2-T5'], 'the next read opens it again');
-});
-
-test('the way out: the tab goes to about:blank with the guard still on, every pending verdict is settled, and only then the tab closes and the guard goes', async () => {
-  const order = [], listeners = {};
-  let release;
-  const slowVerdict = new Promise(resolve => { release = resolve; });
-  let page = 'https://www.linkedin.com/messaging/thread/2-T1/';
-  const cdp = {
-    on: (event, fn) => { listeners[event] = fn; },
-    detach: async () => { order.push('detach'); },
-    send: async (method, params = {}) => {
-      if (method === 'Fetch.failRequest') { order.push('fail'); return slowVerdict; }
-      if (method === 'Page.navigate') { page = params.url; order.push(`navigate ${page}`); if (page === 'about:blank') listeners['Fetch.requestPaused']({requestId: 'beacon', request: {method: 'POST'}}); return {}; }
-      if (method === 'Runtime.evaluate') return {result: {value: params.expression === 'location.href' ? page : {path: '/messaging/', items: [item(1)]}}};
-      return {};
-    },
-  };
-  const browser = {
-    send: async method => { if (method === 'Target.closeTarget') order.push('close'); if (method === 'Target.createTarget') return {targetId: 'T1'}; return {}; },
-    targetSocket: async () => 'ws://127.0.0.1/x',
-  };
-  setTimeout(() => { order.push('verdict settled'); release({}); }, 20);
-  const out = await readMessages({browser, session: SESSION, cursor: null, openCdp: async () => cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
-  const at = name => order.indexOf(name);
-  assert.ok(at('navigate about:blank') >= 0 && at('fail') > at('navigate about:blank'), 'the page is left while the guard still fails its writes');
-  assert.ok(at('verdict settled') < at('close'), 'the tab closes only after every verdict settled');
-  assert.ok(at('close') < at('detach'), 'the guard goes last');
-  assert.equal(out.blocked, 1, 'the way-out beacon was refused and counted');
-});
-
-test('a verdict that never settles never holds the way out: the tab closes, the guard goes and the session leaves the browser all the same', async t => {
-  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
-  const order = [], listeners = {};
-  let page = 'https://www.linkedin.com/messaging/';
-  const cdp = {
-    on: (event, fn) => { listeners[event] = fn; },
-    detach: async () => { order.push('detach'); },
-    send: async (method, params = {}) => {
-      if (method === 'Fetch.failRequest') return new Promise(() => {});   // the browser never answers this one
-      if (method === 'Page.navigate') { page = params.url; if (page === 'about:blank') listeners['Fetch.requestPaused']({requestId: 'stuck', request: {method: 'POST'}}); return {}; }
-      if (method === 'Runtime.evaluate') return {result: {value: params.expression === 'location.href' ? page : {path: '/messaging/', items: [item(1)]}}};
-      return {};
-    },
-  };
-  const cookies = [];
-  const browser = {
-    send: async (method, params) => { if (method === 'Target.closeTarget') order.push('close'); if (method === 'Storage.setCookies') cookies.push(params.cookies); if (method === 'Target.createTarget') return {targetId: 'T1'}; return {}; },
-    targetSocket: async () => 'ws://127.0.0.1/x',
-  };
-  const pause = ms => { const done = new Promise(resolve => setTimeout(resolve, ms)); t.mock.timers.tick(ms); return done; };
-  const out = await readMessages({browser, session: SESSION, cursor: null, openCdp: async () => cdp, now: () => NOW, pause, waitMs: 0, gap: () => 0});
-  assert.deepEqual(order, ['close', 'detach'], 'closed and detached despite the stuck verdict');
-  assert.ok(cookies.at(-1).every(c => c.value === '' && c.expires < NOW / 1000), 'the session left the browser');
-  assert.equal(out.state, 'done');
 });
 
 test('the read\'s own browser is killed with the net on, never closed: no tab closes, no page is left for about:blank, the guard is not detached before the kill', async () => {

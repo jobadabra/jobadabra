@@ -106,7 +106,10 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
   try { ({context, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, extraArgs, launchOptions})); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }   // a setup that fails closes what it opened (the browser and profile: night-browser.mjs; the stand-in here), so the process can end
   const guard = await net(context);
-  const close = async () => { await endNight(context, profile); await standIn.close().catch(() => {}); };   // killed, never closed: night-browser.mjs endNight
+  // PAGES: no page of a night is ever closed (owner, 16 Dec 2026: "kill, don't close"): a closing page runs pagehide, where a beacon slipped past the net about 1 in 60.
+  // The night ends by a kill instead (night-browser.mjs endNight). Bounded: a batch holds at most 15 jobs (jobadabra-web api/ready.js MAX_JOBS) and a run 3 h, so a
+  // night keeps at most about 15 pages open besides the held forms.
+  const close = async () => { await endNight(context, profile); await standIn.close().catch(() => {}); };
   // The night's forms in a line (owner, 18 Oct 2026): after each form the night is read again, and a form a Fill again added since joins the end of the line.
   const nights = new Map();   // job id -> what the morning replays (its role and AI answers), also for the container's own /handoff (main.mjs)
   const line = [...batch.jobs], taken = new Set();   // taken: the presses this night already filled (the floor in moreFor)
@@ -114,16 +117,16 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     const job = line.shift();
     taken.add(pressOf(job));
     standIn.reset(job.url);
-    held.delete(job.id);   // filled again: its earlier tab is no longer held   // kept open under the net, never closed: the night ends by a kill (night-browser.mjs endNight), so no page runs pagehide (owner, 16 Dec 2026: "kill, don't close")
+    held.delete(job.id);   // filled again: its earlier tab is no longer held, and stays open (see PAGES above)
     const onStep = stepper({fetchImpl, site, token, job: job.id});
     const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
-    if (done.stopped) {   // the owner stopped it: nothing is reported (the site already put the row back), its tab and video go
-      told.add(job.id); discard(done.video?.path);   // kept open under the net, never closed: the night ends by a kill (night-browser.mjs endNight), so no page runs pagehide (owner, 16 Dec 2026: "kill, don't close")
+    if (done.stopped) {   // the owner stopped it: nothing is reported (the site already put the row back), its video goes (its tab stays: PAGES above)
+      told.add(job.id); discard(done.video?.path);
       log('job stopped', {id: job.id});
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) held.set(job.id, done.page);   // only a filled form is worth holding; any other page stays open, unheld, until the night's kill
+    if (done.page && ['prepared', 'partial'].includes(done.state)) held.set(job.id, done.page);   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};
