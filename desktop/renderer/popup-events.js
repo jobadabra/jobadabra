@@ -15,7 +15,8 @@ export const popupId = dialog => [dialog?.dataset?.popup, dialog?.id].find(name 
 export function actionOf(button) {
   const named = [button.dataset?.action, button.id, button.value].find(name => name && ACTION.test(String(name).toLowerCase()));
   if (named) return String(named).toLowerCase();
-  return ['primary', 'danger', 'secondary'].find(role => button.classList?.contains(role)) || 'button';
+  // No text-only role: buttons are solid in this app (docs/rules/desktop-ui.md "Buttons are solid"; test/guards/rules/solid-buttons.test.js), so a dialog has none to name.
+  return ['primary', 'danger-outline', 'danger', 'secondary'].find(role => button.classList?.contains(role)) || 'button';
 }
 
 const secondsSince = (from, now) => Math.min(3600, Math.max(0, Math.round((now - from) / 1000)));

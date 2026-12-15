@@ -36,6 +36,7 @@ test('names come from the markup only: data-popup or id, data-action, id or valu
   assert.equal(popupId(dialogOf({id: 'palette', dataset: {popup: 'own-x'}})), 'own-x');
   assert.equal(actionOf(buttonIn(null, {action: 'yes'})), 'yes');
   assert.equal(actionOf(buttonIn(null, {value: 'Not now, thanks', classes: ['secondary']})), 'secondary', 'a value with words is not a name');
+  assert.equal(actionOf(buttonIn(null, {classes: ['danger-outline']})), 'danger-outline', 'a destructive button stays told apart (review of #4784)');
 });
 
 test('no free text reaches PostHog: a word on screen as a name, or any extra field, is dropped', () => {
