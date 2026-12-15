@@ -173,3 +173,11 @@ test('two people waiting are numbered on their buttons; a long name never breaks
   assert.ok(botMessage([{...REPLY, lines: [{text: 'N'.repeat(200), press: {page: 'b'.repeat(32), who: 'N'.repeat(60), kinds: ['done', 'ask']}}]}]).reply_markup.inline_keyboard.flat().every(button => button.text.length <= 50));
   assert.deepEqual(botMessage([SENT]), {text: `<i>${SENT.title}</i>`, reply_markup: {inline_keyboard: []}});
 });
+
+test('five people waiting: three are listed and "See all 5" leads to the rest', () => {
+  const person = n => ({text: `P${n}`, see: {text: 'See it', url: `https://x.test/${n}`}, press: {page: String(n).repeat(32), who: `P${n}`, kinds: ['done', 'drop']}});
+  const {text, reply_markup: {inline_keyboard: rows}} = botMessage([{...REPLY, n: 5, lines: [1, 2, 3].map(person), more: {text: 'See all 5', url: 'https://www.jobadabra.top/open?view=jobs'}}]);
+  assert.ok(text.includes('• 3. <b>P3</b>\n<a href="https://www.jobadabra.top/open?view=jobs">See all 5</a>'), text);
+  assert.equal(rows.length, 3, 'a row of buttons for each person shown, none more');
+  assert.ok(!botMessage([REPLY]).text.includes('See all'), 'one person shown of one: no See all');
+});

@@ -72,7 +72,10 @@ export function botMessage(parts, locale = 'en') {
     });
   };
   const todo = ordered.filter(part => TODO.includes(part.id)).map(part => {
-    if (part.id === 'reply') return waiting(part).join('\n');
+    if (part.id === 'reply') {   // more people wait than are shown: the part's "See all N" leads to the rest (Claude review on #4774)
+      const more = part.n > Math.min(part.lines.length, SHOWN) ? part.more || part.button : null;
+      return [...waiting(part), more && link(more.url, more.text)].filter(Boolean).join('\n');
+    }
     if (part.button) rows.push([part.id === 'which' ? {...part.button, text: say('whichButton')} : part.button]);
     if (part.id === 'which') return `• <b>${esc(say('whichLine', part.n))}</b>`;
     const names = part.lines.map(line => esc(line.text ?? line)).join(', ');
