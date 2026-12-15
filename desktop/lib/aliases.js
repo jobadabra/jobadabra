@@ -3,6 +3,7 @@
 // passes on only what the shared schema accepts. Off with the Technical reports switch: nothing is asked, the built-in patterns work alone.
 import * as factAsks from './fact-asks.js';
 import {cleanLabel, validateBundle} from '../shared/alias-schema.js';
+import {FILE as DISCOVERY_FILE, cleanConfig} from './discovery-config.js';
 import {installId} from './app-feedback.js';
 import * as benchmarks from './benchmarks.js';
 import {log} from './log.js';
@@ -69,6 +70,8 @@ export async function lookup(storage, {fetcher = globalThis.fetch, base = SITE, 
     storage.writeText('data/hints.json', JSON.stringify({at: now, hints: cleanHints(body.hints)}));   // read by the scoring step (src/ai/hints.py)
     storage.writeText(factAsks.FILE, JSON.stringify({at: now, facts: factAsks.clean(body.facts)}));   // read by lib/missing-facts.js (the order of the facts to ask)
     storage.writeText('data/meanings.json', JSON.stringify({at: now, ...cleanMeanings(body.meanings)}));   // read by src/ai/meanings_pack.py
+    const discovery = cleanConfig(body.discovery);
+    if (discovery) storage.writeText(DISCOVERY_FILE, JSON.stringify(discovery));   // the discovery pop-ups' settings (lib/discovery-popups.js); a bad one keeps the last good copy
     await sendMeanings(storage, id, fetcher, base).catch(error => log('aliases', `meanings not sent: ${error.message}`));
     return aliases;
   } catch (error) {
