@@ -34,7 +34,7 @@ export function createPopupEvents({send, now = Date.now}) {
       seen.answered = true;
       say(dialog, 'button', actionOf(button));
     },
-    closed(dialog) { const seen = open.get(dialog); if (!seen) return; open.delete(dialog); if (!seen.answered) say(dialog, 'dismiss', ''); },
+    closed(dialog) { const seen = open.get(dialog); if (!seen) return; if (!seen.answered) say(dialog, 'dismiss', ''); open.delete(dialog); },   // say first: its seconds are read from the entry (review of #4784)
     // A dialog removed from the page while open (ai-switch-guard.js replaces its old one) fires no close: it is a close all the same (review of #4784).
     gone() { for (const dialog of [...open.keys()]) if (!dialog.isConnected) this.closed(dialog); },
   };

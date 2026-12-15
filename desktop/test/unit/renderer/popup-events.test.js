@@ -27,8 +27,8 @@ test('closed with ×, Esc or a click outside: one dismiss', () => {
   const {sent, events, tick} = world(), dialog = dialogOf({dataset: {popup: 'delete-job'}});
   events.opened(dialog); dialog.open = true; tick(3);
   press(events, buttonIn(dialog, {close: true})); dialog.open = false; events.closed(dialog);
-  const other = dialogOf({id: 'update-dialog'}); events.opened(other); other.open = true; other.open = false; events.closed(other);
-  assert.deepEqual(sent.filter(one => one.how === 'dismiss').map(({popup, action, secs}) => [popup, action, secs]), [['delete-job', 'close', 3], ['update-dialog', '', 0]]);
+  const other = dialogOf({id: 'update-dialog'}); events.opened(other); other.open = true; tick(20); other.open = false; events.closed(other);   // Esc after 20 s
+  assert.deepEqual(sent.filter(one => one.how === 'dismiss').map(({popup, action, secs}) => [popup, action, secs]), [['delete-job', 'close', 3], ['update-dialog', '', 20]]);
 });
 
 test('names come from the markup only: data-popup or id, data-action, id or value, else the button\'s role', () => {
