@@ -3,6 +3,9 @@
 import {log as appLog} from './log.js';
 import {displayText} from '../i18n/display-values.js';
 import * as hosted from './hosted-search.js';
+import * as hostedGmail from './hosted-gmail.js';
+import {read as readKeychain} from './keychain.js';
+import {execFileSync} from 'node:child_process';
 import * as pipeline from './pipeline.js';
 import {emailOf} from './notify-channel.js';
 import {consented} from './email-consent.js';
@@ -83,4 +86,14 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   });
   if (!DEMO && hosted.state(storage).on) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
+  // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).
+  const gmailDeps = {readItem: service => readKeychain(service, {exec: execFileSync}) || '', runEngine: engine};
+  ipcMain.handle('alwaysOnGmailState', () => ({on: DEMO ? true : hostedGmail.isOn(storage)}));
+  ipcMain.handle('alwaysOnGmailSet', async (_, on) => {
+    if (DEMO) return {on: !!on};
+    const now = hostedGmail.setOn(storage, on === true);
+    await hostedGmail.sync(storage, gmailDeps).catch(error => appLog('hosted', 'Gmail switch not sent to our servers', {error: error.message}));   // off: removed there at once
+    return now;
+  });
+  if (!DEMO && !isTwin()) hostedGmail.keepFresh(storage, gmailDeps);
 }

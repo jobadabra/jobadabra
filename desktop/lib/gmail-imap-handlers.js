@@ -5,6 +5,7 @@
 import {featureUsed} from './feature-steps.js';
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
+import * as hostedGmail from './hosted-gmail.js';
 import {googleSecrets} from './google-keys.js';
 import {trackFlow} from './flow-health.js';
 import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, TRUTO_REPO_SECRETS, cancel as cancelTruto, connectGmail, postJson, trutoSecrets, trutoState} from './gmail-truto.js';
@@ -112,6 +113,8 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
     // github: true when removed there, false when there was nothing to remove or the removal failed (logged).
     const inRepo = code === 0 && answer?.ok && cloud() && github ? await github.removeRepoSecrets(storage, Object.keys(TRUTO_REPO_SECRETS))
       .then(Boolean, error => { appLog('connections', 'Gmail secrets not removed from GitHub', {error: error.message}); return false; }) : false;
+    // Our servers forget it at once too (Gmail on Always on, lib/hosted-gmail.js): with no connection here, sync removes the sealed copy there.
+    if (code === 0 && answer?.ok) await hostedGmail.sync(storage, {readItem: keychain, runEngine: args => pipeline.run(storage, args)}).catch(error => appLog('connections', 'Gmail not removed from our servers', {error: error.message}));
     appLog('connections', 'Gmail disconnected', {from: 'settings', via: 'truto', code, ok: !!answer?.ok, github: inRepo});
     return code === 0 && answer?.ok ? {ok: true, github: inRepo} : {ok: false, code: answer?.code || 'failed'};
   });

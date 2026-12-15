@@ -1,6 +1,8 @@
 """Hosted Always on, the container's side: `python -m src hosted --site URL --token HR1...` (or `--serve` in the container) pulls the person's state from our Worker, runs one SQLite-store search with AI through our route, and posts the new matches back.
 Spec private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §1-2. The run token is the only credential: it asks the Worker for the state (GET /api/hosted/state), is the AI key
-(x-api-key on /api/ai), and posts the one result (POST /api/hosted/result). No Notion, Gmail, Telegram or user key is ever here. Guard: tests/unit/engine/test_hosted_run.py.
+(x-api-key on /api/ai), and posts the one result (POST /api/hosted/result). No Notion, Telegram or user key is ever here. Gmail is read only through the site's relay, with
+the run token, while the person's "Read your Gmail" switch is on (src/ai/mail_cloud.py; owner, 15 Dec 2026: "Gmail through Truto only"): no Google or Truto credential
+is ever here either. Guard: tests/unit/engine/test_hosted_run.py.
 """
 import contextlib
 import io
@@ -201,9 +203,28 @@ def run(site, token, folder, search=None):
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
             # a store read that crashed in its own process says why in its output, not in the error about that process
             reason = run_reason.reason_of(error.stderr.splitlines(), error.returncode) if getattr(error, 'stderr', None) else run_reason.masked(f'{type(error).__name__}: {error}')
+    if configured:
+        read_mail(env, site)
     body = {'status': status, 'matches': matches, **({'error': reason} if status == 'failed' and reason else {})}
     _call(f'{site}/api/hosted/result', token, 'POST', json.dumps(body).encode())
     return body
+
+
+MAIL_S = 5 * 60   # the Gmail pass's own cap, after the search (it reads at most a few dozen emails)
+
+
+def read_mail(env, site, runner=subprocess.run):
+    """The Gmail pass (src/ai/mail_cloud.py cloud), in its own process with the run's environment; it decides by itself whether the switch is on. Its decisions go to the
+    site from that process; a failure is said in one line and never changes the search's result. -> True when it ended well.
+    Its output is never kept here: the process prints counts and codes only, never a mail's text."""
+    try:
+        done = runner([sys.executable, '-m', 'src.ai.mail_cloud', 'cloud', '--site', site], env=env, capture_output=True, text=True, timeout=MAIL_S)
+    except (subprocess.SubprocessError, OSError) as error:
+        print(f'hosted run: the Gmail pass did not end ({type(error).__name__})', file=sys.stderr)
+        return False
+    if done.returncode:
+        print(f'hosted run: the Gmail pass failed (exit {done.returncode})', file=sys.stderr)
+    return done.returncode == 0
 
 
 def serve(port=8080):

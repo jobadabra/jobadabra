@@ -42,12 +42,27 @@ test('the block mounts once into each Always on card, with a dimmed row per sign
   const doc = {getElementById: id => cards[id] || null};
   mountDeviceOnly(doc);
   mountDeviceOnly(doc);   // init runs again on a reload of the page: still one block
-  for (const card of Object.values(cards)) {
+  for (const [id, card] of Object.entries(cards)) {
     const blocks = card.all(node => node.className.split(' ').includes('aon-device-only'));
     assert.equal(blocks.length, 1);
     const rows = card.all(node => node.dataset.deviceOnly);
-    assert.deepEqual(rows.map(row => row.dataset.deviceOnly), ['linkedin', 'google']);
     assert.ok(rows.every(row => row.className.includes('is-device-only')));
-    assert.match(blocks[0].text(), /LinkedIn with your sign-in.*This computer only.*Gmail & Calendar/s);
+    const gmail = card.all(node => node.dataset.alwaysOnGmail !== undefined);
+    if (id === 'setting-hosted') {   // owner, 15 Dec 2026: Gmail is read on our servers, through Truto, with its own switch; LinkedIn stays on this computer
+      assert.deepEqual(rows.map(row => row.dataset.deviceOnly), ['linkedin']);
+      assert.equal(gmail.length, 1);
+      assert.match(gmail[0].text(), /Read your Gmail.*through Truto.*never the e-mail/s);
+    } else {
+      assert.deepEqual(rows.map(row => row.dataset.deviceOnly), ['linkedin', 'google']);
+      assert.equal(gmail.length, 0);
+      assert.match(blocks[0].text(), /LinkedIn with your sign-in.*This computer only.*Gmail & Calendar/s);
+    }
+  }
+});
+
+test('the Gmail row\'s words exist in all 7 languages and say "this computer", never "this Mac"', () => {
+  for (const lang of LANGS) for (const key of ['alwaysOnGmail', 'alwaysOnGmailLine', 'alwaysOnGmailSwitch']) {
+    assert.ok(catalogs[lang][key]?.trim(), `${lang}.${key}`);
+    assert.doesNotMatch(catalogs[lang][key], /\bMac\b/, `${lang}.${key}`);
   }
 });

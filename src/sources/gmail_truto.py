@@ -222,6 +222,32 @@ class GmailTruto:
         return self.calendar.events(start, end, calendar)
 
 
+
+class GmailHosted(GmailTruto):
+    """The same reads from the cloud run (Gmail on Always on, owner 15 Dec 2026: "Build it as designed"; spec docs/superpowers/specs/2026-12-15-always-on-gmail-design.md):
+    through the site's POST /api/hosted/gmail/read with the run's token, which opens the person's sealed connection itself; this container never holds the tenant.
+    Gmail only (no Calendar)."""
+
+    def __init__(self, site, run_token, fetch=_fetch):
+        super().__init__('', '', calendar=None, fetch=fetch, site=site)
+        self._token = run_token
+
+    def __repr__(self):   # never the run token
+        return 'GmailHosted()'
+
+    def _get(self, path, **params):
+        status, answer = slow_read.read(lambda: self._call('POST', f'{self.site}/api/hosted/gmail/read', headers={'Authorization': f'Bearer {self._token}'},
+                                                           body={'path': path, 'params': params}), 'Gmail')
+        if status == 404 and answer.get('off'):
+            raise TrutoRefused('off', 'Gmail is not read on our servers for this person (switched off)')
+        if status == 409 and answer.get('reconnect'):   # the site's kept connection could not be read: it deleted it; the Mac's next hand-over brings it back
+            raise TrutoRefused('reconnect', 'the Gmail connection kept on our servers could not be read')
+        if status in (401, 403, 404) and 'integrated' in json.dumps(answer).lower():
+            raise TrutoRefused('account', 'the Gmail connection is gone: connect Gmail again in Settings')
+        if status != 200:
+            raise TrutoRefused('site' if status in (502, 503) else 'http', str(answer.get('error') or f'the site answered {status}'))
+        return answer
+
 def check(reader=None):
     """One read of the connected account's address: {"ok": True, "email"} or {"ok": False, "code", "said"}."""
     reader = reader or GmailTruto.from_env()
