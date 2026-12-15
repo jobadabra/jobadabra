@@ -102,7 +102,7 @@ test('once a day, and at once on a change: one setting_changed per switch that m
 });
 
 test('the two events are on the analytics list and out of the crash trail', () => {
-  for (const name of ['settings_snapshot', 'setting_changed']) { assert.ok(EVENTS.includes(name)); assert.ok(USE_SIGNALS.includes(name)); }
+  for (const name of ['settings_snapshot', 'setting_changed', 'action']) { assert.ok(EVENTS.includes(name)); assert.ok(USE_SIGNALS.includes(name)); }
 });
 
 test('setting_changed carries only the snapshot\'s own values: a changed address, URL or chat id sends no text', () => {
