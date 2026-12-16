@@ -7,7 +7,7 @@ import json
 import sys
 
 from ..press import stage
-from . import engine, score_evidence
+from . import cost, engine, score_evidence
 
 SEEN = ['cv', 'cv_partly', 'no']
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['shown'], 'properties': {'shown': {
@@ -55,9 +55,25 @@ def kept(client, model, data, cv):
     return result
 
 
-def apply(client, model, data, cv):
-    """(data, usage) after reading the tailored CV; unchanged, with no AI call, for a score that has no requirements list."""
+def dropped(data, answers):
+    """The requirements the score counted as shown in the CV that the tailored CV's check answered "no" for: {index: requirement}."""
+    return {at: item for at, item in enumerate(data['requirements']) if item['shown_in'] in ('cv', 'cv_partly') and answers.get(at, (None,))[0] == 'no'}
+
+
+def apply(client, model, data, cv, main=None):
+    """(data, usage) after reading the tailored CV; unchanged, with no AI call, for a score that has no requirements list.
+    A requirement the tailored CV seems to drop is asked of the main CV too (`main`, else the one this computer scores with): only one the main CV itself shows counts as
+    dropped. Why (17 Dec 2026, owner's log "score after tailoring {from: 86, to: 78}"): the first score reads the CV with the profile's facts, so "EU national" was
+    shown by the profile's nationality, which neither CV states; the check of the tailored CV alone called it dropped and took 8 points off a CV that lost nothing."""
     if not cv or not data.get('requirements') or data.get('reachable') is None:
         return data, None
     answers, usage = ask(client, model, cv, data['requirements'])
+    lost = dropped(data, answers)
+    main = score_evidence.main_cv() if main is None and lost else main
+    if lost and main:
+        before, again = ask(client, model, main, list(lost.values()))
+        usage = cost.combined(usage, again)   # both checks are metered
+        for asked, number in enumerate(lost):
+            if before.get(asked, (None,))[0] not in ('cv', 'cv_partly'):
+                answers.pop(number, None)   # the main CV does not show it either (or gave no answer): not something the tailoring took away
     return with_answers(data, answers), usage

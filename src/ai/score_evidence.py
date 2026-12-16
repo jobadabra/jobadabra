@@ -70,6 +70,16 @@ def tailored_cv(url):
     return json.dumps(found, ensure_ascii=False) if found else ''
 
 
+def main_cv():
+    """The main CV this computer scores with, as text, or '' (the same about-you file as tailored_cv)."""
+    try:
+        with open(os.environ.get('JOBADABRA_ABOUT_YOU_FILE', ''), encoding='utf-8') as file:
+            found = (json.load(file).get('score') or {}).get('cv')
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return json.dumps(found, ensure_ascii=False) if found else ''
+
+
 def note(evidence):
     """The CV and the Experience as the prompt's last part; '' without them."""
     return NOTE.format(**evidence) if evidence else ''

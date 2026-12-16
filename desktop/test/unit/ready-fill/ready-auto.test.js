@@ -106,3 +106,21 @@ test('startAutoSend: a send that hangs never blocks the quit past its limit', as
   assert.equal(quits, 1);
   stop();
 });
+
+// Why (17 Dec 2026, owner's app.log): "sent by itself … ok:false" every 5 min, each with a full 35 s job-list read, because a refused send was never kept.
+test('a refused list waits an hour on the timer; a changed list, a later hour or the Mac leaving tries again', async () => {
+  let clock = evening().getTime(), tries = 0;
+  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, error: 'Full automation from the cloud is not available yet.'}; }});
+  await auto.check('every few minutes');
+  clock += 5 * 60_000;
+  await auto.check('every few minutes');
+  assert.equal(tries, 1, 'the same refused list is not sent again 5 minutes later');
+  await auto.check('screen locked');
+  assert.equal(tries, 2, 'the Mac going away still tries');
+  setList(['a', 'b', 'c']);
+  await auto.check('every few minutes');
+  assert.equal(tries, 3, 'a changed list is sent at once');
+  clock += 61 * 60_000;
+  await auto.check('every few minutes');
+  assert.equal(tries, 4, 'an hour later the same list is tried again');
+});

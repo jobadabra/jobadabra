@@ -174,3 +174,18 @@ test('the local port is 47111 (the extension has it built in) unless JOBADABRA_P
   for (const bad of ['', 'abc', '0', '65536', '-5', '47111x', '4711.5', ' 48123']) assert.equal(server.portFrom({JOBADABRA_PORT: bad}), 47111, `"${bad}" is ignored`);
   assert.equal(server.PORT, testWithoutOwnPort(process.env) ? 0 : server.portFrom(process.env), 'the server uses the same rule; a test with no port of its own gets 0, never 47111 (guards/safety/real-world-off-under-test.test.js)');
 });
+
+// Why (17 Dec 2026, owner's app.log: "/extension/kit … elapsed_ms=35823" while a batch prepared): the kit's look-up waited for a whole job-list read.
+test('the kit look-up answers from the list the window last read, and reads afresh only for a job not in it', async () => {
+  const kept = {at: '2026-12-17T08:00:00Z', workspace: '', result: {jobs: [{url: 'https://jobs.example.com/acme/7', title: 'Platform Engineer', company: 'Acme', status: 'saved'}]}};
+  const reads = [];
+  const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p),
+    readText: name => { reads.push(name); if (name === 'view-cache/jobs.json') return JSON.stringify(kept); throw new Error('not kept'); }, writeText: () => {}};
+  let fresh = 0;
+  const env = server.localEnv(storage, undefined, {readJobs: async () => { fresh += 1; return {jobs: [{url: 'https://jobs.example.com/acme/8', title: 'SRE', company: 'Acme', status: 'unreviewed'}]}; }});
+  assert.deepEqual(await env.localJob('https://jobs.example.com/acme/7'), {title: 'Platform Engineer', company: 'Acme', stage: 'saved', url: 'https://jobs.example.com/acme/7', notion_url: ''});
+  assert.equal(fresh, 0, 'a job in the kept list waits on no job-list read');
+  assert.ok(reads.includes('view-cache/jobs.json'));
+  assert.equal((await env.localJob('https://jobs.example.com/acme/8')).title, 'SRE', 'a job added since the window last read is still found');
+  assert.equal(fresh, 1);
+});

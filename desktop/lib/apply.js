@@ -23,13 +23,13 @@ import * as review from './review.js';
 import {openFormTab} from './form-tab.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
-import {openToApply, startable} from '../renderer/open-to-apply.js';
+import {closedPosting, openToApply, startable} from '../renderer/open-to-apply.js';
 
 export const FILL_MARK = 'jobpilotto-fill'; // must match extension/background.js
 
 // Saved jobs first, then by fit.
 const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit ?? -1) - (a.fit ?? -1);
-const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url;
+const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url && !closedPosting(job);   // a closed posting is never tailored (17 Dec 2026: CVs tailored for closed jobs)
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
 // Only jobs with a drafted kit (their form is already answered), best first.
@@ -121,6 +121,7 @@ function settleDrafted(outcomes, codes, jobs, chosen, options) {
     const base = {...item, url: row.url};
     if (row.ineligible && !options.allowIneligible) return {...base, status: 'ineligible', reason: row.ineligible};
     if (!row.kit) return {...base, status: 'not-started', reason: 'Its application is not ready yet. Open the job and press Apply to try again.'};
+    if (closedPosting(row)) return {...base, status: 'not-started', reason: 'Not open any more: its check found the posting closed.'};
     if (!startable(row, options)) return {...base, status: 'not-started', reason: `Already moved on${row.stage ? ` (${row.stage})` : ''}, so there is nothing to start.`};
     return {...base, status: 'prepared'};   // startable but beyond the N best: stays ready
   });

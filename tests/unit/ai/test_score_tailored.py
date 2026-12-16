@@ -46,6 +46,31 @@ class ScoreTailoredTest(unittest.TestCase):
         same, _ = score_tailored.apply(client({}), 'm', first, 'cv')
         self.assertEqual(same['score'], first['score'])
 
+    def test_a_need_the_main_cv_does_not_show_either_is_not_dropped(self):
+        # 17 Dec 2026, owner's log 86 -> 78: "EU national" was shown by the profile's nationality, which no CV states; the tailored CV lost nothing.
+        first = scored()
+        answers = [{1: 'no'}, {1: 'no'}]   # the tailored CV, then the main CV asked about the one item only
+        ai = client({})
+        ai.messages.create.side_effect = [client(states).messages.create() for states in answers]
+        after, usage = score_tailored.apply(ai, 'm', first, 'tailored', main='main')
+        self.assertEqual(after['score'], first['score'])
+        self.assertEqual(after['requirements'][0]['shown_in'], first['requirements'][0]['shown_in'])
+        self.assertIn('main', ai.messages.create.call_args_list[1].kwargs['messages'][0]['content'])
+        self.assertEqual((usage.input_tokens, usage.output_tokens), (2, 2), 'both checks are counted')
+
+    def test_a_need_the_main_cv_shows_and_the_tailored_one_left_out_still_costs(self):
+        first = scored()
+        ai = client({})
+        ai.messages.create.side_effect = [client(states).messages.create() for states in ({1: 'no'}, {1: 'cv'})]
+        after, _ = score_tailored.apply(ai, 'm', first, 'tailored', main='main')
+        self.assertEqual(after['requirements'][0]['shown_in'], 'experience')
+        self.assertLess(after['score'], first['score'])
+
+    def test_no_drop_asks_the_main_cv_nothing(self):
+        ai = client({1: 'cv', 2: 'cv'})
+        score_tailored.apply(ai, 'm', scored(), 'tailored', main='main')
+        self.assertEqual(ai.messages.create.call_count, 1)
+
     def test_no_list_or_no_tailored_cv_asks_no_ai(self):
         ai = client({})
         for data, cv in (({'score': 70}, 'cv'), (scored(), '')):
