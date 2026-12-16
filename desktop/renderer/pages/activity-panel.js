@@ -18,6 +18,7 @@ import {renderDraft, showDraftIntro} from './strategy-review.js';
 import {goStep} from './wizard.js';
 import {showCvEmail} from './cv-email-consent.js';
 import {CV_FILES} from '../cv-files.js';
+import {rerunSites} from '../visits-card.js';
 import {KIND, kindOf, nameOf, capital, outcome, refreshGmailConnection, runButton} from './activity-basics.js';
 import {lastActivity, renderActivity} from './activity-render.js';
 import {mountInDrawer, pinDefault, runsTabShown, showRunsTab} from './runs-tab.js';
@@ -62,6 +63,12 @@ export function announceRuns({running}) {
   if (running.trigger === 'schedule') toastMessage({title: t('pagesShortActivity.m27', {"icon": kind.icon, "name": kind.name}), body: t('pagesShortActivity.m28', {"where": whereOf(running)}), target: {activity: true}, tone: 'info'});
 }
 const raised = run => ({notice: true, kind: kindOf(run), slot: slotOf(run)});
+/** The stop toast's Try again, as the run card's Run again (pages/activity-problem-box.js rerunKind, which closes an import cycle from here): the task's own Run button,
+ * and a browser run ticks only the sites it had not read (visits-card.js rerunSites, a module with no imports; Claude review on #4798). */
+function tryAgain(run) {
+  if (kindOf(run) === 'visits') shared.visitsPreselect = rerunSites(run.log || []);
+  runButton(kindOf(run))?.click();
+}
 // The lasting "AI paused" line of Jobs and Focus follows the run that just ended, before the next read of the settings (lib/ai-paused.js keeps the same verdict).
 function paintPaused(run) {
   const stop = aiStop(run), settings = shared.state?.settings;
@@ -80,7 +87,7 @@ export function announceEnded(run) {
   const said = unread ? completionText(getLocale(), unread) : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
   const stop = aiStop(run);   // the person's own AI stopped: the reason is the title, and the one step is the button (owner, 14 Dec 2026)
   // Whose side it is, and Try again (owner, 16 Dec 2026, via coordinator 27; words approved as rendered): the person's own AI, or an answer we could not use (reported to us).
-  if (stop) { const words = stopToast(stop, kind.name, getLocale()); toastMessage({title: words.title, body: `${words.body}${run.new > 0 ? ` ${asSentence(said)}` : ''}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopToast.label(getLocale()), run: () => runButton(kindOf(run))?.click()}   /* the task's own Run button with its default sites; the run card's Run again also ticks a browser run's unread sites, but importing it closes a cycle */,
+  if (stop) { const words = stopToast(stop, kind.name, getLocale()); toastMessage({title: words.title, body: `${words.body}${run.new > 0 ? ` ${asSentence(said)}` : ''}${deliveryHead(run) ? ` ${deliveryHead(run).hint}` : ''}`, action: {label: stopToast.label(getLocale()), run: () => tryAgain(run)},
     target: {run: run.id}, tone: words.ours ? 'bad' : 'warn', ...raised(run)}); return; }
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }

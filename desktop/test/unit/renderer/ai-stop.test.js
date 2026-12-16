@@ -106,6 +106,19 @@ test('an answer we could not use is ours, reported to us, and Try again runs the
   assert.equal(pressed, 1, 'Try again pressed the task\'s own Run button');
 });
 
+test('Try again on a stopped browser run ticks only the sites it had not read, as the run card does (Claude review on #4798)', async () => {
+  const {announceEnded} = await import('../../../renderer/pages/activity-panel.js');
+  const {shared} = await import('../../../renderer/pages/shared.js');
+  doc.getElementById('toasts').replaceChildren();
+  let pressed = 0;
+  doc.getElementById('visits-run').click = () => { pressed += 1; };
+  const log = ['  ▸ next · Acme · https://acme.example/jobs', '  ▸ next · Birch · https://birch.example/jobs', '  ▸ done · Acme · 4 jobs', '  ▸ reading · Birch · page 1'];
+  announceEnded({id: 10, kind: 'visits', ok: true, log, ai: {engine: 'antigravity', answered: 0, stopped: 'unusable'}});
+  [...doc.getElementById('toasts').children[0].children].find(node => node.className === 'toast-next').click();
+  assert.equal(pressed, 1);
+  assert.deepEqual(shared.visitsPreselect, [{name: 'Birch', url: 'https://birch.example/jobs'}]);
+});
+
 test('every stop has its toast words in every language: whose side, the next step, Try again', async () => {
   const {stopToast} = await import('../../../i18n/ai-stop-words.js');
   for (const locale of ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru']) {
