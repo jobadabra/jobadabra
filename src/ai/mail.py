@@ -182,6 +182,8 @@ def skipped_line(error):
         return 'Mail check skipped: no connection; it tries again at the next check'
     if isinstance(error, slow_read.NoAnswer):   # asked twice; the emails not finished are not marked seen, so the next check reads them
         return f'Mail check skipped: {error}; it tries again at the next check'
+    if failure_cause(error) == 'unusable':   # the same: nothing is marked seen, the next check reads them (APP-6H)
+        return "Mail check skipped: the AI's answers could not be used; the emails stay unread and the next check reads them"
     if cost.cli_limit(error):  # the user's Claude Code: its plan's usage window, or it is signed out
         return f'Mail check skipped: {error}'
     if cost.limit_reached(error):
