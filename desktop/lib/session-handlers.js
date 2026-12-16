@@ -9,7 +9,7 @@ import * as quitDialog from './quit-dialog.js';
 import {sessionIpc} from './session-contracts.js';
 import {closeFormTab, openFormTab} from './form-tab.js';
 import {sessionsNamedIn} from './session-tab.js';
-import {keepForJob} from './ready-handoff.js';
+import {answersFromSnapshot, keepForJob} from './ready-handoff.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
 
@@ -146,7 +146,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const handed = await background().handOver(old.id, readHandoff);
     if (!handed?.ok) return {ok: false, error: 'This application\'s hidden form could not be handed over. Try again.'};
     const kept = handed.handoff || await cloudRunsOf(storage)?.handoff(old.id);   // a form our server filled has no hidden tab here: its hand-off is there
-    if (kept) keepHandoff(kept, old.url);
+    // A local hand-over carries no answers of its own (only our server's runs do): the page's own filled fields become them, typed back with no AI (ready-handoff.js answersFromSnapshot).
+    if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: 'form', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
     return restartAs(old, 'chrome');
   };
   checkedSessions.handle('sessionRestart', async (_, id) => {

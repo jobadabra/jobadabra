@@ -120,7 +120,12 @@ export async function pressText(cdp, text) {
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
 const SNAPSHOT = `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
-  return {fields: [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')].map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value})),
+  // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
+  // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
+  const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
+  return {fields: [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')].map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+      label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
+      shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : ''})),
     files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
