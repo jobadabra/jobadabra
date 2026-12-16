@@ -13,6 +13,7 @@ import {isSafe, probePage} from '../lib/interact.mjs';
 import {createVariation} from '../lib/variation.mjs';
 import {describe, planWalk} from '../lib/wander.mjs';
 import {goView} from '../lib/go-view.mjs';
+import {closeAiStop} from '../lib/ai-stop-popup.mjs';
 
 // Why (30 Oct 2026, ap): wander checks UI resilience with declared answers; no live AI key or transport is needed.
 export const offlineAi = true;
@@ -85,8 +86,10 @@ export async function run(ctx) {
     const where = `step ${i + 1} (${step.move}${step.view ? `: ${step.view}` : ''})`;
     if (fault && i === fault.from) { if (fault.target === 'notion') ctx.notion.fail(fault.mode, {times: fault.times ?? null, writes: !!fault.writes, every: fault.every || 0}); else ctx.proxy.setMode(fault.mode); console.log(`  fault on: ${fault.id}`); }
     if (fault && i === fault.until) { ctx.notion.pass(); ctx.proxy.setMode('pass'); console.log(`  fault off: ${fault.id}`); }
+    const aiBroken = fault?.target === 'ai' && i >= fault.from;   // the AI was broken on purpose: its stop pop-up may be open (lib/ai-stop-popup.mjs)
     await ctx.run(`${where}${fault && i >= fault.from && i < fault.until ? ` while ${fault.id}` : ''}`, async () => {
       const {page} = ctx;
+      if (aiBroken) await closeAiStop(page);
       if (step.move === 'visit') { await goto(step.view); await settle(page); }
       else if (step.move === 'hop') for (const view of step.views) await goto(view);   // no waiting: a page abandoned while it loads
       else if (step.move === 'double-press') {
@@ -107,6 +110,7 @@ export async function run(ctx) {
           reset: async () => { await goto(view); await settle(page); }});
         ctx.findings.push(...findings.map(item => ({...item, view: `wander-${item.view}`})));
       }
+      if (aiBroken) await closeAiStop(page);   // a stop said during the step: its words checked, then closed
       await check(where);
     }, {needs: ctx.needs, faults: !!fault && i >= fault.from && i < fault.until});
   }

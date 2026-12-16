@@ -208,11 +208,11 @@ export async function saveWizardStrategy(ctx) {
 /** Answer only setup's CV-details schema from fictional fixtures; unknown calls never pass through to a model. */
 export function wizardSetupAnswer(body, {cv}) {
   const properties = body?.output_config?.format?.schema?.properties || {};
-  if (Object.keys(properties).length !== 1) return {refuse: 'no-credit'};
+  if (Object.keys(properties).length !== 1) return {refuse: 'no-answer'};   // declined, never an AI stop (lib/ai-proxy.mjs FAILURES['no-answer'])
   if (properties.proposals) {
     const [first, ...last] = cv.name.trim().split(/\s+/);
     const stated = {first_name: first, last_name: last.join(' '), location: cv.location};
     return JSON.stringify({proposals: Object.entries(stated).filter(([, value]) => value).map(([field, value]) => ({field, value, sure: true, source: 'cv', how: 'stated'}))});
   }
-  return {refuse: 'no-credit'};
+  return {refuse: 'no-answer'};
 }
