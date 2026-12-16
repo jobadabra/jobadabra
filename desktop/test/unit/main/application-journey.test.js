@@ -107,5 +107,8 @@ test('a legacy stopped session with no recorded explanation cannot claim a user 
 
 // Claude review of #4808: an AI stop on the form page says so too, not an empty need.
 test('an AI that cannot answer is said on the form page and before it', () => {
-  for (const stage of ['form', 'posting', undefined]) assert.match(journeyStep({stage, stuck: 'ai_stopped'}).needs, /The AI cannot answer/, String(stage));
+  for (const [stage, step] of [['form', 'form'], ['account', 'account'], ['posting', 'posting'], [undefined, 'posting']]) {
+    const said = journeyStep({stage, stuck: 'ai_stopped'});
+    assert.deepEqual([said.step, /The AI cannot answer/.test(said.needs)], [step, true], String(stage));   // the step the session was at, with the AI sentence
+  }
 });
