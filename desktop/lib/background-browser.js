@@ -229,10 +229,11 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   /**
    * End this browser by killing its process tree (SIGKILL), never by closing it: a killed renderer runs no pagehide or unload, so a page can send nothing as it ends.
    * Why (owner, 16 Dec 2026, via the coordinator: "kill, don't close"; jobadabra #4787's CI: a graceful close let a beacon through about 1 in 60 even with the net on).
-   * Only a browser this instance started (its own child) is killed; one it did not start is closed as before (quit). -> true when none runs any more.
+   * Only a browser this instance started (its own child) is killed. One it did not start is never closed instead (a close runs pagehide, the very send a kill avoids): -> false,
+   * and the caller decides (lib/linkedin-messages-read.js fails the read and keeps its guard attached). -> true when none runs any more.
    */
   async function kill() {
-    if (!ownChild) return quit();
+    if (!ownChild) return false;
     if (exited()) return true;
     killTree(ownChild, {signal: 'SIGKILL'});   // Windows: taskkill /T /F; elsewhere its process group
     return within(5000, exited);
