@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {test} from 'node:test';
+import {afterEach, test} from 'node:test';
 import * as apply from '../../../lib/apply.js';
 
 // The launcher reads the browser's last-used profile from HOME / LOCALAPPDATA: point both at an empty folder so no test reads the owner's real browser.
@@ -14,6 +14,8 @@ process.env.HOME = emptyHome;
 process.env.LOCALAPPDATA = emptyHome;
 import * as strategy from '../../../lib/strategy.js';
 import {createStorage} from '../../../lib/storage.js';
+
+afterEach(() => apply.forgetFailedPreps());   // a job whose preparation failed is skipped by the next batch for an hour (lib/apply.js): each test starts with none
 
 // Stand-in for safeStorage: reversible, and obviously not plain text on disk.
 const fakeCrypto = {encrypt: v => Buffer.from(v).reverse().toString('base64'), decrypt: s => Buffer.from(s, 'base64').reverse().toString()};
@@ -452,7 +454,7 @@ test('the picker defaults to skipping a kit marked not eligible; opt-in includes
     {url: 'blocked', status: 'saved', stage: 'Recruiter lead', fit: 30, kit: true, ineligible: 'needs a work permit'},
   ];
   assert.deepEqual(apply.pick(jobs, 5).map(j => j.url), ['fine', 'unknown']);
-  assert.deepEqual(apply.pick(jobs, 5, {allowIneligible: true}).map(j => j.url), ['cessna', 'fine', 'unknown', 'started']);
+  assert.deepEqual(apply.pick(jobs, 5, {allowIneligible: true}).map(j => j.url), ['cessna', 'fine', 'unknown'], 'a job already Applying keeps its session: a batch takes only new jobs (owner, 17 Dec 2026)');
   const missing = [{url: 'x', status: 'saved', stage: 'Saved', code: 'c', ineligible: 'no'}, {url: 'y', status: 'saved', stage: 'Saved', code: 'd'}];
   assert.deepEqual(apply.pickMissing(missing, 2).map(j => j.url), ['y']);
   assert.deepEqual(apply.pickMissing(missing, 2, {allowIneligible: true}).map(j => j.url), ['x', 'y']);
@@ -474,7 +476,8 @@ test('a saved opt-in is threaded through Chrome and Background batch picks', asy
 test('the picker and Background automation share one eligibility rule', async () => {
   const {canStart, STARTABLE_STAGES} = await import('../../../lib/apply-eligibility.js');
   for (const stage of ['', 'Saved', 'Kit ready', 'Applying', 'Recruiter lead', 'Screening', 'Applied', 'Closed', 'Dismissed']) {
-    assert.equal(apply.pick([{url: 'x', status: 'saved', stage, kit: true}], 1).length === 1, canStart(stage), `stage "${stage}"`);
+    // A batch takes the same stages minus Applying: a job with a session keeps it for its own Apply (owner, 17 Dec 2026: three batches of 10 left Applying at 12).
+    assert.equal(apply.pick([{url: 'x', status: 'saved', stage, kit: true}], 1).length === 1, canStart(stage) && stage !== 'Applying', `stage "${stage}"`);
   }
   assert.deepEqual(STARTABLE_STAGES, ['Saved', 'Kit ready', 'Applying']);
 });
