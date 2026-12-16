@@ -147,3 +147,11 @@ test('the account outcome reads the page again through fill-flow\'s one readAgai
   const body = flow.slice(flow.indexOf('export async function readAgain'), flow.indexOf('export async function consider'));
   assert.ok(body.indexOf('started.delete(fillKey(tab.id, tab.url))') > 0 && body.indexOf('started.delete') < body.indexOf('consider(tab, jobUrl)'), 'the key is forgotten before the page is considered');
 });
+
+// Amazon A to Z, 16 Dec 2026 (owner: "We support apply forms that need an account… it should be able to create an account"): an email-first page (one email box and
+// Continue; the next page signs in or creates the account) with no register link. Continue with the email only signs into nothing: it is how the sign-up starts.
+test('an email-first sign-in page with no register link starts the sign-up through its own Continue', () => {
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: true}), 'fill-press');
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: 'Create an account', emailFirst: true}), 'register', 'its own register link first (jobs.ch)');
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: false}), 'leave', 'a password box: pressing would sign in to an account that is not ours');
+});

@@ -19,12 +19,15 @@ import {notePress} from './tabs.js';
 import {mayAct} from './stop-state.js';
 import {markPage} from './page-mark.js';
 
-// -> 'register' | 'switch' | 'fill-press' | 'fill' | 'leave'. step: the AI's account step ('' when it gave none); mode: the app's 'sign-in' | 'sign-up' | 'confirm'.
-export function accountMove({step, mode, hasEmail, registerControl, signinControl}) {
+// -> 'register' | 'switch' | 'fill-press' | 'fill' | 'leave'. step: the AI's account step ('' when it gave none); mode: the app's 'sign-in' | 'sign-up' | 'confirm';
+// emailFirst: the page has no password box yet (the email, then Continue: the next page signs in or creates the account).
+export function accountMove({step, mode, hasEmail, registerControl, signinControl, emailFirst = false}) {
   if (mode === 'confirm') return 'leave';   // an account was just made for this email: the app waits for its confirmation mail, nothing is pressed again
   if (!step || !hasEmail) return 'fill';   // no AI word or no email to use: the password only, as a password manager would
   if (step === 'choose') return mode === 'sign-in' && signinControl ? 'switch' : 'leave';   // "an account exists": sign in to it when it is ours, else the person decides
-  if (step === 'sign_in' && mode === 'sign-up') return registerControl ? 'register' : 'leave';   // no account of ours here: never sign in
+  // No account of ours here: never sign in. Why (17 Dec 2026, owner: "it should be able to create an account"; Amazon A to Z): an email-first page with no register link is left only
+  // when it asks a password; with the email alone its Continue signs into nothing, and the next page is the sign-up (or a password page, which is then left).
+  if (step === 'sign_in' && mode === 'sign-up') return registerControl ? 'register' : emailFirst ? 'fill-press' : 'leave';
   if (step === 'sign_up' && mode === 'sign-in') return signinControl ? 'switch' : 'leave';   // we have an account here: not a sign-up; go to the page's way to sign in
   return 'fill-press';
 }
@@ -187,6 +190,13 @@ function tellFact(config, tab, host, fact, text = '') {
   identityOf(tab).then(id => apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-fact', fact, text: String(text).slice(0, 80), host, url: id.url, job: id.job, session: id.session, boot: id.boot})})).catch(() => {});
 }
 
+// The email on a sign-in page: ours (sign-in), or an email-first page that starts the sign-up. The normal fill does not run again on a same-address page.
+async function typeSigninEmail(tab, frameId, host, step, answer, emailFirst) {
+  const ours = answer.mode === 'sign-in' || (answer.mode === 'sign-up' && emailFirst);
+  if (step !== 'sign_in' || !ours || !answer.email) return;
+  if (await run(tab, frameId, fillAccountEmail, [answer.email])) sayOnce(tab, 'email', 'sign-in page: email filled', {host});
+}
+
 export async function accountStep(tab, frameId) {
   if (looking.has(tab.id)) return {filled: 0};   // a look at this tab is still running
   looking.add(tab.id);
@@ -218,7 +228,8 @@ async function accountStepOnce(tab, frameId) {
     if (answer && answer.mode !== 'confirm' && NO_PASSWORD_NEED[step] && (work?.empty > 0 || work?.boxes === 0)) await giveUp(tab, host, 'no saved password', NO_PASSWORD_NEED[step]);
     return {filled: 0};
   }
-  const move = accountMove({step, mode: answer.mode, hasEmail: !!answer.email, registerControl: kind?.registerControl, signinControl: kind?.signinControl});
+  const emailFirst = work?.boxes === 0;   // no password box on this page yet
+  const move = accountMove({step, mode: answer.mode, hasEmail: !!answer.email, registerControl: kind?.registerControl, signinControl: kind?.signinControl, emailFirst});
   const said = `${move} ${step} ${answer.mode}`;
   if (lastSaid.get(tab.id) !== said) { lastSaid.set(tab.id, said); decide('fill', `account page: ${move}`, {host, step, mode: answer.mode || ''}); }   // said when it changes, not at every look
   if (move === 'leave') {
@@ -234,7 +245,7 @@ async function accountStepOnce(tab, frameId) {
     }
     return {filled: 0};
   }
-  if (step === 'sign_in' && answer.mode === 'sign-in' && answer.email && await run(tab, frameId, fillAccountEmail, [answer.email])) sayOnce(tab, 'email', 'sign-in page: email filled', {host});   // the normal fill does not run again on a same-address page
+  await typeSigninEmail(tab, frameId, host, step, answer, emailFirst);   // the normal fill does not run again on a same-address page
   const filled = await run(tab, frameId, fillAccountBoxes, [answer.password]) || 0;
   if ((step === 'sign_up' && answer.mode === 'sign-up') || (step === 'sign_in' && answer.mode === 'sign-in')) await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), signin: step === 'sign_in'}}).catch(() => {});   // a sign-up (or a sign-in we expect to work) form is open in this tab: what becomes of it is the account AI's word
   if (filled) decide('fill', 'password filled from the Keychain', {host, boxes: filled});
