@@ -22,7 +22,8 @@ export function linkedinReadBrowser(storage, deps = {}, name = READ_FOLDER) {
   const browser = createBackgroundBrowser(storage, {...deps, name, claims: false});
   // Killed, never closed (owner, 16 Dec 2026: "kill, don't close"): no page of a LinkedIn read can send anything as it ends; its folder (the session) then goes.
   const dispose = async () => {
-    await browser.kill().catch(() => false);
+    // A browser this read did not start cannot be killed (kill answers false): it is closed as the last step, after the read itself has ended and sealed its guard.
+    if (!(await browser.kill().catch(() => false))) await browser.quit().catch(() => false);
     return removeFolder(browser.folder);
   };
   return {...browser, dispose};

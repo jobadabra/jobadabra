@@ -62,15 +62,37 @@ function asOwnedBrowser(context, level) {
 const READS = 62;   // the coordinator's bar: 60+ pages, 0 writes reaching the guarded stand-in
 const args = port => [`--host-resolver-rules=MAP www.linkedin.com 127.0.0.1:${port}`, '--ignore-certificate-errors', '--headless=new'];
 
-/** One read in its own launched browser, ended as the app ends it: killed (SIGKILL of the browser process), never closed. -> the read's result. */
+// The launched browser's whole process tree, found by a marker on its main process's command line (Playwright's Browser has no process()).
+function treeOf(marker) {
+  const all = execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,command='], {encoding: 'utf8'}).split('\n').map(line => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean)
+    .map(([, pid, ppid, command]) => ({pid: Number(pid), ppid: Number(ppid), command}));
+  const tree = new Set(all.filter(p => p.command.includes(marker) && !p.command.includes('--type=')).map(p => p.pid));
+  for (let grew = tree.size > 0; grew;) { grew = false; for (const p of all) if (!tree.has(p.pid) && tree.has(p.ppid)) { tree.add(p.pid); grew = true; } }
+  return [...tree];
+}
+
+/**
+ * One read in its own launched browser, ended as the app ends it: its process tree killed (SIGKILL), never closed. -> {out, killed}: killed is false when the read never asked for
+ * its kill or the kill found no process. Why (16 Dec 2026, Linux CI on #4801): this kill called browser.process(), which Playwright's Browser does not have; the TypeError was
+ * swallowed by the read, which then detached its guard and let a paused "mark as read" go, 1 read in about 900. Each read now asserts it really ended by a kill.
+ */
 async function ownedRead(port, cursor) {
-  const browser = await chromium.launch({headless: true, args: args(port)});
+  const marker = `--jp-li-read=${process.pid}-${Math.random().toString(36).slice(2)}`;   // an unknown switch: Chromium ignores it, ps shows it
+  const browser = await chromium.launch({headless: true, args: [...args(port), marker]});
   const context = await browser.newContext({ignoreHTTPSErrors: true});
   const owned = asOwnedBrowser(context, await browser.newBrowserCDPSession());
   const gone = new Promise(resolve => browser.once('disconnected', resolve));
-  owned.kill = async () => { browser.process()?.kill('SIGKILL'); await gone; return true; };   // as lib/background-browser.js kill: the process tree, no Browser.close
+  let killed = false;
+  owned.kill = async () => {   // as lib/background-browser.js kill: the process tree, no Browser.close
+    const pids = treeOf(marker);
+    if (!pids.length) return false;
+    for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; } }   // ESRCH: gone with its parent
+    await gone;
+    killed = true;
+    return true;
+  };
   try {
-    return await readMessages({browser: owned, session: SESSION, cursor, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+    return {out: await readMessages({browser: owned, session: SESSION, cursor, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000}), killed};
   } finally {
     if (browser.isConnected()) await browser.close();   // only if a read threw before its own end
   }
@@ -94,12 +116,14 @@ test('reading LinkedIn messages lets no write out (positive control: the same pa
     await plain.close();
 
     // The first read only notes the list; Jane's conversation then changed (the cursor had an older line for it).
-    const first = await ownedRead(site.port, null);
+    const firstRead = await ownedRead(site.port, null), first = firstRead.out;
+    assert.equal(firstRead.killed, true, 'the read ended by a kill of its browser\'s process tree');
     assert.equal(first.state, 'done');
     assert.deepEqual(Object.keys(first.cursor.threads), ['2-ZjQ5abc', '2-YmF5def', '2-Q2xvghi']);
     assert.deepEqual(first.conversations, []);
     const older = {...first.cursor, threads: {...first.cursor.threads, '2-ZjQ5abc': {sig: '11:02|Jane: earlier line', last: 'urn:li:msg_message:(urn:li:fsd_profile:me,2-ZjQ5abc-1)'}}};
-    const second = await ownedRead(site.port, older);
+    const secondRead = await ownedRead(site.port, older), second = secondRead.out;
+    assert.equal(secondRead.killed, true, 'the read ended by a kill of its browser\'s process tree');
     assert.equal(second.state, 'done');
     const [jane] = second.conversations;
     assert.equal(jane.name, 'Jane Doe');
@@ -110,7 +134,10 @@ test('reading LinkedIn messages lets no write out (positive control: the same pa
     assert.ok(second.blocked >= 2, 'the page\'s own "seen" and "read" writes on load were stopped in the browser');
 
     // Under repeats: the conversation read again and again, each read ended by a kill; neither its writes on load nor a beacon on the way out ever reach LinkedIn.
-    for (let again = 2; again < READS; again++) assert.equal((await ownedRead(site.port, older)).state, 'done', `read ${again + 1}`);
+    for (let again = 2; again < READS; again++) {
+      const {out, killed} = await ownedRead(site.port, older);
+      assert.deepEqual([out.state, killed], ['done', true], `read ${again + 1} ends done, by a kill`);
+    }
     const writes = site.requests.filter(r => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
     assert.deepEqual(writes, [], `no write reached LinkedIn in ${READS} reads`);
     assert.ok(site.requests.some(r => r.cookie.includes(SESSION.li_at)), 'the reads went with the session');
