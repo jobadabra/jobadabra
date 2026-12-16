@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Answer the question",
   "tailoredButtonOne": "Read the CV",
   "matchesButtonOne": "See the new match",
-  "done": "Done · {who}",
-  "dismiss": "Dismiss · {who}",
   "questionsFormShort": {"one": "{shown} form question", "other": "{shown} form questions"},
   "which": "Which job is this for?",
   "updatesShort": {"one": "{shown} job e-mail", "other": "{shown} job e-mails"},
   "updates": "Job emails & calendar",
   "seeIt": "See it",
   "answer": "Answer",
-  "notJob": "Not a job",
   "seeAll": "See all {shown}",
   "waitingSince": "Waiting since {day}",
   "kindReply": "Reply received",
@@ -54,5 +51,6 @@ export default {
   "noneThere": "No {company} application found.",
   "todo": "To do today",
   "whichLine": {"one": "{shown} e-mail to match to a job", "other": "{shown} e-mails to match to a job"},
-  "whichButton": "Answer them"
+  "replyTo": "Reply to {who}",
+  "repliesButton": {"one": "See the {shown} reply", "other": "See the {shown} replies"}
 };

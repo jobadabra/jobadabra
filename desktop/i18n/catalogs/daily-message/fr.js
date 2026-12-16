@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Répondre à la question",
   "tailoredButtonOne": "Lire le CV",
   "matchesButtonOne": "Voir la nouvelle offre",
-  "done": "Terminé · {who}",
-  "dismiss": "Ignorer · {who}",
   "questionsFormShort": {"one": "{shown} question de formulaire", "many": "{shown} questions de formulaire", "other": "{shown} questions de formulaire"},
   "which": "À quelle offre cela correspond-il ?",
   "updatesShort": {"one": "{shown} e-mail d’emploi", "many": "{shown} e-mails d’emploi", "other": "{shown} e-mails d’emploi"},
   "updates": "E-mails emploi et calendrier",
   "seeIt": "Voir",
   "answer": "Répondre",
-  "notJob": "Pas un emploi",
   "seeAll": "Tout voir ({shown})",
   "waitingSince": "Attend depuis le {day}",
   "kindReply": "Réponse reçue",
@@ -54,5 +51,6 @@ export default {
   "noneThere": "Aucune candidature trouvée chez {company}.",
   "todo": "À faire aujourd'hui",
   "whichLine": {"one": "{shown} e-mail à relier à une offre", "many": "{shown} e-mails à relier à une offre", "other": "{shown} e-mails à relier à une offre"},
-  "whichButton": "Les relier"
+  "replyTo": "Répondre à {who}",
+  "repliesButton": {"one": "Voir la {shown} réponse", "many": "Voir les {shown} réponses", "other": "Voir les {shown} réponses"}
 };

@@ -1,4 +1,4 @@
-// What the one daily message says (owner, 13 Dec 2026: "One a day, joined"; the list of items with their own buttons: picture approved 14 Dec 2026, after "the mail now is very disorganized"): everything that waits for the person, as the parts the site's e-mail and the app's Telegram form both draw
+// What the one daily message says (owner, 13 Dec 2026: "One a day, joined"; one line an item and one button a part: owner, 16 Dec 2026, "too crowded"): everything that waits for the person, as the parts the site's e-mail and the app's Telegram form both draw
 // (contract: jobadabra-web docs/superpowers/plans/2026-12-14-daily-message.md). Pure: no window, no store, no clock. The forms and jobs come from the Ready to send tab's own groups, counted when the list is made, never added up from runs.
 // Invariants: the order is what needs the person first; a thing is in one part only (a job its questions hold back is not also "needs you"); a key is a hash, so no address or name leaves as one.
 // Guard: test/unit/main/daily-parts.test.js.
@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {dailyText} from '../i18n/daily-message.js';
 import {sameQuestion} from '../renderer/labels.js';
 
-const NAMES = 2, LINES = 3, ITEMS = 4, BEST = 5, KEYS = 60;   // the site draws at most 5 lines a part and 12 items with buttons a mail (jobadabra-web shared/daily-mail.js, api/daily.js)
+const NAMES = 2, LINES = 3, ITEMS = 4, BEST = 5, KEYS = 60;   // the site keeps at most 5 lines a part and shows 3 (jobadabra-web shared/daily-mail.js)
 const WAITING = new Set(['offer', 'book', 'reply']);   // src/focus_waiting.py KINDS; an offer's Dismiss asks first (src/focus_cards.py PRESSES)
 const open = view => `https://www.jobadabra.top/open?view=${view}`;
 /** The opaque id of a job in a link: its address never leaves as one. lib/focus-handlers.js itemJob finds the job again. */
@@ -49,7 +49,7 @@ export function dailyParts({locale = 'en', groups, focus = [], mail = [], tailor
   const parts = [];
   const day = (at, time) => (at ? new Intl.DateTimeFormat(locale, time ? {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'} : {weekday: 'long', day: 'numeric', month: 'long'}).format(new Date(at)) : '');
   const chip = (kind, at) => [KIND[kind] && say(KIND[kind]), day(at, true)].filter(Boolean).join(' · ');
-  // One item: who and the role, its status, why it is here, the button that opens it, then its own buttons (pressed: lib/mail-presses.js, app-core/src/focus-buttons.js).
+  // One item: who and the role, its status, why it is here, and the link that opens it. Its presses stay in the data, but neither the mail nor Telegram draws an item's button any more (owner, 16 Dec 2026).
   const item = ({who, role, status, why, when, id, button, kinds}) => {
     const name = who || say('someone'), page = bare(id);
     const named = role && String(role).includes(name) ? role : [name, role].filter(Boolean).join(' · ');   // "Reply from Harbour" already says who
