@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Frage beantworten",
   "tailoredButtonOne": "Lebenslauf lesen",
   "matchesButtonOne": "Neuen Treffer ansehen",
-  "done": "Fertig · {who}",
-  "dismiss": "Verwerfen · {who}",
   "questionsFormShort": {"one": "{shown} Formularfrage", "other": "{shown} Formularfragen"},
   "which": "Zu welcher Stelle gehört das?",
   "updatesShort": {"one": "{shown} Job-E-Mail", "other": "{shown} Job-E-Mails"},
   "updates": "Job-E-Mails und Kalender",
   "seeIt": "Ansehen",
   "answer": "Antworten",
-  "notJob": "Kein Job",
   "seeAll": "Alle {shown} ansehen",
   "waitingSince": "Wartet seit {day}",
   "kindReply": "Antwort erhalten",
@@ -54,7 +51,6 @@ export default {
   "noneThere": "Keine Bewerbung bei {company} gefunden.",
   "todo": "Heute zu tun",
   "whichLine": {"one": "{shown} E-Mail einer Stelle zuordnen", "other": "{shown} E-Mails einer Stelle zuordnen"},
-  "whichButton": "Jetzt zuordnen",
   "replyTo": "{who} antworten",
   "repliesButton": {"one": "Die {shown} Antwort ansehen", "other": "Die {shown} Antworten ansehen"}
 };

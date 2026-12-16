@@ -73,6 +73,7 @@ export function botMessage(parts, locale = 'en') {
     const it = button(part);
     if (it?.url) rows.push([{text: it.text, url: it.url}]);
     if (part.id === 'which') return [`• <b>${esc(say('whichLine', part.n))}</b>`];
+    if (!TODO.includes(part.id) && !part.lines.some(line => typeof line === 'object')) return part.lines.slice(0, SHOWN).map(line => `• ${esc(line.text ?? line)}`);   // under its own heading: the lines only ("Few new jobs")
     if (!part.lines.some(line => typeof line === 'object')) {   // a few names on one line
       const names = part.lines.map(line => esc(line.text ?? line)).join(', ');
       return [`• <b>${esc(part.short || part.title)}</b>${names ? `: ${names}` : ''}`];

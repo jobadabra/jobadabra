@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Răspunde la întrebare",
   "tailoredButtonOne": "Citește CV-ul",
   "matchesButtonOne": "Vezi potrivirea nouă",
-  "done": "Gata · {who}",
-  "dismiss": "Respinge · {who}",
   "questionsFormShort": {"one": "{shown} întrebare din formulare", "few": "{shown} întrebări din formulare", "other": "{shown} de întrebări din formulare"},
   "which": "Pentru ce post este acest mesaj?",
   "updatesShort": {"one": "{shown} e-mail despre joburi", "few": "{shown} e-mailuri despre joburi", "other": "{shown} de e-mailuri despre joburi"},
   "updates": "Emailuri de angajare și calendar",
   "seeIt": "Vezi",
   "answer": "Răspunde",
-  "notJob": "Nu e un job",
   "seeAll": "Vezi toate ({shown})",
   "waitingSince": "Așteaptă din {day}",
   "kindReply": "Răspuns primit",
@@ -54,7 +51,6 @@ export default {
   "noneThere": "Nu am găsit nicio candidatură la {company}.",
   "todo": "De făcut azi",
   "whichLine": {"one": "{shown} e-mail de legat de un job", "few": "{shown} e-mailuri de legat de un job", "other": "{shown} de e-mailuri de legat de un job"},
-  "whichButton": "Leagă-le",
   "replyTo": "Răspunde lui {who}",
   "repliesButton": {"one": "Vezi {shown} răspuns", "few": "Vezi cele {shown} răspunsuri", "other": "Vezi cele {shown} de răspunsuri"}
 };

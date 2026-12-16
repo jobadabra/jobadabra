@@ -177,3 +177,10 @@ test('more people waiting: three lines and one "See the N replies" button; a lon
   assert.deepEqual(botMessage([SENT]), {text: `<i>${SENT.title}</i>`, reply_markup: {inline_keyboard: []}});
 });
 
+
+test('a part of plain lines under its own heading says its title once ("Few new jobs")', () => {
+  const few = {id: 'few', n: 0, short: '', title: 'Few new jobs', lines: ['The last check found 2 new jobs.'], button: {text: 'Open Jobadabra', url: 'https://www.jobadabra.top/open?view=jobs'}, keys: ['f:1']};
+  const {text, reply_markup} = botMessage([few]);
+  assert.equal(text, '<b>Few new jobs</b>\n• The last check found 2 new jobs.');
+  assert.deepEqual(reply_markup.inline_keyboard, [[few.button]]);
+});
