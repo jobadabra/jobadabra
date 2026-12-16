@@ -14,6 +14,7 @@ export function prefetchForRun(prefetch, env = process.env) {
 
 // [object on `host`, method, what the real one returns when it works]: the doors a test run closes.
 export const DOORS = [
+  ['shell', 'trashItem', () => Promise.resolve()],
   ['shell', 'openExternal', () => Promise.resolve()],
   ['shell', 'openPath', () => Promise.resolve('')],
   ['shell', 'showItemInFolder', () => undefined],
