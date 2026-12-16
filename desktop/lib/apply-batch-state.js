@@ -7,8 +7,8 @@
 
 export const DEADLINES = {kit: 4 * 60_000, tailor: 4 * 60_000};   // one job's kit (draft and form read), one tailored CV: about a minute each, so 4 is far past any normal step
 // The AI's own "cannot go on" answer: the engine's AiLimit (no credit, quota, a refused key). Its class name travels in the error text of a kit run and on a JS adapter's error.
-const finalAi = error => error?.final === true || /\bAiLimit\b/.test(String(error?.message || error || ''));
-const clean = error => String(error?.message || error || '').replace(/^.*?\bAi(Limit|Unavailable|Error):\s*/, '').slice(0, 300);
+const finalAi = error => error?.final === true || /\bAiLimit\b/.test(String(error?.message || error || ''));   // words-ok: our own exception class name (lib/ai/contract.js, src/ai/providers/contract.py), not words of a page
+const clean = error => String(error?.message || error || '').replace(/^.*?\bAi(Limit|Unavailable|Error):\s*/, '').slice(0, 300);   // words-ok: the same class names, cut from the front of the AI's own message
 
 /** deps: {toWindow, now, setTimer, clearTimer}. -> {begin(asked), stop(), current()}. */
 export function createBatchState({toWindow = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout} = {}) {

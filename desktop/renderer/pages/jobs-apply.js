@@ -130,11 +130,12 @@ export function wireApplyDialog({startedApplying, openJob}) {
     let result;
     try {
       // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) come back as `check`.
-      result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options)});
+      result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options)});   // {cancelled}: the person's own Not now, quiet below
     } catch (error) {   // the call itself failed (e.g. the app updated while open): said in a toast
       toastMessage(t('pagesDynamicJobs.m215', {"message": error.message}), '', {view: 'jobs'}, 'warn');
       return;
     }
+    if (result.cancelled) return;   // the person's own Not now in the first-Apply choice: quiet, no "Try again" (guards/safety/apply-choice-gate)
     if (result.ok || result.outcomes?.length || result.check) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick
     if (result.stopped) return;   // Stop, or the AI: its card says so
     if (result.error && !result.outcomes?.length && !result.check) { finish(result, openJob); return; }   // refused before any job: the dialog opens again on its .error
