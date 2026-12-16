@@ -48,6 +48,17 @@ test('the batch\'s "Tailor each CV first" tailors again a template CV from befor
   assert.deepEqual(tailored, ['abc123']);
 });
 
+test('a list checks cv.pdf once, however many template CVs it has', () => {
+  const storage = storageWithCv();
+  fs.writeFileSync(path.join(cvlib.dir(storage), 'import.json'), JSON.stringify({pdf: cvlib.pdfHash(storage)}));   // with its record, the check hashes cv.pdf
+  for (const code of ['a1', 'b2', 'c3']) cvlib.save(storage, code, record({job: {code}}), Buffer.from('%PDF'));
+  let reads = 0;
+  const read = fs.readFileSync;
+  fs.readFileSync = (file, ...rest) => { if (String(file).endsWith('cv.pdf')) reads += 1; return read(file, ...rest); };
+  try { markFinished(storage, {jobs: ['a1', 'b2', 'c3'].map(code => ({code}))}); } finally { fs.readFileSync = read; }
+  assert.equal(reads, 1);
+});
+
 test('the schedule does not send a template CV whose cause is gone; the Tailor offer and pill come back for it', async () => {
   const {finished} = await import('../../../lib/scheduled-apply.js');
   const {canTailor} = await import('../../../renderer/tailor-run.js');

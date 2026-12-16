@@ -318,11 +318,17 @@ const IN_PLACE_SINCE = '2026-10-24';   // cb46c69d: from then a tailored CV is t
  * 'not-read', or no code at all after 24 Oct: the CVs of 16 Dec 2026, before #4810), and now it is. The next time that job is prepared (the batch's "Tailor each CV
  * first", the schedule, the "Tailor first?" offer) it is tailored again in the person's own design; until then it stays the CV shown and sent. No AI call here.
  */
-export function staleTemplate(storage, code) {
+export function staleTemplate(storage, code, causeGone = () => fs.existsSync(storage.path('cv.pdf')) && readFromThisPdf(storage)) {
   const record = exists(storage, code) ? load(storage, code) : null;
   if (!record || record.inPlace) return false;
   const stale = record.template ? record.template === 'not-read' : String(record.createdAt || '') >= IN_PLACE_SINCE;
-  return stale && fs.existsSync(storage.path('cv.pdf')) && readFromThisPdf(storage);
+  return stale && causeGone();
+}
+/** staleTemplate for a whole job list: cv.pdf is read and hashed at most once, however many template CVs the list has (review of #4814). -> code => boolean. */
+export function staleTemplates(storage) {
+  let gone;
+  const causeGone = () => (gone ??= fs.existsSync(storage.path('cv.pdf')) && readFromThisPdf(storage));
+  return code => staleTemplate(storage, code, causeGone);
 }
 export const load = (storage, code) => { try { return JSON.parse(fs.readFileSync(file(storage, code, 'json'), 'utf8')); } catch { return null; } };
 export const pdfPath = (storage, code) => file(storage, code, 'pdf');
