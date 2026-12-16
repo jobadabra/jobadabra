@@ -54,5 +54,7 @@ export default {
   "noneThere": "Keine Bewerbung bei {company} gefunden.",
   "todo": "Heute zu tun",
   "whichLine": {"one": "{shown} E-Mail einer Stelle zuordnen", "other": "{shown} E-Mails einer Stelle zuordnen"},
-  "whichButton": "Jetzt zuordnen"
+  "whichButton": "Jetzt zuordnen",
+  "replyTo": "{who} antworten",
+  "repliesButton": {"one": "Die {shown} Antwort ansehen", "other": "Die {shown} Antworten ansehen"}
 };

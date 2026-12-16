@@ -54,5 +54,7 @@ export default {
   "noneThere": "Nessuna candidatura trovata per {company}.",
   "todo": "Da fare oggi",
   "whichLine": {"one": "{shown} e-mail da collegare a un'offerta", "many": "{shown} e-mail da collegare a un'offerta", "other": "{shown} e-mail da collegare a un'offerta"},
-  "whichButton": "Collegale"
+  "whichButton": "Collegale",
+  "replyTo": "Rispondi a {who}",
+  "repliesButton": {"one": "Vedi la {shown} risposta", "many": "Vedi le {shown} risposte", "other": "Vedi le {shown} risposte"}
 };

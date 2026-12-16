@@ -54,5 +54,7 @@ export default {
   "noneThere": "No {company} application found.",
   "todo": "To do today",
   "whichLine": {"one": "{shown} e-mail to match to a job", "other": "{shown} e-mails to match to a job"},
-  "whichButton": "Answer them"
+  "whichButton": "Answer them",
+  "replyTo": "Reply to {who}",
+  "repliesButton": {"one": "See the {shown} reply", "other": "See the {shown} replies"}
 };

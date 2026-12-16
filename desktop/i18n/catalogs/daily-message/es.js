@@ -54,5 +54,7 @@ export default {
   "noneThere": "No se encontró ninguna candidatura en {company}.",
   "todo": "Pendiente hoy",
   "whichLine": {"one": "{shown} correo por asignar a una oferta", "many": "{shown} correos por asignar a una oferta", "other": "{shown} correos por asignar a una oferta"},
-  "whichButton": "Asignarlos"
+  "whichButton": "Asignarlos",
+  "replyTo": "Responder a {who}",
+  "repliesButton": {"one": "Ver la {shown} respuesta", "many": "Ver las {shown} respuestas", "other": "Ver las {shown} respuestas"}
 };

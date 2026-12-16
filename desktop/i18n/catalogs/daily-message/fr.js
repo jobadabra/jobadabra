@@ -54,5 +54,7 @@ export default {
   "noneThere": "Aucune candidature trouvée chez {company}.",
   "todo": "À faire aujourd'hui",
   "whichLine": {"one": "{shown} e-mail à relier à une offre", "many": "{shown} e-mails à relier à une offre", "other": "{shown} e-mails à relier à une offre"},
-  "whichButton": "Les relier"
+  "whichButton": "Les relier",
+  "replyTo": "Répondre à {who}",
+  "repliesButton": {"one": "Voir la {shown} réponse", "many": "Voir les {shown} réponses", "other": "Voir les {shown} réponses"}
 };

@@ -54,5 +54,7 @@ export default {
   "noneThere": "Отклик в {company} не найден.",
   "todo": "Сделать сегодня",
   "whichLine": {"one": "{shown} письмо: к какой вакансии?", "few": "{shown} письма: к какой вакансии?", "many": "{shown} писем: к какой вакансии?", "other": "{shown} письма: к какой вакансии?"},
-  "whichButton": "Ответить"
+  "whichButton": "Ответить",
+  "replyTo": "Ответить: {who}",
+  "repliesButton": {"one": "Открыть {shown} ответ", "few": "Открыть {shown} ответа", "many": "Открыть {shown} ответов", "other": "Открыть {shown} ответа"}
 };

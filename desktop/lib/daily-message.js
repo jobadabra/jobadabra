@@ -50,44 +50,38 @@ export function botDue({now, cameAt, botAt, cadence}) {
 
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = (url, text) => (url ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${esc(text)}</a>` : esc(text));
-const WORD = {done: 'done', not: 'notJob'};   // every other press is Dismiss
 const TODO = ['reply', 'unsure', 'which', 'forms', 'questions', 'needs', 'tailored'];   // the person waiting comes first (owner, 15 Dec 2026)
-const SHOWN = 3;   // item lines a part shows in the chat; "See all" opens the rest
-/** The parts as one Telegram message: {text (HTML), reply_markup}. Read in 10 seconds (owner, 15 Dec 2026: "let's improve the readability of this telegram message. it's very hard to read"):
- * "To do today" first, the person waiting on top with See it and Done; the "which job is this for?" e-mails as one line with one button; one plain line an item (its name, kind and date; the AI's
- * note stays in the app); one button a part. A press still carries its job (app-core/src/focus-buttons.js reads it). Pure. */
+const SHOWN = 3;   // item lines a part shows in the chat; its one button opens the rest
+/** The parts as one Telegram message: {text (HTML), reply_markup}. Calm and scannable (owner, 16 Dec 2026: "this telegram message is too crowded"): one headline with the counts; "To do today" first;
+ * at most SHOWN lines a part, one line an item (who · what happened; the AI's note stays in the app); matches as links with their score; ONE button a part, no button per item: an item's own
+ * presses happen in the app or its page (the "See it" link). Pure. */
 export function botMessage(parts, locale = 'en') {
-  const say = (key, count) => dailyText(locale, key, count === undefined ? {} : {count});
+  const say = (key, count, more = {}) => dailyText(locale, key, {...(count === undefined ? {} : {count}), ...more});
   const rows = [], ordered = [...parts].sort((a, b) => rank(a) - rank(b));
   const clip = (text, most = 60) => (String(text).length > most ? `${String(text).slice(0, most - 1).trimEnd()}…` : String(text));
   const named = line => `<b>${line.url ? link(line.url, clip(line.text)) : esc(clip(line.text ?? line))}</b>`;
-  let count = 0;
-  const waiting = part => {   // each person: two buttons, numbered when more than one waits
-    const many = part.lines.filter(line => line.see || line.press).length > 1;
-    return part.lines.slice(0, SHOWN).map(line => {
-      const n = ++count, mark = many ? ` · ${n}` : '', first = line.press?.kinds[0];
-      rows.push([...(line.see ? [{text: `${line.see.text}${mark}`, url: line.see.url}] : []),
-        ...(first ? [{callback_data: `f${first}:${line.press.page}`, text: first === 'not' ? `${say(WORD.not)}${mark}` : dailyText(locale, WORD[first] || 'dismiss', {who: String(n)}).replace(/ · \d+$/, mark)}] : [])]);
-      return [`• ${[`${many ? `${n}. ` : ''}${named(line)}`, line.chip && esc(line.chip)].filter(Boolean).join(' · ')}`, line.when && esc(line.when)].filter(Boolean).join('\n');
-    });
-  };
-  const todo = ordered.filter(part => TODO.includes(part.id)).map(part => {
-    if (part.id === 'reply') {   // more people wait than are shown: the part's "See all N" leads to the rest (Claude review on #4774)
-      const more = part.n > Math.min(part.lines.length, SHOWN) ? part.more || part.button : null;
-      return [...waiting(part), more && link(more.url, more.text)].filter(Boolean).join('\n');
+  const one = line => `• ${[named(line), Number.isInteger(line.fit) ? line.sub && esc(clip(line.sub, 40)) : line.chip && esc(clip(line.chip, 40)), Number.isInteger(line.fit) && `<b>${line.fit}</b>`].filter(Boolean).join(' · ')}`;
+  const button = part => {   // the part's one button; one person waiting: "Reply to <them>", opening that reply
+    if (part.id === 'reply') {
+      const first = part.lines[0] || {}, who = first.press?.who || String(first.text ?? '').split(' · ')[0];
+      if (part.n === 1) return first.see ? {text: clip(say('replyTo', undefined, {who}), 40), url: first.see.url} : part.button;
+      return {text: say('repliesButton', part.n), url: (part.more || part.button)?.url};
     }
-    if (part.button) rows.push([part.id === 'which' ? {...part.button, text: say('whichButton')} : part.button]);
-    if (part.id === 'which') return `• <b>${esc(say('whichLine', part.n))}</b>`;
-    const names = part.lines.map(line => esc(line.text ?? line)).join(', ');
-    return `• <b>${esc(part.short || part.title)}</b>${names ? `: ${names}` : ''}`;
-  });
-  const listed = part => {   // new matches and job e-mails: a heading, a few plain lines, "See all"
-    const lines = part.lines.slice(0, SHOWN).map(line => `• ${[named(line), Number.isInteger(line.fit) ? line.sub && esc(clip(line.sub)) : line.chip && esc(line.chip), Number.isInteger(line.fit) && `<b>${line.fit}</b>`].filter(Boolean).join(' · ')}`);
-    const more = part.more || (part.lines.length > SHOWN && part.button ? {text: part.button.text, url: part.button.url} : null);
-    return [`<b>${esc(part.title)}</b>`, ...lines, more && link(more.url, more.text)].filter(Boolean).join('\n');
+    return part.button;
   };
-  const rest = ordered.filter(part => !TODO.includes(part.id)).map(part => (part.quiet ? `<i>${esc(part.title)}</i>` : listed(part)));
-  const head = ordered.filter(part => part.short).slice(0, 3).map(part => part.short).join(', ');
+  const shown = part => {
+    const it = button(part);
+    if (it?.url) rows.push([{text: it.text, url: it.url}]);
+    if (part.id === 'which') return [`• <b>${esc(say('whichLine', part.n))}</b>`];
+    if (!part.lines.some(line => typeof line === 'object')) {   // a few names on one line
+      const names = part.lines.map(line => esc(line.text ?? line)).join(', ');
+      return [`• <b>${esc(part.short || part.title)}</b>${names ? `: ${names}` : ''}`];
+    }
+    return part.lines.slice(0, SHOWN).map(one);
+  };
+  const todo = ordered.filter(part => TODO.includes(part.id)).flatMap(shown);
+  const rest = ordered.filter(part => !TODO.includes(part.id)).map(part => (part.quiet ? `<i>${esc(part.title)}</i>` : [`<b>${esc(part.title)}</b>`, ...shown(part)].join('\n')));
+  const head = ordered.filter(part => part.short).slice(0, 3).map(part => part.short).join(' · ');
   return {text: [head && `<b>${esc(head)}</b>`, todo.length && `<b>${esc(say('todo'))}</b>\n${todo.join('\n')}`, ...rest].filter(Boolean).join('\n\n'), reply_markup: {inline_keyboard: rows}};
 }
 const rank = part => { const at = TODO.indexOf(part.id); return at < 0 ? TODO.length + (part.quiet ? 2 : part.id === 'updates' ? 1 : 0) : at; };

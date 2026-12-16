@@ -54,5 +54,7 @@ export default {
   "noneThere": "Nu am găsit nicio candidatură la {company}.",
   "todo": "De făcut azi",
   "whichLine": {"one": "{shown} e-mail de legat de un job", "few": "{shown} e-mailuri de legat de un job", "other": "{shown} de e-mailuri de legat de un job"},
-  "whichButton": "Leagă-le"
+  "whichButton": "Leagă-le",
+  "replyTo": "Răspunde lui {who}",
+  "repliesButton": {"one": "Vezi {shown} răspuns", "few": "Vezi cele {shown} răspunsuri", "other": "Vezi cele {shown} de răspunsuri"}
 };
