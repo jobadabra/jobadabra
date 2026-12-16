@@ -21,6 +21,7 @@ export const terminalShown = item => (resumeOffered() && (item.kind || 'claude')
 export function renderSteps(item) {
   const steps = !(resumeOffered() && (item.kind || 'claude') === 'claude');
   show($('ss-steps-card'), steps);
+  $('ss-steps-title').textContent = t('pagesSessionSimple.whatHappened');
   if (steps) $('ss-steps').replaceChildren(...sessionSteps(item, reviewStates.get(item.id), {submitted: isSubmitted(item), time: clockTime, clock: secondsTime}).map(step => el('li', step.tone, step.text)));
   $('ss-steps-log').textContent = logAsked.has(item.id) ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog');
 }

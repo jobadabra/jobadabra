@@ -103,9 +103,9 @@ export function showTour({own = null, ended = null} = {}) {
     }
     const target = document.querySelector(stop.target), rect = target.getBoundingClientRect();
     title.textContent = stop.title; text.textContent = stop.text; count.textContent = t('pagesCounts.menuStep', {current: at + 1, total: stops.length});
-    next.textContent = at === stops.length - 1 ? t('pagesCommon.done') : t('pagesCommon.next');
+    next.textContent = at === stops.length - 1 ? (own ? t('pagesProfile.gotIt') : t('pagesCommon.done')) : t('pagesCommon.next');   // a mini-tour ends on "Got it" (owner via 27, 17 Dec 2026)
     const sidebar = target.closest('.sidebar') || document.querySelector('.sidebar');
-    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, under: !!stop.under, inside: !!stop.inside, beside: !!stop.beside, before: !!stop.before});
+    const spot = cardSpot({rect, sidebarRight: sidebar.getBoundingClientRect().right, cardWidth: card.offsetWidth, cardHeight: card.offsetHeight, viewport: {width: window.innerWidth, height: window.innerHeight}, under: !!stop.under, inside: !!stop.inside, beside: !!stop.beside, before: !!stop.before, after: !!stop.after});
     card.style.top = `${spot.top}px`;
     card.style.left = `${spot.left}px`;   // beside the menu, not beside a narrow button inside it (Send feedback)
     light(stop);

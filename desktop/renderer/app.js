@@ -46,6 +46,7 @@ import {init as logs} from './pages/logs.js';
 import {init as happened} from './pages/happened.js';
 import {init as sessions} from './pages/sessions.js';
 import {init as readyTab, showApplyingTab} from './pages/ready-tab.js';
+import {init as applyingPage} from './pages/applying-page.js';
 import {init as sessionNeeds} from './pages/session-needs.js';
 import {init as sessionStop} from './pages/session-stop.js';
 import {init as sessionCancelAll} from './pages/session-cancel-all.js';
@@ -168,6 +169,9 @@ readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: 
   session: item => openSession(item.id), sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), answer: (job, missing) => openReadinessQueue(job, missing),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
+// Applying's sections (pages/applying-page.js): the same two answers as Ready to send's, and Jobs on its Applied card.
+const showApplied = () => { openView('jobs'); const card = document.querySelector('[data-stat="applied"]'); if (card?.getAttribute('aria-pressed') !== 'true') card?.click(); };
+applyingPage({sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), open: item => openSession(item.id), applied: showApplied});
 document.addEventListener('readiness-checked', showReady);
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
 document.addEventListener('open-schedules', () => openSetting('schedule'));   // a scheduled run that waits for the browser, in Recent activity (pages/activity-render.js)

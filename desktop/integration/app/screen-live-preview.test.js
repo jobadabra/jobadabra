@@ -30,9 +30,9 @@ before(() => {
       const read = view => ({stage: view.dataset.stage, watching: view.classList.contains('is-watching'), text: view.innerText.replace(/\s+/g, ' ').trim(),
         buttons: [...view.querySelectorAll('button')].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel)});
       const stopped = read(await kit.until(async () => { const view = await open('E2E Stopped Co'); return view.dataset.stage === 'closed' ? view : null; }, 'the stopped card to say its page is closed'));
-      const cards = [document.querySelector('.view[data-view="sessions"]')?.innerText || ''];
+      const cards = [document.getElementById('ss-drawer')?.innerText || ''];
       const filling = read(await open('E2E Filling Co'));
-      cards.push(document.querySelector('.view[data-view="sessions"]')?.innerText || '');
+      cards.push(document.getElementById('ss-drawer')?.innerText || '');
       [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
       return {stopped, filling, pressed, read: cards.map(text => /The page is (closed|hidden)/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};

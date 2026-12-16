@@ -1,0 +1,19 @@
+/* Applying (pages/applying-page.js, owner 17 Dec 2026, mockup "Applying screen states"): the sections are Ready to send's group cards (ready-tab.css), the drawer is the job drawer's frame (job-drawer.css). Only what those lack is here. */
+.ap-now .ss-list { margin: 0 calc(-1 * var(--sp-2)); }
+.ap-now .ss-row + .ss-row { border-top-color: var(--line); border-radius: 0; }
+.ap-now .ss-row + .ss-row:hover, .ap-now .ss-row + .ss-row.is-current { border-radius: var(--r-md); }
+.ap-lead { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); }
+.ready-group-head .ap-mark-all { margin-inline-start: auto; }
+.ap-more, .ap-see-all { margin-top: var(--sp-2); }
+#ss-empty + #ss-grid[hidden] + .ap-sent, .ap-sections + .ap-sent { margin-top: var(--sp-4); }
+.ss-empty-actions { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }
+
+/* The session drawer: narrower than a job's (one application, read top to bottom), under the job and review drawers it can open. */
+.ss-drawer-layer { z-index: 34; }
+.ss-drawer { width: min(640px, 100%); }
+.ss-drawer-head { padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
+.ss-drawer-head .ss-title-role { font-size: var(--fs-lg); }
+.ss-drawer-head #ss-title { font-size: var(--fs-xl, var(--fs-lg)); }
+.ss-drawer-body > .ss-main { margin: 0; }
+.ss-drawer-foot { justify-content: space-between; align-items: center; }
+.ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty) { display: none; }

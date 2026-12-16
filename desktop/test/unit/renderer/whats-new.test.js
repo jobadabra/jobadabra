@@ -29,8 +29,10 @@ test('each mini-tour has two or three stops, with words in every language', () =
 test('an empty page has nothing to walk through: fewer than two stops on screen is no tour', () => {
   assert.equal(stopsNow('interviews', () => true).length, 3);
   assert.equal(stopsNow('interviews', target => target !== '#iv-glance-prep').length, 2);
-  assert.deepEqual(stopsNow('sessions', target => target === '#ss-decision'), []);
+  assert.deepEqual(stopsNow('sessions', target => target === '#ap-now'), []);
   assert.deepEqual(stopsNow('reports', () => true), []);
+  assert.equal(stopsNow('sessions', () => true).length, 3);
+  assert.deepEqual(stopsNow('sessions', target => target !== '#ap-now'), [], 'no application yet: no Applying tour, even with its other stops drawn');
 });
 
 test('an update without a card: a toast with the version, its step opens that version\'s page', t => {
