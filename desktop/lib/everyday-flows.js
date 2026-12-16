@@ -23,12 +23,14 @@ export function trackKit(route, run) {
 
 const SKIPS = Object.entries({spend: 'ai-limit', plan: 'ai-limit', claude: 'ai-not-ready', google: 'google-expired', offline: 'offline'});
 const SILENT = 'unreachable';   // Gmail (through our own relay), Google or Notion gave no answer in time: the person has nothing to do, so it counts as a failure we must see
+const UNUSABLE = 'ai-unusable';   // the AI answered and its answers could not be used (src/ai/mail_failure.py, APP-6H): nothing for the person to do either, a failure we must see
 /** A finished Gmail check's run record -> {outcome, reason}. `off`: Gmail is not connected; `problem`: why it read nothing (lib/run-result.js mailProblem). */
 export function mailEnding(record) {
   if (!record || record.stopped) return {outcome: 'cancelled', reason: ''};
   if (record.off) return {outcome: 'handoff', reason: 'not-connected'};
   if (record.problem) {
     if (Object.entries(MAIL_WORDS.claude).some(([key, words]) => key.startsWith('silent-') && words === record.problem)) return {outcome: 'failed', reason: SILENT};
+    if (Object.values(MAIL_WORDS).some(words => words.unusable === record.problem)) return {outcome: 'failed', reason: UNUSABLE};
     const why = SKIPS.find(([key]) => Object.values(MAIL_WORDS).some(words => words[key] === record.problem))?.[1];
     return why ? {outcome: 'handoff', reason: why} : {outcome: 'failed', reason: 'failed'};
   }

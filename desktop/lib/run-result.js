@@ -11,6 +11,7 @@ export const MAIL_SKIPPED = {
   'silent-gmail': 'not checked: Gmail did not answer; it runs again later',
   'silent-google': 'not checked: Google did not answer; it runs again later',
   'silent-notion': 'not checked: Notion did not answer; it runs again later',   // about Notion
+  unusable: 'not checked: the AI\'s answers could not be used; it runs again later',   // the AI answered, unusably (src/ai/mail_failure.py, APP-6H)
 };
 
 // null when the file is missing or not this contract. A command that crashed before Python started has no file.
@@ -43,6 +44,7 @@ export const MAIL_SKIPPED_OPENAI = {
   google: MAIL_SKIPPED.google,
   offline: MAIL_SKIPPED.offline,
   'silent-gmail': MAIL_SKIPPED['silent-gmail'], 'silent-google': MAIL_SKIPPED['silent-google'], 'silent-notion': MAIL_SKIPPED['silent-notion'],
+  unusable: MAIL_SKIPPED.unusable,
 };
 // The same on a Google engine (Gemini API, Antigravity) and on OpenRouter (src/ai/mail_failure.py BY_FAMILY).
 export const MAIL_SKIPPED_GEMINI = {...MAIL_SKIPPED, spend: 'not checked: the Gemini API credit or quota was reached',
@@ -66,5 +68,6 @@ export function mailProblem(stdout, result, family = 'claude') {
   if (/^Mail check skipped: no connection/m.test(stdout || '')) return MAIL_SKIPPED.offline;   // src/ai/mail.py: Wi-Fi off, no DNS (src/offline.py)
   const silent = /^Mail check skipped: (\w+) did not answer/m.exec(stdout || '')?.[1]?.toLowerCase();   // the engine's own sentence (src/ai/mail.py skipped_line)
   if (MAIL_SKIPPED[`silent-${silent}`]) return MAIL_SKIPPED[`silent-${silent}`];
+  if (/^Mail check skipped: the AI's answers could not be used/m.test(stdout || '')) return MAIL_SKIPPED.unusable;
   return null;
 }
