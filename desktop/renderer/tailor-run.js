@@ -9,7 +9,7 @@ const tell = (job, result = null) => document.dispatchEvent(new CustomEvent('tai
 /** True while this job's CV is being tailored from this window. */
 export const tailoringNow = job => !!job?.code && running.has(job.code);
 /** True when the job can still get a tailored CV: it has a code to file it under, none yet, and no application sent. */
-export const canTailor = job => !!job?.code && !job.tailored && !['applied', 'dismissed'].includes(job.status);
+export const canTailor = job => !!job?.code && (!job.tailored || !!job.retailor) && !['applied', 'dismissed'].includes(job.status);   // retailor: lib/cv.js staleTemplate
 
 /** Tailors the job's CV and letter, or joins the run already going. `request`: what the person asked of it (Documents → "Tell the AI what to change"); `show` false: its review window stays closed (an application follows). -> the app's answer ({ok} or why not), never a throw. */
 export function tailorRun(job, {show = true, request = {}} = {}) {

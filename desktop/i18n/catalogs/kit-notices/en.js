@@ -25,5 +25,9 @@ export const messages = {
     "other": ", {count} to check"
   },
   "batchTailoring": "Tailoring CV {at} of {total}: {job} (1–2 minutes each)…",
-  "batchNotTailored": "Its CV could not be tailored, so it was not sent: {reason}"
+  "batchNotTailored": "Its CV could not be tailored, so it was not sent: {reason}",
+  "cvTemplateTitle": "Your CV was tailored in the standard design",
+  "cvTemplateNoText": "Your CV file has no selectable text (it may be a scan), so it can't be edited in its own design. Choose another file in Profile → CV.",
+  "cvTemplateUnreadable": "Your CV file could not be opened for editing, so it can't be edited in its own design. Choose another file in Profile → CV.",
+  "cvTemplateNotFound": "Most of your CV's text was not found on its pages, so it can't be edited in its own design. Choose another file in Profile → CV."
 };

@@ -25,5 +25,9 @@ export const messages = {
     "other": ", {count} zu prüfen"
   },
   "batchTailoring": "CV {at} von {total} wird angepasst: {job} (je 1–2 Minuten)…",
-  "batchNotTailored": "Der CV konnte nicht angepasst werden, daher wurde nichts gesendet: {reason}"
+  "batchNotTailored": "Der CV konnte nicht angepasst werden, daher wurde nichts gesendet: {reason}",
+  "cvTemplateTitle": "Dein Lebenslauf wurde im Standarddesign angepasst",
+  "cvTemplateNoText": "Deine Lebenslauf-Datei enthält keinen markierbaren Text (vielleicht ein Scan), daher lässt sie sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei.",
+  "cvTemplateUnreadable": "Deine Lebenslauf-Datei ließ sich nicht zum Bearbeiten öffnen, daher lässt sie sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei.",
+  "cvTemplateNotFound": "Der meiste Text deines Lebenslaufs wurde auf den Seiten nicht gefunden, daher lässt er sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei."
 };

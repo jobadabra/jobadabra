@@ -32,7 +32,9 @@ export const FLOWS = {
       'no-progress', 'app-updated', 'posting-gone', 'filled-on-server', 'server-needs-you']},
   search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)
   tailor: {steps: ['cv', 'posting', 'write', 'check', 'print'], limitMs: 45 * MIN,   // lib/tailor-flow.js; up to three AI calls of 10 min each (lib/ai/cli-base.js TIMEOUT_MS): the CV read, the tailoring, its second try
-    reasons: ['no-ai', 'no-cv', 'no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
+    reasons: ['no-ai', 'no-cv', 'no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start'],
+    // An ok end's note: the CV came from the template, and why (lib/cv-inplace-run.js CODES), so installs that never get their own design are counted (16 Dec 2026).
+    notes: ['template-no-pdf', 'template-not-read', 'template-unreadable', 'template-no-text', 'template-few-bullets', 'template-nothing-found', 'template-write-failed', 'template-no-reader']},
   letter: {steps: ['posting', 'write', 'print'], limitMs: 25 * MIN, reasons: ['no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
   kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
   mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable']},
@@ -94,7 +96,7 @@ export function createFlowHealth({storage, version, record, track, enabled = () 
           if (hung && outcome === 'cancelled') return;   // closing a tab that hung for its whole limit is how a hang ends: as the last end it would hide it (12 Dec 2026, Gitar on #4619)
           clearTimer(timer);
           if (open.delete(item.attempt)) save();
-          send('end', item, {outcome, reason: outcome === 'ok' ? '' : reasonOf(flow, reason), seconds: seconds()});
+          send('end', item, {outcome, reason: outcome === 'ok' ? (FLOWS[flow].notes?.includes(reason) ? reason : '') : reasonOf(flow, reason), seconds: seconds()});   // an ok end keeps only its flow's own notes
         },
       };
     },

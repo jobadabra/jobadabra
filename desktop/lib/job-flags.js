@@ -6,6 +6,7 @@ import * as jobLetter from './job-letter.js';
 export function markFinished(storage, result) {
   for (const job of result?.jobs || []) {
     job.tailored = !!job.code && cvlib.exists(storage, job.code);
+    job.retailor = job.tailored && cvlib.staleTemplate(storage, job.code);   // a template CV whose cause is gone: tailored again when the job is prepared (cv.js)
     job.letter = !!job.code && jobLetter.hasPdf(storage, job.code);
   }
   return result;

@@ -98,7 +98,7 @@ export function registerJobsHandlers(ctx) {
       await github.syncDatabase(storage).catch(error => log(`Cloud job list: ${error.message}`));
     }
     const result = await pipeline.jobs(storage, jobsLimit);
-    for (const job of result.jobs || []) job.tailored = !!job.code && cvlib.exists(storage, job.code);
+    for (const job of result.jobs || []) { job.tailored = !!job.code && cvlib.exists(storage, job.code); job.retailor = job.tailored && cvlib.staleTemplate(storage, job.code); }
     withChecks(result, storage);
     // A session whose job is already Applied is over (the form was submitted): the extension's report can arrive
     // while the app is closing, so this cannot wait for the window to notice. Cheap and idempotent.

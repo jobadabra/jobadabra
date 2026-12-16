@@ -19,5 +19,9 @@ export const messages = {
   "changesCount": {"one":"{count} modification","other":"{count} modifications","many":"{count} modifications"},
   "warningsSuffix": {"one":", {count} à vérifier","other":", {count} à vérifier","many":", {count} à vérifier"},
   "batchTailoring": "Adaptation du CV {at} sur {total} : {job} (1 à 2 minutes chacun)…",
-  "batchNotTailored": "Le CV n’a pas pu être adapté, la candidature n’a donc pas été envoyée : {reason}"
+  "batchNotTailored": "Le CV n’a pas pu être adapté, la candidature n’a donc pas été envoyée : {reason}",
+  "cvTemplateTitle": "Votre CV a été adapté dans le design standard",
+  "cvTemplateNoText": "Votre fichier CV ne contient pas de texte sélectionnable (peut-être un scan), il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV.",
+  "cvTemplateUnreadable": "Votre fichier CV n'a pas pu être ouvert pour modification, il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV.",
+  "cvTemplateNotFound": "La plupart du texte de votre CV n'a pas été trouvé sur ses pages, il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV."
 };

@@ -19,6 +19,6 @@ export const errorReason = error => STATUS[error?.status] || failureOf(error) ||
 export function trackTailoring(name, route, work) {
   let code = '';
   const why = reason => { code = typeof reason === 'string' ? reason : errorReason(reason); };
-  return trackFlow(name, route, attempt => work({step: step => attempt.step(step), why, done: () => attempt.end('ok')}),
+  return trackFlow(name, route, attempt => work({step: step => attempt.step(step), why, done: (note = '') => attempt.end('ok', note)}),   // note: 'template-<code>' when the CV came from the template
     answer => ({ok: !!answer?.ok, code: code || 'failed', handoff: PERSONS_TURN.includes(code)}));
 }

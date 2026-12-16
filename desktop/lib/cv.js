@@ -312,6 +312,18 @@ export function applyTailoring(base, result, known = '') {
 const safeCode = code => String(code).replace(/[^a-z0-9]/gi, '');
 const file = (storage, code, ext) => path.join(tailoredDir(storage), `${safeCode(code)}.${ext}`);
 export const exists = (storage, code) => fs.existsSync(file(storage, code, 'pdf'));
+const IN_PLACE_SINCE = '2026-10-24';   // cb46c69d: from then a tailored CV is the person's own PDF edited in place when it can be (record.inPlace)
+/**
+ * Whether a job's tailored CV is to be tailored again (job.retailor): it came from the template only because cv.json was not yet known to come from this PDF (code
+ * 'not-read', or no code at all after 24 Oct: the CVs of 16 Dec 2026, before #4810), and now it is. The next time that job is prepared (the batch's "Tailor each CV
+ * first", the schedule, the "Tailor first?" offer) it is tailored again in the person's own design; until then it stays the CV shown and sent. No AI call here.
+ */
+export function staleTemplate(storage, code) {
+  const record = exists(storage, code) ? load(storage, code) : null;
+  if (!record || record.inPlace) return false;
+  const stale = record.template ? record.template === 'not-read' : String(record.createdAt || '') >= IN_PLACE_SINCE;
+  return stale && fs.existsSync(storage.path('cv.pdf')) && readFromThisPdf(storage);
+}
 export const load = (storage, code) => { try { return JSON.parse(fs.readFileSync(file(storage, code, 'json'), 'utf8')); } catch { return null; } };
 export const pdfPath = (storage, code) => file(storage, code, 'pdf');
 // The pages of an in-place tailored CV as pictures, for its review (lib/cv-inplace-review.js).
