@@ -77,6 +77,7 @@ export default {
   "aiStopUnusable": "las respuestas de {name} no se pudieron usar",
   "aiPausedBody": "Los pasos de IA están en pausa.",
   "aiPausedLine": "IA en pausa: {reason}",
+  "aiStoppedTitle": "La IA no funciona",
   "aiPausedDetail": "Las puntuaciones y adaptaciones esperan a que una IA vuelva a responder.",
   "aiSwitch": "Cambiar de IA",
   "aiStopNext": "{reason}. Cambia de IA o inténtalo más tarde.",

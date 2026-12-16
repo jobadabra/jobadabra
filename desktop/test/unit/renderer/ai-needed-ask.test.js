@@ -13,14 +13,16 @@ Object.assign(globalThis.window, {
   removeEventListener: (name, fn) => listeners.set(name, (listeners.get(name) || []).filter(item => item !== fn)),
   dispatchEvent: event => { fired.push(event.type); for (const fn of listeners.get(event.type) || []) fn(event); return true; },
 });
-globalThis.window.pilot = new Proxy({platform: 'darwin', state: async () => null,
+let aiStopped = () => {};
+globalThis.window.pilot = new Proxy({platform: 'darwin', state: async () => null, onAiStopped: fn => { aiStopped = fn; },
   verifyClaudeCode: async () => { calls.push('verify'); return {}; },
   useAiEngine: async id => { calls.push(id); return {ok: true, settings: {aiEngine: 'api', aiFree: true}}; }},
 {get: (target, key) => target[key] ?? (async () => ({}))});
 const document = globalThis.document;
 document.addEventListener ??= () => {};
-const {listenForAiNeed} = await import('../../../renderer/pages/ai-needed-ask.js');
+const {listenForAiNeed, listenForAiStops} = await import('../../../renderer/pages/ai-needed-ask.js');
 listenForAiNeed({openAi: () => opened.push('ai')});
+listenForAiStops({openAi: () => opened.push('ai'), builtIn: () => 'Built-in AI', settings: () => ({aiEngine: 'gemini'})});
 
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 const held = detail => { fired.length = calls.length = opened.length = 0; globalThis.window.dispatchEvent(new CustomEvent('pilot-needs-ai', {detail})); };
@@ -46,4 +48,19 @@ test('every cause asks the same one button: a plan that cannot run, a refused ke
     button('Fix in Settings').click(); await settle();
     assert.deepEqual(opened, ['ai']);
   }
+});
+
+// Owner, 17 Dec 2026: "always, no matter where we are in the app/process ... pop up this problem"; "Build it". Any AI call that stopped for good (a search's scoring, the Gmail check, a kit)
+// says it on whatever screen is open, once per stop; Try again tests the AI with one call.
+test('a stopped AI anywhere: "The AI isn\'t working" with Try again, Use Built-in AI and Fix in Settings, once per stop', async () => {
+  fired.length = calls.length = opened.length = 0;
+  question()?.remove();
+  aiStopped({engine: 'gemini', reason: 'your Gemini key reached its limit'});
+  assert.match(question().textContent, /^The AI isn't working/);
+  assert.deepEqual([...question().querySelectorAll('button')].map(item => item.textContent), ['Try again', 'Use Built-in AI', 'Fix in Settings']);
+  const first = question();
+  aiStopped({engine: 'gemini', reason: 'your Gemini key reached its limit'});
+  assert.equal(question(), first, 'a second call with the same stop opens nothing new');
+  button('Try again').click(); await settle();
+  assert.deepEqual(calls, ['gemini'], 'one test of the AI in use');
 });

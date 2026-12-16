@@ -5,6 +5,7 @@
 // {content: [{type: 'text', text}], usage, stop_reason, model}: the app's AI modules work the same whatever the engine.
 // Errors: AiUnavailable (transient: down or busy), AiLimit (aiLimit: a plan or spend limit, not signed in, not installed), AiError.
 // Guarded by test/unit/main/ai-contract.test.js (every adapter, the same request).
+import {stopHeard} from './refusals.js';
 
 export const API = 'api', SUBSCRIPTION = 'subscription';
 export const STOP_REASONS = ['end_turn', 'max_tokens', 'refusal', 'max_turns'];
@@ -88,6 +89,7 @@ export class Adapter {
   get family() { return this.constructor.family; }
   get billing() { return this.constructor.billing; }
   get fellBack() { return this.fallen !== null; }
+  get builtIn() { return false; }   // the Built-in AI (anthropic-api.js on Free's token): its limits are lib/ai-caps.js's
 
   async create(params, options = {}) {
     const request = requestFrom(params);
@@ -96,6 +98,7 @@ export class Adapter {
     try {
       return await this.complete(request);
     } catch (error) {
+      if (error instanceof AiLimit && (error.final || !this.fallback) && !this.builtIn) stopHeard(this.engine, error);   // the one detector (lib/ai-paused.js); the Built-in AI's limits have their own dialog
       if (!(error instanceof AiLimit) || error.final || !this.fallback) throw error;
       this.log(`Warning: ${error.message} Using ${this.constructor.fallbackLabel} for the rest of this run (Settings → Connections → AI).`);
       this.fallen = this.fallback();

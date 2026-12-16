@@ -44,9 +44,12 @@ export function askAiGuard({reason, where = 'task', builtIn = '', retry = false,
   const form = el('form');
   form.method = 'dialog';
   const foot = el('div', 'dialog-foot');
-  const buttons = where === 'task' ? [...(retry ? [['retry', t('aiSwitch.tryAgain')]] : []), ['fix', t('aiSwitch.fixInSettings')]] : [['fix', t('aiSwitch.stayAndFix')], builtIn && ['builtin', t('aiSwitch.useBuiltIn', {name: builtIn})]].filter(Boolean);
+  // 'stopped' (owner, 17 Dec 2026: "always, no matter where we are in the app/process ... pop up this problem"): an AI call stopped, on whatever screen is open.
+  const buttons = where === 'stopped' ? [['retry', t('aiSwitch.tryAgain')], builtIn && ['builtin', t('aiSwitch.useBuiltIn', {name: builtIn})], ['fix', t('aiSwitch.fixInSettings')]].filter(Boolean)
+    : where === 'task' ? [...(retry ? [['retry', t('aiSwitch.tryAgain')]] : []), ['fix', t('aiSwitch.fixInSettings')]] : [['fix', t('aiSwitch.stayAndFix')], builtIn && ['builtin', t('aiSwitch.useBuiltIn', {name: builtIn})]].filter(Boolean);
   buttons.forEach(([value, label], i) => foot.append(Object.assign(el('button', i === buttons.length - 1 ? 'primary' : 'secondary', label), {value})));
-  form.append(el('h2', '', t('aiSwitch.guardTitle')), el('p', 'dialog-lead', t('aiSwitch.guardLead', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)})), foot);
+  const lead = t('aiSwitch.guardLead', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)});
+  form.append(el('h2', '', t(where === 'stopped' ? 'aiSwitch.stoppedTitle' : 'aiSwitch.guardTitle')), el('p', 'dialog-lead', lead), ...(where === 'stopped' ? [el('p', 'dialog-lead', t('aiSwitch.stoppedFix'))] : []), foot);
   dialog.append(form);
   document.body.append(dialog);
   dialog.returnValue = '';

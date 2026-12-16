@@ -25,6 +25,8 @@ export default {
   "stays": "La tua IA resta {name}.",
   "fixInSettings": "Correggi nelle impostazioni",
   "tryAgain": "Riprova",
+  "stoppedTitle": "L’IA non funziona",
+  "stoppedFix": "Risolvi in Impostazioni → Connessioni → IA, poi premi Riprova. Fino ad allora, nulla che richieda l’IA può funzionare.",
   "stayAndFix": "Resta e correggi",
   "useBuiltIn": "Usa {name}"
 };

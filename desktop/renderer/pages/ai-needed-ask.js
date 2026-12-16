@@ -4,6 +4,8 @@
 // last call kept (lib/ai-paused.js) also gets Try again (owner, 17 Dec 2026: "Add Try again"): the same press runs again (pilot-ai-retry).
 import {t} from '../../i18n/index.js';
 import {askAiGuard} from '../ai-switch-guard.js';
+import {stopReason} from '../../i18n/ai-stop-words.js';
+import {getLocale} from '../../i18n/index.js';
 
 let asking = false;
 
@@ -21,4 +23,21 @@ export function listenForAiNeed({openAi}) {
       window.dispatchEvent(new Event('pilot-ai-retry'));
     }});
   });
+}
+
+// Why (17 Dec 2026, owner: "always, no matter where we are in the app/process, as long as we detected this, to pop up this problem to the user, as it's a real blocker"; "Build it"):
+// any AI call that stopped for good (lib/app-allowance.js tellStop) opens "The AI isn't working" on whatever screen is open, once per stop; a stop kept while the window was
+// closed is said when it opens. Try again tests the AI with one call (useAiEngine) and says again if it still fails; Use Built-in AI switches; Fix in Settings opens AI.
+let said = '';
+export function listenForAiStops({openAi, builtIn = () => '', settings = () => ({})}) {
+  const show = stop => {
+    if (!stop?.reason || said === stop.engine + stop.reason) return;
+    said = stop.engine + stop.reason;
+    const again = answer => { said = ''; if (!answer?.ok) show({engine: stop.engine, reason: answer?.error || stop.reason}); };
+    askAiGuard({reason: stop.reason, where: 'stopped', builtIn: stop.engine === 'free' ? '' : builtIn(), onFix: openAi,
+      onRetry: () => window.pilot.useAiEngine(stop.engine).then(again, again), onBuiltIn: () => window.pilot.useAiEngine('free').then(again, again)});
+  };
+  window.pilot.onAiStopped?.(show);
+  const kept = settings()?.aiPaused;   // a stop the app kept before this window opened
+  if (kept?.engine && kept.engine === settings()?.aiEngine) show({engine: kept.engine, reason: stopReason(kept, getLocale())});
 }

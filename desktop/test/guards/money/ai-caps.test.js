@@ -95,7 +95,7 @@ test('every start handler awaits the gate, and main passes allowanceGate / aiGat
   }
   assert.match(main, /registerJobsHandlers\(\{[^\n]*\baiGate\b/);
   assert.match(main, /registerCvAndLettersHandlers\(\{[^\n]*\baiGate\b/);
-  assert.match(main, /watchAiCaps\(\)/, 'main listens for runs and refused calls');
+  assert.match(main, /watchAiCaps\(\{notify,/, 'main listens for runs and refused calls');
   assert.match(read('lib/jobs-handlers.js'), /'checkMail', async \(\) => \(await aiGate\(\)\)/);
 });
 

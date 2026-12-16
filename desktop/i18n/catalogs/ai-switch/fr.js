@@ -25,6 +25,8 @@ export default {
   "stays": "Ton IA reste {name}.",
   "fixInSettings": "Corriger dans les réglages",
   "tryAgain": "Réessayer",
+  "stoppedTitle": "L’IA ne fonctionne pas",
+  "stoppedFix": "Corrigez-le dans Paramètres → Connexions → IA, puis appuyez sur Réessayer. D’ici là, rien de ce qui a besoin de l’IA ne peut tourner.",
   "stayAndFix": "Rester et corriger",
   "useBuiltIn": "Utiliser {name}"
 };
