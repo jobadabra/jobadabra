@@ -110,7 +110,7 @@ function aiStoppedOf(storage, {aiStopped, held}) {
 }
 // The AI in use is known paused (lib/ai-paused.js pausedNow): the fill stops before any AI call, with the words of a fresh stop (owner's bug, 17 Dec 2026, via coordinator 27).
 async function askUnlessPaused(storage, ask) {
-  const held = pausedNow(storage.settings(), engineOf(storage));
+  const held = pausedNow(storage.settings?.(), engineOf(storage));   // a stand-in store with no settings holds nothing
   if (!held) return ask();
   appLog('extension', 'page kind: not asked, the AI in use is paused', {reason: held.reason});
   return {error: 'the AI in use is paused', aiStopped: held.reason, held: true};

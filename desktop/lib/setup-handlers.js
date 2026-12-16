@@ -25,6 +25,7 @@ import {registerModelHandlers} from './openrouter-model-handlers.js';
 import '../i18n/ai-engines.js';
 import {t as words} from '../i18n/index.js';
 import {ENGINE, isKeyEngine, isPlanEngine} from '../renderer/ai-engines.js';
+const keyNameOf = engine => ENGINE[engine]?.key || '';   // the secret an API key AI reads ('' for a plan's program)
 import {trackFlow} from './flow-health.js';
 import {log as appLog} from './log.js';
 import {registerNoticeHistory} from './notice-handlers.js';   // the bell's list
@@ -88,11 +89,15 @@ export function registerSetupHandlers(ctx) {
     if (own) aiFree.keepToken(storage);   // Free's token is kept, so switching back is instant (owner, 8 Dec 2026)
     storage.setSecret(name, value);
     if (own) { storage.setSecret(aiFree.OWN_KEY, ''); aiFree.stop(storage); }  // own key (checked first by the window): leave Free AI
+    if (keyNameOf(storage.settings().aiPaused?.engine) === name) storage.saveSettings({aiPaused: null});   // a new key for the paused AI: its next start asks it at once (lib/ai-paused.js)
     return storage.secretsPresent();
   });
   // The AI engine (Settings → Connections → AI, the wizard's AI step; lib/claude-code.js): the user's own choice.
   const keyOf = engine => (engine === 'api' ? aiFree.ownKey(storage) : storage.secret(ENGINE[engine].key));   // the person's own key, never Free's token
   const noticed = engine => (isPlanEngine(engine) ? {[ENGINE[engine].notice]: true} : {});   // its card's words were shown
+  // Why (17 Dec 2026, coordinator 27): a person who fixed the AI (credit added, signed in) is never held out for the stop's hour: saving the AI in Settings,
+  // the same one or another, or a new key for it, clears the kept stop, and the next start asks the AI once (lib/ai-paused.js).
+  const unpaused = {aiPaused: null};
   ipcMain.handle('setAiEngine', (_, choice, options = {}) => {
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
     // An API key AI is never saved without its key (owner, 11 Dec 2026: "It should be not possible to save the AI settings, without AI key being set"): the key is saved first.
@@ -103,7 +108,7 @@ export function registerSetupHandlers(ctx) {
     keepPrevious(storage, choice === 'api' && options.free ? 'free' : choice);   // the AI to offer going back to when this one cannot run (lib/ai-needed.js)
     if (choice === 'api' && !options.free) aiFree.leave(storage);
     appLog('ai', 'AI saved', {to: options.free ? 'built-in' : choice, decidedBy: 'the person: Save'});
-    storage.saveSettings({aiEngine: choice, ...noticed(choice),
+    storage.saveSettings({aiEngine: choice, ...noticed(choice), ...unpaused,
       ...('fallback' in options ? {aiFallback: !!options.fallback} : {})});
     return forWindow(storage.settings());
   });
@@ -125,7 +130,7 @@ export function registerSetupHandlers(ctx) {
     }
     keepPrevious(storage, choice);
     if (choice === 'api') aiFree.leave(storage);
-    storage.saveSettings({aiEngine: choice, ...noticed(choice)});
+    storage.saveSettings({aiEngine: choice, ...noticed(choice), ...unpaused});
     appLog('ai', 'AI switched', {to: choice, decidedBy: 'the person: Use'});
     return {ok: true, settings: forWindow(storage.settings())};
   });
