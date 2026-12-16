@@ -20,8 +20,9 @@ const LINKEDIN_HOST = "(host_key = 'linkedin.com' OR host_key = '.linkedin.com' 
  */
 export function linkedinReadBrowser(storage, deps = {}, name = READ_FOLDER) {
   const browser = createBackgroundBrowser(storage, {...deps, name, claims: false});
+  // Killed, never closed (owner, 16 Dec 2026: "kill, don't close"): no page of a LinkedIn read can send anything as it ends; its folder (the session) then goes.
   const dispose = async () => {
-    await browser.quit().catch(() => false);
+    await browser.kill().catch(() => false);
     return removeFolder(browser.folder);
   };
   return {...browser, dispose};

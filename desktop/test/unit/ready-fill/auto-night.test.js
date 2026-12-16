@@ -86,7 +86,7 @@ test('a confirmed item that passes every check is pressed once: the site reserve
   assert.deepEqual({job: result.job, task: result.task, state: result.state, why: result.why, attempt: result.attempt}, {job: 'j1', task: 'auto', state: 'submitted', why: 'receipt', attempt: 'a-1'});
   assert.deepEqual(Object.keys(result.proof).sort(), ['botCheck', 'requiredComplete', 'signature', 'submitControl']);
   assert.equal(done.results.get('j1').state, 'submitted');
-  assert.equal(seen.closed, 1, 'the job\'s page is closed once it ends');
+  assert.equal(seen.closed, 0, 'the job\'s page is never closed: it stays under the net until the night ends by a kill (owner, 16 Dec 2026: "kill, don\'t close")');
   assert.ok(!logs.join('\n').includes('jobs.example.com'), 'the log has no address');
 });
 

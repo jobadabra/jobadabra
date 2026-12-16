@@ -3,11 +3,10 @@
 // night token, the night's cost cap). The read goes to the site; nothing is filled, pressed (but a posting's own Apply, the light read's one press) or held, and the no-submit net stays on.
 // A read's flags and questions go to the site only (it keeps them encrypted and removes them once the app has read them: owner, 8 Nov 2026, "Site holds it, encrypted"); the log has words and counts only.
 // Loaded by night.mjs only for a read, so the fill night's image needs none of these imports. Guard: desktop/test/unit/ready-fill/ready-read.test.js.
-import fs from 'node:fs';
 import {pageKind, sketchBody} from '../../desktop/lib/ladder/rung2-sketch.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {createTriageReader} from '../../desktop/lib/triage-reader.js';
-import {openNightBrowser} from './night-browser.mjs';
-import {leaveAll, net} from './no-submit.mjs';
+import {endNight, openNightBrowser} from './night-browser.mjs';
+import {net} from './no-submit.mjs';
 import {NIGHT_OWNER, readAnswer} from './read-commands.mjs';
 import {createStandIn} from './stand-in.mjs';
 
@@ -67,8 +66,7 @@ export async function readAll({batch, chromium, extensionDir, tell, client, told
   } finally {
     stepOf = () => {};
     reader.cancelAll();
-    await leaveAll(context, guard);   // every page leaves with the net still on (no-submit.mjs leave)
-    await context.close().catch(() => {}); await standIn.close().catch(() => {});
-    fs.rmSync(profile, {recursive: true, force: true});
+    await endNight(context, profile);   // killed, never closed (night-browser.mjs endNight): no page runs pagehide; the profile goes with it
+    await standIn.close().catch(() => {});
   }
 }
