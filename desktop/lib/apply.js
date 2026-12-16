@@ -373,10 +373,10 @@ function noneChosen(outcomes, why, jobs, eligibility, applying = 0) {
  * Fewer new jobs than asked: jobs already Applying whose hidden-browser run ended with no answer are released, best first and only as many as needed, and start afresh
  * (review of #4824: before, such a job was picked and released; with Applying left out it would stay there for good). -> {chosen, applying: the jobs left to their sessions}.
  */
-async function withEndedRuns(chosen, jobs, n, release, eligibility) {
+async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
   const waiting = jobs.filter(job => startable(job, eligibility) && !fresh(job) && job.kit).sort(best), more = [];
   for (const job of waiting) {
-    if (chosen.length + more.length >= n) break;
+    if (chosen.length + more.length >= n || signal?.aborted) break;   // a stopped batch releases nothing: it queues and opens nothing (review of #4824)
     if (await release(job.url.split('#')[0]).catch(() => false)) more.push(job);
   }
   const all = [...chosen, ...more];
@@ -414,7 +414,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   }
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
   let applying;
-  ({chosen, applying} = await withEndedRuns(chosen, jobs, n, release, eligibility));   // fewer new jobs than asked: ended runs start afresh; the rest is said
+  ({chosen, applying} = await withEndedRuns(chosen, jobs, n, release, eligibility, signal));   // fewer new jobs than asked: ended runs start afresh; the rest is said
   if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility, applying);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
   // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.

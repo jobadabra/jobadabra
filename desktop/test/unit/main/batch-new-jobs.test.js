@@ -63,3 +63,13 @@ test('nothing new to start: the batch still says why its own drafted jobs failed
   assert.equal(result.ok, false);
   assert.deepEqual(result.outcomes.map(item => [item.status, item.reason]), [['failed', 'No posting text']]);
 });
+
+// Review of #4824: a stopped batch queues and opens nothing, so it releases no ended run either.
+test('a stopped batch releases no ended run', async () => {
+  const jobs = [job(600, {stage: 'Applying'})], released = [], stop = new AbortController();
+  stop.abort();
+  const result = await start(storage, {n: 1, mode: 'background', applyMode: 'auto'}, () => assert.fail('no browser opens'), async () => ({jobs}), undefined, undefined, null, () => {},
+    {signal: stop.signal, release: async url => { released.push(url); return true; }, enqueue: async () => assert.fail('nothing is queued')});
+  assert.deepEqual(released, []);
+  assert.equal(result.ok, false);
+});
