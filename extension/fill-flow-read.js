@@ -100,6 +100,16 @@ async function formDrawn(tab, counts, {waitMs = FORM_DRAWN_MS, everyMs = 500} = 
   return last;
 }
 
+/** The counts the correction judges: for a page called a form with no control yet, the ones once its fields are drawn. -> counts, or null when the page moved on meanwhile. */
+async function countsNow(step, calledForm) {
+  const {tab, gen, counts} = step;
+  if (!calledForm || controlsIn(counts) > 0) return counts;
+  const drawn = await formDrawn(tab, counts, step.flow.formDrawn);
+  if (step.flow.late(tab, gen, 'form drawn')) return null;
+  step.counts = drawn;
+  return drawn;
+}
+
 // Correct a contradicted kind and fill account details only outside confirmation mode.
 export async function correctPage(step) {
   const {tab, gen} = step;
@@ -113,11 +123,8 @@ export async function correctPage(step) {
   // Self-correction: a "form" with nothing to fill is not one. The kept answer goes; the structure rule decides this visit.
   // Why (16 Dec 2026, owner's Ashby page, Duna): the count was read before the AI's 10-15 s judgment, while the page still drew its form by script; by then the form was there,
   // and its right "form" was forgotten and the run ended "no form". So the fields are looked for again, for a few seconds, before a form is called empty.
-  if (kind && role === 'form' && controlsIn(counts) === 0) {
-    counts = await formDrawn(tab, counts, step.flow.formDrawn);
-    if (late(tab, gen, 'form drawn')) return false;   // the page moved on while its fields were awaited
-    step.counts = counts;
-  }
+  counts = await countsNow(step, kind && role === 'form');
+  if (!counts) return false;   // the page moved on while its fields were awaited
   const controls = controlsIn(counts);
   if (kind && role === 'form' && controls === 0) {
     await forgetKind(tab, kind, 'a form with no fields'); role = ruled;
