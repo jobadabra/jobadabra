@@ -9,6 +9,8 @@
 :is(.activity-panel, .actions-runs) .run-result > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--line); }
 :is(.activity-panel, .actions-runs) .run-result > .activity-phases { padding: var(--sp-2) var(--sp-4); }
 :is(.activity-panel, .actions-runs) .run-result > .activity-partial { padding: var(--sp-2) var(--sp-4); }
+/* The run's own line ("Application kit failed") is a band of the same frame: the frame's surface and side padding, never a box of its own (16 Dec 2026). */
+:is(.activity-panel, .actions-runs) .run-result > .activity-message { background: transparent; padding: var(--sp-3) var(--sp-4); font-size: var(--fs-md); color: var(--ink-2); }
 /* A top with no button or link left (no next step, no log) has no empty actions row under its title. */
 :is(.activity-panel, .actions-runs) .run-result .alert-actions:not(:has(> :not([hidden]))) { display: none; }
 /* An empty line under the title takes no room either. */
