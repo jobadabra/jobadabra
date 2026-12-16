@@ -102,9 +102,11 @@ let ladder = null;   // the ladder's learned answers (lib/ladder/learning.js), o
 let repairs = null;   // the fill ladder's kept repairs per control fingerprint (lib/ladder/repair-kept.js), one file per data folder
 const repairsOf = storage => { if (typeof storage?.path !== 'function') return {data: {kept: {}, tally: {}}, save() {}}; const file = storage.path('fill-repairs.json'); if (repairs?.file !== file) repairs = {file, store: repairStore(file)}; return repairs.store; };
 const ladderOf = storage => { const file = storage.path('ladder-learning.json'); if (ladder?.file !== file) ladder = {file, store: ladderStore(file)}; return ladder.store; };
-/** The fill's AI cannot answer at all: kept as the app's "AI paused" for the engine in use, the line Jobs and Focus draw (a later good answer clears it). */
-function stopAi(storage, reason) {
-  notePausedSafely(storage, {engine: engineOf(storage), answered: 0, stopped: reason}, appLog);
+/** The fill's AI cannot answer at all: kept as the app's "AI paused" for the engine in use, the line Jobs and Focus draw (a later good answer clears it). -> the answer's field, or {}. */
+function aiStoppedOf(storage, {aiStopped}) {
+  if (!aiStopped) return {};
+  notePausedSafely(storage, {engine: engineOf(storage), answered: 0, stopped: aiStopped}, appLog);
+  return {aiStopped: {reason: aiStopped}};
 }
 export async function decidePageKind(storage, body, {decide = pageKind, client} = {}) {
   kindCache ||= pageKindCache(storage.path('page-kinds.json'));
@@ -152,8 +154,7 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
   // An Apply button the AI named for the first time goes to the shared label meanings (the button's wording only; 2-3 installs start a canary).
   if (answer.by === 'ai' && answer.applyButton && !answer.applyRoute) proposalReporter([{key: 'apply_button', phrase: answer.applyButton}]);
   const ladder = {...(answer.rung != null ? {rung: answer.rung} : {}), ...(answer.signal ? {signal: answer.signal} : {})};   // which rung answered and with what signal: the extension climbs on it (extension/ladder/core.js)
-  if (answer.aiStopped) stopAi(storage, answer.aiStopped);   // the same "AI paused" line as the app's own runs (lib/ai-paused.js), and the fill stops (extension/ai-stopped.js)
-  return answer.error ? {ok: true, kind: '', error: answer.error, ...ladder, ...(answer.aiStopped ? {aiStopped: {reason: answer.aiStopped}} : {})}
+  return answer.error ? {ok: true, kind: '', error: answer.error, ...ladder, ...aiStoppedOf(storage, answer)}   // an AI that cannot answer: the fill stops (extension/ai-stopped.js)
     : {ok: true, kind: answer.kind, role: answer.role, by: answer.by, confidence: answer.confidence, applyButton: answer.applyButton || '', applyRoute: answer.applyRoute || '', applyBy: answer.applyBy || '', applyEmail: answer.applyEmail || '',
       accountStep: answer.accountStep || '', registerControl: answer.registerControl || '', signinControl: answer.signinControl || '', accountButton: answer.accountButton || '',
       ...ladder, ...(answer.digest ? {digest: answer.digest} : {}), form_frame: answer.formFrame ?? -1,

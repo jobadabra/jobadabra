@@ -22,6 +22,9 @@ export const ACCOUNT_STATES = ['created', 'confirm', 'exists', 'refused'];
 export const ACCOUNT_STEPS = ['sign_in', 'sign_up'];
 export const STEPS = ['posting', 'account', 'confirm', 'form', 'ended'];
 
+// What a session stuck before its form needs, by reason (journeyStep): the extension's words where it sent some.
+const POSTING_NEEDS = {email: needs => `Send your application to ${needs}`, other: () => 'Jobadabra could not tell how to apply: open the page',
+  told: needs => `The page says: ${needs}`, site_broken: needs => needs || BROKEN, 'no-form': () => 'The extension can\'t reach the form'};
 const AI_STOPPED = 'The AI cannot answer: fix it in Settings → AI, then press Fill again';
 const BROKEN = 'The site did not answer: try again later';   // site_broken with no sentence from the extension (an older one)
 // Why (#3408, 12 Nov 2026): a Chrome form's "What happened" is derived, so what clear-stuck wipes (the Stop) and a Reopen form press were gone from it; they are kept here as `earlier`, newest last.
@@ -93,10 +96,6 @@ export function journeyStep(session) {
   if (session.stage === 'form' && session.stuck !== 'account') return {step: 'form', needs: session.stuck === 'incomplete' ? needs : ''};
   if (session.accountState === 'confirm') return {step: 'confirm', needs};
   if (session.stage === 'account' || session.stuck === 'account' || session.accountState) return {step: 'account', needs};
-  if (session.stuck === 'email') return {step: 'posting', needs: `Send your application to ${needs}`};
-  if (session.stuck === 'other') return {step: 'posting', needs: 'Jobadabra could not tell how to apply: open the page'};
-  if (session.stuck === 'told') return {step: 'posting', needs: `The page says: ${needs}`};
-  if (session.stuck === 'site_broken') return {step: 'posting', needs: needs || BROKEN};
   if (session.stuck === 'ai_stopped') return {step: session.stage === 'form' ? 'form' : 'posting', needs: AI_STOPPED};   // the AI line says which AI and why (lib/ai-paused.js)
-  return {step: 'posting', needs: session.stuck === 'no-form' ? 'The extension can\'t reach the form' : ''};
+  return {step: 'posting', needs: POSTING_NEEDS[session.stuck]?.(needs) ?? ''};
 }
