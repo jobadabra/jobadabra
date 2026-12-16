@@ -130,7 +130,11 @@ export function registerApplyHandlers(ctx) {
   /** One Apply batch, the one way in: the window's press (no `list`) and the schedule (lib/scheduled-apply.js, `list` = a reader of only the jobs it may take). -> the batch's answer, or the gate that refused it. */
   // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. -> that refusal, or null.
   const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
-  const batches = createBatchState({toWindow, open: storage?.settings?.()?.applyBatchOpen || null, keep: open => storage?.saveSettings?.({applyBatchOpen: open})});   // the one Apply batch a person started, while it prepares; one the app's quit cut off is said at the next start
+  // The batch preparing when the app closed, in its own file (never Settings: a batch's pick writes nothing there, owner 7 Nov 2026): said once at the next start (lib/apply-batch-state.js).
+  const openFile = () => storage?.path?.('apply-batch-open.json');
+  const readOpen = () => { const file = openFile(); try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch (error) { log('apply', `the open batch could not be read: ${error.message}`); return null; } };
+  const keepOpen = open => { const file = openFile(); if (!file) return; try { if (open) fs.writeFileSync(file, JSON.stringify(open)); else fs.rmSync(file, {force: true}); } catch (error) { log('apply', `the open batch could not be kept: ${error.message}`); } };
+  const batches = createBatchState({toWindow, open: readOpen(), keep: keepOpen});   // the one Apply batch a person started, while it prepares; one the app's quit cut off is said at the next start
   // The batch run's kit, tailor, report and signal (lib/apply-batch-state.js batchHooks): a batch the person started (no `list`, not refused for the browser) gets its card, deadlines and the AI stop.
   const hooksFor = (options, list, noBrowser) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1))) : null, {toWindow,
     kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),

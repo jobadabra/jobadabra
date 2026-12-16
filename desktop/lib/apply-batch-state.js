@@ -12,7 +12,7 @@ const clean = error => String(error?.message || error || '').replace(/^.*?\bAi(L
 
 /**
  * deps: {toWindow, now, setTimer, clearTimer, open, keep}. open: the batch that was preparing when the app last closed ({asked, since}) or null; keep(open | null): remembers it
- * (settings.applyBatchOpen) while a batch prepares, so the next start says it ended with the app (state 'ended', the card's Start again). -> {begin(asked), stop(), current(), forget()}.
+ * (its own file, lib/apply-handlers.js) while a batch prepares, so the next start says it ended with the app (state 'ended', the card's Start again). -> {begin(asked), stop(), current(), forget()}.
  * Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec and nothing said so afterwards).
  */
 export function createBatchState({toWindow = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, open = null, keep = () => {}} = {}) {

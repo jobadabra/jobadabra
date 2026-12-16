@@ -25,7 +25,8 @@ test('scenario: a quit while an Apply batch prepares has work to ask about, and 
   const batch = first.get('apply')(null, {mode: 'settings', pick: 'check', n: 3});
   for (let i = 0; i < 20 && !critical.labels().length; i++) await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(critical.labels(), ['Preparing your Apply batch'], 'a quit now asks before cutting it off');
-  assert.equal(storage.settings().applyBatchOpen?.asked, 3, 'remembered while it prepares');
+  assert.equal(JSON.parse(fs.readFileSync(storage.path('apply-batch-open.json'), 'utf8')).asked, 3, 'remembered while it prepares, outside Settings');
+  assert.equal(storage.settings().applyBatchOpen, undefined, 'a batch writes nothing to Settings');
   const next = register({start: async () => ({ok: true}), applyOne: async () => ({ok: true})});   // the app quit and started again
   const said = await next.get('applyBatchState')();
   assert.deepEqual([said?.state, said?.asked], ['ended', 3], 'the next start says the batch ended with the app');
