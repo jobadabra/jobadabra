@@ -197,10 +197,12 @@ export const messages = {
   "foldItems": {"one":"{count} élément","other":"{count} éléments","many":"{count} éléments"},
   "triageAnswersCount": {
     "one": "{count} réponse requise",
-    "other": "{count} réponses requises"
+    "other": "{count} réponses requises",
+    "many": "{count} réponses requises"
   },
   "triageDetailsCount": {
     "one": "{count} information requise",
-    "other": "{count} informations requises"
+    "other": "{count} informations requises",
+    "many": "{count} informations requises"
   }
 };
