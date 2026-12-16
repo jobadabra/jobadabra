@@ -111,6 +111,9 @@ const alreadyTried = async (tab, action) => !!(await sessionGet(triedKey(tab, ac
 // What the person must do at a bot check: it is theirs to solve, and then the account button is theirs to press (a frame in the form stays after the check is solved, so the floor never learns it).
 export const botCheckNeed = named => (String(named || '').trim() ? `Solve the check, then press "${String(named).trim().slice(0, 40)}"` : 'Solve the check, then press the account button');
 // What the person is told when no password is saved for the site (account step without one: accountStepOnce). Fixed sentences of ours, never the page's.
+// The need a code page leaves for the person when the app has no code from the mail (Let me check each step, or no mail yet). Why (17 Dec 2026, coordinator): an email-first
+// sign-up's next page may ask a one-time code; it was only a log line, and the person never saw why the page waited.
+export const CODE_NEED = 'Check your e-mail for a code from this site and type it here';
 export const NO_PASSWORD_NEED = {sign_in: 'Sign in with your password for this site', sign_up: 'Choose a password and create the account'};
 const stepOf = new Map();   // tab id → the AI's step for the page being worked on (sign_in, sign_up, ...): said to the app so its card can word it
 async function giveUp(tab, host, reason, needs = '') {
@@ -178,7 +181,7 @@ async function outcomeOnce(tab, frameId, memo) {
   // the account AI named, then presses the form's button once (pressAccountButton's floors). The code is never logged; "Let me check each step": the person types it.
   if (result?.answer === 'needs_code') {
     const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
-    if (!got?.code) { decide('fill', `account code: left to the person (${got?.why || 'no answer'})`, {host}); return; }
+    if (!got?.code) { decide('fill', `account code: left to the person (${got?.why || 'no answer'})`, {host}); await giveUp(tab, host, 'a code the site e-mailed', CODE_NEED); return; }   // said once per tab: never typed or asked again in a loop
     const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
     decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
     if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code
