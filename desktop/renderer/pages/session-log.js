@@ -119,7 +119,7 @@ export function renderSessionPage() {
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     words.append(role, el('span', 'muted small ss-row-top', `${sessionCompany(entry)} · ${clockTime(entry.startedAt)}`));
-    const chips = el('div', 'ss-row-chips');
+    const chips = el('div', 'ss-row-state');
     chips.append(modeChip(entry), pill(label, tone, {dot: true}));
     li.append(sessionLogo(entry), words, chips, icon('chevron'));
     li.addEventListener('click', () => openSession(entry.id));

@@ -1308,8 +1308,8 @@ main { min-width: 0; }
    stacks two filled chips, whatever their tones; the row's dot takes the icon's 12px slot (a 1px outline replaces 1px of padding), so stacked words start on one line. */
 .mode-pill { background: none; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
 .mode-pill > .icon { width: 12px; height: 12px; flex: none; }
-.ss-row-chips > .ui-pill.dot::before { margin-inline: 3px; }
-.ss-row-chips > .mode-pill { max-width: 100%; white-space: normal; }   /* a long chip wraps inside the row, never past it */
+.ss-row-state > .ui-pill.dot::before { margin-inline: 3px; }
+.ss-row-state > .mode-pill { max-width: 100%; white-space: normal; }   /* a long chip wraps inside the row, never past it */
 .ss-subtitle { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-1); font-size: var(--fs-base); }
 /* One title, one status line (owner, 9 Dec 2026: "one status, one list, the rest folded"): the role beside the company, then what is left in words, its dot the state's tone. */
 .ss-title-role { font-size: var(--fs-xl); font-weight: 500; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: calc(-1 * var(--sp-2)); }
@@ -1342,7 +1342,7 @@ main { min-width: 0; }
 .ss-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ss-row-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The mode and the state, one column so both chips' words start on one line (owner, 5 Nov 2026); a fixed width keeps every row's chips aligned. */
-.ss-row-chips { flex: none; width: 210px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ss-row-state { flex: none; width: 210px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ss-row > .icon { flex: none; color: var(--muted); }
 .ss-main { display: flex; flex-direction: column; gap: var(--sp-3); }
 .ss-job-card { display: flex; align-items: center; gap: var(--sp-3); }

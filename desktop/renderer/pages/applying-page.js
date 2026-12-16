@@ -53,7 +53,7 @@ function paintUnsure(items, {titleOf, companyOf}) {
     actions: [{label: word('yesApplied'), primary: true, run: () => deps.sent(item)}, {label: word('notSent'), run: () => deps.notSent(item)}]}));
   const parts = [sectionHead(word('unsureTitle'), items.length, 'warn', [all]), el('p', 'muted small ap-lead', word('unsureLead')), reviewList(rows, {joined: true})];
   if (items.length > shown.length) {
-    const more = el('button', 'link small ap-more', word('showMore', {count: items.length - shown.length}));
+    const more = el('button', 'secondary small-btn ap-more', word('showMore', {count: items.length - shown.length}));
     more.addEventListener('click', () => { unsureAll = true; paintUnsure(items, {titleOf, companyOf}); });
     parts.push(more);
   }
@@ -76,7 +76,7 @@ function paintSent(jobs) {
     return {key: job.url, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
   });
-  const link = el('button', 'link small ap-see-all', word('seeApplied'));
+  const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
   link.addEventListener('click', () => deps.applied());
   box.replaceChildren(sectionHead(word('justSent'), jobs.length, 'good', [el('span', 'muted', word('lastWeek'))]), reviewList(rows, {joined: true}), link);
 }
