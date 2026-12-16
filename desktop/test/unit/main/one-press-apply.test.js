@@ -1,8 +1,10 @@
 // One press to apply (owner, 5 Nov 2026: "Preparing the kit separately by the user, without applying brings no value"): a kit is made only by Apply, on this computer.
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {draftMissing} from '../../../lib/apply.js';
+import {afterEach, test} from 'node:test';
+import {draftMissing, forgetFailedPreps} from '../../../lib/apply.js';
+
+afterEach(() => forgetFailedPreps());   // a failed preparation is skipped by the next batch for an hour (lib/apply.js): each test starts with none
 import {registerKitHandlers, stoppedWith} from '../../../lib/kit-handlers.js';
 import {dailyArgs} from '../../../lib/pipeline-args.js';
 import * as pipeline from '../../../lib/pipeline.js';
@@ -136,6 +138,7 @@ test('a batch of stopped jobs ends after three spare tries, and a job that faile
   assert.equal((await draftMissing(openJobs(['a', 'b', 'c', 'd', 'e', 'f']), 1, stopping)).done, 0);
   assert.deepEqual(asked, ['a', 'b', 'c', 'd']);
   asked.length = 0;
+  forgetFailedPreps();   // a new press an hour later: 'a' may be tried again
   await draftMissing(openJobs(['a', 'b']), 1, async ({code}) => { asked.push(code); return {ok: false}; });
   assert.deepEqual(asked, ['a']);
 });

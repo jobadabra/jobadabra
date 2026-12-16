@@ -32,14 +32,22 @@ const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit
 const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url && !closedPosting(job);   // a closed posting is never tailored (17 Dec 2026: CVs tailored for closed jobs)
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
-// Only jobs with a drafted kit (their form is already answered), best first.
+// Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30): a batch takes jobs with no session yet; a job already Applying keeps its session for its own Apply (applyOne).
+const fresh = job => job.stage !== 'Applying';
+// A job whose preparation failed, by code -> when: the next press drafts the next job instead of failing on the same one again, for an hour (the same wait as lib/ready-auto.js).
+const FAILED_PREP_MS = 60 * 60 * 1000, failedPrep = new Map();
+const failedLately = (job, now = Date.now()) => now - (failedPrep.get(job.code) ?? -Infinity) < FAILED_PREP_MS;
+/** Forgets every failed preparation: a test file's batches start from none (the app keeps them for the hour). */
+export const forgetFailedPreps = () => failedPrep.clear();
+
+// Only jobs with a drafted kit (their form is already answered) and no session yet, best first.
 export function pick(jobs, n, options = {}) {
-  return jobs.filter(job => startable(job, options) && job.kit).sort(best).slice(0, n);
+  return jobs.filter(job => startable(job, options) && fresh(job) && job.kit).sort(best).slice(0, n);
 }
 
-// The best open jobs that still have no kit: what an Apply batch drafts first when fewer than N are ready.
+// The best open jobs with no session that still have no kit, and whose preparation did not just fail: what an Apply batch drafts first when fewer than N are ready.
 export function pickMissing(jobs, n, options = {}) {
-  return jobs.filter(job => startable(job, options) && job.code && !job.kit).sort(best).slice(0, n);
+  return jobs.filter(job => startable(job, options) && fresh(job) && job.code && !job.kit && !failedLately(job)).sort(best).slice(0, n);
 }
 
 // What to say when "Tailor CVs for top matches" finds nothing to do: every open job has its CV, or there is no open job at all (then no CV is "ready").
@@ -86,6 +94,7 @@ export async function draftMissing(jobs, shortfall, prepare, report = () => {}, 
     const result = await prepare(job).catch(error => ({ok: false, error: String(error?.message || 'Application kit could not be prepared.')}));
     if (result.ok) done++;
     else why ||= result.error || '';
+    if ((!result.ok || result.stopped) && !options.signal?.aborted) failedPrep.set(job.code, Date.now());   // the job's own failure, not the batch's Stop or the AI's stop
     const refused = result.ok && result.ineligible && !options.allowIneligible;   // with the opt-in on, a not-eligible kit still starts: it is just "prepared"
     // Why (7 Nov 2026, #3424; 8 Nov 2026, owner): drafting can succeed while the kit's eligibility prevents a job from starting; keep that verdict and its reason for the batch summary. With the opt-in on it is not a refusal: the job still starts.
     outcomes.push({url: job.url, title: job.title || '', company: job.company || '', status: refused ? 'ineligible' : result.ok ? 'prepared' : 'failed', reason: String(result.ineligible || '').replace(/^\s*Not eligible:\s*/i, '') || result.error || ''});
@@ -386,7 +395,8 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     chosen = pick(jobs.filter(job => !refused.has(job.code)), n, eligibility);
   }
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
-  if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility);
+  const applying = chosen.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job)).length : 0;   // fewer new jobs than asked: the batch says how many it left to their sessions
+  if (!chosen.length) return applying ? {ok: false, alreadyApplying: applying, error: `All your open jobs are already applying (${applying}). Press Find jobs for new ones.`} : noneChosen(outcomes, why, jobs, eligibility);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
   // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.
   if (signal?.aborted) return {ok: false, stopped: true, error: 'Stopped', outcomes};
@@ -396,7 +406,8 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     const result = enqueue ? await enqueue(chosen, applyMode, eligibility) : {ok: false, error: 'Background applying is not available in this version.'};
     const queued = result.outcomes || [], queuedUrls = new Set(queued.map(item => item.url));
     const combined = [...queued, ...outcomes.filter(item => !queuedUrls.has(item.url))];
-    return combined.length ? {...result, outcomes: combined} : result;
+    const said = applying ? {alreadyApplying: applying, message: `${chosen.length} new; ${applying} already applying, left to their sessions.`} : {};
+    return combined.length ? {...result, ...said, outcomes: combined} : {...result, ...said};
   }
   await releaseEndedRuns(release, chosen.map(job => job.url));   // ended hidden-browser runs leave the list first, as in applyOne (7 Nov 2026, review of the owner's HYPE fix)
   const result = openBatchInChrome(chosen, drafted, {open, focus});
