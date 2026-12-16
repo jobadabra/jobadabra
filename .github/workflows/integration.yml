@@ -32,6 +32,12 @@ on:
       - 'desktop/lib/**'
       - 'desktop/ready-fill/**'   # the extension layer's tests import the nights' code (no-submit.mjs, night-browser.mjs, auto-night.mjs, extension-storage.mjs): #4804, a night-end fix that never ran its own guard
       - 'desktop/renderer/**'
+      - 'desktop/i18n/**'   # the app's and the renderer's words, loaded by the app and screen tests (test/guards/release/integration-paths.test.js keeps this list whole)
+      - 'desktop/practice/**'
+      - 'desktop/e2e/red-steps.mjs'
+      - 'desktop/test/tiny-dom.js'
+      - 'tools/record-env.mjs'
+      - 'tools/structure-copy.mjs'
       - 'desktop/demo/**'
       - 'desktop/cv/**'
       - 'desktop/main.js'
