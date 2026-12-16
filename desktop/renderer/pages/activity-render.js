@@ -25,7 +25,7 @@ import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns, runTime} from '../run-list.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {shared} from './shared.js';
-import {lastRunNew} from '../jobs-view.js';
+import {lastRunNew, latestRefresh, refreshStep} from '../jobs-view.js';
 import {logOf, quietNews, seeded} from '../live-log.js';
 import {nextRunsOf, showScheduleState} from './connections.js';
 import {$, show} from './core.js';
@@ -35,7 +35,7 @@ import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
 import {showStop} from '../stop-task.js';
-import {clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, nameOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
+import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, nameOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
 import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
 import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
@@ -102,7 +102,14 @@ function removeLink(run) {
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
 // The bottom bar's words for the last search: why its AI stopped, else its outcome.
-const barOutcome = run => { const stop = aiStop(run); return stop ? stopTitle(stop, getLocale()) : outcome(run, lastRunNew({runs: [run]}, shared.allJobs)); };
+const barOutcome = run => {
+  const stop = aiStop(run);
+  if (stop) return stopTitle(stop, getLocale());
+  if (run.ok === false) {
+    return stepWords(refreshStep(run)) || t('pagesCommon.findJobs');
+  }
+  return run.snapshot ? '' : outcome(run, lastRunNew({runs: [run]}, shared.allJobs));
+};
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
 /** Since when a run this app does not run has been silent, in words (renderer/live-log.js quietNews), or ''. */
 const quietWords = run => { const at = quietNews(run); return at ? t('pagesActivity.quietNews', {when: hhmm(Date.parse(at))}) : ''; };
@@ -135,6 +142,7 @@ export function renderActivity(fresh) {
   renderActionsPage(data);
   showQueuedBanner(data);
   lastActivity = data;
+  void showSearchStatus(data);
   // Settings → Automation shows the same next times beside each schedule.
   shared.nextRuns = nextRunsOf(data);
   showScheduleState(shared.nextRuns);
@@ -144,7 +152,7 @@ export function renderActivity(fresh) {
   if (!running) shared.idleSeen = true;
   else shared.logLines = seeded(running.log, shared.logLines);   // the app's copy wins when the window lost lines (reopened, ⌘R)
   const last = runs[0];
-  const lastSearch = runs.find(run => kindOf(run) === 'search');
+  const lastSearch = latestRefresh(data);
   const lastMail = runs.find(run => kindOf(run) === 'mail');
   $('activity').dataset.state = barState(running, lastSearch || lastMail || last);
   const liveLines = running ? shared.logLines : null;
@@ -161,10 +169,10 @@ export function renderActivity(fresh) {
     $('activity-meta').textContent = [duration(running.startedAt, new Date().toISOString())].filter(Boolean).join(' · ');
   } else if (lastSearch || lastMail) {
     barLabel();
-    $('activity-title').textContent = lastSearch ? (lastSearch.ok ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
+    $('activity-title').textContent = lastSearch ? (lastSearch.ok !== false ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
     // Why (owner, 8 Dec 2026): the bar says the header's and the New card's lastRunNew, not a third count; 14 Dec 2026: a search whose AI stopped says that reason instead (barOutcome), never "results unavailable".
-    $('activity-step').textContent = lastSearch ? `${clockTime(lastSearch.endedAt || lastSearch.startedAt)} · ${barOutcome(lastSearch)}` +
-      (lastSearch.ok ? '' : t('pagesActivityMore.clickWhy')) : '';
+    $('activity-step').textContent = lastSearch ? [clockTime(lastSearch.endedAt || lastSearch.startedAt), barOutcome(lastSearch)].filter(Boolean).join(' · ') +
+      (lastSearch.ok !== false ? '' : t('pagesActivityMore.clickWhy')) : '';
     // The next jobs check, unless the open panel's Upcoming checks already says it.
     $('activity-meta').textContent = [mailNote, nextSearchAt && t('pagesDynamicActivity.m24', {"nextWords": nextWords(nextSearchAt)})].filter(Boolean).join(' · ');
   } else {

@@ -19,6 +19,7 @@ export default {
   "reasonCliMissing": "{name} ist auf diesem Computer nicht installiert",
   "addKeyFirst": "Füge deinen Schlüssel hinzu, um ihn zu nutzen. Bis dahin bleibt deine KI {name}.",
   "inUse": "In Nutzung",
+  "outOfCredit": "Kein Guthaben",
   "notYet": "Noch nicht in Nutzung",
   "still": "Deine KI ist weiterhin {name}",
   "notInUse": "{name} wird noch nicht genutzt.",

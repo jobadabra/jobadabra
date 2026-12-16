@@ -4,26 +4,32 @@
 // renderer/pages/sessions.js draws it. Fed by main's 'applyBatch' event (lib/apply-batch-state.js).
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
+import {sessionTime} from './session-time.js';
+import {MODES} from './apply-settings-model.js';
 
 const w = (key, values) => t(`pagesApplyBatch.${key}`, values);
 export const STILL_AFTER_MS = 60_000;   // a step quiet this long says how long it has been working
 
 /** Why fewer jobs went on than were asked: "6 of 10: 4 no longer open, 1 not eligible", or '' when none were left out. */
-export function leftOut({asked = 0, kept = 0, left = {}} = {}) {
+export function leftOut({asked = 0, kept = 0, left = {}, error = '', leftJobs = []} = {}) {
+  const credits = leftJobs.length ? leftJobs.reduce((n, item) => n + (item.why === 'credits' ? item.count || 1 : 0), 0) : /no credit|quota/i.test(error) ? left.failed : 0;
+  if (credits) left = {...left, failed: left.failed - credits};
   const reasons = ['closed', 'ineligible', 'failed'].filter(why => left[why] > 0).map(why => w(why, {count: left[why]}));
+  if (credits) return [w('aiFailed', {count: credits}), ...reasons].join(', ');
   return reasons.length && kept < asked ? w('left', {kept, asked, reasons: reasons.join(', ')}) : '';
 }
 
 /** Whether `next` is a batch the app has just begun (its first state: preparing, reading the list) after `prev`: then "Preparing N applications in the background" is said once. */
 export const justBegun = (prev, next) => next?.state === 'preparing' && next.step === 'list' && !next.at && !(prev?.state === 'preparing' && prev.since === next.since);
-/** The toast for a batch just begun: {title, body}. */
-export const begunToast = batch => ({title: w('started', {count: batch.asked || batch.count || 0}), body: w('startedText')});
+/** The toast for a batch just begun: {title, body}; the title names the batch's apply mode ("… in the background · Full automation"). */
+// Why (17 Dec 2026, owner: the dialog closed with no word on which mode went): the mode is this batch's own pick, so the toast says it.
+export const begunToast = batch => ({title: [w('started', {count: batch.asked || batch.count || 0}), MODES.find(mode => mode.id === batch.mode)?.title].filter(Boolean).join(' · '), body: w('startedText')});
 
 /** One batch state -> {title, pill: {label, tone, dot}, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | null}, or null when there is no batch to show. */
 export function batchView(batch, now = Date.now()) {
   if (!batch || !['preparing', 'stopped', 'check'].includes(batch.state)) return null;
   if (batch.state === 'check') return {title: w('checkTitle', {count: batch.kept || batch.count || 0}), pill: {label: w('needsYou'), tone: 'warn', dot: false}, note: w('checkText'), more: leftOut(batch), share: null, action: 'check'};
-  const title = batch.state === 'stopped' ? w('stopped') : w('title', {count: batch.count || batch.asked || 0}), more = leftOut(batch);
+  const title = batch.state === 'stopped' ? [w('stopped'), sessionTime(batch.stoppedAt)].filter(Boolean).join(' · ') : w('title', {count: batch.count || batch.asked || 0}), more = leftOut(batch);
   if (batch.state === 'stopped' && batch.byYou) return {title, pill: {label: w('stopped'), tone: 'neutral', dot: false}, note: w('stoppedYou'), more, share: null, action: null};
   if (batch.state === 'stopped') return {title, pill: {label: w('stoppedPill'), tone: 'warn', dot: false}, note: String(batch.error || '').slice(0, 240), more, share: null, action: 'ai'};
   const {step = 'list', at = 0, total = 0, job = '', since = now} = batch;
@@ -32,4 +38,11 @@ export function batchView(batch, now = Date.now()) {
   const note = quiet >= STILL_AFTER_MS ? `${words} · ${w('still', {minutes: Math.max(1, minutes)})}` : words;
   const share = (step === 'kit' || step === 'tailor') && total ? Math.max(0, Math.min(1, (at - 1) / total)) : null;
   return {title, pill: {label: w('pill'), tone: 'info', dot: true}, note, more, share, action: 'stop'};
+}
+
+/** Actions and disclosure for a stopped batch, independent of the sessions list. */
+export function batchControls(batch) {
+  const view = batchView(batch);
+  const restart = view?.action === 'ai' && batch.aiStop && batch.recovered;
+  return {action: restart ? 'restart' : view?.action, jobs: batch?.leftJobs || []};
 }

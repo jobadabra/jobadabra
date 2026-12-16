@@ -2,6 +2,7 @@
 // (now, folder, status) and exporting or importing the whole profile. main.js passes in the services they share. Guards: the reset, backup and
 // import tests in desktop/test.
 import {t} from '../i18n/native.js';
+import {olderFolder, LEGACY_NAME} from './app-identity.js';
 import * as backup from './backup.js';
 import * as contactDetails from './contact.js';
 import * as pipeline from './pipeline.js';
@@ -63,6 +64,20 @@ export function registerSystemHandlers(ctx) {
     return result;
   });
   ipcMain.handle('showBackups', () => { const dir = backupsFolder(); fs.mkdirSync(dir, {recursive: true}); return shell.openPath(dir); });
+  const inspectOld = () => DEMO || process.platform !== 'darwin' || process.env.JOBADABRA_USER_DATA
+    ? null : olderFolder(app.getPath('appData'), app.getPath('userData'));
+  ipcMain.handle('olderFolder', inspectOld);
+  ipcMain.handle('trashOlderFolder', async (_, id) => {
+    const info = await inspectOld();
+    if (!info || info.id !== id) return {ok: false};
+    const folder = path.join(app.getPath('appData'), LEGACY_NAME);
+    const {response} = await dialog.showMessageBox(getWindow(), {popup: 'older-folder', type: 'warning', danger: true,
+      message: t('native.oldQuestion', {name: info.name}), detail: folder, buttons: [t('native.cancel'), t('native.oldTrash')], defaultId: 0, cancelId: 0});
+    if (response !== 1) return {cancelled: true};
+    if ((await inspectOld())?.id !== id) return {ok: false};
+    await shell.trashItem(folder);
+    return {ok: true};
+  });
   ipcMain.handle('backupStatus', () => ({at: storage.settings().lastBackupAt || null, file: storage.settings().lastBackupFile || null,
     folder: backupsFolder(), place: backup.place(backupsFolder())}));
   // Export: one file with this computer's Jobadabra data (keys only when asked: they're in plain text there).

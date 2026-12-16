@@ -19,6 +19,7 @@ export default {
   "reasonCliMissing": "{name} nu este instalat pe acest computer",
   "addKeyFirst": "Adaugă cheia ca s-o folosești. Până atunci, AI-ul tău rămâne {name}.",
   "inUse": "În folosință",
+  "outOfCredit": "Credit epuizat",
   "notYet": "Încă nefolosit",
   "still": "AI-ul tău este tot {name}",
   "notInUse": "{name} nu este încă folosit.",

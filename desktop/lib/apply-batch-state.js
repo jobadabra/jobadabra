@@ -16,11 +16,16 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
   const send = () => toWindow('applyBatch', batch ? {...batch.state} : null);
   return {
     current: () => batch?.state || null,
+    recovery(recovered) {
+      if (!batch?.state.aiStop || batch.state.byYou || batch.state.recovered === recovered) return;
+      batch.state = {...batch.state, recovered};
+      send();
+    },
     /** The person's Stop (the card's button): the batch ends before its next step, nothing queued. */
     stop() { if (!batch) return false; batch.controller.abort(); batch.state = {...batch.state, state: 'stopped', error: '', byYou: true}; send(); return true; },
-    /** A new batch of `asked` jobs. -> {signal, step(name, at, total, job), left(why, count), limited(error), within(kind, work), end()}. */
-    begin(asked) {
-      const controller = new AbortController(), state = {state: 'preparing', asked, kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', since: now()};
+    /** A new batch of `asked` jobs in apply mode `mode` ('check', 'fill', 'auto'; its start toast names it). -> {signal, step(name, at, total, job), left(why, count), limited(error), within(kind, work), end()}. */
+    begin(asked, mode = '', {jobCodes, tailorFirst} = {}) {
+      const controller = new AbortController(), state = {state: 'preparing', asked, mode, jobCodes: jobCodes?.slice(), tailorFirst: !!tailorFirst, leftJobs: [], kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', since: now()};
       const own = {controller, state};
       batch = own;
       send();
@@ -29,12 +34,31 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
         signal: controller.signal,
         step(name, at = 0, total = 0, job = '') { if (!mine() || controller.signal.aborted) return; own.state = {...own.state, step: name, at, total, job, since: now()}; batch.state = own.state; send(); },
         /** `count` jobs dropped for `why` ('closed', 'ineligible', 'failed'): the card says why fewer went on. */
-        left(why, count = 1) { if (!mine()) return; const left = {...own.state.left, [why]: (own.state.left[why] || 0) + count}; own.state = {...own.state, left, kept: Math.max(0, own.state.kept - count)}; batch.state = own.state; send(); },
+        left(why, count = 1, item = null) {
+          if (!mine()) return;
+          const {title, company, reason} = item || {};
+          const credit = /no credit|quota|credit balance|insufficient.credit/i.test(reason || (item ? own.state.error : ''));
+          const stopped = reason === 'Stopped' && own.state.aiStop;
+          const cause = why === 'failed' && (credit || (stopped && /credit|quota/i.test(own.state.error))) ? 'credits' : why;
+          const leftJobs = item ? [...own.state.leftJobs, {title, company, why: cause, count: item.count || 1}] : own.state.leftJobs;
+          const left = {...own.state.left, [why]: (own.state.left[why] || 0) + count}; own.state = {...own.state, left, leftJobs, kept: Math.max(0, own.state.kept - count)}; batch.state = own.state; send(); },
+        // The draft loop breaks on the first limit. Its report includes the remaining slots, even for jobs never attempted.
+        finishOutcomes(outcomes) {
+          if (!mine()) return;
+          for (const item of outcomes) {
+            if (['ineligible', 'failed', 'not-started'].includes(item.status)) ctx.left(item.status === 'ineligible' ? 'ineligible' : 'failed', 1, item);
+          }
+          const {step, at, total, aiStop, kept, error} = own.state;
+          if (aiStop && step === 'kit' && at && total > at && /credit|quota/i.test(error)) {
+            const remaining = Math.min(kept, total - at);
+            if (remaining) ctx.left('failed', remaining, {reason: error, count: remaining});
+          }
+        },
         /** An error from a step: the AI's "cannot go on" stops the batch. -> true when it did. */
         limited(error) {
           if (!finalAi(error) || !mine()) return false;
           controller.abort();
-          own.state = {...own.state, state: 'stopped', error: clean(error)};
+          own.state = {...own.state, state: 'stopped', stoppedAt: now(), aiStop: true, recovered: false, error: clean(error)};
           batch.state = own.state;
           send();
           return true;
@@ -77,7 +101,10 @@ export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null}) {
     signal: ctx?.signal || null,
     async run(work) {
       let result;
-      try { result = await work(); } finally { if (ctx) { for (const item of result?.outcomes || []) if (['ineligible', 'failed', 'not-started'].includes(item.status)) ctx.left(item.status === 'ineligible' ? 'ineligible' : 'failed'); ctx.end(); } }
+      try { result = await work(); } finally {
+        ctx?.finishOutcomes(result?.outcomes || []);
+        ctx?.end();
+      }
       return result;
     },
   };

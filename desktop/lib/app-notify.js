@@ -89,7 +89,7 @@ export function createAppNotify(ctx) {
     runState.pendingCloud = waiting;
     const settings = getStorage().settings();
     const cloud = cloudNextAt(settings);  // Always on: GitHub's schedule (the Mac's own is off then)
-    return {runs: shownRuns(runs), running: getRunning() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null,
+    return {runs: shownRuns(runs), running: getRunning() || cloudStop(live), queued: pipeline.queued(), lastSearchAt: settings.lastSearchAt || null, lastSearchOk: settings.lastSearchOk, lastSearchStartedAt: settings.lastSearchStartedAt,
       nextStep: settings.nextStep || null,   // what the newest Find jobs run's card says comes next (plan P3; read fresh at each redraw, renderer/pages/next-step-line.js)
       nextSearchAt: serversNextAt() ?? nextAt(settings) ?? cloud.search, nextMailAt: nextMailAt(settings) ?? cloud.mail,
       nextReadyAt: nextApplyAt(settings, 'ready'), nextApplyAt: nextApplyAt(settings, 'apply'),

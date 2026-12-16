@@ -53,6 +53,9 @@ import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
 import {onAnswerSaved} from './saved-answers.js';
 import {underWay} from './under-way.js';
+import {onKeyVerdict, onPlanVerdict} from './ai/refusals.js';
+import {inUse} from './ai-needed.js';
+import {ENGINE} from '../renderer/ai-engines.js';
 import {batchHooks, createBatchState} from './apply-batch-state.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 
@@ -131,7 +134,19 @@ export function registerApplyHandlers(ctx) {
   const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
   const batches = createBatchState({toWindow});   // the one Apply batch a person started, while it prepares
   // The batch run's kit, tailor, report and signal (lib/apply-batch-state.js batchHooks): a batch the person started (no `list`, not refused for the browser) gets its card, deadlines and the AI stop.
-  const hooksFor = (options, list, noBrowser) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1))) : null, {toWindow,
+  const answered = (engine, ok) => {
+    if (engine && engine === inUse(storage.settings())) batches.recovery(ok);
+  };
+  onKeyVerdict(({engine, ok}) => answered(engine, ok));
+  onPlanVerdict(({family, ok}) => {
+    const id = inUse(storage.settings());
+    if (ENGINE[id]?.program && ENGINE[id].family === family) answered(id, ok);
+  });
+  pipeline.onRunEnd(({result}) => {
+    const ai = result?.ai;
+    if (ai?.answered || ai?.stopped) answered(ai.engine, !ai.stopped);
+  });
+  const hooksFor = (options, list, noBrowser, applyMode) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1)), applyMode, options) : null, {toWindow,
     kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),
     tailor: options?.tailorFirst === true && tailorCv ? job => tailorCv(job.code, named(job), {show: false, quiet: true}) : null});
   const applyBatch = async (options, {list} = {}) => {
@@ -156,7 +171,7 @@ export function registerApplyHandlers(ctx) {
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
     // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a batch the person started shows in Application sessions with its real step, Stop and a deadline per
     // step, and stops at the AI's first "cannot go on" (lib/apply-batch-state.js); a scheduled run (`list`) keeps its own report.
-    const hooks = hooksFor(options, list, noBrowser);
+    const hooks = hooksFor(options, list, noBrowser, applyMode);
     const started = await hooks.run(() => trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
       hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))})));
     return hidden ? started : withNote(started);
