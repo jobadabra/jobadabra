@@ -79,7 +79,9 @@ export async function draftMissing(jobs, shortfall, prepare, report = () => {}, 
   for (const job of missing) {
     if (tries >= shortfall) break;
     const skipped = (options.skipped || 0) + outcomes.filter(item => item.status === 'ineligible').length;
-    report(`Preparing application ${Math.min(tries + 1, wanted)} of ${wanted}: ${job.title} · ${job.company} (about 20 s each${skipped ? `; ${skipped} not eligible so far, replaced` : ''})…`);
+    if (options.signal?.aborted) break;   // Stop, or the AI said it cannot go on (lib/apply-batch-state.js): no next kit
+    report(`Preparing application ${Math.min(tries + 1, wanted)} of ${wanted}: ${job.title} · ${job.company} (about 20 s each${skipped ? `; ${skipped} not eligible so far, replaced` : ''})…`,
+      {step: 'kit', at: Math.min(tries + 1, wanted), total: wanted, job: [job.title, job.company].filter(Boolean).join(' · ')});   // the same step as numbers, for the batch's card
     // Why (7 Nov 2026, #3424; R2, 8 Nov 2026): when Apply readiness rejects for one job, that job alone failed; its message stays with its outcome.
     const result = await prepare(job).catch(error => ({ok: false, error: String(error?.message || 'Application kit could not be prepared.')}));
     if (result.ok) done++;
@@ -356,7 +358,7 @@ function noneChosen(outcomes, why, jobs, eligibility) {
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
-export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {focus = openFormTab, enqueue = null, tailor = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
+export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
   n = Math.max(1, Math.min(10, Number(n) || 1));
   list = onlyThese(list, jobCodes);   // Apply to jobs… from the Jobs list's selection: only the ticked jobs (every read of the list, the redraft loop's too)
   // Why (2026-11-07, owner): one batch uses one saved eligibility choice across selection, drafting, and the reread after drafting.
@@ -367,9 +369,9 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   let drafted = 0, why = '', outcomes = [];
   const codes = new Map(jobs.map(job => [job.url, job.code]));
   const tried = new Set(), refused = new Set();   // refused: jobs whose kit the engine marked not eligible; the re-read may not show it yet, so it never decides the pick (Gitar, #3595)
-  // Why (8 Nov 2026, owner: 3 jobs drafted, all marked not eligible, nothing started): a kit's eligibility shows only after it is drafted, so the batch keeps drafting the next missing jobs until N can start (or none are left, or the extra-attempt cap).
-  while (prepare && chosen.length < n && outcomes.length < n + EXTRA_DRAFTS) {
-    const result = await draftMissing(jobs.filter(job => !tried.has(job.code)), n - chosen.length, prepare, report, {...eligibility, maxAttempts: n + EXTRA_DRAFTS - outcomes.length, skipped: outcomes.filter(item => item.status === 'ineligible').length});
+  // Why (8 Nov 2026, owner: 3 jobs drafted, all marked not eligible, nothing started): a kit's eligibility shows only after it is drafted, so the batch keeps drafting the next missing jobs until N can start, none are left, the extra-attempt cap is reached, or the batch was stopped (by the person or by the AI, 16 Dec 2026).
+  while (prepare && !signal?.aborted && chosen.length < n && outcomes.length < n + EXTRA_DRAFTS) {
+    const result = await draftMissing(jobs.filter(job => !tried.has(job.code)), n - chosen.length, prepare, report, {...eligibility, signal, maxAttempts: n + EXTRA_DRAFTS - outcomes.length, skipped: outcomes.filter(item => item.status === 'ineligible').length});
     if (!result.outcomes.length) break;
     result.codes.forEach(code => tried.add(code));
     result.outcomes.forEach((item, at) => { if (item.status === 'ineligible') refused.add(result.codes[at]); });
@@ -385,6 +387,8 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
   if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
+  // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.
+  if (signal?.aborted) return {ok: false, stopped: true, error: 'Stopped', outcomes};
   if (!chosen.length) return {ok: false, error: outcomes.at(-1).reason, outcomes};
   // Why (2026-10-28, Background apply B; 7 Nov 2026, #3424): hidden-browser mode never falls through to visible Chrome; its queue carries this batch’s captured eligibility choice and its outcomes join kit-preparation results for the dialog.
   if (mode === 'background') {

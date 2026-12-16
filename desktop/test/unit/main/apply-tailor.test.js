@@ -46,3 +46,13 @@ test('a job whose CV is there and whose letter failed gets only the letter; with
   assert.deepEqual(await run({tailored: true}, {read: {ok: false, error: 'gone'}}), {result: {ok: false, error: 'gone'}, calls: []});
   for (const [flags, given] of [[{}, {}], [{tailored: true}, {kept: null}]]) assert.deepEqual((await run(flags, given)).calls, [['both']]);
 });
+
+// Why (16 Dec 2026, owner: the batch in the background, with Stop; lib/apply-batch-state.js): a batch stopped while it prepares queues nothing, and its tailoring step tells its numbers.
+test('a stopped batch queues and opens nothing; each tailoring step carries its numbers for the batch card', async () => {
+  const controller = new AbortController(), steps = [], queued = [];
+  const result = await start(storage, {n: 2, mode: 'background', applyMode: 'fill'}, () => assert.fail('no browser opens'), async () => ({jobs: [job(1), job(2)]}), undefined, undefined, null,
+    (text, info) => { if (info) steps.push(info); }, {signal: controller.signal, release: async () => false, tailor: async each => { controller.abort(); return {ok: true, code: each.code}; },
+      enqueue: async chosen => { queued.push(...chosen); return {ok: true, outcomes: []}; }});
+  assert.deepEqual([result.ok, result.stopped, queued.length], [false, true, 0]);
+  assert.deepEqual(steps[0], {step: 'tailor', at: 1, total: 2, job: 'Role 1 · Acme'});
+});
