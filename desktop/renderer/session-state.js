@@ -45,13 +45,15 @@ export const sessionReview = (item, formReady = false) => {
   if (item.kind === 'form' || item.inChrome) return false;
   return REVIEW_WORDS.test(item.question || item.note || '') && !asksYou(item);
 };
+// The chip of a form session stuck for one of these reasons (lib/application-journey.js STUCK); 'account' has its own words in sessionState below.
+const STUCK_CHIP = {incomplete: 'needsYou', email: 'needsEmail', told: 'pageSays', other: 'openPage', site_broken: 'siteNotAnswering', ai_stopped: 'aiPausedChip'};
 // formReady: the form page says every required field is filled (the extension's ring is green): ready to submit.
 // A session whose application was submitted is finished, whatever its process did: "Submitted", never "Applying".
 export const sessionState = (item, formReady = false) => (item?.outcome === 'submitted' && !isLive(item) ? SESSION_STATE.submitted
   : item.kind === 'form' && item.accountState === 'confirm' ? [t('helperState.confirmEmail'), 'info']   // the account is made and awaits its confirmation mail
   : item.kind === 'form' && item.accountState === 'refused' && !item.stuck ? [t('helperState.signInRefused'), 'warn']   // the site refused our sign-in: tried once, never retried
   : item.kind === 'form' && item.stuck === 'stopped' ? [t('helperState.stopped'), 'warn']   // the person's Stop (the sessions page, ⌘K, the extension's own button): nothing runs until Reopen form
-  : item.kind === 'form' && item.stuck ? [item.stuck === 'account' ? (item.accountNeeds ? t('helperState.needsYou') : item.accountStep === 'sign_in' ? t('helperState.needsSignIn') : t('helperState.needsAccount')) : item.stuck === 'incomplete' ? t('helperState.needsYou') : item.stuck === 'email' ? t('helperState.needsEmail') : item.stuck === 'told' ? t('helperState.pageSays') : item.stuck === 'other' ? t('helperState.openPage') : item.stuck === 'site_broken' ? t('helperState.siteNotAnswering') : t('helperState.cannotReachForm'), 'warn']
+  : item.kind === 'form' && item.stuck ? [item.stuck === 'account' ? (item.accountNeeds ? t('helperState.needsYou') : item.accountStep === 'sign_in' ? t('helperState.needsSignIn') : t('helperState.needsAccount')) : t(`helperState.${STUCK_CHIP[item.stuck] || 'cannotReachForm'}`), 'warn']
   // Claude at work on a sign-in or sign-up page: it is creating the account, not filling the application (owner, 8 Oct 2026: "Applying").
   : item.kind !== 'form' && item.status === 'running' && item.stage === 'account' ? [t('helperState.creatingAccount'), 'info']
   : (item.kind === 'form' || item.inChrome) && !formReady && item.status === 'done' ? [t('helperState.formOpen'), 'info']   // the Apply button's session: no Claude, the form is open in Chrome

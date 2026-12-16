@@ -268,6 +268,8 @@ export const messages = {
   "pageSays": "The page says what to do",
   "openPage": "Open the page",
   "siteNotAnswering": "Site not answering",
+  "aiPausedChip": "AI paused",
+  "aiCannotAnswer": "The AI can't answer: fix it in Settings → Connections → AI, then Fill again.",
   "cannotReachForm": "Can't reach form",
   "creatingAccount": "Creating account",
   "formOpen": "Form open",

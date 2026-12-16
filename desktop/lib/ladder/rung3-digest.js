@@ -2,6 +2,7 @@
 // which answers an OUTCOME and one closed VERB, naming candidates BY NUMBER. It never writes text or an action; the code accepts a verb only when its numbers are the page's own candidates of the right kind
 // (so "it is on the page" is true by construction), else the verb is 'none' and the reason is `dropped`. press/open stay inside what the extension may already do (floors: never Submit, never a third-party sign-in).
 // The wiring (when it is asked, the card, the kept answer) belongs to the flow core; this file only asks and validates. Guard: desktop/test/unit/main/digest.test.js.
+import {stopOf} from '../ai/stop-of.js';
 import {model, priceOf} from '../ai/models.js';
 
 export const OUTCOMES = ['form', 'email', 'phone', 'link', 'login_wall', 'refused', 'expired', 'in_person', 'other'];
@@ -108,6 +109,6 @@ export async function askDigest(client, page, candidates, {model: modelName = MO
     const usd = usage.billing === 'subscription' ? 0 : Math.round(((usage.input_tokens || 0) * priceOf(usage, PRICE).input + (usage.output_tokens || 0) * priceOf(usage, PRICE).output) / 1e4) / 100;
     return {...validateDigest(raw, candidates, (page.frameCandidates || []).length), usd, raw};
   } catch (error) {
-    return {error: cleanLine(error?.message || 'AI failed', 120)};
+    return {error: cleanLine(error?.message || 'AI failed', 120), ...(stopOf(error) ? {aiStopped: stopOf(error)} : {})};   // an AI that cannot answer at all: the fill stops (lib/ai/stop-of.js)
   }
 }

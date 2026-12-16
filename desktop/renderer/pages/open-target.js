@@ -35,5 +35,6 @@ export function openTarget(target) {
     else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)
     else if (kind === 'session') openSession(value);
     else if (kind === 'card') openSetting(value);   // its page, scrolled to, the card glows (.is-arrived)
+    else if (kind === 'ai') document.dispatchEvent(new CustomEvent('use-ai-engine', {detail: value === 'builtin' ? 'free' : value}));   // the AI card switches, with its toast and Undo (pages/ai-engine.js)
   }
 }

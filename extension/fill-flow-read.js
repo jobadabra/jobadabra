@@ -3,6 +3,7 @@
 import {displayText} from './display-cache.js';
 import {backgroundPage} from './background-apply.js';
 import {apiFor, askEarly, settings} from './flow.js';
+import {aiStoppedOn} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {expandSections} from './sections.js';
@@ -71,7 +72,8 @@ export async function askPage(step) {
   const lookedAt = Date.now();
   sayStep(tab.id, 'Reading this page…'); markPage(tab.id, 'reading');   // the panel and the desktop say so at once (page-mark.js)
   const kindAsk = askKind(tab), outcomeLook = accountOutcome(tab).catch(() => {});
-  const firstAsked = (await kindAsk) || await climbOnUnsure(tab, askKind);   // unsure: the numbered digest (rung 3), not the structure rule
+  const firstAsked = (await kindAsk) || (aiStoppedOn(tab.id) ? null : await climbOnUnsure(tab, askKind));   // unsure: the numbered digest (rung 3), not the structure rule
+  if (aiStoppedOn(tab.id)) { await stopForAi(step); return false; }   // the AI cannot answer at all: stop and say so, never guess (ai-stopped.js)
   if (late(tab, gen, 'page kind')) return false;
   // The AI says the page is still being drawn (a placeholder, a cover over an empty shell): read it again once it is still, never plan a fill from it (ladder/still-drawing.js).
   const asked = await readWhileDrawing(firstAsked, {again: () => askKind(tab, {fresh: true}), still: () => pageStill(tab.id, STILL_MS), unanswered: async () => { const now = await pageShape(tab.id); return !!now && emptyShape(now); }, log: decide, host: (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })()});
@@ -87,18 +89,58 @@ export async function askPage(step) {
   return true;
 }
 
+const controlsIn = counts => ['fields', 'files', 'textareas', 'passwords', 'choices'].reduce((sum, key) => sum + (Number(counts?.[key]) || 0), 0);
+export const FORM_DRAWN_MS = 5000;   // how long a page the AI calls a form may take to draw its first field before it is called empty
+/** The page's shape once it shows a control, or the last read when none came in `waitMs` (a read that fails keeps the one before). `waitMs`, `everyMs`: a test's short clock. */
+async function formDrawn(tab, counts, {waitMs = FORM_DRAWN_MS, everyMs = 500} = {}) {
+  let last = counts;
+  for (const at = Date.now(); Date.now() - at < waitMs;) {
+    await new Promise(resolve => setTimeout(resolve, everyMs));   // a hang guard, not a pause: each look ends as soon as a field is there
+    last = (await pageShape(tab.id)) || last;
+    if (controlsIn(last) > 0) { decide('fill', 'the form drew its fields after the first read', {fields: controlsIn(last)}); return last; }
+  }
+  return last;
+}
+
+/** The fill's AI cannot answer at all (ai-stopped.js): the run ends here as a dead end the person fixes (the panel names the AI and offers the ways out). */
+async function stopForAi(step) {
+  const {tab, jobUrl, gen} = step, {deadEndHere, writeState, late} = step.flow, {reason} = aiStoppedOn(tab.id);
+  const host = (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })();
+  decide('fill', 'the AI cannot answer: the fill stops', {reason});
+  await step.flow.progress(tab.id, '', '', '');
+  if (late(tab, gen, 'ai stopped')) return;   // a newer read of this tab says its own end (read-generation)
+  await writeState(tab.id, {state: 'error', reason: 'ai_stopped'});
+  await deadEndHere(tab, jobUrl, host, 'ai_stopped', '', {reason});
+}
+
+/** The counts the correction judges: for a page called a form with no control yet, the ones once its fields are drawn. -> counts, or null when the page moved on meanwhile. */
+async function countsNow(step, calledForm) {
+  const {tab, gen, counts} = step;
+  if (!calledForm || controlsIn(counts) > 0) return counts;
+  const drawn = await formDrawn(tab, counts, step.flow.formDrawn);
+  if (step.flow.late(tab, gen, 'form drawn')) return null;
+  step.counts = drawn;
+  return drawn;
+}
+
 // Correct a contradicted kind and fill account details only outside confirmation mode.
 export async function correctPage(step) {
   const {tab, gen} = step;
-  const {counts, asked} = step, {askKind, late, forgetKind} = step.flow;
+  const {asked} = step, {askKind, late, forgetKind} = step.flow;
+  let {counts} = step;
   // What kind of page this is: the AI's word for this site and page shape (asked once, kept), in any language; the structure rule when
   // there is none (no AI, unsure). Every flow below goes by the role either one gives (docs/flows/applying.md).
   const ruled = pageRole(counts, tab.url);
   let kind = asked;
   let role = kind?.role || ruled, noted = '';   // noted: what the page is called to the app and the learning, when the fill below treats it as something else
   // Self-correction: a "form" with nothing to fill is not one. The kept answer goes; the structure rule decides this visit.
-  const controls = (Number(counts.fields) || 0) + (Number(counts.files) || 0) + (Number(counts.textareas) || 0) + (Number(counts.passwords) || 0) + (Number(counts.choices) || 0);
-  if (kind && role === 'form' && controls === 0) {
+  // Why (16 Dec 2026, owner's Ashby page, Duna): the count was read before the AI's 10-15 s judgment, while the page still drew its form by script; by then the form was there,
+  // and its right "form" was forgotten and the run ended "no form". So the fields are looked for again, for a few seconds, before a form is called empty.
+  const calledForm = !!kind && role === 'form';
+  counts = await countsNow(step, calledForm);
+  if (!counts) return false;   // the page moved on while its fields were awaited
+  const controls = controlsIn(counts);
+  if (calledForm && controls === 0) {
     await forgetKind(tab, kind, 'a form with no fields'); role = ruled;
     if (role === 'no-form') { noteSignal(tab.id, {rung: kind.rung ?? 2, signal: 'contradicted'}, controlsOf(tab.id)); kind = (await climbOnUnsure(tab, askKind)) || kind; if (late(tab, gen, 'contradicted page')) return false; role = kind?.role === 'no-form' ? 'no-form' : role; }   // the page contradicts the kept answer: a signal, so the ladder climbs (ladder/climb.js)
   }

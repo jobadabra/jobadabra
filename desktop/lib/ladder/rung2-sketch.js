@@ -11,6 +11,7 @@
 //  1. The kind is one of the fixed kinds, decided by the AI; the structure rule answers only without AI (desktop/test/unit/main/page-kind.test.js).
 //  2. A kept Apply button is pressed only on a page that shows it; a page showing none of the shape's kept buttons is asked, and an answer naming no Apply never erases them
 //     (desktop/test/unit/main/page-kind-kept-button.test.js).
+import {stopOf} from '../ai/stop-of.js';
 import {model, priceOf} from '../ai/models.js';
 import {validateAlias} from '../../shared/alias-schema.js';
 import {kindKey} from './rung1-kept.js';
@@ -276,7 +277,7 @@ async function askSketch(client, page, shape, cache, now) {
     const {dropped, ...said} = floors;
     return {kind: answer.kind, role: ROLE[answer.kind], confidence, by: 'ai', rung: 2, signal: 'confident', shape, usd, ...said, ...(dropped ? {dropped} : {})};
   } catch (error) {
-    return {error: clean(error?.message || 'AI failed', 120), shape};
+    return {error: clean(error?.message || 'AI failed', 120), shape, ...(stopOf(error) ? {aiStopped: stopOf(error)} : {})};   // an AI that cannot answer at all: the fill stops (lib/ai/stop-of.js)
   }
 }
 

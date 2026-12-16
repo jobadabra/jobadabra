@@ -14,6 +14,7 @@ import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fi
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
 import {PAGE_FILES, apiFor, clickCombos, settings, withFillSettings} from './flow.js';
+import {noteAiAnswer} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
@@ -114,6 +115,7 @@ export async function askKind(tab, {fresh = false, digest = false, shadow = fals
     if (answer == null) decide('fill', 'page kind: the app gave no answer in time', {ms: Date.now() - askedAt, digest});   // an answer WITH an error is the app's own line (server-pages.js)
     if (shadow) return answer;   // the dead-end question in shadow: no climb signal, any answer (an unsure or failed one too) goes to its log
     noteSignal(tab.id, answer, sketch.controls);   // which rung answered and with what signal: an unsure one climbs (ladder/climb.js)
+    noteAiAnswer(tab.id, answer);   // an AI that cannot answer at all stops the fill, never a climb to guesses (ai-stopped.js)
     return answer?.role ? answer : null;
   } catch (error) { decide('fill', 'page kind: the app could not be asked', {class: String(error?.name || 'Error').slice(0, 40), ms: Date.now() - askedAt, digest}); return null; }   // the class only: a message can carry page text
 }

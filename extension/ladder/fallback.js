@@ -34,7 +34,7 @@ globalThis.chrome?.tabs?.onRemoved?.addListener(forgetFallback);
 // stop: {door (the door's id), tabId, page, why, rung (the rung that decided the stop, when known)}. -> the logged fields, or null when nothing was asked.
 export async function askAtDeadEnd({door, tabId, page, why, rung} = {}) {
   const key = `${tabId} ${pageOf(page)}`;
-  if (tabId == null || asked.has(key)) return null;
+  if (tabId == null || why === 'ai_stopped' || asked.has(key)) return null;   // the AI is what stopped it: no AI question at its door (ai-stopped.js)
   asked.add(key);
   const base = {shadow: true, door, why: word(why)};
   if (rung === 3 || digestAsked(tabId, page)) {   // the digest answered on this page already: the next rung is the picture, on in the CI pool only (owner, 14 Oct 2026: the question was asked at 2 of 20 stops)
