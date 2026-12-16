@@ -131,6 +131,8 @@ export function createAutoLine({client, reserve, stopped = async () => false, se
     abandon() { at.reserving = false; at.ending = null; endOf(at, 'unknown', 'reserve_unanswered'); },
     attempt: () => at.attempt || '',
     /** The page's own proof as the site keeps it: no field value. */
+    /** The address of the form page the judge saw, for the egress floor's one opening (auto-night.mjs); '' before a judgment. */
+    permitPage: () => String(at.proof?.page || ''),
     proof: () => (at.proof ? {signature: at.proof.signature || '', submitControl: at.proof.submitControl || '', requiredComplete: at.proof.requiredComplete === true, botCheck: typeof at.proof.botCheck === 'boolean' ? at.proof.botCheck : null} : null),
   };
 }

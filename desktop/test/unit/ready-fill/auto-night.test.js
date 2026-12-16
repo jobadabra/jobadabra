@@ -10,7 +10,7 @@ const NOW = Date.now();   // clock: relative every item time is minutes or days 
 const item = (id, change = {}) => ({job: id, url: `https://jobs.example.com/acme/${id}`, session: `s-${id}`, state: 'cloud', manualOverride: false, mode: 'auto', chosenAt: new Date(NOW - 86400000).toISOString(),
   autoConfirmedAt: new Date(NOW - 3600000).toISOString(), queuedAt: NOW - 3000000, allowIneligible: false, waitMin: 0, ...change});
 const job = (id, change = {}, itemChange = {}) => ({id, url: `https://jobs.example.com/acme/${id}`, title: 'SRE', company: 'Acme', kit: {}, cv: '', letterPdf: '', item: item(id, itemChange), stage: 'Kit ready', eligible: true, ...change});
-const SKETCH = {title: 'Apply: SRE', headings: ['Apply'], controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Submit application']};
+const SKETCH = {url: 'https://jobs.example.com/acme/j1/apply', title: 'Apply: SRE', headings: ['Apply'], controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Submit application']};
 const FORM = {answer: 'ready', blocked_kind: '', needs: '', needs_kind: '', step: 'final', next_control: '', submit_control: 'Submit application', bot_check: false, login_wall: false, account_to_create: false, confidence: 0.95};
 const said = text => ({content: [{type: 'text', text: JSON.stringify(text)}], stop_reason: 'end_turn', usage: {}});
 
@@ -240,7 +240,10 @@ test('the egress floor opens its one write exactly when the gate gives the permi
   // Why (16 Dec 2026, egress floor 2/2): the container's floor refuses every submit-shaped write (jobadabra-web ready-fill/egress-floor.mjs); without this opening the permitted press is refused too.
   const pressed = floor(), s = site({jobs: [job('j1')]});
   await night(fresh(), s, {egress: pressed});
-  assert.deepEqual(pressed.opened, [['*', 30000]], 'one opening, after /reserve, for PRESS_WINDOW_MS');
+  assert.equal(pressed.opened.length, 1, 'one opening, after /reserve');
+  const [[page, ms]] = pressed.opened;
+  assert.equal(ms, 30000, 'for PRESS_WINDOW_MS');
+  assert.equal(page, 'https://jobs.example.com/acme/j1/apply', 'scoped to the form page the judge saw, never any host');
   const early = floor();
   await night(fresh(), site({jobs: [job('j1')]}), {pressEarly: true, egress: early});
   assert.deepEqual(early.opened, [], 'a page that sent early is never given an opening');

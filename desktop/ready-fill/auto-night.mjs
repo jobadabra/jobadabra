@@ -49,8 +49,8 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   const auto = line || createAutoLine({client, reserve: id => tell.reserve(id), stopped: () => tell.stopped(current?.id), sentAt: batch.sentAt, now});
   let current = null;
   // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
-  // exactly one through, to any host (a form often posts to its ATS's own API host), for the permit's own time. No permit, no opening: without this call the press is refused (fail closed).
-  const background = async body => { const reply = await auto.background(body); if (reply?.submit) egress?.allowOnce('*', PRESS_WINDOW_MS); return reply; };
+  // exactly one through, for the permitted job only: to the form page's own host, sent by that page, for the permit's own time (coordinator: scoped, never any host). No permit, no opening.
+  const background = async body => { const reply = await auto.background(body); if (reply?.submit) egress?.allowOnce(auto.permitPage(), PRESS_WINDOW_MS); return reply; };
   const standIn = await createStandIn(batch, {answer, background, pageKind: pageKindAnswer(client),
     routes: {'/extension/account-judge': body => auto.formJudge(body), '/extension/confirmation': body => auto.confirmation(body)}});
   let opened;
