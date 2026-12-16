@@ -72,7 +72,8 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   return {launchPersistentContext: async () => context, send: url => send(null, url)};
 }
 const fresh = () => ({commands: [], pages: new Map(), permits: [], receipts: [], sent: [], refused: [], closed: 0});
-const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log});
+const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress});
+const floor = () => { const opened = []; return {opened, allowOnce: (host, ms) => opened.push([host, ms])}; };
 
 test('a confirmed item that passes every check is pressed once: the site reserved it first, its own page sent through the net, the receipt confirmed it', async () => {
   const seen = fresh(), logs = [], s = site({jobs: [job('j1')]});
@@ -233,4 +234,17 @@ test('the line answers only its own owner and session, and a judgment it did not
   assert.equal((await ready()).submit, true);
   assert.equal((await pressed.confirmation({background: {...context, attempt: 'other'}})).confirmation, false);
   assert.equal(judged, 0, 'another attempt\'s page is never sent to the AI');
+});
+
+test('the egress floor opens its one write exactly when the gate gives the permit, for the permit\'s time; a refused or early page opens nothing', async () => {
+  // Why (16 Dec 2026, egress floor 2/2): the container's floor refuses every submit-shaped write (jobadabra-web ready-fill/egress-floor.mjs); without this opening the permitted press is refused too.
+  const pressed = floor(), s = site({jobs: [job('j1')]});
+  await night(fresh(), s, {egress: pressed});
+  assert.deepEqual(pressed.opened, [['*', 30000]], 'one opening, after /reserve, for PRESS_WINDOW_MS');
+  const early = floor();
+  await night(fresh(), site({jobs: [job('j1')]}), {pressEarly: true, egress: early});
+  assert.deepEqual(early.opened, [], 'a page that sent early is never given an opening');
+  const refused = floor();
+  await night(fresh(), site({jobs: [job('j1')], reserve: () => ({ok: false, error: 'limit'})}), {egress: refused});
+  assert.deepEqual(refused.opened, [], 'no reserved attempt, no opening');
 });

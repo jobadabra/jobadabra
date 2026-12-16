@@ -42,13 +42,16 @@ async function untilOutcome({auto, onStep, kick, deadline, tick, now}) {
 /**
  * Runs every job of an auto `batch` in turn. `tell` speaks to the site: result(body) -> its answer ({stop} ends the night), stepper(jobId) -> onStep(step) answering true when the owner stopped it,
  * stopped(jobId) -> true when the site says this job was stopped (asked right before a reservation), reserve(jobId) -> {ok, attempt} | {ok: false, error}, over() -> true once the night has ended, costMicro(ms).
- * `client` is the model client (night-ai.mjs siteClient), `answer` the stand-in's /extension/answer (night-ai.mjs answererFor). -> {results: Map(jobId -> outcome), guard}. Everything it opened is closed when it returns or throws.
+ * `client` is the model client (night-ai.mjs siteClient), `answer` the stand-in's /extension/answer (night-ai.mjs answererFor), `egress` the container's floor ({allowOnce(host, ms)}) or null. -> {results: Map(jobId -> outcome), guard}. Everything it opened is closed when it returns or throws.
  */
-export async function autoAll({batch, chromium, extensionDir, tell, client, answer = null, told = new Set(), log = () => {}, extraArgs = [], launchOptions = {}, jobSeconds = JOB_SECONDS, tick = 1000, now = Date.now, line = null}) {
+export async function autoAll({batch, chromium, extensionDir, tell, client, answer = null, told = new Set(), log = () => {}, extraArgs = [], launchOptions = {}, jobSeconds = JOB_SECONDS, tick = 1000, now = Date.now, line = null, egress = null}) {
   let pages = new Set();
   const auto = line || createAutoLine({client, reserve: id => tell.reserve(id), stopped: () => tell.stopped(current?.id), sentAt: batch.sentAt, now});
   let current = null;
-  const standIn = await createStandIn(batch, {answer, background: body => auto.background(body), pageKind: pageKindAnswer(client),
+  // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
+  // exactly one through, to any host (a form often posts to its ATS's own API host), for the permit's own time. No permit, no opening: without this call the press is refused (fail closed).
+  const background = async body => { const reply = await auto.background(body); if (reply?.submit) egress?.allowOnce('*', PRESS_WINDOW_MS); return reply; };
+  const standIn = await createStandIn(batch, {answer, background, pageKind: pageKindAnswer(client),
     routes: {'/extension/account-judge': body => auto.formJudge(body), '/extension/confirmation': body => auto.confirmation(body)}});
   let opened;
   try { opened = await openNightBrowser({chromium, standIn, extensionDir, extraArgs, launchOptions, owned: true, storage: {backgroundOwner: AUTO_OWNER}}); }
