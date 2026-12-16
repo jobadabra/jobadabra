@@ -168,7 +168,7 @@ export const messages = {
   "triageAfterApply": "la página que abrió Solicitar no respondió",
   "triageNeedsAnswer": "necesita tu respuesta: {names}",
   "triageUnchecked": "respuestas sin comprobar",
-  "triageUnnamed": "un campo obligatorio no tiene texto de pregunta",
+  "triageUnnamed": "un campo obligatorio sin pregunta",
   "triageNotSimple": "no es un formulario sencillo",
   "consentSaveFailed": "No se pudo guardar ahora. Puedes activarlo en Ajustes → Notificaciones.",
   "pdfWord": "PDF o Word",
@@ -194,5 +194,13 @@ export const messages = {
   "infoCount": {"one":"{count} información","other":"{count} informaciones","many":"{count} informaciones"},
   "oldSettingsCount": {"one": "{count} puntuada con ajustes antiguos", "other": "{count} puntuadas con ajustes antiguos", "many": "{count} puntuadas con ajustes antiguos"},
   "rescoreShort": "Reevaluar",
-  "foldItems": {"one":"{count} elemento","other":"{count} elementos","many":"{count} elementos"}
+  "foldItems": {"one":"{count} elemento","other":"{count} elementos","many":"{count} elementos"},
+  "triageAnswersCount": {
+    "one": "{count} respuesta pendiente",
+    "other": "{count} respuestas pendientes"
+  },
+  "triageDetailsCount": {
+    "one": "{count} dato pendiente",
+    "other": "{count} datos pendientes"
+  }
 };

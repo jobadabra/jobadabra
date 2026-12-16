@@ -145,11 +145,11 @@ export const messages = {
   "simpleForm": "Einfaches Formular",
   "canAutoApply": "Automatisch möglich",
   "couldntRead": "Nicht lesbar",
-  "triageNoLoad": "die Seite wurde nicht geladen oder war nicht lesbar",
+  "triageNoLoad": "Seite nicht geladen oder nicht lesbar",
   "triageFrame": "das Formular liegt in einem Frame",
   "triageUnknown": "die Seite ließ sich nicht einordnen",
   "triageTimeout": "hat zu lange gedauert",
-  "triageKit": "das Bewerbungspaket konnte nicht vorbereitet werden",
+  "triageKit": "Bewerbungspaket nicht vorbereitet",
   "triageFacts": "jede Antwort ist eine gespeicherte Angabe",
   "triageCaptcha": "eine Prüfung, ob Sie ein Mensch sind",
   "triageCheck": "das Formular enthält womöglich eine Prüfung",
@@ -165,7 +165,7 @@ export const messages = {
   "triageStepDrafting": "Bewerbungsmappe wird entworfen",
   "triageStepMatching": "Fragen werden abgeglichen",
   "triageStepSeconds": "{count} s",
-  "triageAfterApply": "die nach Bewerben geöffnete Seite hat nicht geantwortet",
+  "triageAfterApply": "Seite nach Bewerben antwortet nicht",
   "triageNeedsAnswer": "braucht Ihre Antwort: {names}",
   "triageUnchecked": "Antworten nicht geprüft",
   "triageUnnamed": "ein Pflichtfeld hat keinen Fragetext",
@@ -242,5 +242,13 @@ export const messages = {
   "foldItems": {
     "one": "{count} Eintrag",
     "other": "{count} Einträge"
+  },
+  "triageAnswersCount": {
+    "one": "{count} Antwort nötig",
+    "other": "{count} Antworten nötig"
+  },
+  "triageDetailsCount": {
+    "one": "{count} Angabe nötig",
+    "other": "{count} Angaben nötig"
   }
 };

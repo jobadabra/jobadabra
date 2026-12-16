@@ -274,5 +274,17 @@ export const messages = {
     "few": "{count} элемента",
     "many": "{count} элементов",
     "other": "{count} элемента"
+  },
+  "triageAnswersCount": {
+    "one": "нужен {count} ответ",
+    "few": "нужно {count} ответа",
+    "many": "нужно {count} ответов",
+    "other": "нужно {count} ответа"
+  },
+  "triageDetailsCount": {
+    "one": "нужно {count} поле",
+    "few": "нужно {count} поля",
+    "many": "нужно {count} полей",
+    "other": "нужно {count} поля"
   }
 };

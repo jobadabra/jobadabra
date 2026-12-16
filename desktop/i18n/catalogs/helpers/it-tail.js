@@ -145,7 +145,7 @@ export const messages = {
   "simpleForm": "Modulo semplice",
   "canAutoApply": "Candidatura auto",
   "couldntRead": "Non leggibile",
-  "triageNoLoad": "la pagina non si è caricata o non è leggibile",
+  "triageNoLoad": "pagina non caricata o illeggibile",
   "triageFrame": "il modulo è in un frame",
   "triageUnknown": "non è chiaro che pagina sia",
   "triageTimeout": "ha impiegato troppo",
@@ -165,10 +165,10 @@ export const messages = {
   "triageStepDrafting": "Stesura del tuo kit di candidatura",
   "triageStepMatching": "Abbinamento delle domande",
   "triageStepSeconds": "{count} s",
-  "triageAfterApply": "la pagina aperta da Candidati non ha risposto",
+  "triageAfterApply": "pagina di Candidati senza risposta",
   "triageNeedsAnswer": "serve la tua risposta: {names}",
   "triageUnchecked": "risposte non verificate",
-  "triageUnnamed": "un campo obbligatorio non ha il testo della domanda",
+  "triageUnnamed": "un campo obbligatorio senza domanda",
   "triageNotSimple": "non è un modulo semplice",
   "consentSaveFailed": "Impossibile salvare ora. Puoi attivarlo in Impostazioni → Notifiche.",
   "pdfWord": "PDF o Word",
@@ -194,5 +194,13 @@ export const messages = {
   "infoCount": {"one":"{count} informazione","other":"{count} informazioni","many":"{count} informazioni"},
   "oldSettingsCount": {"one": "{count} valutata con impostazioni precedenti", "other": "{count} valutate con impostazioni precedenti", "many": "{count} valutate con impostazioni precedenti"},
   "rescoreShort": "Rivaluta",
-  "foldItems": {"one":"{count} elemento","other":"{count} elementi","many":"{count} elementi"}
+  "foldItems": {"one":"{count} elemento","other":"{count} elementi","many":"{count} elementi"},
+  "triageAnswersCount": {
+    "one": "{count} risposta da dare",
+    "other": "{count} risposte da dare"
+  },
+  "triageDetailsCount": {
+    "one": "{count} dato mancante",
+    "other": "{count} dati mancanti"
+  }
 };

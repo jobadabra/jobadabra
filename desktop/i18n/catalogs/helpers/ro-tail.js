@@ -149,7 +149,7 @@ export const messages = {
   "triageFrame": "formularul este într-un cadru",
   "triageUnknown": "nu s-a putut stabili ce pagină este",
   "triageTimeout": "a durat prea mult",
-  "triageKit": "pachetul de candidatură nu a putut fi pregătit",
+  "triageKit": "pachetul de candidatură nu e gata",
   "triageFacts": "fiecare răspuns este un fapt salvat",
   "triageCaptcha": "o verificare că ești om",
   "triageCheck": "formularul poate conține o verificare",
@@ -258,5 +258,15 @@ export const messages = {
     "one": "{count} element",
     "few": "{count} elemente",
     "other": "{count} de elemente"
+  },
+  "triageAnswersCount": {
+    "one": "{count} răspuns necesar",
+    "other": "{count} răspunsuri necesare",
+    "few": "{count} răspunsuri necesare"
+  },
+  "triageDetailsCount": {
+    "one": "{count} detaliu necesar",
+    "other": "{count} de detalii necesare",
+    "few": "{count} detalii necesare"
   }
 };

@@ -124,7 +124,8 @@ test('the statuses: Can auto-apply, Needs you, Couldn\'t read, each with a sub-s
 test('a simple form that lacks saved details says which, three at most and the rest as a count', () => {
   const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null, simple: true, why: ''};
   const some = labels => ({...look, match: {missing: labels.map(label => ({kind: 'detail', label})), unjudged: 0}});
-  assert.deepEqual(chipOf(some(['Notice period'])), {label: 'Simple form', tone: 'info', detail: 'needs your details: Notice period'});
+  assert.deepEqual(chipOf(some(['Notice period'])), {label: 'Simple form', tone: 'info', detail: 'needs your details: Notice period', short: '1 detail needed'});   // the row says the count; the names are its tooltip
+  assert.equal(chipOf(some(['Phone', 'Street', 'Notice period', 'Postal code', 'City'])).short, '5 details needed');
   assert.equal(chipOf(some(['Phone', 'Street', 'Notice period', 'Postal code', 'City'])).detail, 'needs your details: Phone, Street, Notice period +2');
   assert.equal(chipOf(some(['Phone', 'Phone'])).detail, 'needs your details: Phone', 'the same detail asked twice is said once');
   assert.equal(chipOf({...look, match: {missing: [], unjudged: 0}}).detail, 'nothing needed from you');

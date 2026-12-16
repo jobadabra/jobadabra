@@ -145,11 +145,11 @@ export const messages = {
   "simpleForm": "Formulaire simple",
   "canAutoApply": "Candidature auto",
   "couldntRead": "Illisible",
-  "triageNoLoad": "la page ne s'est pas chargée ou n'a pas pu être lue",
+  "triageNoLoad": "page non chargée ou illisible",
   "triageFrame": "le formulaire est dans un cadre",
   "triageUnknown": "impossible de dire ce qu'est cette page",
   "triageTimeout": "trop long",
-  "triageKit": "le dossier de candidature n’a pas pu être préparé",
+  "triageKit": "dossier de candidature non préparé",
   "triageFacts": "chaque réponse est un fait enregistré",
   "triageCaptcha": "une vérification que vous êtes humain",
   "triageCheck": "le formulaire contient peut-être une vérification",
@@ -168,7 +168,7 @@ export const messages = {
   "triageAfterApply": "la page ouverte par Postuler n’a pas répondu",
   "triageNeedsAnswer": "a besoin de votre réponse : {names}",
   "triageUnchecked": "réponses non vérifiées",
-  "triageUnnamed": "un champ obligatoire n'a pas de texte de question",
+  "triageUnnamed": "un champ obligatoire sans question",
   "triageNotSimple": "pas un formulaire simple",
   "consentSaveFailed": "Enregistrement impossible pour l’instant. Vous pouvez l’activer dans Paramètres → Notifications.",
   "pdfWord": "PDF ou Word",
@@ -194,5 +194,13 @@ export const messages = {
   "infoCount": {"one":"{count} info","other":"{count} infos","many":"{count} infos"},
   "oldSettingsCount": {"one": "{count} notée avec d’anciens réglages", "other": "{count} notées avec d’anciens réglages", "many": "{count} notées avec d’anciens réglages"},
   "rescoreShort": "Réévaluer",
-  "foldItems": {"one":"{count} élément","other":"{count} éléments","many":"{count} éléments"}
+  "foldItems": {"one":"{count} élément","other":"{count} éléments","many":"{count} éléments"},
+  "triageAnswersCount": {
+    "one": "{count} réponse requise",
+    "other": "{count} réponses requises"
+  },
+  "triageDetailsCount": {
+    "one": "{count} information requise",
+    "other": "{count} informations requises"
+  }
 };
