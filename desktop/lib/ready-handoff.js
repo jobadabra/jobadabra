@@ -24,7 +24,7 @@ export function nightOf(given) {
 
 /** The answers a hidden-browser page already held (live.mjs SNAPSHOT fields), as the night's answers, so the person's browser types them back with no AI and no
  * retyping. Pure. Text, text area and dropdown with a value, and the checked radio of a group by its name; a checkbox (a consent box) stays the person's, as does
- * every empty field. Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
+ * every empty field, and a dropdown still on its placeholder or first default option. Why (16 Dec 2026, owner: "when I try to finish the missing fields/steps, it basically starts a new session from scratch"): only our server's
  * runs carried answers, so a local hand-over's form was read and asked again. */
 export function answersFromSnapshot(fields = []) {
   const answer = (field, label, value) => ({field: String(field).slice(0, 200), label: String(label || '').slice(0, 300),
@@ -34,6 +34,7 @@ export function answersFromSnapshot(fields = []) {
     const key = each?.id || each?.name;
     if (!key || ['hidden', 'submit', 'button', 'checkbox', 'reset', 'image'].includes(each.type)) continue;
     if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown)); continue; }
+    if (String(each.type).startsWith('select') && each.picked !== true) continue;   // its placeholder or first default option: nothing was chosen
     const value = each.shown || (typeof each.value === 'string' ? each.value.trim() : '');
     if (value) out.push(answer(key, each.label, value));
   }

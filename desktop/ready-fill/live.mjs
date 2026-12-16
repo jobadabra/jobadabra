@@ -125,7 +125,8 @@ const SNAPSHOT = `(() => {
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
   return {fields: [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')].map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
-      shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : ''})),
+      shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
+      picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 : undefined})),   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
     files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};

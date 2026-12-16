@@ -10,7 +10,9 @@ test('scenario: Open in my browser from the hidden browser: what the page held i
   clear();
   const fields = [
     {id: 'first_name', name: 'first_name', type: 'text', value: 'Ada', label: 'First name', shown: ''},
-    {id: 'country', name: 'country', type: 'select-one', value: 'CH', label: 'Country', shown: 'Switzerland'},
+    {id: 'country', name: 'country', type: 'select-one', value: 'CH', label: 'Country', shown: 'Switzerland', picked: true},
+    {id: 'title', name: 'title', type: 'select-one', value: '', label: 'Title', shown: 'Select…', picked: false},
+    {id: 'source', name: 'source', type: 'select-one', value: 'web', label: 'How did you hear', shown: 'Website', picked: false},
     {id: 'why', name: 'why', type: 'textarea', value: 'I build tools.', label: '', shown: ''},
     {id: 'remote_yes', name: 'remote', type: 'radio', value: true, label: 'Remote?', shown: 'Yes'},
     {id: 'remote_no', name: 'remote', type: 'radio', value: false, label: 'Remote?', shown: 'No'},
@@ -20,13 +22,13 @@ test('scenario: Open in my browser from the hidden browser: what the page held i
   ];
   const answers = answersFromSnapshot(fields);
   assert.deepEqual(answers.map(a => [a.field, a.answer.value]), [['first_name', 'Ada'], ['country', 'Switzerland'], ['why', 'I build tools.'], ['remote', 'Yes']],
-    'a dropdown by its shown words, a radio group by its name; the empty field, the consent box and a hidden input are not answered');
+    'a dropdown by its shown words, a radio group by its name; the empty field, the consent box, a hidden input and a dropdown on its placeholder or first default are not answered');
   assert.ok(answers.every(a => a.answer.use === 'fill' && a.answer.confidence === 'high' && a.answer.fact === 'none'));
-  keep({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields, files: []}, night: {role: 'form', answers}}, []);
+  keep({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields, files: []}, night: {role: '', answers}}, []);
   const found = nightAnswers(PAGE, [{field: 'first_name', label: 'First name *'}, {field: 'why', label: 'Why us?'}, {field: 'country', label: 'Country'}, {field: 'remote', label: 'Remote?'},
     {field: 'consent', label: 'I agree'}, {field: 'salary', label: 'Expected salary'}]);
   assert.deepEqual(found.answers.map(a => [a.field, a.value]), [['first_name', 'Ada'], ['why', 'I build tools.'], ['country', 'Switzerland'], ['remote', 'Yes']],
     'by its own id, whatever the label reads now');
   assert.deepEqual(found.rest.map(f => f.field), ['consent', 'salary'], 'only the 2 left go on: the consent box and the empty field');
-  assert.equal(nightKind(PAGE), 'form', 'the page kind is the form: no AI read of it');
+  assert.equal(nightKind(PAGE), '', 'no page kind is claimed: the hidden browser may have stopped on a posting or a sign-in page, so its kind is read as usual');
 });

@@ -147,7 +147,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (!handed?.ok) return {ok: false, error: 'This application\'s hidden form could not be handed over. Try again.'};
     const kept = handed.handoff || await cloudRunsOf(storage)?.handoff(old.id);   // a form our server filled has no hidden tab here: its hand-off is there
     // A local hand-over carries no answers of its own (only our server's runs do): the page's own filled fields become them, typed back with no AI (ready-handoff.js answersFromSnapshot).
-    if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: 'form', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
+    // No page kind: the hidden browser may have stopped on a posting or a sign-in page, so the person's Chrome reads its kind as usual (Claude review on #4819).
+    if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: '', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
     return restartAs(old, 'chrome');
   };
   checkedSessions.handle('sessionRestart', async (_, id) => {
