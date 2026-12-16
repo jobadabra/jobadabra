@@ -52,10 +52,11 @@ class ScoreTailoredTest(unittest.TestCase):
         answers = [{1: 'no'}, {1: 'no'}]   # the tailored CV, then the main CV asked about the one item only
         ai = client({})
         ai.messages.create.side_effect = [client(states).messages.create() for states in answers]
-        after, _ = score_tailored.apply(ai, 'm', first, 'tailored', main='main')
+        after, usage = score_tailored.apply(ai, 'm', first, 'tailored', main='main')
         self.assertEqual(after['score'], first['score'])
         self.assertEqual(after['requirements'][0]['shown_in'], first['requirements'][0]['shown_in'])
         self.assertIn('main', ai.messages.create.call_args_list[1].kwargs['messages'][0]['content'])
+        self.assertEqual((usage.input_tokens, usage.output_tokens), (2, 2), 'both checks are counted')
 
     def test_a_need_the_main_cv_shows_and_the_tailored_one_left_out_still_costs(self):
         first = scored()

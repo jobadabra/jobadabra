@@ -88,17 +88,17 @@ export function cvFactsOf(storage) {
 
 /**
  * The extension's environment on this Mac (app-core/src/extension.js `env`): the job's kit, the Profile and answers texts, the AI client, and the one irreversible step `markApplied`.
- * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
+ * `submitted` ends the session behind a confirmed submit. Tests inject `find` (the job list's lookup), `readJobs` (the fresh job-list read behind it), `setStatus` (saves the stage) and `runs` (the store holding the fill rows); the defaults are the real ones.
  * Failures: `markApplied` returns {ok: false, error} when the job is unknown or its stage cannot be saved; a fill row that cannot be stamped Submitted is logged and never undoes Applied.
  */
-export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns} = {}) {
+export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
   const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))); };
-  const find = injected || (async url => inList((await pipeline.jobs(storage)).jobs, url));
-  // Why (17 Dec 2026, owner's app.log: /extension/kit held 36 s during a batch): the kit's look-up waited for a whole job-list read; it reads the
-  // list the window last read (lib/view-cache.js), and reads afresh only when there is none. A job missing from it answers "not tracked" at once.
-  const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; return kept ? inList(kept, url) : find(url); });
+  const find = injected || (async url => inList((await readJobs(storage)).jobs, url));
+  // Why (17 Dec 2026, owner's app.log: /extension/kit held 36 s during a batch): the kit's look-up waited for a whole job-list read; it looks in the
+  // list the window last read (lib/view-cache.js) first, and reads afresh only for a job not in it (one added since: Gitar on #4820).
+  const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; return (kept && inList(kept, url)) || find(url); });
   // Notion only when it is the store (lib/store): with the data on this Mac nothing reaches a Notion still connected.
   const notionTexts = notionGate.notionInUse(storage);
   const notionToken = notionTexts ? storage.secret('NOTION_TOKEN') : '';

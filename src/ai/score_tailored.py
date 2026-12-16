@@ -7,7 +7,7 @@ import json
 import sys
 
 from ..press import stage
-from . import engine, score_evidence
+from . import cost, engine, score_evidence
 
 SEEN = ['cv', 'cv_partly', 'no']
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['shown'], 'properties': {'shown': {
@@ -71,7 +71,8 @@ def apply(client, model, data, cv, main=None):
     lost = dropped(data, answers)
     main = score_evidence.main_cv() if main is None and lost else main
     if lost and main:
-        before, _ = ask(client, model, main, list(lost.values()))
+        before, again = ask(client, model, main, list(lost.values()))
+        usage = cost.combined(usage, again)   # both checks are metered
         for asked, number in enumerate(lost):
             if before.get(asked, (None,))[0] not in ('cv', 'cv_partly'):
                 answers.pop(number, None)   # the main CV does not show it either (or gave no answer): not something the tailoring took away
