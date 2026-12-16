@@ -21,6 +21,7 @@ const modules={
     applyTailoring:()=>({cv:{name:'Candidate <keep>'},warnings:root().warnings,review:[]}),writeHtml:record('fake-html',()=>'/fictional/render.html'),
     save:record('fake-save'),savePages:record('fake-pages'),pdfPath:()=>'/fictional/result.pdf'},
   'cv-inplace-run.js':{prepare:forbidden('read real CV'),make:forbidden('edit real CV')},
+  'cv-template-note.js':{templateNote:record('template-note')},   // the one-time notice of a CV file that can't be edited (lib/cv-template-note.js)
   'tailor-feedback.js':{wishOf},
   'experience.js':{withExtras:(_storage,base)=>base,knownText:()=> 'Canonical facts'},
   'files.js':{tailoredToApplication:async(...args)=>{root().calls.push(['fake-notion',...args]);return root().inNotion;}},
@@ -235,5 +236,6 @@ test('Tailor CV reports how it ended to Flow health: done, its step and reason w
   await p.tailorCv('J1', 'SRE · Acme');
   Object.assign(p.state, {missingCV: false, job: {ok: false, error: 'The posting is gone'}});
   await p.tailorCv('J1', 'SRE · Acme');
-  assert.deepEqual(ends, [['you', 'ok', 'print', ''], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'cv', 'no-cv'], ['you', 'failed', 'posting', 'no-posting']]);
+  // The rig has no PDF reader, so its good tailoring came from the template: the ok end says why (lib/flow-health.js tailor notes, 17 Dec 2026).
+  assert.deepEqual(ends, [['you', 'ok', 'print', 'template-no-reader'], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'cv', 'no-cv'], ['you', 'failed', 'posting', 'no-posting']]);
 });
