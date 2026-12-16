@@ -155,3 +155,11 @@ def week_part(report, data, day, locale='en'):
     return {'id': 'week', 'row': 'app-weekly', 'title': say('week'), 'listTitle': say('toChange'), 'figures': figures,
             'lines': [action_of(change) for change in (report.get('change') or [])[:3] if action_of(change)],
             'more': {'text': say('fullReportShort'), 'url': OPEN_ACTIVITY}, 'keys': [f'week:{day}'], 'once': True}
+
+
+def insight_part(insight, row_id, locale='en'):
+    """The day's insight as one part of the daily e-mail (jobadabra-web shared/daily-mail.js, kind 'note'): the finding, then the next step (owner, 16 Dec 2026:
+    "these parts are too wordy"). Its evidence, sample size, confidence and basis stay in the app and in the Telegram card."""
+    say = lambda key: notification_language.render(key, {}, locale=locale)
+    return {'id': 'insight', 'row': '', 'n': 0, 'short': '', 'title': f"💡 {say('insight.title')}", 'once': True, 'keys': [f'i:{row_id}'[:40]],
+            'lines': [insight['headline'], f"{say('notice.nextStep')}: {insight['action']}"]}
