@@ -407,5 +407,9 @@ export const messages = {
   "licenseDays": {
     "one": "{count} day left",
     "other": "{count} days left"
-  }
+  },
+  "youFinish": {"one": "You finish: {count} field left", "other": "You finish: {count} fields left"},
+  "filledOf": "Jobadabra filled {done} of {of}",
+  "showIt": "Show it",
+  "thingsLeft": {"one": "{count} thing left: {list}. Then press the page's Submit.", "other": "{count} things left: {list}. Then press the page's Submit."}
 };

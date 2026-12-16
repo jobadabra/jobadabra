@@ -79,8 +79,12 @@ export function liveCard(background = {}, facts = null, {note = '', at = clock, 
       note: t('helperFlow.submitIsYou'), input: true, filling: '', submit: {on: true, hint: ''}, marks: false};
   }
   const judged = background.state === 'ready_for_review';
-  return {kind: 'review', live: true, title: t('helperFlow.reviewFilled'), meta: filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'), pill: pillOf(background, cancelling),
-    tone: 'warn', frame: '', note: judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'),
+  // Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown): with fields left, the card says how many
+  // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
+  const yours = left > 0;
+  return {kind: 'review', live: true, title: yours ? t('helperFlow.youFinish', {count: left}) : t('helperFlow.reviewFilled'),
+    meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
+    pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
 }
 

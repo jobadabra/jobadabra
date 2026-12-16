@@ -377,5 +377,9 @@ export const messages = {
   "scoresOld": {"one":"{jobs} è stata valutata con le impostazioni di ricerca precedenti.","other":"{jobs} sono state valutate con le impostazioni di ricerca precedenti.","many":"{jobs} sono state valutate con le impostazioni di ricerca precedenti."},
   "applyCount": {"one":"Candidati a {count} offerta","other":"Candidati a {count} offerte","many":"Candidati a {count} offerte"},
   "requiredLeft": {"one":"{count} campo obbligatorio rimasto","other":"{count} campi obbligatori rimasti","many":"{count} campi obbligatori rimasti"},
-  "licenseDays": {"one":"{count} giorno rimasto","other":"{count} giorni rimasti","many":"{count} giorni rimasti"}
+  "licenseDays": {"one":"{count} giorno rimasto","other":"{count} giorni rimasti","many":"{count} giorni rimasti"},
+  "youFinish": {"one": "Tocca a te: {count} campo mancante", "other": "Tocca a te: {count} campi mancanti", "many": "Tocca a te: {count} campi mancanti"},
+  "filledOf": "Jobadabra ne ha compilati {done} su {of}",
+  "showIt": "Mostra",
+  "thingsLeft": {"one": "Manca {count} cosa: {list}. Poi premi Invia sulla pagina.", "other": "Mancano {count} cose: {list}. Poi premi Invia sulla pagina.", "many": "Mancano {count} cose: {list}. Poi premi Invia sulla pagina."}
 };

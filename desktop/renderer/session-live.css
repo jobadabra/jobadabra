@@ -42,3 +42,6 @@
 .live-empty-words p { margin: 0; }
 .live-view[data-stage='off'] .live-empty > button { flex: none; }
 .live-view:not(.is-watching) .live-filling { position: static; }
+/* Show it (16 Dec 2026): the fields left, named in a banner and numbered on the page (pages/session-live.js). */
+.live-left { margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+.live-mark-n { position: absolute; left: -12px; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--warn); color: var(--on-bright); font-weight: 700; font-size: 12px; line-height: 22px; text-align: center; }
