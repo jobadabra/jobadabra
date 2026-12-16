@@ -27,6 +27,7 @@ function stuckStep(item) {
   if (item.stuck === 'stopped') return item.note || t('helperState.stoppedYou');
   if (item.stuck === 'account') return item.note || t('helperState.siteNeedsAccount');
   if (item.stuck === 'incomplete') return item.note || t('helperState.nothingCouldFill');
+  if (item.stuck === 'ai_stopped') return t('helperState.aiCannotAnswer');   // the AI line on Jobs and Focus names which AI and why (lib/ai-paused.js)
   if (INFORM_STUCK.includes(item.stuck)) return item.note || (item.stuck === 'site_broken' ? t('helperState.siteNoAnswer') : t('helperState.pageSays'));   // the address is in the note: nothing is sent for you
   if (item.stuck === 'no-form') return /^Needs you:/.test(item.note || '') ? item.note : t('helperState.noFormYet');   // a bot check in front of the form says so
   return '';

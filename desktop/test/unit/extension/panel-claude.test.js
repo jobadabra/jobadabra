@@ -55,3 +55,9 @@ test('a page that tells the person what to do has no page for Claude to finish e
 test('a page the ladder could not read has no page for Claude to finish either: nothing offered', () => {
   assert.equal(next(info({stuck: 'other'}), fresh()).view, 'hidden');
 });
+
+// Owner, 16 Dec 2026: "Stop, say it and offer buttons on how to fix it" · "fall back to built-in Ai... Or just redirect to Settings -> AI".
+test('the AI cannot answer: the panel says so with its ways out, whatever Claude\'s state; never a Claude offer, which needs an AI too', () => {
+  for (const extra of [{}, {on: false}, {takeover: false}, {auto: true, consent: true}]) assert.equal(next(info({stuck: 'ai_stopped', ...extra}), fresh()).view, 'ai', JSON.stringify(extra));
+  assert.equal(next(info({stuck: 'ai_stopped'}), fresh(), 'myself').view, 'ai', 'not something to dismiss: the fill cannot go on without it');
+});

@@ -17,10 +17,11 @@ export const resolved = value => isEnding(value) && value !== UNRESOLVED;
 // The ending each "can't reach" reason names (every give-up's report, through ladder/dead-end.js deadEnd; the app reads the same reasons: desktop/lib/session-flow.js). A wall is 'handed'
 // only when the run names exactly what the person must do (needs: a bot check, the account step's need); with no named need it is a stop with no reason. Guard: app-core/test/endings.test.js
 // fails when the extension sends a reason that is not here.
-export const STUCK_REASONS = ['email', 'told', 'other', 'account', 'no-form', 'incomplete', 'site_broken'];
+export const STUCK_REASONS = ['email', 'told', 'other', 'account', 'no-form', 'incomplete', 'site_broken', 'ai_stopped'];
 export function endingOfStuck(why, needs = '') {
   if (why === 'email' || why === 'told') return 'told';
-  if (why === 'site_broken') return 'site_broken';   // an error page or one that could not be read, loaded again first (ladder/site-broken.js)
+  if (why === 'site_broken') return 'site_broken';
+  if (why === 'ai_stopped') return 'handed';   // the AI cannot answer (no credit, a refused key): the person fixes one named thing, then Fill again (ai-stopped.js)   // an error page or one that could not be read, loaded again first (ladder/site-broken.js)
   if (why === 'account' || why === 'no-form') return String(needs || '').trim() ? 'handed' : UNRESOLVED;
   return UNRESOLVED;   // other (the ladder ended with nothing to say), incomplete (nothing filled, required fields left), anything not listed
 }
@@ -33,7 +34,7 @@ export const CAUSES = {
   email: 'apply by email', told: 'the page says how to apply', eligibility: 'an eligibility question ends it', 'login-wall': 'a sign-in to an existing account',
   'bot-check': 'a bot check', 'site-gone': 'the posting is gone', 'site-refused': 'the site refused us', site_broken: 'the page could not be read',
   account: 'an account page, left to the person', 'no-form': 'no form on this page', incomplete: 'nothing filled, required fields left', other: 'the ladder ended with nothing to say',
-  'no-reason': 'stopped with no reason',
+  'no-reason': 'stopped with no reason', ai_stopped: 'the AI cannot answer (no credit, a refused key, signed out)',
   'account-first': 'held: an account the pool never creates', 'account-step': 'held: the account step the pool never passes', 'bot-wall': 'held: a bot wall on a CI address'};
 
 // The endings worst first (the order the Resolution table sorts by; 'held' is the test's own hold, never measured), each in plain words for the table's key and its hover.

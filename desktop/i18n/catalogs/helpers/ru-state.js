@@ -268,6 +268,8 @@ export const messages = {
   "pageSays": "На странице указано, что делать",
   "openPage": "Открыть страницу",
   "siteNotAnswering": "Сайт не отвечает",
+  "aiPausedChip": "ИИ на паузе",
+  "aiCannotAnswer": "ИИ не может ответить: исправьте в Настройки → ИИ и заполните снова.",
   "cannotReachForm": "Форма недоступна",
   "creatingAccount": "Создание аккаунта",
   "formOpen": "Форма открыта",

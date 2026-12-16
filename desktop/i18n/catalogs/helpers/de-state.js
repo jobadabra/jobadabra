@@ -268,6 +268,8 @@ export const messages = {
   "pageSays": "Die Seite sagt, was zu tun ist",
   "openPage": "Seite öffnen",
   "siteNotAnswering": "Website antwortet nicht",
+  "aiPausedChip": "KI pausiert",
+  "aiCannotAnswer": "Die KI kann nicht antworten: in Einstellungen → KI beheben, dann erneut ausfüllen.",
   "cannotReachForm": "Formular nicht erreichbar",
   "creatingAccount": "Konto wird erstellt",
   "formOpen": "Formular offen",

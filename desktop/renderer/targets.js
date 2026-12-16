@@ -39,6 +39,7 @@ export function clean(target) {
   if (typeof target.item === 'string' && /^[0-9a-f]{16}(?:[0-9a-f]{16})?$/.test(target.item)) out.item = target.item;
   if (typeof target.session === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(target.session)) out.session = target.session;
   if (typeof target.card === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(target.card)) out.card = target.card;
+  if (out.card === 'ai' && target.ai === 'builtin') out.ai = 'builtin';   // the panel's "Use the Built-in AI" (lib/ext-server-handlers.js CARD_ASKS)
   return Object.keys(out).length ? out : null;
 }
 
@@ -48,5 +49,5 @@ export function plan(target) {
   if (!t) return [];
   return [...(t.run !== undefined ? [`run:${t.run}`] : t.activity ? ['activity'] : []), ...(t.view ? [`view:${t.view}`] : []),
     ...(t.tab ? [`tab:${t.tab}`] : []), ...(t.section ? [`section:${t.section}`] : []), ...(t.job ? [`job:${t.job}`] : []), ...(t.item ? [`item:${t.item}`] : []), ...(t.session ? [`session:${t.session}`] : []),
-    ...(t.card ? [`card:${t.card}`] : [])];
+    ...(t.card ? [`card:${t.card}`] : []), ...(t.ai ? [`ai:${t.ai}`] : [])];
 }

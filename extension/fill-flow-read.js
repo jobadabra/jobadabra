@@ -3,6 +3,7 @@
 import {displayText} from './display-cache.js';
 import {backgroundPage} from './background-apply.js';
 import {apiFor, askEarly, settings} from './flow.js';
+import {aiStoppedOn} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {expandSections} from './sections.js';
@@ -71,7 +72,8 @@ export async function askPage(step) {
   const lookedAt = Date.now();
   sayStep(tab.id, 'Reading this page…'); markPage(tab.id, 'reading');   // the panel and the desktop say so at once (page-mark.js)
   const kindAsk = askKind(tab), outcomeLook = accountOutcome(tab).catch(() => {});
-  const firstAsked = (await kindAsk) || await climbOnUnsure(tab, askKind);   // unsure: the numbered digest (rung 3), not the structure rule
+  const firstAsked = (await kindAsk) || (aiStoppedOn(tab.id) ? null : await climbOnUnsure(tab, askKind));   // unsure: the numbered digest (rung 3), not the structure rule
+  if (aiStoppedOn(tab.id)) { await stopForAi(step); return false; }   // the AI cannot answer at all: stop and say so, never guess (ai-stopped.js)
   if (late(tab, gen, 'page kind')) return false;
   // The AI says the page is still being drawn (a placeholder, a cover over an empty shell): read it again once it is still, never plan a fill from it (ladder/still-drawing.js).
   const asked = await readWhileDrawing(firstAsked, {again: () => askKind(tab, {fresh: true}), still: () => pageStill(tab.id, STILL_MS), unanswered: async () => { const now = await pageShape(tab.id); return !!now && emptyShape(now); }, log: decide, host: (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })()});
@@ -98,6 +100,16 @@ async function formDrawn(tab, counts, {waitMs = FORM_DRAWN_MS, everyMs = 500} = 
     if (controlsIn(last) > 0) { decide('fill', 'the form drew its fields after the first read', {fields: controlsIn(last)}); return last; }
   }
   return last;
+}
+
+/** The fill's AI cannot answer at all (ai-stopped.js): the run ends here as a dead end the person fixes (the panel names the AI and offers the ways out). */
+async function stopForAi(step) {
+  const {tab, jobUrl} = step, {deadEndHere, writeState} = step.flow, {reason} = aiStoppedOn(tab.id);
+  const host = (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })();
+  decide('fill', 'the AI cannot answer: the fill stops', {reason});
+  await step.flow.progress(tab.id, '', '', '');
+  await writeState(tab.id, {state: 'error', reason: 'ai_stopped'});
+  await deadEndHere(tab, jobUrl, host, 'ai_stopped', '', {reason});
 }
 
 /** The counts the correction judges: for a page called a form with no control yet, the ones once its fields are drawn. -> counts, or null when the page moved on meanwhile. */

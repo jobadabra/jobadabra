@@ -15,6 +15,9 @@
   // mem is what was decided on this page: {phase: null | 'consent' | 'countdown' | 'sent', dismissed}. Pure: the tests drive it.
   const INFORM = ['email', 'told', 'other', 'site_broken'];   // the page says what to do, or the site is broken: no Claude offer (desktop/lib/application-journey.js INFORM; desktop/test/unit/extension/stuck-reasons.test.js)
   function next(info, mem, action = null) {
+    // Why (16 Dec 2026, owner: "Stop, say it and offer buttons on how to fix it" · "fall back to built-in Ai... Or just redirect to Settings -> AI"): the fill's AI cannot answer
+    // at all (no credit, a refused key, signed out): the fill stopped, and this says why with the two ways out; no Claude offer, it would need an AI too.
+    if (info.stuck === 'ai_stopped') return {view: 'ai', mem};
     if (!info.stuck || INFORM.includes(info.stuck)) return {view: 'hidden', mem: {phase: null, dismissed: false}};
     // Claude's takeover is off (the app's flag, sent with each report): where Claude was offered, a visible "Report this form" button (owner, 15 Oct 2026).
     if (info.takeover === false) return {view: info.report ? 'report' : 'needs', mem};
@@ -53,6 +56,7 @@
   function act(action) {
     if (!last) return;
     if (action === 'needs') { last.needs?.(); return; }
+    if (action === 'ai-builtin' || action === 'ai-settings') { send({type: 'panelOpenApp', session: action === 'ai-builtin' ? 'setup:ai-builtin' : 'setup:ai'}).catch(() => {}); return; }   // the app opens Settings → AI (and switches there: lib/ext-server-handlers.js CARD_ASKS)
     const before = mem.phase, result = next(last, mem, action);
     mem = result.mem;
     if (result.view === 'sent' && before !== 'sent') {
@@ -77,6 +81,10 @@
     if (view === 'hidden') { box.replaceChildren(); return; }
     if (view === 'report') {
       box.replaceChildren(el('p', {}, stopped ? t("claude.stopped", 'Stopped by you.') : t("claude.stuck", 'The extension is stuck on this page.')));   // one Report on the panel: the footer's (review.js); a second button here was two doors to the same card (owner, 19 Oct 2026)
+    } else if (view === 'ai') {
+      const fixes = [...(last?.aiBuiltin ? [button(t('claude.aiBuiltin', 'Use the Built-in AI'), 'ai-builtin', 'primary')] : []), button(t('claude.aiSettings', 'Open AI settings'), 'ai-settings', last?.aiBuiltin ? 'secondary' : 'primary')];
+      box.replaceChildren(el('p', {}, el('b', {textContent: t('claude.aiStopped', 'Filling stopped: the AI can\'t answer.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
+        el('div', {className: 'co-row'}, ...fixes), el('p', {className: 'co-muted'}, t('claude.aiThen', 'Then press Fill again.')));
     } else if (view === 'needs') {
       box.replaceChildren(el('p', {}, t("claude.stuck", 'The extension is stuck on this page.')), el('div', {className: 'co-row'}, button(t("claude.needs", 'Tell me what\'s needed'), 'needs')));
     } else if (view === 'offer') {

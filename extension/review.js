@@ -331,7 +331,7 @@
       const payload = window.__jobadabraReviewPayload(state, watch, {agree: AGREE, find});
       const reply = await send({type: 'review', payload});
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
-      session = reply?.session || null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent};   // the app's Claude readiness and choices (lib/claude-ready.js)
+      session = reply?.session || null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent, aiStopped: reply?.aiStopped || null};   // the app's Claude readiness and choices (lib/claude-ready.js)
       cv = reply?.cv || null;
       coverLetterStatus = reply?.coverLetterStatus || null;
       if (reply?.theme === 'light' || reply?.theme === 'dark') jp.dataset.theme = reply.theme; else delete jp.dataset.theme;   // the app's setting, live; 'system' or no app: the system's (panel-markup.js)

@@ -40,6 +40,10 @@ test('the checker tells a target from none', () => {
 test('an item of the daily message is shown by its opaque id, never by an address', () => {
   assert.deepEqual(plan({view: 'jobs', item: '0123456789abcdef'}), ['view:jobs', 'item:0123456789abcdef']);
   assert.deepEqual(plan({view: 'jobs', item: 'https://evil.example'}), ['view:jobs']);
+  // The panel's "Use the Built-in AI" (owner, 16 Dec 2026): the AI card opens, then switches; nothing else may ride on it.
+  assert.deepEqual(plan({card: 'ai', ai: 'builtin'}), ['card:ai', 'ai:builtin']);
+  assert.deepEqual(plan({card: 'letter', ai: 'builtin'}), ['card:letter']);
+  assert.deepEqual(plan({card: 'ai', ai: 'gemini'}), ['card:ai']);
 });
 
 test('a card target opens that card, and a NO_PLACE reason opens nothing', () => {

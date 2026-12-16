@@ -2,6 +2,10 @@
 // password, the form's review, the stuck report, the learned answers and fill misses, the visit routes, the tabs and the session reports. main.js
 // passes in the services they share. A FLOW FILE (docs/flows/applying.md). Guards: the server, review, credentials and visits tests in desktop/test and
 // the matrix (npm run flows).
+import {aiStop} from '../renderer/ai-stop.js';
+import {stopTitle} from '../i18n/ai-stop-words.js';
+import {getLocale} from '../i18n/index.js';
+import {engineOf} from './ai/names.js';
 import {t} from '../i18n/server-notices.js';
 import {t as own} from '../i18n/own-popup.js';
 import {NO_PLACE} from '../renderer/targets.js';
@@ -46,7 +50,9 @@ import {createUploader} from './report-upload.js';
 // A test run never counts; a live-test twin does: its fills are real use (owner, 9 Oct 2026; lib/telemetry.js learningOff).
 const testRun = () => !!process.env.JOBADABRA_E2E;
 // The extension's "Open in Jobadabra" buttons that open a Settings card, not a session: the panel's cover letter, the options page's Settings → Apply → Filling (owner, 8 Dec 2026).
-const SETUP_CARDS = Object.freeze({'setup:cover-letter': 'letter', 'setup:apply-settings': 'apply-filling'});
+const SETUP_CARDS = Object.freeze({'setup:cover-letter': 'letter', 'setup:apply-settings': 'apply-filling', 'setup:ai': 'ai', 'setup:ai-builtin': 'ai'});
+// The panel's ways out when the fill's AI cannot answer (extension/panel-claude.js, owner 16 Dec 2026): Settings → AI, or the same with the Built-in AI switched on there (its toast and Undo).
+const CARD_ASKS = Object.freeze({'setup:ai-builtin': {ai: 'builtin'}});
 
 export function registerExtServerHandlers(ctx) {
   const {DEMO, app, createWindow, cvOf, flow, ipcMain, notify, readSites, scoreVisitJobs, sessionNeedsYou, storage, getTelemetry, toWindow, getWindow, setRecipeReporter} = ctx;
@@ -125,12 +131,19 @@ export function registerExtServerHandlers(ctx) {
   // The app's theme (Settings → Appearance, main-window.js applyTheme) travels with every answer, so an open panel follows it live: light, dark, or system (the panel then follows the browser).
   const themeOf = () => { const saved = storage.settings().theme; return saved == null || saved === '' ? 'dark' : ['light', 'dark'].includes(saved) ? saved : 'system'; };
   server.setReviewHandler(payload => ({...reviewAnswer(payload), theme: themeOf()}));
+  // A session whose fill stopped because its AI cannot answer (lib/application-journey.js 'ai_stopped'): the panel names the AI and why, in the app's language, and offers
+  // the Built-in AI unless that is the AI in use (extension/panel-claude.js 'ai'). The words are the app's one reading of a stopped AI (i18n/ai-stop-words.js).
+  const aiStoppedFor = session => {
+    const paused = session.stuck === 'ai_stopped' && storage.settings().aiPaused;
+    if (!paused?.engine) return session.stuck === 'ai_stopped' ? {aiStopped: {why: '', builtin: engineOf(storage) !== 'free'}} : {};
+    return {aiStopped: {why: aiStop({ai: {engine: paused.engine, stopped: paused.reason}}) ? stopTitle({engine: paused.engine, reason: paused.reason}, getLocale()) : '', builtin: paused.engine !== 'free'}};
+  };
   const reviewAnswer = payload => {
     const report = review.report(terminals.list(), payload);
     if (report.session?.url) { const key = pageKeyOf(report.session.url); noteReport(key, payload); observe(key, payload, {misses: misses.read(storage), report: items => recipeReporter.outcome(items), log: appLog}); }   // Claude teaches the extension (lib/ladder/rung5-takeover-teach.js)
     if (report.matched && report.session) formSeen(report.matched);
     if (report.moved) return {...report, tab: review.tabOf(String(payload?.session || ''), String(payload?.boot || '')) || null};   // "Go there": the tab that continues this application
-    return report.session ? {...report, cv: cvOf(report.session.url), coverLetterStatus: availableLetter(storage, report.session.url, {given: payload.letterGiven === true, failed: payload.letterFailed === true}).status, claudeHelp: takeoverOffered(storage), claudeTakeover: SHOW_RESUME_CLAUDE, claudeAlways: SHOW_RESUME_CLAUDE && !!storage.settings().claudeAuto, claudeAuto: claudeAutoStart(storage), claudeConsent: !!storage.settings().claudeConsent} : report;   // the one Claude switch (renderer/claude-help.js)
+    return report.session ? {...report, ...aiStoppedFor(report.session), cv: cvOf(report.session.url), coverLetterStatus: availableLetter(storage, report.session.url, {given: payload.letterGiven === true, failed: payload.letterFailed === true}).status, claudeHelp: takeoverOffered(storage), claudeTakeover: SHOW_RESUME_CLAUDE, claudeAlways: SHOW_RESUME_CLAUDE && !!storage.settings().claudeAuto, claudeAuto: claudeAutoStart(storage), claudeConsent: !!storage.settings().claudeConsent} : report;   // the one Claude switch (renderer/claude-help.js)
   };
   // Each send is logged with its counts (never its content): "is the twin's fill reaching the site?" was unanswerable on 9 Oct 2026.
   const recipeReporter = recipeLibrary.createReporter(storage, {onSent: (what, sent) => {
@@ -249,7 +262,7 @@ export function registerExtServerHandlers(ctx) {
     getWindow().show();
     getWindow().focus();
     app.focus({steal: true});
-    if (SETUP_CARDS[id]) toWindow('openTarget', {card: SETUP_CARDS[id]});
+    if (SETUP_CARDS[id]) toWindow('openTarget', {card: SETUP_CARDS[id], ...CARD_ASKS[id]});
     else toWindow('session', 'open', {id});
     return true;
   });

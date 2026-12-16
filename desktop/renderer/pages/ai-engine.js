@@ -162,6 +162,10 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
     return false;
   };
   if (context === 'settings') settingsGuard = guard; else wizardGuard = guard;
+  if (context === 'settings') {   // the panel's "Use the Built-in AI" (pages/open-target.js): this chooser switches, with its toast and Undo
+    settingsSwitch = id => (id === inUse() ? true : switchTo(id));
+    if (askedSwitch) { const id = askedSwitch; askedSwitch = ''; settingsSwitch(id); }
+  }
   // A Settings refresh: the shown card follows the AI in use while it was that one (a card the person opened stays open).
   let refreshPending = false;
   function follow() {
@@ -350,6 +354,10 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
 
 // Settings → Connections → AI: the same chooser, mounted once, redrawn each time Settings loads.
 let settingsChooser = null, settingsGuard = null, wizardGuard = null;
+// Why (16 Dec 2026, owner: "fall back to built-in Ai... Or just redirect to Settings -> AI"): the fill's AI could not answer and the panel offered the Built-in AI; asked before this
+// chooser is drawn (Settings opens with it), the switch waits for it.
+let settingsSwitch = null, askedSwitch = '';
+document.addEventListener?.('use-ai-engine', event => { const id = String(event.detail || ''); if (settingsSwitch) settingsSwitch(id); else askedSwitch = id; });
 let say = () => {};
 /** Takes the window's pop-up function (pages/startup.js toastMessage, bound at start-up so this page does not import the start-up page); returns nothing.
  *  Until it is bound a switch says nothing (tests bind their own); a switch's words come from the aiSwitch catalog. */

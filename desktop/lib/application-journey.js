@@ -14,7 +14,7 @@
 //  8. 'stopped' (the person pressed Stop: event 'stop') is not a reason a page reports: no stuck report changes it, only clear-stuck (the next fill's report, a reopen) does.
 //  7. 'email' (the posting asks for the application by email, the need is its address) 'told' (the page tells the person what to do: a call, a visit, a closed notice; the need is the page's own sentence) and 'other' (the ladder ended with no usable answer: the need is the fixed label "how to apply is unclear", never page text) and 'site_broken' (an error page or one that could not be read, loaded again first; the need is the extension's fixed sentence with the status) are reported like 'no-form': never over the account step (invariants 2 and 3 hold for them too), a later 'no-form' does not replace them, a later 'incomplete' does (10 Oct 2026).
 
-export const STUCK = ['account', 'incomplete', 'no-form', 'email', 'told', 'other', 'site_broken'];
+export const STUCK = ['account', 'incomplete', 'no-form', 'email', 'told', 'other', 'site_broken', 'ai_stopped'];   // ai_stopped: the AI cannot answer at all (lib/ai/stop-of.js)
 export const STOPPED = 'Stopped by you. Press Reopen form to fill it again.';   // invariant 8: the person's Stop (lib/stop-all.js) sets stuck to 'stopped': not a reason a page can report (STUCK), so no report changes it; only clear-stuck does (a fill's report, a reopen)
 export const INFORM = ['email', 'told', 'other', 'site_broken'];   // the page itself says what to do, or the site is broken: nothing for Claude to finish
 export const STAGES = ['account', 'form'];
@@ -22,6 +22,7 @@ export const ACCOUNT_STATES = ['created', 'confirm', 'exists', 'refused'];
 export const ACCOUNT_STEPS = ['sign_in', 'sign_up'];
 export const STEPS = ['posting', 'account', 'confirm', 'form', 'ended'];
 
+const AI_STOPPED = 'The AI cannot answer: fix it in Settings → AI, then press Fill again';
 const BROKEN = 'The site did not answer: try again later';   // site_broken with no sentence from the extension (an older one)
 // Why (#3408, 12 Nov 2026): a Chrome form's "What happened" is derived, so what clear-stuck wipes (the Stop) and a Reopen form press were gone from it; they are kept here as `earlier`, newest last.
 const EARLIER_KEEP = 6;
@@ -96,5 +97,6 @@ export function journeyStep(session) {
   if (session.stuck === 'other') return {step: 'posting', needs: 'Jobadabra could not tell how to apply: open the page'};
   if (session.stuck === 'told') return {step: 'posting', needs: `The page says: ${needs}`};
   if (session.stuck === 'site_broken') return {step: 'posting', needs: needs || BROKEN};
+  if (session.stuck === 'ai_stopped') return {step: session.stage === 'form' ? 'form' : 'posting', needs: AI_STOPPED};   // the AI line says which AI and why (lib/ai-paused.js)
   return {step: 'posting', needs: session.stuck === 'no-form' ? 'The extension can\'t reach the form' : ''};
 }

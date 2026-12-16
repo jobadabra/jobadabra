@@ -268,6 +268,8 @@ export const messages = {
   "pageSays": "Pagina arată ce ai de făcut",
   "openPage": "Deschide pagina",
   "siteNotAnswering": "Site-ul nu răspunde",
+  "aiPausedChip": "AI în pauză",
+  "aiCannotAnswer": "AI-ul nu poate răspunde: rezolvă în Setări → AI, apoi completează din nou.",
   "cannotReachForm": "Formularul nu poate fi accesat",
   "creatingAccount": "Se creează contul",
   "formOpen": "Formular deschis",
