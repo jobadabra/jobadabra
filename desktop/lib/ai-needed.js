@@ -22,7 +22,8 @@ export const cliStates = {of: cliStateOf};
 // Free is in charge only while no other engine was picked after it (the window's rule, renderer/ai-engine-view.js usingFree): its flag stays on after a switch to Claude Code.
 export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api') ? 'free' : settings?.aiEngine || '');
 
-/** The AI in use stopped on its last call and the stop still holds (lib/ai-paused.js pausedNow): the stop's own words, the fix where that AI is set up. */
+/** The AI in use stopped on its last call and the stop still holds (lib/ai-paused.js pausedNow): the stop's own words, the fix where that AI is set up.
+ * The Built-in AI ('free') never matches: no stop is kept for it (renderer/ai-stop.js leaves its limits out), its limits are lib/ai-caps.js's own dialog. */
 function heldTrouble(settings, engine, now) {
   const held = pausedNow(settings, engine, now);
   return held && {reason: stopReason(held, getLocale()), fix: ENGINE[engine]?.program ? 'cli' : 'change', engine, retry: true, held: true};
@@ -77,7 +78,8 @@ export function needFields(storage, options = {}) {
   return fields;
 }
 
-/** Called by every switch BEFORE it changes the AI: keeps the AI in use as settings.aiPrevious when it could run, so the answer can name the AI that last worked. */
+/** Called by every switch BEFORE it changes the AI: keeps the AI in use as settings.aiPrevious when it could run, so the answer can name the AI that last worked.
+ * An AI held by its kept stop could not run, so it is not kept as the one to go back to; Settings' plan row names that stop too (planTrouble): both on purpose. */
 export function keepPrevious(storage, next) {
   const now = inUse(storage.settings());
   if (now && now !== next && !aiTrouble(storage, {refused: true})) storage.saveSettings({aiPrevious: now});
