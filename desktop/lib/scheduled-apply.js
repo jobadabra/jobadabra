@@ -33,7 +33,7 @@ export const MAX_CHECKS = 8;
 export const MAX_TAILORS = 4;
 const AHEAD_MS = 60 * 60 * 1000;   // with fewer than 3 jobs ready, the list is looked at again after this long (a search may have added some)
 /** A job a schedule may send: its own tailored CV and cover letter are there (lib/job-flags.js). Pure. */
-export const finished = job => !!job.tailored && !!job.letter;
+export const finished = job => !!job.tailored && !job.retailor && !!job.letter;   // a template CV whose cause is gone is tailored again first (lib/cv.js staleTemplate)
 const MODES = {apply: 'auto', ready: 'fill'};   // in this order: when both are due, Apply for me takes the best jobs first
 /** The list a job goes to when its form could not be read: `later` (the next run tries it) when the form was never really opened, else `unread` (not opened again at every run). Pure. */
 const shelfOf = read => (NOT_TRIED.has(read.why) || read.opened === false ? 'later' : 'unread');   // `opened` false: the tab never came, twice, on a busy computer

@@ -8,7 +8,7 @@ import {t} from '../i18n/kit-notices.js';
  * -> {ready: the jobs that may start, left: one 'not-started' outcome per job left out}.
  */
 export async function tailorChosen(jobs, tailor, report = () => {}) {
-  const missing = jobs.filter(job => job.code && !job.tailored), left = [];
+  const missing = jobs.filter(job => job.code && (!job.tailored || job.retailor)), left = [];   // retailor: a template CV whose cause is gone (lib/cv.js staleTemplate)
   for (const [index, job] of missing.entries()) {
     const named = [job.title, job.company].filter(Boolean).join(' · ');
     report(t('kitNotice.batchTailoring', {at: index + 1, total: missing.length, job: named}), {step: 'tailor', at: index + 1, total: missing.length, job: named});   // the same step as numbers, for the batch's card

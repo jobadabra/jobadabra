@@ -27,5 +27,9 @@ export const messages = {
     "other": ", de verificat: {count}"
   },
   "batchTailoring": "Se adaptează CV-ul {at} din {total}: {job} (1–2 minute fiecare)…",
-  "batchNotTailored": "CV-ul nu a putut fi adaptat, așa că aplicația nu a fost trimisă: {reason}"
+  "batchNotTailored": "CV-ul nu a putut fi adaptat, așa că aplicația nu a fost trimisă: {reason}",
+  "cvTemplateTitle": "CV-ul tău a fost adaptat în designul standard",
+  "cvTemplateNoText": "Fișierul CV-ului tău nu are text selectabil (poate e o scanare), așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV.",
+  "cvTemplateUnreadable": "Fișierul CV-ului tău nu a putut fi deschis pentru editare, așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV.",
+  "cvTemplateNotFound": "Cea mai mare parte din textul CV-ului tău nu a fost găsită pe pagini, așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV."
 };

@@ -4,8 +4,10 @@ import * as cvlib from './cv.js';
 import * as jobLetter from './job-letter.js';
 
 export function markFinished(storage, result) {
+  const stale = cvlib.staleTemplates(storage);   // cv.pdf hashed once for the whole list
   for (const job of result?.jobs || []) {
     job.tailored = !!job.code && cvlib.exists(storage, job.code);
+    job.retailor = job.tailored && stale(job.code);   // a template CV whose cause is gone: tailored again when the job is prepared (cv.js)
     job.letter = !!job.code && jobLetter.hasPdf(storage, job.code);
   }
   return result;

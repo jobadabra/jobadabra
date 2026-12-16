@@ -25,6 +25,7 @@ import {currentDocx} from './cv-docx.js';
 import {makeDocx} from './cv-docx-tailor.js';
 import {scoreAfterTailoring} from './score-after-tailoring.js';
 import {trackTailoring} from './tailor-flow.js';
+import {templateNote} from './cv-template-note.js';
 import * as critical from './critical.js';
 import {trackKit} from './everyday-flows.js';
 import {findOffice} from './office.js';
@@ -123,8 +124,9 @@ export function registerKitHandlers(ctx) {
       const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
       const {profile} = await strategy.profileTexts(storage);
       // The person's own PDF edited in place when it can be (same design, fonts and pages); otherwise today's template.
-      const own = readCvPdf ? await inPlace.prepare(storage, base, readCvPdf) : {why: 'no PDF reader'};
+      const own = readCvPdf ? await inPlace.prepare(storage, base, readCvPdf) : {why: 'no PDF reader', code: 'no-reader'};
       if (own.why) appLog('cv', 'tailored CV from the template', {code, why: own.why});
+      let template = own.why ? own.code : '';   // why this CV comes from the template (cv-inplace-run CODES): the record keeps it, the flow report counts it
       // request: what the person asked of this CV (Documents → "Tell the AI what to change"). Their words reach the AI inside the same limits: the checks below (applyTailoring) hold either way.
       const wish = wishOf(request);
       let feedback = wish.asked, result, applied, printed, edited = null;
@@ -143,8 +145,9 @@ export function registerKitHandlers(ctx) {
           edited = docx ? await makeDocx(storage, docx, applied, base, {readPdf: readCvPdf, renderDocx, soffice: findOffice(storage.path('office'))}) : null;
           if (edited?.why) appLog('cv', 'Word CV not edited, its PDF is', {code, why: edited.why});
           if (!edited || edited.why) edited = await inPlace.make(own, base, applied, {cacheDir: storage.path('fonts')});
-          if (!edited.why) { applied = {...applied, warnings: edited.warnings, review: edited.review}; printed = {pdf: edited.pdf, overflow: []}; break; }
+          if (!edited.why) { applied = {...applied, warnings: edited.warnings, review: edited.review}; printed = {pdf: edited.pdf, overflow: []}; template = ''; break; }
           appLog('cv', 'tailored CV from the template', {code, why: edited.why});
+          template = edited.code || 'write-failed';
           edited = null;
         }
         printed = await printPdf(cvlib.writeHtml(storage, applied.cv, `${code}.html`));
@@ -154,9 +157,10 @@ export function registerKitHandlers(ctx) {
       }
       const record = {job: {code, title: job.title, company: job.company, url: job.url}, createdAt: new Date().toISOString(),
         model: cvlib.MODEL, usd: Math.round(cost * 100) / 100, changes: result.changes, warnings: applied.warnings, cv: applied.cv, review: applied.review, result, ...wish.kept,
-        ...(edited ? {inPlace: edited.inPlace} : {})};
+        ...(edited ? {inPlace: edited.inPlace} : {}), ...(template ? {template} : {})};
       cvlib.save(storage, code, record, printed.pdf);
-      flow.done();
+      flow.done(template && `template-${template}`);
+      if (template) templateNote(storage, template, notify);   // a PDF that truly can't be edited: said once (lib/cv-template-note.js)
       if (edited) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), edited.inPlace.pages.length)); }
       catch (error) { appLog('cv', 'review pages not drawn', {code, error: error.message}); }
       const scoring = scoreAfterTailoring(storage, job.url, {anew: wish.anew});   // beside the letter, so the person waits for neither twice
