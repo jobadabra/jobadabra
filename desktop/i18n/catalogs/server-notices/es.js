@@ -24,5 +24,7 @@ export const messages = {
   "learnedBody": {"one":"{count} respuesta de {company} guardada para los próximos formularios. Revísalas en Perfil → Lo que hemos aprendido.","other":"{count} respuestas de {company} guardadas para los próximos formularios. Revísalas en Perfil → Lo que hemos aprendido.","many":"{count} respuestas de {company} guardadas para los próximos formularios. Revísalas en Perfil → Lo que hemos aprendido."},
   "questionBody": {"one":"{count} pregunta de {company} no tenía respuesta estándar. Responde en Jobadabra → Ofertas.","other":"{count} preguntas de {company} no tenían respuesta estándar. Responde en Jobadabra → Ofertas.","many":"{count} preguntas de {company} no tenían respuesta estándar. Responde en Jobadabra → Ofertas."},
   "versionStore": "Chrome usa la extensión Jobadabra {version} de Chrome Web Store; esta aplicación incluye {latest}. Chrome la actualiza automáticamente cuando la nueva versión está disponible en la tienda, normalmente en un día.",
-  "versionFolder": "Chrome usa la extensión Jobadabra {version}, anterior a {latest} incluida en esta aplicación: recárgala una vez (chrome://extensions → ↻ en Jobadabra); después se actualizará automáticamente."
+  "versionFolder": "Chrome usa la extensión Jobadabra {version}, anterior a {latest} incluida en esta aplicación: recárgala una vez (chrome://extensions → ↻ en Jobadabra); después se actualizará automáticamente.",
+  "unreachedTitle": "No se llegó al formulario",
+  "unreachedBody": "{job}: no se llegó a ningún formulario en 2 horas, así que la solicitud terminó y el empleo vuelve a «Kit listo». Su pestaña sigue abierta.",
 };

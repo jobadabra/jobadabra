@@ -39,5 +39,7 @@ export const messages = {
     "other": "{count} Fragen von {company} hatten keine Standardantwort. Antworte unter Jobadabra → Jobs."
   },
   "versionStore": "Chrome verwendet die Jobadabra-Erweiterung {version} aus dem Chrome Web Store; diese App enthält {latest}. Chrome aktualisiert sie automatisch, sobald die neue Version im Store verfügbar ist, meist innerhalb eines Tages.",
-  "versionFolder": "Chrome verwendet die Jobadabra-Erweiterung {version}, älter als {latest} in dieser App: Lade sie einmal neu (chrome://extensions → ↻ bei Jobadabra); danach aktualisiert sie sich selbst."
+  "versionFolder": "Chrome verwendet die Jobadabra-Erweiterung {version}, älter als {latest} in dieser App: Lade sie einmal neu (chrome://extensions → ↻ bei Jobadabra); danach aktualisiert sie sich selbst.",
+  "unreachedTitle": "Formular nicht erreicht",
+  "unreachedBody": "{job}: In 2 Stunden wurde kein Formular erreicht, daher wurde die Bewerbung beendet; die Stelle ist wieder unter „Unterlagen bereit“. Ihr Tab bleibt offen.",
 };

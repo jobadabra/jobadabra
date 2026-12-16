@@ -24,5 +24,7 @@ export const messages = {
   "learnedBody": {"one":"{count} réponse de {company} conservée pour les prochains formulaires. Vérifiez dans Profil → Ce que nous avons appris.","other":"{count} réponses de {company} conservées pour les prochains formulaires. Vérifiez dans Profil → Ce que nous avons appris.","many":"{count} réponses de {company} conservées pour les prochains formulaires. Vérifiez dans Profil → Ce que nous avons appris."},
   "questionBody": {"one":"{count} question de {company} n’avait pas de réponse standard. Répondez dans Jobadabra → Offres.","other":"{count} questions de {company} n’avaient pas de réponse standard. Répondez dans Jobadabra → Offres.","many":"{count} questions de {company} n’avaient pas de réponse standard. Répondez dans Jobadabra → Offres."},
   "versionStore": "Chrome utilise l’extension Jobadabra {version} du Chrome Web Store ; cette application fournit {latest}. Chrome la met à jour automatiquement dès que la nouvelle version est disponible dans le Store, généralement sous un jour.",
-  "versionFolder": "Chrome utilise l’extension Jobadabra {version}, plus ancienne que {latest} fournie avec cette application : rechargez-la une fois (chrome://extensions → ↻ sur Jobadabra) ; elle se mettra ensuite à jour automatiquement."
+  "versionFolder": "Chrome utilise l’extension Jobadabra {version}, plus ancienne que {latest} fournie avec cette application : rechargez-la une fois (chrome://extensions → ↻ sur Jobadabra) ; elle se mettra ensuite à jour automatiquement.",
+  "unreachedTitle": "Formulaire inaccessible",
+  "unreachedBody": "{job} : aucun formulaire atteint en 2 heures, la candidature est donc terminée et l’offre revient dans « Dossier prêt ». Son onglet reste ouvert.",
 };

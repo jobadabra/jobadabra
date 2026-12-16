@@ -24,5 +24,7 @@ export const messages = {
   "learnedBody": {"one":"{count} risposta da {company} conservata per i prossimi moduli. Controlla in Profilo → Cosa abbiamo imparato.","other":"{count} risposte da {company} conservate per i prossimi moduli. Controlla in Profilo → Cosa abbiamo imparato.","many":"{count} risposte da {company} conservate per i prossimi moduli. Controlla in Profilo → Cosa abbiamo imparato."},
   "questionBody": {"one":"{count} domanda da {company} non aveva una risposta standard. Rispondi in Jobadabra → Offerte.","other":"{count} domande da {company} non avevano una risposta standard. Rispondi in Jobadabra → Offerte.","many":"{count} domande da {company} non avevano una risposta standard. Rispondi in Jobadabra → Offerte."},
   "versionStore": "Chrome usa l’estensione Jobadabra {version} dal Chrome Web Store; questa app include {latest}. Chrome la aggiorna automaticamente quando la nuova versione è disponibile nello Store, di solito entro un giorno.",
-  "versionFolder": "Chrome usa l’estensione Jobadabra {version}, precedente a {latest} inclusa in questa app: ricaricala una volta (chrome://extensions → ↻ su Jobadabra); poi si aggiornerà automaticamente."
+  "versionFolder": "Chrome usa l’estensione Jobadabra {version}, precedente a {latest} inclusa in questa app: ricaricala una volta (chrome://extensions → ↻ su Jobadabra); poi si aggiornerà automaticamente.",
+  "unreachedTitle": "Modulo non raggiunto",
+  "unreachedBody": "{job}: nessun modulo raggiunto in 2 ore, quindi la candidatura è terminata e l’offerta torna in «Kit pronto». La sua scheda resta aperta.",
 };

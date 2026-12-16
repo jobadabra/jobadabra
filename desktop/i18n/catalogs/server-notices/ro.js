@@ -44,5 +44,7 @@ export const messages = {
     "other": "{count} de întrebări din {company} nu aveau răspuns standard. Răspunde în Jobadabra → Joburi."
   },
   "versionStore": "Chrome folosește extensia Jobadabra {version} din Chrome Web Store; această aplicație include {latest}. Chrome o actualizează automat când noua versiune apare în magazin, de obicei într-o zi.",
-  "versionFolder": "Chrome folosește extensia Jobadabra {version}, mai veche decât {latest} inclusă în aplicație: reîncarc-o o dată (chrome://extensions → ↻ la Jobadabra); apoi se va actualiza automat."
+  "versionFolder": "Chrome folosește extensia Jobadabra {version}, mai veche decât {latest} inclusă în aplicație: reîncarc-o o dată (chrome://extensions → ↻ la Jobadabra); apoi se va actualiza automat.",
+  "unreachedTitle": "Formularul nu a fost găsit",
+  "unreachedBody": "{job}: niciun formular nu a fost găsit în 2 ore, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”. Fila rămâne deschisă.",
 };

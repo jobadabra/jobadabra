@@ -49,5 +49,7 @@ export const messages = {
     "other": "{count} вопроса из {company} не имело стандартного ответа. Ответьте в Jobadabra → Вакансии."
   },
   "versionStore": "Chrome использует расширение Jobadabra {version} из Chrome Web Store; с приложением поставляется {latest}. Chrome обновит его автоматически после появления новой версии в магазине, обычно в течение дня.",
-  "versionFolder": "Chrome использует расширение Jobadabra {version}, более старое, чем {latest} в приложении: перезагрузите его один раз (chrome://extensions → ↻ у Jobadabra); затем оно будет обновляться автоматически."
+  "versionFolder": "Chrome использует расширение Jobadabra {version}, более старое, чем {latest} в приложении: перезагрузите его один раз (chrome://extensions → ↻ у Jobadabra); затем оно будет обновляться автоматически.",
+  "unreachedTitle": "Не удалось открыть форму",
+  "unreachedBody": "{job}: за 2 часа форма так и не открылась, поэтому отклик завершён, а вакансия снова в «Материалы готовы». Вкладка остаётся открытой.",
 };

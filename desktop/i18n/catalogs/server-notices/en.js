@@ -39,5 +39,7 @@ export const messages = {
     "other": "{count} questions from {company} had no standard answer. Answer in Jobadabra → Jobs."
   },
   "versionStore": "Chrome runs Jobadabra extension {version} from the Chrome Web Store; this app ships {latest}. Chrome updates it by itself once the store has the new version, usually within a day.",
-  "versionFolder": "Chrome runs Jobadabra extension {version}, older than this app's {latest}: reload it once (chrome://extensions → ↻ on Jobadabra); from then on it updates itself."
+  "versionFolder": "Chrome runs Jobadabra extension {version}, older than this app's {latest}: reload it once (chrome://extensions → ↻ on Jobadabra); from then on it updates itself.",
+  "unreachedTitle": "Couldn't reach the form",
+  "unreachedBody": "{job}: no form was reached in 2 hours, so the application ended and the job is back in Kit ready. Its tab stays open.",
 };

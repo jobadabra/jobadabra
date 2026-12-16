@@ -30,6 +30,7 @@ import {watchSleep, startHeartbeat} from './awake.js';
 
 import {runState} from './run-state.js';
 import {isTwin} from './twin.js';
+import {watchUnreached} from './unreached-forms.js';
 
 export function registerBackgroundHandlers(ctx) {
   const {BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
@@ -181,4 +182,5 @@ export function registerBackgroundHandlers(ctx) {
   if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)
   if (!DEMO) startDailyMessage(storage, {app});   // one e-mail or Telegram message a day with everything that waits
   if (!DEMO) setInterval(() => focusReminder().catch(() => {}), 5 * 60 * 1000);
+  watchUnreached({DEMO, storage, toWindow, log: appLog});   // a form not reached in 2 h ends (owner, 17 Dec 2026); never in a demo or the twin
 }
