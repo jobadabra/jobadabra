@@ -27,6 +27,18 @@ function withCv(name = 'band', {sameFile = true} = {}) {
 }
 const reader = name => () => read(path.join(here, `${name}.pdf`));
 
+test('prepare: a CV read before its import record existed (early October) is still edited in place, unless a later import is pending or failed', async () => {
+  // The owner's Apply, 16 Dec 2026: cv.json and cv.pdf from 3 Oct, no cv/import.json; every tailored CV fell back to the template ("the CV data was not read from this PDF").
+  const legacy = withCv();
+  fs.rmSync(path.join(cvlib.dir(legacy), 'import.json'));
+  const own = await prepare(legacy, shapes.band.cv, reader('band'));
+  assert.ok(own.doc && own.bytes, own.why);
+  for (const state of ['running', 'failed', 'waiting-for-ai']) {
+    legacy.saveSettings({cvImport: {state}});
+    assert.match((await prepare(legacy, shapes.band.cv, reader('band'))).why, /not read from this PDF/, state);
+  }
+});
+
 test('prepare: in place only for the PDF cv.json was read from, with a room per text', async () => {
   const own = await prepare(withCv(), shapes.band.cv, reader('band'));
   assert.ok(own.doc && own.bytes, own.why);

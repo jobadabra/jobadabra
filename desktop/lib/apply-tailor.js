@@ -10,7 +10,8 @@ import {t} from '../i18n/kit-notices.js';
 export async function tailorChosen(jobs, tailor, report = () => {}) {
   const missing = jobs.filter(job => job.code && !job.tailored), left = [];
   for (const [index, job] of missing.entries()) {
-    report(t('kitNotice.batchTailoring', {at: index + 1, total: missing.length, job: [job.title, job.company].filter(Boolean).join(' · ')}));
+    const named = [job.title, job.company].filter(Boolean).join(' · ');
+    report(t('kitNotice.batchTailoring', {at: index + 1, total: missing.length, job: named}), {step: 'tailor', at: index + 1, total: missing.length, job: named});   // the same step as numbers, for the batch's card
     const result = await tailor(job).catch(error => ({ok: false, error: String(error?.message || '')}));
     if (!result?.ok) left.push({url: job.url, title: job.title || '', company: job.company || '', status: 'not-started', reason: t('kitNotice.batchNotTailored', {reason: String(result?.error || t('kitNotice.unexpected')).slice(0, 160)})});
   }

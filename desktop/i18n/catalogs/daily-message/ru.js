@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Ответить на вопрос",
   "tailoredButtonOne": "Прочитать резюме",
   "matchesButtonOne": "Посмотреть новую вакансию",
-  "done": "Готово · {who}",
-  "dismiss": "Отклонить · {who}",
   "questionsFormShort": {"one": "{shown} вопрос из анкет", "few": "{shown} вопроса из анкет", "many": "{shown} вопросов из анкет", "other": "{shown} вопроса из анкет"},
   "which": "К какой вакансии относится сообщение?",
   "updatesShort": {"one": "{shown} письмо о работе", "few": "{shown} письма о работе", "many": "{shown} писем о работе", "other": "{shown} письма о работе"},
   "updates": "Письма о работе и календарь",
   "seeIt": "Открыть",
   "answer": "Ответить",
-  "notJob": "Не о работе",
   "seeAll": "Смотреть все ({shown})",
   "waitingSince": "Ждёт с {day}",
   "kindReply": "Ответ получен",
@@ -54,5 +51,6 @@ export default {
   "noneThere": "Отклик в {company} не найден.",
   "todo": "Сделать сегодня",
   "whichLine": {"one": "{shown} письмо: к какой вакансии?", "few": "{shown} письма: к какой вакансии?", "many": "{shown} писем: к какой вакансии?", "other": "{shown} письма: к какой вакансии?"},
-  "whichButton": "Ответить"
+  "replyTo": "Ответить: {who}",
+  "repliesButton": {"one": "Открыть {shown} ответ", "few": "Открыть {shown} ответа", "many": "Открыть {shown} ответов", "other": "Открыть {shown} ответа"}
 };

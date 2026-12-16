@@ -209,7 +209,7 @@ class Response:
 # ---------- the adapter ----------
 
 # Why (owner, 14 Dec 2026, "Stop + ask"): the first real Antigravity run went through 60 jobs and scored none, each answer unusable. A step whose first UNUSABLE_STOP answers cannot be used stops and says so;
-# the person chooses what next (the app's card: Try again, or Built-in AI), it never switches by itself. Running out of time never counts. Guard: tests/unit/ai/test_unusable_answers.py.
+# the person chooses what next (the app's toast: Try again; owner, 16 Dec 2026: no Built-in AI fallback, "Either user subscription works, other not"), it never switches by itself. Running out of time never counts. Guard: tests/unit/ai/test_unusable_answers.py.
 UNUSABLE_STOP = 5
 _unusable, _unusable_lock = {}, threading.Lock()   # (engine, step) -> unusable answers since the run began, or None once one was usable: a step's later passes have clients of their own
 
@@ -272,6 +272,9 @@ class Adapter:
                 except Exception:   # noqa: BLE001 — an error that takes no attributes is logged without them
                     pass
                 if isinstance(error, AiUnusable) and self._counted(step) >= UNUSABLE_STOP:
+                    # The toast says this one is on our side "and it was reported to us" (owner, 16 Dec 2026): it is, once a day per engine, with no answer text.
+                    from ... import crash_reporting
+                    crash_reporting.warn(f'{self.name} answers unusable', {'engine': self.name, 'step': self.action or 'other', 'error': str(error)[:120]})
                     error = self._not_usable()
                     outcome.stopped(self.name, error)
                     raise error

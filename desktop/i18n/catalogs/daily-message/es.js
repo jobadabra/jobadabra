@@ -32,15 +32,12 @@ export default {
   "questionsButtonOne": "Responder la pregunta",
   "tailoredButtonOne": "Leer el CV",
   "matchesButtonOne": "Ver la oferta nueva",
-  "done": "Hecho · {who}",
-  "dismiss": "Descartar · {who}",
   "questionsFormShort": {"one": "{shown} pregunta de formulario", "many": "{shown} preguntas de formulario", "other": "{shown} preguntas de formulario"},
   "which": "¿A qué oferta corresponde?",
   "updatesShort": {"one": "{shown} correo de empleo", "many": "{shown} correos de empleo", "other": "{shown} correos de empleo"},
   "updates": "Correos de empleo y calendario",
   "seeIt": "Ver",
   "answer": "Responder",
-  "notJob": "No es un empleo",
   "seeAll": "Ver todas ({shown})",
   "waitingSince": "Espera desde el {day}",
   "kindReply": "Respuesta recibida",
@@ -54,5 +51,6 @@ export default {
   "noneThere": "No se encontró ninguna candidatura en {company}.",
   "todo": "Pendiente hoy",
   "whichLine": {"one": "{shown} correo por asignar a una oferta", "many": "{shown} correos por asignar a una oferta", "other": "{shown} correos por asignar a una oferta"},
-  "whichButton": "Asignarlos"
+  "replyTo": "Responder a {who}",
+  "repliesButton": {"one": "Ver la {shown} respuesta", "many": "Ver las {shown} respuestas", "other": "Ver las {shown} respuestas"}
 };

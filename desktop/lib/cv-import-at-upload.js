@@ -20,8 +20,8 @@ export function ensure(storage, {client = null, key = '', look = null, force = f
   const folder = cvlib.dir(storage);
   // An import already running read the PDF that was there when it started: if another CV was set meanwhile, that one is read next (issue #355).
   if (inflight.has(folder)) return inflight.get(folder).then(result => (cvlib.importedFrom(storage) === cvlib.pdfHash(storage) ? result : ensure(storage, {client, key, look, atUpload})));
-  const from = cvlib.importedFrom(storage), state = storage.settings().cvImport?.state;
-  if (!force && cvlib.baseCv(storage) && (from ? from === cvlib.pdfHash(storage) : !atUpload && (!state || state === 'done'))) return Promise.resolve({skipped: 'already imported'});
+  const from = cvlib.importedFrom(storage);
+  if (!force && cvlib.baseCv(storage) && (from || !atUpload) && cvlib.readFromThisPdf(storage)) return Promise.resolve({skipped: 'already imported'});   // a new file at upload is never trusted without its record
   const run = cvlib.importPdf(storage, key, client, {look}).finally(() => inflight.delete(folder));
   inflight.set(folder, run);
   return run;

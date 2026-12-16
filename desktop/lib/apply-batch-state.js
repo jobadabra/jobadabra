@@ -1,0 +1,84 @@
+// The Apply batch while it prepares in the background (owner, 16 Dec 2026: "can [this] also go in the background?"; the card approved on its pictures): one batch at a time,
+// its real step sent to the window ('applyBatch' {state, step, at, total, job, since, asked, kept, left, error}), Stop, a deadline on every slow step, and the first answer
+// that the AI cannot go on (no credit, a refused key) stops the whole batch at once instead of asking that AI again for every job.
+// Why (16 Dec 2026, the owner's batch): a tailor waited on Gemini with no word for minutes after its kits had already been told "no credit" (a call may wait 10 min, 3 times).
+// Invariants: a stopped batch queues and opens nothing (lib/apply.js start reads `signal`); a step past its deadline stops the batch, never a hang; the window learns every change.
+// Guard: test/unit/main/apply-batch-state.test.js.
+
+export const DEADLINES = {kit: 4 * 60_000, tailor: 4 * 60_000};   // one job's kit (draft and form read), one tailored CV: about a minute each, so 4 is far past any normal step
+// The AI's own "cannot go on" answer: the engine's AiLimit (no credit, quota, a refused key). Its class name travels in the error text of a kit run and on a JS adapter's error.
+const finalAi = error => error?.final === true || /\bAiLimit\b/.test(String(error?.message || error || ''));   // words-ok: our own exception class name (lib/ai/contract.js, src/ai/providers/contract.py), not words of a page
+const clean = error => String(error?.message || error || '').replace(/^.*?\bAi(Limit|Unavailable|Error):\s*/, '').slice(0, 300);   // words-ok: the same class names, cut from the front of the AI's own message
+
+/** deps: {toWindow, now, setTimer, clearTimer}. -> {begin(asked), stop(), current()}. */
+export function createBatchState({toWindow = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout} = {}) {
+  let batch = null;
+  const send = () => toWindow('applyBatch', batch ? {...batch.state} : null);
+  return {
+    current: () => batch?.state || null,
+    /** The person's Stop (the card's button): the batch ends before its next step, nothing queued. */
+    stop() { if (!batch) return false; batch.controller.abort(); batch.state = {...batch.state, state: 'stopped', error: '', byYou: true}; send(); return true; },
+    /** A new batch of `asked` jobs. -> {signal, step(name, at, total, job), left(why, count), limited(error), within(kind, work), end()}. */
+    begin(asked) {
+      const controller = new AbortController(), state = {state: 'preparing', asked, kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', since: now()};
+      const own = {controller, state};
+      batch = own;
+      send();
+      const mine = () => batch === own;
+      const ctx = {
+        signal: controller.signal,
+        step(name, at = 0, total = 0, job = '') { if (!mine() || controller.signal.aborted) return; own.state = {...own.state, step: name, at, total, job, since: now()}; batch.state = own.state; send(); },
+        /** `count` jobs dropped for `why` ('closed', 'ineligible', 'failed'): the card says why fewer went on. */
+        left(why, count = 1) { if (!mine()) return; const left = {...own.state.left, [why]: (own.state.left[why] || 0) + count}; own.state = {...own.state, left, kept: Math.max(0, own.state.kept - count)}; batch.state = own.state; send(); },
+        /** An error from a step: the AI's "cannot go on" stops the batch. -> true when it did. */
+        limited(error) {
+          if (!finalAi(error) || !mine()) return false;
+          controller.abort();
+          own.state = {...own.state, state: 'stopped', error: clean(error)};
+          batch.state = own.state;
+          send();
+          return true;
+        },
+        /** `work()` with its deadline: past it, the step fails with its own words and the batch stops, so a call still waiting never overlaps the next job's
+         *  (review of #4807: a race does not cancel the call); a stopped batch does not start it. The late call itself is left to end on its own, on purpose: it only saves
+         *  its own job's kit or CV, which is kept (the card says so), and a stopped batch queues and opens nothing. Cancelling it needs a signal through lib/ai/*: a follow-up there. */
+        within(kind, work) {
+          if (controller.signal.aborted) return Promise.resolve({ok: false, stopped: true, error: 'Stopped'});
+          const ms = DEADLINES[kind] || DEADLINES.kit;
+          let timer;
+          const late = new Promise(resolve => { timer = setTimer(() => {
+            const error = `No answer from the AI in ${Math.round(ms / 60_000)} minutes`;
+            if (mine()) { controller.abort(); own.state = {...own.state, state: 'stopped', error}; batch.state = own.state; send(); }
+            resolve({ok: false, late: true, error});
+          }, ms); });
+          return Promise.race([Promise.resolve().then(work), late]).finally(() => clearTimer(timer));
+        },
+        /** The batch ended (queued, opened, refused): the card goes; a batch the AI or the person stopped keeps its card until the next one. */
+        end() { if (mine() && own.state.state !== 'stopped') { batch = null; send(); } },
+      };
+      return ctx;
+    },
+  };
+}
+
+/**
+ * What a batch run hands lib/apply.js start: `kit` and `tailor` (each with its deadline and the AI stop), `report` (the dialog's line, and the card's step), `signal`,
+ * and `run(work)`: the whole start, after which the card says why fewer went on and goes, also when the start throws (review of #4807: it stayed on "preparing"). `ctx` null (a scheduled run, a refused start): the same calls with no card, no deadline and no stop.
+ */
+export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null}) {
+  const step = (kind, work) => job => (ctx ? ctx.within(kind, () => work(job)) : work(job)).then(done => {
+    if (done && !done.ok) ctx?.limited(done.final ? {final: true, message: done.error} : done.error);
+    return done;
+  });
+  return {
+    kit: step('kit', kit),
+    tailor: tailor ? step('tailor', tailor) : null,
+    report: (text, info) => { toWindow('applyProgress', text); if (info) ctx?.step(info.step, info.at, info.total, info.job); },
+    signal: ctx?.signal || null,
+    async run(work) {
+      let result;
+      try { result = await work(); } finally { if (ctx) { for (const item of result?.outcomes || []) if (['ineligible', 'failed', 'not-started'].includes(item.status)) ctx.left(item.status === 'ineligible' ? 'ineligible' : 'failed'); ctx.end(); } }
+      return result;
+    },
+  };
+}

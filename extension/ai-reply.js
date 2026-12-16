@@ -10,7 +10,9 @@ export function readReply(reply) {
 }
 
 // What the JS engine, JSON.parse and a missing value say, in any browser: never for a person.
-const RAW = /TypeError|ReferenceError|SyntaxError|RangeError|Cannot read propert|Cannot set propert|\bundefined\b|\bnull\b|is not (a function|iterable|defined|an object)|Unexpected (token|end|character)|JSON|\[object|\bNaN\b/i;   // words-ok: JS engine error texts, not a page's words
+const RAW = /TypeError|ReferenceError|SyntaxError|RangeError|Cannot read propert|Cannot set propert|\bundefined\b|\bnull\b|is not (a function|iterable|defined|an object)|Unexpected (token|end|character)|JSON\.parse|in JSON at position|is not valid JSON|\[object|\bNaN\b/i;   // words-ok: JS engine error texts, not a page's words
+// Why JSON only as the engine's own parse errors (16 Dec 2026, JOBADABRA-APP-6F): the bare word hid our own clear reason, "Antigravity gave no valid JSON answer for this step
+// (twice)", behind "something unexpected went wrong", and a person's fill stalled with no cause.
 export function plainWhy(message, fallback = 'something unexpected went wrong (details are in the log)') {
   const text = String(message?.message ?? message ?? '').trim();
   return !text ? fallback : RAW.test(text) ? fallback : text;

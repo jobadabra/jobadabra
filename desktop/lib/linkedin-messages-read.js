@@ -18,18 +18,31 @@ const DAY_MS = 24 * 3600 * 1000;
 export const wallOf = path => Object.entries(WALL).find(([start]) => String(path || '').startsWith(start))?.[1] || null;
 const onLinkedin = url => { try { return /(^|\.)linkedin\.com$/.test(new URL(url).hostname); } catch { return false; } };
 
-/** The tab's guard: GET/HEAD/OPTIONS go on, anything else is failed in the browser (counted, never logged with its address). Each verdict still on its way is kept in
- * `blocked.pending`, so the read can wait for them before the guard goes (leave below). */
+/** The tab's guard: GET/HEAD/OPTIONS go on, anything else is failed in the browser (counted, never logged with its address). A write stays in `blocked.held` until the
+ * browser has acknowledged its failure, so the read's end (seal below) can fail again every write still held: nothing paused is ever let go by a detach. */
 export function guard(cdp, blocked) {
   blocked.pending ||= new Set();
+  blocked.held ||= new Set();
   cdp.on('Fetch.requestPaused', ({requestId, request}) => {
     const read = READS.has(String(request?.method || '').toUpperCase());
-    if (!read) blocked.count += 1;
-    const verdict = cdp.send(read ? 'Fetch.continueRequest' : 'Fetch.failRequest', read ? {requestId} : {requestId, errorReason: 'BlockedByClient'}).catch(() => {});
+    if (!read) { blocked.count += 1; blocked.held.add(requestId); }
+    const verdict = cdp.send(read ? 'Fetch.continueRequest' : 'Fetch.failRequest', read ? {requestId} : {requestId, errorReason: 'BlockedByClient'})
+      .then(() => { blocked.held.delete(requestId); }, () => { /* still held: seal fails it again and names what is left */ });
     blocked.pending.add(verdict);
     verdict.finally(() => blocked.pending.delete(verdict));
   });
   return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]});
+}
+
+/**
+ * The read's end, before its browser goes: every write still held is failed again, and every verdict on its way is waited for (at most `waitMs`). -> the count still held (0 is safe).
+ * Why (16 Dec 2026, Linux CI, jobadabra #4801): a read that ended between a write's pause and its verdict let the write go when the session was detached (a detach resumes
+ * whatever is paused); 1 read in about 900 sent the thread page's "mark as read" to LinkedIn's stand-in.
+ */
+export async function seal(cdp, blocked, {waitMs = 2000} = {}) {
+  const failed = [...(blocked.held || [])].map(requestId => cdp.send('Fetch.failRequest', {requestId, errorReason: 'BlockedByClient'}).then(() => blocked.held.delete(requestId), () => {}));
+  await Promise.race([Promise.allSettled([...failed, ...(blocked.pending || [])]), new Promise(resolve => setTimeout(resolve, waitMs))]);
+  return blocked.held?.size || 0;
 }
 
 const evaluate = async (cdp, fn) => (await cdp.send('Runtime.evaluate', {expression: `(${fn.toString()})()`, returnByValue: true}))?.result?.value;
@@ -53,7 +66,7 @@ async function waitFor(cdp, fn, ready, {seen, signal, waitMs, pause}) {
  * -> {state: 'done'|'signed-out'|'check'|'limited'|'failed'|'stopped', conversations?, cursor?, baseline?, blocked, pauseUntil?}
  */
 export async function readMessages({browser, session, cursor, openCdp = openCdpSession, signal = null, now = Date.now, pause = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  waitMs = 30000, gap = () => 4000 + Math.random() * 4000}) {
+  waitMs = 30000, gap = () => 4000 + Math.random() * 4000, log = () => {}}) {
   const cookies = Object.entries(session), seen = {status: 0}, blocked = {count: 0};
   let targetId = null, cdp = null, out = {state: 'failed'};
   try {
@@ -89,12 +102,17 @@ export async function readMessages({browser, session, cursor, openCdp = openCdpS
   } catch {
     return (out = {state: 'failed'});
   } finally {
-    // The read's own browser ends here, killed with the net still on (owner, 16 Dec 2026: "kill, don't close"): no tab is closed or left and the guard is not detached
-    // first, so the page never runs pagehide or unload and nothing paused is let go. The session goes with the browser's folder (lib/linkedin-browser.js dispose).
-    await browser.kill().catch(() => {});
-    await cdp?.detach().catch(() => {});
+    // The read's own browser ends here, killed with the net still on (owner, 16 Dec 2026: "kill, don't close"): no tab is closed or left, every write still held is failed
+    // first (seal), and the guard is detached only after a kill that worked: a detach resumes whatever is paused, so after a failed kill the session stays attached and the
+    // read is failed, never let go. The session goes with the browser's folder (lib/linkedin-browser.js dispose). Each failure is named in the log (counts only).
+    const unsafe = [];
+    if (cdp) { const left = await seal(cdp, blocked).catch(() => -1); if (left) unsafe.push(left < 0 ? 'seal' : 'held'); }
+    const killed = await browser.kill().catch(() => false);
+    if (killed) await cdp?.detach().catch(() => {});   // the browser is gone: closing our end of a dead socket can release nothing
+    else unsafe.push('kill');
     out.blocked = blocked.count;
     if (seen.status === 429 || seen.status === 999) out.pauseUntil = new Date(now() + DAY_MS).toISOString();
     if (seen.status) out.state = 'limited';
+    if (unsafe.length) { out.state = 'failed'; log('linkedin-messages', 'the read did not end safely', {failed: unsafe}); }
   }
 }

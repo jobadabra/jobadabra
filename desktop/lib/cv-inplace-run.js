@@ -10,7 +10,7 @@ import {writePdf} from './pdf-edit/write.js';
 export async function prepare(storage, base, readPdf) {
   const file = storage.path('cv.pdf');
   if (!fs.existsSync(file)) return {why: 'no CV PDF'};
-  if (cvlib.importedFrom(storage) !== cvlib.pdfHash(storage)) return {why: 'the CV data was not read from this PDF'};
+  if (!cvlib.readFromThisPdf(storage)) return {why: 'the CV data was not read from this PDF'};   // the import's own rule: a CV read before its record existed counts (cv.js)
   let doc;
   try { doc = await readPdf(); } catch (error) { return {why: `the PDF could not be read (${String(error.message || error).slice(0, 80)})`}; }
   if (!doc?.pages?.some(p => p.shows.length)) return {why: 'the PDF has no text layer'};

@@ -64,7 +64,7 @@ export async function readOnce(storage, {trigger = 'schedule', browser = null, r
   let result;
   try {
     await own.start({port, token: typeof token === 'function' ? token() : token});
-    result = await read({browser: own, session, cursor: mine(storage).cursor || null, signal, now});
+    result = await read({browser: own, session, cursor: mine(storage).cursor || null, signal, now, log});
   } catch (error) {
     result = {state: error?.code === 'BACKGROUND_BROWSER_MISSING' ? 'no-browser' : 'failed'};
   } finally {

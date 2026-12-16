@@ -186,7 +186,10 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 .alert > svg { flex: none; width: 22px; height: 22px; color: var(--tone); }
 .alert p { margin: var(--sp-1) 0 0; color: var(--ink-2); }
 .alert .link { margin-top: var(--sp-1); padding: 0; text-decoration: underline; }
-.alert-actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }  /* links under an alert's text (Open job in Notion, Show in Jobs) */
+.alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }  /* links under an alert's text (Open job in Notion, Show in Jobs) */
+/* One action row: a button and its links share one centre line, one gap and one link style, whether a link is an <a> or a <button> (16 Dec 2026, owner: "FIX THE UI.
+   Alignment, padding": "View 2 details", a button, sat lower and bolder than "View technical log", an <a>). Guard: test/unit/renderer/action-row.test.js. */
+.alert-actions .link { margin: 0; font: 600 var(--fs-md)/1.4 var(--font-sans); }
 
 /* A page with its own section list on the left (e.g. Settings): .settings-layout > .settings-nav + .settings-pages. */
 .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
@@ -785,3 +788,11 @@ table.lib-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm
 .confirm-email-others .check-row { margin: 0; padding: 0; min-height: 0; }
 .confirm-email-others .check-row > span { display: grid; }
 .confirm-email-others b { color: var(--ink); }
+/* The Apply batch's card in Application sessions (renderer/batch-card.js): its glyph, and a thin bar of its share. */
+.sd-batch-logo { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--r-md); background: var(--info-soft, var(--surface-2)); color: var(--info, var(--ink-2)); }
+.sd-batch.tone-warn .sd-batch-logo { background: var(--warn-soft); color: var(--warn); }
+.sd-bar { position: relative; height: 4px; margin-top: var(--sp-1); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.sd-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--share, 0%); background: var(--info, var(--accent)); transition: width .3s ease; }
+.sd-card.sd-batch { grid-column: span 2; }   /* its step and why it stopped need the room */
+.sd-batch .sd-more { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-batch .sd-note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

@@ -26,7 +26,10 @@ export const FLOWS = {
   background: {steps: ['queue', 'fill', 'ready', 'send'], limitMs: 150 * MIN,   // the person's own wait before a send is up to 120 min (renderer/apply-settings-model.js LIMITS.waitMin)
     reasons: ['never-started', 'cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
-      'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused']},
+      'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused',
+      // Why (16 Dec 2026, install on 0.9.62, Flow health "fill: other ×3"): the run's own endings (lib/background-apply-store.js FINISHED_REASONS) were missing, so a fill that stood still
+      // for 10 minutes (an AI that never answered) said "other". Guard: test/unit/main/apply-flow-watch.test.js.
+      'no-progress', 'app-updated', 'posting-gone', 'filled-on-server', 'server-needs-you']},
   search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)
   tailor: {steps: ['cv', 'posting', 'write', 'check', 'print'], limitMs: 45 * MIN,   // lib/tailor-flow.js; up to three AI calls of 10 min each (lib/ai/cli-base.js TIMEOUT_MS): the CV read, the tailoring, its second try
     reasons: ['no-ai', 'no-cv', 'no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},

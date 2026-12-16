@@ -281,6 +281,30 @@ class AntigravityTests(unittest.TestCase):
             with self.subTest(named=named), self.assertRaisesRegex(contract.AiError, rf'used a tool \({named}\)'):
                 self.client([*stream]).create(**ask())
 
+    # Why (16 Dec 2026, two adopters on 0.9.62, Windows and macOS, JOBADABRA-APP-6E/-5K: "not JSON", twice): agy streams the model's messages as agent_response steps
+    # and result.response is only the last one; the model wrote its JSON, updated its own task list and closed with a sentence. Each shape as agy prints it.
+    def test_the_json_answer_is_found_wherever_agy_put_it_and_only_one_that_matches_the_schema_is_kept(self):
+        step = lambda index, text: {'event': 'step_update', 'step_update': {'step_index': index, 'state': 'ACTIVE', 'step_type': 'agent_response', 'text_delta': text}}
+        task = {'event': 'step_update', 'step_update': {'step_index': 3, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'manage_task'}}
+        shapes = {
+            'json, then its task list, then a closing sentence': [step(2, '{"answer": '), step(2, '"yes"}'), task, step(4, 'Done.'), agy_result(response='Done.')],
+            'json, then its task list, then an empty result': [step(2, '{"answer": "yes"}'), task, agy_result(response='')],
+            'structured_output as a JSON string': [agy_result(response='', structured_output='{"answer": "yes"}')],
+            'structured_output that is no answer, a number': [agy_result(response='{"answer": "yes"}', structured_output=5)],
+            'json in a fence in the final message': [agy_result(response='Here it is:\n```json\n{"answer": "yes"}\n```')],
+            'prose before the json': [agy_result(response='Sure. {"answer": "yes"}')],
+            'an older answer, then the newest': [step(2, '{"answer": "old"}'), agy_result(response='{"answer": "yes"}')],
+            'a newest answer missing a field, an older one complete': [step(2, '{"answer": "yes"}'), agy_result(response='{"why": "x"}')],
+        }
+        for shape, stream in shapes.items():
+            with self.subTest(shape=shape):
+                answer = self.client(stream).create(**ask(output_config=SHAPE))
+                self.assertEqual(json.loads(answer.content[0].text), {'answer': 'yes'})
+                self.assertEqual(len(self.calls), 1, 'found on the first ask')
+        never = [step(2, '{"why": "only"}'), task, agy_result(response='All set.')]
+        with self.assertRaisesRegex(contract.AiError, r'no valid JSON answer for this step \(twice\): \$\.answer'):
+            self.client(never, never).create(**ask(output_config=SHAPE))
+
     def test_the_schema_is_in_the_question_and_in_the_second_ask(self):
         """The same run: answers came without two required fields, and the second ask did not say what the fields are either."""
         shape = {'format': {'type': 'json_schema', 'schema': {'type': 'object', 'required': ['score', 'confidence', 'requirements'], 'properties': {

@@ -179,3 +179,39 @@ test('the read\'s own browser is killed with the net on, never closed: no tab cl
   assert.equal(out.state, 'done');
   assert.deepEqual(order, ['kill', 'detach'], 'killed first; nothing closed or navigated away');
 });
+
+test('a write still paused when the read ends is failed again before the kill, and nothing detaches before the kill', async () => {
+  // Why (16 Dec 2026, Linux CI, #4801): a read that ended between a write's pause and its verdict let the thread page's "mark as read" go when the session was detached.
+  const order = [];
+  const r = rig({items: [item(1)]});
+  const send = r.cdp.send;
+  let first = true;
+  r.cdp.send = async (method, params) => {
+    if (method === 'Fetch.failRequest') {
+      order.push(`fail ${params.requestId}`);
+      if (first) { first = false; return new Promise(() => {}); }   // the page's write: its verdict never arrives before the read ends
+    }
+    if (method === 'Page.navigate' && params.url.includes('/messaging/')) r.listeners['Fetch.requestPaused'].forEach(fn => fn({requestId: 'W1', request: {method: 'POST', url: 'https://www.linkedin.com/voyager/api/x?action=markRead'}}));   // the page's script, as it loads
+    return send(method, params);
+  };
+  r.browser.kill = async () => { order.push('kill'); return true; };
+  const detach = r.cdp.detach;
+  r.cdp.detach = async () => { order.push('detach'); return detach(); };
+  const out = await readMessages({browser: r.browser, session: SESSION, cursor: null, openCdp: async () => r.cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0});
+  assert.deepEqual(order, ['fail W1', 'fail W1', 'kill', 'detach'], 'the held write is failed again (seal), then the kill, then the detach');
+  assert.equal(out.state, 'done', 'the seal took: the read stands');
+});
+
+test('a kill that does not work never detaches the guard: the read is failed and the failure named in the log', async () => {
+  const order = [], logged = [];
+  const r = rig({items: [item(1)]});
+  r.browser.kill = async () => { order.push('kill'); throw new Error('no such process'); };
+  const detach = r.cdp.detach;
+  r.cdp.detach = async () => { order.push('detach'); return detach(); };
+  const out = await readMessages({browser: r.browser, session: SESSION, cursor: null, openCdp: async () => r.cdp, now: () => NOW, pause: async () => {}, waitMs: 0, gap: () => 0,
+    log: (...line) => logged.push(line)});
+  assert.deepEqual(order, ['kill'], 'a detach would resume any write still paused');
+  assert.equal(out.state, 'failed');
+  assert.deepEqual(logged, [['linkedin-messages', 'the read did not end safely', {failed: ['kill']}]]);
+  assert.ok(!JSON.stringify(logged).includes(SECRET), 'counts and names only');
+});

@@ -72,6 +72,17 @@ export async function transcribePdf(pdf, apiKey, client = null) {
 const hashOf = bytes => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 export const pdfHash = storage => { try { return hashOf(fs.readFileSync(storage.path('cv.pdf'))); } catch { return ''; } };
 export const importedFrom = storage => { try { return JSON.parse(fs.readFileSync(path.join(dir(storage), 'import.json'), 'utf8')).pdf || ''; } catch { return ''; } };
+/**
+ * Whether cv.json was read from today's cv.pdf: its import record names this very file, or, for a CV read before 11 Oct 2026 (no record was written then),
+ * no later import of it is pending or failed. The one rule for the import (lib/cv-import-at-upload.js ensure) and the in-place edit (lib/cv-inplace-run.js prepare).
+ * Why (16 Dec 2026, the owner's Apply): the import trusted such a cv.json and the in-place edit did not, so every tailored CV of a CV read in early October fell back to the template.
+ */
+export const readFromThisPdf = storage => {
+  const from = importedFrom(storage);
+  if (from) return from === pdfHash(storage);
+  const state = storage.settings().cvImport?.state;
+  return !state || state === 'done';
+};
 
 // look: async cv => cv, keeps the PDF's photo, icons, logos and page breaks (lib/cv-look.js; needs a window, so main.js passes it). A failure there keeps the plain CV.
 export async function importPdf(storage, apiKey, client = null, {look = null} = {}) {
