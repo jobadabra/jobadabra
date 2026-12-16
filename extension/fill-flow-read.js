@@ -135,10 +135,11 @@ export async function correctPage(step) {
   // Self-correction: a "form" with nothing to fill is not one. The kept answer goes; the structure rule decides this visit.
   // Why (16 Dec 2026, owner's Ashby page, Duna): the count was read before the AI's 10-15 s judgment, while the page still drew its form by script; by then the form was there,
   // and its right "form" was forgotten and the run ended "no form". So the fields are looked for again, for a few seconds, before a form is called empty.
-  counts = await countsNow(step, kind && role === 'form');
+  const calledForm = !!kind && role === 'form';
+  counts = await countsNow(step, calledForm);
   if (!counts) return false;   // the page moved on while its fields were awaited
   const controls = controlsIn(counts);
-  if (kind && role === 'form' && controls === 0) {
+  if (calledForm && controls === 0) {
     await forgetKind(tab, kind, 'a form with no fields'); role = ruled;
     if (role === 'no-form') { noteSignal(tab.id, {rung: kind.rung ?? 2, signal: 'contradicted'}, controlsOf(tab.id)); kind = (await climbOnUnsure(tab, askKind)) || kind; if (late(tab, gen, 'contradicted page')) return false; role = kind?.role === 'no-form' ? 'no-form' : role; }   // the page contradicts the kept answer: a signal, so the ladder climbs (ladder/climb.js)
   }
