@@ -153,6 +153,12 @@ export const labelOf = node => {
 };
 // A row's path, each step without its leading emoji ("💬 Telegram" → Telegram), a step equal to the one before it once (Settings → Plan, not Plan → Plan).
 const pathOf = (...steps) => steps.map(step => String(step || '').replace(/^\P{L}+/u, '').trim()).filter((step, i, all) => step && step !== all[i - 1]);
+function addJobsToolbar(addNode) {
+  for (const node of jobsCommands($)) {
+    addNode(node, 'Jobs', node.placeholder || node.getAttribute('aria-label') || labelOf(node), node.title, 'jobs', () => openView('jobs'));
+  }
+}
+
 /** ⌘K "Re-score N": listed only while old scores wait (the Jobs bar's row, rescore-entry.js); asks for the same Re-score dialog, never starts it.
  * Why (5 Nov 2026, arch-check no-circular): an event, not an import of jobs.js / startup.js, which import this page; pages/focus-suggestions.js answers it with the row's own handler. */
 /** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished; its button is pressed from the header's ⋯). */
@@ -306,9 +312,7 @@ export function paletteCommands() {
   // Review your preferences lives in Job preferences' editor: opened first, then the AI reads the fields (pages/job-preferences.js).
   add('Strategy', finalText('nav56'), finalText('nav57'), 'job preferences review clean values ai',
     () => { openView('strategy'); setTimeout(() => { openCard('prefs'); reviewPreferences(); $('strategy-job-prefs')?.scrollIntoView({block: 'start'}); }, 300); });
-  for (const node of jobsCommands($)) {
-    addNode(node, 'Jobs', node.placeholder || node.getAttribute('aria-label') || labelOf(node), node.title, 'jobs', () => openView('jobs'));
-  }
+  addJobsToolbar(addNode);
   button('jobs', 'apply-open', 'apply fill forms');
   // Add and Check apply readiness live in the ••• beside Find jobs (owner, 8 Dec 2026): their buttons are out of sight, so the sweep skips them; each entry presses its button.
   // The three flows behind "+ Add" keep their own entries too: each opens its flow directly.
