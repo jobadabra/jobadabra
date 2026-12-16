@@ -186,7 +186,10 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 .alert > svg { flex: none; width: 22px; height: 22px; color: var(--tone); }
 .alert p { margin: var(--sp-1) 0 0; color: var(--ink-2); }
 .alert .link { margin-top: var(--sp-1); padding: 0; text-decoration: underline; }
-.alert-actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }  /* links under an alert's text (Open job in Notion, Show in Jobs) */
+.alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }  /* links under an alert's text (Open job in Notion, Show in Jobs) */
+/* One action row: a button and its links share one centre line, one gap and one link style, whether a link is an <a> or a <button> (16 Dec 2026, owner: "FIX THE UI.
+   Alignment, padding": "View 2 details", a button, sat lower and bolder than "View technical log", an <a>). Guard: test/unit/renderer/action-row.test.js. */
+.alert-actions .link { margin: 0; font: 600 var(--fs-md)/1.4 var(--font-sans); }
 
 /* A page with its own section list on the left (e.g. Settings): .settings-layout > .settings-nav + .settings-pages. */
 .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }

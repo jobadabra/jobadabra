@@ -70,7 +70,7 @@ export function createRowApply(job, {rerender}) {
   const getReady = async (button, track) => {
     const label = button?.textContent;
     track?.('local');
-    if (button) { button.disabled = true; button.classList.add('busy', 'state-busy'); button.textContent = t('pagesJobs.checkingReadiness'); }
+    if (button) { button.disabled = true; button.classList.add('busy', 'state-busy'); button.textContent = t('pagesJobs.checkingShort'); }   // the toast says the whole sentence; the fixed-width button only a short one
     const ready = await kitThroughStep(window.pilot, job);
     if (button) { button.disabled = false; button.classList.remove('busy', 'state-busy'); button.textContent = label; }
     if (ready.ok) { job.kit = true; for (const item of shared.allJobs || []) if (item.code === job.code) item.kit = true; track?.(null); return true; }

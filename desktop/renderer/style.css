@@ -446,7 +446,7 @@ button.with-icon .icon { width: 15px; height: 15px; }
 .density button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / .12); }
 
 /* The list: a header row, then one card per job, on one shared grid */
-/* Status is wide enough for its longest pill ("Confirmation received"), Actions for the main button (12.5em, the narrow-row rule below) + the menu.
+/* Status is wide enough for its longest pill ("Confirmation received"), Actions for the main button (17em, the narrow-row rule below) + the menu.
    Fit is wide enough for the ring and, beside it, the caret that opens the score's breakdown. */
 /* Jobs while the app is older than its engine (pages/jobs-outdated.js): the Restart card replaces the list, whoever shows it and in whatever order. */
 /* A re-score runs (pages/rescore-run.js, <body data-rescoring>): its own card stands in for the Find jobs card; the old scores stay on the rows, muted (.is-stale). */
@@ -455,7 +455,7 @@ body[data-rescoring] #rescore-card { display: block; }
 body[data-rescoring] #find-card { display: none; }
 .fit-cell.is-stale:is(.high, .mid, .low) { --tone: var(--line-strong); --track: var(--line); }   /* beats the band's colours, which come later in this file */
 body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, #jobs-count, #jobs-more, #jobs-filter) { display: none !important; }
-.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 208px; gap: 14px; align-items: start; }
+.job-list-head, .job-row { display: grid; grid-template-columns: 62px minmax(0, 2.2fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 266px; gap: 14px; align-items: start; }
 /* Why (7 Nov 2026): long translated column headings must stay within their own column. */ .job-list-head > span { min-width: 0; overflow-wrap: anywhere; } .job-list-head > span:last-child { text-align: end; }
 .job-list-head { padding: 0 14px 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .job-list { display: grid; gap: 8px; }
@@ -556,8 +556,10 @@ body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, 
 .status-cell { padding-top: 4px; display: grid; justify-items: start; gap: 5px; }
 .row-actions { flex-wrap: nowrap; gap: 6px; padding-top: 2px; justify-content: flex-end; align-items: center; }
 /* Wide enough for the longest label ("Apply with Claude"); every row shares it so the rows line up. */
-/* Why (7 Nov 2026, owner: the Apply button names its mode): 10em clipped "Apply in background" and "Apply automatically" with an ellipsis; the column is 12.5em. */
-.row-actions .row-main { width: 12.5em; padding: 7px 6px; font-size: var(--fs-sm); border-radius: var(--r-sm); overflow: hidden; text-overflow: ellipsis; }
+/* Why (7 Nov 2026, owner: the Apply button names its mode): 10em clipped "Apply in background" and "Apply automatically" with an ellipsis; the column is 12.5em.
+   Why-changed (16 Dec 2026, owner: "fix ui (text overflow)"): at 12.5em 20 of 84 labels in the 7 languages were cut ("Checking apply readines…", "Откликнуться автоматически");
+   17em holds the longest, and the Actions column grew to 266px with it. Guard: test/unit/renderer/row-button-labels.test.js. */
+.row-actions .row-main { width: 17em; padding: 7px 6px; font-size: var(--fs-sm); border-radius: var(--r-sm); overflow: hidden; text-overflow: ellipsis; }
 /* Apply is always the filled orange button; Prepare is a neutral outline, so a ready kit and a missing one read apart. */
 .icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--ink); border-radius: var(--r-sm); flex: none; }
 .icon-btn:hover { background: var(--bg); }
@@ -1685,7 +1687,7 @@ details.ss-form-more { margin: var(--sp-3) 0 0; padding: 0; border: 0; border-ra
 :is(.activity-panel, .actions-runs) .ap-warn-words > *, .run-problem .ap-warn-words > * { margin: 0; }
 :is(.activity-panel, .actions-runs) .ap-warn-head strong, .run-problem .ap-warn-head strong { font-size: var(--fs-lg); }
 :is(.activity-panel, .actions-runs) .activity-warnings p, .run-problem p { margin: 0; }
-:is(.activity-panel, .actions-runs) .activity-warnings #activity-warnings-hint { margin-top: 0; color: var(--muted); }
+:is(.activity-panel, .actions-runs) .activity-warnings #activity-warnings-hint { margin-top: 0; color: var(--ink-2); }   /* what happened and what to do read as one block, in one colour */
 /* The details under the actions: quiet bullets, one line each, with room between them. */
 :is(.activity-panel, .actions-runs) .activity-warnings ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); color: var(--ink-2); line-height: 1.5; }
 :is(.activity-panel, .actions-runs) .activity-warnings li + li { margin-top: var(--sp-1); }
