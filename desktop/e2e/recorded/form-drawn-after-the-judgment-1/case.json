@@ -1,0 +1,38 @@
+{
+ "origin": "hand-cut",
+ "shape": "an application page whose form is drawn by script 2.5 s after the load, after a still shell, while the AI takes 6 s to judge the page: the count was read before the fields existed, the form is there when the judgment lands",
+ "why": "the owner's Ashby-hosted application (Duna, 16 Dec 2026): the count was read before the AI's 10-15 s judgment, the form was drawn meanwhile, 'a form with no fields' forgot the right kind, the digest called the form a posting, no Apply button, and the run ended 'no form' over and over",
+ "sample": "hand-cut page of the shape (invented firm and host); the form appears 2.5 s after the load",
+ "rung": 2,
+ "pages": [
+  {
+   "url": "https://jobs.beispiel-plattform.example/beispiel-labs/4a3863cd-0000-4000-8000-00000000d001/application",
+   "file": "page.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.9,
+   "rung": 2,
+   "signal": "confident",
+   "_delayMs": 6000
+  }
+ },
+ "expect": {
+  "valueIs": [
+   "#first_name|Test",
+   "#last_name|Candidate",
+   "#email|test.candidate@example.com"
+  ],
+  "notTold": [
+   "pressed the submit",
+   "page kind corrected: a form with no fields"
+  ],
+  "seconds": 60
+ },
+ "start": "panel"
+}

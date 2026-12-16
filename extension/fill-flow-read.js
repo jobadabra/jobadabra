@@ -87,17 +87,38 @@ export async function askPage(step) {
   return true;
 }
 
+const controlsIn = counts => ['fields', 'files', 'textareas', 'passwords', 'choices'].reduce((sum, key) => sum + (Number(counts?.[key]) || 0), 0);
+export const FORM_DRAWN_MS = 5000;   // how long a page the AI calls a form may take to draw its first field before it is called empty
+/** The page's shape once it shows a control, or the last read when none came in `waitMs` (a read that fails keeps the one before). `waitMs`, `everyMs`: a test's short clock. */
+async function formDrawn(tab, counts, {waitMs = FORM_DRAWN_MS, everyMs = 500} = {}) {
+  let last = counts;
+  for (const at = Date.now(); Date.now() - at < waitMs;) {
+    await new Promise(resolve => setTimeout(resolve, everyMs));   // a hang guard, not a pause: each look ends as soon as a field is there
+    last = (await pageShape(tab.id)) || last;
+    if (controlsIn(last) > 0) { decide('fill', 'the form drew its fields after the first read', {fields: controlsIn(last)}); return last; }
+  }
+  return last;
+}
+
 // Correct a contradicted kind and fill account details only outside confirmation mode.
 export async function correctPage(step) {
   const {tab, gen} = step;
-  const {counts, asked} = step, {askKind, late, forgetKind} = step.flow;
+  const {asked} = step, {askKind, late, forgetKind} = step.flow;
+  let {counts} = step;
   // What kind of page this is: the AI's word for this site and page shape (asked once, kept), in any language; the structure rule when
   // there is none (no AI, unsure). Every flow below goes by the role either one gives (docs/flows/applying.md).
   const ruled = pageRole(counts, tab.url);
   let kind = asked;
   let role = kind?.role || ruled, noted = '';   // noted: what the page is called to the app and the learning, when the fill below treats it as something else
   // Self-correction: a "form" with nothing to fill is not one. The kept answer goes; the structure rule decides this visit.
-  const controls = (Number(counts.fields) || 0) + (Number(counts.files) || 0) + (Number(counts.textareas) || 0) + (Number(counts.passwords) || 0) + (Number(counts.choices) || 0);
+  // Why (16 Dec 2026, owner's Ashby page, Duna): the count was read before the AI's 10-15 s judgment, while the page still drew its form by script; by then the form was there,
+  // and its right "form" was forgotten and the run ended "no form". So the fields are looked for again, for a few seconds, before a form is called empty.
+  if (kind && role === 'form' && controlsIn(counts) === 0) {
+    counts = await formDrawn(tab, counts, step.flow.formDrawn);
+    if (late(tab, gen, 'form drawn')) return false;   // the page moved on while its fields were awaited
+    step.counts = counts;
+  }
+  const controls = controlsIn(counts);
   if (kind && role === 'form' && controls === 0) {
     await forgetKind(tab, kind, 'a form with no fields'); role = ruled;
     if (role === 'no-form') { noteSignal(tab.id, {rung: kind.rung ?? 2, signal: 'contradicted'}, controlsOf(tab.id)); kind = (await climbOnUnsure(tab, askKind)) || kind; if (late(tab, gen, 'contradicted page')) return false; role = kind?.role === 'no-form' ? 'no-form' : role; }   // the page contradicts the kept answer: a signal, so the ladder climbs (ladder/climb.js)
