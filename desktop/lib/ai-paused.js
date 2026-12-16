@@ -15,10 +15,13 @@ export function notePausedSafely(storage, ai, log) {
 // is then tried by one call, which keeps the stop again if it still fails. A held stop does not stamp itself again, so pressing Fill never extends the hour.
 export const PAUSE_HOLD_MS = 60 * 60 * 1000;
 const RESTAMP_MS = 5 * 60 * 1000;
-/** The kept stop of `engine` while it holds -> {engine, reason, at}, or null (another AI, none kept, or older than the hold). */
+// A refused key never holds a start (lib/ai-needed.js: that verdict can be stale, e2e #4569, 9 Dec 2026; the apply journeys run on a test key a provider refuses): the line says it,
+// and the next call tells again. A key with no credit or over its quota, or a plan signed out, holds.
+const NOT_HELD = new Set(['refused']);
+/** The kept stop of `engine` while it holds -> {engine, reason, at}, or null (another AI, none kept, a refused key, or older than the hold). */
 export function pausedNow(settings, engine, now = Date.now()) {
   const kept = settings?.aiPaused;
-  return kept && engine && kept.engine === engine && now - Date.parse(kept.at) < PAUSE_HOLD_MS ? kept : null;
+  return kept && engine && kept.engine === engine && !NOT_HELD.has(kept.reason) && now - Date.parse(kept.at) < PAUSE_HOLD_MS ? kept : null;
 }
 
 /** One finished command's AI outcome ({engine, answered, stopped} or nothing): a stop is kept, a run whose AI answered clears it, a run that asked no AI changes nothing. */

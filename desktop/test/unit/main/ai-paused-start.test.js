@@ -14,6 +14,7 @@ test('the hold ends an hour after the last stop; another AI in use is never held
   assert.equal(pausedNow({aiPaused: kept}, 'gemini', at + PAUSE_HOLD_MS - 1), kept);
   assert.equal(pausedNow({aiPaused: kept}, 'gemini', at + PAUSE_HOLD_MS), null);
   assert.equal(pausedNow({aiPaused: kept}, 'openai', at), null);
+  assert.equal(pausedNow({aiPaused: {...kept, reason: 'refused'}}, 'gemini', at), null, 'a refused key never holds: that verdict can be stale (e2e #4569)');
   const storage = gemini();
   notePaused(storage, {engine: 'gemini', answered: 0, stopped: 'limit'}, () => '2026-12-17T10:00:00.000Z');
   notePaused(storage, {engine: 'gemini', answered: 0, stopped: 'limit'}, () => '2026-12-17T10:01:00.000Z');
