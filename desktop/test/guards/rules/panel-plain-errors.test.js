@@ -21,6 +21,9 @@ test('raw JS error texts become one plain sentence; plain ones stay', () => {
     assert.doesNotMatch(plainWhy(raw), /Cannot read|undefined|TypeError|JSON|is not|\[object/i, raw);
   }
   assert.equal(plainWhy('Stopped by you'), 'Stopped by you');
+  // JOBADABRA-APP-6F: an engine's own reason naming JSON is a reason, never "something unexpected"; the JS engine's JSON errors stay hidden.
+  for (const reason of ['Antigravity gave no valid JSON answer for this step (twice): not JSON', 'Codex gave no valid JSON answer for this step (twice): $.answers']) assert.equal(plainWhy(reason), reason);
+  for (const raw of ['Unexpected token < in JSON at position 0', '"<html>" is not valid JSON', 'JSON.parse: unexpected character']) assert.match(plainWhy(raw), /something unexpected/, raw);
   assert.equal(plainWhy('', 'try again'), 'try again');
 });
 
