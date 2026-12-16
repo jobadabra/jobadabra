@@ -39,6 +39,8 @@ const FAILED_PREP_MS = 60 * 60 * 1000, failedPrep = new Map();
 const failedLately = (job, now = Date.now()) => now - (failedPrep.get(job.code) ?? -Infinity) < FAILED_PREP_MS;
 /** Forgets every failed preparation: a test file's batches start from none (the app keeps them for the hour). */
 export const forgetFailedPreps = () => failedPrep.clear();
+// The job's own failure is kept; a Stop or the AI's stop (the batch's signal) is not the job's.
+const noteFailed = (job, result, signal) => { if ((!result.ok || result.stopped) && !signal?.aborted) failedPrep.set(job.code, Date.now()); };
 
 // Only jobs with a drafted kit (their form is already answered) and no session yet, best first.
 export function pick(jobs, n, options = {}) {
@@ -94,7 +96,7 @@ export async function draftMissing(jobs, shortfall, prepare, report = () => {}, 
     const result = await prepare(job).catch(error => ({ok: false, error: String(error?.message || 'Application kit could not be prepared.')}));
     if (result.ok) done++;
     else why ||= result.error || '';
-    if ((!result.ok || result.stopped) && !options.signal?.aborted) failedPrep.set(job.code, Date.now());   // the job's own failure, not the batch's Stop or the AI's stop
+    noteFailed(job, result, options.signal);
     const refused = result.ok && result.ineligible && !options.allowIneligible;   // with the opt-in on, a not-eligible kit still starts: it is just "prepared"
     // Why (7 Nov 2026, #3424; 8 Nov 2026, owner): drafting can succeed while the kit's eligibility prevents a job from starting; keep that verdict and its reason for the batch summary. With the opt-in on it is not a refusal: the job still starts.
     outcomes.push({url: job.url, title: job.title || '', company: job.company || '', status: refused ? 'ineligible' : result.ok ? 'prepared' : 'failed', reason: String(result.ineligible || '').replace(/^\s*Not eligible:\s*/i, '') || result.error || ''});
@@ -360,11 +362,27 @@ export function onlyThese(list, jobCodes) {
   };
 }
 
-/** The batch's answer when no job can start: why, with each job's outcome when some were tried. */
-function noneChosen(outcomes, why, jobs, eligibility) {
+/** The batch's answer when no job can start: why, with each job's outcome when some were tried; with none tried and jobs already applying, says so. */
+function noneChosen(outcomes, why, jobs, eligibility, applying = 0) {
+  if (!outcomes.length && applying) return {ok: false, alreadyApplying: applying, error: `All your open jobs are already applying (${applying}). Press Find jobs for new ones.`};
   if (!outcomes.length) return {ok: false, error: why || nothingStarted(jobs, eligibility)};
   return {ok: false, error: why || 'No applications were started. Review the outcomes for each job.', outcomes};
 }
+
+/**
+ * Fewer new jobs than asked: jobs already Applying whose hidden-browser run ended with no answer are released, best first and only as many as needed, and start afresh
+ * (review of #4824: before, such a job was picked and released; with Applying left out it would stay there for good). -> {chosen, applying: the jobs left to their sessions}.
+ */
+async function withEndedRuns(chosen, jobs, n, release, eligibility) {
+  const waiting = jobs.filter(job => startable(job, eligibility) && !fresh(job) && job.kit).sort(best), more = [];
+  for (const job of waiting) {
+    if (chosen.length + more.length >= n) break;
+    if (await release(job.url.split('#')[0]).catch(() => false)) more.push(job);
+  }
+  const all = [...chosen, ...more];
+  return {chosen: all, applying: all.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job) && !more.includes(job)).length : 0};
+}
+const applyingNote = (chosen, applying) => applying ? {alreadyApplying: applying, message: `${chosen.length} new; ${applying} already applying, left to their sessions.`} : {};
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
@@ -395,8 +413,9 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     chosen = pick(jobs.filter(job => !refused.has(job.code)), n, eligibility);
   }
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
-  const applying = chosen.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job)).length : 0;   // fewer new jobs than asked: the batch says how many it left to their sessions
-  if (!chosen.length) return applying ? {ok: false, alreadyApplying: applying, error: `All your open jobs are already applying (${applying}). Press Find jobs for new ones.`} : noneChosen(outcomes, why, jobs, eligibility);
+  let applying;
+  ({chosen, applying} = await withEndedRuns(chosen, jobs, n, release, eligibility));   // fewer new jobs than asked: ended runs start afresh; the rest is said
+  if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility, applying);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
   // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.
   if (signal?.aborted) return {ok: false, stopped: true, error: 'Stopped', outcomes};
@@ -406,8 +425,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     const result = enqueue ? await enqueue(chosen, applyMode, eligibility) : {ok: false, error: 'Background applying is not available in this version.'};
     const queued = result.outcomes || [], queuedUrls = new Set(queued.map(item => item.url));
     const combined = [...queued, ...outcomes.filter(item => !queuedUrls.has(item.url))];
-    const said = applying ? {alreadyApplying: applying, message: `${chosen.length} new; ${applying} already applying, left to their sessions.`} : {};
-    return combined.length ? {...result, ...said, outcomes: combined} : {...result, ...said};
+    return {...result, ...applyingNote(chosen, applying), ...(combined.length ? {outcomes: combined} : {})};
   }
   await releaseEndedRuns(release, chosen.map(job => job.url));   // ended hidden-browser runs leave the list first, as in applyOne (7 Nov 2026, review of the owner's HYPE fix)
   const result = openBatchInChrome(chosen, drafted, {open, focus});

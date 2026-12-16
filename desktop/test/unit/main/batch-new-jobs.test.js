@@ -7,10 +7,10 @@ import {pick, start} from '../../../lib/apply.js';
 const job = (id, more = {}) => ({code: `n${id}`, url: `https://jobs.example.test/n${id}`, title: `Role ${id}`, company: 'Acme', status: 'saved', stage: 'Kit ready', kit: true, fit: 99 - id, ...more});
 const storage = {settings: () => ({apply: {mode: 'fill', chosenAt: '2026-12-17T00:00:00Z'}})};
 // One press of Apply to n in the background: the queue marks each queued job Applying, as the app's hidden browser does.
-async function press(jobs, n, prepare = null) {
+async function press(jobs, n, prepare = null, release = async () => false) {
   const queued = [];
   const result = await start(storage, {n, mode: 'background', applyMode: 'auto'}, () => assert.fail('no browser opens'), async () => ({jobs}), undefined, undefined, prepare, () => {},
-    {release: async () => false, enqueue: async chosen => {
+    {release, enqueue: async chosen => {
       chosen.forEach(each => { each.stage = 'Applying'; queued.push(each.code); });
       return {ok: true, outcomes: chosen.map(each => ({url: each.url, title: each.title, company: each.company, status: 'started'}))};
     }});
@@ -44,4 +44,22 @@ test('a job whose preparation failed is not taken again by the next press', asyn
   await press(jobs, 1, prepare);
   await press(jobs, 1, prepare);
   assert.deepEqual(asked, ['n300', 'n301'], 'the second press drafts the next job, not the one that just failed');
+});
+
+// Review of #4824: a job whose hidden-browser run ended with no answer was released and started again before; it must not be stuck at Applying for good.
+test('a job whose hidden-browser run ended with no answer is released and started again, only as many as the batch needs', async () => {
+  const jobs = [job(400), job(401, {stage: 'Applying'}), job(402, {stage: 'Applying'}), job(403, {stage: 'Applying'})];
+  const ended = new Set([jobs[1].url, jobs[3].url]), released = [];
+  const release = async url => { if (!ended.has(url)) return false; released.push(url); return true; };
+  const {queued, result} = await press(jobs, 2, null, release);
+  assert.deepEqual(queued, ['n400', 'n401'], 'the new job, then the best ended run');
+  assert.deepEqual(released, [jobs[1].url], 'n403 ended too but was not needed: its card stays');
+  assert.equal(result.alreadyApplying, undefined, 'the batch got its 2');
+});
+
+test('nothing new to start: the batch still says why its own drafted jobs failed', async () => {
+  const jobs = [job(500, {kit: false}), job(501, {stage: 'Applying'})];
+  const {result} = await press(jobs, 1, async () => ({ok: false, error: 'No posting text'}));
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.outcomes.map(item => [item.status, item.reason]), [['failed', 'No posting text']]);
 });
