@@ -599,6 +599,7 @@ body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, 
   .job-row .place { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .job-row .status-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .job-row .row-actions { grid-column: 5; grid-row: 1 / span 2; align-self: center; justify-content: flex-end; }
+  .job-row .row-actions .row-main { width: auto; min-width: 12.5em; }   /* the card restacks here: the button as wide as its label (the fixed 17em scrolled a 640 px window sideways) */
   .last-search { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .last-search[data-state="busy"] .dot { animation: none; } }
