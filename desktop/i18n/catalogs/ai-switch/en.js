@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} is not in use yet.",
   "stays": "Your AI stays {name}.",
   "fixInSettings": "Fix in Settings",
+  "tryAgain": "Try again",
   "stayAndFix": "Stay and fix",
   "useBuiltIn": "Use {name}"
 };

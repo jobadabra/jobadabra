@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} n'est pas encore utilisée.",
   "stays": "Ton IA reste {name}.",
   "fixInSettings": "Corriger dans les réglages",
+  "tryAgain": "Réessayer",
   "stayAndFix": "Rester et corriger",
   "useBuiltIn": "Utiliser {name}"
 };

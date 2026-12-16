@@ -30,7 +30,7 @@ export const routes = {
   '/extension/review': {auth: 'token', open: true, handles: [L('server-routes.js'), L('ext-server-handlers.js'), L('review.js')],
     request: {tab: 'number?', boot: 'string?', job: 'string?', session: 'string?', role: 'string?'}, readIn: ['extension/panel-markup.js', 'extension/panel-report.js', 'extension/review.js', 'extension/flow.js'], response: {displayLocale: 'string?', matched: 'any?', stop: 'any?', theme: 'string?', aiStopped: 'any?'}},
   '/extension/page-kind': {auth: 'token', open: SKETCH, readIn: ['extension/ai-stopped.js'], handles: [L('server-routes.js'), L('server-pages.js'), L('ladder/rung2-sketch.js')],
-    request: {url: 'string', fresh: 'boolean?', digest: 'boolean?', noEffect: 'array?', candidates: 'array?', forget: 'boolean?', reason: 'string?', kind: 'string?', why: 'string?', controls: 'array?'},
+    request: {url: 'string', fresh: 'boolean?', digest: 'boolean?', noEffect: 'array?', candidates: 'array?', forget: 'boolean?', reason: 'string?', kind: 'string?', why: 'string?', controls: 'array?', retry: 'boolean?'},
     response: {role: 'string?', kind: 'string?', confidence: 'number?', error: 'string?', aiStopped: 'any?'}},
   '/extension/escalate': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js'), L('ladder/rung4-picture.js')], request: {url: 'string', kind: 'string?', sketch: 'object?', image: 'string?', reason: 'string?', feedback: 'any?'},
     response: {action: 'string?', control: 'any?', why: 'string?', by: 'string?', usd: 'number?', value: 'any?', option: 'any?', detail: 'any?'}},

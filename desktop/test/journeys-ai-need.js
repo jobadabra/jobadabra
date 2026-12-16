@@ -49,3 +49,31 @@ test('scenario: Antigravity is the AI and only another program\'s `agy` is on th
   storage.saveSettings({antigravity: {checkedAt: 'x', login: 'signed-in', authenticated: true, failure: ''}});
   assert.equal(aiNeed(storage, {cliState}), null);
 });
+
+// The owner's bug, 17 Dec 2026 (via coordinator 27): the Gemini key was over its quota and the fill and the batch ran on with nothing said first.
+test('scenario: the Gemini key is over its quota: the fill stops at its first AI call, the next fill asks no AI, and Apply is refused up front in the "AI paused" words', async () => {
+  const {decidePageKind} = await import('../lib/server-pages.js');
+  const {registerApplyHandlers} = await import('../lib/apply-handlers.js');
+  const {logTo} = await import('../lib/log.js');
+  const {stopReason} = await import('../i18n/ai-stop-words.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-paused-'));
+  logTo(dir);
+  const storage = createStorage(path.join(dir, 'x'), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({aiEngine: 'gemini'}); storage.setSecret('GEMINI_API_KEY', 'test-key');
+  let calls = 0;
+  const decide = async () => { calls++; return {error: 'Gemini: your Google API key has no credit left or reached its quota', aiStopped: 'limit'}; };
+  const page = {url: 'https://jobs.example.test/acme/1/application', controls: []};
+  assert.deepEqual((await decidePageKind(storage, page, {decide, client: null})).aiStopped, {reason: 'limit'});
+  assert.deepEqual([(await decidePageKind(storage, page, {decide, client: null})).aiStopped, calls], [{reason: 'limit'}, 1], 'the next fill stops before any AI call');
+  assert.equal((await decidePageKind(storage, {...page, retry: true}, {decide, client: null}), calls), 2, 'Try again (a fill on the stopped tab) asks the AI once');
+  const handles = new Map();
+  registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null, aiNeeded: () => aiNeed(storage),
+    claudeConsent: async () => true, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here: process.cwd(), storage, toWindow: () => {}, track: () => {}, shell: {},
+    prepareKitFor: async () => null, startClaude: async () => ({ok: true}), getRecipeReporter: () => null, cloud: {},
+    applyRunner: {applyOne: async () => assert.fail('no fill may start'), start: async () => assert.fail('no batch may start')}});
+  const start = await handles.get('applyOne')(null, 'https://jobs.example.test/acme/1', {company: 'Acme'});
+  assert.deepEqual([start.needsAi, start.reason, start.fix], [true, stopReason({engine: 'gemini', reason: 'limit'}), 'change']);
+  const batch = await handles.get('apply')(null, {mode: 'settings', pick: 'fill', n: 3});
+  assert.deepEqual([batch.needsAi, batch.reason], [true, start.reason]);
+  logTo(path.join(os.tmpdir(), 'jp-ai-paused-off'));
+});

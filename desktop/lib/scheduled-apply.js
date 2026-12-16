@@ -10,6 +10,8 @@
 import * as pipeline from './pipeline.js';
 import * as terminals from './terminals.js';
 import {startable} from './apply.js';
+import {pausedNow} from './ai-paused.js';
+import {inUse} from './ai-needed.js';
 import {rowCheck} from './apply-readiness.js';
 import {postingGone} from '../renderer/open-to-apply.js';
 import {readinessOf} from './apply-readiness-registry.js';
@@ -181,6 +183,9 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     const {autoConfirmedAt} = applyOf(storage.settings());
     // Read at the run, not when the row was turned on: switching Full automation off stops the next run.
     if (kind === 'apply' && !autoConfirmedAt) return {why: 'Full automation is not confirmed'};
+    // Why (17 Dec 2026, the owner's bug via coordinator 27): a run with the AI known paused could only fail, form after form; it is skipped with that reason, before any kit or check asks the AI.
+    const held = pausedNow(storage.settings(), inUse(storage.settings()), clock());
+    if (held) return {why: `the AI in use is paused (${held.engine}: ${held.reason})`};
     const n = roomFor(kind, sessions.list());
     if (!n) return {why: 'forms still wait for the person'};
     const can = canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);

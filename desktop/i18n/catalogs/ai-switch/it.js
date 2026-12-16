@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} non è ancora in uso.",
   "stays": "La tua IA resta {name}.",
   "fixInSettings": "Correggi nelle impostazioni",
+  "tryAgain": "Riprova",
   "stayAndFix": "Resta e correggi",
   "useBuiltIn": "Usa {name}"
 };

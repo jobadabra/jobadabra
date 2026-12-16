@@ -36,14 +36,20 @@
     .claude-offer .co-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .claude-offer .co-report { width: 100%; padding: 10px 12px; font-weight: 700; }
     .claude-offer .co-always { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
-    .claude-offer .co-count b { font-size: 18px; }`;
+    .claude-offer .co-count b { font-size: 18px; }
+    .ai-layer { position: fixed; inset: 0; z-index: 2147483646; display: flex; align-items: center; justify-content: center; background: rgba(19,36,57,.55); }
+    .ai-layer .card { position: static; width: 400px; max-width: calc(100vw - 32px); transform: none; }
+    .ai-layer .claude-offer { margin: 0; }
+    .ai-layer .co-row > button { flex: 1 1 0; }
+    .ai-layer .co-row.co-main > button { flex-basis: 100%; }`;
 
   let stopped = false;   // the person's Stop reached this tab (stop.js sends 'stopped'): the line says so instead of "stuck"
   if (typeof chrome !== 'undefined') chrome.runtime?.onMessage?.addListener(message => { if (message?.type === 'stopped') { stopped = true; if (last && shown === 'report') draw('report'); } });
-  let box = null, send = null, mem = {phase: null, dismissed: false}, page = '', last = null, shown = null, timer = null;
+  let box = null, layer = null, panelRoot = null, closedOn = '', send = null, mem = {phase: null, dismissed: false}, page = '', last = null, shown = null, timer = null;
 
   function mount(root, sendMessage) {
     send = sendMessage;
+    panelRoot = root;
     if (!root.querySelector('style[data-claude-offer]')) root.append(Object.assign(document.createElement('style'), {textContent: STYLE}));
     root.querySelector('style:last-of-type').setAttribute('data-claude-offer', '');
     box = root.querySelector('.claude-offer');
@@ -57,8 +63,8 @@
     if (!last) return;
     if (action === 'needs') { last.needs?.(); return; }
     if (action === 'ai-builtin' || action === 'ai-settings') {   // the app opens Settings → Connections → AI (and switches there: lib/ext-server-handlers.js CARD_ASKS); the box says its progress and failure
-      const note = box?.querySelector('.co-ai-note'), failed = () => { if (note) note.textContent = t('panel.openFailed', 'Jobadabra is not answering: open the app, then try again.'); };
-      if (note) note.textContent = t('panel.opening', 'Opening…');
+      const note = (layer || box)?.querySelector('.co-ai-note'), failed = () => { if (note) note.textContent = t('panel.openFailed', 'Jobadabra is not answering: open the app, then try again.'); };
+      if (note) { note.hidden = false; note.textContent = t('panel.opening', 'Opening…'); }
       send({type: 'panelOpenApp', session: action === 'ai-builtin' ? 'setup:ai-builtin' : 'setup:ai'}).then(answer => { if (!answer?.ok) failed(); }, failed);
       return;
     }
@@ -79,17 +85,37 @@
       el('p', {className:'co-muted'}, t('claude.stops', 'It works in this tab and stops before Submit.')));
   }
 
+  // Why (17 Dec 2026, owner: "a central popup dimmed, just about this problem: AI is not working. Go fix it", "Build it", second-row buttons filling the row): the AI stop is a pop-up
+  // in the middle of the dimmed page, its own layer (never the fill overlay, whose one owner is the worker's verdict: apply-state.js). × leaves the panel's short line.
+  function closeLayer() { layer?.remove(); layer = null; }
+  function popUp() {
+    if (layer?.isConnected || closedOn === page) return;
+    const head = panelRoot.querySelector('.head')?.cloneNode(true);
+    head?.querySelector('.min')?.remove();
+    const x = head?.querySelector('.x');
+    if (x) x.onclick = () => { closedOn = page; closeLayer(); };
+    const again = el('button', {className: 'secondary', textContent: t('claude.aiTryAgain', 'Try again'), onclick: () => { closeLayer(); last?.again?.(); }});   // the panel's own fill (review.js), never a click on its button
+    const second = [again, ...(last?.aiBuiltin ? [button(t('claude.aiBuiltin', 'Use the Built-in AI'), 'ai-builtin', 'secondary')] : [])];
+    const offer = el('div', {className: 'claude-offer'}, el('p', {}, el('b', {textContent: t('claude.aiStopped', 'The AI isn\'t working.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
+      el('p', {className: 'co-muted'}, t('claude.aiGoFix', 'Go and fix it in the Jobadabra app: Settings → Connections → AI. Then press Try again.')),
+      el('div', {className: 'co-row co-main'}, button(t('claude.aiSettings', 'Fix it in Jobadabra'), 'ai-settings', 'primary')), el('div', {className: 'co-row'}, ...second),
+      el('p', {className: 'co-muted co-ai-note', hidden: true}));
+    layer = el('div', {className: 'ai-layer', role: 'dialog', ariaModal: 'true', ariaLabel: t('claude.aiStopped', 'The AI isn\'t working.')}, el('div', {className: 'card'}, ...(head ? [head] : []), el('div', {className: 'body'}, offer)));
+    (panelRoot.querySelector('.jp') || panelRoot).append(layer);
+  }
+
   function draw(view) {
     if (!box) return;
     box.hidden = view === 'hidden';
+    if (view !== 'ai') closeLayer();
     if (view !== 'countdown' && timer) { clearInterval(timer); timer = null; }
     if (view === 'hidden') { box.replaceChildren(); return; }
     if (view === 'report') {
       box.replaceChildren(el('p', {}, stopped ? t("claude.stopped", 'Stopped by you.') : t("claude.stuck", 'The extension is stuck on this page.')));   // one Report on the panel: the footer's (review.js); a second button here was two doors to the same card (owner, 19 Oct 2026)
     } else if (view === 'ai') {
-      const fixes = [...(last?.aiBuiltin ? [button(t('claude.aiBuiltin', 'Use the Built-in AI'), 'ai-builtin', 'primary')] : []), button(t('claude.aiSettings', 'Open AI settings'), 'ai-settings', last?.aiBuiltin ? 'secondary' : 'primary')];
-      box.replaceChildren(el('p', {}, el('b', {textContent: t('claude.aiStopped', 'Filling stopped: the AI can\'t answer.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
-        el('div', {className: 'co-row'}, ...fixes), el('p', {className: 'co-muted co-ai-note'}, t('claude.aiThen', 'Then press Fill again.')));
+      box.replaceChildren(el('p', {}, el('b', {textContent: t('claude.aiStopped', 'The AI isn\'t working.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
+        el('div', {className: 'co-row'}, button(t('claude.aiSettings', 'Fix it in Jobadabra'), 'ai-settings', 'primary')), el('p', {className: 'co-muted co-ai-note'}, t('claude.aiThen', 'Then press Fill again.')));
+      popUp();
     } else if (view === 'needs') {
       box.replaceChildren(el('p', {}, t("claude.stuck", 'The extension is stuck on this page.')), el('div', {className: 'co-row'}, button(t("claude.needs", 'Tell me what\'s needed'), 'needs')));
     } else if (view === 'offer') {

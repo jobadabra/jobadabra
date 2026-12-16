@@ -104,7 +104,7 @@
     const canTailor = view.renderFill({...progress, session, connection, cv, moved, filling});
     const knockouts = view.renderRemaining({...progress, moved, shown});
     renderTip(knockouts, canTailor);
-    view.renderActions({session, connection, claudeAsk, needsYou: progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el)});
+    view.renderActions({session, connection, claudeAsk, needsYou: progress.needsYou, handed, stopped, needs: () => shown[0] && flash(shown[0].el), again: () => fill()});
     view.renderFooter({connection, session, build});
     return progress.state;
   }

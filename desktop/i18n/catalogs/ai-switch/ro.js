@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} nu este încă folosit.",
   "stays": "AI-ul tău rămâne {name}.",
   "fixInSettings": "Rezolvă în Setări",
+  "tryAgain": "Încearcă din nou",
   "stayAndFix": "Rămân și rezolv",
   "useBuiltIn": "Folosește {name}"
 };

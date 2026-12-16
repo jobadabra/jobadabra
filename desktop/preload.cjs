@@ -15,8 +15,12 @@ const call = name => (...args) => ipcRenderer.invoke(name, ...args).then(result 
   // An AI task whose AI cannot run (lib/ai-needed.js, owner 8 Dec 2026): the press waits while the window asks "Your AI isn't working yet" (renderer/ai-needed-ask.js);
   // its one button, Fix in Settings, opens the AI settings and lets the press go with its answer (pilot-ai-stay; owner, 11 Dec 2026). Only plain words cross, as the event's detail.
   if (result && result.needsAi) return new Promise(resolve => {
-    window.addEventListener('pilot-ai-stay', () => resolve(result), {once: true});
-    window.dispatchEvent(new CustomEvent('pilot-needs-ai', {detail: {reason: String(result.reason || ''), fix: String(result.fix || ''), engine: String(result.engine || ''), retry: !!result.retry, previous: String(result.previous || '')}}));
+    const stay = () => { window.removeEventListener('pilot-ai-retry', retry); resolve(result); };
+    // Try again (owner, 17 Dec 2026: "Add Try again"): the app forgets the AI's kept stop and the same press runs again: one real AI call; another stop asks again.
+    const retry = () => { window.removeEventListener('pilot-ai-stay', stay); ipcRenderer.invoke('aiRetry').then(() => resolve(call(name)(...args)), () => resolve(result)); };
+    window.addEventListener('pilot-ai-stay', stay, {once: true});
+    window.addEventListener('pilot-ai-retry', retry, {once: true});
+    window.dispatchEvent(new CustomEvent('pilot-needs-ai', {detail: {reason: String(result.reason || ''), fix: String(result.fix || ''), engine: String(result.engine || ''), retry: !!result.retry, held: !!result.held, previous: String(result.previous || '')}}));
   });
   // First Apply (lib/apply-choice-gate.js): the pressed action waits while the window asks how to apply (renderer/pages/apply-choice.js), then runs
   // again; Not now answers {cancelled}. Plain events both ways: nothing crosses the bridge but the event's name.

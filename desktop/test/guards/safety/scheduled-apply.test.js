@@ -63,6 +63,18 @@ test('Ready to send always asks for the mode that never submits, even with Full 
   assert.deepEqual(state.batches.map(({mode, pick, n}) => ({mode, pick, n})), [{mode: 'settings', pick: 'fill', n: 3}]);
 });
 
+test('a run with the AI in use known paused is skipped before any check, kit or batch asks it; the hour over, it runs', async () => {
+  const paused = {aiEngine: 'gemini', aiPaused: {engine: 'gemini', reason: 'limit', at: iso(at(8, 45))}};
+  const {state, check, go} = setup({schedule: {ready: 1}, ...paused});
+  await check();
+  await go(at(9, 3));
+  assert.deepEqual([state.batches.length, state.checked.length, state.made.length], [0, 0, 0]);
+  const later = setup({schedule: {ready: 1}, ...paused, aiPaused: {...paused.aiPaused, at: iso(at(7, 30))}});
+  await later.check();
+  await later.go(at(9, 3));
+  assert.equal(later.state.batches.length, 1);
+});
+
 test('Apply for me starts nothing unless Settings holds a confirmed Full automation at that moment', async () => {
   for (const apply of [undefined, {mode: 'check'}, {mode: 'fill', chosenAt: iso(1)}, {mode: 'auto', chosenAt: iso(1)}, {...AUTO, mode: 'fill'}]) {
     const {state, check, go} = setup({schedule: {apply: 2}, apply});
