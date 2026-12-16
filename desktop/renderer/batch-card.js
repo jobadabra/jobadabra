@@ -14,6 +14,11 @@ export function leftOut({asked = 0, kept = 0, left = {}} = {}) {
   return reasons.length && kept < asked ? w('left', {kept, asked, reasons: reasons.join(', ')}) : '';
 }
 
+/** Whether `next` is a batch the app has just begun (its first state: preparing, reading the list) after `prev`: then "Preparing N applications in the background" is said once. */
+export const justBegun = (prev, next) => next?.state === 'preparing' && next.step === 'list' && !next.at && !(prev?.state === 'preparing' && prev.since === next.since);
+/** The toast for a batch just begun: {title, body}. */
+export const begunToast = batch => ({title: w('started', {count: batch.asked || batch.count || 0}), body: w('startedText')});
+
 /** One batch state -> {title, pill: {label, tone, dot}, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | null}, or null when there is no batch to show. */
 export function batchView(batch, now = Date.now()) {
   if (!batch || !['preparing', 'stopped', 'check'].includes(batch.state)) return null;
