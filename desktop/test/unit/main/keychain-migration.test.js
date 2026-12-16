@@ -150,12 +150,12 @@ test('the stopped count expires: a week later, or with another app version, the 
   const dir = await seedOldBuild(appData, keychain);
   for (let at = 1; at <= MOVE_TRIES; at++) await start(appData, keychain, {deny: true});
   const file = path.join(dir, 'keychain-move-tries.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.writeFileSync(file, JSON.stringify({...kept, at: new Date(Date.now() - TRIES_EXPIRE_MS - 1000).toISOString()}));
+  fs.writeFileSync(file, JSON.stringify({...kept, at: new Date(Date.now() - TRIES_EXPIRE_MS - 1000).toISOString()}));   // clock: relative the code reads the real clock; this stamp is one week before it
   const weekLater = await start(appData, keychain);
   assert.equal(weekLater.usedItem(), NEW, 'a week later the move is tried and done');
   assert.deepEqual(readAll(weekLater.storage), TOKENS);
   const other = fakeKeychain(), otherDir = await seedOldBuild(tmp(), other);
-  fs.writeFileSync(path.join(otherDir, 'keychain-move-tries.json'), JSON.stringify({tries: MOVE_TRIES, at: new Date().toISOString(), version: '0.0.1'}));
+  fs.writeFileSync(path.join(otherDir, 'keychain-move-tries.json'), JSON.stringify({tries: MOVE_TRIES, at: new Date().toISOString(), version: '0.0.1'}));   // clock: relative a stamp of now, so only the version differs
   const upgraded = await start(path.dirname(otherDir), other);
   assert.equal(upgraded.usedItem(), NEW, 'a new app version asks again');
 });
