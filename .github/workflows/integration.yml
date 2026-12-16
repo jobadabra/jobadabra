@@ -1,7 +1,7 @@
 name: Integration
 # Job: report health
 # The integration layer as its own visible check (owner, 1 Nov 2026, exact option "Yes, own workflow, 3 jobs (Recommended)"): "extension", "app (ubuntu-24.04)", "app (windows-latest)" and "store",
-# so each check name says its layer. A pull request starts it by `paths:` below (each layer's reach: desktop/integration/<layer>/** and what its tests import; desktop/test/integration-workflow-paths.test.js
+# so each check name says its layer. A pull request starts it by `paths:` below (each layer's reach: desktop/integration/<layer>/** and what its tests import; desktop/test/guards/release/integration-paths.test.js
 # fails when a file a test imports is missing); on main build.yml calls it as a job of CI · Tests on every push (as it does harness.yml and smoke.yml, owner 1 Nov 2026: "Parallel jobs"),
 # so a red integration test stays that run's red (tests/tooling/ci/test_red_main.py) and its result files are artifacts of that run. Not a required check: a workflow `paths:` skip never reports, and a required one would block the PR
 # (tests/tooling/ci/test_workflow_paths.py); "All checks passed" counts its run (tools/pr-verdict.py).
