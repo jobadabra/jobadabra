@@ -5,6 +5,7 @@ import * as terminals from './terminals.js';
 import * as pipeline from './pipeline.js';
 import {t} from '../i18n/server-notices.js';
 import {jobName} from './server-hooks.js';
+import {isTwin} from './twin.js';
 
 export const UNREACHED_AFTER_MS = 2 * 60 * 60 * 1000;
 const LOOK_EVERY_MS = 10 * 60 * 1000;
@@ -30,8 +31,9 @@ export async function endUnreached({list = terminals.list, unapply, end, toast =
   return ended;
 }
 
-/** Starts the look every 10 minutes in the app (never in a demo or a twin: the caller decides). -> stop(). */
-export function watchUnreached({storage, toWindow, log}) {
+/** Starts the look every 10 minutes in the app; nothing in a demo or a twin (lib/twin.js). -> stop(). */
+export function watchUnreached({DEMO = false, storage, toWindow, log}) {
+  if (DEMO || isTwin()) return () => {};
   const look = () => endUnreached({unapply: url => pipeline.unapply(storage, url), end: id => { terminals.setOutcome(id, 'not submitted'); terminals.remove(id); },
     toast: notice => toWindow('toast', notice), log: (message, extra) => log('sessions', message, extra)}).catch(() => 0);
   const timer = setInterval(look, LOOK_EVERY_MS);

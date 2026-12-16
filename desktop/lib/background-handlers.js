@@ -182,5 +182,5 @@ export function registerBackgroundHandlers(ctx) {
   if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)
   if (!DEMO) startDailyMessage(storage, {app});   // one e-mail or Telegram message a day with everything that waits
   if (!DEMO) setInterval(() => focusReminder().catch(() => {}), 5 * 60 * 1000);
-  if (!DEMO && !isTwin()) watchUnreached({storage, toWindow, log: appLog});   // a form not reached in 2 h ends (owner, 17 Dec 2026)
+  watchUnreached({DEMO, storage, toWindow, log: appLog});   // a form not reached in 2 h ends (owner, 17 Dec 2026); never in a demo or the twin
 }
