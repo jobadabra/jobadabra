@@ -40,7 +40,8 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
           return true;
         },
         /** `work()` with its deadline: past it, the step fails with its own words and the batch stops, so a call still waiting never overlaps the next job's
-         *  (review of #4807: a race does not cancel the call); a stopped batch does not start it. */
+         *  (review of #4807: a race does not cancel the call); a stopped batch does not start it. The late call itself is left to end on its own, on purpose: it only saves
+         *  its own job's kit or CV, which is kept (the card says so), and a stopped batch queues and opens nothing. Cancelling it needs a signal through lib/ai/*: a follow-up there. */
         within(kind, work) {
           if (controller.signal.aborted) return Promise.resolve({ok: false, stopped: true, error: 'Stopped'});
           const ms = DEADLINES[kind] || DEADLINES.kit;
