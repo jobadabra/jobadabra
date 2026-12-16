@@ -14,6 +14,8 @@ NOT_CHECKED = {
     'silent-gmail': 'not checked: Gmail did not answer; it runs again later',
     'silent-google': 'not checked: Google did not answer; it runs again later',
     'silent-notion': 'not checked: Notion did not answer; it runs again later',
+    # The AI answered and its answers could not be used (providers/contract.AiUnusable), Sentry APP-6H: the emails stay unread and the next check reads them.
+    'unusable': "not checked: the AI's answers could not be used; it runs again later",
 }
 # The same reasons when the chosen engine is OpenAI's (the OpenAI API key or Codex): desktop/lib/run-result.js MAIL_SKIPPED_OPENAI.
 NOT_CHECKED_OPENAI = {
@@ -23,6 +25,7 @@ NOT_CHECKED_OPENAI = {
     'google': NOT_CHECKED['google'],
     'offline': NOT_CHECKED['offline'],
     **{cause: words for cause, words in NOT_CHECKED.items() if cause.startswith('silent-')},
+    'unusable': NOT_CHECKED['unusable'],
 }
 # The same reasons on a Google engine (Gemini API, Antigravity) and on OpenRouter; every family has its own row, so none reads as another company's.
 NOT_CHECKED_GEMINI = dict(NOT_CHECKED, spend='not checked: the Gemini API credit or quota was reached',
@@ -40,10 +43,13 @@ def not_checked(cause, env=None):
 
 
 def failure_cause(error):
-    """'offline', 'silent-gmail' (or -google, -notion), 'google', 'plan', 'claude', 'spend' or '' (an unknown failure)."""
+    """'offline', 'silent-gmail' (or -google, -notion), 'google', 'plan', 'claude', 'spend', 'unusable' or '' (an unknown failure)."""
     from .. import offline, slow_read
+    from .providers.contract import AiUnusable
     if isinstance(error, slow_read.NoAnswer):
         return f'silent-{error.who.lower()}'
+    if isinstance(error, AiUnusable):   # e.g. a CLI gave no valid JSON twice (APP-6H): the AI's own state, said in the app; never a crashed check
+        return 'unusable'
     if offline.is_offline(error):   # no DNS or network: not our failure (src/offline.py)
         return 'offline'
     if 'invalid_grant' in str(error):
