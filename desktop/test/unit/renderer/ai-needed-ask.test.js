@@ -64,3 +64,13 @@ test('a stopped AI anywhere: "The AI isn\'t working" with Try again, Use Built-i
   button('Try again').click(); await settle();
   assert.deepEqual(calls, ['gemini'], 'one test of the AI in use');
 });
+
+// Owner, 17 Dec 2026: "I want to see the popup right away after I update": a stop the app kept before the window opened (any earlier run's) is said as it opens.
+test('a stop kept before the window opened is said as it opens, for the AI in use only', () => {
+  question()?.remove();
+  listenForAiStops({openAi: () => {}, builtIn: () => 'Built-in AI', settings: () => ({aiEngine: 'openai', aiPaused: {engine: 'gemini', reason: 'limit', at: 'T'}})});
+  assert.equal(question(), null, 'another AI is in use now: nothing to say');
+  listenForAiStops({openAi: () => {}, builtIn: () => 'Built-in AI', settings: () => ({aiEngine: 'gemini', aiPaused: {engine: 'gemini', reason: 'limit', at: 'T'}})});
+  assert.match(question().textContent, /^The AI isn't working/);
+  assert.equal(question().querySelector('.dialog-lead').textContent, 'Your Gemini key reached its limit.');
+});
