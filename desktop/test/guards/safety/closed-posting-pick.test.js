@@ -2,7 +2,7 @@
 // Why (17 Dec 2026, owner's 10-job batch): an Amazon posting marked "Not open any more" was prepared first; startable() never read the check's posting_gone mark.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pack} from '../../../lib/apply-readiness.js';
@@ -36,10 +36,11 @@ test('every picker leaves a closed posting out, even ranked first by fit', () =>
   assert.deepEqual(codes(pickForTriage(JOBS)), ['open'], 'the job check');
 });
 
-test('no picker filters on openToApply alone: startable (with closedPosting) is the one rule', () => {
-  const pickers = ['lib/apply.js', 'lib/scheduled-apply.js', 'renderer/apply-triage-pick.js', 'lib/apply-handlers.js', 'lib/scheduled-apply-run.js'];
-  for (const file of pickers.filter(name => fs.existsSync(path.join(desktop, name)))) {
-    const text = fs.readFileSync(path.join(desktop, file), 'utf8');
-    assert.doesNotMatch(text, /filter\([^)]*openToApply\(/, `${file} picks jobs with openToApply alone`);
-  }
+test('no code picks jobs with openToApply alone: startable (with closedPosting) is the one rule', () => {
+  // Every file of the app, the extension and app-core that calls openToApply(, whatever the shape of the call. Only these may: the rule's own file, and
+  // Ready to send's grouping (renderer/ready-groups.js), which shows a closed posting as such rather than picking it.
+  const ALLOWED = new Set(['desktop/renderer/open-to-apply.js', 'desktop/renderer/ready-groups.js']);
+  const root = path.resolve(desktop, '..');
+  const callers = execFileSync('git', ['grep', '-l', 'openToApply(', '--', 'desktop/lib', 'desktop/renderer', 'extension', 'app-core'], {cwd: root, encoding: 'utf8'}).split('\n').filter(Boolean);
+  assert.deepEqual(callers.filter(file => !ALLOWED.has(file)), [], 'pick with startable(), which also refuses a closed posting');
 });
