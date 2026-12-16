@@ -226,8 +226,19 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     killTree(ownChild, {signal: 'SIGKILL'});   // Windows: taskkill /T (its helpers too); elsewhere its process group
     return within(5000, exited);
   }
+  /**
+   * End this browser by killing its process tree (SIGKILL), never by closing it: a killed renderer runs no pagehide or unload, so a page can send nothing as it ends.
+   * Why (owner, 16 Dec 2026, via the coordinator: "kill, don't close"; jobadabra #4787's CI: a graceful close let a beacon through about 1 in 60 even with the net on).
+   * Only a browser this instance started (its own child) is killed; one it did not start is closed as before (quit). -> true when none runs any more.
+   */
+  async function kill() {
+    if (!ownChild) return quit();
+    if (exited()) return true;
+    killTree(ownChild, {signal: 'SIGKILL'});   // Windows: taskkill /T /F; elsewhere its process group
+    return within(5000, exited);
+  }
   // wake(): the owned worker polls the app now (extension/background-apply.js poll), for a queued Jobs-check read or queued applications; true when the app acknowledged that poll.
   // Why (10 Nov 2026, hw review): wake's poll opens a window for each claimed job (up to 10) before it answers and can pass the 5 s command limit: a wake that worked would be logged as failed. 30 s is a hang guard.
   const wake = () => sessionAction(null, 'poll', {timeout: 30000});
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, pageSocket, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, pageSocket, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
 }

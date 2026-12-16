@@ -19,7 +19,7 @@ import {CLOSE_MS, clocked} from '../../e2e/lib/test-clock.mjs';
 import {readMessages} from '../../lib/linkedin-messages-read.js';
 import {nextCursor} from '../../lib/linkedin-messages-page.js';
 
-const TEST_MS = 60000;
+const TEST_MS = 300000;   // 60+ reads, each in its own launched browser (~2 s)
 const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'linkedin-messaging');
 const SESSION = {li_at: 'FAKE-LI-AT-integration-0003'};
 
@@ -59,29 +59,47 @@ function asOwnedBrowser(context, level) {
   };
 }
 
-test('reading LinkedIn messages lets no write out (positive control: the same page without the guard does) and reads the whole text of a changed conversation', {timeout: TEST_MS + CLOSE_MS}, clocked(TEST_MS, async () => {
-  const site = await linkedinStandIn();
-  const browser = await chromium.launch({headless: true, args: [`--host-resolver-rules=MAP www.linkedin.com 127.0.0.1:${site.port}`, '--ignore-certificate-errors', '--headless=new']});
-  try {
-    // Positive control: LinkedIn's page, opened as a person would, tells the server it was seen.
-    const plain = await browser.newContext({ignoreHTTPSErrors: true});
-    const page = await plain.newPage();
-    await page.goto('https://www.linkedin.com/messaging/');
-    await page.waitForTimeout(500);
-    assert.ok(site.requests.some(r => r.method === 'POST'), 'the fixture\'s own script sends its "seen" write');
-    await plain.close();
-    site.requests.length = 0;
+const READS = 62;   // the coordinator's bar: 60+ pages, 0 writes reaching the guarded stand-in
+const args = port => [`--host-resolver-rules=MAP www.linkedin.com 127.0.0.1:${port}`, '--ignore-certificate-errors', '--headless=new'];
 
-    const context = await browser.newContext({ignoreHTTPSErrors: true});
-    const level = await browser.newBrowserCDPSession();
-    const owned = asOwnedBrowser(context, level);
+/** One read in its own launched browser, ended as the app ends it: killed (SIGKILL of the browser process), never closed. -> the read's result. */
+async function ownedRead(port, cursor) {
+  const browser = await chromium.launch({headless: true, args: args(port)});
+  const context = await browser.newContext({ignoreHTTPSErrors: true});
+  const owned = asOwnedBrowser(context, await browser.newBrowserCDPSession());
+  const gone = new Promise(resolve => browser.once('disconnected', resolve));
+  owned.kill = async () => { browser.process()?.kill('SIGKILL'); await gone; return true; };   // as lib/background-browser.js kill: the process tree, no Browser.close
+  try {
+    return await readMessages({browser: owned, session: SESSION, cursor, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+  } finally {
+    if (browser.isConnected()) await browser.close();   // only if a read threw before its own end
+  }
+}
+
+test('reading LinkedIn messages lets no write out (positive control: the same page closed gracefully does) and reads the whole text of a changed conversation', {timeout: TEST_MS + CLOSE_MS}, clocked(TEST_MS, async () => {
+  // Two stand-ins, so the control's own writes can never read as a leak (split attribution): `control` for the page as a person would close it, `site` for the reads.
+  const control = await linkedinStandIn(), site = await linkedinStandIn();
+  try {
+    // Positive control: LinkedIn's page, opened and closed gracefully as a person would, tells the server it was seen (on load) and, on the way out, sends its beacon.
+    const plain = await chromium.launch({headless: true, args: args(control.port)});
+    const context = await plain.newContext({ignoreHTTPSErrors: true});
+    for (let n = 0; n < 10; n++) {
+      const page = await context.newPage();
+      await page.goto('https://www.linkedin.com/messaging/thread/2-ZjQ5abc/');
+      await page.close({runBeforeUnload: true});
+    }
+    for (let wait = 0; wait < 60 && !control.requests.some(r => r.path.includes('seenReceipt')); wait++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(control.requests.some(r => r.method === 'POST' && r.path.includes('markRead')), 'the fixture\'s own script sends its "read" write');
+    assert.ok(control.requests.some(r => r.method === 'POST' && r.path.includes('seenReceipt')), 'a graceful close does send the "seen" beacon');
+    await plain.close();
+
     // The first read only notes the list; Jane's conversation then changed (the cursor had an older line for it).
-    const first = await readMessages({browser: owned, session: SESSION, cursor: null, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+    const first = await ownedRead(site.port, null);
     assert.equal(first.state, 'done');
     assert.deepEqual(Object.keys(first.cursor.threads), ['2-ZjQ5abc', '2-YmF5def', '2-Q2xvghi']);
     assert.deepEqual(first.conversations, []);
     const older = {...first.cursor, threads: {...first.cursor.threads, '2-ZjQ5abc': {sig: '11:02|Jane: earlier line', last: 'urn:li:msg_message:(urn:li:fsd_profile:me,2-ZjQ5abc-1)'}}};
-    const second = await readMessages({browser: owned, session: SESSION, cursor: older, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
+    const second = await ownedRead(site.port, older);
     assert.equal(second.state, 'done');
     const [jane] = second.conversations;
     assert.equal(jane.name, 'Jane Doe');
@@ -89,23 +107,14 @@ test('reading LinkedIn messages lets no write out (positive control: the same pa
     assert.match(jane.messages[1].text, /WHOLE-TEXT-7781/);
     assert.deepEqual(second.cursor.pending, []);
     assert.equal(nextCursor(second.cursor, [], [], 'x').pending.length, 0);
+    assert.ok(second.blocked >= 2, 'the page\'s own "seen" and "read" writes on load were stopped in the browser');
 
-    // Under repeats (the coordinator's ask after #4779's run let a markRead through): the same guarded read eight more times; the page's writes on load and its
-    // "seen" beacon on the way out must never reach LinkedIn, whatever the timing of the tab's close.
-    for (let again = 0; again < 8; again++) {
-      const more = await readMessages({browser: owned, session: SESSION, cursor: older, openCdp: owned.openCdp, gap: () => 0, waitMs: 10000});
-      assert.equal(more.state, 'done', `read ${again + 2}`);
-    }
+    // Under repeats: the conversation read again and again, each read ended by a kill; neither its writes on load nor a beacon on the way out ever reach LinkedIn.
+    for (let again = 2; again < READS; again++) assert.equal((await ownedRead(site.port, older)).state, 'done', `read ${again + 1}`);
     const writes = site.requests.filter(r => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
-    assert.deepEqual(writes, [], 'no write reached LinkedIn');
-    assert.ok(second.blocked >= 2, 'the page\'s own "seen" and "read" writes were stopped in the browser');
+    assert.deepEqual(writes, [], `no write reached LinkedIn in ${READS} reads`);
     assert.ok(site.requests.some(r => r.cookie.includes(SESSION.li_at)), 'the reads went with the session');
-    const left = {cookies: await context.cookies()};
-    assert.equal(left.cookies.filter(c => c.name === 'li_at' && c.value).length, 0, 'the session left the browser');
-    await context.close();
   } finally {
-    await browser.close();
-    site.server.close();
-    fs.rmSync(site.certs, {recursive: true, force: true});
+    for (const stand of [control, site]) { stand.server.close(); fs.rmSync(stand.certs, {recursive: true, force: true}); }
   }
 }));
