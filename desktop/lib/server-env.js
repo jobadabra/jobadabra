@@ -8,6 +8,7 @@ import * as claudeCode from './claude-code.js';
 import * as cvlib from './cv.js';
 import * as experience from './experience.js';
 import * as pipeline from './pipeline.js';
+import * as viewCache from './view-cache.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
 import {openStore} from './store/index.js';
@@ -93,11 +94,11 @@ export function cvFactsOf(storage) {
 export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
-  const find = injected || (async url => {
-    const {jobs} = await pipeline.jobs(storage);
-    const key = jobKey(url);
-    return jobs.find(job => job.url === url || (key && job.url.includes(key)));
-  });
+  const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))); };
+  const find = injected || (async url => inList((await pipeline.jobs(storage)).jobs, url));
+  // Why (17 Dec 2026, owner's app.log: /extension/kit held 36 s during a batch): the kit's look-up waited for a whole job-list read; it reads the
+  // list the window last read (lib/view-cache.js), and reads afresh only when there is none. A job missing from it answers "not tracked" at once.
+  const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; return kept ? inList(kept, url) : find(url); });
   // Notion only when it is the store (lib/store): with the data on this Mac nothing reaches a Notion still connected.
   const notionTexts = notionGate.notionInUse(storage);
   const notionToken = notionTexts ? storage.secret('NOTION_TOKEN') : '';
@@ -157,7 +158,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       notify(t('serverNotice.appliedTitle'), t('serverNotice.savedBody',{job:jobName(job),where}), {view: 'jobs', job: job.code || job.url}, 'good');
       return {ok: true, message: t('serverNotice.appliedMessage',{where})};
     },
-    localJob: async url => { const job = await find(url); return job ? summary(job) : null; },
+    localJob: async url => { const job = await findKept(url); return job ? summary(job) : null; },
     // The extension's own decisions (worker /extension/log), cleaned at that boundary: written here so a decision made
     // in Chrome is in the app's log with everything else (1 Oct 2026: nothing recorded why a job went Applied).
     onLog: entries => {

@@ -174,3 +174,17 @@ test('the local port is 47111 (the extension has it built in) unless JOBADABRA_P
   for (const bad of ['', 'abc', '0', '65536', '-5', '47111x', '4711.5', ' 48123']) assert.equal(server.portFrom({JOBADABRA_PORT: bad}), 47111, `"${bad}" is ignored`);
   assert.equal(server.PORT, testWithoutOwnPort(process.env) ? 0 : server.portFrom(process.env), 'the server uses the same rule; a test with no port of its own gets 0, never 47111 (guards/safety/real-world-off-under-test.test.js)');
 });
+
+// Why (17 Dec 2026, owner's app.log: "/extension/kit … elapsed_ms=35823" while a batch prepared): the kit's look-up waited for a whole job-list read.
+test('the kit look-up answers from the list the window last read, without a job-list read', async () => {
+  const kept = {at: '2026-12-17T08:00:00Z', workspace: '', result: {jobs: [{url: 'https://jobs.example.com/acme/7', title: 'Platform Engineer', company: 'Acme', status: 'saved'}]}};
+  const reads = [];
+  const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p),
+    readText: name => { reads.push(name); if (name === 'view-cache/jobs.json') return JSON.stringify(kept); throw new Error('not kept'); }, writeText: () => {}};
+  const env = server.localEnv(storage);
+  const started = Date.now();
+  assert.deepEqual(await env.localJob('https://jobs.example.com/acme/7'), {title: 'Platform Engineer', company: 'Acme', stage: 'saved', url: 'https://jobs.example.com/acme/7', notion_url: ''});
+  assert.equal(await env.localJob('https://jobs.example.com/acme/8'), null, 'a job not in the kept list answers at once');
+  assert.ok(Date.now() - started < 1000, 'no engine read was waited on');
+  assert.ok(reads.includes('view-cache/jobs.json'));
+});

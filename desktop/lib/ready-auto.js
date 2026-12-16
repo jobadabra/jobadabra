@@ -6,11 +6,14 @@ import {nightOf} from './ready-batch.js';
 
 export const CHECK_EVERY_MS = 5 * 60 * 1000;
 const QUIT_WAIT_MS = 15000;   // a quit waits at most this long for the last send
+// Why (17 Dec 2026, owner's app.log: a full 35 s job-list read every 5 min): a refused send was never kept, so each check sent the same list again. The same list is tried again after this.
+export const FAILED_WAIT_MS = 60 * 60 * 1000;
 
 // deps: {storage, eligible() -> bool, tonightCodes() -> [code], sendNow() -> {ok, queued}, now() -> Date, log(message, extra)}.
 // -> {check(why): sends when tonight's list differs from the one last sent, one at a time, never throws; record(codes, result): a send made by hand}.
 export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = () => new Date(), log = () => {}}) {
   let running = null;
+  let failed = null;   // the list last refused and when: the timer waits FAILED_WAIT_MS before sending the same list again (a lock, sleep or quit still tries)
   const ready = () => storage.settings().ready || {};
   // A send made by hand (Fill tonight): recorded, so the next check knows it is up to date and does not send it again.
   const record = (codes, result, at = now()) => {
@@ -25,8 +28,10 @@ export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = 
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
     if (ready().sent?.sig === sig) return {skipped: 'up to date'};
+    if (failed?.sig === sig && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
     const result = await sendNow();
     record(codes, result, at);
+    failed = result?.ok ? null : {sig, at};
     log(`sent by itself (${why})`, {ok: !!result?.ok, jobs: codes.length, error: result?.ok ? undefined : result?.error});
     return result;
   }

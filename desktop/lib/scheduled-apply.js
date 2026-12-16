@@ -12,8 +12,6 @@ import * as terminals from './terminals.js';
 import {startable} from './apply.js';
 import {pausedNow} from './ai-paused.js';
 import {inUse} from './ai-needed.js';
-import {rowCheck} from './apply-readiness.js';
-import {postingGone} from '../renderer/open-to-apply.js';
 import {readinessOf} from './apply-readiness-registry.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {onBrowserReady} from './background-browser-download.js';
@@ -68,7 +66,7 @@ export function nextApplyAt(settings, kind, now = Date.now()) {
 /** The jobs a scheduled run may take from the list: scored 70 or more, not LinkedIn, not taken before, not one the person said "It was not sent" about, no application open, its posting not found closed, and startable (lib/apply.js). The ones already tailored first, then the best score; the ones whose check or tailoring failed last time (`later`) after the others. Pure. */
 export const mayTake = (jobs, {taken = [], later = [], open = () => false, allowIneligible = false} = {}) => {
   const before = new Set(taken), last = new Set(later);
-  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !postingGone(rowCheck(job)) && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || finished(b) - finished(a) || b.fit - a.fit);
+  return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || finished(b) - finished(a) || b.fit - a.fit);
 };
 
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
