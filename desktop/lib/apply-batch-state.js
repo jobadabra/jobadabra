@@ -2,7 +2,7 @@
 // its real step sent to the window ('applyBatch' {state, step, at, total, job, since, asked, kept, left, error}), Stop, a deadline on every slow step, and the first answer
 // that the AI cannot go on (no credit, a refused key) stops the whole batch at once instead of asking that AI again for every job.
 // Why (16 Dec 2026, the owner's batch): a tailor waited on Gemini with no word for minutes after its kits had already been told "no credit" (a call may wait 10 min, 3 times).
-// Invariants: a stopped batch queues and opens nothing (lib/apply.js start reads `signal`); a step past its deadline is a failed step, not a hang; the window learns every change.
+// Invariants: a stopped batch queues and opens nothing (lib/apply.js start reads `signal`); a step past its deadline stops the batch, never a hang; the window learns every change.
 // Guard: test/unit/main/apply-batch-state.test.js.
 
 export const DEADLINES = {kit: 4 * 60_000, tailor: 4 * 60_000};   // one job's kit (draft and form read), one tailored CV: about a minute each, so 4 is far past any normal step
@@ -39,12 +39,17 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
           send();
           return true;
         },
-        /** `work()` with its deadline: past it, the step fails with its own words; a stopped batch does not start it. */
+        /** `work()` with its deadline: past it, the step fails with its own words and the batch stops, so a call still waiting never overlaps the next job's
+         *  (review of #4807: a race does not cancel the call); a stopped batch does not start it. */
         within(kind, work) {
           if (controller.signal.aborted) return Promise.resolve({ok: false, stopped: true, error: 'Stopped'});
           const ms = DEADLINES[kind] || DEADLINES.kit;
           let timer;
-          const late = new Promise(resolve => { timer = setTimer(() => resolve({ok: false, late: true, error: `No answer from the AI in ${Math.round(ms / 60_000)} minutes`}), ms); });
+          const late = new Promise(resolve => { timer = setTimer(() => {
+            const error = `No answer from the AI in ${Math.round(ms / 60_000)} minutes`;
+            if (mine()) { controller.abort(); own.state = {...own.state, state: 'stopped', error}; batch.state = own.state; send(); }
+            resolve({ok: false, late: true, error});
+          }, ms); });
           return Promise.race([Promise.resolve().then(work), late]).finally(() => clearTimer(timer));
         },
         /** The batch ended (queued, opened, refused): the card goes; a batch the AI or the person stopped keeps its card until the next one. */

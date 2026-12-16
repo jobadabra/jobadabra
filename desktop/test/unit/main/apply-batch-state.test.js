@@ -40,10 +40,11 @@ test('a step past its deadline fails with its own words, and a stopped batch sta
   assert.equal(timers.at(-1).ms, DEADLINES.tailor);
   timers.at(-1).fn();
   assert.deepEqual(await hanging, {ok: false, late: true, error: 'No answer from the AI in 4 minutes'});
-  assert.equal(state.stop(), true);
+  assert.deepEqual([state.current().state, state.current().error, ctx.signal.aborted], ['stopped', 'No answer from the AI in 4 minutes', true], 'a late step stops the batch: no next job beside a call still waiting');
   let ran = false;
   assert.equal((await ctx.within('kit', () => { ran = true; return {ok: true}; })).stopped, true);
   assert.equal(ran, false);
+  assert.equal(state.stop(), true);
   assert.equal(state.current().byYou, true);
 });
 
