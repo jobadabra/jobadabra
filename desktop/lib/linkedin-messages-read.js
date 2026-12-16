@@ -5,8 +5,7 @@
 // ends the read with no retry (a 429/999 also pauses LinkedIn a day). Invariant: the session value is only in the `Storage.setCookies` call; message text only in the result.
 // Guard: test/unit/main/linkedin-messages-read.test.js.
 import {openCdpSession} from './cdp-session.js';
-import {clearJar, jar} from './linkedin-jar.js';
-import {cutNetwork, settlePending} from '../ready-fill/settle.mjs';
+import {jar} from './linkedin-jar.js';
 import {changedSince, newMessages, nextCursor, readList, readThread} from './linkedin-messages-page.js';
 
 export const INBOX = 'https://www.linkedin.com/messaging/';
@@ -31,23 +30,6 @@ export function guard(cdp, blocked) {
     verdict.finally(() => blocked.pending.delete(verdict));
   });
   return cdp.send('Fetch.enable', {patterns: [{urlPattern: '*', requestStage: 'Request'}]});
-}
-
-/**
- * Leave LinkedIn with the guard still on: the tab goes to about:blank (the page's own way-out writes, a "seen" beacon on pagehide, are paused and failed here), and every
- * verdict on its way is awaited. Only then may the tab close and the session detach.
- * Why (#4779's CI run, 15 Dec 2026: a markRead POST with the session cookie reached the stand-in LinkedIn): Chrome lets a paused request go on when the client that paused it
- * detaches or its tab closes, so a write the page sent as the read closed the tab got out with no verdict. Guard: integration/extension/linkedin-messages-read.test.mjs.
- */
-export async function leave(cdp, blocked, pause) {
-  await cutNetwork((method, params) => cdp.send(method, params));   // offline first: a "seen" beacon on pagehide fails at the network layer (ready-fill/settle.mjs)
-  await cdp.send('Page.navigate', {url: 'about:blank'}).catch(() => {});
-  for (let tries = 0; tries < 40; tries++) {   // ≤ 2 s: the old page has gone once the tab shows about:blank
-    const href = await cdp.send('Runtime.evaluate', {expression: 'location.href', returnByValue: true}).then(answer => answer?.result?.value, () => null);
-    if (href === 'about:blank' || href === null) break;
-    await pause(50);
-  }
-  await settlePending(blocked.pending, pause);   // bounded (ready-fill/settle.mjs): the tab closes, the guard goes and the session leaves after SETTLE_MS whatever happens
 }
 
 const evaluate = async (cdp, fn) => (await cdp.send('Runtime.evaluate', {expression: `(${fn.toString()})()`, returnByValue: true}))?.result?.value;
@@ -107,10 +89,10 @@ export async function readMessages({browser, session, cursor, openCdp = openCdpS
   } catch {
     return (out = {state: 'failed'});
   } finally {
-    if (cdp) await leave(cdp, blocked, pause);   // the guard stays on until the page is gone and every write it sent is failed
-    if (targetId) await browser.send('Target.closeTarget', {targetId}).catch(() => {});
+    // The read's own browser ends here, killed with the net still on (owner, 16 Dec 2026: "kill, don't close"): no tab is closed or left and the guard is not detached
+    // first, so the page never runs pagehide or unload and nothing paused is let go. The session goes with the browser's folder (lib/linkedin-browser.js dispose).
+    await browser.kill().catch(() => {});
     await cdp?.detach().catch(() => {});
-    await clearJar(browser, cookies, now()).catch(() => { out.state = 'failed'; });   // the session leaves the browser, whatever ended the read
     out.blocked = blocked.count;
     if (seen.status === 429 || seen.status === 999) out.pauseUntil = new Date(now() + DAY_MS).toISOString();
     if (seen.status) out.state = 'limited';

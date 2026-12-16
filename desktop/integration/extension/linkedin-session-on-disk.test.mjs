@@ -22,7 +22,7 @@ import {endBrowser} from '../../e2e/lib/browser-end.mjs';
 import {CLOSE_MS, at, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {browserArguments} from '../../lib/background-browser.js';
 import {openCdpSession} from '../../lib/cdp-session.js';
-import {KEPT_FOLDER, READ_FOLDER, linkedinReadBrowser, sweepLinkedinLeftovers} from '../../lib/linkedin-browser.js';
+import {KEPT_FOLDER, MESSAGES_FOLDER, READ_FOLDER, linkedinReadBrowser, sweepLinkedinLeftovers} from '../../lib/linkedin-browser.js';
 import {linkedinStep} from '../../lib/linkedin-headless.js';
 
 const TEST_MS = 120000;   // a hang guard
@@ -61,9 +61,9 @@ function home() {
   const storage = {path: name => path.join(appHome, name), settings: () => ({linkedinJobs: {on: true}})};
   const children = [];
   const spawnChild = (file, args, options) => { const child = spawn(file, [...args, ...EXTRA], {...options, env: {...process.env, ...E2E_ENV}}); children.push(child); return child; };
-  const read = () => linkedinReadBrowser(storage, {root, find: () => chromium.executablePath(), reaper: () => {}, spawn: spawnChild});
-  // Why (#3711): cleanup of both folders; the one this test never started, or a browser the step already disposed, has nothing left to end (logged).
-  const close = async () => { for (const name of [READ_FOLDER, KEPT_FOLDER]) await endBrowser({profile: path.join(storage.path(name), 'profile'), launched: true}).catch(error => console.log(`cleanup: endBrowser ${name}: ${error.message}`)); };
+  const read = (name = READ_FOLDER) => linkedinReadBrowser(storage, {root, find: () => chromium.executablePath(), reaper: () => {}, spawn: spawnChild}, name);
+  // Why (#3711; the messages read's own folder since #4797): cleanup of every read folder and the kept one; a folder this test never started, or a browser already disposed, has nothing left to end (logged).
+  const close = async () => { for (const name of [READ_FOLDER, MESSAGES_FOLDER, KEPT_FOLDER]) await endBrowser({profile: path.join(storage.path(name), 'profile'), launched: true}).catch(error => console.log(`cleanup: endBrowser ${name}: ${error.message}`)); };
   return {folder, appHome, storage, read, children, close, async end() { await close(); fs.rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }};
 }
 async function withE2eEnv(body) {
@@ -185,4 +185,27 @@ test('a read browser that hangs is ended by its dispose: no process and no read 
     for (const child of each.children) if (child.exitCode === null && child.signalCode === null) killGroup(child);
     await each.end();
   }
+})));
+
+// The coordinator's check for "kill, don't close" (16 Dec 2026): a SIGKILL skips Chromium's cookie and profile flush, so a kept profile could lose a refreshed sign-in or
+// keep a crash marker (SingletonLock, a restore state). The read's browser keeps no profile: each read starts a fresh folder, sets the sign-in from the Keychain
+// (readSession), and its folder goes when the read ends. So after any number of killed reads the next one starts clean and signed in.
+test('after killed reads the next read starts clean and signed in: a fresh folder each time, no lock or crash state, the sign-in from the Keychain', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, () => withE2eEnv(async () => {
+  const each = home();
+  onHang(each.close);
+  try {
+    const folder = each.storage.path(MESSAGES_FOLDER);
+    for (let round = 1; round <= 3; round++) {
+      at(`read ${round}: the folder is fresh before the start`);
+      assert.equal(fs.existsSync(folder), false, `read ${round}: no folder (and so no SingletonLock or crash state) is left from the read before`);
+      const browser = each.read(MESSAGES_FOLDER);
+      await browser.start({port: 51998, token: 'stand-in-token'});
+      await browser.send('Storage.setCookies', {cookies: [{name: 'li_at', value: FAKE.li_at, domain: '.linkedin.com', path: '/', secure: true, httpOnly: true, expires: YEAR()}]});   // as the read sets it (lib/linkedin-jar.js)
+      const held = (await browser.send('Storage.getCookies', {})).cookies.filter(cookie => cookie.name === 'li_at');
+      assert.deepEqual(held.map(cookie => cookie.value), [FAKE.li_at], `read ${round}: signed in with the Keychain's sign-in`);
+      assert.equal(await browser.dispose(), true, `read ${round}: killed, and its folder is gone`);
+      assert.equal(fs.existsSync(folder), false);
+    }
+    assert.deepEqual(rowsOnDisk(each.appHome), [], 'no LinkedIn cookie left anywhere under the app folder');
+  } finally { await each.end(); }
 })));
