@@ -1,7 +1,7 @@
 name: Integration
 # Job: report health
 # The integration layer as its own visible check (owner, 1 Nov 2026, exact option "Yes, own workflow, 3 jobs (Recommended)"): "extension", "app (ubuntu-24.04)", "app (windows-latest)" and "store",
-# so each check name says its layer. A pull request starts it by `paths:` below (each layer's reach: desktop/integration/<layer>/** and what its tests import; desktop/test/integration-workflow-paths.test.js
+# so each check name says its layer. A pull request starts it by `paths:` below (each layer's reach: desktop/integration/<layer>/** and what its tests import; desktop/test/guards/release/integration-paths.test.js
 # fails when a file a test imports is missing); on main build.yml calls it as a job of CI · Tests on every push (as it does harness.yml and smoke.yml, owner 1 Nov 2026: "Parallel jobs"),
 # so a red integration test stays that run's red (tests/tooling/ci/test_red_main.py) and its result files are artifacts of that run. Not a required check: a workflow `paths:` skip never reports, and a required one would block the PR
 # (tests/tooling/ci/test_workflow_paths.py); "All checks passed" counts its run (tools/pr-verdict.py).
@@ -30,9 +30,14 @@ on:
       - 'desktop/e2e/package.json'
       - 'desktop/e2e/package-lock.json'
       - 'desktop/lib/**'
-      - 'desktop/ready-fill/extension-storage.mjs'   # the extension layer's tests import it (it moved here from hosted/)
-      - 'desktop/ready-fill/fill-video.mjs'
+      - 'desktop/ready-fill/**'   # the extension layer's tests import the nights' code (no-submit.mjs, night-browser.mjs, auto-night.mjs, extension-storage.mjs): #4804, a night-end fix that never ran its own guard
       - 'desktop/renderer/**'
+      - 'desktop/i18n/**'   # the app's and the renderer's words, loaded by the app and screen tests (test/guards/release/integration-paths.test.js keeps this list whole)
+      - 'desktop/practice/**'
+      - 'desktop/e2e/red-steps.mjs'
+      - 'desktop/test/tiny-dom.js'
+      - 'tools/record-env.mjs'
+      - 'tools/structure-copy.mjs'
       - 'desktop/demo/**'
       - 'desktop/cv/**'
       - 'desktop/main.js'
