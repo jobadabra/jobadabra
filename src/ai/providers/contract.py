@@ -209,7 +209,7 @@ class Response:
 # ---------- the adapter ----------
 
 # Why (owner, 14 Dec 2026, "Stop + ask"): the first real Antigravity run went through 60 jobs and scored none, each answer unusable. A step whose first UNUSABLE_STOP answers cannot be used stops and says so;
-# the person chooses what next (the app's card: Try again, or Built-in AI), it never switches by itself. Running out of time never counts. Guard: tests/unit/ai/test_unusable_answers.py.
+# the person chooses what next (the app's toast: Try again; owner, 16 Dec 2026: no Built-in AI fallback, "Either user subscription works, other not"), it never switches by itself. Running out of time never counts. Guard: tests/unit/ai/test_unusable_answers.py.
 UNUSABLE_STOP = 5
 _unusable, _unusable_lock = {}, threading.Lock()   # (engine, step) -> unusable answers since the run began, or None once one was usable: a step's later passes have clients of their own
 
