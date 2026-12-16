@@ -116,3 +116,21 @@ test('Background: a job no browser takes for 10 minutes failed at "queue"; while
   assert.deepEqual(told().slice(-2), [['background', 'auto', 'start'], ['background', 'auto', 'end', 'failed', 'queue', 'never-started']]);
   assert.equal(ended().length, 2, 'd4 left the queue before: it says nothing');
 });
+
+// Why (16 Dec 2026, an install on 0.9.62, Flow health "Apply in the background is broken": "fill: other ×3"): its AI never answered, the fill stood still for 10 minutes and was handed
+// over as no_progress (lib/background-apply-controller.js sweepStalled), a code missing from the flow's list, so the alert could only say "other".
+test('Background: a fill that stood still is a failure at "fill" named no-progress, not "other"', async () => {
+  await queued('a1'); state('a1', 'filling');
+  watch.form({id: 'a1', total: 4, left: 4});
+  state('a1', 'needs_user_handoff', 'no_progress');
+  assert.deepEqual(ended(), [['failed', 'fill', 'no-progress']]);
+});
+
+test('every ending the background run can have is named in Flow health: never "other"', async () => {
+  const fs = await import('node:fs'), {FLOWS} = await import('../../../lib/flow-health.js');
+  const source = file => fs.readFileSync(new URL(`../../../lib/${file}`, import.meta.url), 'utf8');
+  const ids = (file, name) => [...source(file).match(new RegExp(`${name} = new Set\\(\\[([^\\]]+)\\]`))[1].matchAll(/'([a-z_]+)'/g)].map(([, id]) => id);
+  const byPerson = new Set(ids('apply-flow-watch.js', 'ENDED_BY_PERSON')), named = new Set([...FLOWS.background.reasons, 'app-closed']);   // app-closed: the flow's own common reason
+  const unnamed = [...ids('background-apply-store.js', 'FINISHED_REASONS'), ...ids('apply-flow-watch.js', 'FAILED')].filter(id => !byPerson.has(id) && !named.has(id.replace(/_/g, '-')));
+  assert.deepEqual(unnamed, []);
+});
