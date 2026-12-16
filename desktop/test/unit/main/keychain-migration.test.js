@@ -7,7 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {DATA_NAME, keepLegacyIdentity, LEGACY_NAME, userDataTime} from '../../../lib/app-identity.js';
 import {readSafeStorage} from '../../../lib/keychain.js';
-import {MOVE_TRIES, openV10, osKey, SEALED_BY, sealV10} from '../../../lib/keychain-migration.js';
+import {MOVE_TRIES, TRIES_EXPIRE_MS, openV10, osKey, SEALED_BY, sealV10} from '../../../lib/keychain-migration.js';
 import {adoptBackupKeys, exported} from '../../../lib/reset.js';
 import {createStorage, safeStorageCrypto} from '../../../lib/storage.js';
 
@@ -143,6 +143,21 @@ test('three refused reads stop the move: the fourth start asks the Keychain noth
   assert.deepEqual(readAll(after.storage), TOKENS);
   assert.equal(after.usedItem(), OLD);
   assert.match(after.messages.join('\n'), /move stopped after 3 refused reads/);
+});
+
+test('the stopped count expires: a week later, or with another app version, the move is asked again', async () => {
+  const appData = tmp(), keychain = fakeKeychain();
+  const dir = await seedOldBuild(appData, keychain);
+  for (let at = 1; at <= MOVE_TRIES; at++) await start(appData, keychain, {deny: true});
+  const file = path.join(dir, 'keychain-move-tries.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({...kept, at: new Date(Date.now() - TRIES_EXPIRE_MS - 1000).toISOString()}));
+  const weekLater = await start(appData, keychain);
+  assert.equal(weekLater.usedItem(), NEW, 'a week later the move is tried and done');
+  assert.deepEqual(readAll(weekLater.storage), TOKENS);
+  const other = fakeKeychain(), otherDir = await seedOldBuild(tmp(), other);
+  fs.writeFileSync(path.join(otherDir, 'keychain-move-tries.json'), JSON.stringify({tries: MOVE_TRIES, at: new Date().toISOString(), version: '0.0.1'}));
+  const upgraded = await start(path.dirname(otherDir), other);
+  assert.equal(upgraded.usedItem(), NEW, 'a new app version asks again');
 });
 
 // A failure after the process left the old item: nothing may be lost, the file is as it was, and the next start finishes the job.

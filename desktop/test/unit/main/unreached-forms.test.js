@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {endUnreached, UNREACHED_AFTER_MS, unreached} from '../../../lib/unreached-forms.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import * as terminals from '../../../lib/terminals.js';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
@@ -37,4 +40,15 @@ test('a session is stamped when it gets stuck, and the stamp clears with the stu
   terminals.clearStuck('f1');
   assert.equal(terminals.get('f1').stuckAt, '');
   terminals.remove('f1');
+});
+
+test('a session saved stuck before stuckAt was kept is stamped when restored, so it is ended 2 h later', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'unreached-')), 'sessions.json');
+  fs.writeFileSync(file, JSON.stringify([{id: 'old-stuck', kind: 'form', status: 'done', url: 'https://jobs.example.com/x', title: 'SRE', company: 'Acme', stuck: 'no-form', startedAt: new Date(NOW - 5 * 3600_000).toISOString()}]));
+  terminals.persist(file);
+  terminals.restore(NOW);
+  assert.equal(terminals.get('old-stuck').stuckAt, new Date(NOW).toISOString());
+  assert.deepEqual(unreached(terminals.list(), NOW + UNREACHED_AFTER_MS).map(item => item.id), ['old-stuck']);
+  terminals.remove('old-stuck');
+  terminals.persist(null);
 });

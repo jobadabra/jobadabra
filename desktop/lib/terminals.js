@@ -356,7 +356,7 @@ export function restore(now = Date.now(), {find = findTranscript} = {}) {
     // Its screen comes back as it was (older records have only the output's tail: the best that can be shown).
     session.mirror = newMirror(session.cols || 120, session.rows || 32, screen || session.output || '');
     if (session.status === 'running') Object.assign(session, {status: 'ended', note: 'Stopped when the app closed', endedAt: savedAt || new Date(now).toISOString()});
-    sessions.set(session.id, {...session, term: null, restored: true});
+    sessions.set(session.id, {...session, ...(session.stuck && !session.stuckAt ? {stuckAt: new Date(now).toISOString()} : {}), term: null, restored: true});   // stuck before stuckAt was kept (#4822): counted from this start
   }
   return sessions.size;
 }

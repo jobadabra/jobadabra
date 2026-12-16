@@ -15,6 +15,8 @@ const BACKUP = 'secrets.before-keychain-move.json';
 // 2-minute prompt at start. After MOVE_TRIES refused reads the app stays on the old item, which keeps working, and says so once a start without asking again.
 const TRIES = 'keychain-move-tries.json';
 export const MOVE_TRIES = 3;
+// The count expires (Claude on #4822: a Keychain locked on three early starts must not end the move for good): a new app version, or this long after the last try, asks again.
+export const TRIES_EXPIRE_MS = 7 * 86400_000;
 const IV = Buffer.alloc(16, 0x20);   // Chromium's fixed IV: 16 spaces (components/os_crypt/async/common/encryptor.cc)
 /** The Keychain item Electron makes for an app name (electron_browser_main_parts.cc); its account is the app name itself. */
 export const itemOf = appName => `${appName} Safe Storage`;
@@ -124,18 +126,24 @@ export function keychainSealing({app, safeStorage, names, log = () => {}, exec =
   }
 
   const triesFile = file => path.join(path.dirname(file), TRIES);
-  const triesOf = file => { try { return JSON.parse(fs.readFileSync(triesFile(file), 'utf8')).tries || 0; } catch { return 0; } };
+  const version = () => { try { return String(app.getVersion?.() || ''); } catch { return ''; } };
+  const triesOf = (file, now = Date.now()) => {
+    try {
+      const kept = JSON.parse(fs.readFileSync(triesFile(file), 'utf8'));
+      return kept.version === version() && now - Date.parse(kept.at) < TRIES_EXPIRE_MS ? kept.tries || 0 : 0;
+    } catch { return 0; }
+  };
 
   function move(file, plan) {
     let key, plain;
+    if (!safeStorage.isEncryptionAvailable()) { log(`Keychain: ${itemOf(names.legacy)} kept, move postponed to the next start (no keychain here)`); lockName(safeStorage); return; }   // not a refused read: never counted
     const tries = triesOf(file);
     if (tries >= MOVE_TRIES) { log(`Keychain: ${itemOf(names.legacy)} kept; the move stopped after ${tries} refused reads and is not asked again (every saved value still works)`); lockName(safeStorage); return; }
     try {   // nothing has left the old item yet: a failure here is today's behaviour
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('no keychain here');
       key = readOldKey(exec, itemOf(names.legacy), names.legacy);
       plain = openAll(plan.all, plan.sealed, key);
     } catch (error) {
-      try { writePrivate(triesFile(file), JSON.stringify({tries: tries + 1, at: new Date().toISOString(), why: why(error)}) + '\n'); } catch { /* not kept: the next start tries again, as before */ }
+      try { writePrivate(triesFile(file), JSON.stringify({tries: tries + 1, at: new Date().toISOString(), version: version(), why: why(error)}) + '\n'); } catch { /* not kept: the next start tries again, as before */ }
       log(`Keychain: ${itemOf(names.legacy)} kept, move postponed to the next start (${why(error)}; try ${tries + 1} of ${MOVE_TRIES})`);
       lockName(safeStorage);
       return;
