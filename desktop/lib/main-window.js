@@ -2,6 +2,7 @@
 // fails), the Notion window with its own session, and the light, dark or system theme. The window itself stays owned by main.js: it is read through
 // a getter and set through a setter. Guards: the window, theme and smoke tests in desktop/test.
 import * as devMarker from './dev-marker.js';
+import {reloadGone} from './renderer-gone.js';
 import * as terminals from './terminals.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,6 +68,7 @@ export function createMainWindow(ctx) {
     win.window.webContents.on('did-finish-load', () => getZoom()?.apply());   // the saved size (lib/zoom-handlers.js), after every load and ⌘R
     const opened = win.window;
     opened.on('closed', () => { appLog('window', 'main: closed'); if (win.window === opened) win.window = null; });
+    opened.webContents.on('render-process-gone', (_event, details) => reloadGone(opened, details, appLog));   // a page that died is loaded again (lib/renderer-gone.js)
     // Why (2 Nov 2026, owner): a pop-up says "while you were away" only for what ended while the person was out of the app: stamp leaving and coming back (lib/window-seen.js).
     let seen = null;   // one stamper per window: it keeps the once-a-minute gap
     const stamp = kind => { if (DEMO) return; const storage = getStorage(); if (!storage) return; seen ||= createWindowSeen(storage); seen[kind](); };

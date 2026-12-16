@@ -19,6 +19,7 @@ export const TASK_KINDS = {
 /** Important work (lib/critical.js `during`), by its name in i18n/catalogs/quit-labels.js. */
 export const IMPORTANT_KINDS = {
   saveCv: false, saveCvStrategy: false, tailorCv: false, saveInterview: false, transcribe: false, moveNotion: false, connectNotion: false, reset: false, clear: false, getBrowser: false, getOffice: false, getSpeech: false, export: false, import: false, backup: false,
+  applyBatch: false,   // a person's Apply batch prepares its kits on this Mac (lib/apply-handlers.js)
   cloudOn: false, cloudOff: false, telegramButtonsOn: false, telegramButtonsOff: false, telegramConnect: false, telegramDisconnect: false,
 };
 const importantKind = label => Object.keys(rows).find(key => rows[key][0] === label);

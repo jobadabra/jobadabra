@@ -2,6 +2,7 @@
 // switches, and the setup-funnel tracking. The update offer and when it was last checked stay inside; main.js reaches them through accessors.
 // Guards: the updater, app-menu, setup-funnel and beta tests in desktop/test.
 import * as appMenu from './app-menu.js';
+import {askedBy} from './quit-asker.js';
 import {t} from '../i18n/native.js';
 import {updateStepText} from '../i18n/settings-native.js';
 import {displayText} from '../i18n/display-values.js';
@@ -75,7 +76,7 @@ export function createAppUpdates(ctx) {
     Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu.template({name: app.name, mac: process.platform === 'darwin',
       checkForUpdates: checkForUpdatesNow, channel: getStorage() ? channels.current() : 'stable', pickChannel: NO_SELF_UPDATE ? null : pickChannel,   // built once before storage exists, then again
       sendFeedback: () => { if (getWindow() && !getWindow().isDestroyed()) { getWindow().show(); toWindow('openFeedback'); } },
-      find: what => toWindow('find', what), zoom})));
+      find: what => toWindow('find', what), zoom, quit: () => { askedBy('menu'); app.quit(); }})));
   }
 
   // Setup funnel (lib/setup-funnel.js): the furthest step each install reached, sent at once so a quit mid-setup still counts.
@@ -101,7 +102,7 @@ export function createAppUpdates(ctx) {
       appLog('update', `install ${updateOffer.version} over ${app.getVersion()}: started`);
       await updater.install(updateOffer, {exe: app.getPath('exe'), logFile: logFile(),
         onStep: (text, key) => { appLog('update', `install ${updateOffer.version}: ${text}`); toWindow('updateStep', updateStepText(text, key)); },
-        quit: () => { appLog('update', `install ${updateOffer.version}: quitting so the new version can be put in place`); app.quit(); },
+        quit: () => { appLog('update', `install ${updateOffer.version}: quitting so the new version can be put in place`); askedBy('update'); app.quit(); },
         explain: async update => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {

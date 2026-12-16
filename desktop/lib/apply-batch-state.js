@@ -10,19 +10,29 @@ export const DEADLINES = {kit: 4 * 60_000, tailor: 4 * 60_000};   // one job's k
 const finalAi = error => error?.final === true || /\bAiLimit\b/.test(String(error?.message || error || ''));   // words-ok: our own exception class name (lib/ai/contract.js, src/ai/providers/contract.py), not words of a page
 const clean = error => String(error?.message || error || '').replace(/^.*?\bAi(Limit|Unavailable|Error):\s*/, '').slice(0, 300);   // words-ok: the same class names, cut from the front of the AI's own message
 
-/** deps: {toWindow, now, setTimer, clearTimer}. -> {begin(asked), stop(), current()}. */
-export function createBatchState({toWindow = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout} = {}) {
-  let batch = null;
-  const send = () => toWindow('applyBatch', batch ? {...batch.state} : null);
+/**
+ * deps: {toWindow, now, setTimer, clearTimer, open, keep}. open: the batch that was preparing when the app last closed ({asked, since}) or null; keep(open | null): remembers it
+ * (settings.applyBatchOpen) while a batch prepares, so the next start says it ended with the app (state 'ended', the card's Start again). -> {begin(asked), stop(), current(), forget()}.
+ * Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec and nothing said so afterwards).
+ */
+export function createBatchState({toWindow = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, open = null, keep = () => {}} = {}) {
+  let batch = null, ended = open?.asked ? {state: 'ended', asked: open.asked, since: open.since || 0} : null;
+  if (ended) keep(null);   // said once: the next start no longer finds it
+  const send = () => toWindow('applyBatch', batch ? {...batch.state} : ended);
+  const done = () => keep(null);
   return {
-    current: () => batch?.state || null,
+    current: () => batch?.state || ended,
+    /** The card of a batch that ended with the app goes (its Start again opened the Apply dialog). */
+    forget() { if (!ended) return false; ended = null; if (!batch) send(); return true; },
     /** The person's Stop (the card's button): the batch ends before its next step, nothing queued. */
-    stop() { if (!batch) return false; batch.controller.abort(); batch.state = {...batch.state, state: 'stopped', error: '', byYou: true}; send(); return true; },
+    stop() { if (!batch) return false; batch.controller.abort(); batch.state = {...batch.state, state: 'stopped', error: '', byYou: true}; done(); send(); return true; },
     /** A new batch of `asked` jobs. -> {signal, step(name, at, total, job), left(why, count), limited(error), within(kind, work), end()}. */
     begin(asked) {
       const controller = new AbortController(), state = {state: 'preparing', asked, kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', since: now()};
       const own = {controller, state};
       batch = own;
+      ended = null;
+      keep({asked, since: state.since});
       send();
       const mine = () => batch === own;
       const ctx = {
@@ -36,6 +46,7 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
           controller.abort();
           own.state = {...own.state, state: 'stopped', error: clean(error)};
           batch.state = own.state;
+          done();
           send();
           return true;
         },
@@ -48,13 +59,13 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
           let timer;
           const late = new Promise(resolve => { timer = setTimer(() => {
             const error = `No answer from the AI in ${Math.round(ms / 60_000)} minutes`;
-            if (mine()) { controller.abort(); own.state = {...own.state, state: 'stopped', error}; batch.state = own.state; send(); }
+            if (mine()) { controller.abort(); own.state = {...own.state, state: 'stopped', error}; batch.state = own.state; done(); send(); }
             resolve({ok: false, late: true, error});
           }, ms); });
           return Promise.race([Promise.resolve().then(work), late]).finally(() => clearTimer(timer));
         },
         /** The batch ended (queued, opened, refused): the card goes; a batch the AI or the person stopped keeps its card until the next one. */
-        end() { if (mine() && own.state.state !== 'stopped') { batch = null; send(); } },
+        end() { if (mine()) done(); if (mine() && own.state.state !== 'stopped') { batch = null; send(); } },
       };
       return ctx;
     },

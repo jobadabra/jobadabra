@@ -19,9 +19,11 @@ export const justBegun = (prev, next) => next?.state === 'preparing' && next.ste
 /** The toast for a batch just begun: {title, body}. */
 export const begunToast = batch => ({title: w('started', {count: batch.asked || batch.count || 0}), body: w('startedText')});
 
-/** One batch state -> {title, pill: {label, tone, dot}, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | null}, or null when there is no batch to show. */
+/** One batch state -> {title, pill: {label, tone, dot}, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | 'again' | null}, or null when there is no batch to show. */
 export function batchView(batch, now = Date.now()) {
-  if (!batch || !['preparing', 'stopped', 'check'].includes(batch.state)) return null;
+  if (!batch || !['preparing', 'stopped', 'check', 'ended'].includes(batch.state)) return null;
+  // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec): a batch the app's quit cut off is said at the next start, with Start again (lib/apply-batch-state.js resumed).
+  if (batch.state === 'ended') return {title: w('stopped'), pill: {label: w('endedPill'), tone: 'warn', dot: false}, note: w('ended', {count: batch.asked || 0}), more: '', share: null, action: 'again'};
   if (batch.state === 'check') return {title: w('checkTitle', {count: batch.kept || batch.count || 0}), pill: {label: w('needsYou'), tone: 'warn', dot: false}, note: w('checkText'), more: leftOut(batch), share: null, action: 'check'};
   const title = batch.state === 'stopped' ? w('stopped') : w('title', {count: batch.count || batch.asked || 0}), more = leftOut(batch);
   if (batch.state === 'stopped' && batch.byYou) return {title, pill: {label: w('stopped'), tone: 'neutral', dot: false}, note: w('stoppedYou'), more, share: null, action: null};

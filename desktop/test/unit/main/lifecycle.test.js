@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {claimInstance, startWhenReady, installQuitHandling} from '../../../lib/lifecycle.js';
 
 function fixture({choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false} = {}) {
-  const calls = [], handlers = {};
+  const calls = [], handlers = {}, asked = [];
   let drain, timeout, engines = hasEngines;
   const idle = new Promise(resolve => { drain = resolve; });
   const app = {on: (event, fn) => { handlers[event] = fn; }, quit: () => calls.push('quit')};
@@ -18,9 +18,9 @@ function fixture({choice = 0, busy = {kind: 'search'}, queue = [], sessions = []
     dataRunning: () => dataJob, stopDataJob: () => { calls.push('stop-data'); dataJob = false; return Promise.resolve(); },
     shouldAskOnQuit: () => ask, askWhyLeaving: () => calls.push('ask'),
     showDialog: (_parent, options) => { calls.push(options.buttons); return choice; }, icon: () => ({}), getWindows: () => [window],
-    toWindow: (...args) => calls.push(args), notify: (...args) => calls.push(args), onCancel: () => calls.push('cancelled'), later: (fn, ms) => { timeout = fn; assert.equal(ms, 300000); },
+    toWindow: (...args) => calls.push(args), notify: (...args) => calls.push(args), onCancel: () => calls.push('cancelled'), log: (area, text, data) => { if (text === 'quit asked') asked.push(data.by); }, later: (fn, ms) => { timeout = fn; assert.equal(ms, 300000); },
   });
-  return {app, handlers, calls, drain, idle, timeout: () => timeout(), quit: () => beforeQuit({preventDefault: () => calls.push('prevent')})};
+  return {app, handlers, calls, asked, drain, idle, timeout: () => timeout(), quit: () => beforeQuit({preventDefault: () => calls.push('prevent')})};
 }
 
 test('quit when done notifies, waits for idle, and allows the final quit without prompting again', async () => {
@@ -206,3 +206,19 @@ test('code review (cs 4/4): "Quit now" in the searches-and-sessions dialog says 
   before({preventDefault() {}});
   assert.equal(hand.declined, 1);
 });
+
+// The owner's app quit mid-batch on 16 Dec 2026 without asking (coordinator 27, 17 Dec): a person's Apply batch is work a quit asks about, and every quit says who asked.
+test('a preparing Apply batch asks before quitting, like an export', () => {
+  const f = fixture({busy: null, important: ['Preparing your Apply batch'], choice: 2});
+  f.quit();
+  assert.ok(f.calls.includes('prevent'));
+  assert.ok(!f.calls.includes('quit'));
+});
+
+test('every quit says who asked: ours name themselves, any other came from outside the app', async () => {
+  const {askedBy} = await import('../../../lib/quit-asker.js');
+  const f = fixture({busy: null});
+  askedBy('menu'); f.quit(); f.quit();
+  assert.deepEqual(f.asked, ['menu', 'outside the app: the Dock, a signal, another program or the system']);
+});
+

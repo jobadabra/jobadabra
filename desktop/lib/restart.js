@@ -1,6 +1,8 @@
 // The one way the app restarts itself (Restart to get fixes, permission toast, reset, import, demo): exactly one new copy, started only once the quit is certain.
 // Why: Electron starts one new copy per app.relaunch() at exit, so a second click during the quit guard's wait started two (probe, 18 Oct 2026), and a cancelled quit left a relaunch pending.
 // Guards: test/unit/main/restart.test.js (incl. "app.relaunch( appears only in this file"), test/unit/main/build-handlers.test.js.
+import {askedBy} from './quit-asker.js';
+
 export function createRestarter({app, log = () => {}, beforeExit = () => {}}) {
   let pending = null;
   app.on('will-quit', () => {
@@ -23,7 +25,7 @@ export function createRestarter({app, log = () => {}, beforeExit = () => {}}) {
         let stopping;
         try { stopping = beforeExit(); } catch (error) { failed(error); }
         if (typeof stopping?.then === 'function') stopping.catch(failed).then(leave); else leave();
-      } else app.quit();
+      } else { askedBy('restart'); app.quit(); }
       return true;
     },
     // The user said Cancel at the quit guard: forget the restart so a later quit is just a quit.
