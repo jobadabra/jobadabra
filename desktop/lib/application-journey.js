@@ -93,9 +93,9 @@ export function journeyStep(session) {
   if (session.outcome) return {step: 'ended', needs: ''};
   const needs = session.accountNeeds || '';
   if (session.stuck === 'stopped') return {step: session.stage === 'form' ? 'form' : session.stage === 'account' ? 'account' : 'posting', needs: session.note || stopNote()};
+  if (session.stuck === 'ai_stopped') return {step: session.stage === 'form' ? 'form' : 'posting', needs: AI_STOPPED};   // the AI line says which AI and why (lib/ai-paused.js)
   if (session.stage === 'form' && session.stuck !== 'account') return {step: 'form', needs: session.stuck === 'incomplete' ? needs : ''};
   if (session.accountState === 'confirm') return {step: 'confirm', needs};
   if (session.stage === 'account' || session.stuck === 'account' || session.accountState) return {step: 'account', needs};
-  if (session.stuck === 'ai_stopped') return {step: session.stage === 'form' ? 'form' : 'posting', needs: AI_STOPPED};   // the AI line says which AI and why (lib/ai-paused.js)
   return {step: 'posting', needs: POSTING_NEEDS[session.stuck]?.(needs) ?? ''};
 }

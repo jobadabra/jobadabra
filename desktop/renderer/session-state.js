@@ -87,7 +87,6 @@ const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', ...HANDED_OVER]);
  * @param {(item: object) => boolean} gone whether the item's Chrome tab was closed
  * @returns {'needs'|'waiting'|'active'|null}
  */
-
 export function dockBucket(item, gone = () => false) {
   if (isSubmitted(item) || item.background?.state === 'receipt_confirmed' || (item.endedAt && !['done', 'input'].includes(item.status))) return null;
   if (gone(item) && !sessionEnded(item)) return 'waiting';   // an ending is the person's whatever the tab did (sessionLabel)

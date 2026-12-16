@@ -104,3 +104,8 @@ test('a legacy stopped session with no recorded explanation cannot claim a user 
   assert.doesNotMatch(step.needs, /by you|you stopped/i);
   assert.match(step.needs, /Reopen form/);
 });
+
+// Claude review of #4808: an AI stop on the form page says so too, not an empty need.
+test('an AI that cannot answer is said on the form page and before it', () => {
+  for (const stage of ['form', 'posting', undefined]) assert.match(journeyStep({stage, stuck: 'ai_stopped'}).needs, /The AI cannot answer/, String(stage));
+});
