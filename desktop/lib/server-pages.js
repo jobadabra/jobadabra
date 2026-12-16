@@ -1,7 +1,7 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
 import {engineOf} from './ai/names.js';
-import {notePausedSafely} from './ai-paused.js';
+import {notePausedSafely, pausedNow} from './ai-paused.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import * as contactDetails from './contact.js';
@@ -103,10 +103,17 @@ let repairs = null;   // the fill ladder's kept repairs per control fingerprint 
 const repairsOf = storage => { if (typeof storage?.path !== 'function') return {data: {kept: {}, tally: {}}, save() {}}; const file = storage.path('fill-repairs.json'); if (repairs?.file !== file) repairs = {file, store: repairStore(file)}; return repairs.store; };
 const ladderOf = storage => { const file = storage.path('ladder-learning.json'); if (ladder?.file !== file) ladder = {file, store: ladderStore(file)}; return ladder.store; };
 /** The fill's AI cannot answer at all: kept as the app's "AI paused" for the engine in use, the line Jobs and Focus draw (a later good answer clears it). -> the answer's field, or {}. */
-function aiStoppedOf(storage, {aiStopped}) {
+function aiStoppedOf(storage, {aiStopped, held}) {
   if (!aiStopped) return {};
-  notePausedSafely(storage, {engine: engineOf(storage), answered: 0, stopped: aiStopped}, appLog);
+  if (!held) notePausedSafely(storage, {engine: engineOf(storage), answered: 0, stopped: aiStopped}, appLog);   // a held stop is not stamped again: Fill never extends its hour
   return {aiStopped: {reason: aiStopped}};
+}
+// The AI in use is known paused (lib/ai-paused.js pausedNow): the fill stops before any AI call, with the words of a fresh stop (owner's bug, 17 Dec 2026, via coordinator 27).
+async function askUnlessPaused(storage, ask) {
+  const held = pausedNow(storage.settings(), engineOf(storage));
+  if (!held) return ask();
+  appLog('extension', 'page kind: not asked, the AI in use is paused', {reason: held.reason});
+  return {error: 'the AI in use is paused', aiStopped: held.reason, held: true};
 }
 export async function decidePageKind(storage, body, {decide = pageKind, client} = {}) {
   kindCache ||= pageKindCache(storage.path('page-kinds.json'));
@@ -144,7 +151,7 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
     return {kind: 'form', role: 'form', confidence: 1, by: 'night', rung: 1, signal: 'confident', shape: shapeOf, applyButton: '', accountStep: ''};
   }
   if (!body?.forget) noteAsk(body?.url);   // the moment of the ask, for the e2e capture only (lib/live-capture.js)
-  const answer = await decide(client === undefined ? aiClient(storage, {lane: 'page'}) : client, sketchBody(body), kindCache, {fresh: body?.fresh === true, digest: body?.digest === true, learned: shape => ladderLookup(learnt, shape)});   // frames: the hosts of visible frames (a bot check), lib/page-kind.js
+  const answer = await askUnlessPaused(storage, () => decide(client === undefined ? aiClient(storage, {lane: 'page'}) : client, sketchBody(body), kindCache, {fresh: body?.fresh === true, digest: body?.digest === true, learned: shape => ladderLookup(learnt, shape)}));   // frames: the hosts of visible frames (a bot check), lib/page-kind.js
   if (kindWorthSaying(answer)) appLog('extension', answer.kind && !answer.error ? `page kind: ${answer.kind}` : `page kind: none (${answer.error || 'no answer'}), the structure rule decides`,
     {shape: answer.shape || '', by: answer.by || '', rung: answer.rung ?? null, confidence: answer.confidence ?? null, ...(answer.usd != null ? {usd: answer.usd} : {}), ...(answer.botCheck ? {botCheck: true} : {}), ...(answer.retried ? {retried: true} : {}), ...(answer.applyBy ? {applyBy: answer.applyBy} : {}), frames: Array.isArray(body?.frameCandidates) ? body.frameCandidates.length : 0, ...(Number.isInteger(answer.formFrame) && answer.formFrame >= 0 ? {formFrame: answer.formFrame} : {}), ...(body?.digest === true ? {digest: true} : {}), ...(answer.dropped ? {dropped: answer.dropped} : {})});   // applyBy 'other' and a dropped address are listed with the shape, never silent
   if (answer.digestSaid) appLog('extension', digestLine(answer.digestSaid), {shape: answer.shape || ''});   // the digest's validated answer: ids and fixed words only

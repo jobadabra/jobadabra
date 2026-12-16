@@ -4,7 +4,9 @@
 // them) but the question no longer offers Try again or Switch back. The previous AI is the last one that could run, kept in settings.aiPrevious by every switch.
 import '../i18n/ai-switch.js';
 import '../i18n/ai-engines.js';
-import {t} from '../i18n/index.js';
+import {getLocale, t} from '../i18n/index.js';
+import {stopReason} from '../i18n/ai-stop-words.js';
+import {pausedNow} from './ai-paused.js';
 import * as aiFree from './ai-free.js';
 import {facts, readiness} from './plan-readiness.js';
 import {keyHealth} from './ai-key-health.js';
@@ -20,16 +22,25 @@ export const cliStates = {of: cliStateOf};
 // Free is in charge only while no other engine was picked after it (the window's rule, renderer/ai-engine-view.js usingFree): its flag stays on after a switch to Claude Code.
 export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api') ? 'free' : settings?.aiEngine || '');
 
+/** The AI in use stopped on its last call and the stop still holds (lib/ai-paused.js pausedNow): the stop's own words, the fix where that AI is set up. */
+function heldTrouble(settings, engine) {
+  const held = pausedNow(settings, engine);
+  return held && {reason: stopReason(held, getLocale()), fix: ENGINE[engine]?.program ? 'cli' : 'change', engine, retry: true};
+}
+
 /**
  * Can the AI in use run? -> null when it can, else {reason, fix, engine, retry}: the reason in the person's words (lower case, no full stop; the window capitalises it),
  * fix 'add' | 'change' | 'cli' | 'choose' (what fixes it, in Settings → Connections → AI), retry: set up, but it could not run
  * (a plan to sign in to or pay); Settings' plan card checks it again there (owner, 10 Dec 2026: "I paid my codex/claude subscription. Try again").
  * refused: also count a key the provider refused (lib/ai-key-health.js). A press does not: Apply never stopped on that verdict, which can be stale (e2e #4569, 9 Dec 2026);
- * the AI to go back to does, so a refused key is never offered. cliState(family, settings): a test's stand-in for the CLI's state.
+ * the AI to go back to does, so a refused key is never offered. A stop the AI's last call kept (lib/ai-paused.js) counts for its hour: it is that call's own verdict, not a stale check.
+ * cliState(family, settings): a test's stand-in for the CLI's state.
  */
 export function aiTrouble(storage, {refused = false, cliState = cliStates.of} = {}) {
   const settings = storage.settings(), engine = inUse(settings);
   if (!engine || (engine === 'free' && !storage.secret('ANTHROPIC_API_KEY'))) return {reason: t('aiSwitch.reasonNone'), fix: 'choose', engine: '', retry: false};
+  const held = heldTrouble(settings, engine);
+  if (held) return held;
   const {family, program, key: secret, name} = ENGINE[engine] || {};
   if (program) {
     const state = cliState(family, settings);
