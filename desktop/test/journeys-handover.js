@@ -1,0 +1,34 @@
+// Open in my browser from a background application keeps what the hidden form held (owner, 16 Dec 2026), registered by journeys.test.js so the shared scenario file stays within its size limit.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {answersFromSnapshot, clear, keep, nightAnswers, nightKind} from '../lib/ready-handoff.js';
+
+const PAGE = 'https://boards.example.com/acme/jobs/1';
+// Why (16 Dec 2026, owner: "if we're filling a form via headless/chromium and there are 2 fields left … when I try to finish the missing fields/steps, it basically
+// starts a new session from scratch"): a local hidden-browser hand-over had cookies and storage but no answers, so the person's Chrome read the form and asked the AI again.
+test('scenario: Open in my browser from the hidden browser: what the page held is typed back by its own ids with no AI; only the 2 fields left are asked', () => {
+  clear();
+  const fields = [
+    {id: 'first_name', name: 'first_name', type: 'text', value: 'Ada', label: 'First name', shown: ''},
+    {id: 'country', name: 'country', type: 'select-one', value: 'CH', label: 'Country', shown: 'Switzerland', picked: true},
+    {id: 'title', name: 'title', type: 'select-one', value: '', label: 'Title', shown: 'Select…', picked: false},
+    {id: 'source', name: 'source', type: 'select-one', value: 'web', label: 'How did you hear', shown: 'Website', picked: false},
+    {id: 'why', name: 'why', type: 'textarea', value: 'I build tools.', label: '', shown: ''},
+    {id: 'remote_yes', name: 'remote', type: 'radio', value: true, label: 'Remote?', shown: 'Yes'},
+    {id: 'remote_no', name: 'remote', type: 'radio', value: false, label: 'Remote?', shown: 'No'},
+    {id: 'consent', name: 'consent', type: 'checkbox', value: false, label: 'I agree', shown: ''},
+    {id: 'salary', name: 'salary', type: 'text', value: '', label: 'Expected salary', shown: ''},
+    {id: 'token', name: 'token', type: 'hidden', value: 'abc', label: '', shown: ''},
+  ];
+  const answers = answersFromSnapshot(fields);
+  assert.deepEqual(answers.map(a => [a.field, a.answer.value]), [['first_name', 'Ada'], ['country', 'Switzerland'], ['why', 'I build tools.'], ['remote', 'Yes']],
+    'a dropdown by its shown words, a radio group by its name; the empty field, the consent box, a hidden input and a dropdown on its placeholder or first default are not answered');
+  assert.ok(answers.every(a => a.answer.use === 'fill' && a.answer.confidence === 'high' && a.answer.fact === 'none'));
+  keep({url: PAGE, storage: {cookies: [], origins: []}, sessionStorage: {}, snapshot: {fields, files: []}, night: {role: '', answers}}, []);
+  const found = nightAnswers(PAGE, [{field: 'first_name', label: 'First name *'}, {field: 'why', label: 'Why us?'}, {field: 'country', label: 'Country'}, {field: 'remote', label: 'Remote?'},
+    {field: 'consent', label: 'I agree'}, {field: 'salary', label: 'Expected salary'}]);
+  assert.deepEqual(found.answers.map(a => [a.field, a.value]), [['first_name', 'Ada'], ['why', 'I build tools.'], ['country', 'Switzerland'], ['remote', 'Yes']],
+    'by its own id, whatever the label reads now');
+  assert.deepEqual(found.rest.map(f => f.field), ['consent', 'salary'], 'only the 2 left go on: the consent box and the empty field');
+  assert.equal(nightKind(PAGE), '', 'no page kind is claimed: the hidden browser may have stopped on a posting or a sign-in page, so its kind is read as usual');
+});
