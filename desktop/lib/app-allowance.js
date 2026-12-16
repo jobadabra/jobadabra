@@ -15,6 +15,8 @@ import {reportedEngine} from './ai/names.js';
 import {keyHealth as keyHealthOf, watchKeyHealth} from './ai-key-health.js';
 import {watchPlanHealth} from './plan-health.js';
 import {watchPaused} from './ai-paused.js';
+import {stopReason, stopText} from '../i18n/ai-stop-words.js';
+import {getLocale} from '../i18n/index.js';
 import * as claudeCode from './claude-code.js';
 
 /** Did the provider refuse the AI key saved for the engine the person chose? {rejected, engine, at} (lib/ai-key-health.js). */
@@ -40,14 +42,23 @@ export function createAppAllowance(ctx) {
   const aiCaps = createAiCaps({getStorage, getPlan, onCapped: cap => tellCap(cap), log: line => appLog('allowance', line)});
   // Main calls it once: every run's end and every refused AI call ask the site which line was reached.
   // An AI call on a known line is stopped before it goes out, and says so (the window opens the dialog, at most once in a while for steps nobody pressed).
-  const watchAiCaps = () => {
+  // Why (17 Dec 2026, owner: "always, no matter where we are in the app/process, as long as we detected this, to pop up this problem to the user, as it's a real blocker"; "Build it"):
+  // a new AI stop, heard from any AI call (lib/ai-paused.js), opens the window's pop-up on whatever screen is open (renderer/pages/ai-needed-ask.js); behind another app, a system
+  // notification too, and the pop-up waits for the person's return. Once per stop, never per call.
+  const tellStop = ({notify, isFocused}) => stop => {
+    const reason = stopReason(stop, getLocale());
+    toWindow('aiStopped', {engine: stop.engine, reason});
+    if (!isFocused?.()) notify?.(stopText(getLocale(), 'aiStoppedTitle'), reason.charAt(0).toUpperCase() + reason.slice(1), {card: 'ai'}, 'bad', {system: true});
+    appLog('ai', 'the AI stopped: the window was told', {engine: stop.engine, reason: stop.reason});
+  };
+  const watchAiCaps = ({notify = null, isFocused = null} = {}) => {
     if (DEMO) return;
     pipeline.onRunEnd(() => { aiCaps.check({force: true}).catch(() => {}); });
     setGate(() => aiCaps.known());
     onRefused(({cap}) => (cap ? tellCap(cap) : aiCaps.heard()));
     watchKeyHealth(getStorage, {onRejected: engine => { appLog('ai', `the ${engine} key was refused (401)`); toWindow('aiKeyRejected', {engine}); }});   // one rejected call tells Connections and the window
     watchPlanHealth(getStorage, {onSignedOut: family => appLog('ai', `a task said the ${family} plan is signed out`)});   // Settings' plan card and the AI question read it
-    watchPaused(getStorage);   // a good answer ends the "AI paused" line
+    watchPaused(getStorage, {onNew: tellStop({notify, isFocused}), log: appLog});   // any AI call's final stop keeps the "AI paused" line and is said once; a good answer ends it
   };
   // Guard for what starts NEW work (Prepare kit, Fill in Chrome / Apply with Claude, manual searches): once the free allowance
   // is over and there is no key, the window says so and the action answers with why. Never used for what is already under way.

@@ -74,6 +74,7 @@ export default {
   "aiStopUnusable": "{name}'s answers could not be used",
   "aiPausedBody": "AI steps are paused.",
   "aiPausedLine": "AI paused: {reason}",
+  "aiStoppedTitle": "The AI isn't working",
   "aiPausedDetail": "Scores and tailoring wait until an AI answers again.",
   "aiSwitch": "Switch AI",
   "aiStopNext": "{reason}. Switch AI or try later.",

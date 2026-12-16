@@ -25,6 +25,8 @@ export default {
   "stays": "Deine KI bleibt {name}.",
   "fixInSettings": "In den Einstellungen beheben",
   "tryAgain": "Erneut versuchen",
+  "stoppedTitle": "Die KI funktioniert nicht",
+  "stoppedFix": "Behebe es unter Einstellungen → Verbindungen → KI und drücke dann Erneut versuchen. Bis dahin kann nichts laufen, was die KI braucht.",
   "stayAndFix": "Bleiben und beheben",
   "useBuiltIn": "{name} verwenden"
 };

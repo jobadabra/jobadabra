@@ -25,6 +25,8 @@ export default {
   "stays": "AI-ul tău rămâne {name}.",
   "fixInSettings": "Rezolvă în Setări",
   "tryAgain": "Încearcă din nou",
+  "stoppedTitle": "AI-ul nu funcționează",
+  "stoppedFix": "Rezolvă în Setări → Conexiuni → AI, apoi apasă Încearcă din nou. Până atunci, nimic din ce are nevoie de AI nu poate rula.",
   "stayAndFix": "Rămân și rezolv",
   "useBuiltIn": "Folosește {name}"
 };

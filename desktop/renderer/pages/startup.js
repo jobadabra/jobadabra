@@ -12,7 +12,8 @@ import {aiLeaveGuard, bindEngineToast} from './ai-engine.js';
 import {bindModelToast} from './model-menu.js';
 import {bindDownloadToast} from './office-progress.js';
 import {bindConsentToast} from './cloud-consent.js';
-import {listenForAiNeed} from './ai-needed-ask.js';
+import {listenForAiNeed, listenForAiStops} from './ai-needed-ask.js';
+import {builtInText} from '../ai-engine-view.js';
 import {restoreView} from '../view-memory.js';
 import {PANEL_KEY, openActivity} from './activity.js';
 import {openSetting, refreshServices, settingsPage} from './settings.js';
@@ -103,6 +104,7 @@ export function sayRefused(title, result, {place = null, retry = null} = {}) {
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 export async function init() {
   listenForAiNeed({openAi: () => openSetting('ai')});   // Apply or an AI task with an AI that cannot run asks the AI switch's question (owner, 8 Dec 2026)
+  listenForAiStops({openAi: () => openSetting('ai'), builtIn: () => builtInText(shared.plan?.plan).title, settings: () => shared.state?.settings});   // any AI call stopped for good: the app-wide pop-up
   guardLeave('settings', aiLeaveGuard);   // leaving Settings while the AI chosen there cannot run asks first (owner, 8 Dec 2026); here, not at load: nav.js may still be loading (an import cycle)
   applyAiNames();   // the static texts name the AI the user chose (renderer/ai-name.js)
   // A Free AI line found after a run or a refused AI step (lib/ai-caps.js): the top-up dialog, at most once per half hour for steps nobody pressed.

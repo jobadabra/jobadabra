@@ -27,13 +27,13 @@ test('stores background refusals resolve before live AI at every seam', async t 
   for (const kind of kinds) {
     const init = request(kind);
     const found = storedAnswer({url: '/v1/messages', ...init}, h.env);
-    assert.deepEqual(table.kinds[kind], {answer: {refuse: 'invalid-key'}}, kind);
+    assert.deepEqual(table.kinds[kind], {answer: {refuse: 'no-answer'}}, kind);
     assert.ok(FAILURES[found.refuse]);
-    assert.deepEqual(found, {refuse: 'invalid-key'}, kind);
-    await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /invalid-key/);
+    assert.deepEqual(found, {refuse: 'no-answer'}, kind);
+    await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /no-answer/);
     const response = await h.localFetch(`${h.proxy.url}/v1/messages`, init);
-    assert.equal(response.status, 401, kind);
-    assert.deepEqual(await response.json(), {type: 'error', error: {type: 'authentication_error', message: 'invalid x-api-key'}});
+    assert.equal(response.status, 400, kind);
+    assert.deepEqual(await response.json(), {type: 'error', error: {type: 'invalid_request_error', message: 'e2e stand-in: no stored answer for this ask'}});
   }
   assert.equal(h.proxy.stats.failed, kinds.length);
   h.assertNoLive();
@@ -73,8 +73,8 @@ for (const [action, diagnostic] of [['undeclared_stores_kind', /stores: undeclar
 test('stores stored refusals keep the OpenAI error shape through its following proxy', async t => {
   const h = await harness(t, 'openai');
   const response = await h.localFetch(`${h.openaiProxy.url}/v1/responses`, request('places'));
-  assert.equal(response.status, 401);
-  assert.equal((await response.json()).error.code, 'invalid_api_key');
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, null);
   assert.equal(h.openaiProxy.stats.failed, 1);
   h.assertNoLive();
 });

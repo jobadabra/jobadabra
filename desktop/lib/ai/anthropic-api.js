@@ -20,6 +20,7 @@ export class AnthropicApi extends Adapter {
   static family = 'claude';
   static billing = API;
   static label = 'your Anthropic API key';
+  get builtIn() { return isFreeKey(this.key); }   // Free's token: its limits are the Built-in AI's own dialog (lib/ai-caps.js), never "the AI isn't working"
 
   constructor({apiKey, sdk = null, fetch = undefined, ...options} = {}) {
     super(options);

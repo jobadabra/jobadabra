@@ -77,6 +77,7 @@ export default {
   "aiStopUnusable": "răspunsurile de la {name} nu au putut fi folosite",
   "aiPausedBody": "Pașii AI sunt în pauză.",
   "aiPausedLine": "AI în pauză: {reason}",
+  "aiStoppedTitle": "AI-ul nu funcționează",
   "aiPausedDetail": "Scorurile și adaptările așteaptă până răspunde din nou un AI.",
   "aiSwitch": "Schimbă AI-ul",
   "aiStopNext": "{reason}. Schimbă AI-ul sau încearcă mai târziu.",

@@ -80,6 +80,7 @@ export default {
   "aiStopUnusable": "ответы {name} не удалось использовать",
   "aiPausedBody": "Шаги ИИ приостановлены.",
   "aiPausedLine": "ИИ приостановлен: {reason}",
+  "aiStoppedTitle": "ИИ не работает",
   "aiPausedDetail": "Оценки и адаптация ждут, пока ИИ снова ответит.",
   "aiSwitch": "Сменить ИИ",
   "aiStopNext": "{reason}. Смените ИИ или попробуйте позже.",

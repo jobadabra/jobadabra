@@ -121,9 +121,9 @@ test('interviews serves both keyed reviews and the kind-only aggregate at every 
   }
   const refused = background.filter(kind => table.kinds[kind].answer.refuse);
   for (const kind of refused) {
-    assert.deepEqual(table.kinds[kind].answer, {refuse: 'invalid-key'});
+    assert.deepEqual(table.kinds[kind].answer, {refuse: 'no-answer'});
     const response = await h.localFetch(`${h.proxy.url}/v1/messages`, request(kind));
-    assert.equal(response.status, 401, kind);
+    assert.equal(response.status, 400, kind);
   }
   for (const kind of background.filter(kind => !refused.includes(kind))) {
     const init = request(kind), expected = table.kinds[kind].answer.reply;

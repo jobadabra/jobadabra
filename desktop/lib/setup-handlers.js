@@ -120,6 +120,7 @@ export function registerSetupHandlers(ctx) {
       keepPrevious(storage, 'free');
       const result = await aiFree.start(storage);
       appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the person: Use'});
+      if (result.ok) storage.saveSettings(unpaused);   // a switch to the Built-in AI ends the other AI's stop
       return result.ok ? {ok: true, settings: forWindow(storage.settings())} : {...result, error: displayText(result, result.error)};
     }
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
@@ -179,6 +180,7 @@ export function registerSetupHandlers(ctx) {
     keepPrevious(storage, 'free');
     const result = await trackFlow('ai', 'built-in', attempt => { attempt.step('verify'); return aiFree.start(storage); }, done => ({ok: done.ok, code: 'free-failed'}));
     appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the person: the Built-in AI card, the setup or the AI question'});
+    if (result.ok) storage.saveSettings(unpaused);   // a switch to the Built-in AI ends the other AI's stop (owner's live test, 17 Dec 2026: the bar stayed)
     return result.ok ? result : {...result, error: displayText(result, result.error)};
   });
   ipcMain.handle('checkAnthropic', checkPasted('api', 'anthropic-key'));

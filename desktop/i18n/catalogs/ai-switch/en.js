@@ -25,6 +25,8 @@ export default {
   "stays": "Your AI stays {name}.",
   "fixInSettings": "Fix in Settings",
   "tryAgain": "Try again",
+  "stoppedTitle": "The AI isn't working",
+  "stoppedFix": "Fix it in Settings → Connections → AI, then press Try again. Until then, nothing that needs the AI can run.",
   "stayAndFix": "Stay and fix",
   "useBuiltIn": "Use {name}"
 };

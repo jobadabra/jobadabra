@@ -256,7 +256,7 @@ test('the background learning ask has a declared kind answer, not an unknown-que
   const request = await learningRequest(), table = loadTable();
   const question = questionOf({body: request}, {E2E_AI_ANSWERS: 'backbone'}, table);
   assert.deepEqual(question, {operation: 'app.kind', id: 'learn_from_form'});
-  assert.deepEqual(answerFor(question, table), {refuse: 'invalid-key'});
+  assert.deepEqual(answerFor(question, table), {refuse: 'no-answer'});
   for (const mode of ['off', 'record']) assert.ok(questionOf({body: request}, {E2E_AI_ANSWERS: mode}, table).unkeyable);
   const missing = structuredClone(table);
   delete missing.kinds.learn_from_form;
@@ -271,7 +271,7 @@ for (const family of ['claude', 'openai']) test(`${family}: known journey and le
   for (const [request, status] of [
     [body(KIND_RULES, sketch(CHAIN.stepPath)), 200],
     [body(KIND_RULES, sketch(FORMS.submitter.autoPath)), 200],
-    [learning, 401],
+    [learning, 400],
   ]) {
     const payload = family === 'openai' ? {model: 'fixture', instructions: request.system, input: request.messages} : request;
     const response = await h.localFetch(`${proxy.url}${family === 'openai' ? '/v1/responses' : '/v1/messages'}`, {

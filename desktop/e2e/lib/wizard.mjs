@@ -23,8 +23,8 @@ export function setupBackgroundAnswer(body, previous) {
   if (properties.profile_markdown && properties.goals) return JSON.stringify(WIZARD_DRAFT);
   if (properties.jobs && properties.education && properties.links) return CV_TRANSCRIPT;
   const how = properties.facts?.items?.properties?.how?.enum || [];
-  // Why (31 Oct 2026, #2659): cv_queue has a declared invalid-key fixture; never send this optional background read to a live relay.
-  if (Object.keys(properties).length === 1 && how.includes('stated') && how.includes('inferred')) return {refuse: 'invalid-key'};
+  // Why (31 Oct 2026, #2659): cv_queue has a declared refusal fixture; never send this optional background read to a live relay. 'no-answer', not a refused key (17 Dec 2026: a refused key is an AI stop now).
+  if (Object.keys(properties).length === 1 && how.includes('stated') && how.includes('inferred')) return {refuse: 'no-answer'};
   return previous?.(body) ?? null;
 }
 
@@ -208,11 +208,11 @@ export async function saveWizardStrategy(ctx) {
 /** Answer only setup's CV-details schema from fictional fixtures; unknown calls never pass through to a model. */
 export function wizardSetupAnswer(body, {cv}) {
   const properties = body?.output_config?.format?.schema?.properties || {};
-  if (Object.keys(properties).length !== 1) return {refuse: 'no-credit'};
+  if (Object.keys(properties).length !== 1) return {refuse: 'no-answer'};   // declined, never an AI stop (lib/ai-proxy.mjs FAILURES['no-answer'])
   if (properties.proposals) {
     const [first, ...last] = cv.name.trim().split(/\s+/);
     const stated = {first_name: first, last_name: last.join(' '), location: cv.location};
     return JSON.stringify({proposals: Object.entries(stated).filter(([, value]) => value).map(([field, value]) => ({field, value, sure: true, source: 'cv', how: 'stated'}))});
   }
-  return {refuse: 'no-credit'};
+  return {refuse: 'no-answer'};
 }

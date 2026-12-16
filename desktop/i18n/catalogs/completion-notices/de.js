@@ -74,6 +74,7 @@ export default {
   "aiStopUnusable": "die Antworten von {name} waren nicht verwendbar",
   "aiPausedBody": "KI-Schritte sind pausiert.",
   "aiPausedLine": "KI pausiert: {reason}",
+  "aiStoppedTitle": "Die KI funktioniert nicht",
   "aiPausedDetail": "Bewertungen und Anpassungen warten, bis wieder eine KI antwortet.",
   "aiSwitch": "KI wechseln",
   "aiStopNext": "{reason}. Wechsle die KI oder versuche es später.",

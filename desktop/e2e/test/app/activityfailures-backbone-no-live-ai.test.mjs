@@ -235,13 +235,13 @@ test('activityfailures resolves captured role and place verdicts per item and ba
 test('activityfailures refuses every inventoried background kind before live AI at every seam', async t => {
   const h = await harness(t), table = loadTable(answersTableFile);
   for (const kind of kinds) {
-    assert.deepEqual(table.kinds[kind], {answer: {refuse: 'invalid-key'}});
+    assert.deepEqual(table.kinds[kind], {answer: {refuse: 'no-answer'}});
     const init = request(kind);
-    assert.deepEqual(storedAnswer(init, h.env), {refuse: 'invalid-key'});
-    await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /invalid-key/);
+    assert.deepEqual(storedAnswer(init, h.env), {refuse: 'no-answer'});
+    await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /no-answer/);
     const response = await h.localFetch(`${h.proxy.url}/v1/messages`, init);
-    assert.equal(response.status, 401, kind);
-    assert.deepEqual(await response.json(), {type: 'error', error: {type: 'authentication_error', message: 'invalid x-api-key'}});
+    assert.equal(response.status, 400, kind);
+    assert.deepEqual(await response.json(), {type: 'error', error: {type: 'invalid_request_error', message: 'e2e stand-in: no stored answer for this ask'}});
   }
   assert.equal(h.proxy.stats.failed, kinds.length);
   assert.deepEqual(JSON.parse(storedAnswer(request('organize_lines'), h.env).reply.content[0].text), {items: []});

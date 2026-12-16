@@ -51,3 +51,13 @@ export function planHeard(family, error) {
   if (!error) tellPlan({family, ok: true});
   else if (error.kind === 'signed-out') tellPlan({family, ok: false});
 }
+
+// Every adapter's final stop (lib/ai/contract.js create): an AiLimit the adapter cannot fall back from (no credit, a refused key, signed out). One owner of what it
+// means (lib/ai-paused.js: stop-of.js reads it, a busy AI is never a stop). Owner, 17 Dec 2026: "always, no matter where we are in the app/process ... pop up this problem".
+const stops = new Set();
+/** Listens for final stops: listener({engine, error}). Returns the stop function. */
+export const onStopHeard = listener => { stops.add(listener); return () => stops.delete(listener); };
+/** An adapter's call ended on a final AI limit. Never throws. */
+export function stopHeard(engine, error) {
+  for (const listener of stops) { try { listener({engine, error}); } catch { /* a listener never breaks the caller's error */ } }
+}

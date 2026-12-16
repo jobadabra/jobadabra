@@ -1,9 +1,11 @@
 // Keeps "the AI is paused" from the run that stopped until an AI answers again: settings.aiPaused {engine, reason, at}, drawn as one line on Jobs and Focus (renderer/jobs-notices.js).
-// Set and cleared by every engine command's own result (lib/pipeline-run.js), and cleared by a good answer to the app's own calls with that AI (lib/ai/refusals.js).
+// Set by every engine command's own result and by its stop line as it streams (lib/pipeline-run.js), by any app AI call's final stop (lib/ai/contract.js stopHeard, watched here),
+// and by the page-kind route (lib/server-pages.js). Cleared by a good answer with that AI (lib/ai/refusals.js), and by saving or switching the AI, or Try again (lib/setup-handlers.js).
 // Switching to another AI hides it without a write: the line is drawn only for the AI in use. Guard: test/unit/main/ai-paused.test.js.
 import {aiStop} from '../renderer/ai-stop.js';
 import {ENGINE} from '../renderer/ai-engines.js';
-import {onKeyVerdict, onPlanVerdict} from './ai/refusals.js';
+import {onKeyVerdict, onPlanVerdict, onStopHeard} from './ai/refusals.js';
+import {stopOf} from './ai/stop-of.js';
 
 /** notePaused for a command that just ended: a mark that cannot be saved is logged, and never turns a finished run into a failed one. */
 export function notePausedSafely(storage, ai, log) {
@@ -29,17 +31,23 @@ export function notePaused(storage, ai, now = () => new Date().toISOString()) {
   if (!ai) return;
   const stop = aiStop({ai}), kept = storage.settings().aiPaused, at = now();
   const same = kept?.engine === stop?.engine && kept?.reason === stop?.reason, fresh = !(Date.parse(at) - Date.parse(kept?.at) > RESTAMP_MS);
-  if (stop) { if (!same || !fresh) storage.saveSettings({aiPaused: {...stop, at}}); }
+  if (stop) { if (!same || !fresh) storage.saveSettings({aiPaused: {...stop, at}}); if (!same) tellNew(stop); }
   else if (kept && ai.answered > 0 && !ai.stopped) storage.saveSettings({aiPaused: null});
 }
 
+// A new stop (another AI or reason than the one kept, or none kept): told once, so the window says it once per stop, not per call (lib/app-allowance.js).
+let tellNew = () => {};
+
 let stopLast = () => {};
-/** Clears the line when the app's own call with that AI gets a good answer. One watcher per process; returns the stop function. */
-export function watchPaused(getStorage) {
+/** Keeps a final stop heard from any of the app's own AI calls (lib/ai/contract.js), and clears the line when a call with that AI gets a good answer.
+ * onNew(stop): a new stop was kept ({engine, reason}). One watcher per process; returns the stop function. */
+export function watchPaused(getStorage, {onNew = () => {}, log = () => {}} = {}) {
   stopLast();
+  tellNew = stop => { try { onNew(stop); } catch (error) { log('ai', `the AI stop was not told: ${error.message}`); } };
   const clear = is => { const storage = getStorage(), kept = storage?.settings().aiPaused; if (kept && is(kept.engine)) storage.saveSettings({aiPaused: null}); };
-  const stops = [onKeyVerdict(({engine, ok}) => { if (ok) clear(id => id === engine); }),
+  const heard = ({engine, error}) => { const stopped = stopOf(error), storage = getStorage(); if (stopped && storage) notePausedSafely(storage, {engine, answered: 0, stopped}, log); };
+  const stops = [onKeyVerdict(({engine, ok}) => { if (ok) clear(id => id === engine); }), onStopHeard(heard),
     onPlanVerdict(({family, ok}) => { if (ok) clear(id => !!ENGINE[id]?.program && ENGINE[id].family === family); })];
-  stopLast = () => stops.forEach(stop => stop());
+  stopLast = () => { stops.forEach(stop => stop()); tellNew = () => {}; };
   return stopLast;
 }

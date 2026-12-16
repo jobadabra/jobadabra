@@ -16,7 +16,7 @@ const scenario = async ({failSave = false, withApi = true} = {}) => {
       const details = JSON.parse(canned({output_config: {format: {schema: {properties: {proposals: {type: 'array'}}}}}}));
       assert.ok(details.proposals.length, 'strategy save retains its fictional CV details');
       assert.equal(details.letter, undefined);
-      assert.deepEqual(canned({}), {refuse: 'no-credit'}, 'unknown calls never pass through');
+      assert.deepEqual(canned({}), {refuse: 'no-answer'}, 'unknown calls never pass through');
       if (failSave) throw new Error('save failed');
     },
   }};
@@ -56,7 +56,7 @@ test('the CV details response remains distinct and usable by its actual proposal
     {field: 'last_name', value: 'Example', sure: true},
     {field: 'location', value: 'Zurich, Switzerland', sure: true},
   ]);
-  assert.deepEqual(wizardSetupAnswer({output_config: {format: {schema: {properties: {score: {}}}}}}, {cv}), {refuse: 'no-credit'});
+  assert.deepEqual(wizardSetupAnswer({output_config: {format: {schema: {properties: {score: {}}}}}}, {cv}), {refuse: 'no-answer'});
 });
 
 
@@ -79,7 +79,7 @@ test('the wizard keeps the real background CV-facts request offline and restores
   let canned = prior;
   const stop = new Error('fixture stops before browser actions');
   await assert.rejects(runWizard({page: {}, proxy: {canned: () => canned, setCanned: value => { canned = value; }}, run: async () => {
-    assert.deepEqual(canned(request), {refuse: 'invalid-key'});
+    assert.deepEqual(canned(request), {refuse: 'no-answer'});
     assert.equal(canned(unknown), 'prior fixture answer', 'unrelated calls retain the existing answer route');
     throw stop;
   }}), error => error === stop);

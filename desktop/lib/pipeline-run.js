@@ -6,6 +6,7 @@ import * as demo from './demo.js';
 import * as demoSearch from './demo-search.js';
 import * as engineLog from './engine-log.js';
 import {notePausedSafely} from './ai-paused.js';
+import {aiStop} from '../renderer/ai-stop.js';
 import {log as appLog} from './log.js';
 import * as inFlight from './engine-runs-in-flight.js';
 import {readResult} from './run-result.js';
@@ -87,6 +88,16 @@ export const errorKindOf = stdout => /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit
 
 /** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. */
 export const run = (...call) => inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
+// Why (17 Dec 2026, the owner's live test via fa: "AI paused" came minutes after the stop, at the run's end): the engine's own stop line ("AI limit reached: … engine gemini",
+// src/ai/cost.py stop_line) keeps the stop the moment it is printed, so the pop-up and the hold do not wait for the run to end. One line per run is enough.
+// The caller's onLine is never wrapped: Stop finds a run's command through that very handler (test/unit/main/stop-task.test.js).
+export function stopHearer(storage) {
+  let heard = isDemo();
+  return line => {
+    const stop = !heard && aiStop({log: [line]});
+    if (stop) { heard = true; notePausedSafely(storage, {engine: stop.engine, answered: 0, stopped: stop.reason}, appLog); }
+  };
+}
 
 function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null} = {}) {
   if (isDemo() && demoSearch.isSearchRun(args)) return demoSearch.play(onLine);   // Find jobs in the demo: the scripted search (lib/demo-search.js)
@@ -136,12 +147,13 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       killTree(child);
       killTimer = setTimeout(() => killTree(child, {signal: 'SIGKILL'}), LIMITS.killAfterMs);
     }, LIMITS.checkMs) : null;
+    const hear = stopHearer(storage);
     const note = line => { if (!endedByTime && !privateOutput && warned.length < 20) for (const text of runWarnings([line])) if (!warned.includes(text)) warned.push(text); };   // kept as they come: a stopped run may leave no result file (lib/run-failure.js runWarned)
     const lines = chunk => {
       buffer += chunk;
       const parts = buffer.split(/\r?\n/);  // Windows ends lines with \r\n
       buffer = parts.pop();
-      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); rowUrl = /^Cronjob run logged: (\S+)/.exec(raw)?.[1] || rowUrl; });
+      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); hear(readable(raw)); rowUrl = /^Cronjob run logged: (\S+)/.exec(raw)?.[1] || rowUrl; });
     };
     child.stdout.on('data', data => { lastOutputAt = awakeNow(); stdout += data; if (!privateOutput) lines(String(data)); });
     child.stderr.on('data', data => { lastOutputAt = awakeNow(); lines(String(data)); });

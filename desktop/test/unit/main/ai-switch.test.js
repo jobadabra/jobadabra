@@ -229,3 +229,11 @@ test('a paused AI is asked again at once after Save in Settings, the same AI or 
   assert.equal(storage.settings().aiPaused, null, 'Save on the same AI clears it');
   assert.equal(aiNeed(storage, {now}), null);
 });
+
+// The owner's live test, 17 Dec 2026 (via fa): after a switch to the Built-in AI the "AI paused" bar of the Gemini key stayed.
+test('a switch to the Built-in AI ends the other AI\'s kept stop', async t => {
+  const {storage, invoke} = app(t, {aiEngine: 'gemini', aiPaused: {engine: 'gemini', reason: 'limit', at: '2026-12-17T10:00:00.000Z'}});
+  assert.equal((await invoke('useAiEngine', 'free')).ok, true);
+  assert.equal(storage.settings().aiPaused, null);
+});
+

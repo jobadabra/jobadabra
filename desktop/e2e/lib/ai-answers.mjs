@@ -57,7 +57,7 @@ function checkKinds(kinds) {
     const answer = entry?.answer;
     // Why (29 Oct 2026, ap): declared refusals use only failureFor's named API failures, never a blanket fallback for unknown kinds.
     const valid = object(answer) && Object.keys(answer).length === 1 &&
-      (object(answer.reply) || ['rate-limit', 'server-error', 'invalid-key', 'no-credit'].includes(answer.refuse));
+      (object(answer.reply) || ['rate-limit', 'server-error', 'invalid-key', 'no-credit', 'no-answer'].includes(answer.refuse));
     if (!valid) throw new Error(`AI answers: ${kind} needs an answer with an object reply or known refuse name`);
   }
 }
