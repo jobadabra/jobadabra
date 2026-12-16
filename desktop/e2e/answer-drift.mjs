@@ -14,6 +14,27 @@ function readHistory(file) {
   return data;
 }
 
+// Why (17 Dec 2026, coordinator 27 after the 16 Dec red): GitHub starts this schedule up to 20 h late, so two runs can share one UTC day; one night spends all
+// 24 drift calls (DAILY.drift), and the second run was refused after 1 call and turned red as "incomplete" with nothing broken.
+const dayOf = date => date.toISOString().slice(0, 10);
+const measuredOn = (history, day) => history.find(night => night.complete && night.day === day);
+
+/** A night already measured today is not asked again: no broker call, a notice instead of a red. */
+function skippedNight(done, day) {
+  const line = `skipped: ${day} was already measured by run ${done.runId}; no broker call`;
+  return {mode: 'live', day, complete: false, verdict: {state: 'skipped', line}, issue: null, notice: line, markdown: `# Stored AI answer drift — ${day}\n\n${line}\n`};
+}
+
+/** The lane's daily cap, spent by another run, while yesterday or today was measured: skipped, not red. An older last night stays red. */
+function budgetSkip(report, history, now) {
+  if (report.verdict?.state !== 'incomplete' || !/budget:daily/.test(report.incompleteReason || '')) return report;
+  const days = [dayOf(now), dayOf(new Date(now.getTime() - 86400000))];
+  const last = history.find(night => night.complete && days.includes(night.day));
+  if (!last) return report;
+  const line = `skipped: budget, the drift lane's calls for ${days[0]} were already spent by another run (${report.incompleteReason}); last complete night ${last.day}, run ${last.runId}`;
+  return {...report, verdict: {...report.verdict, state: 'skipped', line}, notice: line, markdown: `# Stored AI answer drift — ${days[0]}\n\n${line}\n\n${report.markdown}`};
+}
+
 function parseOptions(args) {
   const result = {limit: 20, live: false, dry: false, out: 'ai-answer-drift'};
   const flags = {'--live': 'live', '--dry-run': 'dry'};
@@ -40,17 +61,25 @@ export async function main(args = process.argv.slice(2), {env = process.env, ask
     return report;
   }
   requireOidc(env);
-  const history = readHistory(historyFile), rotation = {};
+  const history = readHistory(historyFile), rotation = {}, at = now();
+  const done = measuredOn(history, dayOf(at));
+  if (done) return write(skippedNight(done, dayOf(at)), out);
   for (const night of [...history].reverse()) for (const row of night.observations) rotation[row.promptId || row.id] = {lastChecked: night.day};
   const liveReport = await runLive({env, ask, limit, history: rotation});
-  const {report, history: next} = finalizeNight(liveReport, history, {runId: env.GITHUB_RUN_ID, day: now().toISOString().slice(0, 10)});
-  fs.mkdirSync(out, {recursive: true});
-  fs.writeFileSync(path.join(out, 'ai-answer-drift.json'), `${JSON.stringify(report, null, 2)}\n`);
-  fs.writeFileSync(path.join(out, 'ai-answer-drift.md'), report.markdown);
+  const night = finalizeNight(liveReport, history, {runId: env.GITHUB_RUN_ID, day: dayOf(at)});
+  const report = budgetSkip(night.report, history, at), next = night.history;
+  write(report, out);
   if (historyFile) {
     fs.mkdirSync(path.dirname(historyFile), {recursive: true});
     fs.writeFileSync(historyFile, `${JSON.stringify(next, null, 2)}\n`);
   }
+  return report;
+}
+
+function write(report, out) {
+  fs.mkdirSync(out, {recursive: true});
+  fs.writeFileSync(path.join(out, 'ai-answer-drift.json'), `${JSON.stringify(report, null, 2)}\n`);
+  fs.writeFileSync(path.join(out, 'ai-answer-drift.md'), report.markdown);
   const escape = value => value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   console.log(`::notice::${escape(report.notice)}`);
   return report;
