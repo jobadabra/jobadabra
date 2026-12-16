@@ -199,14 +199,15 @@ def unfilled(profile):
 PAUSED = 'Fit scores paused: your Profile is still empty (the Notion template). Fill it in, or Strategy → Rebuild from CV'
 
 
-def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all'):
+def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all', memo=None):
     """Candidates whose score is missing or out of date (job, facts or the scoring part of the profile changed), most worth scoring first:
     new jobs, then changed jobs, then jobs whose only reason is a Profile edit, best previous score first. A job whose previous score is
     under RESCORE_MIN and whose only reason is a Profile edit is not scored: it keeps its score, marked as the previous method (the
     user can re-score those on request). full_profile: the whole Profile text, for scores made before scoring_profile existed: if one
     matches it, the score is still current (only form sections were in it) and its hash is updated instead of scoring again.
     scope: 'new' = only jobs with no score yet (what Find jobs scores), 'old' = only jobs that have a score and need a new one (what Re-score does),
-    'all' = both. Why (3 Nov 2026, owner): a job already in the list is never re-scored by Find jobs, so 'new' leaves every scored row untouched."""
+    'all' = both. Why (3 Nov 2026, owner): a job already in the list is never re-scored by Find jobs, so 'new' leaves every scored row untouched.
+    memo: the run's own {} of each job's closeness, kept between picks (time_budget.best_first); None = worked out again."""
     db.executescript(SCORES_TABLE)
     done = {row['job_id']: row for row in db.execute('SELECT job_id, scorer_version, input_hash, data_json FROM scores')}
     pending = []
@@ -216,17 +217,17 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all')
         row = done.get(job['id'])
         if (scope == 'new' and row) or (scope == 'old' and not row):
             continue
-        current = input_hash(job, job.get('ai'), profile)
-        if row and row['scorer_version'] == SCORER_VERSION and row['input_hash'] == current:
+        if not row:
+            pending.append(((0, 0), job))   # a new job: always worth reading (its hash is only compared with a stored one, so it is not made)
             continue
-        if row and full_profile and row['scorer_version'] == SCORER_VERSION and row['input_hash'] == input_hash(job, job.get('ai'), full_profile):
+        current = input_hash(job, job.get('ai'), profile)
+        if row['scorer_version'] == SCORER_VERSION and row['input_hash'] == current:
+            continue
+        if full_profile and row['scorer_version'] == SCORER_VERSION and row['input_hash'] == input_hash(job, job.get('ai'), full_profile):
             # Kept without an AI call, and labelled: scored from the whole Profile (the previous method), not this one.
             data = json.loads(row['data_json'])
             data['method'] = PREVIOUS_METHOD
             db.execute('UPDATE scores SET input_hash=?, data_json=? WHERE job_id=?', (current, json.dumps(data, ensure_ascii=False), job['id']))
-            continue
-        if not row:
-            pending.append(((0, 0), job))   # a new job: always worth reading
             continue
         try:
             data = json.loads(row['data_json'])
@@ -245,7 +246,7 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all')
     from ..time_budget import best_first
     from ..press import rank
     ordered = rank.jobs([job for _, job in pending], rank.fresh, reverse=True)                      # newest first
-    ordered = best_first(ordered)                                                                   # your best places first
+    ordered = best_first(ordered, memo)                                                             # your best places first
     from ..sources import feeds
     from . import title_triage
     close = title_triage.near(feeds._SEARCH)   # titles the AI sort called a close neighbour of the person's work (listed once scored: src/desktop_jobs.py)
@@ -369,11 +370,11 @@ def rescore_previous(db):
     return len(ids)
 
 
-def queue(db, candidates, profile, scope='all'):
+def queue(db, candidates, profile, scope='all', memo=None):
     """The jobs waiting for a (re-)score with this profile (the whole Profile text; scope as pending_jobs), checked the way run() checks them: against the
     scoring part of the Profile (7 Oct 2026: a refresh asked with the whole text, so every job it had just scored looked out of date,
     its next batch held only those, run() found "0 job(s) to score" and the refresh stopped after one batch)."""
-    return pending_jobs(db, candidates, scoring_profile(profile), 10**9, full_profile=profile, scope=scope)
+    return pending_jobs(db, candidates, scoring_profile(profile), 10**9, full_profile=profile, scope=scope, memo=memo)
 
 
 def run(db, candidates, profile, model, max_jobs, client=None, workers=5, stats=None, first_pass=None, escalate_min=None, on_scored=None, every=10, only_ids=None, scope='all'):  # noqa: C901 (Why (3 Nov 2026): over the limit before this change; scope only passes through to pending_jobs, no new branch; splitting run is its own change)
