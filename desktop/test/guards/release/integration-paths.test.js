@@ -44,7 +44,7 @@ test('every file an integration test reaches is in integration.yml\'s paths, so 
   assert.ok(patterns.length > 10, 'integration.yml\'s pull_request paths were read');
   const files = reached();
   assert.ok(files.includes('desktop/ready-fill/night-browser.mjs'), 'the walk reaches the nights\' code through no-submit-night-end.test.mjs');
-  // Only files in git: a staged copy (desktop/shared, built from app-core/src and shared/ by scripts/stage.mjs) changes only through its tracked sources, which are listed.
+  // Only files in git: a staged copy (desktop/shared, built from app-core/src and shared/ by the app's staging script) changes only through its tracked sources, which are listed.
   const tracked = new Set(execFileSync('git', ['ls-files'], {cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}).split('\n'));
   const missed = files.filter(file => tracked.has(file) && !patterns.some(pattern => pattern.test(file)));
   assert.deepEqual(missed, [], 'add each to integration.yml\'s pull_request paths');
