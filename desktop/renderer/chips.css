@@ -25,3 +25,8 @@ input.add { font-size: var(--fs-md); padding: 6px 10px; }
 .chip-button[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal-edge); color: var(--signal-ink); font-weight: 600; }
 .chip-button .chip-count { color: var(--muted); font-size: var(--fs-xs); }
 .chip-button[aria-pressed="true"] .chip-count { color: inherit; }
+/* A Jobs row's state chip (pages/jobs-triage.js triageChip): one line that never squeezes its label; a long detail ends in … and is read in full on hover.
+   Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the detail grew and the flex chip wrapped "Simple form" to a letter a line. */
+.role > .chip-tag { white-space: nowrap; overflow: hidden; }
+.role > .chip-tag > :first-child { flex: none; }   /* the value (components.js chip): never squeezed */
+.role > .chip-tag .chip-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

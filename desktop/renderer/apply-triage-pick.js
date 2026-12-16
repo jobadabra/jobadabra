@@ -43,7 +43,7 @@ const UNREAD_REASONS = {unreadable: 'triageNoLoad', frame: 'triageFrame', unknow
 // The first three missing details or questions, the rest as "+N": a chip's tooltip stays one line (the whole list is the suggestion's job, L2c).
 const namesOf = missing => { const labels = [...new Set([...missing.filter(item => item.kind === 'detail'), ...missing.filter(item => item.kind !== 'detail')].map(item => item.label))]; return labels.slice(0, 3).join(', ') + (labels.length > 3 ? ` +${labels.length - 3}` : ''); };
 
-/** The chip for a job's read: {label, tone, detail}. No read yet is "Not checked", never a guess. */
+/** The chip for a job's read: {label, tone, detail, short?}; `short`, when set, is the detail a row shows inline (detail goes to its tooltip). No read yet is "Not checked", never a guess. */
 export function chipOf(read) {
   if (!read) return {label: t('helperTail.notChecked'), tone: 'neutral', detail: ''};
   if (notTried(read)) return {label: t('helperTail.notChecked'), tone: 'neutral', detail: t(`pagesCheckBrowser.${NOT_TRIED[read.why]}`)};
@@ -51,7 +51,12 @@ export function chipOf(read) {
   if (read.unreadable === true) return {...UNREADABLE_CHIP, detail: t(`helperTail.${UNREAD_REASONS[read.why] || 'triageNoLoad'}`)};
   const {mode, reason} = modeOfRead(read);
   // Your details to fill, else (only questions no saved answer covers) an answer to give: the words never send the person to Your details for a question that is not one of its facts.
-  if (reason === 'needs your details') return {...CHIPS.fill, detail: t(read.match.missing.some(item => item.kind === 'detail') ? 'helperTail.triageNeedsDetails' : 'helperTail.triageNeedsAnswer', {names: namesOf(read.match.missing)})};
+  if (reason === 'needs your details') {
+    const details = read.match.missing.some(item => item.kind === 'detail'), count = new Set(read.match.missing.map(item => item.label)).size;
+    // Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the row showed the three questions inline and squeezed "Simple form" to a letter a line; the row says how many, the tooltip names them.
+    return {...CHIPS.fill, short: t(details ? 'helperTail.triageDetailsCount' : 'helperTail.triageAnswersCount', {count}),
+      detail: t(details ? 'helperTail.triageNeedsDetails' : 'helperTail.triageNeedsAnswer', {names: namesOf(read.match.missing)})};
+  }
   if (reason === 'answers not checked') return {...CHIPS.fill, detail: t(awaitsMatch(read) ? 'pagesCheckBrowser.answersSoon' : 'helperTail.triageUnchecked')};
   if (reason === 'a box without a question') return {...CHIPS.fill, detail: t('helperTail.triageUnnamed')};
   const reasonKey = {'not eligible': 'triageIneligible', 'login wall': 'triageLogin', 'asks you to create an account': 'triageAccount', 'answers you have not saved': 'triageUnsaved', 'every answer is a saved fact': 'triageFacts', captcha: 'triageCaptcha', check: 'triageCheck', 'a simple form': 'triageSimple', 'no form': 'triageNoForm', 'not a simple form': 'triageNotSimple'}[reason];
