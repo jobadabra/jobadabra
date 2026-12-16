@@ -21,6 +21,17 @@ test('a page that died is loaded again; a page closing with its window is not', 
   assert.equal(reloaded, 2);
 });
 
+test('a page that keeps dying as it loads is reloaded at most twice a minute, then left and said once', () => {
+  let reloaded = 0, time = 0;
+  const said = [], window = {isDestroyed: () => false, webContents: {reload: () => { reloaded++; }}};
+  const gone = () => reloadGone(window, {reason: 'launch-failed'}, (area, text) => said.push(text), () => time);
+  assert.deepEqual([gone(), gone(), gone(), gone()], [true, true, false, false]);
+  assert.equal(said.filter(text => /keeps dying/.test(text)).length, 1, 'said once');
+  time = 61_000;
+  assert.equal(gone(), true, 'a minute later it may try again');
+  assert.equal(reloaded, 3);
+});
+
 test('a batch that was preparing when the app closed is said at the next start, once, and Start again\'s forget ends it', async () => {
   const {createBatchState} = await import('../../../lib/apply-batch-state.js');
   const {batchView} = await import('../../../renderer/batch-card.js');
