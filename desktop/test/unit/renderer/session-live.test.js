@@ -26,6 +26,15 @@ test('Review: the required fields left are framed and counted; Submit off until 
   assert.equal(liveCard({state: 'ready_for_review'}, null, {at}).submit.hint, 'Reading the page…', 'unknown is not ready');
 });
 
+// Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown).
+test('Fields left are yours: the card says how many and what was filled, and offers Show it; none left or not read yet: no Show it', () => {
+  const card = liveCard({state: 'ready_for_review', readyAt: 1}, facts(2), {at});
+  assert.deepEqual([card.title, card.meta, card.show], ['You finish: 2 fields left', 'Jobadabra filled 10 of 12', true]);
+  assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(1), {at}).title, 'You finish: 1 field left', 'a hand-over with a field left too');
+  assert.equal(liveCard({state: 'ready_for_review'}, null, {at}).show, false, 'the page not read yet: no count to say');
+  assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(0), {at}).show, false);
+});
+
 test('Ready to submit: the judge\'s ready and no required field left; green frame; pressing it is the person submitting', () => {
   const card = liveCard({state: 'ready_for_review', readyAt: 1}, facts(0), {at});
   assert.deepEqual([card.kind, card.title, card.pill, card.frame, card.submit.on], ['ready', 'Ready to submit', ['Ready to submit', 'good'], 'good', true]);

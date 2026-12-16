@@ -401,5 +401,9 @@ export const messages = {
   "licenseDays": {
     "one": "{count} Tag übrig",
     "other": "{count} Tage übrig"
-  }
+  },
+  "youFinish": {"one": "Du machst den Rest: {count} Feld offen", "other": "Du machst den Rest: {count} Felder offen"},
+  "filledOf": "Jobadabra hat {done} von {of} ausgefüllt",
+  "showIt": "Anzeigen",
+  "thingsLeft": {"one": "Noch {count} Punkt: {list}. Dann den Absenden-Knopf der Seite drücken.", "other": "Noch {count} Punkte: {list}. Dann den Absenden-Knopf der Seite drücken."}
 };

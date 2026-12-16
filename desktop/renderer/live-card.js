@@ -48,6 +48,18 @@ function unsureCard(background, cancelling) {
 /** The card of an application nothing here may fill or send: its Submit was pressed without a confirmation, or our servers have it or gave it back; else null. Pure. */
 const handedCard = (background, cancelling) => (pressedUnsure(background) ? unsureCard(background, cancelling) : serverCard(background, cancelling));
 
+/** The card of a filled form the person reviews or finishes (the last state of liveCard): with required fields left it says they are the person's and offers Show it. Pure. */
+function reviewCard(background, facts, {left, filled, note, cancelling}) {
+  const judged = background.state === 'ready_for_review';
+  // Why (16 Dec 2026, owner: "there are 2 fields left … can I just switch … and have the exact session?"; the render approved as shown): with fields left, the card says how many
+  // are yours and offers Show it: the same live page, large, with the fields left numbered and named (pages/session-live.js).
+  const yours = left > 0;
+  return {kind: 'review', live: true, title: yours ? t('helperFlow.youFinish', {count: left}) : t('helperFlow.reviewFilled'),
+    meta: yours && facts.fields ? t('helperFlow.filledOf', {done: facts.filled ?? facts.fields - left, of: facts.fields}) : filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'),
+    pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'), show: yours,
+    input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+}
+
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|unsure|filling|countdown|check|review|ready|served, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
@@ -78,10 +90,7 @@ export function liveCard(background = {}, facts = null, {note = '', at = clock, 
     return {kind: 'ready', live: true, title: t('helperState.readySubmit'), meta: t('helperFlow.requiredFilled'), pill: pillOf(background, cancelling, {ready: true}), tone: 'good', frame: 'good',
       note: t('helperFlow.submitIsYou'), input: true, filling: '', submit: {on: true, hint: ''}, marks: false};
   }
-  const judged = background.state === 'ready_for_review';
-  return {kind: 'review', live: true, title: t('helperFlow.reviewFilled'), meta: filled ? t('helperFlow.filledBrowser', {time: filled}) : t('helperFlow.inBrowser'), pill: pillOf(background, cancelling),
-    tone: 'warn', frame: '', note: judged ? t('helperFlow.livePageEdit') : note || t('helperFlow.applicationNeedsYou'),
-    input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
+  return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
 /** Pure: a press at (x, y) on a picture drawn at `box` ({left, top, width, height}) -> the page's own CSS pixels, for a viewport of w × h. */

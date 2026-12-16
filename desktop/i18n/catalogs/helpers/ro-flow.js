@@ -405,5 +405,9 @@ export const messages = {
     "one": "{count} zi rămasă",
     "few": "{count} zile rămase",
     "other": "{count} de zile rămase"
-  }
+  },
+  "youFinish": {"one": "Termini tu: {count} câmp rămas", "few": "Termini tu: {count} câmpuri rămase", "other": "Termini tu: {count} de câmpuri rămase"},
+  "filledOf": "Jobadabra a completat {done} din {of}",
+  "showIt": "Arată",
+  "thingsLeft": {"one": "A rămas {count} lucru: {list}. Apoi apasă Trimite pe pagină.", "few": "Au rămas {count} lucruri: {list}. Apoi apasă Trimite pe pagină.", "other": "Au rămas {count} de lucruri: {list}. Apoi apasă Trimite pe pagină."}
 };
