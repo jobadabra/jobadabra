@@ -15,5 +15,7 @@ export function setBatch(state) {
 /** At start: hear the app, and ask once for a batch already under way. */
 export function initBatchDock(pilot = window.pilot) {
   pilot.onApplyBatch?.(setBatch);
+  window.addEventListener('apply-batch', event => setBatch(event.detail));
+  window.addEventListener('apply-batch-ai', () => { void import('./settings.js').then(({openSetting}) => openSetting('ai')); });   // the card's AI settings (pages/sessions.js)   // the window's own states of the batch: ready for the check, then gone (pages/jobs-apply.js)
   Promise.resolve(pilot.applyBatchState?.()).then(state => { if (state) setBatch(state); }).catch(() => {});
 }

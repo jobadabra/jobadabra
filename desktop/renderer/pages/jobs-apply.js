@@ -16,7 +16,6 @@ import {offerOn} from '../tailor-offer.js';
 import {wireRowApply} from './jobs-apply-row.js';
 import {runCheck, wireApplyCheck} from './apply-check.js';
 import {sayRefused, toastMessage} from './startup.js';
-import {setBatch} from './batch-dock.js';
 import {shared} from './shared.js';
 
 const gate = createApplyStartGate();
@@ -56,7 +55,7 @@ function openHeld(openJob) {
   if (!held) return;
   const answer = held;
   held = null;
-  setBatch(null);
+  window.dispatchEvent(new CustomEvent('apply-batch', {detail: null}));
   $('apply-dialog').showModal();
   void runCheck(answer.check).then(answered => finish(mergeHeld(answer, answered), openJob));
 }
@@ -139,7 +138,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
     if (result.ok || result.outcomes?.length || result.check) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick
     if (result.stopped) return;   // Stop, or the AI: its card says so
     if (result.error && !result.outcomes?.length && !result.check) { finish(result, openJob); return; }   // refused before any job: the dialog opens again on its .error
-    if (result.check) { held = result; setBatch({...(shared.applyBatch || {}), state: 'check'}); return; }   // needs the person: the card's Open shows the check (below)
+    if (result.check) { held = result; window.dispatchEvent(new CustomEvent('apply-batch', {detail: {...(shared.applyBatch || {}), state: 'check'}})); return; }   // the card (pages/batch-dock.js)   // needs the person: the card's Open shows the check (below)
     finish(result, openJob);
     settings = (await window.pilot.state().catch(() => null))?.settings || settings;   // a first-Apply choice made meanwhile
     draw();

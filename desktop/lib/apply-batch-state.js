@@ -54,3 +54,25 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
     },
   };
 }
+
+/**
+ * What a batch run hands lib/apply.js start: `kit` and `tailor` (each with its deadline and the AI stop), `report` (the dialog's line, and the card's step), `signal`,
+ * and `run(work)`: the whole start, after which the card says why fewer went on and goes, also when the start throws (review of #4807: it stayed on "preparing"). `ctx` null (a scheduled run, a refused start): the same calls with no card, no deadline and no stop.
+ */
+export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null}) {
+  const step = (kind, work) => job => (ctx ? ctx.within(kind, () => work(job)) : work(job)).then(done => {
+    if (done && !done.ok) ctx?.limited(done.final ? {final: true, message: done.error} : done.error);
+    return done;
+  });
+  return {
+    kit: step('kit', kit),
+    tailor: tailor ? step('tailor', tailor) : null,
+    report: (text, info) => { toWindow('applyProgress', text); if (info) ctx?.step(info.step, info.at, info.total, info.job); },
+    signal: ctx?.signal || null,
+    async run(work) {
+      let result;
+      try { result = await work(); } finally { if (ctx) { for (const item of result?.outcomes || []) if (['ineligible', 'failed', 'not-started'].includes(item.status)) ctx.left(item.status === 'ineligible' ? 'ineligible' : 'failed'); ctx.end(); } }
+      return result;
+    },
+  };
+}

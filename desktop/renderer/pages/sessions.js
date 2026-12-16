@@ -149,7 +149,7 @@ function batchCard(view) {
   const logo = el('span', 'sd-batch-logo');
   logo.append(icon('send'));
   card.append(logo, words);
-  const run = {ai: () => import('./settings.js').then(({openSetting}) => openSetting('ai')), stop: () => window.pilot.applyBatchStop?.(), check: () => window.dispatchEvent(new Event('apply-batch-open'))};
+  const run = {ai: () => window.dispatchEvent(new Event('apply-batch-ai')), stop: () => window.pilot.applyBatchStop?.(), check: () => window.dispatchEvent(new Event('apply-batch-open'))};
   if (view.action) {   // check: the Apply dialog opens on the held batch's check (pages/jobs-apply.js)
     const action = el('button', view.action === 'check' ? 'primary' : 'secondary', t(`pagesApplyBatch.${{ai: 'aiSettings', stop: 'stop', check: 'open'}[view.action]}`));
     action.dataset.action = `batch-${view.action}`;

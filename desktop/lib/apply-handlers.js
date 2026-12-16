@@ -53,7 +53,7 @@ import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
 import {onAnswerSaved} from './saved-answers.js';
 import {underWay} from './under-way.js';
-import {createBatchState} from './apply-batch-state.js';
+import {batchHooks, createBatchState} from './apply-batch-state.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
@@ -130,6 +130,10 @@ export function registerApplyHandlers(ctx) {
   // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. -> that refusal, or null.
   const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
   const batches = createBatchState({toWindow});   // the one Apply batch a person started, while it prepares
+  // The batch run's kit, tailor, report and signal (lib/apply-batch-state.js batchHooks): a batch the person started (no `list`, not refused for the browser) gets its card, deadlines and the AI stop.
+  const hooksFor = (options, list, noBrowser) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1))) : null, {toWindow,
+    kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),
+    tailor: options?.tailorFirst === true && tailorCv ? job => tailorCv(job.code, named(job), {show: false, quiet: true}) : null});
   const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
     // Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "we can choose a different apply mode every time, for every new batch"): a call with a `pick` (the dialog's card) runs
@@ -152,13 +156,9 @@ export function registerApplyHandlers(ctx) {
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
     // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a batch the person started shows in Application sessions with its real step, Stop and a deadline per
     // step, and stops at the AI's first "cannot go on" (lib/apply-batch-state.js); a scheduled run (`list`) keeps its own report.
-    const ctx = list || noBrowser ? null : batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1)));
-    const kitOf = job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit);
-    const tailorOf = job => tailorCv(job.code, named(job), {show: false, quiet: true});
-    const step = (kind, work) => job => (ctx ? ctx.within(kind, () => work(job)) : work(job)).then(done => { if (done && !done.ok) ctx?.limited(done.final ? {final: true, message: done.error} : done.error); return done; });
-    const started = await trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
-      step('kit', kitOf), (text, info) => { toWindow('applyProgress', text); if (info) ctx?.step(info.step, info.at, info.total, info.job); }, {signal: ctx?.signal || null, tailor: options?.tailorFirst === true && tailorCv ? step('tailor', tailorOf) : null, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}));
-    if (ctx) { for (const item of started?.outcomes || []) if (['ineligible', 'failed', 'not-started'].includes(item.status)) ctx.left(item.status === 'ineligible' ? 'ineligible' : 'failed'); ctx.end(); }
+    const hooks = hooksFor(options, list, noBrowser);
+    const started = await hooks.run(() => trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
+      hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))})));
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));
