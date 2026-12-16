@@ -1,7 +1,7 @@
 // The decision on a sign-in or sign-up page (extension/account-step.js accountMove): from the AI's account step and the app's mode only, never from words.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accountMove, formOutline} from '../../extension/account-step.js';
+import {accountMove, codeMiss, CODE_MISSES, formOutline} from '../../extension/account-step.js';
 
 test('a sign-in page where this email has no account: never sign in; follow the register control the AI named, else leave it to the person', () => {
   assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: 'Hier registrieren'}), 'register');
@@ -154,4 +154,14 @@ test('an email-first sign-in page with no register link starts the sign-up throu
   assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: true}), 'fill-press');
   assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: 'Create an account', emailFirst: true}), 'register', 'its own register link first (jobs.ch)');
   assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: false}), 'leave', 'a password box: pressing would sign in to an account that is not ours');
+});
+
+// Claude review on #4829: a mail still on its way is not a dead end. The person's code (not Full automation) is handed over at once; a missing mail after CODE_MISSES looks.
+test('a code page with no code: wait for the mail a few looks, hand the person\'s own code over at once', () => {
+  assert.equal(codeMiss('no code in the mail', 1), 'wait');
+  assert.equal(codeMiss('no code in the mail', CODE_MISSES - 1), 'wait');
+  assert.equal(codeMiss('no code in the mail', CODE_MISSES), 'hand', 'never an endless loop');
+  assert.equal(codeMiss('the person types the code', 1), 'hand');
+  assert.equal(codeMiss('no email', 1), 'hand');
+  assert.equal(codeMiss('no answer', 1), 'hand');
 });

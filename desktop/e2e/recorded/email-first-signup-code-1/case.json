@@ -4,7 +4,7 @@
   "build": "main 2026-12-17 (a5913c56)",
   "failed": "notTold: no way forward on this page"
  },
- "why": "16 Dec 2026, an employer's email-first sign-in (one email box and Continue, no register link) before its apply form: with no account of ours, the extension left it as 'no way forward on this page' although the app had made and stored the password. It now types the email and presses Continue once (the sign-up starts there); the next page asks a code the site mailed, which with no code from the mail is handed to the person once, never typed or retried",
+ "why": "16 Dec 2026, an employer's email-first sign-in (one email box and Continue, no register link) before its apply form: with no account of ours, the extension left it as 'no way forward on this page' although the app had made and stored the password. It now types the email and presses Continue once (the sign-up starts there); the next page asks a code the site mailed, which the person types (not Full automation) and is handed to them once, never typed or retried",
  "sample": "an email-first sign-in and its code page, rebuilt small, no values and no links",
  "rung": 2,
  "pages": [
@@ -58,7 +58,7 @@
    "password": "fake-password-1",
    "email": "test.candidate@example.com",
    "mode": "sign-up",
-   "automation": "full",
+   "automation": "assist",
    "session": ""
   },
   "/extension/account-judge": [
@@ -88,15 +88,14 @@
    }
   ],
   "/extension/account-code": {
-   "ok": true,
-   "code": "",
-   "why": "no code in the mail yet"
+   "ok": false,
+   "why": "the person types the code"
   }
  },
  "expect": {
   "told": [
    "account button: pressed",
-   "account code: left to the person",
+   "account code: not given (the person types the code)",
    "account step: could not finish (a code the site e-mailed)"
   ],
   "notTold": [
