@@ -1,7 +1,8 @@
 // renderer/batch-card.js: the Apply batch's card says the real step, "still working" after a quiet minute, why fewer went on, the AI's words when it stopped, and Open for the check.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {batchView, leftOut} from '../../../renderer/batch-card.js';
+import fs from 'node:fs';
+import {batchView, begunToast, justBegun, leftOut} from '../../../renderer/batch-card.js';
 
 const NOW = 10_000_000;
 test('the real step, a bar from the count, and "still working" once a step is quiet for a minute', () => {
@@ -24,4 +25,22 @@ test('stopped by the AI: its own words and AI settings; stopped by the person: s
   assert.equal(batchView({state: 'check', kept: 5, asked: 6, left: {failed: 1}}, NOW).action, 'check');
   assert.equal(batchView(null), null);
   assert.equal(leftOut({asked: 3, kept: 3, left: {}}), '');
+});
+
+// Review of #4805: the "in the background" toast came before the app had taken the batch, and "one batch at a time" was said as an error in other words.
+test('"Preparing … in the background" is said once, when the app has begun the batch, never for a window that opens mid-batch', () => {
+  const first = {state: 'preparing', step: 'list', at: 0, asked: 10, since: 5};
+  assert.equal(justBegun(null, first), true);
+  assert.equal(justBegun(first, {...first}), false, 'the same batch again: said once');
+  assert.equal(justBegun(first, {...first, step: 'kit', at: 1}), false);
+  assert.equal(justBegun({state: 'stopped'}, {...first, since: 9}), true, 'a new batch after a stopped one');
+  assert.equal(begunToast(first).title, 'Preparing 10 applications in the background');
+  const dock = fs.readFileSync(new URL('../../../renderer/pages/batch-dock.js', import.meta.url), 'utf8');
+  assert.match(dock, /applyBatchState\?\.\(\)\)\.then\(state => \{ if \(state\) setBatch\(state, \{announce: false\}\)/, 'a window opening mid-batch does not announce it');
+});
+
+test('the dialog says its own words for "one batch at a time", plainly, and no toast before the app answers', () => {
+  const source = fs.readFileSync(new URL('../../../renderer/pages/jobs-apply.js', import.meta.url), 'utf8');
+  assert.match(source, /message\('apply-message', t\('pagesApplyBatch\.alreadyPreparing', \{count: shared\.applyBatch\.asked\}\), ''\)/);
+  assert.doesNotMatch(source, /toastMessage\(\{title: t\('pagesApplyBatch\.started'/, 'the start toast is batch-dock.js\'s, once the app has begun');
 });

@@ -123,10 +123,10 @@ export function wireApplyDialog({startedApplying, openJob}) {
     let canGo = false;
     await gate.run(async () => { canGo = await browserForApply(picked); });   // the missing browser is downloaded in its pop-up, then this batch starts by itself (14 Dec 2026)
     if (!canGo) return;
-    if (shared.applyBatch?.state === 'preparing') { message('apply-message', t('pagesApplyBatch.started', {count: shared.applyBatch.asked}), 'error'); return; }   // one batch at a time
+    if (shared.applyBatch?.state === 'preparing') { message('apply-message', t('pagesApplyBatch.alreadyPreparing', {count: shared.applyBatch.asked}), ''); return; }   // one batch at a time: its own words, said plainly (not an error; review of #4805)
     const tailorFirst = $('apply-tailor').checked;
     $('apply-dialog').close();
-    toastMessage({title: t('pagesApplyBatch.started', {count: n}), body: t('pagesApplyBatch.startedText'), target: {view: 'sessions'}, tone: 'info'});
+    // The "Preparing … in the background" toast comes when the app has begun the batch (pages/batch-dock.js); a refusal comes back as its own words instead (review of #4805).
     let result;
     try {
       // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) come back as `check`.
