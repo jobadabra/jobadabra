@@ -186,7 +186,7 @@ export function registerKitHandlers(ctx) {
     } catch (error) {
       flow.why(error);
       if (!quiet) notify(t('kitNotice.cvFailedTitle'), t('kitNotice.nameReason',{name,reason:error.message}), {view: 'jobs', job: code}, 'bad');
-      return {ok: false, error: error.message};
+      return {ok: false, error: error.message, ...(error?.final === true ? {final: true} : {})};   // final: the AI cannot go on (no credit, a refused key): an Apply batch stops on it (lib/apply-batch-state.js)
     }
   };
   // The window's 'tailorCv' is answered in cv-handlers.js: it also marks the job as being tailored for the form's panel and restarts the job's open form when done.

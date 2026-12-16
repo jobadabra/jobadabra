@@ -16,6 +16,8 @@ import {offerOn} from '../tailor-offer.js';
 import {wireRowApply} from './jobs-apply-row.js';
 import {runCheck, wireApplyCheck} from './apply-check.js';
 import {sayRefused, toastMessage} from './startup.js';
+import {setBatch} from './batch-dock.js';
+import {shared} from './shared.js';
 
 const gate = createApplyStartGate();
 let settings = {};   // the saved settings the dialog opened on
@@ -36,6 +38,28 @@ function draw() {
 }
 
 // Shows a batch's result (a resultView of the app's answer), or clears it for no outcomes; `result` is what pilot.apply answered.
+let held = null;   // a Full automation batch the app holds for the person's check, until the card's Open
+// A finished batch: a toast when every job started; else the dialog opens again on its rows (what started, what was left out and why) or its reason. Was the end of Start.
+function finish(result, openJob) {
+  if (result.needsExtension || result.cancelled) return;   // the install dialog opens (extension-needed.js), or the person cancelled
+  if (result.ok && result.extensionNote) toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, {view: 'settings'}, 'warn');
+  const outcome = applyDialogOutcome(result);
+  if (outcome.close) { const {title, body, target, tone} = outcome.toast; toastMessage(title, body, target, tone); return; }
+  if (!$('apply-dialog').open) $('apply-dialog').showModal();
+  if (!outcome.outcomes?.length) { message('apply-message', outcome.error, 'error'); offerBrowser($('apply-browser'), outcome.browserOffer); return; }   // refused with no job rows: its words (the guard start-refusals reads this)
+  offerBrowser($('apply-browser'), outcome.browserOffer);
+  batchFinished = !!result.ok;   // before showOutcomes: it hides "Change and try again" for a batch that started something
+  showOutcomes(result, openJob);   // Why (7 Nov 2026, #3424; 8 Nov 2026, owner): a partial batch stays listed as one row per job (the title opens it) with counts above
+}
+/** The card's Open on a held batch: the dialog shows its check (apply-check.js); the person's answer finishes it like any batch. */
+function openHeld(openJob) {
+  if (!held) return;
+  const answer = held;
+  held = null;
+  setBatch(null);
+  $('apply-dialog').showModal();
+  void runCheck(answer.check).then(answered => finish(mergeHeld(answer, answered), openJob));
+}
 function showOutcomes(result, openJob) {
   const view = resultView(result);
   $('apply-dialog').classList.toggle('apply-result', view.rows.length > 0);   // Why (8 Nov 2026, owner: "bad UI"; [ad] try 3): one state at a time: while the results show, the form (count, modes, Apply) is hidden; the CSS for it is in apply-result.css
@@ -83,49 +107,40 @@ export function wireApplyDialog({startedApplying, openJob}) {
   again.addEventListener('click', () => { message('apply-message', ''); batchFinished = false; showOutcomes(null, openJob); draw(); });
   $('apply-go').before(again);
   wireApplyCheck();
+  window.addEventListener('apply-batch-open', () => openHeld(openJob));   // the batch card's Open (pages/sessions.js)
   // Long job titles wrap in the status line; the action buttons keep their short labels.
   window.pilot.onApplyProgress(text => { if (gate.isStarting()) $('apply-start-status').textContent = text; });
   $('apply-go').addEventListener('click', async event => {
     event.preventDefault();
     if (!chosen && !$('apply-n').reportValidity()) return;   // 1–10 whole jobs (the field's own min/max/step), said by the field itself
-    const n = chosen ? chosen.length : Number($('apply-n').value), go = $('apply-go');
+    const n = chosen ? chosen.length : Number($('apply-n').value);
     // A remembered Full automation pick still asks its confirmation, in this open, before anything starts (the stamp belongs to this batch only).
     const ready = await confirmBeforeStart({mode: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, settings, confirm: askFullAutomation});
     if (!ready.ok) return;
     ({autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt} = ready);
-    await gate.run(async () => {
-      if (!await browserForApply(picked)) return;   // the missing browser is downloaded in its pop-up, then this batch starts by itself (14 Dec 2026)
-      // Feedback at once: picking the jobs reads Notion and checks each posting is still open (a few seconds). This window is the batch's only question:
-      // its pick goes with Start, so the first-Apply dialog never opens over it (lib/apply-choice-gate.js ASKED_IN_ITS_WINDOW).
-      Object.assign(go, {disabled: true, textContent: t('pagesCommon.starting')});
-      go.classList.add('busy');
-      showOutcomes(null, openJob);
-      $('apply-start-banner').hidden = false;
-      $('apply-start-status').textContent = t('pagesJobs.choosing');
-      $('apply-progress').hidden = false;   // the banner's progress bar stays below the action buttons
-      draw();
-      try {
-        // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) are what it returns; 3 Dec 2026 (owner): the shown pick always goes with Start, so the first-Apply step never opens over this window; 7 Dec 2026 (owner): a dialog opened from the Select bar carries its ticked jobs; 13 Dec 2026 (owner, "Start ticked"): "Tailor each CV first" goes with it.
-        const result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst: $('apply-tailor').checked, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options).then(answer => (answer?.check ? runCheck(answer.check).then(answered => mergeHeld(answer, answered)) : answer))});
-        if (result.ok || result.outcomes?.length) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick; a prepared row may leave New even when it never queued: refresh before leaving an Inspect action in the dialog
-        if (result.needsExtension || result.cancelled) { $('apply-dialog').close(); return; }   // the install dialog opens (extension-needed.js), or the person cancelled
-        if (result.ok && result.extensionNote) toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, {view: 'settings'}, 'warn');
-        // Why (2026-10-28, owner screenshot): the green "queued" line kept the dialog open with nothing left to do; a toast says it and the dialog closes (a click on it opens Sessions).
-        const outcome = applyDialogOutcome(result);
-        if (!outcome.close) offerBrowser($('apply-browser'), outcome.browserOffer);
-        if (outcome.close) { const {title, body, target, tone} = outcome.toast; toastMessage(title, body, target, tone); $('apply-dialog').close(); return; }
-        if (!outcome.outcomes?.length) { message('apply-message', outcome.error, 'error'); return; }   // refused with no job rows: its words (the guard start-refusals reads this)
-        batchFinished = !!result.ok;   // before showOutcomes: it hides "Change and try again" for a batch that started something
-        showOutcomes(result, openJob);   // Why (7 Nov 2026, #3424; 8 Nov 2026, owner; [ad] try 3): a partial batch stays listed as one row per job (the title opens it) with counts above, and a duplicate batch is blocked from the finished dialog: no "Change and try again" after jobs started.
-      } catch (error) {   // the call itself failed (e.g. the app updated while open): say so, the button comes back below
-        message('apply-message', t('pagesDynamicJobs.m215', {"message": error.message}), 'error');
-      } finally {
-        go.disabled = false;
-        go.classList.remove('busy');
-        $('apply-progress').hidden = true;
-        $('apply-start-banner').hidden = true;
-      }
-    });
+    // Why (16 Dec 2026, owner: "what is happening actually?", then "can [this] also go in the background?"; the card approved on its pictures): after Start the dialog
+    // closes at once and the batch prepares in the background, its real step in Application sessions (renderer/batch-card.js), with Stop; its end comes back as a toast,
+    // or, for Full automation, as "Ready for your check" whose Open shows the check here. A click outside or Esc while it prepares loses nothing.
+    let canGo = false;
+    await gate.run(async () => { canGo = await browserForApply(picked); });   // the missing browser is downloaded in its pop-up, then this batch starts by itself (14 Dec 2026)
+    if (!canGo) return;
+    if (shared.applyBatch?.state === 'preparing') { message('apply-message', t('pagesApplyBatch.started', {count: shared.applyBatch.asked}), 'error'); return; }   // one batch at a time
+    const tailorFirst = $('apply-tailor').checked;
+    $('apply-dialog').close();
+    toastMessage({title: t('pagesApplyBatch.started', {count: n}), body: t('pagesApplyBatch.startedText'), target: {view: 'sessions'}, tone: 'info'});
+    let result;
+    try {
+      // Why (7 Nov 2026, owner, fa: "the practice should go first ... and letting him confirm one more time"; 14 Nov 2026, plan 4b-1): a Full automation batch, with its LinkedIn yes, is held by the app; its check and the person's answer to the split (apply-check.js) come back as `check`.
+      result = await applyDialogStart({count: n, jobCodes: chosen, tailorFirst, pick: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt, start: options => window.pilot.apply(options)});
+    } catch (error) {   // the call itself failed (e.g. the app updated while open): said in a toast
+      toastMessage(t('pagesDynamicJobs.m215', {"message": error.message}), '', {view: 'jobs'}, 'warn');
+      return;
+    }
+    if (result.ok || result.outcomes?.length || result.check) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick
+    if (result.stopped) return;   // Stop, or the AI: its card says so
+    if (result.error && !result.outcomes?.length && !result.check) { finish(result, openJob); return; }   // refused before any job: the dialog opens again on its .error
+    if (result.check) { held = result; setBatch({...(shared.applyBatch || {}), state: 'check'}); return; }   // needs the person: the card's Open shows the check (below)
+    finish(result, openJob);
     settings = (await window.pilot.state().catch(() => null))?.settings || settings;   // a first-Apply choice made meanwhile
     draw();
   });

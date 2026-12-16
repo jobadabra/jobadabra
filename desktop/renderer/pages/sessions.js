@@ -1,8 +1,10 @@
 // Application sessions: the dock, the list, the next step.
 import '../../i18n/screens-pages.js';
+import {batchView} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
 import {badgeLabel} from '../badge-label.js';
 import {el, pill} from '../components.js';
+import {icon} from '../icons.js';
 import {avatar} from '../jobs-view.js';
 import {applyingBadge, dockEmptyView, dockCounts, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
 import {shared} from './shared.js';
@@ -96,12 +98,13 @@ function renderNavBadge() {
 }
 export function renderDock() {
   renderNavBadge();
+  const batch = batchView(shared.applyBatch);   // the Apply batch while it prepares: its own card first (renderer/batch-card.js)
   const live = sessionList.filter(item => !item.endedAt || item.status === 'done');
   // Not on the sessions page itself (it lists them all): the tray would only repeat what's on screen.
   const onSessionsPage = !document.querySelector('.view[data-view="sessions"]')?.hidden;
   show($('sessions-dock'), !onSessionsPage);   // always present, so a new person knows it exists (an empty state until the first session)
   const empty = dockEmptyView(sessionList, shared.dockOpen);
-  if (empty) {
+  if (empty && !batch) {
     $('sd-summary').replaceChildren(pill(empty.pill, 'neutral'));
     $('sd-toggle').setAttribute('aria-expanded', shared.dockOpen);
     $('sessions-dock').classList.toggle('is-closed', empty.closed);
@@ -109,13 +112,14 @@ export function renderDock() {
     return;
   }
   const {active: running, needs, waiting} = dockCounts(sessionList, closedForm);
+  const preparing = batch ? [pill(batch.action === 'ai' ? batch.pill.label : t('pagesApplyBatch.dock', {count: 1}), batch.pill.tone)] : [];
   // Pills that add up (#3377, owner 7 Nov 2026): active (blue), need input (amber), waiting (grey: queued, or its Chrome tab closed); dockBucket gives each session one.
-  $('sd-summary').replaceChildren(pill(t('pagesShortSettings.m325', {"running": running}), 'info'), ...(needs ? [pill(t('pagesShortSettings.m326', {"waiting": needs, count: needs}), 'warn')] : []),
+  $('sd-summary').replaceChildren(...preparing, pill(t('pagesShortSettings.m325', {"running": running}), 'info'), ...(needs ? [pill(t('pagesShortSettings.m326', {"waiting": needs, count: needs}), 'warn')] : []),
     ...(waiting ? [pill(t('pagesSessionStates.dockWaiting', {count: waiting}), 'neutral')] : []));
   $('sd-toggle').setAttribute('aria-expanded', shared.dockOpen);
   $('sessions-dock').classList.toggle('is-closed', !shared.dockOpen);
   const shown = [...(live.length ? live : sessionList)].sort((a, b) => dockOrder(a, closedForm) - dockOrder(b, closedForm)).slice(0, 3);
-  $('sd-cards').replaceChildren(...shown.map(item => {
+  $('sd-cards').replaceChildren(...(batch ? [batchCard(batch)] : []), ...shown.slice(0, batch ? 1 : 3).map(item => {
     const [label, tone] = sessionStatus(item);
     const card = el('div', `sd-card tone-${tone}`);
     const words = el('div', 'sd-words');
@@ -132,6 +136,27 @@ export function renderDock() {
     card.append(sessionLogo(item), words, action);  // stop / open posting: on the session page (⋯), keeping cards compact
     return card;
   }));
+}
+// The batch's card: its words, a thin bar when the count is known, and Stop (or AI settings when the AI stopped it).
+function batchCard(view) {
+  const card = el('div', `sd-card sd-batch tone-${view.pill.tone}`), words = el('div', 'sd-words'), state = el('div', 'sd-state');
+  const title = el('b', 'focus-headline', view.title), note = el('span', 'small sd-note', view.note);
+  note.title = note.textContent;
+  state.append(pill(view.pill.label, view.pill.tone, {dot: view.pill.dot}), note);
+  words.append(title, state);
+  if (view.more) words.append(el('span', 'muted small sd-more', view.more));   // why fewer go on than were asked, on its own line
+  if (view.share !== null) { const bar = el('div', 'sd-bar'); bar.style.setProperty('--share', `${Math.round(view.share * 100)}%`); words.append(bar); }
+  const logo = el('span', 'sd-batch-logo');
+  logo.append(icon('send'));
+  card.append(logo, words);
+  const run = {ai: () => import('./settings.js').then(({openSetting}) => openSetting('ai')), stop: () => window.pilot.applyBatchStop?.(), check: () => window.dispatchEvent(new Event('apply-batch-open'))};
+  if (view.action) {   // check: the Apply dialog opens on the held batch's check (pages/jobs-apply.js)
+    const action = el('button', view.action === 'check' ? 'primary' : 'secondary', t(`pagesApplyBatch.${{ai: 'aiSettings', stop: 'stop', check: 'open'}[view.action]}`));
+    action.dataset.action = `batch-${view.action}`;
+    action.addEventListener('click', () => run[view.action]());
+    card.append(action);
+  }
+  return card;
 }
 export function sessionMenu(item) {
   const menu = [{icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.url)}];

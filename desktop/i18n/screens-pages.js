@@ -8,6 +8,7 @@ import {messages as status} from './catalogs/pages/status.js';
 import {messages as counts} from './catalogs/pages/counts.js';
 import {messages as profile} from './catalogs/pages/profile.js';
 import {messages as downloads} from './catalogs/pages/downloads.js';
+import {messages as applyBatch} from './catalogs/pages/apply-batch.js';
 import {messages as session} from './catalogs/pages/session.js';
 import {messages as jobs} from './catalogs/pages/jobs.js';
 import {messages as findRow} from './catalogs/pages/find-row.js';
@@ -81,6 +82,7 @@ for (const [locale, messages] of Object.entries(status)) registerMessages(locale
 for (const [locale, messages] of Object.entries(counts)) registerMessages(locale, 'pagesCounts', messages);
 for (const [locale, messages] of Object.entries(profile)) registerMessages(locale, 'pagesProfile', messages);
 for (const [locale, messages] of Object.entries(downloads)) registerMessages(locale, 'pagesDownloads', messages);
+for (const [locale, messages] of Object.entries(applyBatch)) registerMessages(locale, 'pagesApplyBatch', messages);
 for (const [locale, messages] of Object.entries(session)) registerMessages(locale, 'pagesSession', messages);
 for (const [locale, messages] of Object.entries(jobs)) registerMessages(locale, 'pagesJobs', messages);
 for (const [locale, messages] of Object.entries(findRow)) registerMessages(locale, 'pagesFindRow', messages);
