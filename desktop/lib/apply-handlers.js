@@ -174,7 +174,7 @@ export function registerApplyHandlers(ctx) {
     const noBrowser = noBrowserFor(hidden, applyMode, batch);
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
-    // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a batch the person started shows in Application sessions with its real step, Stop and a deadline per
+    // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a manual batch keeps its chosen mode for the toast and restart (17 Dec 2026), with Stop and a deadline per
     // step, and stops at the AI's first "cannot go on" (lib/apply-batch-state.js); a scheduled run (`list`) keeps its own report.
     const hooks = hooksFor(options, list, noBrowser, applyMode);
     // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec without asking): a batch the person started is work a quit must not cut off unasked (lib/critical.js), like an export.

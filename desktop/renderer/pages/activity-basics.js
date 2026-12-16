@@ -56,7 +56,7 @@ export async function showSearchStatus(data) {
   // Running: a link to its progress (the bottom bar's panel); done: what it found.
   if (searching) { title.textContent = t('pagesActivity.findingJobs'); detail.textContent = searchPhase(running.step) || t('pagesCommon.starting'); return; }
   if (!lastSearchAt) { title.textContent = t('pagesActivity.noCheck'); detail.textContent = ''; return; }
-  // Why (owner, 8 Dec 2026: one meaning of "new"): the header, the New card and the bottom bar say the same lastRunNew (jobs-view.js). The header keeps only
+  // Why (owner, 8 Dec 2026: one meaning of "new"): use lastRunNew for the latest completed check, even when history is out of order (17 Dec 2026). The header keeps only
   // what the run added (owner, 8 Dec 2026: "Keep only: … · ● checked 2:19 AM · 22 added"): its strong matches are the New card's number and the bottom bar's words.
   const fresh = lastRunNew({runs: [last]}, shared.allJobs);
   const found = fresh ? ` · ${newWords({added: fresh.added})}` : '';

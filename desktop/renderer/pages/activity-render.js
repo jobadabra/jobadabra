@@ -170,7 +170,7 @@ export function renderActivity(fresh) {
   } else if (lastSearch || lastMail) {
     barLabel();
     $('activity-title').textContent = lastSearch ? (lastSearch.ok !== false ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
-    // Why (owner, 8 Dec 2026): the bar says the header's and the New card's lastRunNew, not a third count; 14 Dec 2026: a search whose AI stopped says that reason instead (barOutcome), never "results unavailable".
+    // Why (owner, 8 Dec 2026): use the header's latest completed check and lastRunNew count. On failure, show the AI stop or last known step (17 Dec 2026).
     $('activity-step').textContent = lastSearch ? [clockTime(lastSearch.endedAt || lastSearch.startedAt), barOutcome(lastSearch)].filter(Boolean).join(' · ') +
       (lastSearch.ok !== false ? '' : t('pagesActivityMore.clickWhy')) : '';
     // The next jobs check, unless the open panel's Upcoming checks already says it.
