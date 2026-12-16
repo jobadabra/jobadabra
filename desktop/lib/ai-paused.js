@@ -1,5 +1,6 @@
 // Keeps "the AI is paused" from the run that stopped until an AI answers again: settings.aiPaused {engine, reason, at}, drawn as one line on Jobs and Focus (renderer/jobs-notices.js).
-// Set and cleared by every engine command's own result (lib/pipeline-run.js), and cleared by a good answer to the app's own calls with that AI (lib/ai/refusals.js).
+// Set by every engine command's own result and by its stop line as it streams (lib/pipeline-run.js), by any app AI call's final stop (lib/ai/contract.js stopHeard, watched here),
+// and by the page-kind route (lib/server-pages.js). Cleared by a good answer with that AI (lib/ai/refusals.js), and by saving or switching the AI, or Try again (lib/setup-handlers.js).
 // Switching to another AI hides it without a write: the line is drawn only for the AI in use. Guard: test/unit/main/ai-paused.test.js.
 import {aiStop} from '../renderer/ai-stop.js';
 import {ENGINE} from '../renderer/ai-engines.js';
