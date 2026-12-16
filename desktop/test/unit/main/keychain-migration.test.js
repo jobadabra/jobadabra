@@ -7,7 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {DATA_NAME, keepLegacyIdentity, LEGACY_NAME, userDataTime} from '../../../lib/app-identity.js';
 import {readSafeStorage} from '../../../lib/keychain.js';
-import {openV10, osKey, SEALED_BY, sealV10} from '../../../lib/keychain-migration.js';
+import {MOVE_TRIES, openV10, osKey, SEALED_BY, sealV10} from '../../../lib/keychain-migration.js';
 import {adoptBackupKeys, exported} from '../../../lib/reset.js';
 import {createStorage, safeStorageCrypto} from '../../../lib/storage.js';
 
@@ -127,6 +127,22 @@ test('Deny on the one prompt: the app runs on the old item exactly as before and
   const later = await start(appData, keychain);
   assert.deepEqual(readAll(later.storage), TOKENS);
   assert.equal(later.usedItem(), NEW);
+});
+
+// Why (17 Dec 2026, owner: "move postponed to the next start (could not be read)" at every start, each a Keychain prompt of up to 2 minutes).
+test('three refused reads stop the move: the fourth start asks the Keychain nothing and every token still works', async () => {
+  const appData = tmp(), keychain = fakeKeychain();
+  await seedOldBuild(appData, keychain);
+  for (let at = 1; at <= MOVE_TRIES; at++) {
+    const denied = await start(appData, keychain, {deny: true});
+    assert.match(denied.messages.join('\n'), new RegExp(`try ${at} of ${MOVE_TRIES}`));
+  }
+  const asked = keychain.securityCalls.length;
+  const after = await start(appData, keychain);
+  assert.equal(keychain.securityCalls.length, asked, 'no read of the old item after the last try');
+  assert.deepEqual(readAll(after.storage), TOKENS);
+  assert.equal(after.usedItem(), OLD);
+  assert.match(after.messages.join('\n'), /move stopped after 3 refused reads/);
 });
 
 // A failure after the process left the old item: nothing may be lost, the file is as it was, and the next start finishes the job.

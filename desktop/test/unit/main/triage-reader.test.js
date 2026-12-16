@@ -1,7 +1,7 @@
 // The triage reader's queue: one read out at a time, a report only for the active one, no clock waited (lib/triage-reader.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createTriageReader} from '../../../lib/triage-reader.js';
+import {createTriageReader, logAddress} from '../../../lib/triage-reader.js';
 
 const clock = () => { const timers = []; return {timers, set: fn => { timers.push(fn); return timers.length - 1; }, clear: id => { timers[id] = null; }, fire: () => timers.forEach(fn => fn && fn())}; };
 const reader = (extra = {}) => { let n = 0; return createTriageReader({uuid: () => `id${++n}0000000`, ...extra}); };
@@ -151,7 +151,7 @@ test('a step is accepted once, only for the active read and only if it is a repo
   assert.ok(await pending);
 });
 
-test('a lost judging report never makes two steps count the same time, and the address in the summary has no query', async () => {
+test('a lost judging report never makes two steps count the same time, and the address in the summary keeps no query value', async () => {
   const clock = ticking(), done = [];
   const r = reader({now: clock.now, onDone: summary => done.push(summary)});
   const pending = r.read('https://jobs.example/t5?utm=tracking#frag');
@@ -162,7 +162,7 @@ test('a lost judging report never makes two steps count the same time, and the a
   clock.at(9000);
   r.report(id, {botCheck: false, loginWall: false, accountCreation: false});
   await pending;
-  assert.deepEqual(done, [{url: 'https://jobs.example/t5', outcome: 'read', last: 'planning', totalMs: 8000, queueMs: 0, openMs: 3000, judgeMs: 0, planMs: 5000, quietMs: 5000}]);
+  assert.deepEqual(done, [{url: 'https://jobs.example/t5?utm=…', outcome: 'read', last: 'planning', totalMs: 8000, queueMs: 0, openMs: 3000, judgeMs: 0, planMs: 5000, quietMs: 5000}]);
 });
 
 test('the light look\'s verdict reaches the window as the mode table flags, and a look that could not see the form reads as nothing', async () => {
@@ -359,4 +359,11 @@ test('an app busy with another question does not keep a page that never opened w
   assert.equal(r.holds(id), false);
   r.cancelAll();
   await pending;
+});
+
+// Why (17 Dec 2026): a job addressed by its query ("/?gh_jid=…") was logged as the careers home page.
+test('the log keeps a query\'s names, never their values, so a job addressed by its query is not read as the home page', () => {
+  assert.equal(logAddress('https://careers.example.com/?gh_jid=5058122101&utm_source=x#top'), 'https://careers.example.com/?gh_jid=…&utm_source=…');
+  assert.equal(logAddress('https://jobs.example.com/acme/7'), 'https://jobs.example.com/acme/7');
+  assert.equal(logAddress('not a url?token=secret'), 'not a url');
 });

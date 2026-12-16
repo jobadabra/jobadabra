@@ -11,6 +11,10 @@ import {writePrivate} from './private-file.js';
 /** The reserved entry of secrets.json that names the Keychain item which sealed the file's values. It is in the same file so values and record are one rename. */
 export const SEALED_BY = '__sealedBy';
 const BACKUP = 'secrets.before-keychain-move.json';
+// Why (17 Dec 2026, owner: "move postponed to the next start (could not be read)" at every start): a read the Keychain refuses was asked again forever, each up to a
+// 2-minute prompt at start. After MOVE_TRIES refused reads the app stays on the old item, which keeps working, and says so once a start without asking again.
+const TRIES = 'keychain-move-tries.json';
+export const MOVE_TRIES = 3;
 const IV = Buffer.alloc(16, 0x20);   // Chromium's fixed IV: 16 spaces (components/os_crypt/async/common/encryptor.cc)
 /** The Keychain item Electron makes for an app name (electron_browser_main_parts.cc); its account is the app name itself. */
 export const itemOf = appName => `${appName} Safe Storage`;
@@ -119,17 +123,28 @@ export function keychainSealing({app, safeStorage, names, log = () => {}, exec =
     } catch (error) { log(`Keychain: could not record ${newItem} (${why(error)}); staying on ${itemOf(names.legacy)}`); return false; }
   }
 
+  const triesFile = file => path.join(path.dirname(file), TRIES);
+  const triesOf = file => { try { return JSON.parse(fs.readFileSync(triesFile(file), 'utf8')).tries || 0; } catch { return 0; } };
+
   function move(file, plan) {
     let key, plain;
+    const tries = triesOf(file);
+    if (tries >= MOVE_TRIES) { log(`Keychain: ${itemOf(names.legacy)} kept; the move stopped after ${tries} refused reads and is not asked again (every saved value still works)`); lockName(safeStorage); return; }
     try {   // nothing has left the old item yet: a failure here is today's behaviour
       if (!safeStorage.isEncryptionAvailable()) throw new Error('no keychain here');
       key = readOldKey(exec, itemOf(names.legacy), names.legacy);
       plain = openAll(plan.all, plan.sealed, key);
-    } catch (error) { log(`Keychain: ${itemOf(names.legacy)} kept, move postponed to the next start (${why(error)})`); lockName(safeStorage); return; }
+    } catch (error) {
+      try { writePrivate(triesFile(file), JSON.stringify({tries: tries + 1, at: new Date().toISOString(), why: why(error)}) + '\n'); } catch { /* not kept: the next start tries again, as before */ }
+      log(`Keychain: ${itemOf(names.legacy)} kept, move postponed to the next start (${why(error)}; try ${tries + 1} of ${MOVE_TRIES})`);
+      lockName(safeStorage);
+      return;
+    }
     app.setName(names.current);
     try {
       commit(file, plan.all, sealAll(plain, plan.all, safeStorage), newItem);
       log(`Keychain: ${Object.keys(plain).length} of ${plan.sealed.length} saved values moved to ${newItem}; ${itemOf(names.legacy)} kept untouched as a backup`);
+      fs.rmSync(triesFile(file), {force: true});
     } catch (error) {   // the process may already use the new item: read and write the old format with the old key for this run
       active = legacySealer(key);
       log(`Keychain: move failed (${why(error)}); this run keeps ${itemOf(names.legacy)}'s values, next start tries again`);

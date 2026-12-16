@@ -30,6 +30,18 @@ export const READ_TIMEOUT_MS = 150000;
  * `onStep({url, step})` hears each step as it starts (the Jobs dialog shows it), and `again` when a read goes back to the queue; `onDone({url, outcome, last, totalMs, queueMs, openMs, judgeMs, planMs, quietMs})` hears each read's end and where its time went
  * (app.log; #3519: ten jobs took about ten minutes and nothing said which step cost it). Invariants: at most one read is handed to the extension at a time; a read ended without a report is reported once by `takeEnded` so its page is closed; a report for an id that is not the active one is refused; a read that gets no report in `timeoutMs`, or no step in `silentMs` before its judge, resolves {unreadable: true, why}; a read that never got its page is tried once more within the same `timeoutMs`.
  */
+/**
+ * An address for the log: its query's names kept and their values dropped (a tracking token has no place in the log), the fragment dropped.
+ * Why (17 Dec 2026, owner: "triage read https://careers.nebius.com/, the careers root"): the job was "/?gh_jid=5058122101"; with the whole query cut, a job addressed by its query read as the site's home page.
+ */
+export function logAddress(url) {
+  const text = String(url || '');
+  try {
+    const parsed = new URL(text), names = [...new Set(parsed.searchParams.keys())];
+    return `${parsed.origin}${parsed.pathname}${names.length ? `?${names.map(name => `${name}=…`).join('&')}` : ''}`;
+  } catch { return text.split(/[?#]/)[0]; }
+}
+
 export function createTriageReader({uuid = randomUUID, set = setTimeout, clear = clearTimeout, timeoutMs = READ_TIMEOUT_MS, silentMs = SILENT_MS, now = Date.now, answering = () => false, onStep = () => {}, onDone = () => {}} = {}) {
   const waiting = new Map(), queue = [], ended = new Set();
   const hear = fn => value => { try { fn(value); } catch { /* a listener's failure never leaves a read unanswered */ } };
@@ -132,7 +144,7 @@ function summaryOf(row, value, reported, end) {
   const {opening, judging, planning} = row.marks, span = (from, to) => (from === undefined ? 0 : Math.max(0, to - from));
   const outcome = !reported ? (opening === undefined ? 'cancelled-before-start' : 'ended-without-report') : value === null || value?.unreadable === true ? 'unreadable' : 'read';
   // Each step ends where the next one that was reported starts, so a lost report never makes two steps count the same time.
-  const judgingStart = judging ?? planning, address = row.url.split(/[?#]/)[0];   // the address without its query: a tracking token has no place in the log
+  const judgingStart = judging ?? planning, address = logAddress(row.url);
   const last = row.last || '', quietMs = last ? span(row.marks[last], end) : 0;   // the step a read ended on and how long it was quiet there: where a hang sits (8 Nov 2026)
   return {url: address, outcome, last, totalMs: end - row.queued, queueMs: (opening ?? end) - row.queued, openMs: span(opening, judgingStart ?? end), judgeMs: judging === undefined ? 0 : span(judging, planning ?? end), planMs: span(planning, end), quietMs, ...(row.retried ? {retried: true} : {})};
 }
