@@ -269,7 +269,7 @@ export const messages = {
   "openPage": "Seite öffnen",
   "siteNotAnswering": "Website antwortet nicht",
   "aiPausedChip": "KI pausiert",
-  "aiCannotAnswer": "Die KI kann nicht antworten: in Einstellungen → KI beheben, dann erneut ausfüllen.",
+  "aiCannotAnswer": "Die KI kann nicht antworten: behebe es unter Einstellungen → Verbindungen → KI, dann erneut ausfüllen.",
   "cannotReachForm": "Formular nicht erreichbar",
   "creatingAccount": "Konto wird erstellt",
   "formOpen": "Formular offen",

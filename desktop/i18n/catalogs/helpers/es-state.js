@@ -269,7 +269,7 @@ export const messages = {
   "openPage": "Abrir la página",
   "siteNotAnswering": "El sitio no responde",
   "aiPausedChip": "IA en pausa",
-  "aiCannotAnswer": "La IA no puede responder: arréglalo en Ajustes → IA y rellena otra vez.",
+  "aiCannotAnswer": "La IA no puede responder: arréglalo en Ajustes → Conexiones → IA y rellena otra vez.",
   "cannotReachForm": "No se puede acceder al formulario",
   "creatingAccount": "Creando cuenta",
   "formOpen": "Formulario abierto",

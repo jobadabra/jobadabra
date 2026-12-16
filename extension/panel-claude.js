@@ -56,7 +56,12 @@
   function act(action) {
     if (!last) return;
     if (action === 'needs') { last.needs?.(); return; }
-    if (action === 'ai-builtin' || action === 'ai-settings') { send({type: 'panelOpenApp', session: action === 'ai-builtin' ? 'setup:ai-builtin' : 'setup:ai'}).catch(() => {}); return; }   // the app opens Settings → AI (and switches there: lib/ext-server-handlers.js CARD_ASKS)
+    if (action === 'ai-builtin' || action === 'ai-settings') {   // the app opens Settings → Connections → AI (and switches there: lib/ext-server-handlers.js CARD_ASKS); the box says its progress and failure
+      const note = box?.querySelector('.co-ai-note'), failed = () => { if (note) note.textContent = t('panel.openFailed', 'Jobadabra is not answering: open the app, then try again.'); };
+      if (note) note.textContent = t('panel.opening', 'Opening…');
+      send({type: 'panelOpenApp', session: action === 'ai-builtin' ? 'setup:ai-builtin' : 'setup:ai'}).then(answer => { if (!answer?.ok) failed(); }, failed);
+      return;
+    }
     const before = mem.phase, result = next(last, mem, action);
     mem = result.mem;
     if (result.view === 'sent' && before !== 'sent') {
@@ -84,7 +89,7 @@
     } else if (view === 'ai') {
       const fixes = [...(last?.aiBuiltin ? [button(t('claude.aiBuiltin', 'Use the Built-in AI'), 'ai-builtin', 'primary')] : []), button(t('claude.aiSettings', 'Open AI settings'), 'ai-settings', last?.aiBuiltin ? 'secondary' : 'primary')];
       box.replaceChildren(el('p', {}, el('b', {textContent: t('claude.aiStopped', 'Filling stopped: the AI can\'t answer.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
-        el('div', {className: 'co-row'}, ...fixes), el('p', {className: 'co-muted'}, t('claude.aiThen', 'Then press Fill again.')));
+        el('div', {className: 'co-row'}, ...fixes), el('p', {className: 'co-muted co-ai-note'}, t('claude.aiThen', 'Then press Fill again.')));
     } else if (view === 'needs') {
       box.replaceChildren(el('p', {}, t("claude.stuck", 'The extension is stuck on this page.')), el('div', {className: 'co-row'}, button(t("claude.needs", 'Tell me what\'s needed'), 'needs')));
     } else if (view === 'offer') {

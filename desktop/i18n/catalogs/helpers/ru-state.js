@@ -269,7 +269,7 @@ export const messages = {
   "openPage": "Открыть страницу",
   "siteNotAnswering": "Сайт не отвечает",
   "aiPausedChip": "ИИ на паузе",
-  "aiCannotAnswer": "ИИ не может ответить: исправьте в Настройки → ИИ и заполните снова.",
+  "aiCannotAnswer": "ИИ не может ответить: исправьте в Настройки → Подключения → ИИ и заполните снова.",
   "cannotReachForm": "Форма недоступна",
   "creatingAccount": "Создание аккаунта",
   "formOpen": "Форма открыта",

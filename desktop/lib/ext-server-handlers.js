@@ -51,7 +51,7 @@ import {createUploader} from './report-upload.js';
 const testRun = () => !!process.env.JOBADABRA_E2E;
 // The extension's "Open in Jobadabra" buttons that open a Settings card, not a session: the panel's cover letter, the options page's Settings → Apply → Filling (owner, 8 Dec 2026).
 const SETUP_CARDS = Object.freeze({'setup:cover-letter': 'letter', 'setup:apply-settings': 'apply-filling', 'setup:ai': 'ai', 'setup:ai-builtin': 'ai'});
-// The panel's ways out when the fill's AI cannot answer (extension/panel-claude.js, owner 16 Dec 2026): Settings → AI, or the same with the Built-in AI switched on there (its toast and Undo).
+// The panel's ways out when the fill's AI cannot answer (extension/panel-claude.js, owner 16 Dec 2026): Settings → Connections → AI, or the same with the Built-in AI switched on there (its toast and Undo).
 const CARD_ASKS = Object.freeze({'setup:ai-builtin': {ai: 'builtin'}});
 
 export function registerExtServerHandlers(ctx) {
