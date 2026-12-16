@@ -60,7 +60,7 @@ export const TASKS = ['fill', 'readiness', 'auto'];
 
 // chromium: Playwright's (main.mjs passes `playwright`'s; the fixture proof passes the desktop's), so this file loads without a browser package. task: one of TASKS.
 // -> {held: Map(jobId -> page), context, close()} once every job has been tried (a fill's pages stay open); a read holds no page and also returns {results}.
-export async function runNight({chromium, site, token, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs)
+export async function runNight({chromium, site, token, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}, egress = null}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs); egress: the container's floor (jobadabra-web ready-fill/egress-floor.mjs), or null
   if (!TASKS.includes(task)) throw new Error(`unknown night task: ${String(task).slice(0, 20)}`);
   const batch = await post(fetchImpl, site, token, 'batch');
   const held = new Map(), told = new Set();   // told: the jobs whose result the site already has
@@ -74,7 +74,7 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
       const {results} = await readAll({batch, chromium, extensionDir: EXTENSION_DIR, tell, told, log, extraArgs, launchOptions, readerOptions, client: siteClient({site, token, fetchImpl})});
       return {held, results, close: async () => {}};
     }
-    if (task === 'auto') return {held, ...await autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions}), close: async () => {}};
+    if (task === 'auto') return {held, ...await autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}), close: async () => {}};
     return await fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs});
   } catch (error) {   // the night could not start or stopped: each job not yet told is told, so the card says so at once instead of "waiting" until the night's end
     const failed = task === 'readiness' ? {task, state: 'failed', read: null, why: NIGHT_FAILED, ms: 0, costMicro: 0} : task === 'auto' ? {task, state: 'failed', why: NIGHT_FAILED, ms: 0, costMicro: 0}   // auto: a job with a press already told itself (auto-night.mjs)
@@ -85,14 +85,14 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
 }
 
 // The `auto` task (auto-night.mjs, loaded only for it): the site's calls with the night token: the job's one attempt (/reserve), its Stop (the live line's answer), each outcome (/result).
-async function autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions}) {
+async function autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}) {
   const {autoAll} = await import('./auto-night.mjs');
   const over = async () => { const again = await post(fetchImpl, site, token, 'batch').catch(() => ({})); return again.ok === false || !!again.error || !!again.stop; };
   const tell = {result: body => post(fetchImpl, site, token, 'result', body), stepper: job => stepper({fetchImpl, site, token, job}), costMicro: ms => costMicro(ms), over,
     reserve: job => post(fetchImpl, site, token, 'reserve', {job}),
     stopped: async job => (await post(fetchImpl, site, token, 'progress', {job, step: 'submitting'})).stop === true};
   const client = siteClient({site, token, fetchImpl});
-  return autoAll({batch, chromium, extensionDir: EXTENSION_DIR, tell, client, answer: await answererFor({batch, site, token, fetchImpl}), told, log, extraArgs, launchOptions});
+  return autoAll({batch, chromium, extensionDir: EXTENSION_DIR, tell, client, answer: await answererFor({batch, site, token, fetchImpl}), told, log, extraArgs, launchOptions, egress});
 }
 
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site

@@ -10,7 +10,7 @@ const NOW = Date.now();   // clock: relative every item time is minutes or days 
 const item = (id, change = {}) => ({job: id, url: `https://jobs.example.com/acme/${id}`, session: `s-${id}`, state: 'cloud', manualOverride: false, mode: 'auto', chosenAt: new Date(NOW - 86400000).toISOString(),
   autoConfirmedAt: new Date(NOW - 3600000).toISOString(), queuedAt: NOW - 3000000, allowIneligible: false, waitMin: 0, ...change});
 const job = (id, change = {}, itemChange = {}) => ({id, url: `https://jobs.example.com/acme/${id}`, title: 'SRE', company: 'Acme', kit: {}, cv: '', letterPdf: '', item: item(id, itemChange), stage: 'Kit ready', eligible: true, ...change});
-const SKETCH = {title: 'Apply: SRE', headings: ['Apply'], controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Submit application']};
+const SKETCH = {url: 'https://jobs.example.com/acme/j1/apply', title: 'Apply: SRE', headings: ['Apply'], controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Submit application']};
 const FORM = {answer: 'ready', blocked_kind: '', needs: '', needs_kind: '', step: 'final', next_control: '', submit_control: 'Submit application', bot_check: false, login_wall: false, account_to_create: false, confidence: 0.95};
 const said = text => ({content: [{type: 'text', text: JSON.stringify(text)}], stop_reason: 'end_turn', usage: {}});
 
@@ -32,7 +32,7 @@ function site({jobs, reserve = () => ({ok: true, attempt: 'a-1'}), stops = new S
 
 // A browser with one worker that plays the extension: each poll's command opens a page, the page is judged, `ready` is asked, a permit is pressed (a navigating POST through the net), the landed page is judged.
 // pageStatus: the status the job's page answers when it opens. pressEarly: the page tries to send before any permit.
-function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false} = {}) {
+function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false, sketch = SKETCH} = {}) {
   let port = 0, storage = {}, routeHandler = null;
   const listeners = {page: [], response: []};
   const call = async (route, body) => (await fetch(`http://127.0.0.1:${port}${route}`, {method: 'POST', body: JSON.stringify(body)})).json();
@@ -58,7 +58,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   async function play(owner, command) {
     const session = command.session, context = {owner, session, mode: 'auto', attempt: '', manual: false};
     const page = await opened(command);
-    const judged = await call('/extension/account-judge', {phase: 'form', sketch: SKETCH, background: context});
+    const judged = await call('/extension/account-judge', {phase: 'form', sketch, background: context});
     if (!judged.background?.proof) { await call('/extension/background-apply', {...context, action: 'manual', reason: 'judgment_unavailable'}); return; }
     const permit = await call('/extension/background-apply', {...context, action: 'ready', proof: judged.background.proof, requiredComplete: true, factsOnly: true, safe: true});
     seen.permits.push(permit);
@@ -72,7 +72,8 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   return {launchPersistentContext: async () => context, send: url => send(null, url)};
 }
 const fresh = () => ({commands: [], pages: new Map(), permits: [], receipts: [], sent: [], refused: [], closed: 0});
-const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log});
+const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress});
+const floor = () => { const opened = []; return {opened, allowOnce: (page, ms) => opened.push([page, ms])}; };
 
 test('a confirmed item that passes every check is pressed once: the site reserved it first, its own page sent through the net, the receipt confirmed it', async () => {
   const seen = fresh(), logs = [], s = site({jobs: [job('j1')]});
@@ -233,4 +234,23 @@ test('the line answers only its own owner and session, and a judgment it did not
   assert.equal((await ready()).submit, true);
   assert.equal((await pressed.confirmation({background: {...context, attempt: 'other'}})).confirmation, false);
   assert.equal(judged, 0, 'another attempt\'s page is never sent to the AI');
+});
+
+test('the egress floor opens its one write exactly when the gate gives the permit, for the permit\'s time; a refused or early page opens nothing', async () => {
+  // Why (16 Dec 2026, egress floor 2/2): the container's floor refuses every submit-shaped write (jobadabra-web ready-fill/egress-floor.mjs); without this opening the permitted press is refused too.
+  const pressed = floor(), s = site({jobs: [job('j1')]});
+  await night(fresh(), s, {egress: pressed});
+  assert.equal(pressed.opened.length, 1, 'one opening, after /reserve');
+  const [[page, ms]] = pressed.opened;
+  assert.equal(ms, 30000, 'for PRESS_WINDOW_MS');
+  assert.equal(page, 'https://jobs.example.com/acme/j1/apply', 'scoped to the form page the judge saw, never any host');
+  const early = floor();
+  await night(fresh(), site({jobs: [job('j1')]}), {pressEarly: true, egress: early});
+  assert.deepEqual(early.opened, [], 'a page that sent early is never given an opening');
+  const refused = floor();
+  await night(fresh(), site({jobs: [job('j1')], reserve: () => ({ok: false, error: 'limit'})}), {egress: refused});
+  assert.deepEqual(refused.opened, [], 'no reserved attempt, no opening');
+  const unnamed = floor(), noAddress = {...SKETCH, url: ''};
+  await night(fresh(), site({jobs: [job('j1')]}), {egress: unnamed, sketch: noAddress});
+  assert.deepEqual(unnamed.opened, [], 'a form page the judge saw without an address opens nothing (the press is refused: fail closed)');
 });
