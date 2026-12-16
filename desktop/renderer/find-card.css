@@ -36,7 +36,7 @@ body[data-find-card="empty"] #jobs-head, body[data-find-card="empty"] #jobs-empt
    Why (#live-updates-3-lines, owner 27 Oct 2026: "it should be just 3 lines visible. the rest, either with scroll"): the fold is three rows high, each row one line
    (a long one is cut with an ellipsis, in a grid column that may shrink; its full text is in the technical log), so the height is the row's own, never a pixel value. */
 .find-steps-row, .find-live { min-width: 0; }
-.find-live > .run-card-rows { min-width: 0; grid-template-columns: minmax(0, 1fr); --live-row: calc(1.5em + 2 * var(--sp-1)); max-height: calc(3 * var(--live-row)); overflow-y: auto; overscroll-behavior: contain; }
+.find-live > .run-card-rows { min-width: 0; grid-template-columns: minmax(0, 1fr); --live-row: calc(1.5em + 2 * var(--sp-1)); max-height: calc(3 * var(--live-row)); overflow-y: auto; }
 .find-live > .run-card-rows > .run-card-row { box-sizing: border-box; height: var(--live-row); line-height: 1.5; }
 .find-live > .run-card-rows > .run-card-row > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The compact cards (a done search, "Find more jobs", a refused press): the words on the left, one button on the right, centred on the card (owner, 25 Oct 2026). */

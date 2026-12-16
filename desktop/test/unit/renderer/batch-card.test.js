@@ -19,6 +19,7 @@ test('the real step, a bar from the count, and "still working" once a step is qu
 test('stopped by the AI: its own words and AI settings; stopped by the person: said, no button; the check: Open', () => {
   const ai = batchView({state: 'stopped', asked: 6, kept: 6, error: 'Gemini: your Google API key has no credit'}, NOW);
   assert.deepEqual([ai.pill.label, ai.note, ai.action], ['Stopped by the AI', 'Gemini: your Google API key has no credit', 'ai']);
+  assert.equal(batchView({state: 'stopped', asked: 10, kept: 3, left: {failed: 7}, error: 'Gemini: key has no credit'}, NOW).more, '7 not prepared: the AI had no credit');
   const you = batchView({state: 'stopped', byYou: true, asked: 6, kept: 6}, NOW);
   assert.equal(you.action, null);
   assert.match(you.note, /Nothing was queued/);
@@ -35,6 +36,7 @@ test('"Preparing … in the background" is said once, when the app has begun the
   assert.equal(justBegun(first, {...first, step: 'kit', at: 1}), false);
   assert.equal(justBegun({state: 'stopped'}, {...first, since: 9}), true, 'a new batch after a stopped one');
   assert.equal(begunToast(first).title, 'Preparing 10 applications in the background');
+  assert.equal(begunToast({...first, mode: 'auto'}).title, 'Preparing 10 applications in the background · Full automation', 'the toast names the batch\'s mode');
   const dock = fs.readFileSync(new URL('../../../renderer/pages/batch-dock.js', import.meta.url), 'utf8');
   assert.match(dock, /applyBatchState\?\.\(\)\)\.then\(state => \{ if \(state\) setBatch\(state, \{announce: false\}\)/, 'a window opening mid-batch does not announce it');
 });

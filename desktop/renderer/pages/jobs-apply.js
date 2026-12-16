@@ -10,7 +10,7 @@ import {el} from '../components.js';
 import {$, message} from './core.js';
 import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
-import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, mergeHeld, openingMode, rememberPick} from '../apply-dialog-model.js';
+import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, mergeHeld, openingMode, rememberPick, rememberBatch, batchDefaults} from '../apply-dialog-model.js';
 import {askFullAutomation, modeCards} from './apply-settings.js';
 import {offerOn} from '../tailor-offer.js';
 import {wireRowApply} from './jobs-apply-row.js';
@@ -74,7 +74,10 @@ async function pick(mode) {
   draw();
   try {
     const result = await applyDialogPick({mode, settings, confirm: askFullAutomation});
-    if (result.ok) ({mode: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt} = result);
+    if (result.ok) {
+      ({mode: picked, autoConfirmedAt: confirmedAt, linkedinConfirmedAt: linkedinAt} = result);
+      rememberPick(picked);
+    }
   } finally {
     saving = false;
     draw();
@@ -85,7 +88,7 @@ async function pick(mode) {
 export function wireApplyDialog({startedApplying, openJob}) {
   wireRowApply({startedApplying, confirm: askFullAutomation, toastMessage, sayRefused});   // a Jobs row's ⋯ menu pick asks the same confirmation as this dialog
   // codes: the jobs ticked in Select mode, or null: the best N matches with their count field. The same dialog either way (mode cards, confirmation, results).
-  const openDialog = async (codes = null) => {
+  const openDialog = async (codes = null, restart = null) => {
     chosen = codes?.length ? codes : null;
     $('apply-intro').hidden = $('apply-n-row').hidden = !!chosen;   // the ticked jobs say how many: no count to type (owner, 7 Dec 2026: "take as many decisions as possible for the user")
     $('apply-picked-intro').hidden = !chosen;
@@ -94,14 +97,21 @@ export function wireApplyDialog({startedApplying, openJob}) {
     settings = (await window.pilot.state().catch(() => null))?.settings || {};
     picked = openingMode(); confirmedAt = ''; linkedinAt = '';   // Why (owner, 3 Dec 2026: "We just need to preselect tha latest batch mode used"; replaces the 7 Nov "the one in settings"): every open starts on the last batch's pick, with no confirmation of its own yet
     batchFinished = false;
-    $('apply-tailor').checked = offerOn(settings);   // "Tailor each CV first": ticked unless the person turned the offer off (Settings → Apply); a change here is this batch's only
+    const defaults = batchDefaults(offerOn(settings));
+    if (restart?.mode) picked = restart.mode;
+    $('apply-n').value = restart?.asked ?? defaults.count;
+    $('apply-tailor').checked = restart?.tailorFirst ?? defaults.tailor;
     showOutcomes(null, openJob);
     draw();
     $('apply-dialog').showModal();
   };
   $('apply-open').addEventListener('click', () => openDialog());
   document.addEventListener('apply-picked', event => openDialog(event.detail));   // Apply to jobs… in the Jobs list's Select bar (pages/jobs-pick.js)
-  $('apply-n').addEventListener('input', draw);
+  $('apply-n').addEventListener('input', () => { rememberBatch({count: Number($('apply-n').value)}); draw(); });
+  $('apply-tailor').addEventListener('change', () => rememberBatch({tailor: $('apply-tailor').checked}));
+  window.addEventListener('apply-batch-restart', ({detail}) => {
+    if (detail?.aiStop && detail.recovered && !detail.byYou && !$('apply-dialog').open) openDialog(detail.jobCodes, detail);
+  });
   const again = Object.assign(el('button', 'primary', 'Change and try again'), {type: 'button', id: 'apply-again', hidden: true});   // the result state's way back to the form
   again.addEventListener('click', () => { message('apply-message', ''); batchFinished = false; showOutcomes(null, openJob); draw(); });
   $('apply-go').before(again);
@@ -126,6 +136,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
     if (!canGo) return;
     if (shared.applyBatch?.state === 'preparing') { message('apply-message', t('pagesApplyBatch.alreadyPreparing', {count: shared.applyBatch.asked}), ''); return; }   // one batch at a time: its own words, said plainly (not an error; review of #4805)
     const tailorFirst = $('apply-tailor').checked;
+    rememberBatch({mode: picked, count: chosen ? undefined : n, tailor: tailorFirst});
     $('apply-dialog').close();
     // The "Preparing … in the background" toast comes when the app has begun the batch (pages/batch-dock.js); a refusal comes back as its own words instead (review of #4805).
     let result;
@@ -137,7 +148,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
       return;
     }
     if (result.cancelled) return;   // the person's own Not now in the first-Apply choice: quiet, no "Try again" (guards/safety/apply-choice-gate)
-    if (result.ok || result.outcomes?.length || result.check) { rememberPick(picked); await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick
+    if (result.ok || result.outcomes?.length || result.check) { await Promise.resolve(startedApplying()).catch(() => {}); }   // the next open starts on this pick
     if (result.stopped) return;   // Stop, or the AI: its card says so
     if (result.error && !result.outcomes?.length && !result.check) { finish(result, openJob); return; }   // refused before any job: the dialog opens again on its .error
     if (result.check) { held = result; window.dispatchEvent(new CustomEvent('apply-batch', {detail: {...(shared.applyBatch || {}), state: 'check'}})); return; }   // the card (pages/batch-dock.js)   // needs the person: the card's Open shows the check (below)

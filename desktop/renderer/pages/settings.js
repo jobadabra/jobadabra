@@ -5,6 +5,7 @@ import {t} from '../../i18n/index.js';
 import {showMode} from '../assistant-mode.js';
 import {showClaudeAuto} from '../claude-auto.js';
 import {openLogs} from './logs.js';
+import '../../i18n/native.js';
 import {el, tile} from '../components.js';
 import {icon} from '../icons.js';
 import {betaText, testText, updateText} from '../update-text.js';
@@ -16,7 +17,7 @@ import {standingTone, versionWords} from '../extension-update-view.js';
 import {SERVICE_CACHE, aiService, aiSource, extensionFrom, justStarted, lastChecks} from '../service-status.js';
 import {aiProblem, keyName} from '../ai-switch-guard.js';
 import {isPlanEngine} from '../ai-engines.js';
-import {chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
+import {outOfCredit, chosen as chosenAi, ownKeys} from '../ai-engine-view.js';
 import {openView, remembered} from './nav.js';
 import {aiLeaveGuard} from './ai-engine.js';
 import {profileBar} from './profile-save-bar.js';
@@ -37,6 +38,30 @@ import {beforeOpen, onSettingsPage} from './open-hooks.js';
 
 // ---------- Settings: sub-pages (Overview, Application profile, Automation, Connections, Data & backup, Advanced) ----------
 let pageNow = '';
+let readingFolder = 0;
+/** Show an inactive Mac folder only when main has verified its identity. */
+export function showOlderFolder(info) {
+  const row = $('older-folder');
+  row.replaceChildren();
+  row.hidden = !info;
+  if (!info) return;
+  const action = el('button', 'danger-outline', t('native.oldTrash'));
+  const words = el('span', '', t('native.oldNotice', info));
+  row.append(words, action);
+  action.onclick = async () => {
+    action.disabled = true;
+    const result = await window.pilot.trashOlderFolder(info.id).catch(() => null);
+    if (!action.isConnected) return;
+    if (result?.ok) { readingFolder++; showOlderFolder(null); return; }
+    if (!result?.cancelled) words.textContent = t('native.oldFailure');
+    action.disabled = false;
+  };
+}
+onSettingsPage.data = async () => {
+  const request = ++readingFolder;
+  const info = await window.pilot.olderFolder().catch(error => { console.error('Settings · older folder', error); return null; });
+  if (request === readingFolder) showOlderFolder(info);
+};
 export function settingsPage(name) {
   if (pageNow === 'profile' && name !== 'profile' && !profileBar().leave(() => { pageNow = ''; settingsPage(name); })) return;   // unsaved Profile edits: ask first
   if (pageNow === 'connections' && name !== 'connections' && !aiLeaveGuard(() => { pageNow = ''; settingsPage(name); })) return;   // an AI that cannot run: ask first (owner, 8 Dec 2026)
@@ -103,7 +128,7 @@ function statusFrom({extension, google, gmail}) {
   // A plan (Claude Code, Codex) that cannot run says why too (state().aiPlanTrouble, lib/ai-needed.js planTrouble: Verify's answer or a task's sign-out, lib/plan-health.js).
   const plan = isPlanEngine(engine) && shared.state.aiPlanTrouble ? {reason: shared.state.aiPlanTrouble} : null;
   const broken = engine && (aiProblem(engine, shared.state) || plan);   // nothing chosen yet: "Not connected", as before
-  const ai = broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
+  const ai = outOfCredit(shared.state, engine) ? {on: false, words: t('aiSwitch.outOfCredit')} : broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
     : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,

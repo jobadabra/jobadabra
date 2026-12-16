@@ -27,6 +27,7 @@ import {openSession} from './session-log.js';
 import {sessionState, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
+import {postingGone} from '../open-to-apply.js';
 import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
 import {scoreBucket} from '../intel.js';
@@ -229,6 +230,11 @@ export function renderJobs() {
       open.title = live.note || t('pagesJobs.openSession');
       open.addEventListener('click', () => openSession(live.id));
       box.append(open);
+    } else if (job.status !== 'applied' && job.url && !job.ready && job.status !== 'dismissed' && postingGone(readOf(job.url))) {
+      // Why (17 Dec 2026, owner's batch): a posting its check found closed offered Apply and was prepared; its chip says "Not open any more", and no Apply is offered.
+      const dismiss = el('button', 'row-main secondary', t('pagesCommon.dismiss'));
+      dismiss.addEventListener('click', setStatus('dismissed'));
+      box.append(dismiss);
     } else if (job.status !== 'applied' && job.url && (job.kit || job.ready)) {
       // Stays "Opened" for the session (until marked applied); a click opens it again.
       const opened = shared.openedInChrome.has(pageKey(job.url));

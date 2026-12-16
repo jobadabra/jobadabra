@@ -34,7 +34,7 @@ const noCredits = error => error?.status === 402 || error?.type === 'billing_err
 export function keyHeard(engine, apiKey, error) {
   if (!apiKey) return;
   if (error?.status === 401) tell({engine, apiKey, ok: false, why: 'refused'});
-  else if (noCredits(error)) tell({engine, apiKey, ok: false, why: 'credits'});
+  else if (noCredits(error) || (engine === 'gemini' && error?.daily)) tell({engine, apiKey, ok: false, why: 'credits'});
 }
 /** An adapter's good answer with this key: the provider accepts it. Never throws. */
 export const keyWorked = (engine, apiKey) => { if (apiKey) tell({engine, apiKey, ok: true}); };

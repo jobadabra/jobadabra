@@ -19,6 +19,7 @@ export default {
   "reasonCliMissing": "{name} no está instalado en este ordenador",
   "addKeyFirst": "Añade tu clave para usarla. Hasta entonces, tu IA sigue siendo {name}.",
   "inUse": "En uso",
+  "outOfCredit": "Sin crédito",
   "notYet": "Aún no en uso",
   "still": "Tu IA sigue siendo {name}",
   "notInUse": "{name} aún no está en uso.",

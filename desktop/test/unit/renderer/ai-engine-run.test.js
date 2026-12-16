@@ -60,6 +60,24 @@ test('Install: a progress card with the seconds and Cancel; a second press start
   box.remove();
 });
 
+test('the selected API key shows an amber out-of-credit badge after its last call was limited', async () => {
+  shared.state = {settings: {aiEngine: 'gemini'}, secrets: {GEMINI_API_KEY: 'set'}, ownSecrets: {}, aiKeyBad: 'GEMINI_API_KEY', aiKeyWhy: 'credits'};
+  const box = document.createElement('div');
+  body.append(box);
+  mountEngine(box, {context: 'settings'});
+  await settle();
+  assert.match(box.textContent, /Out of credit/);
+  assert.ok(box.querySelector('.tone-warn'), 'the warning badge is amber');
+  shared.state.aiKeyBad = '';
+  shared.state.settings.aiPaused = {engine: 'gemini', reason: 'limit'};
+  const chooser = mountEngine(box, {context: 'settings'});
+  assert.doesNotMatch(box.textContent, /In use/);
+  shared.state.settings.aiPaused = null;
+  chooser.refresh();
+  assert.match(box.textContent, /In use/);
+  box.remove();
+});
+
 test('an installer that ends ok but leaves the program missing is a failure the person can read, not the same card in silence', async () => {
   shared.state = {settings: {aiEngine: 'cli'}, secrets: {}, ownSecrets: {}};
   now = status('app-only');

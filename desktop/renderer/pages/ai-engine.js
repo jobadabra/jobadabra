@@ -12,7 +12,7 @@ import {NO_PLACE} from '../targets.js';
 import {t} from '../../i18n/index.js';
 import {refreshClaudeHelp} from '../claude-help.js';
 import {choiceCards, el, pill} from '../components.js';
-import {API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, consentStep, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
+import {outOfCredit, API_OF, CLI_OF, FAMILY_CARDS, TEXT, afterClick, builtInText, chosen, INSTALL_STATES, cliStatus, consentStep, defaultMethod, familyOf, fallbackOn, ownKeys, runOutcome, selection, showFallback, statusLines} from '../ai-engine-view.js';
 import {applyAiNames} from '../ai-name.js';
 import {FAMILY, consent, guide, whileTrying} from '../ai-plan-guide.js';
 import {clock, planCard, progressCard} from '../ai-plan-card.js';
@@ -48,6 +48,7 @@ export function mountEngine(box, {context = 'settings', onChange = () => {}} = {
   const notYet = () => trying || (family && family !== familyInUse() ? `family-${family}` : '');   // the card opened that runs nothing yet, or ''
   const badgeOf = id => {
     if (context !== 'settings') return null;   // the wizard saves its pick with Continue: nothing is in use before
+    if ((id === inUse() || id === `family-${familyInUse()}`) && outOfCredit(shared.state, inUse())) return [t('aiSwitch.outOfCredit'), 'warn'];
     if (id === inUse() || id === `family-${familyInUse()}`) return [t('aiSwitch.inUse'), 'good'];
     return id === notYet() || (trying && id === `family-${familyOf(trying)}`) ? [t('aiSwitch.notYet'), 'warn'] : null;
   };

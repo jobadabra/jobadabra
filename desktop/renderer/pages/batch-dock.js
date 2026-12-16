@@ -2,7 +2,9 @@
 // its state again when the window opens or reloads mid-batch, and a redraw every 30 s while it prepares, so "still working · 2 min" moves. Owner, 16 Dec 2026.
 import {shared} from './shared.js';
 import {renderDock} from './sessions.js';
-import {begunToast, justBegun} from '../batch-card.js';
+import {el} from '../components.js';
+import {t} from '../../i18n/index.js';
+import {batchControls, begunToast, justBegun} from '../batch-card.js';
 import {toastMessage} from './startup.js';
 
 export const TICK_MS = 30_000;
@@ -15,8 +17,44 @@ export function setBatch(state, {announce = true} = {}) {
   ticker = shared.applyBatch?.state === 'preparing' ? setInterval(renderDock, TICK_MS) : null;
   renderDock();
 }
+// The sessions list rebuilds its cards independently of batch updates.
+function showBatchControls() {
+  const card = document.querySelector('#sd-cards .sd-batch');
+  if (!card) return;
+  const batch = shared.applyBatch;
+  const {action, jobs} = batchControls(batch);
+  if (action === 'restart') {
+    const button = el('button', 'secondary', t('pagesApplyBatch.restart'));
+    button.dataset.action = 'batch-restart';
+    button.onclick = () => {
+      if (shared.applyBatch === batch) window.dispatchEvent(new CustomEvent('apply-batch-restart', {detail: batch}));
+    };
+    card.querySelector('[data-action="batch-ai"]')?.replaceWith(button);
+  }
+  const summary = card.querySelector('.sd-more');
+  if (!summary || !jobs.length) return;
+  const details = el('details', 'plain small');
+  details.append(el('summary', '', summary.textContent));
+  const list = el('ul', 'batch-left');
+  for (const job of jobs) {
+    if (job.count && !job.title && !job.company && job.why === 'credits') {
+      list.append(el('li', '', t('pagesApplyBatch.aiFailed', {count: job.count})));
+      continue;
+    }
+    const reason = t(`pagesApplyBatch.${job.why === 'credits' ? 'credit' : job.why + 'Reason'}`);
+    list.append(el('li', '', [job.title, job.company, reason].filter(Boolean).join(' · ')));
+  }
+  details.append(list);
+  summary.replaceWith(details);
+}
+
 /** At start: hear the app, and ask once for a batch already under way. */
 export function initBatchDock(pilot = window.pilot) {
+  const dock = document.getElementById('sessions-dock');
+  const reserve = () => document.querySelector('main').style.setProperty('--sessions-height', `${dock.offsetHeight}px`);
+  new ResizeObserver(reserve).observe(dock);
+  reserve();
+  new MutationObserver(showBatchControls).observe(document.getElementById('sd-cards'), {childList: true});
   pilot.onApplyBatch?.(setBatch);
   window.addEventListener('apply-batch', event => setBatch(event.detail));
   window.addEventListener('apply-batch-ai', () => { void import('./settings.js').then(({openSetting}) => openSetting('ai')); });   // the card's AI settings (pages/sessions.js)   // the window's own states of the batch: ready for the check, then gone (pages/jobs-apply.js)

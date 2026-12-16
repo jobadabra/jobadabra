@@ -307,3 +307,31 @@ export function takenDown(before, after) {
   const was = new Map((before || []).filter(job => ['Saved', 'Kit ready'].includes(job.stage)).map(job => [job.url, job]));
   return (after || []).filter(job => job.stage === 'Closed' && was.has(job.url));
 }
+
+/** Commands from the controls actually available in the Jobs toolbar. */
+export function jobsCommands(byId) {
+  return ['filter-text', 'filter-status', 'sort-by', 'jobs-select', 'jobs-more'].map(byId).filter(node => node && !node.hidden && !node.disabled);
+}
+
+/** Wheel travel in CSS pixels. Leave zoom, horizontal gestures and empty lists alone. */
+export function wheelDistance(event, main) {
+  if (event.ctrlKey || event.shiftKey || event.defaultPrevented || Math.abs(event.deltaX) > Math.abs(event.deltaY) || main.scrollHeight <= main.clientHeight) return 0;
+  return event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? main.clientHeight : 1);
+}
+
+/** The most recently finished search, including a local check newer than the visible history. */
+export function latestRefresh({runs = [], lastSearchAt, lastSearchOk, lastSearchStartedAt}) {
+  const stamp = run => Date.parse(run?.endedAt || run?.startedAt) || 0;
+  const last = runs.filter(run => (!run.kind || run.kind === 'search') && !run.live && !run.waiting)
+    .reduce((best, run) => !best || stamp(run) > stamp(best) ? run : best, null);
+  if (!(Date.parse(lastSearchAt) > stamp(last))) return last;
+  if (last && lastSearchStartedAt && last.startedAt === lastSearchStartedAt) return {...last, endedAt: lastSearchAt, ok: lastSearchOk ?? last.ok};
+  return {kind: 'search', startedAt: lastSearchStartedAt, endedAt: lastSearchAt, ok: lastSearchOk, snapshot: true};
+}
+
+/** Completed local searches keep their progress in log lines, without the live step. */
+export function refreshStep(run) {
+  if (run.step && !/^Unexpected error/i.test(run.step)) return run.step;
+  const lines = Array.isArray(run.log) ? run.log : [];
+  return lines.findLast(line => /^(Searching job boards|Job boards:|Checking employer career pages|Checked: |Scored \d+ of \d+|Enriched \d+ of \d+|⏳\s*(?!Still running).+: [\d,]+ of [\d,]+)/.test(line)) || '';
+}

@@ -1,6 +1,10 @@
 // Native reset/import, scheduling and save warnings preserve the original actions and safety defaults.
 export default {
   "en": {
+    "oldNotice": "An older {name} folder ({mb} MB) is still on this Mac",
+    "oldTrash": "Move to Trash",
+    "oldQuestion": "Move the “{name}” folder to Trash?",
+    "oldFailure": "Could not move the folder to Trash. Try again.",
     "resetTitle": "Reset Jobadabra on this computer?",
     "resetButton": "Reset and restart",
     "resetDetail": "Your keys, CV, tailored CVs, recordings, interview drafts, job list, settings and this profile's job-site accounts on this computer are deleted for good, and Jobadabra restarts at the setup. To get them back, import the export you saved first (the accounts only if you ticked them). Your Notion workspace is not touched, and neither is your GitHub repo. Your Gmail sign-in is disconnected, so the next setup starts clean.",
@@ -21,6 +25,10 @@ export default {
     "resumeMany": "They were running or waiting when Jobadabra closed. What a run saved is kept; started again, it continues from there. Left stopped, it stays in Recent activity as Interrupted, with Run again."
   },
   "de": {
+    "oldNotice": "Ein älterer Ordner „{name}“ ({mb} MB) ist noch auf diesem Mac",
+    "oldTrash": "In den Papierkorb",
+    "oldQuestion": "Ordner „{name}“ in den Papierkorb verschieben?",
+    "oldFailure": "Verschieben fehlgeschlagen. Versuche es erneut.",
     "resetTitle": "Jobadabra auf diesem Computer zurücksetzen?",
     "resetButton": "Zurücksetzen und neu starten",
     "resetDetail": "Deine Schlüssel, dein Lebenslauf, angepasste Lebensläufe, Aufnahmen, Interviewentwürfe, Jobliste, Einstellungen und die Jobportal-Konten dieses Profils auf diesem Computer werden endgültig gelöscht. Jobadabra startet danach mit der Einrichtung. Zur Wiederherstellung importiere den zuvor gespeicherten Export (Konten nur, wenn du sie ausgewählt hast). Dein Notion-Arbeitsbereich und dein GitHub-Repository bleiben unverändert. Die Gmail-Anmeldung wird getrennt, damit die nächste Einrichtung neu beginnt.",
@@ -41,6 +49,10 @@ export default {
     "resumeMany": "Die Vorgänge liefen oder warteten, als Jobadabra geschlossen wurde. Gespeicherte Daten bleiben erhalten. Beim erneuten Start geht es dort weiter. Gestoppte Vorgänge bleiben unter Letzte Aktivitäten als Unterbrochen mit Erneut starten."
   },
   "fr": {
+    "oldNotice": "Un ancien dossier {name} ({mb} Mo) est encore sur ce Mac",
+    "oldTrash": "Mettre à la corbeille",
+    "oldQuestion": "Placer le dossier « {name} » dans la corbeille ?",
+    "oldFailure": "Impossible de déplacer le dossier. Réessayez.",
     "resetTitle": "Réinitialiser Jobadabra sur cet ordinateur ?",
     "resetButton": "Réinitialiser et redémarrer",
     "resetDetail": "Vos clés, CV, CV adaptés, enregistrements, brouillons d’entretien, liste d’offres, paramètres et comptes de sites d’emploi de ce profil sur cet ordinateur seront supprimés définitivement. Jobadabra redémarrera à l’étape de configuration. Pour les récupérer, importez l’export enregistré au préalable (les comptes seulement si vous les aviez cochés). Votre espace Notion et votre dépôt GitHub ne seront pas modifiés. La connexion Gmail sera déconnectée pour repartir de zéro.",
@@ -61,6 +73,10 @@ export default {
     "resumeMany": "Les opérations étaient en cours ou en attente lorsque Jobadabra s’est fermé. Les données enregistrées sont conservées ; une relance reprend à partir de là. Sinon, elles restent dans Activité récente comme Interrompues, avec Relancer."
   },
   "it": {
+    "oldNotice": "Su questo Mac è ancora presente una vecchia cartella {name} ({mb} MB)",
+    "oldTrash": "Sposta nel Cestino",
+    "oldQuestion": "Spostare la cartella “{name}” nel Cestino?",
+    "oldFailure": "Impossibile spostare la cartella. Riprova.",
     "resetTitle": "Reimpostare Jobadabra su questo computer?",
     "resetButton": "Reimposta e riavvia",
     "resetDetail": "Le chiavi, il CV, i CV personalizzati, le registrazioni, le bozze dei colloqui, l’elenco delle offerte, le impostazioni e gli account dei siti di lavoro di questo profilo sul computer vengono eliminati definitivamente. Jobadabra riparte dalla configurazione. Per recuperarli, importa l’esportazione salvata prima (gli account solo se li avevi selezionati). L’area di lavoro Notion e il repository GitHub non vengono modificati. La connessione a Gmail viene disconnessa per ricominciare da zero.",
@@ -81,6 +97,10 @@ export default {
     "resumeMany": "Le operazioni erano in corso o in attesa alla chiusura di Jobadabra. I dati salvati vengono conservati; riavviandole, riprendono da lì. Se restano interrotte, rimangono in Attività recenti come Interrotte, con Esegui di nuovo."
   },
   "es": {
+    "oldNotice": "En este Mac aún hay una carpeta antigua de {name} ({mb} MB)",
+    "oldTrash": "Mover a la papelera",
+    "oldQuestion": "¿Mover la carpeta «{name}» a la papelera?",
+    "oldFailure": "No se pudo mover la carpeta. Inténtalo de nuevo.",
     "resetTitle": "¿Restablecer Jobadabra en este ordenador?",
     "resetButton": "Restablecer y reiniciar",
     "resetDetail": "Tus claves, CV, CV adaptados, grabaciones, borradores de entrevistas, lista de empleos, ajustes y cuentas de sitios de empleo de este perfil en el ordenador se eliminarán definitivamente. Jobadabra se reiniciará en la configuración. Para recuperarlos, importa la exportación guardada previamente (las cuentas solo si las seleccionaste). Tu espacio de Notion y tu repositorio de GitHub no se modificarán. La conexión de Gmail se desconectará para empezar de cero.",
@@ -101,6 +121,10 @@ export default {
     "resumeMany": "Las operaciones estaban en curso o en espera cuando se cerró Jobadabra. Lo guardado se conserva; al reiniciarlas continúan desde ahí. Si se dejan detenidas, permanecen en Actividad reciente como Interrumpidas, con Volver a ejecutar."
   },
   "ro": {
+    "oldNotice": "Pe acest Mac mai există un dosar vechi {name} ({mb} MB)",
+    "oldTrash": "Mută în coș",
+    "oldQuestion": "Muți dosarul „{name}” în coș?",
+    "oldFailure": "Dosarul nu a putut fi mutat. Încearcă din nou.",
     "resetTitle": "Resetezi Jobadabra pe acest computer?",
     "resetButton": "Resetează și repornește",
     "resetDetail": "Cheile, CV-ul, CV-urile adaptate, înregistrările, ciornele de interviu, lista de joburi, setările și conturile acestui profil de pe site-urile de joburi vor fi șterse definitiv de pe acest computer. Jobadabra repornește la configurare. Pentru recuperare, importă exportul salvat anterior (conturile doar dacă le-ai bifat). Spațiul Notion și depozitul GitHub nu sunt modificate. Conexiunea Gmail este deconectată, astfel încât configurarea următoare pornește de la zero.",
@@ -121,6 +145,10 @@ export default {
     "resumeMany": "Operațiile rulau sau așteptau când Jobadabra s-a închis. Datele salvate sunt păstrate; la repornire continuă de acolo. Dacă rămân oprite, apar în Activitate recentă ca Întrerupte, cu Pornește din nou."
   },
   "ru": {
+    "oldNotice": "На этом Mac осталась старая папка {name} ({mb} МБ)",
+    "oldTrash": "В корзину",
+    "oldQuestion": "Переместить папку «{name}» в корзину?",
+    "oldFailure": "Не удалось переместить папку. Повторите попытку.",
     "resetTitle": "Сбросить Jobadabra на этом компьютере?",
     "resetButton": "Сбросить и перезапустить",
     "resetDetail": "Ключи, резюме, адаптированные резюме, записи, черновики собеседований, список вакансий, настройки и аккаунты сайтов вакансий этого профиля на компьютере будут удалены навсегда. Jobadabra перезапустится с начальной настройки. Для восстановления импортируйте заранее сохранённый экспорт (аккаунты восстановятся только если вы их включили). Рабочее пространство Notion и репозиторий GitHub не изменятся. Подключение Gmail будет отключено, чтобы начать настройку заново.",
