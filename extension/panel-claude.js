@@ -94,7 +94,7 @@
     head?.querySelector('.min')?.remove();
     const x = head?.querySelector('.x');
     if (x) x.onclick = () => { closedOn = page; closeLayer(); };
-    const again = el('button', {className: 'secondary', textContent: t('claude.aiTryAgain', 'Try again'), onclick: () => { closeLayer(); panelRoot.querySelector('.fill')?.click(); }});
+    const again = el('button', {className: 'secondary', textContent: t('claude.aiTryAgain', 'Try again'), onclick: () => { closeLayer(); last?.again?.(); }});   // the panel's own fill (review.js), never a click on its button
     const second = [again, ...(last?.aiBuiltin ? [button(t('claude.aiBuiltin', 'Use the Built-in AI'), 'ai-builtin', 'secondary')] : [])];
     const offer = el('div', {className: 'claude-offer'}, el('p', {}, el('b', {textContent: t('claude.aiStopped', 'The AI isn\'t working.')})), ...(last?.aiWhy ? [el('p', {className: 'co-muted', textContent: last.aiWhy})] : []),
       el('p', {className: 'co-muted'}, t('claude.aiGoFix', 'Go and fix it in the Jobadabra app: Settings → Connections → AI. Then press Try again.')),
