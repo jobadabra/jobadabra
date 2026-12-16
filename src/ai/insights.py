@@ -33,7 +33,7 @@ from . import insights_data as data_of
 from . import learning, quality, try_line
 from .writing_rules import RULES as WRITING_RULES
 from .insights_text import (  # noqa: F401 — moved; kept importable from here
-    HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural, week_part, action_of,
+    HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural, week_part, action_of, insight_part,
 )
 from .models import MAIN_MODEL
 from ..stores import open_stores
@@ -327,6 +327,8 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
     row = stores.insights.add(record(insight, now.date(), model, usd))
     learning.publish(stores, insight['issues'], now, model)
     if send:
+        notify.with_part(insight_part(insight, row['id'], notification_language.language(os.environ)))   # the daily e-mail's two lines
         send(cards.with_buttons(message(insight), keyboard(row['id']),
                                 [['insight.useful', 'insight.notUseful', 'insight.act']]), keyboard(row['id']))
+        notify.with_part(None)   # a send that queued nothing leaves no part for another message
     return f"{SENT}{insight['category']} — {insight['headline']} ({usd:.3f} USD)"

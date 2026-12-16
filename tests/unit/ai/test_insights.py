@@ -230,6 +230,19 @@ class RunTests(unittest.TestCase):
         self.assertEqual(set(payload), {'market', 'applications', 'interviews', 'recent_insights', 'learning'})
         self.assertIn(PROFILE, client.calls[0]['system'][0]['text'])
 
+    def test_the_daily_email_gets_two_lines_never_the_numbers_or_the_confidence(self):
+        # Owner, 16 Dec 2026, of the insight in the daily e-mail: "these parts are too wordy" (n=, confidence and basis stay in the app and on Telegram).
+        from src import notify
+        tracker, client, parts = FakeTracker(), FakeClient(), []
+        with patched(), mock.patch.dict('os.environ', {'NOTION_PROFILE_PAGE_ID': 'profile-page'}):
+            insights.run(None, open_stores(tracker=tracker), 'claude-sonnet-5-5', send=lambda t, k: parts.append(list(notify._PART)), now=NOW, client=client, stats={})
+        [part] = parts[0]
+        self.assertEqual((part['id'], part['row'], part['title'], len(part['lines'])), ('insight', '', '💡 Insight', 2))
+        self.assertTrue(part['lines'][1].startswith('Next step: Add Prometheus'), part['lines'])
+        self.assertFalse(any(word in ' '.join(part['lines']) for word in ('Confidence', 'Based on', 'n=')), part['lines'])
+        self.assertRegex(part['keys'][0], r'^i:[0-9a-f-]{32,36}$')   # the store row's id: one key, said once
+        self.assertEqual(notify._PART, [], 'no part is left for the next message')
+
     def test_not_due_before_the_hour_or_twice_a_day(self):
         early = datetime(2026, 9, 26, 2, 30, tzinfo=timezone.utc)
         client = FakeClient()
