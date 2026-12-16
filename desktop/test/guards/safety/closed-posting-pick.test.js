@@ -37,10 +37,14 @@ test('every picker leaves a closed posting out, even ranked first by fit', () =>
 });
 
 test('no code picks jobs with openToApply alone: startable (with closedPosting) is the one rule', () => {
-  // Every file of the app, the extension and app-core that calls openToApply(, whatever the shape of the call. Only these may: the rule's own file, and
-  // Ready to send's grouping (renderer/ready-groups.js), which shows a closed posting as such rather than picking it.
-  const ALLOWED = new Set(['desktop/renderer/open-to-apply.js', 'desktop/renderer/ready-groups.js']);
+  // Every use of the name openToApply in the app, the extension and app-core, called or passed by reference (jobs.filter(openToApply)), imports aside. Only these may:
+  // the rule's own file; Ready to send's grouping (renderer/ready-groups.js), which shows a closed posting as such rather than picking it; and the "nothing started"
+  // message (lib/apply.js), which counts open jobs marked not eligible only after startable() picked none.
+  const FILES = new Set(['desktop/renderer/open-to-apply.js', 'desktop/renderer/ready-groups.js']);
+  const LINES = new Set(['desktop/lib/apply.js: const waiting = jobs.filter(openToApply);']);
   const root = path.resolve(desktop, '..');
-  const callers = execFileSync('git', ['grep', '-l', 'openToApply(', '--', 'desktop/lib', 'desktop/renderer', 'extension', 'app-core'], {cwd: root, encoding: 'utf8'}).split('\n').filter(Boolean);
-  assert.deepEqual(callers.filter(file => !ALLOWED.has(file)), [], 'pick with startable(), which also refuses a closed posting');
+  const uses = execFileSync('git', ['grep', '-nw', 'openToApply', '--', 'desktop/lib', 'desktop/renderer', 'extension', 'app-core'], {cwd: root, encoding: 'utf8'}).split('\n').filter(Boolean)
+    .map(hit => { const [file, , ...rest] = hit.split(':'); return {file, line: rest.join(':').trim()}; })
+    .filter(({file, line}) => !FILES.has(file) && !line.startsWith('import ') && !LINES.has(`${file}: ${line}`));
+  assert.deepEqual(uses, [], 'pick with startable(), which also refuses a closed posting');
 });
