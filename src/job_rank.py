@@ -43,6 +43,23 @@ def ranker(search=None):
     return closeness
 
 
+def remembered(closeness, search, memo):
+    """`closeness`, kept in `memo` (a dict the caller owns for one run; None = not kept) for each job's id, title and the text it reads. A changed search wording
+    starts a new table. Why (16 Dec 2026, the cloud's CPU samples of run a0378cc4): the scorer ranked ~1,700 waiting jobs again at every pick, and closeness was
+    18-90% of the samples each minute on a half core."""
+    if memo is None:
+        return closeness
+    words = repr([search.get(key) for key in ('role_keywords', 'level', 'quality_stack_keywords')])
+    table = memo.setdefault(words, {})
+
+    def kept(job):
+        key = (job.get('id'), job.get('title') or '', (job.get('description') or '')[:TEXT])
+        if key not in table:
+            table[key] = closeness(job)
+        return table[key]
+    return kept
+
+
 def plain(text):
     """The text without accents, like feeds.plain but in one C pass (feeds.plain's per-character loop was 3/4 of a 60,000-job sort)."""
     return MARKS.sub('', unicodedata.normalize('NFKD', text))
