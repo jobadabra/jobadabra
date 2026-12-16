@@ -290,6 +290,7 @@ class AntigravityTests(unittest.TestCase):
             'json, then its task list, then a closing sentence': [step(2, '{"answer": '), step(2, '"yes"}'), task, step(4, 'Done.'), agy_result(response='Done.')],
             'json, then its task list, then an empty result': [step(2, '{"answer": "yes"}'), task, agy_result(response='')],
             'structured_output as a JSON string': [agy_result(response='', structured_output='{"answer": "yes"}')],
+            'structured_output that is no answer, a number': [agy_result(response='{"answer": "yes"}', structured_output=5)],
             'json in a fence in the final message': [agy_result(response='Here it is:\n```json\n{"answer": "yes"}\n```')],
             'prose before the json': [agy_result(response='Sure. {"answer": "yes"}')],
             'an older answer, then the newest': [step(2, '{"answer": "old"}'), agy_result(response='{"answer": "yes"}')],

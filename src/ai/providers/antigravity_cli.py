@@ -194,7 +194,7 @@ class Antigravity(CliAdapter):
             return final or next((text for text in reversed(data.get('said') or []) if text.strip()), '')
         given = data.get('structured_output')
         earlier = list(reversed(data.get('said') or []))
-        candidates = [given if isinstance(given, (dict, list)) else given or '', final, *earlier]
+        candidates = [given if isinstance(given, (dict, list, str)) else '', final, *earlier]   # a number or a boolean is no answer (Claude review on #4803)
         sources = ['structured_output', 'final', *['earlier step'] * len(earlier)]   # final ones first: a final answer wins over an earlier step's (coordinator 27)
         read = []
         for source, one in zip(sources, candidates):
