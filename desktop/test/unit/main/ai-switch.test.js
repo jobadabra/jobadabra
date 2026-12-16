@@ -216,11 +216,16 @@ test('Antigravity, then Claude Code, then a restart: the next run gets Claude Co
 test('a paused AI is asked again at once after Save in Settings, the same AI or another, or a new key for it', async t => {
   const paused = () => ({aiPaused: {engine: 'gemini', reason: 'limit', at: '2026-12-17T10:00:00.000Z'}});
   const {storage, invoke} = app(t, {aiEngine: 'gemini', ...paused()});
+  const now = Date.parse('2026-12-17T10:10:00.000Z');   // ten minutes into the stop's hour
+  storage.setSecret('GEMINI_API_KEY', 'AIzaTestKey0000000000000000000000000000');
+  assert.equal(aiNeed(storage, {now})?.needsAi, true, 'held: Apply is refused');
   await invoke('saveSecret', 'OPENAI_API_KEY', 'sk-test-0000000000000000000000000000');
   assert.equal(storage.settings().aiPaused?.engine, 'gemini', 'another AI\'s key changes nothing');
   await invoke('saveSecret', 'GEMINI_API_KEY', 'AIzaTestKey1111111111111111111111111111');
   assert.equal(storage.settings().aiPaused, null, 'a new key for the paused AI clears it');
+  assert.equal(aiNeed(storage, {now}), null, 'and Apply goes on');
   storage.saveSettings(paused());
   await invoke('setAiEngine', 'gemini');
   assert.equal(storage.settings().aiPaused, null, 'Save on the same AI clears it');
+  assert.equal(aiNeed(storage, {now}), null);
 });
