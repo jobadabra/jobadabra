@@ -17,7 +17,7 @@ import {withPdfsAsPages} from './codex-cli.js';
 import {failureOf} from '../plan-failure.js';
 import {withoutAiKeys} from './keys.js';
 import {tierOf} from './models.js';
-import {dropNulls, withoutLimits} from './schema.js';
+import {dropNulls, parseJson, problems, withoutLimits} from './schema.js';
 
 const AGENT = 'jobadabra';
 const LIMIT = /resource_exhausted|quota|usage limit|limit reached|rate.?limit|too many requests|\b429\b/i;
@@ -169,10 +169,26 @@ export class Antigravity extends CliAdapter {
     const used = found.find(item => ['tool', 'subagent'].includes(item.step_update?.step_type) && !(item.step_update.step_type === 'tool' && item.step_update.tool_name === OWN_TASK_LIST))?.step_update;
     const name = String(used?.tool_name || used?.step_type || '').replace(/\W/g, '').slice(0, 40);   // its name only, never what it read: the line goes to the log
     if (used) throw cliError({kind: 'failed', text: `Antigravity used a tool (${name}) instead of only answering, so its answer was not kept.`});
-    return {data: {...result, model: args.includes('--model') ? args[args.indexOf('--model') + 1] : ''}, stop: 'end_turn'};
+    const said = new Map();   // the model's own messages by step (agent_response, text_delta); result.response is only the last one (src/ai/providers/antigravity_cli.py)
+    for (const step of found.map(item => item.step_update).filter(step => step?.step_type === 'agent_response' && typeof step.text_delta === 'string')) said.set(step.step_index, (said.get(step.step_index) || '') + step.text_delta);
+    return {data: {...result, model: args.includes('--model') ? args[args.indexOf('--model') + 1] : '', said: [...said.values()]}, stop: 'end_turn'};
   }
 
-  answer(data, schema) { return schema && data.structured_output ? JSON.stringify(data.structured_output) : data.response || ''; }
+  /** The answer, as the engine's twin (antigravity_cli.py answer): with a schema, the newest candidate that is JSON AND matches it; else the first that is JSON; else the final message.
+   * Why (16 Dec 2026, JOBADABRA-APP-6E/-5K): the JSON came before a task-list step and a closing sentence, and structured_output can be a JSON string. */
+  answer(data, schema) {
+    const final = data.response || '', earlier = [...(data.said || [])].reverse();
+    if (!schema) return final || earlier.find(text => text.trim()) || '';
+    const read = [];
+    const sources = ['structured_output', 'final', ...earlier.map(() => 'earlier step')];   // final ones first: a final answer wins over an earlier step's
+    for (const [at, one] of [data.structured_output ?? '', final, ...earlier].entries()) {
+      let value;
+      try { value = dropNulls(one && typeof one === 'object' ? one : parseJson(one), schema); } catch { continue; }   // as the contract checks it: a null optional field is not a wrong one
+      if (!problems(value, schema).length) { this.log?.(`Antigravity answer source: ${sources[at]}`); return JSON.stringify(value); }   // one word, never the text
+      read.push(value);
+    }
+    return read.length ? JSON.stringify(read[0]) : final;
+  }
   normalize(value, schema) { return dropNulls(value, schema); }
 
   usage(data) {

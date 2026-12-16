@@ -17,7 +17,7 @@ from pathlib import Path
 from ..slots import Slots
 from .cli_base import CliAdapter, CliError, CliLimitError, CliUnusable, conversation, without_ai_keys as cli_env
 from .contract import SUBSCRIPTION, AiError, Usage
-from .schema import drop_nulls, without_limits
+from .schema import drop_nulls, parse_json, problems, without_limits
 
 PARALLEL = 2
 OLDEST = (1, 2, 1)   # the first agy whose own tools can be left out (antigravity.google/docs/changelog, 11 Sep 2026); an older one opens files instead of answering, so it is not asked
@@ -177,13 +177,37 @@ class Antigravity(CliAdapter):
             name = re.sub(r'\W', '', str(used.get('tool_name') or used['step_type']))[:40]
             raise CliUnusable(f'Antigravity used a tool ({name}) instead of only answering, so its answer was not kept.')
         model = args[args.index('--model') + 1] if '--model' in args else ''
+        said = {}   # the model's own messages, by step: agy streams them as agent_response steps (text_delta), and result.response is only the last one
+        for step in (item.get('step_update') or {} for item in found):
+            if step.get('step_type') == 'agent_response' and isinstance(step.get('text_delta'), str):
+                said[step.get('step_index')] = said.get(step.get('step_index'), '') + step['text_delta']
         self.log(f'Antigravity {model or "(its own model)"}: answered in {ran_s:.0f} s{f", waited {queued_s:.0f} s for a free slot" if queued_s >= 1 else ""}')
-        return dict(result, model=model), 'end_turn'
+        return dict(result, model=model, said=list(said.values())), 'end_turn'
 
     def answer(self, data, schema):
-        if schema is not None and data.get('structured_output'):
-            return json.dumps(drop_nulls(data['structured_output'], schema), ensure_ascii=False)
-        return data.get('response') or ''
+        """The answer: with a schema, the newest of its own JSON-schema output, its final message and its earlier messages that is JSON AND matches the schema;
+        none does: the first that is JSON (cli_base names its wrong fields and asks once more), else the final message. Never a guess beyond that.
+        Why (16 Dec 2026, two adopters on 0.9.62, Windows and macOS, JOBADABRA-APP-6E/-5K: "not JSON", twice): the model wrote its JSON, then updated its own task
+        list (manage_task) and closed with a short sentence, so the final result held no JSON; and structured_output can come as a JSON string, not an object."""
+        final = data.get('response') or ''
+        if schema is None:
+            return final or next((text for text in reversed(data.get('said') or []) if text.strip()), '')
+        given = data.get('structured_output')
+        earlier = list(reversed(data.get('said') or []))
+        candidates = [given if isinstance(given, (dict, list)) else given or '', final, *earlier]
+        sources = ['structured_output', 'final', *['earlier step'] * len(earlier)]   # final ones first: a final answer wins over an earlier step's (coordinator 27)
+        read = []
+        for source, one in zip(sources, candidates):
+            try:
+                value = one if isinstance(one, (dict, list)) else parse_json(one)
+            except ValueError:
+                continue
+            value = drop_nulls(value, schema)   # as cli_base checks it: a null optional field is not a wrong one
+            if not problems(value, schema):
+                self.log(f'Antigravity answer source: {source}')   # one word, never the text: which of agy's shapes people's installs meet
+                return json.dumps(value, ensure_ascii=False)
+            read.append(value)
+        return json.dumps(read[0], ensure_ascii=False) if read else final
 
     def usage(self, data):
         used = data.get('usage') or {}

@@ -225,6 +225,25 @@ test('Antigravity: its own task list is allowed by its exact name; any other too
   }
 });
 
+// Why (16 Dec 2026, two adopters on 0.9.62, JOBADABRA-APP-6E/-5K, and the fill's APP-6F): agy streams the model's messages as agent_response steps and result.response is
+// only the last; the JSON came before a task-list step and a closing sentence. The twin of the engine's test, shape by shape.
+test('Antigravity: the JSON answer is found wherever agy put it; only one that matches the schema is kept', async () => {
+  const step = (index, text) => ({event: 'step_update', step_update: {step_index: index, state: 'ACTIVE', step_type: 'agent_response', text_delta: text}});
+  const task = {event: 'step_update', step_update: {step_index: 3, state: 'DONE', step_type: 'tool', tool_name: 'manage_task'}};
+  const shapes = {
+    'json, then its task list, then a closing sentence': [step(2, '{"summary": '), step(2, '"yes"}'), task, step(4, 'Done.'), result({response: 'Done.'})],
+    'json, then an empty result': [step(2, '{"summary": "yes"}'), task, result({response: ''})],
+    'structured_output as a JSON string': [result({response: '', structured_output: '{"summary": "yes"}'})],
+    'json in a fence': [result({response: 'Here:\n```json\n{"summary": "yes"}\n```'})],
+    'an older answer, then the newest': [step(2, '{"summary": "old"}'), result({response: '{"summary": "yes"}'})],
+    'a newest answer missing a field, an older one complete': [step(2, '{"summary": "yes"}'), result({response: '{"list": []}'})],
+  };
+  for (const [shape, events] of Object.entries(shapes)) {
+    const answer = await agy(events).client.messages.create(ask('x', json));
+    assert.deepEqual(JSON.parse(answer.content[0].text), {summary: 'yes'}, shape);
+  }
+});
+
 // Why (owner, 14 Dec 2026, the first real run, "fix this problem"): 0 of 60 jobs scored. An empty `tools` list is agy's default and takes nothing away; excludeDefaultComponents is the documented way.
 test('Antigravity: its own tools and prompt are left out, and an answer it still reached with a tool is thrown away, the tool named and nothing it read', async () => {
   const {client, calls} = agy([{event: 'step_update', step_update: {step_type: 'tool', tool_name: 'view_file', tool_info: {name: 'view_file', output: 'private words'}}}, result()]);
