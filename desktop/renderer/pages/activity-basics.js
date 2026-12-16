@@ -50,7 +50,8 @@ export async function showSearchStatus(data) {
   const last = latestRefresh(runsNow);
   const lastSearchAt = last?.endedAt || last?.startedAt;
   const box = $('search-status');
-  const [title, detail] = [box.querySelector('b'), box.querySelector('small')];
+  const [title, detail] = [box?.querySelector('b'), box?.querySelector('small')];
+  if (!title || !detail) return;
   const searching = running && (running.kind || 'search') === 'search';
   box.dataset.state = searching ? 'busy' : lastSearchAt ? 'ok' : 'none';
   // Running: a link to its progress (the bottom bar's panel); done: what it found.
