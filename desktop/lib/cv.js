@@ -80,7 +80,7 @@ export const importedFrom = storage => { try { return JSON.parse(fs.readFileSync
 export const readFromThisPdf = storage => {
   const from = importedFrom(storage);
   if (from) return from === pdfHash(storage);
-  const state = storage.settings?.()?.cvImport?.state;
+  const state = storage.settings().cvImport?.state;
   return !state || state === 'done';
 };
 
