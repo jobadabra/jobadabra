@@ -77,3 +77,20 @@ test('scenario: the Gemini key is over its quota: the fill stops at its first AI
   assert.deepEqual([batch.needsAi, batch.reason], [true, start.reason]);
   logTo(path.join(os.tmpdir(), 'jp-ai-paused-off'));
 });
+
+// Owner, 17 Dec 2026: "always, no matter where we are in the app/process, as long as we detected this, to pop up this problem to the user, as it's a real blocker".
+test('scenario: a background AI call (not Apply) hits the Gemini quota: the window is told once, and the next Apply is refused up front', async t => {
+  const {Adapter, AiLimit} = await import('../lib/ai/contract.js');
+  const {watchPaused} = await import('../lib/ai-paused.js');
+  const storage = createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-anywhere-')), 'x'), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({aiEngine: 'gemini'}); storage.setSecret('GEMINI_API_KEY', 'test-key');
+  const told = [];
+  t.after(watchPaused(() => storage, {onNew: stop => told.push(stop.reason)}));
+  class Background extends Adapter {
+    static engine = 'gemini';
+    async complete() { throw new AiLimit('Gemini: your Google API key has no credit left or reached its quota', {final: true}); }
+  }
+  for (const each of [1, 2]) await assert.rejects(new Background().messages.create({model: 'm', max_tokens: 1, messages: [{role: 'user', content: `insight ${each}`}]}));
+  assert.deepEqual(told, ['limit'], 'said once for two calls');
+  assert.equal(aiNeed(storage)?.needsAi, true, 'the next Apply is refused up front');
+});

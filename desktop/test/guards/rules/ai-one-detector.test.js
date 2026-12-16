@@ -55,3 +55,15 @@ test('a background call\'s final stop reaches the window\'s pop-up, and a system
   assert.deepEqual(sent.filter(([name]) => name === 'aiStopped'), [['aiStopped', {engine: 'gemini', reason: 'your Gemini key reached its limit'}]]);
   assert.deepEqual(told, [["The AI isn't working", 'Your Gemini key reached its limit']]);
 });
+
+// The owner's live test, 17 Dec 2026 (via fa): "AI paused" came minutes after the stop, at the engine run's end.
+test('an engine run\'s stop line keeps the stop the moment it is printed, not at the run\'s end', async () => {
+  const {heardLive} = await import('../../../lib/pipeline-run.js');
+  let settings = {aiEngine: 'gemini'};
+  const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }}, shown = [];
+  const [, , listen] = heardLive([storage, ['src.daily_search'], line => shown.push(line)]);
+  listen('Scoring 12 jobs…');
+  assert.equal(settings.aiPaused, undefined);
+  listen('AI limit reached: Gemini cannot go on (status 429, model gemini-2.5-flash, engine gemini)');
+  assert.deepEqual([settings.aiPaused?.engine, settings.aiPaused?.reason, shown.length], ['gemini', 'limit', 2], 'kept at once, and the line still shown');
+});

@@ -29,6 +29,9 @@ export function listenForAiNeed({openAi}) {
 // any AI call that stopped for good (lib/app-allowance.js tellStop) opens "The AI isn't working" on whatever screen is open, once per stop; a stop kept while the window was
 // closed is said when it opens. Try again tests the AI with one call (useAiEngine) and says again if it still fails; Use Built-in AI switches; Fix in Settings opens AI.
 let said = '';
+/** Starts listening for AI stops (window.pilot.onAiStopped: {engine, reason} in the person's words) and says a stop kept before the window opened.
+ * openAi: opens Settings → Connections → AI; builtIn(): the Built-in AI's name for its button; settings(): the window's settings (aiEngine, aiPaused). Returns nothing;
+ * a failed Try again or switch says the stop again with its error. */
 export function listenForAiStops({openAi, builtIn = () => '', settings = () => ({})}) {
   const show = stop => {
     if (!stop?.reason || said === stop.engine + stop.reason) return;

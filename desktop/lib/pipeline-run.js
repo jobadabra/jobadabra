@@ -6,6 +6,7 @@ import * as demo from './demo.js';
 import * as demoSearch from './demo-search.js';
 import * as engineLog from './engine-log.js';
 import {notePausedSafely} from './ai-paused.js';
+import {aiStop} from '../renderer/ai-stop.js';
 import {log as appLog} from './log.js';
 import * as inFlight from './engine-runs-in-flight.js';
 import {readResult} from './run-result.js';
@@ -86,7 +87,18 @@ export const stoppedReason = timedOut => `Stopped by Jobadabra: ${timedOut}. The
 export const errorKindOf = stdout => /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit))\b/.exec(String((() => { try { return JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch { return ''; } })() || ''))?.[1] || '';   // words-ok: matches a Python exception type name in our own engine's error, not page text
 
 /** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. */
-export const run = (...call) => inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
+export const run = (...call) => inFlight.track(runNow(...heardLive(call)).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
+// Why (17 Dec 2026, the owner's live test via fa: "AI paused" came minutes after the stop, at the run's end): the engine's own stop line ("AI limit reached: … engine gemini",
+// src/ai/cost.py stop_line) keeps the stop the moment it is printed, so the pop-up and the hold do not wait for the run to end. One line per run is enough.
+export function heardLive([storage, args, onLine = () => {}, ...rest]) {
+  let heard = isDemo();
+  const listen = line => {
+    const stop = !heard && aiStop({log: [line]});
+    if (stop) { heard = true; notePausedSafely(storage, {engine: stop.engine, answered: 0, stopped: stop.reason}, appLog); }
+    onLine(line);
+  };
+  return [storage, args, listen, ...rest];
+}
 
 function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null} = {}) {
   if (isDemo() && demoSearch.isSearchRun(args)) return demoSearch.play(onLine);   // Find jobs in the demo: the scripted search (lib/demo-search.js)
