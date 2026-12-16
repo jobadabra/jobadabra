@@ -45,6 +45,8 @@ export const sessionReview = (item, formReady = false) => {
   if (item.kind === 'form' || item.inChrome) return false;
   return REVIEW_WORDS.test(item.question || item.note || '') && !asksYou(item);
 };
+// The chip of a form session stuck for one of these reasons (lib/application-journey.js STUCK); 'account' has its own words in sessionState below.
+const STUCK_CHIP = {incomplete: 'needsYou', email: 'needsEmail', told: 'pageSays', other: 'openPage', site_broken: 'siteNotAnswering', ai_stopped: 'aiPausedChip'};
 // formReady: the form page says every required field is filled (the extension's ring is green): ready to submit.
 // A session whose application was submitted is finished, whatever its process did: "Submitted", never "Applying".
 export const sessionState = (item, formReady = false) => (item?.outcome === 'submitted' && !isLive(item) ? SESSION_STATE.submitted
@@ -85,8 +87,6 @@ const BACKGROUND_NEEDS_YOU = new Set(['ready_for_review', ...HANDED_OVER]);
  * @param {(item: object) => boolean} gone whether the item's Chrome tab was closed
  * @returns {'needs'|'waiting'|'active'|null}
  */
-// The chip of a form session stuck for one of these reasons (lib/application-journey.js STUCK); 'account' has its own words above.
-const STUCK_CHIP = {incomplete: 'needsYou', email: 'needsEmail', told: 'pageSays', other: 'openPage', site_broken: 'siteNotAnswering', ai_stopped: 'aiPausedChip'};
 
 export function dockBucket(item, gone = () => false) {
   if (isSubmitted(item) || item.background?.state === 'receipt_confirmed' || (item.endedAt && !['done', 'input'].includes(item.status))) return null;
