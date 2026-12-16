@@ -32,7 +32,7 @@ function site({jobs, reserve = () => ({ok: true, attempt: 'a-1'}), stops = new S
 
 // A browser with one worker that plays the extension: each poll's command opens a page, the page is judged, `ready` is asked, a permit is pressed (a navigating POST through the net), the landed page is judged.
 // pageStatus: the status the job's page answers when it opens. pressEarly: the page tries to send before any permit.
-function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false} = {}) {
+function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false, sketch = SKETCH} = {}) {
   let port = 0, storage = {}, routeHandler = null;
   const listeners = {page: [], response: []};
   const call = async (route, body) => (await fetch(`http://127.0.0.1:${port}${route}`, {method: 'POST', body: JSON.stringify(body)})).json();
@@ -58,7 +58,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   async function play(owner, command) {
     const session = command.session, context = {owner, session, mode: 'auto', attempt: '', manual: false};
     const page = await opened(command);
-    const judged = await call('/extension/account-judge', {phase: 'form', sketch: SKETCH, background: context});
+    const judged = await call('/extension/account-judge', {phase: 'form', sketch, background: context});
     if (!judged.background?.proof) { await call('/extension/background-apply', {...context, action: 'manual', reason: 'judgment_unavailable'}); return; }
     const permit = await call('/extension/background-apply', {...context, action: 'ready', proof: judged.background.proof, requiredComplete: true, factsOnly: true, safe: true});
     seen.permits.push(permit);
@@ -73,7 +73,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
 }
 const fresh = () => ({commands: [], pages: new Map(), permits: [], receipts: [], sent: [], refused: [], closed: 0});
 const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress});
-const floor = () => { const opened = []; return {opened, allowOnce: (host, ms) => opened.push([host, ms])}; };
+const floor = () => { const opened = []; return {opened, allowOnce: (page, ms) => opened.push([page, ms])}; };
 
 test('a confirmed item that passes every check is pressed once: the site reserved it first, its own page sent through the net, the receipt confirmed it', async () => {
   const seen = fresh(), logs = [], s = site({jobs: [job('j1')]});
@@ -250,4 +250,7 @@ test('the egress floor opens its one write exactly when the gate gives the permi
   const refused = floor();
   await night(fresh(), site({jobs: [job('j1')], reserve: () => ({ok: false, error: 'limit'})}), {egress: refused});
   assert.deepEqual(refused.opened, [], 'no reserved attempt, no opening');
+  const unnamed = floor(), noAddress = {...SKETCH, url: ''};
+  await night(fresh(), site({jobs: [job('j1')]}), {egress: unnamed, sketch: noAddress});
+  assert.deepEqual(unnamed.opened, [], 'a form page the judge saw without an address opens nothing (the press is refused: fail closed)');
 });

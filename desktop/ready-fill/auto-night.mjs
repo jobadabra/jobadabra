@@ -42,7 +42,7 @@ async function untilOutcome({auto, onStep, kick, deadline, tick, now}) {
 /**
  * Runs every job of an auto `batch` in turn. `tell` speaks to the site: result(body) -> its answer ({stop} ends the night), stepper(jobId) -> onStep(step) answering true when the owner stopped it,
  * stopped(jobId) -> true when the site says this job was stopped (asked right before a reservation), reserve(jobId) -> {ok, attempt} | {ok: false, error}, over() -> true once the night has ended, costMicro(ms).
- * `client` is the model client (night-ai.mjs siteClient), `answer` the stand-in's /extension/answer (night-ai.mjs answererFor), `egress` the container's floor ({allowOnce(host, ms)}) or null. -> {results: Map(jobId -> outcome), guard}. Everything it opened is closed when it returns or throws.
+ * `client` is the model client (night-ai.mjs siteClient), `answer` the stand-in's /extension/answer (night-ai.mjs answererFor), `egress` the container's floor ({allowOnce(page, ms)}: jobadabra-web ops/hosted/ready-fill/egress-floor.mjs, which opens one write to that page's own host, from that page) or null. -> {results: Map(jobId -> outcome), guard}. Everything it opened is closed when it returns or throws.
  */
 export async function autoAll({batch, chromium, extensionDir, tell, client, answer = null, told = new Set(), log = () => {}, extraArgs = [], launchOptions = {}, jobSeconds = JOB_SECONDS, tick = 1000, now = Date.now, line = null, egress = null}) {
   let pages = new Set();
@@ -50,7 +50,11 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   let current = null;
   // Why (16 Dec 2026, egress floor 2/2; owner: "Build the full floor now"): under the browser the container's floor refuses every submit-shaped write; the gate's permit is the one moment it may let
   // exactly one through, for the permitted job only: to the form page's own host, sent by that page, for the permit's own time (coordinator: scoped, never any host). No permit, no opening.
-  const background = async body => { const reply = await auto.background(body); if (reply?.submit) egress?.allowOnce(auto.permitPage(), PRESS_WINDOW_MS); return reply; };
+  const background = async body => {
+    const reply = await auto.background(body), page = auto.permitPage();
+    if (reply?.submit && egress && /^https?:\/\//i.test(page)) egress.allowOnce(page, PRESS_WINDOW_MS);   // no page address: nothing is opened, the floor refuses the press (fail closed)
+    return reply;
+  };
   const standIn = await createStandIn(batch, {answer, background, pageKind: pageKindAnswer(client),
     routes: {'/extension/account-judge': body => auto.formJudge(body), '/extension/confirmation': body => auto.confirmation(body)}});
   let opened;
