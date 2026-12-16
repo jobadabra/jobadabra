@@ -114,8 +114,8 @@ export async function askKind(tab, {fresh = false, digest = false, shadow = fals
       new Promise(resolve => setTimeout(() => resolve(null), 40000))]);   // a first visit asks the AI cold (the app's AI is the `claude` command: 5-25 s); the structure rule decides only after this, and a wrong rule costs more than the wait
     if (answer == null) decide('fill', 'page kind: the app gave no answer in time', {ms: Date.now() - askedAt, digest});   // an answer WITH an error is the app's own line (server-pages.js)
     if (shadow) return answer;   // the dead-end question in shadow: no climb signal, any answer (an unsure or failed one too) goes to its log
-    noteAiAnswer(tab.id, answer);   // an AI that cannot answer at all stops the fill, never a climb to guesses (ai-stopped.js)
     noteSignal(tab.id, answer, sketch.controls);   // which rung answered and with what signal: an unsure one climbs (ladder/climb.js)
+    noteAiAnswer(tab.id, answer);   // an AI that cannot answer at all stops the fill, never a climb to guesses (ai-stopped.js)
     return answer?.role ? answer : null;
   } catch (error) { decide('fill', 'page kind: the app could not be asked', {class: String(error?.name || 'Error').slice(0, 40), ms: Date.now() - askedAt, digest}); return null; }   // the class only: a message can carry page text
 }

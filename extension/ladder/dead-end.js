@@ -40,7 +40,7 @@ export function deadEnd(stop, evidence = {}, decide = () => {}) {
   endSilence(stop.tabId);   // the run said its last word for this application: no silence after it is a dead end (ladder/silence.js)
   const broken = why === 'site_broken' ? String(evidenceOf({kind: evidence?.kind}).kind || '') : '';   // gone, closed, error, unreadable: the app ends a hidden run by it (13 Dec 2026), never by the sentence
   const sent = report(stop.job, stop.host, why, stop.tabId, stop.page, stop.needs || '', stop.accountStep || '', broken);
-  if (why !== 'ai_stopped') Promise.resolve(sent).catch(() => {}).then(() => askAtDeadEnd({door, tabId: stop.tabId, page: stop.page, why, rung: evidence?.rung}));   // in shadow, after today's report: never delays it; not when the AI is what stopped it
+  Promise.resolve(sent).catch(() => {}).then(() => askAtDeadEnd({door, tabId: stop.tabId, page: stop.page, why, rung: evidence?.rung}));   // in shadow, after today's report: never delays it
   return sent;
 }
 

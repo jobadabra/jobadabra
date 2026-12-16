@@ -167,7 +167,7 @@
       $('.open-app').hidden = !session;
       // The AI could not answer (the app says so with the session: lib/ext-server-handlers.js aiStoppedFor): the panel names it and offers the ways out (panel-claude.js 'ai').
       const ai = claudeAsk.aiStopped;
-      window.__jobadabraClaude?.render({on: !!connection?.connected && !!connection.app && !!claudeAsk.help, stuck: ai ? 'ai_stopped' : !needsYou && handed && !stopped, aiWhy: ai?.why || '', aiBuiltin: !!ai?.builtin, always: !!claudeAsk.always, auto: !!claudeAsk.auto, consent: !!claudeAsk.consent, takeover: claudeAsk.takeover !== false, report: !!window.__jobadabraReportOn, needs});   // offered, never automatic unless "always" (panel-claude.js)
+      window.__jobadabraClaude?.render({on: !!connection?.connected && !!connection.app && !!claudeAsk.help, stuck: !needsYou && handed && !stopped, always: !!claudeAsk.always, auto: !!claudeAsk.auto, consent: !!claudeAsk.consent, takeover: claudeAsk.takeover !== false, report: !!window.__jobadabraReportOn, needs, ...(ai ? {stuck: 'ai_stopped', aiWhy: ai.why || '', aiBuiltin: !!ai.builtin} : {})});   // offered, never automatic unless "always" (panel-claude.js)
     }
 
     // Resolve app-owned evidence labels at draw time; bundled tip bodies resolve separately by stable ID.

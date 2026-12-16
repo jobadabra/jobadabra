@@ -104,10 +104,11 @@ async function formDrawn(tab, counts, {waitMs = FORM_DRAWN_MS, everyMs = 500} = 
 
 /** The fill's AI cannot answer at all (ai-stopped.js): the run ends here as a dead end the person fixes (the panel names the AI and offers the ways out). */
 async function stopForAi(step) {
-  const {tab, jobUrl} = step, {deadEndHere, writeState} = step.flow, {reason} = aiStoppedOn(tab.id);
+  const {tab, jobUrl, gen} = step, {deadEndHere, writeState, late} = step.flow, {reason} = aiStoppedOn(tab.id);
   const host = (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })();
   decide('fill', 'the AI cannot answer: the fill stops', {reason});
   await step.flow.progress(tab.id, '', '', '');
+  if (late(tab, gen, 'ai stopped')) return;   // a newer read of this tab says its own end (read-generation)
   await writeState(tab.id, {state: 'error', reason: 'ai_stopped'});
   await deadEndHere(tab, jobUrl, host, 'ai_stopped', '', {reason});
 }

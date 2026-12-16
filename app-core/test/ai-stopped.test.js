@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {aiStoppedOn, noteAiAnswer} from '../../extension/ai-stopped.js';
 
-test('the app\'s "cannot answer" is kept for the tab; an answer with a page kind lifts it; an unsure answer changes nothing', () => {
-  noteAiAnswer(3, {ok: true, kind: '', error: 'Gemini: …', aiStopped: {reason: 'limit'}});
-  assert.deepEqual(aiStoppedOn(3), {reason: 'limit'});
-  noteAiAnswer(3, {ok: true, kind: '', error: 'unsure (0.4)'});
-  assert.deepEqual(aiStoppedOn(3), {reason: 'limit'}, 'no word about the AI: the stop stays');
-  noteAiAnswer(3, {ok: true, kind: 'form', role: 'form'});
-  assert.equal(aiStoppedOn(3), null, 'the AI answered: Fill again works');
+test('the app\'s "cannot answer" is kept for the tab until the next answer that is not a stop, an unsure one or none included', () => {
+  for (const next of [{ok: true, kind: 'form', role: 'form'}, {ok: true, kind: '', error: 'unsure (0.4)'}, null]) {
+    noteAiAnswer(3, {ok: true, kind: '', error: 'Gemini: …', aiStopped: {reason: 'limit'}});
+    assert.deepEqual(aiStoppedOn(3), {reason: 'limit'});
+    noteAiAnswer(3, next);
+    assert.equal(aiStoppedOn(3), null, `${JSON.stringify(next)}: the person may have fixed the AI, the next fill is not stopped for nothing`);
+  }
   assert.equal(aiStoppedOn(4), null);
 });
 

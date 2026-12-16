@@ -20,8 +20,8 @@ export const resolved = value => isEnding(value) && value !== UNRESOLVED;
 export const STUCK_REASONS = ['email', 'told', 'other', 'account', 'no-form', 'incomplete', 'site_broken', 'ai_stopped'];
 export function endingOfStuck(why, needs = '') {
   if (why === 'email' || why === 'told') return 'told';
-  if (why === 'site_broken') return 'site_broken';
-  if (why === 'ai_stopped') return 'handed';   // the AI cannot answer (no credit, a refused key): the person fixes one named thing, then Fill again (ai-stopped.js)   // an error page or one that could not be read, loaded again first (ladder/site-broken.js)
+  if (why === 'site_broken') return 'site_broken';   // an error page or one that could not be read, loaded again first (ladder/site-broken.js)
+  if (why === 'ai_stopped') return 'handed';   // the AI cannot answer (no credit, a refused key): the person fixes one named thing, then Fill again (ai-stopped.js)
   if (why === 'account' || why === 'no-form') return String(needs || '').trim() ? 'handed' : UNRESOLVED;
   return UNRESOLVED;   // other (the ladder ended with nothing to say), incomplete (nothing filled, required fields left), anything not listed
 }
