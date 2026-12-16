@@ -46,16 +46,16 @@ function valid(schema, value) {
 async function atEverySeam(h, row, expected) {
   const init = initOf(row);
   assert.deepEqual(storedAnswer(init, h.env), expected, row.provenance);
-  if (expected.refuse) await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /invalid-key/);
+  if (expected.refuse) await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /no-answer/);
   else assert.deepEqual(await (await modelFetch('http://127.0.0.1:1/v1/messages', init, h.options)).json(), expected.reply);
   const response = await h.localFetch(`${h.proxy.url}/v1/messages`, init);
-  assert.equal(response.status, expected.refuse ? 401 : 200);
+  assert.equal(response.status, expected.refuse ? 400 : 200);
   if (expected.reply) assert.deepEqual(await response.json(), expected.reply);
   if (h.openaiProxy) {
     const {system, messages, output_config} = row.body;
     const wire = {model: 'test', instructions: system, input: messages, text: output_config && {format: output_config.format}};
     const response = await h.localFetch(`${h.openaiProxy.url}/v1/responses`, {...init, body: JSON.stringify(wire)});
-    assert.equal(response.status, expected.refuse ? 401 : 200);
+    assert.equal(response.status, expected.refuse ? 400 : 200);
     if (expected.reply) assert.deepEqual(JSON.parse((await response.json()).output[0].content[0].text), payload(expected.reply));
   }
 }

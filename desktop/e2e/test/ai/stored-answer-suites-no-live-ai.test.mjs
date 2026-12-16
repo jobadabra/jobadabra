@@ -33,8 +33,8 @@ for (const suite of ['interactions', 'activityfailures']) {
       assert.deepEqual(questionOf(init, h.env, table), {operation: 'app.kind', id: kind});
       const found = storedAnswer(init, h.env);
       if (refused.includes(kind)) {
-        assert.deepEqual(found, {refuse: 'invalid-key'});
-        await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /invalid-key/);
+        assert.deepEqual(found, {refuse: 'no-answer'});
+        await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /no-answer/);
       } else {
         assert.deepEqual(JSON.parse(found.reply.content[0].text), empty[kind]);
         assert.deepEqual(await (await modelFetch('http://127.0.0.1:1/v1/messages', init, h.options)).json(), found.reply);
@@ -42,9 +42,9 @@ for (const suite of ['interactions', 'activityfailures']) {
       const url = family === 'openai' ? `${h.openaiProxy.url}/v1/responses` : `${h.proxy.url}/v1/messages`;
       const body = family === 'openai' ? {model: 'test', input: 'Setup background read', prompt_cache_key: `jobadabra-${kind}`} : undefined;
       const response = await h.localFetch(url, request(kind, body));
-      assert.equal(response.status, found.refuse ? 401 : 200, kind);
+      assert.equal(response.status, found.refuse ? 400 : 200, kind);
       const data = await response.json();
-      if (found.refuse) assert.equal(data.error.type, (family === 'openai' ? OPENAI_FAILURES : FAILURES)['invalid-key'].type);
+      if (found.refuse) assert.equal(data.error.type, (family === 'openai' ? OPENAI_FAILURES : FAILURES)['no-answer'].type);
       else assert.deepEqual(JSON.parse(family === 'openai' ? data.output[0].content[0].text : data.content[0].text), empty[kind]);
     }
   });

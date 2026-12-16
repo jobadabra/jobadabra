@@ -74,3 +74,13 @@ test('a stop kept before the window opened is said as it opens, for the AI in us
   assert.match(question().textContent, /^The AI isn't working/);
   assert.equal(question().querySelector('.dialog-lead').textContent, 'Your Gemini key reached its limit.');
 });
+
+test('the same stop said again after the pop-up was closed (credit topped up, then spent again)', () => {
+  question()?.remove();
+  aiStopped({engine: 'openai', reason: 'your OpenAI key has no credit left'});
+  button('Fix in Settings').click();
+  question()?.remove();
+  aiStopped({engine: 'openai', reason: 'your OpenAI key has no credit left'});
+  assert.match(question().textContent, /^The AI isn't working/);
+});
+

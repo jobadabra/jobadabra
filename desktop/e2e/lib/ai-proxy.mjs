@@ -23,6 +23,9 @@ export const FAILURES = {
   'server-error': {status: 500, type: 'api_error', message: 'Internal server error'},
   'invalid-key': {status: 401, type: 'authentication_error', message: 'invalid x-api-key'},
   'no-credit': {status: 400, type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'},
+  // Why (17 Dec 2026, #4816 and the app-wide AI stop): an offline suite's ask with no stored answer is "no answer here", not "your key was refused": a refused key is a real
+  // AI stop now (the pop-up, lib/ai-paused.js), and a blanket 401 put it on every offline suite. A plain 400 is no stop and no retry, in the app and in the engine.
+  'no-answer': {status: 400, type: 'invalid_request_error', message: 'e2e stand-in: no stored answer for this ask'},
 };
 // -> {status, body} for a failure mode, or null for "pass the request through" (and for 'hang', which never answers).
 export function failureFor(mode) {
@@ -272,6 +275,7 @@ export const OPENAI_FAILURES = {
   'server-error': {status: 500, type: 'server_error', code: null, message: 'The server had an error while processing your request.'},
   'invalid-key': {status: 401, type: 'invalid_request_error', code: 'invalid_api_key', message: 'Incorrect API key provided'},
   'no-credit': {status: 429, type: 'insufficient_quota', code: 'insufficient_quota', message: 'You exceeded your current quota, please check your plan and billing details.'},
+  'no-answer': {status: 400, type: 'invalid_request_error', code: null, message: 'e2e stand-in: no stored answer for this ask'},   // see FAILURES['no-answer']
 };
 export function openaiFailureFor(mode) {
   const failure = OPENAI_FAILURES[mode];

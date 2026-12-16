@@ -62,7 +62,7 @@
     },
     "learn_from_form": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "organize_lines": {
@@ -143,32 +143,32 @@
     },
     "contact_asks": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "missing_facts_wording": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "question_words": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "covered_facts": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "reuse_verdict": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "question_formats": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "contact_from_cv": {
@@ -192,17 +192,17 @@
     },
     "cv_queue": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "places": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "field_redraft": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     },
     "interview": {
@@ -229,7 +229,7 @@
     },
     "role_ideas": {
       "answer": {
-        "refuse": "invalid-key"
+        "refuse": "no-answer"
       }
     }
   },

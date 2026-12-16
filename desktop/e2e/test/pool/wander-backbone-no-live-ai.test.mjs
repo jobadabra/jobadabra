@@ -49,15 +49,15 @@ test('wander resolves all seven inventoried kinds at both answer seams with no l
     const init = request(kind, kind === 'decide' ? captured : undefined);
     const found = storedAnswer(init, h.env);
     if (refused.includes(kind)) {
-      assert.deepEqual(found, {refuse: 'invalid-key'});
-      await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /invalid-key/);
+      assert.deepEqual(found, {refuse: 'no-answer'});
+      await assert.rejects(modelFetch('http://127.0.0.1:1/v1/messages', init, h.options), /no-answer/);
     } else {
       assert.ok(found.reply, `${kind} needs a real stored reply`);
       assert.deepEqual(JSON.parse(found.reply.content[0].text), empty[kind] || {0: 'software'});
       assert.deepEqual(await (await modelFetch('http://127.0.0.1:1/v1/messages', init, h.options)).json(), found.reply);
     }
     const response = await h.localFetch(`${h.proxy.url}/v1/messages`, init);
-    assert.equal(response.status, found.refuse ? 401 : 200, kind);
+    assert.equal(response.status, found.refuse ? 400 : 200, kind);
     if (found.reply) assert.deepEqual(await response.json(), found.reply);
   }
   const question = questionOf(request('decide', captured), h.env, table);
@@ -211,7 +211,7 @@ test('wander stored successes and refusals also survive the OpenAI following pro
     const init = {method: 'POST', headers: {'content-type': 'application/json'},
       body: JSON.stringify({model: 'test', input: 'different profile', prompt_cache_key: `jobadabra-${kind}`})};
     const response = await h.localFetch(`${h.openaiProxy.url}/v1/responses`, init);
-    assert.equal(response.status, refused.includes(kind) ? 401 : 200, kind);
+    assert.equal(response.status, refused.includes(kind) ? 400 : 200, kind);
     if (empty[kind]) assert.deepEqual(JSON.parse((await response.json()).output[0].content[0].text), empty[kind]);
   }
   h.assertNoLive();

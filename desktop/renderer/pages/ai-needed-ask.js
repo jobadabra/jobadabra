@@ -36,9 +36,11 @@ export function listenForAiStops({openAi, builtIn = () => '', settings = () => (
   const show = stop => {
     if (!stop?.reason || said === stop.engine + stop.reason) return;
     said = stop.engine + stop.reason;
-    const again = answer => { said = ''; if (!answer?.ok) show({engine: stop.engine, reason: answer?.error || stop.reason}); };
-    askAiGuard({reason: stop.reason, where: 'stopped', builtIn: stop.engine === 'free' ? '' : builtIn(), onFix: openAi,
-      onRetry: () => window.pilot.useAiEngine(stop.engine).then(again, again), onBuiltIn: () => window.pilot.useAiEngine('free').then(again, again)});
+    const again = answer => { if (!answer?.ok) show({engine: stop.engine, reason: answer?.error || stop.reason}); };
+    // Closed in any way, the same stop may come back later (credit topped up, then spent again): main tells each new stop once (lib/ai-paused.js), so it is said again then.
+    const closed = then => (...args) => { said = ''; return then(...args); };
+    askAiGuard({reason: stop.reason, where: 'stopped', builtIn: stop.engine === 'free' ? '' : builtIn(), onFix: closed(openAi),
+      onRetry: closed(() => window.pilot.useAiEngine(stop.engine).then(again, again)), onBuiltIn: closed(() => window.pilot.useAiEngine('free').then(again, again))});
   };
   window.pilot.onAiStopped?.(show);
   const kept = settings()?.aiPaused;   // a stop the app kept before this window opened

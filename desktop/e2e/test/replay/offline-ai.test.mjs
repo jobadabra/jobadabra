@@ -116,7 +116,7 @@ test('offline proxies outside backbone refuse before stored answers, relays, bro
         [proxies.proxy, '/v1/messages', known],
         ...(proxies.openaiProxy ? [[proxies.openaiProxy, '/v1/responses', {input: 'unknown', stream: true}]] : [])]) {
         const response = await fetch(`${proxy.url}${endpoint}`, {method: 'POST', headers, body: JSON.stringify(body)});
-        assert.equal(response.status, 401);
+        assert.equal(response.status, 400);
         assert.ok((await response.json()).error);
       }
       assert.equal(proxies.proxy.stats.calls, family === 'openai' ? 3 : 2);

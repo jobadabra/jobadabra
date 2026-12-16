@@ -23,8 +23,8 @@ export function setupBackgroundAnswer(body, previous) {
   if (properties.profile_markdown && properties.goals) return JSON.stringify(WIZARD_DRAFT);
   if (properties.jobs && properties.education && properties.links) return CV_TRANSCRIPT;
   const how = properties.facts?.items?.properties?.how?.enum || [];
-  // Why (31 Oct 2026, #2659): cv_queue has a declared invalid-key fixture; never send this optional background read to a live relay.
-  if (Object.keys(properties).length === 1 && how.includes('stated') && how.includes('inferred')) return {refuse: 'invalid-key'};
+  // Why (31 Oct 2026, #2659): cv_queue has a declared refusal fixture; never send this optional background read to a live relay. 'no-answer', not a refused key (17 Dec 2026: a refused key is an AI stop now).
+  if (Object.keys(properties).length === 1 && how.includes('stated') && how.includes('inferred')) return {refuse: 'no-answer'};
   return previous?.(body) ?? null;
 }
 

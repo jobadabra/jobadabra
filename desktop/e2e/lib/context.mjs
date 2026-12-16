@@ -59,8 +59,8 @@ export async function contextAiKeys({offlineAi = false, light = false, family, e
 export async function contextAiProxies({offlineAi = false, family, liveAi = false}) {
   const offline = {target: 'http://127.0.0.1:1'};
   const proxy = await startAiProxy({delayMs: 0, live: liveAi, credentials: {[APP_AI_ALIAS]: offlineAi ? '' : testKey(process.env, 'api', family), [FREE_AI_ALIAS]: offlineAi ? '' : testKey(process.env, 'api', family)}, ...(offlineAi ? offline : aiProvider(process.env, 'app').provider === 'codex' && isCi() ? {kind: 'app-codex', relay: answerViaBroker} : family === 'free' ? {target: process.env.E2E_FREE_AI_URL, kind: 'app-free'} : {})});
-  // Why (29 Oct 2026, ap): backbone must reach declared answers and fail unknown kinds by name; other offline modes keep the blanket refusal for background asks (59 in Settings run 40930376557).
-  if (offlineAi && answersMode() !== 'backbone') proxy.setCanned(() => ({refuse: 'invalid-key'}));
+  // Why (29 Oct 2026, ap; 17 Dec 2026, owner "Change the tests"): backbone must reach declared answers and fail unknown kinds by name; other offline modes keep the blanket refusal for background asks (59 in Settings run 40930376557), as "no stored answer" since a refused key became an AI stop (run 49880261696).
+  if (offlineAi && answersMode() !== 'backbone') proxy.setCanned(() => ({refuse: 'no-answer'}));   // no stored answer, never a refused key (FAILURES['no-answer'])
   const openaiProxy = family === 'openai' ? await startAiProxy({target: offlineAi ? offline.target : 'https://api.openai.com', kind: 'app-openai', credentials: {[APP_AI_ALIAS]: offlineAi ? '' : testKey(process.env, 'openai', family)}, metered: /\/responses(\?|$)/, shape: 'openai', follow: proxy, live: liveAi}) : null;
   return {proxy, openaiProxy};
 }
