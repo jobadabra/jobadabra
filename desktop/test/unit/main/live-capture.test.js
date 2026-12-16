@@ -106,6 +106,6 @@ test('an ask is noted the moment it arrives, before the AI answers (asks.jsonl: 
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'asks.jsonl'), 'utf8').trim().split('\n')[1]).route, '/extension/account-judge', 'the form judge\'s ask is noted too (the page as it saw it)');
   assert.equal(noteAsk('https://x.example/', {env: {}}), false);
   const source = fs.readFileSync(new URL('../../../lib/server-pages.js', import.meta.url), 'utf8');
-  assert.ok(source.indexOf('noteAsk(') > 0 && source.indexOf('noteAsk(') < source.indexOf('await askUnlessPaused(storage, () => decide('), 'the page-kind route notes the ask before it asks the AI');
+  assert.ok(source.indexOf('noteAsk(') > 0 && source.indexOf('noteAsk(') < source.indexOf('await askUnlessPaused(storage, body?.retry === true, () => decide('), 'the page-kind route notes the ask before it asks the AI');
   assert.ok(source.indexOf("noteAsk(body?.sketch?.url, {route: '/extension/account-judge'})") > source.indexOf('export async function decideAccountJudge'), 'the form judge route notes its ask too');
 });

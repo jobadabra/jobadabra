@@ -25,7 +25,7 @@ export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine |
 /** The AI in use stopped on its last call and the stop still holds (lib/ai-paused.js pausedNow): the stop's own words, the fix where that AI is set up. */
 function heldTrouble(settings, engine, now) {
   const held = pausedNow(settings, engine, now);
-  return held && {reason: stopReason(held, getLocale()), fix: ENGINE[engine]?.program ? 'cli' : 'change', engine, retry: true};
+  return held && {reason: stopReason(held, getLocale()), fix: ENGINE[engine]?.program ? 'cli' : 'change', engine, retry: true, held: true};
 }
 
 /**
@@ -65,10 +65,10 @@ export const planTrouble = storage => { const trouble = aiTrouble(storage); retu
 export function aiNeed(storage, options = {}) {
   const trouble = aiTrouble(storage, options);
   if (!trouble) return null;
-  const {reason, fix, engine, retry} = trouble;
+  const {reason, fix, engine, retry, held = false} = trouble;
   const kept = storage.settings().aiPrevious || '';
   const previous = kept && kept !== inUse(storage.settings()) ? kept : '';
-  return {ok: false, needsAi: true, reason, fix, engine, retry, previous, error: t('aiSwitch.notReady', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)})};
+  return {ok: false, needsAi: true, reason, fix, engine, retry, ...(held ? {held} : {}), previous, error: t('aiSwitch.notReady', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)})};
 }
 
 /** The question's fields for a task that adds them to its own answer (Focus, leads): all of aiNeed's but ok and error; {} when the AI can run. */

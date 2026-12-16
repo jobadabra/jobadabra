@@ -109,8 +109,9 @@ function aiStoppedOf(storage, {aiStopped, held}) {
   return {aiStopped: {reason: aiStopped}};
 }
 // The AI in use is known paused (lib/ai-paused.js pausedNow): the fill stops before any AI call, with the words of a fresh stop (owner's bug, 17 Dec 2026, via coordinator 27).
-async function askUnlessPaused(storage, ask) {
-  const held = pausedNow(storage.settings?.(), engineOf(storage));   // a stand-in store with no settings holds nothing
+// Why (17 Dec 2026, owner: "Add Try again"): a fill on a tab whose AI stopped (extension/ai-stopped.js) is the person's Try again: it asks the AI once.
+async function askUnlessPaused(storage, retry, ask) {
+  const held = !retry && pausedNow(storage.settings?.(), engineOf(storage));   // a stand-in store with no settings holds nothing
   if (!held) return ask();
   appLog('extension', 'page kind: not asked, the AI in use is paused', {reason: held.reason});
   return {error: 'the AI in use is paused', aiStopped: held.reason, held: true};
@@ -151,7 +152,7 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
     return {kind: 'form', role: 'form', confidence: 1, by: 'night', rung: 1, signal: 'confident', shape: shapeOf, applyButton: '', accountStep: ''};
   }
   if (!body?.forget) noteAsk(body?.url);   // the moment of the ask, for the e2e capture only (lib/live-capture.js)
-  const answer = await askUnlessPaused(storage, () => decide(client === undefined ? aiClient(storage, {lane: 'page'}) : client, sketchBody(body), kindCache, {fresh: body?.fresh === true, digest: body?.digest === true, learned: shape => ladderLookup(learnt, shape)}));   // frames: the hosts of visible frames (a bot check), lib/page-kind.js
+  const answer = await askUnlessPaused(storage, body?.retry === true, () => decide(client === undefined ? aiClient(storage, {lane: 'page'}) : client, sketchBody(body), kindCache, {fresh: body?.fresh === true, digest: body?.digest === true, learned: shape => ladderLookup(learnt, shape)}));   // frames: the hosts of visible frames (a bot check), lib/page-kind.js
   if (kindWorthSaying(answer)) appLog('extension', answer.kind && !answer.error ? `page kind: ${answer.kind}` : `page kind: none (${answer.error || 'no answer'}), the structure rule decides`,
     {shape: answer.shape || '', by: answer.by || '', rung: answer.rung ?? null, confidence: answer.confidence ?? null, ...(answer.usd != null ? {usd: answer.usd} : {}), ...(answer.botCheck ? {botCheck: true} : {}), ...(answer.retried ? {retried: true} : {}), ...(answer.applyBy ? {applyBy: answer.applyBy} : {}), frames: Array.isArray(body?.frameCandidates) ? body.frameCandidates.length : 0, ...(Number.isInteger(answer.formFrame) && answer.formFrame >= 0 ? {formFrame: answer.formFrame} : {}), ...(body?.digest === true ? {digest: true} : {}), ...(answer.dropped ? {dropped: answer.dropped} : {})});   // applyBy 'other' and a dropped address are listed with the shape, never silent
   if (answer.digestSaid) appLog('extension', digestLine(answer.digestSaid), {shape: answer.shape || ''});   // the digest's validated answer: ids and fixed words only

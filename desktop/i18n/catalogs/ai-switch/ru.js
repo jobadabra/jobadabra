@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} пока не используется.",
   "stays": "Ваш ИИ остаётся {name}.",
   "fixInSettings": "Исправить в настройках",
+  "tryAgain": "Повторить",
   "stayAndFix": "Остаться и исправить",
   "useBuiltIn": "Использовать {name}"
 };

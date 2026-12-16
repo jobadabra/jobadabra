@@ -14,7 +14,7 @@ import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fi
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
 import {PAGE_FILES, apiFor, clickCombos, settings, withFillSettings} from './flow.js';
-import {noteAiAnswer} from './ai-stopped.js';
+import {aiStoppedOn, noteAiAnswer} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
@@ -110,7 +110,7 @@ export async function askKind(tab, {fresh = false, digest = false, shadow = fals
   try {
     const config = await settings();
     if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return null;   // your own Worker: no app to ask
-    const answer = await Promise.race([apiFor(tab.id, config, '/extension/page-kind', {method: 'POST', body: JSON.stringify({url: tab.url.split('#')[0], ...(fresh ? {fresh: true} : {}), ...(noEffectOf(fillKey(tab.id, tab.url)).length ? {noEffect: noEffectOf(fillKey(tab.id, tab.url))} : {}), ...(digest ? {digest: true, candidates: await trace('candidates', () => candidatesOf(tab.id))} : {}), ...sketch})}),
+    const answer = await Promise.race([apiFor(tab.id, config, '/extension/page-kind', {method: 'POST', body: JSON.stringify({url: tab.url.split('#')[0], ...(fresh ? {fresh: true} : {}), ...(aiStoppedOn(tab.id) ? {retry: true} : {}), ...(noEffectOf(fillKey(tab.id, tab.url)).length ? {noEffect: noEffectOf(fillKey(tab.id, tab.url))} : {}), ...(digest ? {digest: true, candidates: await trace('candidates', () => candidatesOf(tab.id))} : {}), ...sketch})}),
       new Promise(resolve => setTimeout(() => resolve(null), 40000))]);   // a first visit asks the AI cold (the app's AI is the `claude` command: 5-25 s); the structure rule decides only after this, and a wrong rule costs more than the wait
     if (answer == null) decide('fill', 'page kind: the app gave no answer in time', {ms: Date.now() - askedAt, digest});   // an answer WITH an error is the app's own line (server-pages.js)
     if (shadow) return answer;   // the dead-end question in shadow: no climb signal, any answer (an unsure or failed one too) goes to its log

@@ -37,20 +37,20 @@ let dialog = null;
  * or the setup's AI step: Stay and fix -> onFix; Use <builtIn> -> onBuiltIn, shown unless builtIn is '', the AI in use being Built-in AI already). Esc is like the fix.
  * -> the dialog (tests read it).
  */
-export function askAiGuard({reason, where = 'task', builtIn = '', onFix = () => {}, onBuiltIn = () => {}}) {
+export function askAiGuard({reason, where = 'task', builtIn = '', retry = false, onFix = () => {}, onBuiltIn = () => {}, onRetry = () => {}}) {
   dialog?.remove();
   dialog = el('dialog', 'panel-dialog ai-guard');
   dialog.id = 'ai-switch-guard';   // its name in the pop-up counts (popup-events.js)
   const form = el('form');
   form.method = 'dialog';
   const foot = el('div', 'dialog-foot');
-  const buttons = where === 'task' ? [['fix', t('aiSwitch.fixInSettings')]] : [['fix', t('aiSwitch.stayAndFix')], builtIn && ['builtin', t('aiSwitch.useBuiltIn', {name: builtIn})]].filter(Boolean);
+  const buttons = where === 'task' ? [...(retry ? [['retry', t('aiSwitch.tryAgain')]] : []), ['fix', t('aiSwitch.fixInSettings')]] : [['fix', t('aiSwitch.stayAndFix')], builtIn && ['builtin', t('aiSwitch.useBuiltIn', {name: builtIn})]].filter(Boolean);
   buttons.forEach(([value, label], i) => foot.append(Object.assign(el('button', i === buttons.length - 1 ? 'primary' : 'secondary', label), {value})));
   form.append(el('h2', '', t('aiSwitch.guardTitle')), el('p', 'dialog-lead', t('aiSwitch.guardLead', {reason: reason.charAt(0).toUpperCase() + reason.slice(1)})), foot);
   dialog.append(form);
   document.body.append(dialog);
   dialog.returnValue = '';
-  dialog.onclose = () => (dialog.returnValue === 'builtin' ? onBuiltIn : onFix)();   // Esc: like the fix (nothing switches)
+  dialog.onclose = () => ({builtin: onBuiltIn, retry: onRetry}[dialog.returnValue] || onFix)();   // Esc: like the fix (nothing switches)
   for (const button of foot.querySelectorAll('button')) button.addEventListener('click', event => { event.preventDefault(); dialog.returnValue = button.value; dialog.close?.(); if (!dialog.close) dialog.onclose(); });
   dialog.showModal?.();
   return dialog;

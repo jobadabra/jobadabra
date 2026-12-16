@@ -98,6 +98,7 @@ export function registerSetupHandlers(ctx) {
   // Why (17 Dec 2026, coordinator 27): a person who fixed the AI (credit added, signed in) is never held out for the stop's hour: saving the AI in Settings,
   // the same one or another, or a new key for it, clears the kept stop, and the next start asks the AI once (lib/ai-paused.js).
   const unpaused = {aiPaused: null};
+  ipcMain.handle('aiRetry', () => { storage.saveSettings(unpaused); appLog('ai', 'Try again: the kept AI stop is forgotten', {decidedBy: 'the person: Try again'}); return true; });   // the AI question's Try again (preload.cjs)
   ipcMain.handle('setAiEngine', (_, choice, options = {}) => {
     if (!claudeCode.ENGINES.includes(choice)) throw new Error(`Unknown AI engine: ${choice}`);
     // An API key AI is never saved without its key (owner, 11 Dec 2026: "It should be not possible to save the AI settings, without AI key being set"): the key is saved first.

@@ -24,6 +24,7 @@ export default {
   "notInUse": "{name} wird noch nicht genutzt.",
   "stays": "Deine KI bleibt {name}.",
   "fixInSettings": "In den Einstellungen beheben",
+  "tryAgain": "Erneut versuchen",
   "stayAndFix": "Bleiben und beheben",
   "useBuiltIn": "{name} verwenden"
 };

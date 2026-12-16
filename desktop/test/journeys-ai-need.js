@@ -65,6 +65,7 @@ test('scenario: the Gemini key is over its quota: the fill stops at its first AI
   const page = {url: 'https://jobs.example.test/acme/1/application', controls: []};
   assert.deepEqual((await decidePageKind(storage, page, {decide, client: null})).aiStopped, {reason: 'limit'});
   assert.deepEqual([(await decidePageKind(storage, page, {decide, client: null})).aiStopped, calls], [{reason: 'limit'}, 1], 'the next fill stops before any AI call');
+  assert.equal((await decidePageKind(storage, {...page, retry: true}, {decide, client: null}), calls), 2, 'Try again (a fill on the stopped tab) asks the AI once');
   const handles = new Map();
   registerApplyHandlers({DEMO: false, extensionGate: () => null, allowanceBlock: async () => null, needsNotion: () => null, aiNeeded: () => aiNeed(storage),
     claudeConsent: async () => true, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, log: () => {}, here: process.cwd(), storage, toWindow: () => {}, track: () => {}, shell: {},
