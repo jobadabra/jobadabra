@@ -55,11 +55,11 @@ export function tour() {
   void Promise.resolve(window.pilot.discovery?.({ask: 'take'})).catch(() => {});   // the day's one unasked thing (popup-slot.js)
   showTour();
 }
-/** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). With `own` stops it is a mini-tour of the page on screen (pages/mini-tours.js): `ended(answer)` hears 'opened' (Done pressed on the last stop) or 'not-now' (Skip, Esc); nothing when the person went on working or the stops ran out by themselves: nobody may have looked. */
 /** Where a stop puts the card beside its target (menu-tour.js cardSpot): each placement a stop names, false otherwise. */
 const placement = stop => Object.fromEntries(['under', 'inside', 'beside', 'before', 'after'].map(how => [how, !!stop[how]]));
 /** The tour card's button: Next, then Done on the menu tour's last stop and "Got it" on a mini-tour's (owner via 27, 17 Dec 2026). */
 const nextLabel = (last, mini) => (!last ? t('pagesCommon.next') : mini ? t('pagesProfile.gotIt') : t('pagesCommon.done'));
+/** Draws the tour now, whether it was seen or not (the picture tool and tests call it through __jp). With `own` stops it is a mini-tour of the page on screen (pages/mini-tours.js): `ended(answer)` hears 'opened' (Done pressed on the last stop) or 'not-now' (Skip, Esc); nothing when the person went on working or the stops ran out by themselves: nobody may have looked. */
 export function showTour({own = null, ended = null} = {}) {
   const present = selector => { const node = document.querySelector(selector); return !!node && !node.closest('[hidden]') && node.offsetParent !== null; };
   const stops = own ? own.filter(stop => present(stop.target)) : stopsFor(present, setUp({state: shared.state}));

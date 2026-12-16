@@ -161,7 +161,8 @@ function addSessionExits(addNode) {
     openView('sessions'); shared.stopPinnedUntil = Date.now() + 30 * 1000; $('ss-stop').hidden = false;
     setTimeout(() => { $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil); }, 30 * 1000 + 100);   // a later reveal moved the pin: the first timer must not hide it early
   });
-  if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => openView('sessions'), {target: $('ss-more').querySelector('button') || $('ss-more')});   // the button lives in the header's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
+  // Cancel all is pressed from the session ⋯, which sits in the drawer's footer: the entry opens the drawer too (pages/applying-page.js).
+  if ($('ss-cancel-all').dataset.offered) addNode($('ss-cancel-all'), 'Sessions', finalText('nav3'), finalText('nav4'), 'cancel all clear every applications sessions stop end close', () => { openView('sessions'); document.dispatchEvent(new Event('session-drawer-open')); }, {target: $('ss-more').querySelector('button') || $('ss-more')});   // the button lives in the header's ⋯ (owner, 9 Dec 2026): Enter brings you to ⋯, never presses
 }
 /** ⌘K "Score found jobs": listed only while found jobs have no score and no scoring queue runs; the same press as a row's "Score" (an event, as Re-score's: jobs.js answers it). */
 function addScoreFoundCommand(add) {

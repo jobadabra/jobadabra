@@ -117,5 +117,6 @@ export function init(given) {
   document.addEventListener('keydown', event => { if (escCloses(event)) closeDrawer(); });
   document.querySelector('.nav[data-view="sessions"]')?.addEventListener('click', closeDrawer);   // the menu's Applying is the list, not the last session
   onLeaveView('sessions', closeDrawer);
+  document.addEventListener('session-drawer-open', () => { if ($('ss-more').firstChild) openDrawer(); });   // ⌘K Cancel all: its ⋯ is in the drawer's footer (pages/nav.js)
   $('ss-empty-applied').addEventListener('click', () => deps.applied());
 }
