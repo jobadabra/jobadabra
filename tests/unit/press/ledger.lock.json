@@ -37,7 +37,7 @@
  },
  "L10": {
   "gets": "every press starts the job boards at second 0 in their own lane; the first-jobs step reads employer sites and scores them without waiting for the boards",
-  "hash": "1dcbdae5a43fdf79"
+  "hash": "1e491d86d9eac43b"
  },
  "L11": {
   "gets": "no AI round is forced per board, so scoring starts early",
@@ -49,7 +49,7 @@
  },
  "L13": {
   "gets": "jobs found earlier and never scored are scored from the run's first second, in one list with the new ones, the nearest first",
-  "hash": "cf4b80aecdd6e012"
+  "hash": "aa2b2f490dfa5bf7"
  },
  "L14": {
   "gets": "among jobs in your places, the ones nearest your best place come first",
@@ -137,7 +137,7 @@
  },
  "L35": {
   "gets": "a repeat Find jobs run scores its waiting jobs beside the search: the employer sites are read while they are scored",
-  "hash": "20636c195d146f60"
+  "hash": "76ec6e3816f72321"
  },
  "L36": {
   "gets": "a repeat Find jobs run starts the job boards first and reads the employer sites beside them, not after them",

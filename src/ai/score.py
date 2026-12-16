@@ -246,7 +246,7 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all',
     from ..time_budget import best_first
     from ..press import rank
     ordered = rank.jobs([job for _, job in pending], rank.fresh, reverse=True)                      # newest first
-    ordered = best_first(ordered, memo)                                                             # your best places first
+    ordered = best_first(ordered) if memo is None else best_first(ordered, memo)                    # your best places first
     from ..sources import feeds
     from . import title_triage
     close = title_triage.near(feeds._SEARCH)   # titles the AI sort called a close neighbour of the person's work (listed once scored: src/desktop_jobs.py)
