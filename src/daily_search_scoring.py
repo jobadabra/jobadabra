@@ -41,6 +41,7 @@ def score_beside(args, stores, db, run, read_profile, hidden, dismissed, time_bu
     scorer.begin()   # from here the slice of a first press scores nothing itself: this scorer takes every job (src/first_jobs.py _Scoring)
     total, stop, lock, closed, owed = {}, threading.Event(), threading.Lock(), [False], [taken]   # owed: one count for every round in flight (IN_FLIGHT)
     syncing = threading.Lock()
+    memo = {}   # each job's closeness for this scorer's picks (job_rank.remembered): one table per run, never module state
 
     def synced(*given):
         """sync_partial for the rounds in flight, one at a time: they share the Notion store (src/stores/beside.py), and two writes at once could add a job twice.
@@ -71,12 +72,12 @@ def score_beside(args, stores, db, run, read_profile, hidden, dismissed, time_bu
         # waiting jobs only until they are paid; they no longer take a first round of their own.
         def pick(only_waiting):
             if not only_waiting:
-                ids, level = next_batch(own_db, profile, hidden, earlier, BATCH, args.score_max + taken)
+                ids, level = next_batch(own_db, profile, hidden, earlier, BATCH, args.score_max + taken, memo=memo)
                 with lock:
                     owed[0] -= sum(1 for job_id in ids if job_id in earlier)
                 return ids, level
             with lock:   # past the end, what is owed and the pick are one step: the rounds in flight never take more than is owed between them (code review of IN_FLIGHT)
-                ids, level = next_batch(own_db, profile, hidden, earlier, min(BATCH, owed[0]), args.score_max + taken, True) if owed[0] > 0 else ([], slots.LATER)
+                ids, level = next_batch(own_db, profile, hidden, earlier, min(BATCH, owed[0]), args.score_max + taken, True, memo) if owed[0] > 0 else ([], slots.LATER)
                 owed[0] -= len(ids)
             return ids, level
         drain(stop, pick, lambda ids, level: score_batch(own_db, own_stores, ids, level), time_budget.ended, owing=lambda: owed[0] > 0)
@@ -103,13 +104,13 @@ def _stay(db, jobs):
     return [job for job in jobs if feeds.keep_open({**job, 'remote': 'remote' in (job.get('work_mode') or '').lower()})]
 
 
-def next_batch(db, profile, hidden, earlier, size, ceiling, only_waiting=False):
+def next_batch(db, profile, hidden, earlier, size, ceiling, only_waiting=False, memo=None):
     """-> (ids, level): up to `size` jobs the scorer has not claimed, from the head of the one ranked list (score.queue: your places, distance, closeness), claimed now
     (at most `ceiling` in the run); `only_waiting`: the ones that waited before the run began (`earlier`: their ids) only. A batch is of the head's kind: this run's jobs
     at SCORE, or the waiting ones at LATER, so their calls never queue ahead of the employer naming (L35); a batch is never both. It is filled with that kind from
     the next 2 × size of the list (code review of sf 2/8: a list that alternates kinds made rounds of one job, a quarter of the AI's slots); a job of the other kind
-    in that window is at the head of the next pick."""
-    queue = score.queue(db, _stay(db, to_score(db, hidden)), profile, scope='new')
+    in that window is at the head of the next pick. memo: the run's closeness table (job_rank.remembered), so ~100 picks do not each rank every job's words again."""
+    queue = score.queue(db, _stay(db, to_score(db, hidden)), profile, scope='new', memo=memo)   # memo: the run's closeness table, kept between picks
     free = [job_id for job_id in scorer.unclaimed([job['id'] for job in queue]) if not only_waiting or job_id in earlier]
     if not free:
         return [], slots.SCORE

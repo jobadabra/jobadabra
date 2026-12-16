@@ -17,18 +17,20 @@ del _name, _fn
 STAGES, NOUN, WORDS, SEARCH_AT = Clock.STAGES, Clock.NOUN, Clock.WORDS, Clock.SEARCH_AT
 
 
-def best_first(jobs):
+def best_first(jobs, memo=None):
     """Jobs in your best places first (Search settings "Best places"), then the nearest to them, then the closest to your search (src/job_rank.py:
     your role words, level and skills), the order kept otherwise: a short search spends its time on them.
     Why (#2918, owner 5 Nov 2026: "One clear order first"): a place word cannot tell "Haute-Garonne, France" (Toulouse's own area) from Paris, both
-    "in"; geo's stored place answers, or Eurostat's point of a EURES area, can (near_best). A location never placed sorts after the placed ones, as before among themselves."""
+    "in"; geo's stored place answers, or Eurostat's point of a EURES area, can (near_best). A location never placed sorts after the placed ones, as before among themselves.
+    memo: a {} the caller keeps for one run (the search's scorer picks ~100 times from ~2,000 jobs): each job's closeness is worked out once per search wording
+    (job_rank.remembered), the order is the same."""
     from .paths import load_search_config, place_regex
-    from .job_rank import ranker
+    from .job_rank import ranker, remembered
     from .press import rank
     search = load_search_config()
     tops = (search.get('locations') or {}).get('top_tier') or []
     best = place_regex(tops or [r'(?!x)x'])
-    closeness, near = ranker(search), near_best(tops)
+    closeness, near = remembered(ranker(search), search, memo), near_best(tops)
     from .sources import feeds
     def in_best_place(job):   # Claude's answer when it placed the location (src/ai/place_triage.py), else the best places' words
         verdict = feeds.place_of(job)

@@ -112,10 +112,10 @@ class SearchCharacterization(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.addCleanup(self.join_scorer)   # registered last, so it runs first: before the patches and the temp folder go
 
-    def next_batch(self, db, profile, hidden, earlier, size, ceiling, only_waiting=False):
+    def next_batch(self, db, profile, hidden, earlier, size, ceiling, only_waiting=False, memo=None):
         """The scorer beside the search picks only jobs that waited, except in that scorer's own tests (self.beside). Why (ts, 10 Nov 2026; sf 2/8): this file's
         search is instant, so a job may land between any snapshot and the pick; asking for waiting ones only, before the claim, holds whatever the thread's timing."""
-        return self.real_next_batch(db, profile, hidden, earlier, size, ceiling, only_waiting or not self.beside)
+        return self.real_next_batch(db, profile, hidden, earlier, size, ceiling, only_waiting or not self.beside, memo)
 
     def join_scorer(self):
         """Waits for the scorer thread the search started (src/daily_search_scoring.py `_beside`).
