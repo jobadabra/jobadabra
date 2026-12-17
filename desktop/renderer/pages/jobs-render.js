@@ -28,8 +28,7 @@ import {sessionState, refreshSessions, sessionFor, sessionList, sessionsLoaded} 
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
-import {jobPlace} from '../targets.js';
-import {createStaleRows} from '../jobs-stale.js';
+import {jobPlace} from '../targets.js'; import {createStaleRows} from '../jobs-stale.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
 import {scoreBucket} from '../intel.js';
 import {askWhy} from './dismiss-reason.js';
@@ -73,10 +72,7 @@ async function tailorNow(job) {
 const busyNotes = new Map();
 const claudeStarted = new Set();
 
-// A session that changed while Jobs was hidden (a Cancel from the Applying drawer) leaves Jobs' rows out of date: opening Jobs redraws them (renderer/jobs-stale.js).
-const staleRows = createStaleRows({shown: () => !document.querySelector('.view[data-view="jobs"]')?.hidden, render: () => renderJobs()});
-document.addEventListener('sessions-loaded', () => { renderStuck(); staleRows.sessionsChanged(); });
-document.addEventListener('page-opened', event => staleRows.pageOpened(event.detail));
+const staleRows = createStaleRows({shown: () => !document.querySelector('.view[data-view="jobs"]')?.hidden, render: () => renderJobs()}); document.addEventListener('sessions-loaded', () => { renderStuck(); staleRows.sessionsChanged(); }); document.addEventListener('page-opened', event => staleRows.pageOpened(event.detail));   // rows out of date behind Applying: redrawn when Jobs opens (renderer/jobs-stale.js)
 
 const COUNTS_ALL = new Set(['interviews']);   // a counter whose jobs are applications too (Applied is the menu's list, jobs-view.js statClick)
 /**
