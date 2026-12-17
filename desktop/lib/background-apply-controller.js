@@ -71,7 +71,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
   // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
   // in a row stop the hung browser and start a verified one (lib/browser-unanswered.js); a job it held is retried once there, then handed back.
-  const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: () => serial(async () => (await browserOf().kill?.()) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner)), log});
+  const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: () => serial(async () => ((await browserOf().kill?.()) || !(await browserOf().running?.())) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner)), log});   // a dead one is only started
   const wakeBrowser = what => { health.wake(what); };
   reader.onReady?.(() => wakeBrowser('triage'));   // a read that can be handed out (lib/triage-reader.js onReady)
   const judgments = new Map();

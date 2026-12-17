@@ -89,3 +89,20 @@ test('the controller restarts a hung browser from its own wakes and hands held j
   await controller.sweepStalled();
   assert.ok(calls.includes('handed browser_session_unavailable'), 'still held on the fresh browser: handed back');
 });
+
+test('a dead browser (killed, none running, not this app\'s own child) is started again by the same sweep, with nothing new queued', async () => {
+  let at = Date.parse('2026-12-17T07:16:00Z'), alive = false;
+  const calls = [], records = new Map([['p1', {id: 'p1', url: 'https://jobs.example.test/p', background: {state: 'preflight', mode: 'auto'}, outcome: ''}]]);
+  const controller = createBackgroundApplyController({}, {
+    store: {read: async () => ({session: 'p1', mode: 'auto', chosenAt: 'c1', state: 'preflight', owner: 'o1', manualOverride: false}), handoff: async () => ({ok: true})},
+    browser: {start: async () => { calls.push('start'); alive = true; return {owner: 'o1'}; }, wake: () => (alive ? Promise.resolve(true) : Promise.reject(Object.assign(new Error('fetch failed'), {code: 'ECONNREFUSED'}))),
+      kill: async () => false, running: async () => alive},
+    terminals: {list: () => [...records.values()], record: id => records.get(id) || null, report: () => {}},
+    config: () => ({mode: 'auto', chosenAt: 'c1', auto: {waitMin: 1}}), now: () => at, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
+  await controller.sweepStalled();
+  at += HELD_MS;
+  await controller.sweepStalled();
+  at += 30000;
+  await controller.sweepStalled();
+  assert.deepEqual(calls, ['start'], 'no kill needed: a fresh browser is started');
+});
