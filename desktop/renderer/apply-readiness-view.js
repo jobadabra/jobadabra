@@ -92,3 +92,12 @@ export function accountOf(job, read, rows = []) {
     || list.find(item => company && (item.companies || []).some(name => lower(name) === company)) || null;
   return {need, saved: row ? {host: String(row.host), email: String(row.email || ''), state: String(row.state || '')} : null};
 }
+
+/**
+ * Where a queue press goes (#4850 review). `hidden`: a wanted question held on the form only (a consent or one-job verdict), `keys`: the wanted items the queue holds,
+ * `fallback`: the caller can open the form (Ready to send). -> 'queue' | 'queue-and-name' (the queue for the rest, a toast names the form-only one) | 'form' | 'elsewhere'.
+ */
+export function queueRoute({hidden, keys, fallback}) {
+  if (keys.length) return fallback && hidden ? 'queue-and-name' : 'queue';
+  return fallback && hidden ? 'form' : 'elsewhere';
+}

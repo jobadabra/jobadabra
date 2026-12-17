@@ -3,7 +3,7 @@
 // two new parts read the same check. renderer/apply-readiness-view.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accountOf, fixAllOf, menuItemOf, readinessOf} from '../../../renderer/apply-readiness-view.js';
+import {accountOf, fixAllOf, menuItemOf, queueRoute, readinessOf} from '../../../renderer/apply-readiness-view.js';
 
 const clean = {eligible: true, captcha: false, login: false, accountCreation: false};
 const READS = {
@@ -87,4 +87,12 @@ test('every to-do gets its one button: the site for a sign-in, an account or a c
   assert.deepEqual(fixAllOf(todo.filter(item => item.kind === 'answer')), {count: 1, first: {queue: 'learned', label: 'How did you perform in mathematics at high school?', labels: ['How did you perform in mathematics at high school?'], asked: ['How did you perform in mathematics at high school?'], others: [], otherAsked: []}});
   assert.equal(fixAllOf(readinessOf(READS.login).todo), null, 'a sign-in alone has no queue to fix');
   assert.equal(readinessOf(READS.details).blocked, false, 'a question in the queue is not the posting that blocks');
+});
+
+test('a job mixing a form-only question with a queueable one still opens the queue, and names the other (#4850 review)', () => {
+  const fallback = () => {}, hidden = 'Please confirm your Data Consent choice for this application';
+  assert.equal(queueRoute({hidden, keys: ['q-hobbies'], fallback}), 'queue-and-name');
+  assert.equal(queueRoute({hidden, keys: [], fallback}), 'form');
+  assert.equal(queueRoute({hidden: undefined, keys: ['q-hobbies'], fallback}), 'queue');
+  assert.equal(queueRoute({hidden, keys: [], fallback: undefined}), 'elsewhere', 'the Jobs drawer without a fallback keeps its own way');
 });

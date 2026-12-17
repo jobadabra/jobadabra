@@ -6,6 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {keyOf} from '../question-filter.js';
 import {jobPlace} from '../targets.js';
+import {queueRoute} from '../apply-readiness-view.js';
 import {nextPart} from '../job-drawer/drawer-actions.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {openDetailsTab, openQuestionReview} from './question-review.js';
@@ -62,12 +63,15 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   if (!queued?.ok) window.pilot?.uiLog?.('readiness: the job\'s questions were not added to the queue', String(queued?.reason || queued?.error || 'refused').slice(0, 200));   // the queue still opens as it is, never claiming the items are in it
   await loadQuestions({force: true});
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
-  if (fallback && (queued?.unavailable || []).some(question => wanted.includes(question))) { await elsewhere(job, queue, labels, asked, fallback); return; }
+  const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
   const other = queue === 'details' ? 'learned' : 'details';
   const mine = labels.map((label, at) => keyFor(questionsNow(), queue, label) || keyFor(questionsNow(), queue, asked[at] || label)).filter(Boolean);
   const keys = [...mine, ...others.map((label, at) => keyFor(questionsNow(), other, label) || keyFor(questionsNow(), other, otherAsked[at] || label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
-  if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await elsewhere(job, queue, labels, asked, fallback); return; }
+  const route = queueRoute({hidden, keys, fallback});
+  if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
+  if (route === 'form' || route === 'elsewhere') { await elsewhere(job, queue, labels, asked, fallback); return; }
+  if (route === 'queue-and-name') toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn');
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }
 
