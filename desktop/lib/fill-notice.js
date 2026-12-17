@@ -19,11 +19,10 @@ export function watchReview(source) {
   source.onState(state => { for (const done of waiters.get(state.id) || []) done(state); waiters.delete(state.id); });
 }
 const lastState = id => review.allStates().find(state => state.id === id) || null;
-// The last state when the panel reported since the fill ended (unchanged); else only that it was an account page: its counts are from before the fill (Claude review, #4834).
+// The last state when the panel reported since the fill ended (unchanged); else none: a report from before the fill decides nothing, not even
+// an account page (the session's own account step still does, fillOutcome) (Claude review, #4834).
 function currentState(id, since) {
-  const state = lastState(id);
-  if (!state || review.reportedAt(id) >= since) return state;
-  return state.account || state.page ? {account: state.account, page: state.page, total: 0} : null;
+  return review.reportedAt(id) >= since ? lastState(id) : null;
 }
 
 /**

@@ -58,3 +58,11 @@ test('scenario: an unchanged report after the fill ended is current: its counts 
   const notice = fillNotice({event: {filled: 25, left: 0}, state: await soon, session, name: noticeName(null, session)});
   assert.match(notice.body, /1 left: Confirm you are not a robot/);
 });
+
+test('scenario: an account page reported mid-fill, then the form filled with no new report: not "sign in" (Claude review, #4834)', async () => {
+  review._reset(); setLocale('en');
+  review.report([session], {url: session.url, session: session.id, tab: 7, role: 'account', total: 2, left: 1, missing: ['Password']});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const notice = fillNotice({event: {filled: 9, left: 0}, state: await stateSoon(session.id, 20), session, name: noticeName(null, session)});
+  assert.equal(notice.title, t('serverNotice.fillDoneTitle'));
+});
