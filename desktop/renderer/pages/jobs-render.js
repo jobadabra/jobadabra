@@ -28,7 +28,7 @@ import {sessionState, refreshSessions, sessionFor, sessionList, sessionsLoaded} 
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
-import {jobPlace} from '../targets.js'; import {createStaleRows} from '../jobs-stale.js';
+import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
 import {scoreBucket} from '../intel.js';
 import {askWhy} from './dismiss-reason.js';
@@ -72,7 +72,7 @@ async function tailorNow(job) {
 const busyNotes = new Map();
 const claudeStarted = new Set();
 
-const staleRows = createStaleRows({shown: () => !document.querySelector('.view[data-view="jobs"]')?.hidden, render: () => renderJobs()}); document.addEventListener('sessions-loaded', () => { renderStuck(); staleRows.sessionsChanged(); }); document.addEventListener('page-opened', event => staleRows.pageOpened(event.detail));   // rows out of date behind Applying: redrawn when Jobs opens (renderer/jobs-stale.js)
+document.addEventListener('sessions-loaded', () => renderStuck());
 
 const COUNTS_ALL = new Set(['interviews']);   // a counter whose jobs are applications too (Applied is the menu's list, jobs-view.js statClick)
 /**

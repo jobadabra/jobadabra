@@ -22,8 +22,9 @@ test('a session change while Jobs is hidden redraws Jobs once when it opens; a c
   assert.equal(drawn, 1);
 });
 
-test('the Jobs page wires it to the session list and to opening a page', () => {
-  const source = fs.readFileSync(new URL('../../../renderer/pages/jobs-render.js', import.meta.url), 'utf8');
-  assert.match(source, /addEventListener\('sessions-loaded', \(\) => \{ renderStuck\(\); staleRows\.sessionsChanged\(\); \}\)/);
+test('the Jobs page wires it to the session list and to opening a page, and loads it', () => {
+  const source = fs.readFileSync(new URL('../../../renderer/pages/jobs-stale-rows.js', import.meta.url), 'utf8');
+  assert.match(source, /addEventListener\('sessions-loaded', \(\) => staleRows\.sessionsChanged\(\)\)/);
   assert.match(source, /addEventListener\('page-opened', event => staleRows\.pageOpened\(event\.detail\)\)/);
+  assert.match(fs.readFileSync(new URL('../../../renderer/pages/jobs.js', import.meta.url), 'utf8'), /import '\.\/jobs-stale-rows\.js';/);
 });
