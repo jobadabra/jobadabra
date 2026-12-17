@@ -9,6 +9,7 @@ import {autoRead} from './visit.js';
 import {consider, tabReloaded} from './fill-flow.js';
 import {decide} from './log.js';
 import {ensureAlarm} from './report-alarm.js';
+import {createReportRetry} from './report-retry.js';
 import {fillKey} from './fill-flow.js';
 import {neverForm} from './tab-pages.js';
 import {readTabs} from './tab-pages.js';
@@ -42,6 +43,7 @@ export function createTabReport(ctx) {
     const manifest = chrome.runtime.getManifest().version, {reloadedFor} = await chrome.storage.local.get('reloadedFor');
     return {manifest, reloadedFor: reloadedFor || '', running: reloadedFor && newer(reloadedFor, manifest) ? reloadedFor : manifest};   // `running` only decides when to reload again; the app is told the manifest's (desktop/lib/extension-version.js)
   };
+  const retry = createReportRetry();   // the app did not answer (it is closed or starting): asked again every few seconds, so a restarted app hears Chrome at once (report-retry.js)
   // Tell the Jobadabra app which job pages are open, so its Jobs list shows "Opened in Chrome" only while they are.
   async function reportTabs() {
     const config = await settings();
@@ -74,6 +76,7 @@ export function createTabReport(ctx) {
       const owned = globalThis.__jobadabraBackgroundOwned === true;
       const answer = await api(config, '/extension/tabs', {method: 'POST', body: JSON.stringify({urls, ids, boot, browser, worker: WORKER, reading, sessions, version: manifest, reloadedFor: reloaded, owned, resting: await anotherWorks()})});
       connected(true);
+      retry.ok();
       await keepCopies(answer?.copies);
       await pollBackgroundApply(config);
       await chrome.storage.local.set({appBuild: answer?.build ? {...answer.build, version: manifest} : null}).catch(() => {});   // what the panel shows: the commit this copy runs, and the fixes it lacks (desktop/lib/build-state.js)
@@ -107,6 +110,7 @@ export function createTabReport(ctx) {
       }
     } catch (error) {
       connected(false, error.status ? 'error.notConnected' : 'error.noApp');
+      if (!error.status) retry.failed(reportTabs);   // no answer at all; a refusal (a 401) is not asked again sooner
     }
   }
 
