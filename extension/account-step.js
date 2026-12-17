@@ -117,6 +117,7 @@ export const CODE_NEED = 'Check your e-mail for a code from this site and type i
 // A code the app could not give: the person's to type (not Full automation, no email, no answer) is handed over at once; a mail not yet
 // arrived is looked for again at the next look, and handed over after CODE_MISSES looks in the tab, never asked in an endless loop.
 export const CODE_MISSES = 3;
+export const CODE_WAIT_MS = 15000;   // between two asks for a mail not yet come
 /**
  * What to do with a code the app did not give: 'wait' (look again at the next look) or 'hand' (the person types it).
  * @param {string} why the app's reason from /extension/account-code (desktop/lib/account-confirm.js)
@@ -124,11 +125,14 @@ export const CODE_MISSES = 3;
  * @returns {'wait'|'hand'}
  */
 export const codeMiss = (why, misses) => (why === 'no code in the mail' && misses < CODE_MISSES ? 'wait' : 'hand');
-async function codeMissed(tab, host, why) {
+async function codeMissed(tab, host, why, memo) {
   const key = `codeMisses:${tab.id}`, misses = (Number((await sessionGet(key))[key]) || 0) + 1;
   await chrome.storage.session.set({[key]: misses}).catch(() => {});
   decide('fill', `account code: not given (${why})`, {host, misses});
-  if (codeMiss(why, misses) === 'hand') await giveUp(tab, host, 'a code the site e-mailed', CODE_NEED);   // once per tab (giveUp's own key)
+  if (codeMiss(why, misses) === 'hand') { await giveUp(tab, host, 'a code the site e-mailed', CODE_NEED); return; }   // once per tab (giveUp's own key)
+  // 'wait': the memo again, and one more look of our own in CODE_WAIT_MS (a still page brings no look by itself), so the app is asked again (Claude review, #4829).
+  await chrome.storage.session.set({[memoKey(tab)]: {...memo, at: Date.now()}}).catch(() => {});
+  setTimeout(() => { chrome.tabs.get(tab.id).then(accountOutcome).catch(() => {}); }, CODE_WAIT_MS);
 }
 export const NO_PASSWORD_NEED = {sign_in: 'Sign in with your password for this site', sign_up: 'Choose a password and create the account'};
 const stepOf = new Map();   // tab id → the AI's step for the page being worked on (sign_in, sign_up, ...): said to the app so its card can word it
@@ -197,7 +201,7 @@ async function outcomeOnce(tab, frameId, memo) {
   // the account AI named, then presses the form's button once (pressAccountButton's floors). The code is never logged; "Let me check each step": the person types it.
   if (result?.answer === 'needs_code') {
     const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
-    if (!got?.code) { await codeMissed(tab, host, got?.why || 'no answer'); return; }
+    if (!got?.code) { await codeMissed(tab, host, got?.why || 'no answer', memo); return; }
     const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
     decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
     if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code

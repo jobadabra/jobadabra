@@ -1,7 +1,7 @@
 {
  "origin": "hand-cut",
  "control": {
-  "build": "main 2026-12-17 (a5913c56)",
+  "build": "0.9.811",
   "failed": "notTold: no way forward on this page"
  },
  "why": "16 Dec 2026, an employer's email-first sign-in (one email box and Continue, no register link) before its apply form: with no account of ours, the extension left it as 'no way forward on this page' although the app had made and stored the password. It now types the email and presses Continue once (the sign-up starts there); the next page asks a code the site mailed, which the person types (not Full automation) and is handed to them once, never typed or retried",
