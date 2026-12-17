@@ -40,5 +40,5 @@ test('while our servers have it: Stop alone, and it can be pressed; given back: 
   const {'E2E Held Co': held, 'E2E Filled Co': filled, pressed} = probe.result;
   assert.deepEqual(held, {title: 'Our servers have this application', actions: ['Stop']});
   assert.equal(pressed, true, 'the press is taken');
-  assert.deepEqual(filled.actions, ['Open in my browser', ''], 'Skip is in the card\'s ⋯ menu (owner, 17 Dec 2026: one primary button, the rest hidden)');
+  assert.deepEqual(filled.actions, ['Open in my browser'], 'Skip is in the drawer\'s ⋯ (#ss-more; owner, 17 Dec 2026: one primary button, the rest in one menu)');
 });

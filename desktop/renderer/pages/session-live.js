@@ -5,7 +5,7 @@
 // Guard: test/unit/renderer/session-live.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, liveDot, moreButton, pill} from '../components.js';
+import {el, liveDot, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
@@ -205,9 +205,6 @@ function drawCard(item) {
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
   return card;
 }
-/** The open background card's ⋯ items ({label, icon, run}); [] when no card is open. The card's own ⋯ reads them when opened (renderLive), and the Applying drawer's ⋯
- * (pages/session-log.js detailMenu, ar's) can take them too, so the two menus can become one. Why (ar, 17 Dec 2026): the drawer foot has its own ⋯ beside the card's. */
-export const liveMoreItems = () => view?.more || [];
 /**
  * Draw a hidden-browser session's card (renderNextStep hands background sessions here). on: {open, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text)} the session's own actions.
  * Submit presses the page's own sending button through main (liveSubmit), which reads the page again first.
@@ -246,8 +243,8 @@ export function renderLive(item, on) {
   if (card.kind === 'served') actions.push(button(t('pagesSession.openBrowser'), 'primary', on.open, 'external'));
   else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
   if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
-  view.more = more;   // what the card's ⋯ shows (liveMoreItems)
-  // The ⋯ reads the card's items when opened, so a redraw with the same buttons keeps it (pages/action-row.js drawActions keeps a button that carries `run`).
-  if (more.length) actions.push(Object.assign(moreButton(liveMoreItems), {run: () => {}}));
+  view.more = more;
+  // Why (owner, 17 Dec 2026, via coordinator 27; ar): the drawer's own ⋯ (#ss-more, pages/session-log.js detailMenu) shows these first, so there is one menu, not two.
+  shared.liveMenu = {id: item.id, items: more};
   drawActions($('ss-actions'), actions);
 }
