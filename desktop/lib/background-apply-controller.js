@@ -9,6 +9,7 @@ import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as terminalsDefault from './terminals.js';
 import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
+import {createBrowserHealth, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
@@ -68,10 +69,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
-  // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it.
-  // A wake that fails is logged and leaves the work to the 30 s tab report (extension/report-alarm.js), never fails what asked for it.
-  const wakeBrowser = what => new Promise(resolve => resolve(browserOf().wake?.())).then(ok => { if (ok === false) log('apply', `${what}: the hidden browser did not take the wake`, {}); },
-    error => log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)}));
+  // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
+  // in a row stop the hung browser and start a verified one (lib/browser-unanswered.js); a job it held is retried once there, then handed back.
+  const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: () => serial(async () => ((await browserOf().kill?.()) || !(await browserOf().running?.())) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner)), busy: () => held.busy(), now, log});   // a dead one is only started
+  const wakeBrowser = what => { health.wake(what); };
   reader.onReady?.(() => wakeBrowser('triage'));   // a read that can be handed out (lib/triage-reader.js onReady)
   const judgments = new Map();
   const latest = new Map();   // session id -> the background state this controller last wrote or read (cache, stateForPoll)
@@ -91,7 +92,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride};
     const words = stateWords(state);
-    if (state.state !== before) progress.sign(item.id);
+    if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
     terminals.report(item.id, {event: 'note', message: words});
   };
@@ -354,6 +355,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     // Why (13 Dec 2026, live check): a fill that stands still keeps the form reads and its place in the queue for ever; after ten minutes without a sign it is the person's, and a late verdict finds a run that was handed over.
     const opened = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && ['preflight', 'filling'].includes(item.background.state)).map(item => item.id), handed = [];
     for (const id of progress.still(opened)) if (await handOverIf(id, state => ['preflight', 'filling'].includes(state), 'no_progress')) handed.push(id);
+    handed.push(...await held.sweep());   // a job held in queued/preflight on a browser that does not answer (lib/browser-unanswered.js)
     const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
     return [...handed, ...pressed];
   }
@@ -445,6 +447,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * (session-flow.js reported → clearStuck), so the job went on to Ready and, in Full automation, to its press. A job being sent is left alone, as Cancel does.
    */
   // The one guarded hand-over of a hidden run (Stop, a dead end): this item's own run, not already handed over, in a state `allowed` accepts. -> the saved state, or null.
+  const held = createHeldWatch({now, terminals, check: () => health.check(), handOver: id => handOverIf(id, state => ['queued', 'preflight'].includes(state), 'browser_session_unavailable')});
   const handOverIf = (id, allowed, reason) => serial(async () => {
     const item = itemFor(id);
     if (!item) return null;
@@ -491,5 +494,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => progress.sign(id), cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

@@ -241,5 +241,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   // wake(): the owned worker polls the app now (extension/background-apply.js poll), for a queued Jobs-check read or queued applications; true when the app acknowledged that poll.
   // Why (10 Nov 2026, hw review): wake's poll opens a window for each claimed job (up to 10) before it answers and can pass the 5 s command limit: a wake that worked would be logged as failed. 30 s is a hang guard.
   const wake = () => sessionAction(null, 'poll', {timeout: 30000});
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, pageSocket, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
+  /** Whether a browser of this profile still runs: true when it answers or is there but silent (hung), false only when none runs (lib/browser-unanswered.js restarts a dead one without a kill). */
+  const running = () => connect().then(() => true, error => !notRunning(error));
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
 }
