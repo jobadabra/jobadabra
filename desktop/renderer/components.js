@@ -156,8 +156,8 @@ export function holdMenu(within, keyAttr) {
     else if (elsewhere?.isConnected) elsewhere.focus();   // a node the redraw replaced is gone: the menu keeps the focus
   };
 }
-// A label that carried its own glyph ("↺ Start again", "🔴 Stop the extension", "× Close this session") drops it once the item draws a real icon (owner, 17 Dec 2026: "let's add icons").
-const plainLabel = label => String(label ?? '').replace(/^[\p{S}\p{P}\s]+/u, '').trim() || String(label ?? '');
+// A label that carried its own glyph ("↺ Start again", "🔴 Stop the extension", "× Close this session") drops it once the item draws a real icon (owner, 17 Dec 2026: "let's add icons"); only a non-ASCII mark goes, never a letter, number, punctuation or a typed + = <.
+const plainLabel = label => String(label ?? '').replace(/^[^\x00-\x7F\p{L}\p{N}\p{P}\s]+\s*/u, '') || String(label ?? '');
 function menuItem(item) {
   if (item === '-') return document.createElement('hr');
   if (item.heading) return el('p', 'ui-menu-heading', item.heading);
