@@ -66,7 +66,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   const other = queue === 'details' ? 'learned' : 'details';
   const mine = labels.map((label, at) => keyFor(questionsNow(), queue, label) || keyFor(questionsNow(), queue, asked[at] || label)).filter(Boolean);
   const keys = [...mine, ...others.map((label, at) => keyFor(questionsNow(), other, label) || keyFor(questionsNow(), other, otherAsked[at] || label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
-  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): never the whole queue; the check is read again and what is still missing is named (elsewhere(), 13 Dec 2026: a silent return looked broken).
+  // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
   if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await elsewhere(job, queue, labels, asked, fallback); return; }
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }
