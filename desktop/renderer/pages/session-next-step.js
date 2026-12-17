@@ -133,14 +133,14 @@ function renderLost(item) {
   $('ss-question').replaceChildren(el('p', 'rich-p', t('pagesSessionHelp.tabLost')));
   drawActions($('ss-actions'), [reopenButton(item)]);
 }
-/** The stopped card's line in the person's language, from the origin the journey stored (lib/application-journey.js stopSource); a session saved before it had one reads neutral.
- * Why (#3410, owner 7 Nov 2026: "Yes, ship it (Recommended)" on the preview): only an explicit Stop press says "by you". */
 // Apply again on a pressed, unconfirmed application (mockup state 5): first the person's "It was not sent" (the only thing that opens the job again,
 // test/guards/safety/pressed-unsure.test.js), then the Jobs row's own Apply with all its checks; Full automation still refuses a job marked not sent.
 async function applyAgain(item) {
   const job = sessionJob(item);
   if (await removeSession(item, 'notSent')) await createRowApply(job, {rerender: () => {}}).start(null);
 }
+/** The stopped card's line in the person's language, from the origin the journey stored (lib/application-journey.js stopSource); a session saved before it had one reads neutral.
+ * Why (#3410, owner 7 Nov 2026: "Yes, ship it (Recommended)" on the preview): only an explicit Stop press says "by you". */
 const STOP_HELP = {user: 'stoppedByYou', browser: 'stoppedByChrome'};
 const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'stoppedNeutral'}`);
 
