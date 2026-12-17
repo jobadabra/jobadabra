@@ -55,7 +55,7 @@ function foldRow(short, more) {
 let fullFor = null, reportFor = null;  // the session whose Claude's message the banner shows (folded again for another one)
 // "I submitted it": you sent the application and the app missed it (the Jobs row and Notion move to Applied). On every
 // unsubmitted state of a session, so a missed submit can always be put right by hand.
-const submittedButton = (item, label = t('pagesSession.iSubmitted')) => sessionButton(label, 'secondary', async event => {
+const submittedButton = (item, label = t('pagesSession.iSubmitted'), kind = 'secondary') => sessionButton(label, kind, async event => {
   const button = event.currentTarget;
   button.disabled = true;
   if (!await markSubmitted(item)) { button.disabled = false; return; }
@@ -139,7 +139,7 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), unsure: () => [submittedButton(item, t('pagesReadyTab.wasSent')), sessionButton(t('pagesReadyTab.wasNotSent'), 'secondary', () => removeSession(item, 'notSent'))], problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => [submittedButton(item, t('pagesReadyTab.wasSent')), sessionButton(t('pagesReadyTab.wasNotSent'), 'secondary', () => removeSession(item, 'notSent'))], problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: false});

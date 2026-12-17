@@ -381,5 +381,11 @@ export const messages = {
   "youFinish": {"one": "À toi de finir : {count} champ restant", "other": "À toi de finir : {count} champs restants", "many": "À toi de finir : {count} champs restants"},
   "filledOf": "Jobadabra a rempli {done} sur {of}",
   "showIt": "Afficher",
+  "showWindow": "Afficher dans une fenêtre",
+  "windowOpening": "Ouverture de la fenêtre…",
+  "windowBusy": "Ce formulaire s'ouvre dans une fenêtre : même page, mêmes réponses…",
+  "windowFailed": "La fenêtre ne s'est pas ouverte",
+  "inWindowTitle": "Ouvert dans une fenêtre : terminez-le là",
+  "inWindowNote": "Envoyez-le depuis cette fenêtre. Une fois envoyé, dites-le ici.",
   "thingsLeft": {"one": "Il reste {count} élément : {list}. Puis appuie sur Envoyer sur la page.", "other": "Il reste {count} éléments : {list}. Puis appuie sur Envoyer sur la page.", "many": "Il reste {count} éléments : {list}. Puis appuie sur Envoyer sur la page."}
 };

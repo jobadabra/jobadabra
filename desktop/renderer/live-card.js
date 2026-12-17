@@ -62,16 +62,18 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
 
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
- * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed. -> {kind: waiting|unsure|filling|countdown|check|review|ready|served, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
+ * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window. -> {kind: waiting|unsure|filling|countdown|check|review|ready|served|window, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
-export function liveCard(background = {}, facts = null, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false} = {}) {
+export function liveCard(background = {}, facts = null, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling);
   const there = handedCard(background, cancelling);
   if (there) return there;
+  // Show in a window moved the form into a visible window of Jobadabra's browser (lib/form-window.js): no page here any more, the person sends it there.
+  if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
   // Why (2026-10-28, owner: "Finish the 'Full automation' flow"; project safety rule): Full automation waits before it presses Submit; the person sees the clock and can Stop. Stop keeps the filled form for them (a hand-off), it never discards it.
   if (background.state === 'waiting_to_submit') {
     const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));

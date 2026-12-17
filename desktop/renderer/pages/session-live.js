@@ -20,6 +20,7 @@ const ZOOMS = [50, 75, 100, 125, 150];
 
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
+let opening = null;   // the session whose Show in a window is opening (one at a time)
 let clock = 0;   // the once-a-second redraw of the title while a card counts down; one at most
 
 // The session's live view, built once per session and kept across redraws (its picture never reloads while the card redraws).
@@ -179,7 +180,7 @@ onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going 
 const button = actionButton;
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
 function drawCard(item) {
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling});
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window'});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -201,7 +202,10 @@ function drawCard(item) {
   }));
   v.left.hidden = !(card.show && left.length);
   v.left.replaceChildren(...(card.show && left.length ? [el('span', '', t('helperFlow.thingsLeft', {count: left.length, list: left.map((box, at) => `${at + 1} ${box.label}`).join(' · ')}))] : []));
-  $('ss-question').replaceChildren(...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note));
+  // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
+  const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
+  busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
+  $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note));
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
   return card;
@@ -221,6 +225,12 @@ export function renderLive(item, on) {
     return;
   }
   if (card.kind === 'unsure') { drawActions($('ss-actions'), on.unsure()); return; }
+  // The form is in a window now: the person sends it there and says so here; Skip stays in the drawer's ⋯.
+  if (card.kind === 'window') {
+    shared.liveMenu = {id: item.id, items: [{label: t('pagesCommon.skipRole'), run: on.skip}]};
+    drawActions($('ss-actions'), [on.sent()]);
+    return;
+  }
   if (card.kind === 'filling' || card.stop) {
     actions.push(button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); }));
   } else if (card.submit?.on) {   // only when it can be pressed: the count of what is left is in the title (owner, 17 Dec 2026)
@@ -245,6 +255,15 @@ export function renderLive(item, on) {
   if (card.kind === 'served') actions.push(button(t('pagesSession.openBrowser'), 'primary', on.open, 'external'));
   else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
   if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
+  // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): first in the ⋯, only on a held form with fields left; while it opens it reads "Opening the window…" and is off.
+  if (card.show && on.window) {
+    more.unshift({label: t(opening === item.id ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), icon: 'maximize', disabled: opening === item.id, run: async () => {
+      opening = item.id; renderLive(item, on);
+      const result = await on.window().catch(error => ({ok: false, error: error.message}));
+      opening = null;
+      if (!result?.ok) { on.problem(t('helperFlow.windowFailed'), result?.error || t('pagesCommon.tryAgain')); if (view?.id === item.id) renderLive(item, on); }
+    }});
+  }
   view.more = more;
   // Why (owner, 17 Dec 2026, via coordinator 27; ar): the drawer's own ⋯ (#ss-more, pages/session-log.js detailMenu) shows these first, so there is one menu, not two.
   shared.liveMenu = {id: item.id, items: more};

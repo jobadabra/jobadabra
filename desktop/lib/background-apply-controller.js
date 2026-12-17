@@ -475,13 +475,15 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
   // "Open in my browser": the held tab's hand-off (read(address) -> live.mjs handoffOf) is taken first, then the job is the person's and the hidden tab closes.
-  async function handOver(id, read) {
+  // `needed` (Show in a window): with no hand-off read, nothing changes and the tab stays held, since the window could not take the form.
+  async function handOver(id, read, {reason = 'opened_in_browser', needed = false} = {}) {
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
       const address = await browserOf().pageSocket(id).catch(() => null);
       const handoff = address ? await read(address).catch(() => null) : null;
-      await markManual(item, 'opened_in_browser');
+      if (needed && !handoff) return {ok: false};
+      await markManual(item, reason);
       await browserOf().closeSession(id).catch(() => false);
       log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff});
       return {ok: true, handoff};
