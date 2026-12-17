@@ -19,12 +19,15 @@ import {notePress} from './tabs.js';
 import {mayAct} from './stop-state.js';
 import {markPage} from './page-mark.js';
 
-// -> 'register' | 'switch' | 'fill-press' | 'fill' | 'leave'. step: the AI's account step ('' when it gave none); mode: the app's 'sign-in' | 'sign-up' | 'confirm'.
-export function accountMove({step, mode, hasEmail, registerControl, signinControl}) {
+// -> 'register' | 'switch' | 'fill-press' | 'fill' | 'leave'. step: the AI's account step ('' when it gave none); mode: the app's 'sign-in' | 'sign-up' | 'confirm';
+// emailFirst: the page has no password box yet (the email, then Continue: the next page signs in or creates the account).
+export function accountMove({step, mode, hasEmail, registerControl, signinControl, emailFirst = false}) {
   if (mode === 'confirm') return 'leave';   // an account was just made for this email: the app waits for its confirmation mail, nothing is pressed again
   if (!step || !hasEmail) return 'fill';   // no AI word or no email to use: the password only, as a password manager would
   if (step === 'choose') return mode === 'sign-in' && signinControl ? 'switch' : 'leave';   // "an account exists": sign in to it when it is ours, else the person decides
-  if (step === 'sign_in' && mode === 'sign-up') return registerControl ? 'register' : 'leave';   // no account of ours here: never sign in
+  // No account of ours here: never sign in. Why (17 Dec 2026, owner: "it should be able to create an account"; Amazon A to Z): an email-first page with no register link is left only
+  // when it asks a password; with the email alone its Continue signs into nothing, and the next page is the sign-up (or a password page, which is then left).
+  if (step === 'sign_in' && mode === 'sign-up') return registerControl ? 'register' : emailFirst ? 'fill-press' : 'leave';
   if (step === 'sign_up' && mode === 'sign-in') return signinControl ? 'switch' : 'leave';   // we have an account here: not a sign-up; go to the page's way to sign in
   return 'fill-press';
 }
@@ -108,6 +111,37 @@ const alreadyTried = async (tab, action) => !!(await sessionGet(triedKey(tab, ac
 // What the person must do at a bot check: it is theirs to solve, and then the account button is theirs to press (a frame in the form stays after the check is solved, so the floor never learns it).
 export const botCheckNeed = named => (String(named || '').trim() ? `Solve the check, then press "${String(named).trim().slice(0, 40)}"` : 'Solve the check, then press the account button');
 // What the person is told when no password is saved for the site (account step without one: accountStepOnce). Fixed sentences of ours, never the page's.
+// The need a code page leaves for the person when the app has no code from the mail (Let me check each step, or no mail yet). Why (17 Dec 2026, coordinator): an email-first
+// sign-up's next page may ask a one-time code; it was only a log line, and the person never saw why the page waited.
+export const CODE_NEED = 'Check your e-mail for a code from this site and type it here';
+// A code the app could not give: the person's to type (not Full automation, no email, no answer) is handed over at once; a mail not yet
+// arrived is looked for again at the next look, and handed over after CODE_MISSES looks in the tab, never asked in an endless loop.
+export const CODE_MISSES = 3;
+export const CODE_WAIT_MS = 15000;   // between two asks for a mail not yet come
+/**
+ * What to do with a code the app did not give: 'wait' (look again at the next look) or 'hand' (the person types it).
+ * @param {string} why the app's reason from /extension/account-code (desktop/lib/account-confirm.js)
+ * @param {number} misses looks without a code in this tab, this one included
+ * @returns {'wait'|'hand'}
+ */
+export const codeMiss = (why, misses) => (why === 'no code in the mail' && misses < CODE_MISSES ? 'wait' : 'hand');
+async function codeMissed(tab, host, why, memo) {
+  const key = `codeMisses:${tab.id}`, misses = (Number((await sessionGet(key))[key]) || 0) + 1;
+  await chrome.storage.session.set({[key]: misses}).catch(() => {});
+  decide('fill', `account code: not given (${why})`, {host, misses});
+  if (codeMiss(why, misses) === 'hand') { await giveUp(tab, host, 'a code the site e-mailed', CODE_NEED); return; }   // once per tab (giveUp's own key)
+  // 'wait': the memo again, and one more look of our own in CODE_WAIT_MS (a still page brings no look by itself), so the app is asked again (Claude review, #4829).
+  await chrome.storage.session.set({[memoKey(tab)]: {...memo, at: Date.now(), codeWait: true}}).catch(() => {});
+  setTimeout(() => { chrome.tabs.get(tab.id).then(accountOutcome).catch(() => {}); }, CODE_WAIT_MS);
+}
+/**
+ * Whether a look's outcome is said to the app (account-pressed) and the page read again: always, except a code-wait look still pending (said once already).
+ * A wait that ends otherwise (the person typed the code, the mail came: 'confirmed') is said and read like any first look (Claude review, #4829).
+ * @param {{codeWait?: boolean}} memo the tab's account memo
+ * @param {string} action resultAction's word for this look
+ * @returns {boolean}
+ */
+export const saysOutcome = (memo, action) => !(memo?.codeWait && action === 'pending');
 export const NO_PASSWORD_NEED = {sign_in: 'Sign in with your password for this site', sign_up: 'Choose a password and create the account'};
 const stepOf = new Map();   // tab id → the AI's step for the page being worked on (sign_in, sign_up, ...): said to the app so its card can word it
 async function giveUp(tab, host, reason, needs = '') {
@@ -169,22 +203,33 @@ async function outcomeOnce(tab, frameId, memo) {
   }
   await chrome.storage.session.remove(memoKey(tab)).catch(() => {});
   const id = await identityOf(tab);
-  apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
-  if (readsAgain(action, inPlace)) readAgain(tab, id.job).catch(() => {});   // the account is usable: the page it brought (often the same address) is read and filled as any other
+  if (saysOutcome(memo, action)) {   // a look again for a late code mail (codeMissed) that is still pending was said once already
+    apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
+    if (readsAgain(action, inPlace)) readAgain(tab, id.job).catch(() => {});   // the account is usable: the page it brought (often the same address) is read and filled as any other
+  }
   // The page asks for the code the site mailed (owner, 10 Oct 2026): in "Do it for me" the app reads it from Gmail (the AI picks it) and this types it into the box
   // the account AI named, then presses the form's button once (pressAccountButton's floors). The code is never logged; "Let me check each step": the person types it.
-  if (result?.answer === 'needs_code') {
-    const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
-    if (!got?.code) { decide('fill', `account code: left to the person (${got?.why || 'no answer'})`, {host}); return; }
-    const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
-    decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
-    if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code
-  }
+  if (result?.answer === 'needs_code') await typeCode(tab, frameId, config, host, result, id, memo);
+}
+async function typeCode(tab, frameId, config, host, result, id, memo) {
+  const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
+  if (!got?.code) { await codeMissed(tab, host, got?.why || 'no answer', memo); return; }
+  await chrome.storage.session.remove(`codeMisses:${tab.id}`).catch(() => {});   // a later code page in this tab counts its own misses
+  const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
+  decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
+  if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code
 }
 
 // What the extension did on the account page, for the session card's record (lib/application-journey.js invariant 6): a consent accepted (its wording) or a code typed (never its value).
 function tellFact(config, tab, host, fact, text = '') {
   identityOf(tab).then(id => apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-fact', fact, text: String(text).slice(0, 80), host, url: id.url, job: id.job, session: id.session, boot: id.boot})})).catch(() => {});
+}
+
+// The email on a sign-in page: ours (sign-in), or an email-first page that starts the sign-up. The normal fill does not run again on a same-address page.
+async function typeSigninEmail(tab, frameId, host, step, answer, emailFirst) {
+  const ours = answer.mode === 'sign-in' || (answer.mode === 'sign-up' && emailFirst);
+  if (step !== 'sign_in' || !ours || !answer.email) return;
+  if (await run(tab, frameId, fillAccountEmail, [answer.email])) sayOnce(tab, 'email', 'sign-in page: email filled', {host});
 }
 
 export async function accountStep(tab, frameId) {
@@ -218,7 +263,8 @@ async function accountStepOnce(tab, frameId) {
     if (answer && answer.mode !== 'confirm' && NO_PASSWORD_NEED[step] && (work?.empty > 0 || work?.boxes === 0)) await giveUp(tab, host, 'no saved password', NO_PASSWORD_NEED[step]);
     return {filled: 0};
   }
-  const move = accountMove({step, mode: answer.mode, hasEmail: !!answer.email, registerControl: kind?.registerControl, signinControl: kind?.signinControl});
+  const emailFirst = work?.boxes === 0;   // no password box on this page yet
+  const move = accountMove({step, mode: answer.mode, hasEmail: !!answer.email, registerControl: kind?.registerControl, signinControl: kind?.signinControl, emailFirst});
   const said = `${move} ${step} ${answer.mode}`;
   if (lastSaid.get(tab.id) !== said) { lastSaid.set(tab.id, said); decide('fill', `account page: ${move}`, {host, step, mode: answer.mode || ''}); }   // said when it changes, not at every look
   if (move === 'leave') {
@@ -234,7 +280,7 @@ async function accountStepOnce(tab, frameId) {
     }
     return {filled: 0};
   }
-  if (step === 'sign_in' && answer.mode === 'sign-in' && answer.email && await run(tab, frameId, fillAccountEmail, [answer.email])) sayOnce(tab, 'email', 'sign-in page: email filled', {host});   // the normal fill does not run again on a same-address page
+  await typeSigninEmail(tab, frameId, host, step, answer, emailFirst);   // the normal fill does not run again on a same-address page
   const filled = await run(tab, frameId, fillAccountBoxes, [answer.password]) || 0;
   if ((step === 'sign_up' && answer.mode === 'sign-up') || (step === 'sign_in' && answer.mode === 'sign-in')) await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), signin: step === 'sign_in'}}).catch(() => {});   // a sign-up (or a sign-in we expect to work) form is open in this tab: what becomes of it is the account AI's word
   if (filled) decide('fill', 'password filled from the Keychain', {host, boxes: filled});

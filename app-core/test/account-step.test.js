@@ -1,7 +1,7 @@
 // The decision on a sign-in or sign-up page (extension/account-step.js accountMove): from the AI's account step and the app's mode only, never from words.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accountMove, formOutline} from '../../extension/account-step.js';
+import {accountMove, codeMiss, CODE_MISSES, formOutline, saysOutcome} from '../../extension/account-step.js';
 
 test('a sign-in page where this email has no account: never sign in; follow the register control the AI named, else leave it to the person', () => {
   assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: 'Hier registrieren'}), 'register');
@@ -146,4 +146,30 @@ test('the account outcome reads the page again through fill-flow\'s one readAgai
   assert.match(step, /readsAgain\(action, inPlace, !!memo\.form && lastOutline\.get\(tab\.id\) !== memo\.form\)/);
   const body = flow.slice(flow.indexOf('export async function readAgain'), flow.indexOf('export async function consider'));
   assert.ok(body.indexOf('started.delete(fillKey(tab.id, tab.url))') > 0 && body.indexOf('started.delete') < body.indexOf('consider(tab, jobUrl)'), 'the key is forgotten before the page is considered');
+});
+
+// Amazon A to Z, 16 Dec 2026 (owner: "We support apply forms that need an account… it should be able to create an account"): an email-first page (one email box and
+// Continue; the next page signs in or creates the account) with no register link. Continue with the email only signs into nothing: it is how the sign-up starts.
+test('an email-first sign-in page with no register link starts the sign-up through its own Continue', () => {
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: true}), 'fill-press');
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: 'Create an account', emailFirst: true}), 'register', 'its own register link first (jobs.ch)');
+  assert.equal(accountMove({step: 'sign_in', mode: 'sign-up', hasEmail: true, registerControl: '', emailFirst: false}), 'leave', 'a password box: pressing would sign in to an account that is not ours');
+});
+
+// Claude review on #4829: a mail still on its way is not a dead end. The person's code (not Full automation) is handed over at once; a missing mail after CODE_MISSES looks.
+test('a code page with no code: wait for the mail a few looks, hand the person\'s own code over at once', () => {
+  assert.equal(codeMiss('no code in the mail', 1), 'wait');
+  assert.equal(codeMiss('no code in the mail', CODE_MISSES - 1), 'wait');
+  assert.equal(codeMiss('no code in the mail', CODE_MISSES), 'hand', 'never an endless loop');
+  assert.equal(codeMiss('the person types the code', 1), 'hand');
+  assert.equal(codeMiss('no email', 1), 'hand');
+  assert.equal(codeMiss('no answer', 1), 'hand');
+});
+
+// Claude review on #4829: a code-wait look skips only a repeat of 'pending'; a wait that ends in 'confirmed' tells the app and reads the page again.
+test('a code-wait look is said again only when its outcome changed', () => {
+  assert.equal(saysOutcome({codeWait: true}, 'pending'), false, 'pending was said once already');
+  assert.equal(saysOutcome({codeWait: true}, 'confirmed'), true, 'the person typed the code, or the mail came: the account is usable');
+  assert.equal(saysOutcome({}, 'pending'), true, 'a first look is always said');
+  assert.equal(saysOutcome({}, 'confirmed'), true);
 });

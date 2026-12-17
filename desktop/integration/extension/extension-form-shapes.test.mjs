@@ -137,6 +137,41 @@ test('a sign-up page before the form: the account step is kept apart from the ap
   } finally { await accountRun.close(); }
 }));
 
+// Amazon A to Z, 16 Dec 2026 (owner: "We support apply forms that need an account… it should be able to create an account"): an email-first page (one email box and Continue, no
+// register link) where this email has no account of ours. The extension types the email and presses Continue (the sign-up starts on the next page); it never types a password
+// here, and the password the app made stays in the Keychain for the next page. Before: "no way forward on this page", handed to the person.
+const EMAIL_FIRST = {title: 'Email-first sign-in', host: 'e2e-atoz.example', path: '/authenticate'};
+const EMAIL_FIRST_PAGE = `<!doctype html><html><head><title>Sign in</title></head><body><h1>Sign in</h1>
+<form id="identify" onsubmit="event.preventDefault(); fetch('/__fired?kind=continue&form=identify', {method: 'POST', keepalive: true});">
+<label for="login">Email address</label> <input id="login" name="login" type="email" autocomplete="username" required>
+<button id="continue" type="submit">Continue</button></form></body></html>`;
+test('an email-first sign-in page with no register link: the email is typed and Continue pressed, no password typed, to start the sign-up', TEST_CAP, clocked(TEST_MS, async () => {
+  at('starting its own extension');
+  const firstRun = await startRealExtension({onCleanup: onHang, offline: true, allowAllSites: true, answer: {
+    '/extension/page-kind': () => ({...ACCOUNT_KIND, accountStep: 'sign_in', accountButton: 'Continue'}),
+    '/extension/answer': () => ({ok: true, eligible: true, answers: []}),
+    '/extension/site-password': () => ({ok: true, email: CONTACT.email, password: 'Fictional-Pass-1234', mode: 'sign-up', automation: 'full', session: ''}),
+    '/extension/account-judge': () => ({ok: true, answer: 'ready', botCheck: false, needs: ''})}});
+  try {
+    const fired = [];
+    const page = await firstRun.context.newPage();
+    onHang(() => page.close());
+    await page.route(`https://${EMAIL_FIRST.host}/**`, route => {
+      if (route.request().url().includes('/__fired')) { fired.push(new URL(route.request().url()).searchParams.get('kind')); return route.fulfill({status: 204, body: ''}); }
+      return route.fulfill({status: 200, contentType: 'text/html; charset=utf-8', body: EMAIL_FIRST_PAGE});
+    });
+    try {
+      await page.goto(`https://${EMAIL_FIRST.host}${EMAIL_FIRST.path}#jobpilotto-fill`, {waitUntil: 'domcontentloaded'});
+      at('waiting for Continue');
+      const pressed = await waitForFill({capMs: capOf(45000), what: 'the extension pressed Continue', pickTab: () => ({tab: page, tabs: 1}), readState: async () => [...fired], accept: kinds => kinds.includes('continue')});
+      const told = sentLines(firstRun, 'no way forward on this page');
+      assert.ok(pressed.ok, `Continue was never pressed on the email-first page (presses: ${JSON.stringify(pressed.state)}; handed to the person: ${told.length ? 'yes, "no way forward"' : 'no'})`);
+      assert.equal((await readForm(page)).login?.value, CONTACT.email, 'the email box does not hold the person\'s email');
+      assert.deepEqual(told, [], 'the page was still handed to the person as "no way forward"');
+    } finally { await page.close(); }
+  } finally { await firstRun.close(); }
+}));
+
 // Night journey J15, second half: a menu whose choices are not the answer's words (Coop, 8 Oct 2026: "+41" asked, country names listed). The first form asks the app once for the choice that means the same
 // ("Suisse"); once the app remembers it for the site (lib/menu-choices.js, served with the details), the next form there has it with no ask. Remembering itself is desktop/test/unit/main/menu-choices.test.js.
 const MENU_ANSWER = {ok: true, eligible: true, answers: [{field: 'country_code', value: '+41', confidence: 'high', note: '', category: 'other', use: 'fill'}, {field: 'question_3001', value: '6', confidence: 'high', note: '', category: 'other', use: 'fill'}]};
