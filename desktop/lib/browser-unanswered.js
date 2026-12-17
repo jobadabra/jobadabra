@@ -1,0 +1,65 @@
+// A hidden browser that is alive but never answers is restarted, and a job it holds is retried once on the fresh browser, then handed back to the person.
+// Why (owner, 17 Dec 2026, via coordinator 27: "fix the root cause so we never reach the same state"): on the owner's app 4 Full-automation jobs sat in preflight/queued
+// for 10+ min while app.log said "the hidden browser could not be woken {error: Owned browser did not answer.}" 4 times. A failed wake was only logged and left to the
+// 30 s tab report, which a hung browser never sends, so nothing restarted it and the jobs said "Filling in the background" for good.
+// Guard: test/unit/main/browser-unanswered.test.js (a wake that times out while the process lives).
+
+/** Two unanswered asks in a row make a hung browser (one may be a slow start). */
+export const MISSES = 2;
+/** How long a job may wait in queued/preflight with no state change before the browser is checked: a healthy job leaves queued within seconds. */
+export const HELD_MS = 3 * 60000;
+const HELD = ['queued', 'preflight'];
+
+/**
+ * The browser's health from its wakes. wake() -> true/false (it answered) or rejects (it did not answer in time); restart() -> true when a verified browser runs again
+ * (the hung one stopped, lib/background-browser.js start), false when it could not be (not ours, or it did not start).
+ * wake(what): the controller's own wake, logged as before, counted. check() -> 'ok' | 'missed' | 'restarted' | 'down'.
+ */
+export function createBrowserHealth({wake, restart, log = () => {}, misses: limit = MISSES}) {
+  let misses = 0, restarting = null;
+  const again = () => (restarting ||= Promise.resolve().then(restart).catch(error => { log('apply', 'the hidden browser could not be restarted', {error: String(error?.message || error).slice(0, 120)}); return false; })
+    .then(ok => { misses = 0; log('apply', ok ? 'the hidden browser did not answer: restarted it' : 'the hidden browser did not answer and could not be restarted', {}); return ok; })
+    .finally(() => { restarting = null; }));
+  async function ask(what) {
+    try {
+      const ok = await wake();
+      if (ok === false && what) log('apply', `${what}: the hidden browser did not take the wake`, {});
+      misses = 0;
+      return 'ok';
+    } catch (error) {
+      if (what) log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)});
+      misses += 1;
+      if (misses < limit) return 'missed';
+      return (await again()) ? 'restarted' : 'down';
+    }
+  }
+  return {wake: what => ask(what), check: () => ask('')};
+}
+
+/**
+ * The jobs held in queued/preflight on this browser. terminals.list() -> sessions; check() is createBrowserHealth's; handOver(id) -> truthy when that job went to the person.
+ * sweep() (every 30 s, with sweepStalled) -> the ids handed back. A job held HELD_MS with no state change asks the browser: answering, it waits its turn; hung, the browser restarts and
+ * each held job gets one more HELD_MS on it; still held after that, or the browser down, it is handed back.
+ */
+export function createHeldWatch({now = Date.now, terminals, check, handOver}) {
+  const since = new Map(), seen = new Map(), retried = new Set();
+  const start = id => since.set(id, now());
+  return {
+    sign(id) { if (since.has(String(id))) start(String(id)); },
+    async sweep() {
+      const held = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && HELD.includes(item.background.state));
+      const ids = new Set(held.map(item => item.id));
+      for (const id of [...since.keys()]) if (!ids.has(id)) { since.delete(id); seen.delete(id); retried.delete(id); }
+      for (const item of held) if (!since.has(item.id) || seen.get(item.id) !== item.background.state) { start(item.id); seen.set(item.id, item.background.state); }
+      const stuck = [...ids].filter(id => now() - since.get(id) >= HELD_MS);
+      if (!stuck.length) return [];
+      const handed = [], fresh = stuck.filter(id => !retried.has(id));
+      for (const id of stuck.filter(id => retried.has(id))) if (await handOver(id)) handed.push(id);
+      if (!fresh.length) return handed;
+      const health = await check();
+      if (health === 'restarted') for (const id of fresh) { retried.add(id); start(id); }
+      if (health === 'down') for (const id of fresh) if (await handOver(id)) handed.push(id);
+      return handed;
+    },
+  };
+}
