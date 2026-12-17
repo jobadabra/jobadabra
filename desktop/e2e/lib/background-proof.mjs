@@ -316,9 +316,9 @@ export async function proveBotCheck(ctx, {form, mode, seed, until}) {
     if (card.submit.length !== 0) throw new Error(`the card shows a Submit application on a bot check: ${JSON.stringify(card.submit)}`);
     if (!/use the page's own Submit/i.test(card.hint)) throw new Error(`the bot-check card does not say what to do instead of Submit: "${card.hint}"`);
     await page.click('.nav[data-view="sessions"]');
-    // Why (30 Oct 2026, found on CI apply-1of2): the list marks one row current, and the page falls back to another session's (a Lever job "Ready to submit") when the open one is not the pick, so the check reads the company's rows: the other jobs of this company are Applied or skipped, only this one can say "Needs you".
+    // Why (30 Oct 2026, found on CI apply-1of2; 17 Dec 2026, the pipeline): the list marks one row current, and the page falls back to another session's (a Lever job "Ready to submit") when the open one is not the pick, so the check reads the company's rows in both stage lists (Filling, Needs you): the other jobs of this company are Applied or skipped, only this one can say "Your turn:".
     const rows = await page.locator('#ss-grid .ss-row').filter({hasText: form.company}).allInnerTexts();
-    if (!rows.some(text => /Needs you/i.test(text))) throw new Error(`no Sessions list row of ${form.company} says "Needs you": "${rows.join(' / ').replace(/\s+/g, ' ')}"`);
+    if (!rows.some(text => /Your turn:/i.test(text))) throw new Error(`no Sessions list row of ${form.company} says "Your turn:": "${rows.join(' / ').replace(/\s+/g, ' ')}"`);
     const dock = await page.locator('#sd-cards .sd-card').filter({hasText: form.company}).allInnerTexts().catch(() => []);   // the dock draws live sessions only; a job of the same company may sit beside this one
     if (dock.length && !dock.some(text => /Needs you/i.test(text))) throw new Error(`no dock card says "Needs you": "${dock.join(' / ').replace(/\s+/g, ' ')}"`);
     if (forms.posts.length !== posted) throw new Error(`a bot check was met and the form still got ${forms.posts.length - posted} POST(s): nothing may be sent`);

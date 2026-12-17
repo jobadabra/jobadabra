@@ -63,11 +63,9 @@ function restoreApply(profile, kept, id) {
 async function openCard(page, form, id) {
   await page.click('.nav[data-view="sessions"]');
   const row = page.locator('#ss-grid .ss-row').filter({hasText: form.company}).filter({hasText: form.title});
-  // Applying is a pipeline (owner, 17 Dec 2026): the row is under its stage's tab (Filling or Needs you), so that tab is shown first.
-  await row.first().waitFor({state: 'attached', timeout: 30000}).catch(() => {});
-  const stage = await row.first().getAttribute('data-stage').catch(() => null);
-  if (stage) await page.click(`[data-applying-tab="${stage}"]`);
-  await row.first().waitFor({state: 'visible', timeout: 30000}).catch(() => { throw new Error(`no session row for ${form.company} on the Sessions page`); });
+  // Applying is a pipeline (owner, 17 Dec 2026): the row is drawn under its stage's tab (Filling or Needs you), so that tab is shown before the row is pressed.
+  await row.first().waitFor({state: 'attached', timeout: 30000}).catch(() => { throw new Error(`no session row for ${form.company} on the Sessions page`); });
+  await page.click(`[data-applying-tab="${await row.first().getAttribute('data-stage')}"]`);
   const pill = (await row.first().innerText()).replace(/\s+/g, ' ');
   await row.first().click();
   await page.waitForFunction(want => window.__jp?.openSession?.id === want, id, {timeout: 15000}).catch(() => {});

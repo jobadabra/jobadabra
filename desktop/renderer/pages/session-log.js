@@ -29,6 +29,7 @@ import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
 import {drawerOpen, openDrawer, paintApplying, rowsOf, stageOf} from './applying-page.js';
 import {nextLine} from '../pipeline-stage.js';
+import {formCounts} from '../session-summary.js';
 
 export async function openSession(id) {
   if (!id) return;
@@ -127,6 +128,7 @@ export function renderSessionPage() {
   paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
   // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
+  const rowFacts = entry => ({gone: formGone(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry);
     const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
@@ -134,7 +136,7 @@ export function renderSessionPage() {
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label)));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label, entry, rowFacts(entry))));
     const chips = el('div', 'ss-row-state');
     chips.append(modeChip(entry));
     li.append(sessionLogo(entry), words, chips, icon('chevron'));

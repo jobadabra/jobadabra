@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {pipelineStage, stageCounts, nextLine, STAGES} = await import('../../../renderer/pipeline-stage.js');
+const {pipelineStage, stageCounts, nextLine, turnAction, STAGES} = await import('../../../renderer/pipeline-stage.js');
 const held = (state, extra = {}) => ({mode: 'fill', state, reason: '', ...extra});
 
 // One row per state the Applying list draws (session-state.js sessionState, background-status.js): the stage it must be in.
@@ -48,9 +48,38 @@ test('every state is in exactly one stage, so the counts add up to the list (the
   assert.equal(counts.needs, CASES.filter(([, , stage]) => stage === 'needs').length);
 });
 
-test('each row says who acts next, in the stage\'s own words', () => {
+test('each row says who acts next: the app\'s state while it works, an action verb when it is the person\'s turn', () => {
   assert.equal(nextLine('filling', 'Applying'), 'Applying — working on it, nothing to do');
-  assert.equal(nextLine('needs', 'Question for you'), 'Your turn: Question for you');
+  assert.equal(nextLine('needs', 'Question for you', {id: 'q', status: 'input'}, {left: 1}), 'Your turn: answer 1 question');
+  assert.equal(nextLine('needs', 'Ready for review', {id: 'r', kind: 'form', status: 'done'}, {ready: true}), 'Your turn: review and submit');
+});
+
+// The owner's verbs (17 Dec 2026: "Your turn: answer 1 question", "Your turn: review and submit"): one action for every Needs you case of CASES, read from facts, never the label.
+const ACTIONS = {
+  'Claude asks a question': 'answer its question',
+  'a form handed back for an answer': 'finish the form',
+  'a form ready for review in the hidden browser, not filled ahead': 'review and submit',
+  'a sign-in the person has to do': 'sign in on the site',
+  'the person pressed Stop': 'start it again or close it',
+  'the site refused the sign-in': 'sign in on the site',
+  'Claude stopped with an error': 'start it again or close it',
+  'Submit pressed and no confirmation came back': 'say whether it was sent',
+};
+test('every Needs you case has its action verb', () => {
+  const needs = CASES.filter(([, , stage]) => stage === 'needs').map(([what]) => what);
+  assert.deepEqual(needs.sort(), Object.keys(ACTIONS).sort(), 'a new Needs you case needs its verb');
+  for (const [what, item] of CASES.filter(([, , stage]) => stage === 'needs')) assert.equal(nextLine('needs', '', {id: what, ...item}), `Your turn: ${ACTIONS[what]}`, what);
+});
+
+test('the facts of the window lead: a closed tab, a judged-ready form, the fields still empty (the drawer\'s own count)', () => {
+  const form = {id: 'f', kind: 'form', status: 'running', live: true};
+  assert.deepEqual(turnAction(form, {gone: true}), ['ReopenForm', {}]);
+  assert.deepEqual(turnAction(form, {ready: true}), ['ReviewSubmit', {}]);
+  assert.deepEqual(turnAction(form, {left: 2}), ['Answer', {count: 2}]);
+  assert.equal(nextLine('needs', '', form, {left: 2}), 'Your turn: answer 2 questions');
+  assert.deepEqual(turnAction({...form, stuck: 'account', accountStep: 'sign_up'}), ['MakeAccount', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'email'}), ['ConfirmEmail', {}]);
+  assert.deepEqual(turnAction({...form, stuck: 'told'}), ['ReadPage', {}]);
 });
 
 test('the stages keep their order, and each has its own icon and tone', () => {
