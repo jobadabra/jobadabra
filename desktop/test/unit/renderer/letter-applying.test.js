@@ -15,7 +15,7 @@ const {shared} = await import('../../../renderer/pages/shared.js');
 shared.state = {settings: {}};
 shared.allJobs = [];
 shared.formsOpen = new Set();
-const {showFormCard} = await import('../../../renderer/pages/session-form-card.js');
+const {showFormCard, tailorFor} = await import('../../../renderer/pages/session-form-card.js');
 
 test('Applying shows HIGH PRIORITY, the approval action and no ready badge for a missing approved letter', async () => {
   showFormCard({id: 'fictional', url: 'https://example.test/job', kind: 'form', status: 'done', inChrome: true}, {total: 3, left: 0, ready: true, letterAsked: true});
@@ -44,7 +44,7 @@ test('tailoring redraw retains the observed written letter', async () => {
   shared.allJobs = [{url, code: 'fictional', title: 'Example role', company: 'Example'}];
   showFormCard({id: 'fictional', url, kind: 'form', status: 'done', inChrome: true}, {total: 3, left: 0, ready: true, letterGiven: true, letterAsked: true});
   await new Promise(resolve => setImmediate(resolve));
-  await document.getElementById('ss-before-cv-btn').onclick();
+  await tailorFor({id: 'fictional', url, kind: 'form', status: 'done', inChrome: true});   // ⋯ → Tailor my CV (owner, 9 Dec 2026: the CV row moved into ⋯)
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [true, true]);
   assert.equal(document.getElementById('ss-before-letter').hidden, true);

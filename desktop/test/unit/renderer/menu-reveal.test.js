@@ -128,6 +128,8 @@ test('the tour card stays inside the window: beside a menu button, or under a ta
   assert.equal(cardSpot({...card, rect: {top: 600, bottom: 860, right: 1400, height: 260}, beside: true}).top, 468, 'no room under it: above it');
   assert.deepEqual(cardSpot({...card, rect: {top: 400, left: 1100, bottom: 700, right: 1380, height: 300}, before: true}), {top: 400, left: 838}, 'an open menu: left of it and level with its top, so none of its lines is covered');
   assert.equal(cardSpot({...card, rect: {top: 400, left: 200, bottom: 700, right: 480, height: 300}, before: true}).left, 8, 'no room left of it: pulled in from the left edge');
+  assert.deepEqual(cardSpot({...card, rect: {top: 300, left: 400, bottom: 400, right: 820, height: 100}, after: true}), {top: 300, left: 832}, 'a list row: right of it and level with its top, so the rows under it stay readable');
+  assert.equal(cardSpot({...card, rect: {top: 300, left: 1000, bottom: 400, right: 1400, height: 100}, after: true}).left, 1400 - 250 - 8, 'no room right of it: pulled in from the right edge');
   assert.equal(cardSpot({...card, rect: {top: 100, height: 36}, cardHeight: 2000}).top, 8, 'a window shorter than the card: top edge wins');
   assert.equal(cardSpot({...card, rect: {top: 300, height: 40}, viewport: {width: 300, height: 900}}).left, 42, 'a narrow window: the card is pulled in from the right edge (300 - 250 - 8)');
 });

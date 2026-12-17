@@ -64,7 +64,6 @@ const FOLD_SETTERS = {
   'components.js': 'opens a panel the person asked to go to',
   'pages/experience.js': 'versions: remembers the person\'s toggle; What changed: a new box per answer',
   'pages/experience-profile.js': 'remembers the person\'s toggle per card',
-  'pages/session-needs.js': 'the person\'s click on the bar',
   'pages/job-preferences.js': 'remembers the person\'s toggle per side',
   'pages/activity.js': 'the person\'s View technical log press',
   'pages/activity-render.js': 'only when another run is shown (dataset.for), and an empty log has nothing to open',

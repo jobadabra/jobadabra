@@ -2,7 +2,7 @@
 // Why (15 Dec 2026, beta 0.9.58, owner via AskUserQuestion: "A: beside the panel (Recommended)"): four notices lay over "Questions to review"'s Close for 28 s and the wizard could not close it.
 
 export const EDGE = 16, WIDTH = 340;   // style.css .toasts: 16 px from the window's edge, 340 px wide
-const LAYERS = ['job-drawer-layer', 'review-drawer-layer', 'notices-layer'];   // index.html: the side panels (job-drawer.css .job-drawer)
+const LAYERS = ['job-drawer-layer', 'review-drawer-layer', 'notices-layer', 'ss-drawer-layer'];   // index.html: the side panels (job-drawer.css .job-drawer)
 
 /** panelLeft: the open panel's left edge in px, or null when none is open; -> {right: px from the window's right edge, waiting: no room beside the panel}. */
 export function toastPlace(panelLeft, windowWidth) {

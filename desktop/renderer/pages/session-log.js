@@ -24,9 +24,10 @@ import {richText} from './rich-text.js';
 import {renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
 import {storeName} from '../store-words.js';
-import {NO_PLACE} from '../targets.js';
+import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
+import {drawerOpen, nowOf, openDrawer, paintApplying} from './applying-page.js';
 
 export async function openSession(id) {
   if (!id) return;
@@ -35,6 +36,7 @@ export async function openSession(id) {
   shared.openWanted = {id, at: Date.now()};   // asked for now: a render with a list from before it existed must not swap it for another
   document.dispatchEvent(new Event('session-opened'));   // Applying shows its Applications tab (pages/ready-tab.js)
   openView('sessions');  // the list we already have, before the log is read (that read is what made the page feel stuck)
+  openDrawer();   // the session's detail is Applying's drawer (owner, 17 Dec 2026, mockup state 3)
   if (!sessionTail[id]) {
     const output = await window.pilot.sessionOutput(id).catch(() => '');
     if (shared.openSessionId === id) sessionTail[id] = String(output || '').slice(-6000);
@@ -47,18 +49,47 @@ function clearHeader() {
   $('ss-role').textContent = '';
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren();
+  $('ss-actions').replaceChildren();
+  $('ss-next-title').textContent = '';
+  $('ss-next-state').textContent = '';
+  $('ss-stage').replaceChildren();
 }
 // The header says what the list says: the one label (session-state.js sessionLabel through sessions.js), so the two can no longer drift.
 const stateOf = item => sessionState(item);
 // The header's way out of every unfinished application at once (session-state.js cancellable). While it works the button says how many are closing (owner, 7 Nov 2026: a greyed button and the old list showed nothing).
+// The button itself stays hidden (owner, 9 Dec 2026: it affects every session, so it sits in ⋯, not beside Open in Chrome); ⋯ and ⌘K press it.
 function paintCancelAll(button, list) {
-  const {closing, ...paint} = cancelAllButton(list);
-  Object.assign(button, paint);
+  const {closing, hidden, ...paint} = cancelAllButton(list);
+  Object.assign(button, paint, {hidden: true});
+  button.dataset.offered = hidden ? '' : '1';
   if (closing) button.disabled = true;   // only ever switched on here: pages/session-cancel-all.js owns switching it back on when its call returns
 }
 // A session's mode at a glance (background-status.js sessionModeChip): the list row and the header show the same chip.
 const modeChip = item => { const {glyph, text, tone, title} = sessionModeChip(item), node = pill(text, tone, {title}); node.classList.add('mode-pill'); node.prepend(icon(glyph)); return node; };
 
+// The status line takes the state's tone (the dot before it); the box under it shows only when the state has something to say there (a stop, a closed tab,
+// Claude's own words, the hidden browser's live page): the open form's and a filled form's say nothing the status line and the list don't.
+function syncStatus() {
+  const tone = /tone-(\w+)/.exec($('ss-decision').className)?.[1] || 'neutral';
+  $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
+  show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
+}
+// The header's ⋯ (owner, 9 Dec 2026): every way out and every quiet action of this session, so only Open in Chrome and I submitted it sit beside it.
+function detailMenu(item) {
+  // A pressed Submit not yet confirmed (#4688) offers neither: starting again could apply twice.
+  const open = !isSubmitted(item) && !pressedUnsure(item.background), again = open && item.kind !== 'form';
+  const menu = [];
+  if (again) menu.push({label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
+  if (open) menu.push({label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)});
+  if ($('ss-cancel-all').dataset.offered) menu.push({label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
+  menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
+  menu.push(...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || []));
+  menu.push({label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
+  // The session's own menu (sessions.js): its first entry, the posting, reads View job here.
+  const own = sessionMenu(item);
+  own[0] = {...own[0], label: t('pagesSessionStates.viewJob')};
+  return [...menu, ...own];
+}
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
   // open session, so the log, replies and buttons act on the session you see (with none set, the log stayed empty).
@@ -79,38 +110,37 @@ export function renderSessionPage() {
   paintCancelAll($('ss-cancel-all'), sessionList);
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
-  $('ss-list').replaceChildren(...sessionList.slice().reverse().map(entry => {
+  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
+  // Applying now: every session but those whose Submit was pressed unconfirmed (they are under Did you submit these?). The row shown in the drawer is marked while it is open.
+  $('ss-list').replaceChildren(...nowOf(sessionList).reverse().map(entry => {
     const [label, tone] = stateOf(entry);
-    const li = el('li', `ss-row tone-${tone}${entry.id === item?.id ? ' is-current' : ''}`);
-    const words = el('div', 'ss-row-words');
-    const top = el('div', 'ss-row-top');
-    top.append(el('b', '', sessionCompany(entry)), el('span', 'muted small', clockTime(entry.startedAt)));
-    const role = el('span', 'small ss-row-role', sessionTitle(entry));
+    const li = el('li', `ss-row tone-${tone}${entry.id === item?.id && drawerOpen() ? ' is-current' : ''}`);
+    // The mockup's row: the role, then company · when it started; the mode and the state as two chips in one column (the status the only filled one: owner, 5 Nov 2026); › opens it.
+    const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
-    words.append(top, role, modeChip(entry), pill(label, tone, {dot: true}));
-    li.append(sessionLogo(entry), words);
+    words.append(role, el('span', 'muted small ss-row-top', `${sessionCompany(entry)} · ${clockTime(entry.startedAt)}`));
+    const chips = el('div', 'ss-row-state');
+    chips.append(modeChip(entry), pill(label, tone, {dot: true}));
+    li.append(sessionLogo(entry), words, chips, icon('chevron'));
     li.addEventListener('click', () => openSession(entry.id));
     return li;
   }));
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
+  // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.
   $('ss-title').textContent = sessionCompany(item);
-  $('ss-role').textContent = sessionTitle(item);
-  $('ss-status').replaceChildren(pill(sessionReview(item, formReady(item)) && tone !== 'good' && item.kind !== 'form' && !item.inChrome ? t('pagesSessionStates.readyReview') : label, tone, {dot: true}), modeChip(item));
-  // Start again and Cancel beside ⋯: the two ways out of a session that isn't going well.
-  const again = Object.assign(el('button', 'secondary', t('pagesSessionStates.startAgain')), {title: t('pagesSessionStates.startAgainHelp')});
-  again.addEventListener('click', () => busy(again, t('pagesCommon.restarting'), () => restartSession(item)));
-  const cancel = Object.assign(el('button', 'secondary', t('pagesSessionStates.cancelApplication')), {title: t('pagesSessionStates.stopApplying')});
-  cancel.addEventListener('click', () => busy(cancel, t('pagesSessionStates.cancelling'), () => cancelSession(item)));
-  if (item.kind === 'form') cancel.title = t('pagesSessionStates.stopApplying');
-  $('ss-more').replaceChildren(...(isSubmitted(item) || pressedUnsure(item.background) ? [] : item.kind === 'form' ? [cancel] : [again, cancel]), moreButton(sessionMenu(item), t('pagesCommon.more')));
+  $('ss-role').textContent = `· ${sessionTitle(item)}`;
+  $('ss-status').replaceChildren();
+  $('ss-more').replaceChildren(moreButton(() => detailMenu(item), t('pagesCommon.more')));
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
   const job = sessionJob(item);
   const head = el('div', 'ss-job-card');
   const words = el('div', 'ss-job-words');
   const place = [...String(item.location || job.location || '').split(/\s*;\s*/), item.workMode || job.work_mode].filter(Boolean).join(' · ');
-  words.append(el('b', '', `${sessionCompany(item)} · ${sessionTitle(item)}`), el('span', 'muted', place));
+  // Details' first lines: where the job is, its Chrome tab, which CV goes in.
+  $('ss-details-title').textContent = t('pagesSessionSimple.details');
+  if (place) words.append(el('span', 'muted', place));
   // Its Chrome tab: where it is now, when it opened, for how long (owner, 8 Oct 2026). Closed: the last address it had.
   const tab = reviewStates.get(item.id), address = tabAddress(tab?.url);
   if (address) {
@@ -125,11 +155,14 @@ export function renderSessionPage() {
     if (opened && !formGone(item) && !unknown) line.append(ticking(el('span'), t('pagesAuditThird.a183'), new Date(tab.tabAt).toISOString()));
     words.append(line);
   }
+  const cv = shared.cvLine?.(item) || '';
+  if (cv) words.append(el('span', 'muted small', cv));
   const view = Object.assign(el('a', 'link small', t('pagesSessionStates.viewJob')), {href: '#'});
   view.addEventListener('click', event => { event.preventDefault(); window.pilot.openExternal(item.url); });
-  head.append(sessionLogo(item), words, view);
+  head.append(words, view);
   $('ss-job').replaceChildren(head);
   renderNextStep(item);
+  syncStatus();
   const review = sessionReview(item, formReady(item));
   const [logLabel, logTone] = isSubmitted(item) ? [label, tone] : item.status === 'running' ? [t('pagesCommon.working'), 'info']
     // Claude stopped on a list for you ("Needs you: tick the robot box, reply ok") in a live window: it waits, it has not completed (8 Oct 2026).
@@ -152,12 +185,6 @@ export function renderSessionPage() {
     ? (resumeOffered() ? ai(t('pagesAuditPunct.a52')) : t('pagesSessionStates.conversationReference'))
     : t('pagesSessionStates.endedNew');
   openLog(logChoice[item.id] ?? item.status === 'running', false);
-}
-// A button that waits on the main process (a confirmation, the form tab closing, Notion) says so and cannot be pressed twice.
-async function busy(button, label, work) {
-  const was = button.textContent;
-  button.disabled = true; button.classList.add('is-busy'); button.textContent = label;
-  try { await work(); } finally { button.disabled = false; button.classList.remove('is-busy'); button.textContent = was; }
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 export async function attachTerminal(id) {

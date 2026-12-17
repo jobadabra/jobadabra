@@ -4,16 +4,17 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 
-const stop = (key, target, how = 'under') => ({id: key, target, [how]: true, title: t(`pagesDiscoveryTours.${key}Title`), text: t(`pagesDiscoveryTours.${key}Text`)});
+const stop = (key, target, how = 'under', also = '') => ({id: key, target, [how]: true, ...(also ? {also} : {}), title: t(`pagesDiscoveryTours.${key}Title`), text: t(`pagesDiscoveryTours.${key}Text`)});
 export const MINI = {
   job: [stop('jobMatch', '#job-panel [data-job-tab="match"]'), stop('jobApplication', '#job-panel [data-job-tab="application"]'), stop('jobDocuments', '#job-panel [data-job-tab="documents"]')],
-  sessions: [stop('sessionsList', '#ss-list > :first-child'), stop('sessionsNext', '#ss-decision', 'beside'), stop('sessionsForm', '#ss-form-card', 'beside')],
+  // Why-changed: sessions stops — Applying became sections with the session in a drawer (ar, 17 Dec 2026, mockup "Applying screen states"): the tour shows the sections a new person sees, never the closed drawer.
+  sessions: [{...stop('sessionsList', '#ap-now', 'under'), needed: true}, stop('sessionsUnsure', '#ap-unsure'), stop('sessionsNew', '#ss-new')],
   interviews: [stop('interviewsRecord', '#iv-record', 'beside'), stop('interviewsPrep', '#iv-glance-prep', 'beside'), stop('interviewsCalendar', '[data-iv-tab="calendar"]')],
   profile: [stop('profileCv', '[data-profile-tab="cv"]'), stop('profileDetails', '[data-profile-tab="details"]'), stop('profileAnswers', '[data-profile-tab="answers"]')],
 };
 const onScreen = selector => { const node = document.querySelector(selector); return !!node && !node.closest('[hidden]') && node.offsetParent !== null; };
-/** The place's stops that are on screen now; [] when fewer than two are (an empty page: nothing to walk through yet). */
+/** The place's stops that are on screen now; [] when fewer than two are (an empty page: nothing to walk through yet), or a `needed` stop is not (Applying: no tour before its first application). */
 export function stopsNow(place, present = onScreen) {
-  const stops = (Object.hasOwn(MINI, place) ? MINI[place] : []).filter(each => present(each.target));
-  return stops.length < 2 ? [] : stops;
+  const all = Object.hasOwn(MINI, place) ? MINI[place] : [], stops = all.filter(each => present(each.target));
+  return stops.length < 2 || all.some(each => each.needed && !stops.includes(each)) ? [] : stops;
 }
