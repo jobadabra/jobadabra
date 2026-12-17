@@ -110,7 +110,7 @@ test('startAutoSend: a send that hangs never blocks the quit past its limit', as
 // Why (17 Dec 2026, owner's app.log): "sent by itself … ok:false" every 5 min, each with a full 35 s job-list read, because a refused send was never kept.
 test('a refused list waits an hour on the timer; a changed list, a later hour or the Mac leaving tries again', async () => {
   let clock = evening().getTime(), tries = 0;
-  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, error: 'Full automation from the cloud is not available yet.'}; }});
+  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status: 503, error: 'The site is busy.'}; }});
   await auto.check('every few minutes');
   clock += 5 * 60_000;
   await auto.check('every few minutes');
@@ -124,3 +124,28 @@ test('a refused list waits an hour on the timer; a changed list, a later hour or
   await auto.check('every few minutes');
   assert.equal(tries, 4, 'an hour later the same list is tried again');
 });
+
+// Coordinator 27, 17 Dec 2026, on the owner's app.log: "sent by itself (every few minutes)" refused 52 times in 4.5 hours with the site's 404 "Full automation from the cloud
+// is not available yet" (its switch off). An answer for good stops the timer; the Mac going away still tries once.
+test('a refusal for good (the site\'s 404) stops the timer for this run, whatever the list; the Mac leaving still tries', async () => {
+  let clock = evening().getTime(), tries = 0;
+  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status: 404, error: 'Full automation from the cloud is not available yet.'}; }});
+  await auto.check('every few minutes');
+  for (let i = 0; i < 52; i++) { clock += 5 * 60_000; await auto.check('every few minutes'); }
+  setList(['a', 'b', 'c']);
+  await auto.check('every few minutes');
+  assert.equal(tries, 1, 'one try, not 52, and not again for a changed list');
+  await auto.check('screen locked');
+  assert.equal(tries, 2, 'the Mac going away still tries once');
+});
+
+test('a 402 (Pro only, or a credit used up) is not for good: the timer tries again after the hour', async () => {
+  let clock = evening().getTime(), tries = 0;
+  const {auto} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status: 402, error: 'Your credit is used up.'}; }});
+  await auto.check('every few minutes');
+  clock += 5 * 60_000; await auto.check('every few minutes');
+  assert.equal(tries, 1);
+  clock += 61 * 60_000; await auto.check('every few minutes');
+  assert.equal(tries, 2, 'an hour later, as for any passing refusal');
+});
+

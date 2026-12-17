@@ -17,3 +17,14 @@
 .ss-drawer-body > .ss-main { margin: 0; }
 .ss-drawer-foot { justify-content: space-between; align-items: center; }
 .ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty) { display: none; }
+
+/* 2/6, the drawer shows what is left (owner via 27, 17 Dec 2026): View job by the title, the bar under the status line, and the list's own head only when it says
+   something the status line does not (a pill: an account step, ready to submit); the other folds are inside Details, flat (no box in a box). */
+.ss-view-job { margin-inline-start: auto; white-space: nowrap; }
+.ss-drawer-head .ss-needs-bar { margin-top: var(--sp-2); }
+#ss-needs-card[data-status="list"] > .ss-fact-head:has(#ss-form-pill:empty) { display: none; }
+.ss-details > .ss-fact-card { border: 0; border-radius: 0; padding: var(--sp-2) 0; border-top: 1px solid var(--line); background: none; }
+.ss-drawer:has(#ss-needs-card.is-ready) .ss-needs-bar span { background: var(--good); }   /* ready to submit: green, as it was inside the list card */
+#ss-needs-card[data-status="list"]:has(> .ss-fact-head #ss-form-pill:empty) { border: 0; padding: 0; background: none; }   /* only the rows: no box around boxes */
+.ss-details > .ss-fact-card:not(.is-open) > .ss-fact-head .icon { transform: none; }   /* a fold inside an open Details keeps its own arrow */
+.ss-drawer:has(#ss-needs-card[hidden]) .ss-needs-bar { display: none; }   /* the bar belongs to the list: hidden with it (checking Chrome, waiting, sent) */

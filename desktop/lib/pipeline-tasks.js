@@ -3,6 +3,7 @@
 // Guarded by: test/unit/renderer/mail-report.test.js, test/unit/main/run-join.test.js, test/unit/main/run-note.test.js, test/unit/renderer/run-cards.test.js, test/unit/main/run-kinds.test.js, test/unit/main/stop-task.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {osText} from '../i18n/platform.js';
+import {searchDonePatch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
 
@@ -195,7 +196,7 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     // LinkedIn jobs (switch on, lib/linkedin-headless.js) is read beside the engine's steps on the press's own clock, for a person's own press only (ownPress); otherwise this is just searchSteps.
     const steps = () => searchSteps(storage, onLine, mode, trigger, undefined, {employers});
     const {code, result, endedByTime, newEmployers} = await besideSteps(storage, onLine, signal, {mode, trigger, employers, note}, steps);
-    storage.saveSettings({lastSearchAt: new Date().toISOString(), lastSearchStartedAt: startedAt, lastSearchOk: code === 0});
+    storage.saveSettings(searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: new Date().toISOString()}));   // a search that crashed at its start is tried again (lib/search-retry.js)
     searchDone({startedAt, ok: code === 0, stopped: code === null, trigger, endedByTime: !!endedByTime});
     if (code !== null) offerBrowserReads(storage, run).catch(() => {});   // the run offers "Find jobs using your browser" for the sites that refused it; it never reads them (lib/refused-offer.js)   // the search report (lib/search-report.js), when Technical reports are on
     void readAhead(storage, {trigger, code}, run);   // a scheduled search's sites not reached are downloaded for the next one (lib/read-ahead.js)
