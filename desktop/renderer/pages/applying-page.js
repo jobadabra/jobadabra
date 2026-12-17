@@ -15,8 +15,6 @@ import {onLeaveView} from './view-leave.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {sessionDay} from '../session-time.js';
-import {pipelineStage} from '../pipeline-stage.js';
-import {formGone, formReady} from './session-needs.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
 export const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -29,9 +27,9 @@ export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.b
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
 export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
 /** A session's pipeline stage (pipeline-stage.js) with this window's facts: its Chrome tab closed, its form judged ready. */
-export const stageOf = item => pipelineStage(item, formGone, formReady(item));
 /** The rows of one stage drawn as session rows ('filling' or 'needs'); a Submit pressed unconfirmed is under Did you submit these? instead. */
-export const rowsOf = (list, stage) => nowOf(list).filter(item => stageOf(item) === stage);
+// The rows of one stage; `stageOf` comes from session-log.js, which knows each Chrome tab (session-needs.js), so this page does not import it (no import cycle).
+export const rowsOf = (list, stage, stageOf) => nowOf(list).filter(item => stageOf(item) === stage);
 const pword = (key, values) => t(`pagesPipeline.${key}`, values);
 /** Jobs sent in the last 7 days (the Applied card's own rule, jobs-view.js isSent), newest first. */
 export const justSent = (jobs, now = Date.now()) => (jobs || []).map(job => ({job, at: Date.parse(String(job.applied_on || '').slice(0, 10))}))
@@ -95,8 +93,8 @@ function paintSent(jobs) {
 }
 
 /** How many are in each stage: Needs you adds the unconfirmed Submits and Ready to send's "Needs you first" jobs (ready-tab.js keeps that count in shared.readyNeeds). */
-export function pipelineCounts(list) {
-  return {filling: rowsOf(list, 'filling').length, needs: rowsOf(list, 'needs').length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length};
+export function pipelineCounts(list, stageOf) {
+  return {filling: rowsOf(list, 'filling', stageOf).length, needs: rowsOf(list, 'needs', stageOf).length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length};
 }
 const countPill = (id, count) => { $(id).textContent = count ? String(count) : ''; show($(id), count > 0); };
 // The first stage shown, until the person picks a tab: theirs to act on first, then what runs, then what is ready, then what went.
@@ -109,9 +107,9 @@ function stageEmpty(stage) {
   show(box, !!empty);
 }
 
-/** Draws the stage shown (shared.applyingStage: 'filling', 'needs' or 'sent') and every stage's count. `list` = the Applying sessions; `words` = {titleOf, companyOf} (sessions.js). */
+/** Draws the stage shown (shared.applyingStage: 'filling', 'needs' or 'sent') and every stage's count. `list` = the Applying sessions; `words` = {titleOf, companyOf, stageOf} (session-log.js). */
 export function paintApplying(list, words) {
-  const counts = pipelineCounts(list), stage = shared.applyingStage || 'filling', unsure = unsureOf(list), sent = justSent(shared.allJobs || []);
+  const counts = pipelineCounts(list, words.stageOf), stage = shared.applyingStage || 'filling', unsure = unsureOf(list), sent = justSent(shared.allJobs || []);
   countPill('pl-filling-count', counts.filling);
   countPill('pl-needs-count', counts.needs);
   countPill('pl-sent-count', counts.sent);
@@ -122,7 +120,7 @@ export function paintApplying(list, words) {
   show($('ss-grid'), true);
   show($('ss-empty'), filling && !counts.filling);   // Nothing in progress (mockup state 7) is the Filling stage's empty page
   show($('ap-now'), filling && counts.filling > 0);
-  show($('ap-needs'), needs && rowsOf(list, 'needs').length > 0);
+  show($('ap-needs'), needs && rowsOf(list, 'needs', words.stageOf).length > 0);
   show($('ap-needs-jobs'), needs);
   if (needs) paintUnsure(unsure, words); else show($('ap-unsure'), false);
   if (stage === 'sent') paintSent(sent); else show($('ap-sent'), false);

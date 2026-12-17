@@ -27,9 +27,13 @@ import {storeName} from '../store-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {offerBrowser, startBrowserProgress} from './browser-progress.js';
 import {needsBrowser} from '../apply-settings-model.js';
-import {drawerOpen, openDrawer, paintApplying, rowsOf, stageOf} from './applying-page.js';
-import {nextLine} from '../pipeline-stage.js';
+import {drawerOpen, openDrawer, paintApplying, rowsOf as stageRows} from './applying-page.js';
+import {nextLine, pipelineStage} from '../pipeline-stage.js';
 import {formCounts} from '../session-summary.js';
+
+/** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
+const stageOf = item => pipelineStage(item, formGone, formReady(item));
+const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
 
 export async function openSession(id) {
   if (!id) return;
@@ -125,7 +129,7 @@ export function renderSessionPage() {
   paintCancelAll($('ss-cancel-all'), sessionList);
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
-  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
+  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling and Needs you stages (owner, 17 Dec 2026: "which is working by itself … which needs his action"): the same rows, each with one line saying who acts next
   // instead of the state's pill (the stage is the tab). A Submit pressed unconfirmed is under Did you submit these?. The row shown in the drawer is marked while it is open.
   const rowFacts = entry => ({gone: formGone(entry), ready: formReady(entry), left: formCounts(reviewStates.get(entry.id)).hasForm ? formCounts(reviewStates.get(entry.id)).left : 0});   // the drawer's own count of what is left

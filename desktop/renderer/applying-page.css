@@ -44,7 +44,7 @@
 .pipeline-tabs button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .pipeline-tabs .pl-arrow { display: inline-flex; color: var(--muted); opacity: .55; }
 .pipeline-tabs .pl-needs:has(#pl-needs-count:not([hidden])) { color: var(--warn); }
-.ss-row-next { display: block; margin-top: 2px; }
+.ss-row-next { display: block; }
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
 #ap-stage-empty { margin-top: var(--sp-2); }
