@@ -9,6 +9,8 @@ export const MISSES = 2;
 /** How long a job may wait in queued/preflight with no state change before the browser is checked: a healthy job leaves queued within seconds. */
 export const HELD_MS = 3 * 60000;
 const HELD = ['queued', 'preflight'];
+/** A job in one of these is using the browser: it is never stopped under it. */
+const AT_WORK = ['filling', 'waiting_to_submit', 'submitting'];
 /** Two failed asks closer than this are one miss (two wakes that time out together say the same thing once). */
 export const MISS_GAP_MS = 20000;
 /** A fill that moved this recently shows a browser at work: it is never restarted then. */
@@ -53,8 +55,9 @@ export function createHeldWatch({now = Date.now, terminals, check, handOver}) {
   return {
     /** A job moved (its state, a field filled): its held clock starts again, and the browser counts as at work. */
     sign(id) { movedAt = now(); if (since.has(String(id))) start(String(id)); },
-    /** A Submit in flight, or a fill that moved within BUSY_MS: the browser must not be stopped now. */
-    busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && item.background.state === 'submitting'),
+    /** A job filling, counting down to its Submit or sending it, or any job that moved within BUSY_MS: the browser must not be stopped now (coordinator 27 on #4842: a job mid-submit is
+     * never cut). Each of those states ends by itself: a fill that stands still is handed back after ten minutes, a press with no receipt after three (sweepStalled); then the restart can run. */
+    busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && AT_WORK.includes(item.background.state)),
     async sweep() {
       const held = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && HELD.includes(item.background.state));
       const ids = new Set(held.map(item => item.id));

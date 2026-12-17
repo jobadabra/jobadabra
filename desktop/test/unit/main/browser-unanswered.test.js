@@ -44,20 +44,26 @@ test('the wakes that ask for work count too; two that fail together are one miss
   assert.deepEqual(calls, ['restart']);
 });
 
-test('never stopped while a Submit is in flight or a fill just moved (Claude review on #4842)', async () => {
+test('never stopped while a job fills, counts down or sends, or just moved (Claude review on #4842)', async () => {
   let at = 0, state = 'submitting';
   const calls = [], jobs = [{id: 's', background: {state: 'submitting'}}];
   const held = createHeldWatch({now: () => at, terminals: {list: () => jobs.map(job => ({...job, background: {state}}))}, check: async () => 'ok', handOver: async () => true});
   const health = createBrowserHealth({wake: HUNG, restart: async () => { calls.push('restart'); return true; }, busy: () => held.busy(), now: () => at, log: () => {}});
   for (let i = 0; i < 3; i += 1) { await health.check(); at += MISS_GAP_MS; }
   assert.deepEqual(calls, [], 'a press in flight keeps its browser');
-  state = 'filling';
+  for (const working of ['waiting_to_submit', 'filling']) {
+    state = working;
+    at += BUSY_MS;
+    await health.check();
+    assert.deepEqual(calls, [], `a job ${working} keeps its browser`);
+  }
+  state = 'ready_for_review';
   held.sign('s');
   await health.check();
-  assert.deepEqual(calls, [], 'a fill that moved just now keeps it');
+  assert.deepEqual(calls, [], 'any job that moved just now keeps it');
   at += BUSY_MS;
   await health.check();
-  assert.deepEqual(calls, ['restart'], 'quiet and unanswering: restarted');
+  assert.deepEqual(calls, ['restart'], 'nothing at work and unanswering: restarted');
 });
 
 function watch({check}) {
