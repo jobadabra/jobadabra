@@ -35,6 +35,7 @@ import {messages as strategyMore} from './catalogs/pages/strategy-more.js';
 import {messages as sessionStates} from './catalogs/pages/session-states.js';
 import {messages as sessionSimple} from './catalogs/pages/session-simple.js';
 import {messages as applyingPage} from './catalogs/pages/applying-page.js';
+import {messages as pipelinePage} from './catalogs/pages/pipeline.js';
 import {messages as readyReports} from './catalogs/pages/ready-reports.js';
 import {messages as jobsHelp} from './catalogs/pages/jobs-help.js';
 import {messages as profileMore} from './catalogs/pages/profile-more.js';
@@ -111,6 +112,7 @@ for (const [locale, messages] of Object.entries(strategyMore)) registerMessages(
 for (const [locale, messages] of Object.entries(sessionStates)) registerMessages(locale, 'pagesSessionStates', messages);
 for (const [locale, messages] of Object.entries(sessionSimple)) registerMessages(locale, 'pagesSessionSimple', messages);
 for (const [locale, messages] of Object.entries(applyingPage)) registerMessages(locale, 'pagesApplying', messages);
+for (const [locale, messages] of Object.entries(pipelinePage)) registerMessages(locale, 'pagesPipeline', messages);
 for (const [locale, messages] of Object.entries(readyReports)) registerMessages(locale, 'pagesReadyReports', messages);
 for (const [locale, messages] of Object.entries(jobsHelp)) registerMessages(locale, 'pagesJobsHelp', messages);
 for (const [locale, messages] of Object.entries(profileMore)) registerMessages(locale, 'pagesProfileMore', messages);

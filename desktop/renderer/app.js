@@ -174,6 +174,7 @@ const showApplied = () => { openView('jobs'); const card = document.querySelecto
 applyingPage({sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), open: item => openSession(item.id), applied: showApplied});
 document.addEventListener('readiness-checked', showReady);
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
+document.addEventListener('open-applying-stage', event => { openView('sessions'); showApplyingTab(event.detail); });   // ⌘K: Needs you, Filling, Sent (pages/nav.js)
 document.addEventListener('open-schedules', () => openSetting('schedule'));   // a scheduled run that waits for the browser, in Recent activity (pages/activity-render.js)
 sessionStop();
 sessionCancelAll();

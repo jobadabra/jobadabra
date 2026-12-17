@@ -23,7 +23,7 @@ before(() => {
   probe = probeWindow({files: {'sessions.json': SESSIONS}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
-    const row = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
+    const row = await kit.until(() => [...document.querySelectorAll('#ss-needs-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
     row.click();
     const drawer = document.getElementById('ss-drawer');
     await kit.until(() => !document.getElementById('ss-drawer-layer').hidden && document.querySelectorAll('#ss-needs .ss-need:not(.is-done)').length && document.getElementById('ss-next-title').textContent.trim(), 'the drawer and its list');

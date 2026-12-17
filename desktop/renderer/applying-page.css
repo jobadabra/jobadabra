@@ -37,3 +37,14 @@
 #ap-unsure .review-item.ap-opens:hover, #ap-unsure .review-item.ap-opens:focus-visible { background: var(--surface-2); }
 .ss-sent-on { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); margin-inline-end: var(--sp-2); }
 .ss-sent-on input { min-height: 34px; }
+
+/* Applying as a pipeline (owner, 17 Dec 2026: "kind of a pipeline", "make it clear … which is working by itself, which is applied, which needs his action"): four stage tabs in
+   order, each its icon and its tone's count; Needs you reads amber when something waits. Each row says who acts next in its own line (pages/session-log.js). */
+.pipeline-tabs { gap: var(--sp-2); align-items: center; }
+.pipeline-tabs button { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.pipeline-tabs .pl-arrow { display: inline-flex; color: var(--muted); opacity: .55; }
+.pipeline-tabs .pl-needs:has(#pl-needs-count:not([hidden])) { color: var(--warn); }
+.ss-row-next { display: block; margin-top: 2px; }
+.ss-row-next.is-filling { color: var(--muted); }
+.ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
+#ap-stage-empty { margin-top: var(--sp-2); }

@@ -1,6 +1,8 @@
 /* global document, getComputedStyle */
 // The Sessions list's two chips in the app's demo window (owner, 5 Nov 2026, on a screenshot: "2 yellow chips. Looks bad", "text should start from the same vertical line"):
 // in every state the mode is an outline, so the status is the only filled chip; each chip is one line; both chips' words start on one vertical line.
+// Since the pipeline (owner, 17 Dec 2026: "kind of a pipeline", approved "Yes, ship it"): the stage is the tab and the status is the row's who-acts line, so a row has one chip, the mode's
+// outline, never a filled one; the line under the company says the status in the stage's words ("Your turn: Needs you", "Fill — working on it, nothing to do").
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
@@ -22,24 +24,22 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-list .ss-row')]; return all.length === 6 && all.every(row => row.querySelectorAll('.ui-pill').length === 2) ? all : null; }, 'the six sessions');
+      const rows = await kit.until(() => { const all = [...document.querySelectorAll('#ss-grid .ss-row')]; return all.length === 6 && all.every(row => row.querySelectorAll('.ui-pill').length === 1) ? all : null; }, 'the six sessions');
       const words = chip => { const range = document.createRange(); range.selectNodeContents([...chip.childNodes].find(node => node.nodeType === 3)); return range.getBoundingClientRect(); };
       const read = chip => ({text: chip.textContent, left: words(chip).left, height: words(chip).height, filled: getComputedStyle(chip).backgroundColor !== 'rgba(0, 0, 0, 0)'});
-      return rows.map(row => { const [mode, status] = [...row.querySelectorAll('.ui-pill')]; return {mode: read(mode), status: read(status), line: parseFloat(getComputedStyle(mode).lineHeight)}; });
+      return rows.map(row => { const [mode] = [...row.querySelectorAll('.ui-pill')]; return {mode: read(mode), next: row.querySelector('.ss-row-next')?.textContent || '', stage: row.dataset.stage, line: parseFloat(getComputedStyle(mode).lineHeight)}; });
     }});
 });
 
-test('every session\'s status is the only filled chip: a row never stacks two filled chips', live, () => {
+test('a row never stacks filled chips: its one chip is the mode\'s outline, and the status is its who-acts line', live, () => {
   assert.equal(probe.result.length, STATES.length);
-  for (const {mode, status} of probe.result) assert.deepEqual([mode.filled, status.filled], [false, true], `${mode.text} / ${status.text}`);
-  const pairs = probe.result.map(({mode, status}) => `${mode.text} / ${status.text}`);
-  assert.ok(pairs.includes('Full auto · you submit / Needs you'), `the owner's handed-over row: ${pairs.join(' | ')}`);
-  assert.ok(pairs.some(pair => pair.startsWith('In Chrome · you submit / ')), `a session with no hidden browser: ${pairs.join(' | ')}`);
+  for (const {mode} of probe.result) assert.equal(mode.filled, false, mode.text);
+  const rows = probe.result.map(({mode, next, stage}) => `${mode.text} / ${next} / ${stage}`);
+  assert.ok(rows.includes('Full auto · you submit / Your turn: Needs you / needs'), `the owner's handed-over row: ${rows.join(' | ')}`);
+  assert.ok(rows.some(row => row.startsWith('In Chrome · you submit / ')), `a session with no hidden browser: ${rows.join(' | ')}`);
+  assert.ok(rows.some(row => /working on it, nothing to do \/ filling$/.test(row)), `a row the app works on says so: ${rows.join(' | ')}`);
 });
 
-test('both chips\' words start on one vertical line, and each chip is one line', live, () => {
-  for (const {mode, status, line} of probe.result) {
-    assert.ok(Math.abs(mode.left - status.left) < 1, `${mode.text} at ${mode.left}, ${status.text} at ${status.left}`);
-    assert.ok(mode.height < line * 1.5, `${mode.text} wrapped: ${mode.height}px of text on ${line}px lines`);
-  }
+test('each chip is one line', live, () => {
+  for (const {mode, line} of probe.result) assert.ok(mode.height < line * 1.5, `${mode.text} wrapped: ${mode.height}px of text on ${line}px lines`);
 });

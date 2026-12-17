@@ -323,6 +323,10 @@ export function paletteCommands() {
    ['lead-open', finalText('addMessage'), finalText('addMessageHint'), 'log activity recruiter message email screenshot update']]
     .forEach(([id, label, hint, keywords]) => add('Jobs', label, hint, keywords, () => { openView('jobs'); $(id).click(); }));
   add('Jobs', t('pagesReadyTab.title'), t('pagesReadyTab.lead'), 'ready to send submit review forms filled applying', () => document.dispatchEvent(new Event('open-ready-tab')));
+  // Applying's other stages (the pipeline, owner 17 Dec 2026): each tab is a palette entry, like Ready to send.
+  for (const [stage, words] of [['needs', 'needs you my turn waiting action answer sign in confirm applying'], ['filling', 'filling working in progress queued applying'], ['sent', 'sent applied submitted this week applying']]) {
+    add('Jobs', t(`pagesPipeline.${stage}`), t(`pagesPipeline.${stage}Lead`), words, () => document.dispatchEvent(new CustomEvent('open-applying-stage', {detail: stage})));
+  }
   button('interviews', 'iv-add', 'upload audio video transcript file');
   button('interviews', 'iv-record', 'start call audio', finalText('nav58'));
   button('interviews', 'iv-recordings', 'files folder finder');

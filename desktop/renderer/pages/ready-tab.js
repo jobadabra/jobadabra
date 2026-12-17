@@ -7,14 +7,14 @@ import {emptyState, reviewList} from '../page-parts.js';
 import {chipOf} from '../apply-triage-pick.js';
 import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
 import {handedWords} from '../handed-words.js';
-import {readyCount, readyGroups} from '../ready-groups.js';
+import {readyGroups} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
 
 const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
-let tab = 'apps', deps = {sessions: () => [], open: {}};
+let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
 
 const whoOf = ({title, company, fit}) => ({title: title || '', why: [company, Number.isFinite(fit) ? word('match', {fit}) : ''].filter(Boolean).join(' · ')});
 function rowsOf(name, entries, lead) {
@@ -38,26 +38,41 @@ function groupCard(name, entries, lead) {
   return card;
 }
 
-/** Draws the tab's count, and the tab when it is the one shown. */
+// The pipeline (owner, 17 Dec 2026): what needs the person is one stage, so Ready to send keeps the forms filled ahead and the jobs waiting their turn; its "Needs you first"
+// jobs are drawn under Needs you (#ap-needs-jobs) and its "Did you submit these?" sessions are Needs you's own section (applying-page.js), never twice.
+const READY_HERE = ['submit', 'auto', 'waiting'];
+/** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
-  const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null), count = readyCount(groups);
+  const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null);
+  const count = READY_HERE.reduce((sum, name) => sum + groups[name].length, 0);
   $('ss-ready-count').textContent = count || '';
   show($('ss-ready-count'), count > 0);
+  shared.readyCount = count;
+  const needsJobs = groups.needs.filter(entry => entry.job);   // its sessions are Needs you's own rows (pipeline-stage.js): only the jobs not started come here
+  if (shared.readyNeeds !== needsJobs.length) { shared.readyNeeds = needsJobs.length; document.dispatchEvent(new Event('applying-stage')); }
+  $('ap-needs-jobs').replaceChildren(...(needsJobs.length ? [groupCard('needs', needsJobs, true)] : []));
   if (tab !== 'ready') return;
-  const names = Object.keys(WORDS).filter(name => groups[name].length);
+  const names = READY_HERE.filter(name => groups[name].length);
   $('ready-groups').replaceChildren(...(names.length ? names.map((name, at) => groupCard(name, groups[name], at === 0))
     : [emptyState({icon: 'send', chip: word('emptyChip'), title: word('emptyTitle'), text: word('emptyText'), actions: [{label: word('checkJobs'), run: () => deps.open.check()}]})]));
 }
 let painting = false;   // a list read tells of every stored check in one go: one paint for all of them
 const paintSoon = () => { if (painting) return; painting = true; setTimeout(() => { painting = false; paintReady(); }, 0); };
-/** Shows one of Applying's two tabs: 'apps' (the sessions) or 'ready'. */
+const STAGE_TABS = ['filling', 'needs', 'ready', 'sent'];
+/** Shows one stage of Applying: 'filling', 'needs', 'ready' or 'sent' (another name: the stage shown last, else Filling). A tab press, ⌘K or a link that opens a stage is kept over the first stage chosen for the person (pipeline-first). */
 export function showApplyingTab(name) {
-  tab = name;
-  document.querySelectorAll('[data-applying-tab]').forEach(node => { const on = node.dataset.applyingTab === name; node.classList.toggle('is-active', on); node.setAttribute('aria-selected', String(on)); });
-  show($('ss-apps'), name === 'apps');
-  show($('ss-ready'), name === 'ready');
+  picked = true;
+  showStage(name);
+}
+function showStage(name) {
+  tab = STAGE_TABS.includes(name) ? name : shared.applyingStage || 'filling';
+  if (tab !== 'ready') shared.applyingStage = tab;
+  document.querySelectorAll('[data-applying-tab]').forEach(node => { const on = node.dataset.applyingTab === tab; node.classList.toggle('is-active', on); node.setAttribute('aria-selected', String(on)); });
+  show($('ss-apps'), tab !== 'ready');
+  show($('ss-ready'), tab === 'ready');
   paintReady();
+  if (tab !== 'ready') document.dispatchEvent(new Event('applying-stage'));
 }
 /** `sessions()` -> the Applying list; `open` = {session, sent, notSent, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
 export function init(given) {
@@ -65,7 +80,9 @@ export function init(given) {
   document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));
   $('ready-check').addEventListener('click', () => deps.open.check());
   $('ready-schedule').addEventListener('click', () => deps.open.schedule());
-  document.addEventListener('session-opened', () => showApplyingTab('apps'));   // an application opened from anywhere is on the Applications tab
+  document.addEventListener('session-opened', event => { if (event.detail?.stage) showApplyingTab(event.detail.stage); });   // an application opened from anywhere shows its stage
+  // Until the person picks a tab, the first stage shown is theirs to act on, else what runs (applying-page.js firstStage).
+  document.addEventListener('pipeline-first', event => { if (!picked && event.detail !== tab) showStage(event.detail); });
   document.addEventListener('sessions-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);
   paintReady();

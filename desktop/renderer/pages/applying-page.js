@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
-import {reviewList} from '../page-parts.js';
+import {emptyState, reviewList} from '../page-parts.js';
 import {confirmPopup} from '../own-popup.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {isSent} from '../jobs-view.js';
@@ -15,6 +15,8 @@ import {onLeaveView} from './view-leave.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {sessionDay} from '../session-time.js';
+import {pipelineStage} from '../pipeline-stage.js';
+import {formGone, formReady} from './session-needs.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
 export const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -26,14 +28,14 @@ let unsureAll = false;
 export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background));
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
 export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
+/** A session's pipeline stage (pipeline-stage.js) with this window's facts: its Chrome tab closed, its form judged ready. */
+export const stageOf = item => pipelineStage(item, formGone, formReady(item));
+/** The rows of one stage drawn as session rows ('filling' or 'needs'); a Submit pressed unconfirmed is under Did you submit these? instead. */
+export const rowsOf = (list, stage) => nowOf(list).filter(item => stageOf(item) === stage);
+const pword = (key, values) => t(`pagesPipeline.${key}`, values);
 /** Jobs sent in the last 7 days (the Applied card's own rule, jobs-view.js isSent), newest first. */
 export const justSent = (jobs, now = Date.now()) => (jobs || []).map(job => ({job, at: Date.parse(String(job.applied_on || '').slice(0, 10))}))
   .filter(({job, at}) => isSent(job) && Number.isFinite(at) && now - at <= WEEK_MS && at <= now + 86400000).sort((a, b) => b.at - a.at).map(({job}) => job);
-/** "2 in progress · 1 to confirm · 3 sent this week": the parts that are not zero, or the page's lead when all are. */
-export function countLine({now = 0, unsure = 0, sent = 0}) {
-  const parts = [now && word('inProgress', {count: now}), unsure && word('toConfirm', {count: unsure}), sent && word('sentWeek', {count: sent})].filter(Boolean);
-  return parts.length ? parts.join(' · ') : word('lead');
-}
 
 const day = when => displayDate(new Date(when), {day: 'numeric', month: 'short'});
 function sectionHead(title, count, tone, extra = []) {
@@ -89,17 +91,42 @@ function paintSent(jobs) {
   });
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));
   link.addEventListener('click', () => deps.applied());
-  box.replaceChildren(sectionHead(word('justSent'), jobs.length, 'good', [el('span', 'muted', word('lastWeek'))]), reviewList(rows, {joined: true}), link);
+  box.replaceChildren(sectionHead(word('justSent'), jobs.length, 'good'), reviewList(rows, {joined: true}), link);   // "the last 7 days" is the Sent stage's lead
 }
 
-/** Draws everything on Applying but Applying now's rows. `list` = the Applying sessions; `words` = {titleOf, companyOf} (sessions.js). */
+/** How many are in each stage: Needs you adds the unconfirmed Submits and Ready to send's "Needs you first" jobs (ready-tab.js keeps that count in shared.readyNeeds). */
+export function pipelineCounts(list) {
+  return {filling: rowsOf(list, 'filling').length, needs: rowsOf(list, 'needs').length + unsureOf(list).length + (shared.readyNeeds || 0), sent: justSent(shared.allJobs || []).length};
+}
+const countPill = (id, count) => { $(id).textContent = count ? String(count) : ''; show($(id), count > 0); };
+// The first stage shown, until the person picks a tab: theirs to act on first, then what runs, then what is ready, then what went.
+export const firstStage = (counts, ready = 0) => counts.needs ? 'needs' : counts.filling ? 'filling' : ready ? 'ready' : counts.sent ? 'sent' : 'filling';
+function stageEmpty(stage) {
+  const box = $('ap-stage-empty');
+  const empty = stage === 'needs' ? emptyState({icon: 'check-circle', chip: '', title: pword('needsEmptyTitle'), text: pword('needsEmptyText')})
+    : stage === 'sent' ? emptyState({icon: 'send', chip: '', title: pword('sentEmptyTitle'), text: pword('sentEmptyText'), actions: [{label: word('seeAppliedButton'), run: () => deps.applied()}]}) : null;
+  box.replaceChildren(...(empty ? [empty] : []));
+  show(box, !!empty);
+}
+
+/** Draws the stage shown (shared.applyingStage: 'filling', 'needs' or 'sent') and every stage's count. `list` = the Applying sessions; `words` = {titleOf, companyOf} (sessions.js). */
 export function paintApplying(list, words) {
-  const unsure = unsureOf(list), now = nowOf(list), sent = justSent(shared.allJobs || []);
-  $('ap-count').textContent = countLine({now: now.length, unsure: unsure.length, sent: sent.length});
-  $('ap-now-count').textContent = String(now.length);
-  show($('ap-now'), now.length > 0);
-  paintUnsure(unsure, words);
-  paintSent(sent);
+  const counts = pipelineCounts(list), stage = shared.applyingStage || 'filling', unsure = unsureOf(list), sent = justSent(shared.allJobs || []);
+  countPill('pl-filling-count', counts.filling);
+  countPill('pl-needs-count', counts.needs);
+  countPill('pl-sent-count', counts.sent);
+  document.dispatchEvent(new CustomEvent('pipeline-counts', {detail: counts}));
+  document.dispatchEvent(new CustomEvent('pipeline-first', {detail: firstStage(counts, shared.readyCount || 0)}));   // ready-tab.js shows it until the person picks a tab
+  $('ap-count').textContent = pword(`${stage}Lead`);
+  const filling = stage === 'filling', needs = stage === 'needs';
+  show($('ss-grid'), true);
+  show($('ss-empty'), filling && !counts.filling);   // Nothing in progress (mockup state 7) is the Filling stage's empty page
+  show($('ap-now'), filling && counts.filling > 0);
+  show($('ap-needs'), needs && rowsOf(list, 'needs').length > 0);
+  show($('ap-needs-jobs'), needs);
+  if (needs) paintUnsure(unsure, words); else show($('ap-unsure'), false);
+  if (stage === 'sent') paintSent(sent); else show($('ap-sent'), false);
+  stageEmpty(needs && !counts.needs ? 'needs' : stage === 'sent' && !sent.length ? 'sent' : null);
 }
 
 /** The session drawer: open while a session is open from Applying; ✕, the backdrop, Esc, the Applying menu row or another page close it. */

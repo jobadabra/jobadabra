@@ -23,7 +23,7 @@ before(() => {
   row = probeWindow({files: {'review.json': REVIEW}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
-    const session = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
+    const session = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
     session.click();
     const need = () => [...document.querySelectorAll('li.ss-need')].find(item => item.textContent.includes('Notice period'));
     const listed = await kit.until(need, 'a "Needs your attention" row for Notice period');

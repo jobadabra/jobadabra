@@ -485,9 +485,15 @@
     </div>
 
     <div class="view" data-view="sessions" hidden>
-      <div class="tabs applying-tabs" role="tablist" aria-label="Applying" data-i18n-aria-label="screenCommon.applying">
-        <button class="tab is-active" role="tab" aria-selected="true" data-applying-tab="apps" data-i18n="pagesReadyTab.applications">Applications</button>
-        <button class="tab" role="tab" aria-selected="false" data-applying-tab="ready"><span data-i18n="pagesReadyTab.title">Ready to send</span> <span class="ui-pill tone-neutral tab-count" id="ss-ready-count" hidden></span></button>
+      <!-- Applying as a pipeline (owner, 17 Dec 2026: "kind of a pipeline. The ones that needs my action should be a separate column/tab"): each stage its name, icon and tone; arrows say the order. -->
+      <div class="tabs applying-tabs pipeline-tabs" role="tablist" aria-label="Application stages" data-i18n-aria-label="pagesPipeline.stages">
+        <button class="tab" role="tab" aria-selected="false" data-applying-tab="filling"><i data-icon="pulse"></i><span data-i18n="pagesPipeline.filling">Filling</span> <span class="ui-pill tone-info tab-count" id="pl-filling-count" hidden></span></button>
+        <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
+        <button class="tab pl-needs" role="tab" aria-selected="false" data-applying-tab="needs"><i data-icon="bell"></i><span data-i18n="pagesPipeline.needs">Needs you</span> <span class="ui-pill tone-warn tab-count" id="pl-needs-count" hidden></span></button>
+        <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
+        <button class="tab" role="tab" aria-selected="false" data-applying-tab="ready"><i data-icon="send"></i><span data-i18n="pagesReadyTab.title">Ready to send</span> <span class="ui-pill tone-neutral tab-count" id="ss-ready-count" hidden></span></button>
+        <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
+        <button class="tab" role="tab" aria-selected="false" data-applying-tab="sent"><i data-icon="check-circle"></i><span data-i18n="pagesPipeline.sent">Sent</span> <span class="ui-pill tone-good tab-count" id="pl-sent-count" hidden></span></button>
       </div>
       <div id="ss-ready" hidden>
         <header class="view-head">
@@ -521,10 +527,14 @@
       </section>
       <div class="ap-sections" id="ss-grid" hidden>
         <section class="card ready-group ap-now" id="ap-now">
-          <div class="ready-group-head"><h2 data-i18n="pagesApplying.applyingNow">Applying now</h2><span class="ui-pill tone-info" id="ap-now-count"></span></div>
           <ol class="ss-list" id="ss-list"></ol>
         </section>
+        <section class="card ready-group ap-now ap-needs" id="ap-needs" hidden>
+          <ol class="ss-list" id="ss-needs-list"></ol>
+        </section>
         <section class="card ready-group ap-unsure" id="ap-unsure" hidden></section>
+        <div id="ap-needs-jobs"></div>   <!-- Ready to send's "Needs you first" jobs (pages/ready-tab.js): the person's too -->
+        <div id="ap-stage-empty" hidden></div>
       </div>
       <section class="card ready-group ap-sent" id="ap-sent" hidden></section>
       </div>

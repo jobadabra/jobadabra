@@ -89,7 +89,7 @@ before(() => {
     await kit.go('jobs');
     await kit.until(() => (window.__jp.shared.allJobs || []).some(job => job.code === 'acme'), 'the Acme Robotics job to be listed');
     await kit.go('sessions');
-    const row = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
+    const row = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
     row.click();
     // The knockout is marked on its own row of the one list, the CV in Details (owner, 9 Dec 2026: "the visa question appears twice"; Tailor and Check match in ⋯).
     const knocked = await kit.until(() => document.querySelector('#ss-needs .ss-need.is-knockout'), 'the knockout row of the list');
@@ -99,7 +99,7 @@ before(() => {
   silent = probeWindow({settings: {demoLinkOff: true, apply: {mode: 'fill', chosenAt: NOW}}, files: {'sessions.json': [QUEUED]}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
-    const row = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('E2E Multistep Co')), 'the queued session');
+    const row = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Multistep Co')), 'the queued session');
     const pill = row.innerText.replace(/\s+/g, ' ');
     row.click();
     await kit.until(() => /can't hear/i.test(document.getElementById('ss-next-title')?.innerText || ''), 'the card to say why it waits');

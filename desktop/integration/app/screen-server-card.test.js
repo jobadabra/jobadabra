@@ -20,7 +20,9 @@ before(() => {
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
-      const rowOf = company => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes(company));
+      // A form our server filled with only Submit left is Ready to send's (the pipeline, owner 17 Dec 2026): it opens from that tab's Review; the one our servers still hold is a row.
+      const review = company => { document.querySelector('[data-applying-tab="ready"]').click(); return [...document.querySelectorAll('#ready-groups .review-item')].find(one => one.textContent.includes(company))?.querySelector('button'); };
+      const rowOf = company => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes(company)) || review(company);
       const actions = () => [...document.querySelectorAll('#ss-actions button')];
       const out = {};
       for (const company of ['E2E Filled Co', 'E2E Held Co']) {

@@ -21,7 +21,7 @@ before(() => {
     found.job = ids(await kit.until(() => window.__jp.miniStops('job').length && window.__jp.miniStops('job'), 'the job panel\'s tour stops'));
     document.getElementById('job-drawer-layer').hidden = true;
     await kit.go('sessions');
-    await kit.until(() => document.querySelector('#ss-list .ss-row'), 'a session row');   // the tour is the page's: no session opened, the drawer stays shut
+    await kit.until(() => document.querySelector('#ss-grid .ss-row'), 'a session row');   // the tour is the page's: no session opened, the drawer stays shut
     const stops = await kit.until(() => window.__jp.miniStops('sessions').length && window.__jp.miniStops('sessions'), 'the Applying tour stops');
     found.sessions = ids(stops);
     // Walk the Applying tour to its end: its last button.

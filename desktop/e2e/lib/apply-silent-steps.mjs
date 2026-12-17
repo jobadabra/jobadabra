@@ -62,7 +62,11 @@ function restoreApply(profile, kept, id) {
 /** Open the session's card on the Sessions page and read what it says: {title, question, buttons, pill}. */
 async function openCard(page, form, id) {
   await page.click('.nav[data-view="sessions"]');
-  const row = page.locator('#ss-list .ss-row').filter({hasText: form.company}).filter({hasText: form.title});
+  const row = page.locator('#ss-grid .ss-row').filter({hasText: form.company}).filter({hasText: form.title});
+  // Applying is a pipeline (owner, 17 Dec 2026): the row is under its stage's tab (Filling or Needs you), so that tab is shown first.
+  await row.first().waitFor({state: 'attached', timeout: 30000}).catch(() => {});
+  const stage = await row.first().getAttribute('data-stage').catch(() => null);
+  if (stage) await page.click(`[data-applying-tab="${stage}"]`);
   await row.first().waitFor({state: 'visible', timeout: 30000}).catch(() => { throw new Error(`no session row for ${form.company} on the Sessions page`); });
   const pill = (await row.first().innerText()).replace(/\s+/g, ' ');
   await row.first().click();
@@ -73,7 +77,7 @@ const readCard = page => page.evaluate(() => {
   const text = selector => (document.querySelector(selector)?.innerText || '').replace(/\s+/g, ' ').trim();
   return {title: text('#ss-next-title'), question: text('#ss-question'), buttons: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean)};
 });
-const rowPill = (page, form) => page.locator('#ss-list .ss-row').filter({hasText: form.company}).filter({hasText: form.title}).first().innerText().then(text => text.replace(/\s+/g, ' ')).catch(() => '');
+const rowPill = (page, form) => page.locator('#ss-grid .ss-row').filter({hasText: form.company}).filter({hasText: form.title}).first().innerText().then(text => text.replace(/\s+/g, ' ')).catch(() => '');
 /** Throws when a step's port or the harness's app port is the production one (47111): no step here may touch the owner's app. */
 function assertOwnPort(ctx, port) {
   if (port === PRODUCTION_PORT || String(ctx.appPort) === String(PRODUCTION_PORT)) throw new Error('a silent-Chrome step must never use the production port 47111');
