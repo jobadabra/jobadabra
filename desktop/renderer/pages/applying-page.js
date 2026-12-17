@@ -26,9 +26,10 @@ let unsureAll = false;
 export const unsureOf = list => (list || []).filter(item => pressedUnsure(item.background));
 /** The Applying list's other sessions, drawn under Applying now (none for a missing list). */
 export const nowOf = list => (list || []).filter(item => !pressedUnsure(item.background));
-/** A session's pipeline stage (pipeline-stage.js) with this window's facts: its Chrome tab closed, its form judged ready. */
-/** The rows of one stage drawn as session rows ('filling' or 'needs'); a Submit pressed unconfirmed is under Did you submit these? instead. */
-// The rows of one stage; `stageOf` comes from session-log.js, which knows each Chrome tab (session-needs.js), so this page does not import it (no import cycle).
+/**
+ * The rows of one stage drawn as session rows ('filling' or 'needs'); a Submit pressed unconfirmed is under Did you submit these? instead. `stageOf` comes from
+ * session-log.js, which knows each Chrome tab (session-needs.js), so this page does not import it (no import cycle).
+ */
 export const rowsOf = (list, stage, stageOf) => nowOf(list).filter(item => stageOf(item) === stage);
 const pword = (key, values) => t(`pagesPipeline.${key}`, values);
 /** Jobs sent in the last 7 days (the Applied card's own rule, jobs-view.js isSent), newest first. */
