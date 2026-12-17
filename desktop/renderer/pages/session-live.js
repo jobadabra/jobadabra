@@ -5,7 +5,7 @@
 // Guard: test/unit/renderer/session-live.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, liveDot, pill} from '../components.js';
+import {el, liveDot, moreButton, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
@@ -221,21 +221,24 @@ export function renderLive(item, on) {
   if (card.kind === 'unsure') { drawActions($('ss-actions'), on.unsure()); return; }
   if (card.kind === 'filling' || card.stop) {
     actions.push(button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); }));
-  } else if (card.submit) {
-    const submit = button(t('pagesSession.submit'), card.submit.on ? 'primary' : 'secondary', async event => {
+  } else if (card.submit?.on) {   // only when it can be pressed: the count of what is left is in the title (owner, 17 Dec 2026)
+    const submit = button(t('pagesSession.submit'), 'primary', async event => {
       const pressed = event.currentTarget;
       pressed.disabled = true;
       const result = await window.pilot.liveSubmit(item.id).catch(error => ({ok: false, error: error.message}));
       pressed.disabled = false;
       if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
     });
-    submit.disabled = !card.submit.on;
     actions.push(submit);
-    if (card.submit.hint) actions.push(el('span', 'muted small live-hint', card.submit.hint));
   }
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   if (card.show) actions.unshift(button(t('helperFlow.showIt'), 'primary', () => { setExpanded(view, true); view.screen.focus(); }));
-  actions.push(button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external'));
-  if (card.kind !== 'filling' && !card.stop) actions.push(button(t('pagesCommon.skipRole'), 'secondary', on.skip));
+  // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; Open in my browser and Skip go into the card's ⋯ menu,
+  // except a form our servers filled, whose one way on is Open in my browser.
+  const more = [];
+  if (card.kind === 'served') actions.push(button(t('pagesSession.openBrowser'), 'primary', on.open, 'external'));
+  else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
+  if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
+  if (more.length) actions.push(moreButton(more));
   drawActions($('ss-actions'), actions);
 }

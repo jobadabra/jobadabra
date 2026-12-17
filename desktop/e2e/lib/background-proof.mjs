@@ -311,7 +311,8 @@ export async function proveBotCheck(ctx, {form, mode, seed, until}) {
     const card = await until('the Applying card never said "A bot check needs you"', async () => { const read = await readCard(); if (/A bot check needs you/.test(read.title)) return read; await openSessionCard(page, form); return null; }, 30000)   // asks for the card again: the page may have moved to another session meanwhile
       .catch(async error => { throw new Error(`${error.message} | the open card says ${JSON.stringify(await readCard())}; state: ${JSON.stringify(handed)}`); });
     if (!/Needs you/i.test(card.pill)) throw new Error(`the card's pill says "${card.pill.trim()}", not "Needs you"`);
-    if (card.submit.length !== 1 || card.submit[0] !== true) throw new Error(`the card's Submit application is not one disabled button: ${JSON.stringify(card.submit)}`);
+    // Submit shows only when it can be pressed (owner, 17 Dec 2026): a bot check leaves none on the card.
+    if (card.submit.length !== 0) throw new Error(`the card shows a Submit application on a bot check: ${JSON.stringify(card.submit)}`);
     await page.click('.nav[data-view="sessions"]');
     // Why (30 Oct 2026, found on CI apply-1of2): the list marks one row current, and the page falls back to another session's (a Lever job "Ready to submit") when the open one is not the pick, so the check reads the company's rows: the other jobs of this company are Applied or skipped, only this one can say "Needs you".
     const rows = await page.locator('#ss-list .ss-row').filter({hasText: form.company}).allInnerTexts();
