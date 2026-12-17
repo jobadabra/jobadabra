@@ -9,14 +9,19 @@ export const MISSES = 2;
 /** How long a job may wait in queued/preflight with no state change before the browser is checked: a healthy job leaves queued within seconds. */
 export const HELD_MS = 3 * 60000;
 const HELD = ['queued', 'preflight'];
+/** Two failed asks closer than this are one miss (two wakes that time out together say the same thing once). */
+export const MISS_GAP_MS = 20000;
+/** A fill that moved this recently shows a browser at work: it is never restarted then. */
+export const BUSY_MS = 2 * 60000;
 
 /**
  * The browser's health from its wakes. wake() -> true/false (it answered) or rejects (it did not answer in time); restart() -> true when a verified browser runs again
  * (the hung one stopped, lib/background-browser.js start), false when it could not be (not ours, or it did not start).
  * wake(what): the controller's own wake, logged as before, counted. check() -> 'ok' | 'missed' | 'restarted' | 'down'.
+ * busy() -> true while the browser must not be stopped: a Submit in flight, or a fill that moved within BUSY_MS (Claude review on #4842: a kill there loses the fill and the receipt).
  */
-export function createBrowserHealth({wake, restart, log = () => {}, misses: limit = MISSES}) {
-  let misses = 0, restarting = null;
+export function createBrowserHealth({wake, restart, busy = () => false, now = Date.now, log = () => {}, misses: limit = MISSES}) {
+  let misses = 0, restarting = null, lastMiss = -Infinity;
   const again = () => (restarting ||= Promise.resolve().then(restart).catch(error => { log('apply', 'the hidden browser could not be restarted', {error: String(error?.message || error).slice(0, 120)}); return false; })
     .then(ok => { misses = 0; log('apply', ok ? 'the hidden browser did not answer: restarted it' : 'the hidden browser did not answer and could not be restarted', {}); return ok; })
     .finally(() => { restarting = null; }));
@@ -28,8 +33,8 @@ export function createBrowserHealth({wake, restart, log = () => {}, misses: limi
       return 'ok';
     } catch (error) {
       if (what) log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)});
-      misses += 1;
-      if (misses < limit) return 'missed';
+      if (now() - lastMiss >= MISS_GAP_MS) { misses += 1; lastMiss = now(); }
+      if (misses < limit || busy()) return 'missed';
       return (await again()) ? 'restarted' : 'down';
     }
   }
@@ -43,9 +48,13 @@ export function createBrowserHealth({wake, restart, log = () => {}, misses: limi
  */
 export function createHeldWatch({now = Date.now, terminals, check, handOver}) {
   const since = new Map(), seen = new Map(), retried = new Set();
+  let movedAt = -Infinity;
   const start = id => since.set(id, now());
   return {
-    sign(id) { if (since.has(String(id))) start(String(id)); },
+    /** A job moved (its state, a field filled): its held clock starts again, and the browser counts as at work. */
+    sign(id) { movedAt = now(); if (since.has(String(id))) start(String(id)); },
+    /** A Submit in flight, or a fill that moved within BUSY_MS: the browser must not be stopped now. */
+    busy: () => now() - movedAt < BUSY_MS || terminals.list().some(item => item.background && !item.background.manualOverride && item.background.state === 'submitting'),
     async sweep() {
       const held = terminals.list().filter(item => item.background && !item.outcome && !item.background.manualOverride && HELD.includes(item.background.state));
       const ids = new Set(held.map(item => item.id));

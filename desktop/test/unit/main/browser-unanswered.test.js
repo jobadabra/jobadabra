@@ -3,7 +3,7 @@
 // The real shape: wake() rejects with the CDP timeout's own words while kill() finds the process still there. Made-up jobs, no browser, no site.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createBrowserHealth, createHeldWatch, HELD_MS} from '../../../lib/browser-unanswered.js';
+import {BUSY_MS, createBrowserHealth, createHeldWatch, HELD_MS, MISS_GAP_MS} from '../../../lib/browser-unanswered.js';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 
 const HUNG = () => Promise.reject(new Error('Owned browser did not answer.'));
@@ -11,7 +11,8 @@ const HUNG = () => Promise.reject(new Error('Owned browser did not answer.'));
 test('two wakes in a row that time out stop the browser and start a verified one; an answer resets the count', async () => {
   const calls = [];
   let answers = false;
-  const health = createBrowserHealth({wake: () => (answers ? Promise.resolve(true) : HUNG()), restart: async () => { calls.push('restart'); answers = true; return true; }, log: () => {}});
+  let at = 0;
+  const health = createBrowserHealth({wake: () => { at += MISS_GAP_MS; return answers ? Promise.resolve(true) : HUNG(); }, restart: async () => { calls.push('restart'); answers = true; return true; }, now: () => at, log: () => {}});
   assert.equal(await health.check(), 'missed');
   assert.deepEqual(calls, [], 'one slow answer is not yet a hung browser');
   assert.equal(await health.check(), 'restarted');
@@ -22,20 +23,41 @@ test('two wakes in a row that time out stop the browser and start a verified one
 });
 
 test('a browser that cannot be restarted (not ours, or it will not start) is down', async () => {
-  const health = createBrowserHealth({wake: HUNG, restart: async () => false, log: () => {}});
+  let at = 0;
+  const tick = () => { at += MISS_GAP_MS; return HUNG(); };
+  const health = createBrowserHealth({wake: tick, restart: async () => false, now: () => at, log: () => {}});
   await health.check();
   assert.equal(await health.check(), 'down');
-  const throws = createBrowserHealth({wake: HUNG, restart: async () => { throw new Error('did not start'); }, log: () => {}});
+  const throws = createBrowserHealth({wake: tick, restart: async () => { throw new Error('did not start'); }, now: () => at, log: () => {}});
   await throws.check();
   assert.equal(await throws.check(), 'down');
 });
 
-test('the wakes that ask for work count too: the second unanswered one restarts', async () => {
+test('the wakes that ask for work count too; two that fail together are one miss', async () => {
   const calls = [];
-  const health = createBrowserHealth({wake: HUNG, restart: async () => { calls.push('restart'); return true; }, log: () => {}});
-  await health.wake('queued jobs');
+  let at = 0;
+  const health = createBrowserHealth({wake: HUNG, restart: async () => { calls.push('restart'); return true; }, now: () => at, log: () => {}});
+  await Promise.all([health.wake('queued jobs'), health.wake('hand-over')]);
+  assert.deepEqual(calls, [], 'two wakes that time out together say it once');
+  at += MISS_GAP_MS;
   await health.wake('queued jobs');
   assert.deepEqual(calls, ['restart']);
+});
+
+test('never stopped while a Submit is in flight or a fill just moved (Claude review on #4842)', async () => {
+  let at = 0, state = 'submitting';
+  const calls = [], jobs = [{id: 's', background: {state: 'submitting'}}];
+  const held = createHeldWatch({now: () => at, terminals: {list: () => jobs.map(job => ({...job, background: {state}}))}, check: async () => 'ok', handOver: async () => true});
+  const health = createBrowserHealth({wake: HUNG, restart: async () => { calls.push('restart'); return true; }, busy: () => held.busy(), now: () => at, log: () => {}});
+  for (let i = 0; i < 3; i += 1) { await health.check(); at += MISS_GAP_MS; }
+  assert.deepEqual(calls, [], 'a press in flight keeps its browser');
+  state = 'filling';
+  held.sign('s');
+  await health.check();
+  assert.deepEqual(calls, [], 'a fill that moved just now keeps it');
+  at += BUSY_MS;
+  await health.check();
+  assert.deepEqual(calls, ['restart'], 'quiet and unanswering: restarted');
 });
 
 function watch({check}) {
