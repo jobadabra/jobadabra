@@ -131,7 +131,7 @@ async function codeMissed(tab, host, why, memo) {
   decide('fill', `account code: not given (${why})`, {host, misses});
   if (codeMiss(why, misses) === 'hand') { await giveUp(tab, host, 'a code the site e-mailed', CODE_NEED); return; }   // once per tab (giveUp's own key)
   // 'wait': the memo again, and one more look of our own in CODE_WAIT_MS (a still page brings no look by itself), so the app is asked again (Claude review, #4829).
-  await chrome.storage.session.set({[memoKey(tab)]: {...memo, at: Date.now()}}).catch(() => {});
+  await chrome.storage.session.set({[memoKey(tab)]: {...memo, at: Date.now(), codeWait: true}}).catch(() => {});
   setTimeout(() => { chrome.tabs.get(tab.id).then(accountOutcome).catch(() => {}); }, CODE_WAIT_MS);
 }
 export const NO_PASSWORD_NEED = {sign_in: 'Sign in with your password for this site', sign_up: 'Choose a password and create the account'};
@@ -195,17 +195,21 @@ async function outcomeOnce(tab, frameId, memo) {
   }
   await chrome.storage.session.remove(memoKey(tab)).catch(() => {});
   const id = await identityOf(tab);
-  apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
-  if (readsAgain(action, inPlace)) readAgain(tab, id.job).catch(() => {});   // the account is usable: the page it brought (often the same address) is read and filled as any other
+  if (!memo.codeWait) {   // a look again for a late code mail (codeMissed) was said once already: no second event, no second read (Claude review, #4829)
+    apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
+    if (readsAgain(action, inPlace)) readAgain(tab, id.job).catch(() => {});   // the account is usable: the page it brought (often the same address) is read and filled as any other
+  }
   // The page asks for the code the site mailed (owner, 10 Oct 2026): in "Do it for me" the app reads it from Gmail (the AI picks it) and this types it into the box
   // the account AI named, then presses the form's button once (pressAccountButton's floors). The code is never logged; "Let me check each step": the person types it.
-  if (result?.answer === 'needs_code') {
-    const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
-    if (!got?.code) { await codeMissed(tab, host, got?.why || 'no answer', memo); return; }
-    const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
-    decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
-    if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code
-  }
+  if (result?.answer === 'needs_code') await typeCode(tab, frameId, config, host, result, id, memo);
+}
+async function typeCode(tab, frameId, config, host, result, id, memo) {
+  const got = await apiFor(tab.id, config, '/extension/account-code', {method: 'POST', body: JSON.stringify({host, needs: result.needs || '', ...id})}).catch(() => null);
+  if (!got?.code) { await codeMissed(tab, host, got?.why || 'no answer', memo); return; }
+  await chrome.storage.session.remove(`codeMisses:${tab.id}`).catch(() => {});   // a later code page in this tab counts its own misses
+  const filled = await run(tab, frameId, fillCodeBox, [result.needs || '', got.code]);
+  decide('fill', filled ? 'account code: typed from the mail' : 'account code: no box to type it in', {host});
+  if (filled) { tellFact(config, tab, host, 'code'); decide('fill', `account code: button ${await press(tab, frameId, pressAccountButton, [''])}`, {host}); }   // the record says a code came from the mail, never the code
 }
 
 // What the extension did on the account page, for the session card's record (lib/application-journey.js invariant 6): a consent accepted (its wording) or a code typed (never its value).
