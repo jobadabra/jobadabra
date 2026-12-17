@@ -58,3 +58,22 @@ test('the card ends also when the start throws, so the next batch is never refus
   await done.run(async () => ({ok: true, outcomes: [{status: 'started'}, {status: 'ineligible'}]}));
   assert.equal(state.current(), null, 'a finished batch takes its card away');
 });
+
+// The owner's 10-job batch of 17 Dec 2026: held for his form check at 03:54, and the log said nothing after its list read, so it read as stuck.
+test('the log says a batch started, each step, the step it is still on, and how it ended (held for the check)', async () => {
+  const lines = [], timers = [];
+  let clock = 0;
+  const hooks = batchHooks(null, {kit: async () => ({ok: true}), log: (area, text, data) => lines.push([text, data]), setTimer: fn => { timers.push(fn); return 1; }, clearTimer: () => timers.splice(0), now: () => clock});
+  const held = await hooks.run(async () => {
+    hooks.report('Preparing 1 of 2', {step: 'kit', at: 1, total: 2, job: 'A · B'});
+    clock = 6 * 60_000;
+    timers[0]();
+    return {ok: true, mode: 'auto', check: {plan: 'p1', jobs: [{url: 'u1'}, {url: 'u2'}]}};
+  });
+  assert.equal(held.check.plan, 'p1');
+  assert.deepEqual(lines.map(([text]) => text), ['batch started', 'batch step', 'batch still under way', 'batch ended']);
+  assert.deepEqual(lines[1][1], {step: 'kit', at: 1, total: 2}, 'no job title in the log');
+  assert.equal(lines[2][1].minutes, 6);
+  assert.deepEqual(lines[3][1], {ok: true, heldForCheck: 2, outcomes: {}});
+  assert.equal(timers.length, 0, 'the watch ends with the batch');
+});

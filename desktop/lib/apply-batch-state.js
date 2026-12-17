@@ -96,26 +96,46 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
   };
 }
 
+export const WATCH_MS = 5 * 60_000;   // how often a batch still under way says its step in the log
+/** A batch's answer in a few numbers for the log: never a job's title or the AI's words, only counts and codes. */
+const ending = result => {
+  const counts = {};
+  for (const item of result?.outcomes || []) counts[item.status] = (counts[item.status] || 0) + 1;
+  return {ok: !!result?.ok, ...(result?.check ? {heldForCheck: result.check.jobs?.length || 0} : {}), ...(result?.sessions ? {queued: result.sessions.length} : {}), ...(result?.stopped ? {stopped: true} : {}), outcomes: counts};
+};
 /**
  * What a batch run hands lib/apply.js start: `kit` and `tailor` (each with its deadline and the AI stop), `report` (the dialog's line, and the card's step), `signal`,
- * and `run(work)`: the whole start, after which the card says why fewer went on and goes, also when the start throws (review of #4807: it stayed on "preparing"). `ctx` null (a scheduled run, a refused start): the same calls with no card, no deadline and no stop.
+ * `log`: the app log (start, each step, every WATCH_MS while under way, the end), and `run(work)`: the whole start, after which the card says why fewer went on and goes, also when the start throws (review of #4807: it stayed on "preparing"). `ctx` null (a scheduled run, a refused start): the same calls with no card, no deadline and no stop.
  */
-export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null}) {
+export function batchHooks(ctx, {toWindow = () => {}, kit, tailor = null, log = () => {}, setTimer = setInterval, clearTimer = clearInterval, now = () => Date.now()}) {
   const step = (kind, work) => job => (ctx ? ctx.within(kind, () => work(job)) : work(job)).then(done => {
     if (done && !done.ok) ctx?.limited(done.final ? {final: true, message: done.error} : done.error);
     return done;
   });
+  let at = {step: 'list', at: 0, total: 0}, since = now();   // the batch's last step, for the log
   return {
     kit: step('kit', kit),
     tailor: tailor ? step('tailor', tailor) : null,
-    report: (text, info) => { toWindow('applyProgress', text); if (info) ctx?.step(info.step, info.at, info.total, info.job); },
+    report: (text, info) => {
+      toWindow('applyProgress', text);
+      if (!info) return;
+      ctx?.step(info.step, info.at, info.total, info.job);
+      at = {step: info.step, at: info.at || 0, total: info.total || 0}; since = now();
+      log('apply', 'batch step', at);
+    },
     signal: ctx?.signal || null,
+    // Why (17 Dec 2026, the owner's 10-job batch "stuck" for 20 min with no log line after its list read; it had been held for his check): the log says when a batch starts,
+    // every WATCH_MS which step it is still on, and how it ended (held for the check, queued, stopped, refused), so a silent batch names its step.
     async run(work) {
       let result;
-      try { result = await work(); } finally {
+      log('apply', 'batch started', {card: !!ctx});
+      const watch = setTimer(() => log('apply', 'batch still under way', {...at, minutes: Math.round((now() - since) / 60_000)}), WATCH_MS);
+      try { result = await work(); } catch (error) { log('apply', 'batch failed', {error: String(error?.message || error).slice(0, 160)}); throw error; } finally {
+        clearTimer(watch);
         ctx?.finishOutcomes(result?.outcomes || []);
         ctx?.end();
       }
+      log('apply', 'batch ended', ending(result));
       return result;
     },
   };
