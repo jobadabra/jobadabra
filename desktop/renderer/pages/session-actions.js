@@ -15,21 +15,22 @@ import {NO_PLACE, sessionPlace} from '../targets.js';
 // Removing a session whose job is still Applying asks whether it was submitted (Applied, or back to Kit ready), so
 // a job never stays stuck as Applying; any other job's session just goes.
 // After each ending (Close, Cancel, Skip) the job list is read again (jobsChanged): its row is patched only when the session's address found it.
-// `said` 'notSent': the button "It was not sent" of a pressed job is the answer, nothing is asked.
+// `said` 'notSent': the button "It was not sent" of a pressed job is the answer, nothing is asked. -> whether the session ended (false: cancelled or refused, said in a toast).
 export async function removeSession(item, said) {
   if (sessionJob(item).stage === 'Applying' || pressedUnsure(item.background)) {
     const result = await window.pilot.sessionFinish(item.id, said);
-    if (result?.cancelled) return;
-    if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return; }
+    if (result?.cancelled) return false;
+    if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
   } else await window.pilot.sessionRemove(item.id);
   if (shared.openSessionId === item.id) shared.openSessionId = null;
   await refreshSessions();
   if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs();
+  return true;
 }
-/** "I submitted it": the job is Applied in the store and in the list. -> whether it was saved; a failure says why. */
-export async function markSubmitted(item) {
-  const result = await window.pilot.setStatus(item.url, 'applied').catch(error => ({ok: false, error: error.message}));
+/** "I submitted it": the job is Applied in the store and in the list; `on` (YYYY-MM-DD) the day it was sent, else today. -> whether it was saved; a failure says why. */
+export async function markSubmitted(item, on) {
+  const result = await window.pilot.setStatus(item.url, 'applied', on ? {on} : undefined).catch(error => ({ok: false, error: error.message}));
   if (!result.ok) { toastMessage(t('pagesSession.notMarked'), result.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
   jobsChanged(sessionJob(item), {stage: 'Applied', status: 'applied'});   // its Jobs row too
   return true;

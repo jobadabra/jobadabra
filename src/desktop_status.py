@@ -3,6 +3,8 @@ delete_job() with the Notion pages first (it moves to the store with Job Matches
 
 Guarded by tests/unit/stores/test_desktop.py and tests/unit/stores/test_import_url.py.
 """
+from datetime import date
+
 from . import store
 from .desktop_jobs import stage_status
 from .stores import base, rules
@@ -20,12 +22,12 @@ def _failed(stores, error):
     return {'ok': False, 'error': f'{where} could not be updated ({type(error).__name__}); nothing changed. Try again.'}
 
 
-def _mark(stores, job, status):
+def _mark(stores, job, status, on=None):
     """Write the status as the job's stage. Returns (outcome, stage now kept, or None when it is not known).
     The store keeps a real application stage (Interview scheduled, Applied...) against Saved/Dismissed (a Telegram misfire
     must not close an application, src/stores/rules.py), so a Dismiss the person clicked here closes the job instead; Saved on
     one is refused: telling the person it worked while the stage stayed is what made a dismissed interview come back."""
-    row, outcome = rules.mark(stores, job, NOTION_STAGES[status])
+    row, outcome = rules.mark(stores, job, NOTION_STAGES[status], on)
     current = (row or {}).get('stage') or None
     if outcome != 'unchanged' or not current or current == NOTION_STAGES[status] or stage_status(current) != 'applied':
         return outcome, NOTION_STAGES[status] if outcome != 'unchanged' else current
@@ -41,9 +43,23 @@ def _match(stores, url):
     return next((match for match in stores.matches.list() if base.url_key(match['url']) == key), None)
 
 
-def set_status(db, url, status, stores=None):
+def _day(on):
+    """The day the person says it was sent (YYYY-MM-DD), or why it can not be: not a day, or one not yet come."""
+    try:
+        day = date.fromisoformat(str(on))
+    except ValueError:
+        return None, 'That is not a date.'
+    return (None, 'That day has not come yet.') if day.isoformat() > base.local_today() else (day.isoformat(), '')
+
+
+def set_status(db, url, status, stores=None, on=None):
     """Record the status as the job's stage in the store (the truth; Saved/Dismissed never overwrite a real application
-    stage, src/stores/rules.py), then in the local job cache. If the store can't be written, nothing changes."""
+    stage, src/stores/rules.py), then in the local job cache. If the store can't be written, nothing changes.
+    `on`: the day an Applied was sent, when the person says (Applying's "If yes, when?"); else the store stamps today."""
+    if on:
+        on, why = _day(on)
+        if why:
+            return {'ok': False, 'error': why}
     row = db.execute("""SELECT jobs.id, jobs.title, jobs.url, jobs.location, jobs.posted_at, jobs.first_seen_at,
                                  companies.name company FROM jobs JOIN companies ON companies.id=jobs.company_id
                           WHERE jobs.canonical_key IN (?, ?) OR jobs.url=?""", store.job_keys(url)).fetchone()
@@ -53,7 +69,7 @@ def set_status(db, url, status, stores=None):
             return {'ok': False, 'error': 'job not found'}
         try:
             outcome, stage = _mark(stores, {'title': item['title'], 'company': item['company'], 'location': item['location'],
-                                            'url': url}, status)
+                                            'url': url}, status, on)
         except InProcess as error:
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001
@@ -66,7 +82,7 @@ def set_status(db, url, status, stores=None):
         job = {'title': row['title'], 'company': row['company'], 'location': row['location'], 'url': row['url'],
                'posted': (row['posted_at'] or row['first_seen_at'] or '')[:10]}
         try:
-            outcome, stage = _mark(stores, job, status)
+            outcome, stage = _mark(stores, job, status, on)
         except InProcess as error:
             return {'ok': False, 'error': str(error)}
         except Exception as error:  # noqa: BLE001 — shown to the user; the local cache stays as it was

@@ -73,6 +73,7 @@ def _parse_args(argv):
     marking = sub.add_parser('status')
     marking.add_argument('url')
     marking.add_argument('status', choices=STATUSES)
+    marking.add_argument('--on', default=None)   # an Applied's day, YYYY-MM-DD (Applying's "If yes, when?"); else today
     sub.add_parser('unapply').add_argument('url')  # a session ended without a submission: Applying -> Kit ready
     sub.add_parser('not-submitted').add_argument('url')  # an Applied was wrong: back to Applying (never a stage with evidence)
     sub.add_parser('posting').add_argument('code')
@@ -327,7 +328,7 @@ def _status(db, args):
     tracker = _tracker()
     from .stores import open_stores
     stores = open_stores(tracker=tracker)
-    return set_status(db, args.url, args.status, stores), False
+    return set_status(db, args.url, args.status, stores, **({'on': args.on} if args.on else {})), False
 
 
 # -> the browser-only sites for the current search.

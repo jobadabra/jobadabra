@@ -6,13 +6,21 @@ import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
 import {probeWindow} from './window-probe.js';
+import fs from 'node:fs';
+import {sessionDay} from '../../renderer/session-time.js';
+
+// One fictional session whose Submit was pressed and never confirmed, beside the demo's own: Applying lists it under Did you submit these?
+const OPENED = '2026-12-14T12:00:00Z';
+const UNSURE = {id: 'u1', url: 'https://jobs.example/u1', title: 'Staff Site Reliability Engineer', company: 'Fjord Analytics', status: 'input', note: 'Submit pressed', kind: 'form',
+  startedAt: OPENED, endedAt: OPENED, live: false, background: {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', readyAt: 0, dueAt: 0, manualOverride: false}};
+const SESSIONS = [...JSON.parse(fs.readFileSync(new URL('../../demo/sessions.json', import.meta.url), 'utf8')), UNSURE];
 
 const live = {skip: needsElectron.skip};
 let probe;
 
 before(() => {
   if (needsElectron.skip) return;
-  probe = probeWindow({timeout: 180000, script: async kit => {
+  probe = probeWindow({files: {'sessions.json': SESSIONS}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('sessions');
     const row = await kit.until(() => [...document.querySelectorAll('#ss-list .ss-row')].find(one => one.textContent.includes('Acme Robotics')), 'the Acme Robotics session');
@@ -25,7 +33,7 @@ before(() => {
     card.hidden = true;   // as renderChecking/renderWaiting do: the bar, now up by the title, goes with the list
     const barWithoutList = seen(document.getElementById('ss-needs-bar'));
     card.hidden = false;
-    return {
+    const acme = {
       barWithoutList,
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).filter(button => !button.closest('.ss-need')).map(button => button.innerText.trim()),
       counts: (text.match(/\b\d+\s*\/\s*\d+\b|\b\d+ (?:of \d+ |remaining|actions? remaining|fields? left|answers?\b)/g) || []),
@@ -35,11 +43,26 @@ before(() => {
       viewJob: seen(document.getElementById('ss-view-job')),
       bar: seen(document.getElementById('ss-needs-bar')) && !!document.getElementById('ss-needs-bar').closest('.ss-drawer-head'),
     };
+    // "Did you send this application?" (mockup state 5): a Did you submit these? row opens its drawer with the answers and the day it was sent
+    document.getElementById('ss-drawer-close').click();
+    document.querySelector('#ap-unsure .review-item').click();
+    const day = await kit.until(() => document.getElementById('ss-sent-day'), 'the sent-on day');
+    const unsure = {day: day.value, max: day.max, answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
+      primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).map(button => button.innerText.trim())};
+    return {...acme, unsure};
   }});
 });
 
 test('the drawer has one primary button outside the list rows', live, () => {
   assert.equal(probe.result.primaries.length, 1, probe.result.primaries.join(' | '));
+});
+
+test('a Did you submit these? row opens on Yes, I applied / No / Apply again and the day the form was opened', live, () => {
+  const {day, max, answers, primaries} = probe.result.unsure;
+  assert.equal(day, sessionDay(OPENED), 'the day the form was opened');
+  assert.deepEqual(answers, ['Yes, I applied', 'No, I didn’t', 'Apply again']);
+  assert.deepEqual(primaries, ['Yes, I applied']);
+  assert.ok(day <= max, `${day} after ${max}`);
 });
 
 test('what is left is counted once: the status line, nowhere else', live, () => {

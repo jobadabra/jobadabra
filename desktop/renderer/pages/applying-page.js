@@ -14,6 +14,7 @@ import {placeToasts} from '../toast-place.js';
 import {onLeaveView} from './view-leave.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
+import {sessionDay} from '../session-time.js';
 
 const word = (key, values) => t(`pagesApplying.${key}`, values);
 export const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -50,8 +51,10 @@ function paintUnsure(items, {titleOf, companyOf}) {
   const shown = unsureAll ? items : items.slice(0, FIRST);
   const rows = shown.map(item => ({key: item.id, title: titleOf(item),
     why: word('openedLine', {company: companyOf(item), date: day(item.startedAt || Date.now())}),
-    actions: [{label: word('yesApplied'), primary: true, run: () => deps.sent(item)}, {label: word('notSent'), run: () => deps.notSent(item)}]}));
-  const parts = [sectionHead(word('unsureTitle'), items.length, 'warn', [all]), el('p', 'muted small ap-lead', word('unsureLead')), reviewList(rows, {joined: true})];
+    actions: [{label: word('yesApplied'), primary: true, run: () => deps.sent(item, sessionDay(item.startedAt))}, {label: word('notSent'), run: () => deps.notSent(item)}]}));
+  const list = reviewList(rows, {joined: true});
+  for (const node of list.querySelectorAll('.review-item')) opensOnPress(node, items.find(item => item.id === node.dataset.key));
+  const parts = [sectionHead(word('unsureTitle'), items.length, 'warn', [all]), el('p', 'muted small ap-lead', word('unsureLead')), list];
   if (items.length > shown.length) {
     const more = el('button', 'secondary small-btn ap-more', word('showMore', {count: items.length - shown.length}));
     more.addEventListener('click', () => { unsureAll = true; paintUnsure(items, {titleOf, companyOf}); });
@@ -59,11 +62,19 @@ function paintUnsure(items, {titleOf, companyOf}) {
   }
   box.replaceChildren(...parts);
 }
+// A press on the row (not on its buttons) opens it in the drawer, where "Did you send this application?" asks with the date (mockup state 5).
+function opensOnPress(node, item) {
+  if (!item) return;
+  node.classList.add('ap-opens');
+  Object.assign(node, {tabIndex: 0, title: word('openOne')});
+  node.addEventListener('click', event => { if (!event.target.closest('button')) deps.open(item); });
+  node.addEventListener('keydown', event => { if (event.target === node && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); deps.open(item); } });
+}
 // One question for the lot (own-popup.js confirmPopup), then each one's own "Yes, applied" in turn; a failure keeps its row (markSubmitted says why).
 async function markAll(items, button) {
   if (!await confirmPopup(word('markAllAsk', {count: items.length}), word('markAll'), {popup: 'mark-all-applied'})) return;
   button.disabled = true;
-  for (const item of items) await deps.sent(item);
+  for (const item of items) await deps.sent(item, sessionDay(item.startedAt));
   button.disabled = false;
 }
 // Just sent (mockup states 1 and 6): the last 7 days, each with its stage (a reply the Gmail check recorded) or "Waiting for a reply".

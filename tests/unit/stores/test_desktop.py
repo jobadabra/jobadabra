@@ -121,6 +121,17 @@ class DesktopTests(unittest.TestCase):
         self.assertIn('could not be updated', result['error'])
         self.assertEqual(desktop.jobs(self.db)['jobs'][0]['status'], 'unreviewed')
 
+    def test_applied_takes_the_day_the_person_says_it_was_sent(self):
+        # Applying's "Did you send this application?" asks "If yes, when?" (owner, 17 Dec 2026, mockup state 5)
+        stores = memory.open_store()
+        self.assertTrue(desktop.set_status(self.db, 'https://x.test/1', 'applied', stores, on='2026-12-14')['ok'])
+        self.assertEqual(stores.applications.get('https://x.test/1')['applied_on'], '2026-12-14')
+        for wrong in ('2999-01-01', 'yesterday'):   # a day not yet come, or not a day: nothing is written
+            other = memory.open_store()
+            refused = desktop.set_status(self.db, 'https://x.test/1', 'applied', other, on=wrong)
+            self.assertFalse(refused['ok'])
+            self.assertIsNone(other.applications.get('https://x.test/1'))
+
     def test_without_notion_status_stays_local(self):
         self.assertEqual(desktop.set_status(self.db, 'https://x.test/1', 'applied'), {'ok': True})
         self.assertFalse(desktop.set_status(self.db, 'https://x.test/404', 'applied')['ok'])

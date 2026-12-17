@@ -15,7 +15,7 @@ Two steps of uncluttering (owner, via coordinator 27): the list and the details 
 ## Progress
 - [x] 1/6 (#4828) (proof: desktop/integration/app/screen-tour-stops.test.js @86e32f5b)
 - [x] 2/6 (proof: desktop/integration/app/screen-session-drawer.test.js)
-- [ ] 3/6
+- [x] 3/6 (proof: desktop/integration/app/screen-session-drawer.test.js)
 - [ ] 4/6
 - [ ] 5/6
 - [ ] 6/6
