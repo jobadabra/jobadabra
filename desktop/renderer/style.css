@@ -379,7 +379,10 @@ button.danger:hover { background: var(--bad-soft); }
 /* Why (5 Nov 2026): in the dark theme --ink and --on-accent are light, so the number on these bright fills measured 1.6 to 2.7:1; --on-bright is the dark mark made for them (7:1 and up). */
 @media (prefers-color-scheme: dark) { .nav-badge:is(.tone-warn, .tone-info, .tone-bad) { color: var(--on-bright); } }
 .nav-group { font-size: var(--fs-xs); margin-top: 14px; }
-main { padding: 20px 24px; }
+main { padding: 20px 24px calc(20px + var(--sessions-height, 0px)); }
+.credit-warning { color: var(--warn); }
+.batch-left { margin: var(--sp-1) 0; max-height: 16vh; overflow-y: auto; padding-inline-start: var(--sp-4); }
+.sd-batch summary { cursor: pointer; }
 
 /* Header: title, last search, run a search */
 .view:not([data-view="sessions"]) .view-head { align-items: center; margin-bottom: 14px; }

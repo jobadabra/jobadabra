@@ -95,3 +95,27 @@ export function keepLegacyIdentity({app, safeStorage, displayName = 'Jobadabra',
   });
   return keychain ? keychain.sealer : safeStorage;
 }
+
+/** Inspect only the inactive legacy sibling. Never follow links or read file contents. */
+export async function olderFolder(root, active) {
+  if (active !== path.join(root, DATA_NAME)) return null;
+  const folder = path.join(root, LEGACY_NAME);
+  try {
+    const stat = await fs.promises.lstat(folder);
+    if (!stat.isDirectory() || !(await fs.promises.lstat(active)).isDirectory()) return null;
+    let bytes = 0;
+    const pending = [folder];
+    while (pending.length) {
+      const dir = pending.pop();
+      for (const name of await fs.promises.readdir(dir)) {
+        const file = path.join(dir, name), entry = await fs.promises.lstat(file);
+        if (entry.isDirectory()) pending.push(file);
+        else if (entry.isFile()) bytes += entry.size;
+      }
+    }
+    return {name: LEGACY_NAME, mb: Math.ceil(bytes / 1048576), id: [stat.dev, stat.ino, stat.birthtimeMs].join('-')};
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}

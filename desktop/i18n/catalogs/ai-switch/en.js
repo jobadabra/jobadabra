@@ -19,6 +19,7 @@ export default {
   "reasonCliMissing": "{name} isn't installed on this computer",
   "addKeyFirst": "Add your key to use it. Your AI stays {name} until then.",
   "inUse": "In use",
+  "outOfCredit": "Out of credit",
   "notYet": "Not in use yet",
   "still": "Your AI is still {name}",
   "notInUse": "{name} is not in use yet.",

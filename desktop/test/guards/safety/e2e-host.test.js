@@ -12,7 +12,7 @@ import {registerInterviewHandlers} from '../../../lib/interview-handlers.js';
 const fresh = () => {
   const called = [];
   const real = name => async (...args) => { called.push(`${name}(${args})`); return 'REAL'; };
-  const host = {shell: {openExternal: real('openExternal'), openPath: real('openPath'), showItemInFolder: real('showItemInFolder')}, clipboard: {writeText: real('writeText'), readImage: real('readImage')}, app: {setLoginItemSettings: real('setLoginItemSettings'), setAsDefaultProtocolClient: real('setAsDefaultProtocolClient')}};
+  const host = {shell: {trashItem: real('trashItem'), openExternal: real('openExternal'), openPath: real('openPath'), showItemInFolder: real('showItemInFolder')}, clipboard: {writeText: real('writeText'), readImage: real('readImage')}, app: {setLoginItemSettings: real('setLoginItemSettings'), setAsDefaultProtocolClient: real('setAsDefaultProtocolClient')}};
   return {host, called};
 };
 
@@ -74,6 +74,13 @@ test('a test run records each door and never calls the real one; the spool gets 
   const lines = fs.readFileSync(path.join(spool, 'host.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.equal(lines[0].api, 'shell.openExternal');
   assert.deepEqual(lines[0].args, ['https://ch.indeed.com/job/1']);
+});
+
+test('a demo cannot move a folder to the real Trash', async () => {
+  const {host, called} = fresh();
+  standInHost(host, {JOBADABRA_SMOKE: '1'});
+  await host.shell.trashItem('fixture');
+  assert.deepEqual(called, []);
 });
 
 test('a missing spool folder never opens the real door', async () => {

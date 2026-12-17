@@ -141,3 +141,20 @@ export function openingMode(storage = globalThis.localStorage, fallback = 'check
 export function rememberPick(mode, storage = globalThis.localStorage) {
   try { if (modeBuilt(mode)) storage?.setItem(LAST_PICK, mode); } catch {}
 }
+
+const BATCH_PREFS = 'jobadabra.applyDialog.preferences';
+
+/** Restore only choices, never confirmation stamps or selected jobs. */
+export function batchDefaults(tailor, storage = globalThis.localStorage) {
+  let saved;
+  try { saved = JSON.parse(storage?.getItem(BATCH_PREFS) || '{}'); } catch { saved = {}; }
+  return {mode: openingMode(storage), count: validCount(saved?.count) || 3, tailor: typeof saved?.tailor === 'boolean' ? saved.tailor : tailor};
+}
+/** Keep valid dialog changes on this installation, even if the batch later stops. */
+export function rememberBatch({count, mode, tailor}, storage = globalThis.localStorage) {
+  const previous = batchDefaults(undefined, storage);
+  if (mode) rememberPick(mode, storage);
+  try {
+    storage?.setItem(BATCH_PREFS, JSON.stringify({count: validCount(count) || previous.count, tailor: tailor ?? previous.tailor}));
+  } catch { /* Storage unavailable: next open uses the defaults. */ }
+}

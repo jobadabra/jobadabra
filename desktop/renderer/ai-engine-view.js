@@ -199,3 +199,10 @@ export function consentStep(id, {confirming = '', manual = false} = {}) {
   if (id === 'cancel-install' || id === 'install-myself') return {confirming: '', manual: manual || id === 'install-myself', run: ''};
   return null;
 }
+
+/** A credit or quota verdict belongs only to the selected engine, until it answers again. */
+export function outOfCredit(state, engine) {
+  const held = state?.settings?.aiPaused;
+  return !!engine && ((held?.engine === engine && ['credits', 'limit'].includes(held.reason))
+    || (state?.aiKeyWhy === 'credits' && !!state.aiKeyBad && state.aiKeyBad === ENGINE[engine]?.key));
+}

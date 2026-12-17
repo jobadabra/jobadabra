@@ -1,3 +1,4 @@
+import {jobsCommands, wheelDistance} from '../jobs-view.js';
 import {stageText} from '../jobs-board-rules.js';
 import {finalText, paletteGroup} from '../final-pages-copy.js';
 // Navigation: pages, ⌘R memory, the ⌘K palette.
@@ -152,6 +153,12 @@ export const labelOf = node => {
 };
 // A row's path, each step without its leading emoji ("💬 Telegram" → Telegram), a step equal to the one before it once (Settings → Plan, not Plan → Plan).
 const pathOf = (...steps) => steps.map(step => String(step || '').replace(/^\P{L}+/u, '').trim()).filter((step, i, all) => step && step !== all[i - 1]);
+function addJobsToolbar(button) {
+  for (const node of jobsCommands($)) {
+    button('jobs', node.id, 'jobs', node.title, node.placeholder || node.getAttribute('aria-label'));
+  }
+}
+
 /** ⌘K "Re-score N": listed only while old scores wait (the Jobs bar's row, rescore-entry.js); asks for the same Re-score dialog, never starts it.
  * Why (5 Nov 2026, arch-check no-circular): an event, not an import of jobs.js / startup.js, which import this page; pages/focus-suggestions.js answers it with the row's own handler. */
 /** The Sessions header's two ways out, as ⌘K entries: Stop the extension (always) and Cancel all applications (only while one is unfinished; its button is pressed from the header's ⋯). */
@@ -209,10 +216,10 @@ export function paletteCommands() {
   // "Check for new jobs" were listed side by side and ran the same jobs check).
   const carded = new Set([...document.querySelectorAll('.action[data-command]')].map(node => COMMAND_KIND[node.dataset.command]).filter(Boolean));
   const twins = new Set(TASK_BUTTONS.filter(([kind]) => carded.has(kind)).flatMap(([, ...selectors]) => selectors.map(s => document.querySelector(s))).filter(Boolean));
-  const button = (view, id, keywords, hint = '') => {
+  const button = (view, id, keywords, hint = '', label = '') => {
     const node = $(id);
     const tab = node?.closest('[data-iv-panel]')?.dataset.ivPanel;   // on a closed Interviews tab: still listed, and it opens that tab
-    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel]):not([data-settings-page])')) addNode(node, view[0].toUpperCase() + view.slice(1), labelOf(node), hint || node.title, keywords,
+    if (node && !twins.has(node) && !node.closest('[hidden]:not(.view):not([data-iv-panel]):not([data-settings-page])')) addNode(node, view[0].toUpperCase() + view.slice(1), label || labelOf(node), hint || node.title, keywords,
       () => { if (tab) showIvTab(tab); openView(view); });
   };
   document.querySelectorAll('.nav:not([data-retired])').forEach(nav => add('Go to', finalText('openName', {name: labelOf(nav)}), '', 'page view', () => nav.click()));
@@ -250,7 +257,7 @@ export function paletteCommands() {
   (shared.allJobs || []).filter(job => job.url && (job.kit || job.tailored)).forEach(job => add('Jobs', finalText('openDocs', {title: job.title, company: job.company}), finalText('nav21'),
     'documents tailored cv cover letter files pdf', () => { openView('jobs'); openJobPanel(job, 'documents'); }));
   // Jobs → List | Board and every filter of the Show menu (jobs-filters.js), so a new filter is listed by itself.
-  document.querySelectorAll('[data-mode]').forEach(node => add('Jobs', finalText('showJobs', {mode: labelOf(node).toLowerCase()}), node.dataset.mode === 'board'
+  $('jobs-mode').querySelectorAll('[data-mode]').forEach(node => !node.hidden && add('Jobs', finalText('showJobs', {mode: labelOf(node).toLowerCase()}), node.dataset.mode === 'board'
     ? finalText('nav22') : finalText('nav23'), 'pipeline kanban board columns stages list', () => { openView('jobs'); node.click(); }));
   // Export job list (Pro, pages/jobs-export.js): the Jobs button opens its menu; a free user is taken to the Plan card once Pro is on at the site.
   const exporting = exportState(shared.licenseState || {});
@@ -305,6 +312,7 @@ export function paletteCommands() {
   // Review your preferences lives in Job preferences' editor: opened first, then the AI reads the fields (pages/job-preferences.js).
   add('Strategy', finalText('nav56'), finalText('nav57'), 'job preferences review clean values ai',
     () => { openView('strategy'); setTimeout(() => { openCard('prefs'); reviewPreferences(); $('strategy-job-prefs')?.scrollIntoView({block: 'start'}); }, 300); });
+  addJobsToolbar(button);
   button('jobs', 'apply-open', 'apply fill forms');
   // Add and Check apply readiness live in the ••• beside Find jobs (owner, 8 Dec 2026): their buttons are out of sight, so the sweep skips them; each entry presses its button.
   // The three flows behind "+ Add" keep their own entries too: each opens its flow directly.
@@ -436,6 +444,18 @@ function go(way) {
 const editable = target => !!target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .xterm');
 
 export async function init() {
+  const main = document.querySelector('main');
+  document.addEventListener('wheel', event => {
+    if (currentView !== 'jobs' || !event.cancelable || !event.target.closest?.('#sessions-dock, #activity-toggle')) return;
+    const distance = wheelDistance(event, main);
+    if (!distance) return;
+    for (let node = event.target; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollHeight <= node.clientHeight || !/auto|scroll/.test(getComputedStyle(node).overflowY)) continue;
+      if (distance < 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight) return;
+    }
+    event.preventDefault();
+    main.scrollTop += distance;
+  }, {passive: false});
   const mac = /Mac/.test(navigator.platform);
   document.addEventListener('keydown', event => {
     const way = viewHistory.navKey(event, {mac, editable: editable(event.target)});

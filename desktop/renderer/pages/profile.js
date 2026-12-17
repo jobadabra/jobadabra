@@ -23,6 +23,8 @@ import {cvCheckAction, lastCheck, showCvCheck} from '../cv-check-view.js';
 import {documentFacts} from '../cv-check-model.js';
 import {costText, dollars} from '../ai-cost.js';
 import {shared} from './shared.js';
+import {outOfCredit} from '../ai-engine-view.js';
+import {ENGINE} from '../ai-engines.js';
 import {keyRow} from '../service-status.js';
 import {byStore} from '../store-words.js';
 import {showCloud, showExtensionStatus, showGoogle, showSchedule, showTelegram} from './connections.js';
@@ -111,7 +113,10 @@ export async function loadSettings() {
   showMode(shared.state.settings);
   document.querySelectorAll('[data-secret]').forEach(line => {
     const set = (shared.state.ownSecrets || shared.state.secrets)[line.dataset.secret];   // the person's own keys: Free AI's token in the same slot is not "Connected" (lib/secrets.js)
-    const row = keyRow(line.dataset.secret, set, shared.state.aiKeyBad, shared.state.aiKeyWhy);   // only the turned-down key's own row says so, and why (lib/ai-key-health.js)
+    const active = shared.state.settings.aiEngine;
+    const limited = ENGINE[active]?.key === line.dataset.secret && outOfCredit(shared.state, active);
+    const row = limited ? {text: t('aiSwitch.outOfCredit'), on: false} : keyRow(line.dataset.secret, set, shared.state.aiKeyBad, shared.state.aiKeyWhy);
+    line.classList.toggle('credit-warning', limited);   // only the turned-down key's own row says so, and why (lib/ai-key-health.js)
     line.textContent = row.text;
     line.classList.toggle('on', row.on);
   });

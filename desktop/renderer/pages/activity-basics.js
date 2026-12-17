@@ -24,7 +24,8 @@ import {$} from './core.js';
 import {aiStop} from '../ai-stop.js';
 import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
 import {shared} from './shared.js';
-import {lastRunNew} from '../jobs-view.js';
+import {sessionTime} from '../session-time.js';
+import {lastRunNew, latestRefresh} from '../jobs-view.js';
 import {newWords} from '../new-words.js';
 import {lastAnswered, pendingMailQuestions} from './focus.js';
 import {keepPress, setPress, pressWhile, claudeReadButton, renderVisitsCard, viewJobsButton} from './activity-visits.js';
@@ -43,24 +44,26 @@ export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', ho
 /** Format two valid run timestamps as a localized minute/second duration. */
 export const duration = (a, b) => { const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s >= 60 ? t('pagesShortActivity.m4', {"value1": Math.floor(s / 60), "value2": s % 60}) : `${s} s`; };
 // The line under "Jobs": what's happening now, or when the last search ran.
-export async function showSearchStatus() {
-  const runsNow = await window.pilot.runs();
-  const {running, lastSearchAt, runs} = runsNow;
+export async function showSearchStatus(data) {
+  const runsNow = data || await window.pilot.runs();
+  const {running} = runsNow;
+  const last = latestRefresh(runsNow);
+  const lastSearchAt = last?.endedAt || last?.startedAt;
   const box = $('search-status');
-  const [title, detail] = [box.querySelector('b'), box.querySelector('small')];
+  const [title, detail] = [box?.querySelector('b'), box?.querySelector('small')];
+  if (!title || !detail) return;
   const searching = running && (running.kind || 'search') === 'search';
   box.dataset.state = searching ? 'busy' : lastSearchAt ? 'ok' : 'none';
   // Running: a link to its progress (the bottom bar's panel); done: what it found.
   if (searching) { title.textContent = t('pagesActivity.findingJobs'); detail.textContent = searchPhase(running.step) || t('pagesCommon.starting'); return; }
   if (!lastSearchAt) { title.textContent = t('pagesActivity.noCheck'); detail.textContent = ''; return; }
-  const last = runs.find(run => (run.kind || 'search') === 'search');
-  // Why (owner, 8 Dec 2026: one meaning of "new"): the header, the New card and the bottom bar say the same lastRunNew (jobs-view.js). The header keeps only
+  // Why (owner, 8 Dec 2026: one meaning of "new"): use lastRunNew for the latest completed check, even when history is out of order (17 Dec 2026). The header keeps only
   // what the run added (owner, 8 Dec 2026: "Keep only: … · ● checked 2:19 AM · 22 added"): its strong matches are the New card's number and the bottom bar's words.
-  const fresh = lastRunNew(runsNow, shared.allJobs);
+  const fresh = lastRunNew({runs: [last]}, shared.allJobs);
   const found = fresh ? ` · ${newWords({added: fresh.added})}` : '';
   const cost = billingLabel(last || {}) ? ` · ${billingLabel(last)}` : costText(last?.usd, usd => ` · ${dollars(usd)}`);
-  if (last && !last.ok) { title.textContent = t('pagesActivity.checkProblems'); detail.textContent = clockTime(lastSearchAt); return; }
-  title.textContent = t('pagesShortActivity.m5', {"when": clockTime(lastSearchAt), "found": found, "cost": cost});
+  if (last?.ok === false) { title.textContent = t('pagesActivity.checkProblems'); detail.textContent = sessionTime(lastSearchAt); return; }
+  title.textContent = t('pagesShortActivity.m5', {"when": sessionTime(lastSearchAt), "found": found, "cost": cost});
   detail.textContent = '';
 }
 
