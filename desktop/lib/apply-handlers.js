@@ -151,7 +151,7 @@ export function registerApplyHandlers(ctx) {
     const ai = result?.ai;
     if (ai?.answered || ai?.stopped) answered(ai.engine, !ai.stopped);
   });
-  const hooksFor = (options, list, noBrowser, applyMode) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1)), applyMode, options) : null, {toWindow,
+  const hooksFor = (options, list, noBrowser, applyMode) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1)), applyMode, options) : null, {toWindow, log: appLog,
     kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),
     tailor: options?.tailorFirst === true && tailorCv ? job => tailorCv(job.code, named(job), {show: false, quiet: true}) : null});
   const applyBatch = async (options, {list} = {}) => {

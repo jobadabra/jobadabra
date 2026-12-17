@@ -25,8 +25,14 @@ export const justBegun = (prev, next) => next?.state === 'preparing' && next.ste
 // Why (17 Dec 2026, owner: the dialog closed with no word on which mode went): the mode is this batch's own pick, so the toast says it.
 export const begunToast = batch => ({title: [w('started', {count: batch.asked || batch.count || 0}), MODES.find(mode => mode.id === batch.mode)?.title].filter(Boolean).join(' · '), body: w('startedText')});
 
-/** One batch state -> {title, pill: {label, tone, dot}, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | 'again' | null}, or null when there is no batch to show. */
+/** One batch state -> {title, pill: {label, tone, dot}, dock: the folded dock's words, note, more, share (0..1 or null), action: 'stop' | 'ai' | 'check' | 'again' | null}, or null when there is no batch to show. */
 export function batchView(batch, now = Date.now()) {
+  const view = cardOf(batch, now);
+  // Why (17 Dec 2026, the owner's 10-job batch "stuck at 1 preparing" for 20 min): the folded dock's header said "preparing" for every state, also a batch held for the person's check;
+  // it now says the card's own state: preparing only while it prepares, the check's title while it waits for the person.
+  return view && {...view, dock: view.action === 'stop' ? w('dock', {count: 1}) : view.action === 'check' ? view.title : view.pill.label};
+}
+function cardOf(batch, now) {
   if (!batch || !['preparing', 'stopped', 'check', 'ended'].includes(batch.state)) return null;
   // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec): a batch the app's quit cut off is said at the next start, with Start again (lib/apply-batch-state.js resumed).
   if (batch.state === 'ended') return {title: w('stopped'), pill: {label: w('endedPill'), tone: 'warn', dot: false}, note: w('ended', {count: batch.asked || 0}), more: '', share: null, action: 'again'};

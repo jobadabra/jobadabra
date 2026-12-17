@@ -112,7 +112,7 @@ export function renderDock() {
     return;
   }
   const {active: running, needs, waiting} = dockCounts(sessionList, closedForm);
-  const preparing = batch ? [pill(batch.action === 'ai' ? batch.pill.label : t('pagesApplyBatch.dock', {count: 1}), batch.pill.tone)] : [];
+  const preparing = batch ? [pill(batch.dock, batch.pill.tone)] : [];
   // Pills that add up (#3377, owner 7 Nov 2026): active (blue), need input (amber), waiting (grey: queued, or its Chrome tab closed); dockBucket gives each session one.
   $('sd-summary').replaceChildren(...preparing, pill(t('pagesShortSettings.m325', {"running": running}), 'info'), ...(needs ? [pill(t('pagesShortSettings.m326', {"waiting": needs, count: needs}), 'warn')] : []),
     ...(waiting ? [pill(t('pagesSessionStates.dockWaiting', {count: waiting}), 'neutral')] : []));

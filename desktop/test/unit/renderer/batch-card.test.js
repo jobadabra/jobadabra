@@ -46,3 +46,14 @@ test('the dialog says its own words for "one batch at a time", plainly, and no t
   assert.match(source, /message\('apply-message', t\('pagesApplyBatch\.alreadyPreparing', \{count: shared\.applyBatch\.asked\}\), ''\)/);
   assert.doesNotMatch(source, /toastMessage\(\{title: t\('pagesApplyBatch\.started'/, 'the start toast is batch-dock.js\'s, once the app has begun');
 });
+
+// The owner's 10-job batch of 17 Dec 2026: held for the form check at 03:54, the folded dock still said "1 preparing" for 20 minutes while it waited for him.
+test('the folded dock says preparing only while the batch prepares; a batch held for the check says it waits for you', () => {
+  assert.equal(batchView({state: 'preparing', asked: 10, step: 'list', since: 0}, 0).dock, '1 preparing');
+  const held = batchView({state: 'check', asked: 10, kept: 10, count: 10, left: {}});
+  assert.equal(held.dock, 'Ready for your check (10)');
+  assert.notEqual(batchView({state: 'stopped', asked: 10, error: 'AiLimit: no credit'}).dock, '1 preparing');
+  assert.notEqual(batchView({state: 'ended', asked: 10}).dock, '1 preparing');
+  const sessions = fs.readFileSync(new URL('../../../renderer/pages/sessions.js', import.meta.url), 'utf8');
+  assert.match(sessions, /pill\(batch\.dock, batch\.pill\.tone\)/, 'the dock header draws the card\'s own words');
+});
