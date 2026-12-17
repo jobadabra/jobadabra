@@ -34,6 +34,15 @@ test('Apply readiness says what the check found and lists what is missing, from 
   assert.ok(readinessOf(READS.ready).found, 'a ready job still says what the check found');
 });
 
+test('a queue action keeps the full question while the row keeps its short fact label', () => {
+  const asked = 'What is your expected annual gross salary for this role, in your local currency?';
+  const read = {...clean, simple: true, questions: [asked], match: {missing: [{kind: 'detail', label: 'Salary expectation', asked}], unjudged: 0}};
+  const [todo] = readinessOf(read).todo;
+  assert.equal(todo.words, 'Salary expectation');
+  assert.deepEqual(todo.action, {type: 'queue', queue: 'details', label: 'Salary expectation', asked});
+  assert.deepEqual(fixAllOf([todo]).first, {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], asked: [asked], others: [], otherAsked: []});
+});
+
 test('Account / Credentials: what the site asks, and the saved sign-in by the job\'s link, then its host, then its company; never a password', () => {
   const job = {url: 'https://jobs.migros.ch/x', company: 'Migros'};
   const rows = [{host: 'career2.successfactors.eu', email: 'you@example.com', job: 'https://jobs.migros.ch/x', state: 'confirmed', companies: ['Migros'], password: 'never-shown'},
@@ -72,10 +81,10 @@ test('every to-do gets its one button: the site for a sign-in, an account or a c
   const todo = readinessOf({...READS.details, login: true, captcha: true}).todo;
   assert.deepEqual(todo.map(item => [item.kind, item.action]), [
     ['sign-in', {type: 'site'}], ['check', {type: 'site'}],
-    ['detail', {type: 'queue', queue: 'details', label: 'Salary expectation'}],
-    ['answer', {type: 'queue', queue: 'learned', label: 'How did you perform in mathematics at high school?'}]]);
-  assert.deepEqual(fixAllOf(todo), {count: 2, first: {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], others: ['How did you perform in mathematics at high school?']}}, 'the first queue item, Your details before the questions; the other drawer\'s items follow in the same scope, so the count covers both (#4421 Gitar)');
-  assert.deepEqual(fixAllOf(todo.filter(item => item.kind === 'answer')), {count: 1, first: {queue: 'learned', label: 'How did you perform in mathematics at high school?', labels: ['How did you perform in mathematics at high school?'], others: []}});
+    ['detail', {type: 'queue', queue: 'details', label: 'Salary expectation', asked: 'Salary expectation'}],
+    ['answer', {type: 'queue', queue: 'learned', label: 'How did you perform in mathematics at high school?', asked: 'How did you perform in mathematics at high school?'}]]);
+  assert.deepEqual(fixAllOf(todo), {count: 2, first: {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], asked: ['Salary expectation'], others: ['How did you perform in mathematics at high school?'], otherAsked: ['How did you perform in mathematics at high school?']}}, 'the first queue item, Your details before the questions; the other drawer\'s items follow in the same scope, so the count covers both (#4421 Gitar)');
+  assert.deepEqual(fixAllOf(todo.filter(item => item.kind === 'answer')), {count: 1, first: {queue: 'learned', label: 'How did you perform in mathematics at high school?', labels: ['How did you perform in mathematics at high school?'], asked: ['How did you perform in mathematics at high school?'], others: [], otherAsked: []}});
   assert.equal(fixAllOf(readinessOf(READS.login).todo), null, 'a sign-in alone has no queue to fix');
   assert.equal(readinessOf(READS.details).blocked, false, 'a question in the queue is not the posting that blocks');
 });

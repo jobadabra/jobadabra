@@ -36,7 +36,7 @@ function todoOf(read) {
   for (const item of read.match?.missing || []) {   // Why (14 Nov 2026, #4325): the match's items are {kind, label} (lib/triage-match.js missingOf), so the label is read, never `name`
     if (!item?.label) continue;
     const answer = item.kind === 'answer';
-    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label)}});
+    out.push({kind: answer ? 'answer' : 'detail', words: String(item.label), action: {type: 'queue', queue: answer ? 'learned' : 'details', label: String(item.label), asked: String(item.asked || item.label)}});   // Why (17 Dec 2026, owner): keep the short fact label for display and the full asked wording for the queue's question/also lookup
   }
   return out;
 }
@@ -45,9 +45,12 @@ function todoOf(read) {
 export function fixAllOf(todo) {
   const queued = (todo || []).filter(item => item.action?.type === 'queue');
   const queue = queued.some(item => item.action.queue === 'details') ? 'details' : queued[0]?.action.queue;
-  const labels = queued.filter(item => item.action.queue === queue).map(item => item.action.label);
-  const others = queued.filter(item => item.action.queue !== queue).map(item => item.action.label);
-  return queued.length ? {count: queued.length, first: {queue, label: labels[0], labels, others}} : null;
+  const labelOf = item => item.action.queue === 'details' ? item.action.label : item.action.asked || item.action.label;
+  const labels = queued.filter(item => item.action.queue === queue).map(labelOf);
+  const asked = queued.filter(item => item.action.queue === queue).map(item => item.action.asked || item.action.label);
+  const others = queued.filter(item => item.action.queue !== queue).map(labelOf);
+  const otherAsked = queued.filter(item => item.action.queue !== queue).map(item => item.action.asked || item.action.label);
+  return queued.length ? {count: queued.length, first: {queue, label: labels[0], labels, asked, others, otherAsked}} : null;
 }
 
 /**

@@ -96,7 +96,7 @@ import {startListening as saveProgress} from './save-progress.js';
 import {openJobPanel} from './pages/job-panel.js';
 import {renderFindCard, wireFindRow} from './pages/jobs-find.js';
 import {stopRunning} from './stop-task.js';
-drawerActions.openQueue = openReadinessQueue;   // the drawer's Apply readiness buttons that open the answers queue; set here, in the one module nothing imports, so the drawer and the pages form no import cycle (arch-check no-circular; #4394)
+drawerActions.openQueue = (job, items) => openReadinessQueue(job, items, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})});   // Why (17 Dec 2026, owner): when a missing question is hidden from What we learned, open its live form from Jobs as well as Ready to send
 
 ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // before anything can ask (the question about interrupted jobs comes at the start)
 await core();
@@ -166,7 +166,7 @@ await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
 readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  session: item => openSession(item.id), sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), answer: (job, missing) => openReadinessQueue(job, missing),
+  session: item => openSession(item.id), sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})}),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
 // Applying's sections (pages/applying-page.js): the same two answers as Ready to send's, and Jobs on its Applied card.

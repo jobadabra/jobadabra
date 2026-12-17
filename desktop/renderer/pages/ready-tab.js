@@ -11,18 +11,23 @@ import {readyCount, readyGroups} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
+import {toastMessage} from './startup.js';
+import {readyPress} from '../ready-action.js';
 
 const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
 let tab = 'apps', deps = {sessions: () => [], open: {}};
 
 const whoOf = ({title, company, fit}) => ({title: title || '', why: [company, Number.isFinite(fit) ? word('match', {fit}) : ''].filter(Boolean).join(' · ')});
+// Each button's press, kept by its row and words (press-state.js): busy while it runs, across the tab's redraws; a failure says why in a toast.
+const failed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
 function rowsOf(name, entries, lead) {
-  const action = (label, run, job) => ({label, run, primary: lead, aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
+  const action = (label, run, job, key = job.url) => ({label, ...readyPress(`ready:${key}:${label}`, run, failed, t('pagesCommon.tryAgain')), primary: lead,
+    aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
     if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' && handedWords(session.background) ? {text: handedWords(session.background), tone: 'neutral'} : null,
-      actions: [action(word('review'), () => deps.open.session(session), session), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
-        .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session), primary: false})))]};
+      actions: [action(word('review'), () => deps.open.session(session), session, session.id), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
+        .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session, session.id), primary: false})))]};
     if (name === 'waiting') return {key: job.url, ...whoOf(job), actions: []};   // the app's own work: nothing to press
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
