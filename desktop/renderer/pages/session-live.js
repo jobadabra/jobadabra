@@ -168,6 +168,7 @@ export function liveEvent({session, message} = {}) {
 }
 /** Close the open live view (another session shown, or none): the stream stops in main. */
 export function closeLive() {
+  shared.liveMenu = null;
   clearInterval(clock);
   if (!view) return;
   window.pilot.liveClose(view.id);
@@ -211,6 +212,7 @@ function drawCard(item) {
  */
 export function renderLive(item, on) {
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
+  shared.liveMenu = null;   // only the card drawn now fills the drawer's ⋯: a pressed Submit (unsure), a wait or a closed card offers none (Claude review on #4832)
   const card = drawCard(item), actions = [];
   view.on = on;
   if (card.kind === 'waiting') {
