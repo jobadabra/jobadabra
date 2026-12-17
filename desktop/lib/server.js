@@ -139,7 +139,11 @@ function dispatchEvent(event, job) {
 
 // Show the fill notification with its application session target, worded from the panel's count (lib/fill-notice.js).
 async function notifyFill(event, job) {
-  if (event.type !== 'fill-done') return;   // a started fill says nothing: nothing to act on yet (owner, 13 Dec 2026)
+  if (event.type === 'fill-started') return;   // nothing to act on yet (owner, 13 Dec 2026); the finished fill is said
+  if (event.type === 'fill-done') await notifyFillDone(event, job);
+}
+// The finished fill's notice, worded from the panel's count (lib/fill-notice.js).
+async function notifyFillDone(event, job) {
   // A click opens this application's session (the newest one open on this job), not just the list.
   const id = sessionOfJob(event.url), session = id ? terminals.list().find(item => item.id === id) || null : null;
   const notice = fillNotice({event, state: await stateSoon(id), session, name: noticeName(job, session)});

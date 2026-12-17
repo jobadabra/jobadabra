@@ -61,7 +61,7 @@ test('a session target opens that session\'s card, and every application notific
   const fs = await import('node:fs');
   const server = fs.readFileSync(new URL('../../../lib/server.js', import.meta.url), 'utf8'), main = mainSource();
   assert.equal(catalogs.en.fillLeftTitle,'Form filled: a few things left for you');
-  const fill = server.match(/async function notifyFill\([\s\S]*?\n}\n/)[0];
+  const fill = server.match(/async function notifyFillDone\([\s\S]*?\n}\n/)[0];
   assert.match(fill, /notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone\)/, 'the fill notice opens its session');
   assert.match(main, /notify\(title, text, \{view: 'sessions', session: session\.id\}, 'warn'\)/);
 });
