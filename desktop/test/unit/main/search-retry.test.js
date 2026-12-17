@@ -24,3 +24,9 @@ test('at most twice: a third crash counts, and a search that ran or was stopped 
   assert.equal(searchDonePatch({}, {code: null, result: null, ...at}).lastSearchAt, at.endedAt, 'stopped by the person: it counts');
   assert.match(fs.readFileSync(new URL('../../../lib/pipeline-tasks.js', import.meta.url), 'utf8'), /saveSettings\(searchDonePatch\(/);
 });
+
+test('a first search that crashed still counts: with no lastSearchAt the schedule would never start it again', () => {
+  const patch = searchDonePatch({setupDone: true}, {code: 1, result: null, ...at});
+  assert.equal(patch.lastSearchAt, at.endedAt, 'the first search is kept, so the app leaves its "never searched" state');
+  assert.equal(patch.lastSearchOk, false);
+});
