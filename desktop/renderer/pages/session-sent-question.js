@@ -14,8 +14,7 @@ const word = key => t(`pagesApplying.${key}`);
 export function sentQuestion(item, on) {
   const today = sessionDay(Date.now());
   const field = el('label', 'ss-sent-on');
-  const input = el('input');
-  Object.assign(input, {type: 'date', id: 'ss-sent-day', max: today});
+  const input = Object.assign(el('input'), {type: 'date', id: 'ss-sent-day', max: today});   // a date control, not a text box (test/guards/rules/text-fields.test.js)
   input.setAttribute('value', sessionDay(item.startedAt) || today);   // an attribute, not the property: the redraw compares markup
   field.append(el('span', 'muted small', word('sentOn')), input);
   const chosen = () => document.getElementById('ss-sent-day')?.value || today;
