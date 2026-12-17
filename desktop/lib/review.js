@@ -256,6 +256,7 @@ export function report(sessions, payload, now = Date.now()) {
   }
   // The session's tab, and when it first reported (Chrome gives no tab's creation time; its first report comes as its page
   // loads): a different tab starts the clock again, a restarted app does not (owner, 8 Oct 2026: show each session's tab).
+  reportAt.set(session.id, now);   // every report, a changed state or not (lib/fill-notice.js: is the last state from after the fill?)
   const before = last.get(session.id);
   const tabId = Number.isInteger(tab) ? tab : before?.tab ?? null;
   const tabAt = before?.tabAt && before.tab === tabId ? before.tabAt : now;
@@ -305,5 +306,8 @@ export function report(sessions, payload, now = Date.now()) {
 export function forget(id) { last.delete(id); bound.delete(id); runOf.delete(id); save(); }
 // Every form's last state, for a window that just loaded (⌘R) and missed them: they're passed on only when they change.
 export const allStates = () => [...last.values()];
+const reportAt = new Map();   // session id -> when its panel last reported (ms)
+/** When the session's panel last reported, changed or not (ms; 0 when never since the app started). */
+export const reportedAt = id => reportAt.get(id) || 0;
 export const _clock = fn => { clock = fn; };   // tests
-export const _reset = () => { keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests
+export const _reset = () => { keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests

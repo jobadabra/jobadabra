@@ -5,18 +5,13 @@ import {test,afterEach} from 'node:test';
 import '../../../i18n/server-notices.js';
 import {setLocale,SUPPORTED_LOCALES,t} from '../../../i18n/index.js';
 import {newer} from '../../../lib/updater.js';
+import {fillNotice,noticeName} from '../../../lib/fill-notice.js';
 const read=file=>fs.readFileSync(new URL('../../../lib/'+file,import.meta.url),'utf8');
 afterEach(()=>setLocale('en'));
-test('a started fill says nothing; a finished one uses the current display locale and keeps raw job text, session targets and tones',()=>{
-  const source=read('server.js').match(/function notifyFill\([\s\S]*?\n}\n/)[0];
-  const notices=[],external='Employer {count} <keep> $&';
-  const draw=new Function('notify','jobName','sessionOfJob','t',`${source};return notifyFill;`)((...args)=>notices.push(args),()=>external,()=> 'same-session',t);
-  setLocale('ru');draw({type:'fill-started',url:'https://fictional.test'},{});
-  assert.deepEqual(notices,[],'owner, 13 Dec 2026: nothing to act on when a fill starts');
-  draw({type:'fill-done',url:'https://fictional.test',filled:3,left:0},{});
-  assert.equal(notices[0][0],t('serverNotice.fillDoneTitle'),'the title comes from app copy');
-  assert.ok(notices[0][1].includes(external));
-  assert.deepEqual(notices[0].slice(2),[{view:'sessions',session:'same-session'},'good']);
+test('a started fill says nothing; a finished one keeps its session target',()=>{
+  const source=read('server.js').match(/async function notifyFill\([\s\S]*?\n}\n(?:\/\/[^\n]*\n)*async function notifyFillDone\([\s\S]*?\n}\n/)[0];
+  assert.match(source,/if \(event\.type === 'fill-started'\) return;/,'owner, 13 Dec 2026: nothing to act on when a fill starts');
+  assert.match(source,/notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone\)/);
 });
 test('catalogs have identical keys/parameters and valid Russian/Romanian plural forms',async()=>{
   const {catalogs}=await import('../../../i18n/server-notices.js');
@@ -27,20 +22,30 @@ test('catalogs have identical keys/parameters and valid Russian/Romanian plural 
     if(['ru','ro'].includes(locale))for(const [key,value] of Object.entries(catalogs[locale]))if(typeof value==='object')for(const category of new Intl.PluralRules(locale).resolvedOptions().pluralCategories)assert.ok(value[category],locale+'.'+key+'.'+category);
   }
 });
-test('filled counts use locale plural rules while preserving raw job values and left branches',()=>{
-  const source=read('server.js').match(/function notifyFill\([\s\S]*?\n}\n/)[0];
-  const notices=[],external='Candidate {remaining} <keep> $&';
-  const draw=new Function('notify','jobName','sessionOfJob','t',`${source};return notifyFill;`)((...args)=>notices.push(args),()=>external,()=>'',t);
-  for(const locale of SUPPORTED_LOCALES)for(const count of [0,1,2,5,20,21,22])for(const left of [0,2]) {
-    setLocale(locale);draw({type:'fill-done',filled:count,left},{});const notice=notices.at(-1);
-    assert.ok(notice[1].includes(external),locale);assert.deepEqual(notice.slice(2),[{view:'sessions'},left?'warn':'good']);
-    assert.equal(notice[0],t('serverNotice.'+(left?'fillLeftTitle':'fillDoneTitle')));
-    assert.equal(notice[1],t('serverNotice.fillDoneBody',{job:external,count,remaining:left?t('serverNotice.fillRemaining',{count:left}):''}));
+test('the four Form filled notices the owner saw read the panel\'s count, in every language, and keep raw job text',()=>{
+  const job='Employer {count} <keep> $&';
+  for(const locale of SUPPORTED_LOCALES) {
+    setLocale(locale);
+    const signin=fillNotice({event:{filled:1,left:1},state:{account:true,total:2,left:1},name:job});
+    assert.deepEqual([signin.title,signin.tone],[t('serverNotice.fillSigninTitle'),'warn'],locale);assert.ok(signin.body.includes(job));
+    const none=fillNotice({event:{filled:0,left:0},name:job});
+    assert.deepEqual([none.title,none.tone],[t('serverNotice.fillNoneTitle'),'warn'],locale);assert.ok(!none.title.includes('✓'));
+    const robot=fillNotice({event:{filled:25,left:0},state:{total:17,left:1,missing:['Confirm you are not a robot']},name:job});
+    assert.equal(robot.body,t('serverNotice.fillLeftNamed',{job,count:1,done:16,total:17,names:'Confirm you are not a robot'}),locale);
+    const counts=fillNotice({event:{filled:5,left:6},state:{total:12,left:5,pending:['A','B','C','D','E']},name:job});
+    assert.equal(counts.body,t('serverNotice.fillLeftNamed',{job,count:5,done:7,total:12,names:'A, B'+t('serverNotice.fillMore',{count:3})}),locale);
+    const done=fillNotice({state:{total:9,left:0,ready:true},name:job});
+    assert.deepEqual([done.title,done.tone],[t('serverNotice.fillDoneTitle'),'good']);assert.ok(done.body.includes(job));
   }
-  setLocale('ru');draw({type:'fill-done',filled:1,left:0},{});assert.match(notices.at(-1)[1],/1 поле/);
-  draw({type:'fill-done',filled:2,left:0},{});assert.match(notices.at(-1)[1],/2 поля/);
-  draw({type:'fill-done',filled:5,left:0},{});assert.match(notices.at(-1)[1],/5 полей/);
-  setLocale('ro');draw({type:'fill-done',filled:20,left:0},{});assert.match(notices.at(-1)[1],/20 de câmpuri/);
+  setLocale('en');
+  assert.equal(fillNotice({event:{filled:5,left:6},state:{total:12,left:5,pending:['Visa','Notice period']},name:'Engineer · Nebius'}).body,'Engineer · Nebius: 5 left: Visa, Notice period. Required filled: 7 of 12.');
+});
+test('the notice names the job, else the session, never "this job" when either is known',()=>{
+  setLocale('en');
+  assert.equal(noticeName({title:'Engineer',company:'GitLab'},null),'Engineer · GitLab');
+  assert.equal(noticeName(null,{title:'Engineer',company:'Amazon'}),'Engineer · Amazon');
+  assert.equal(noticeName(null,{company:'Amazon'}),'Amazon');
+  assert.equal(noticeName(null,null),t('serverNotice.thisJob'));
 });
 test('local launcher fallback translates while raw message/job and authorization response stay unchanged',async()=>{
   const source=read('server-routes.js').match(/async function handleClaudeNotify\([\s\S]*?\n}\n/)[0];

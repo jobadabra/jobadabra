@@ -2,6 +2,14 @@
 export const messages = {
   "fillDoneTitle": "Formular completat ✓",
   "fillLeftTitle": "Formular completat: mai ai câteva lucruri de făcut",
+  "fillSigninTitle": "Conectează-te ca să continui",
+  "fillSigninBody": "{job}: site-ul cere mai întâi să te conectezi sau să creezi un cont.",
+  "fillNoneTitle": "Formularul nu a putut fi completat",
+  "fillNoneBody": "{job}: nu s-a completat nimic. Deschide-l ca să-l completezi tu.",
+  "fillLeftNamed": "{job}: rămase {count}: {names}. Obligatorii completate: {done} din {total}.",
+  "fillLeftUnnamed": "{job}: rămase {count} (listate pe pagină). Obligatorii completate: {done} din {total}.",
+  "fillAllBody": "{job}: obligatorii completate: {done} din {total}. Verifică, apoi trimite.",
+  "fillMore": " +încă {count}",
   "appliedTitle": "Marcat ca aplicat ✓",
   "savedBody": "{job}. Salvat {where}.",
   "appliedMessage": "Marcat ca aplicat {where}.",
@@ -18,16 +26,6 @@ export const messages = {
   "application": "Candidatură",
   "waitingTitle": "Jobadabra te așteaptă în Chrome",
   "waitingBody": "Chrome îți cere permisiunea. Apasă o dată „Permite pe site-urile deschise de aplicație”: apoi site-urile vor fi citite automat.",
-  "fillDoneBody": {
-    "one": "{job}: {count} câmp completat{remaining}. Verifică, apoi trimite.",
-    "few": "{job}: {count} câmpuri completate{remaining}. Verifică, apoi trimite.",
-    "other": "{job}: {count} de câmpuri completate{remaining}. Verifică, apoi trimite."
-  },
-  "fillRemaining": {
-    "one": ", încă {count} de completat (enumerate pe pagină)",
-    "few": ", încă {count} de completat (enumerate pe pagină)",
-    "other": ", încă {count} de completat (enumerate pe pagină)"
-  },
   "rememberedBody": {
     "one": "{count} răspuns dat anterior, cerut din nou de {company}: păstrat ca răspuns standard. Anulează din panoul jobului.",
     "few": "{count} răspunsuri date anterior, cerute din nou de {company}: păstrate ca răspunsuri standard. Anulează din panoul jobului.",
@@ -46,5 +44,5 @@ export const messages = {
   "versionStore": "Chrome folosește extensia Jobadabra {version} din Chrome Web Store; această aplicație include {latest}. Chrome o actualizează automat când noua versiune apare în magazin, de obicei într-o zi.",
   "versionFolder": "Chrome folosește extensia Jobadabra {version}, mai veche decât {latest} inclusă în aplicație: reîncarc-o o dată (chrome://extensions → ↻ la Jobadabra); apoi se va actualiza automat.",
   "unreachedTitle": "Formularul nu a fost găsit",
-  "unreachedBody": "{job}: niciun formular nu a fost găsit în 2 ore, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”. Fila rămâne deschisă.",
+  "unreachedBody": "{job}: niciun formular nu a fost găsit în 2 ore, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”. Fila rămâne deschisă."
 };
