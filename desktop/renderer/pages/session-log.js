@@ -78,7 +78,8 @@ function syncStatus() {
 function detailMenu(item) {
   // A pressed Submit not yet confirmed (#4688) offers neither: starting again could apply twice.
   const open = !isSubmitted(item) && !pressedUnsure(item.background), again = open && item.kind !== 'form';
-  const menu = [];
+  // A background card's own actions (Open in my browser, Skip this role) come first: the one ⋯ of the drawer (pages/session-live.js renderLive, owner 17 Dec 2026).
+  const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
   if (again) menu.push({label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
   if (open) menu.push({label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)});
   if ($('ss-cancel-all').dataset.offered) menu.push({label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});

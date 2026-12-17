@@ -168,6 +168,7 @@ export function liveEvent({session, message} = {}) {
 }
 /** Close the open live view (another session shown, or none): the stream stops in main. */
 export function closeLive() {
+  shared.liveMenu = null;
   clearInterval(clock);
   if (!view) return;
   window.pilot.liveClose(view.id);
@@ -211,6 +212,7 @@ function drawCard(item) {
  */
 export function renderLive(item, on) {
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
+  shared.liveMenu = null;   // only the card drawn now fills the drawer's ⋯: a pressed Submit (unsure), a wait or a closed card offers none (Claude review on #4832)
   const card = drawCard(item), actions = [];
   view.on = on;
   if (card.kind === 'waiting') {
@@ -221,21 +223,30 @@ export function renderLive(item, on) {
   if (card.kind === 'unsure') { drawActions($('ss-actions'), on.unsure()); return; }
   if (card.kind === 'filling' || card.stop) {
     actions.push(button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); }));
-  } else if (card.submit) {
-    const submit = button(t('pagesSession.submit'), card.submit.on ? 'primary' : 'secondary', async event => {
+  } else if (card.submit?.on) {   // only when it can be pressed: the count of what is left is in the title (owner, 17 Dec 2026)
+    const submit = button(t('pagesSession.submit'), 'primary', async event => {
       const pressed = event.currentTarget;
       pressed.disabled = true;
       const result = await window.pilot.liveSubmit(item.id).catch(error => ({ok: false, error: error.message}));
       pressed.disabled = false;
       if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
     });
-    submit.disabled = !card.submit.on;
     actions.push(submit);
-    if (card.submit.hint) actions.push(el('span', 'muted small live-hint', card.submit.hint));
+  } else if (card.submit?.hint && !card.show) {
+    // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
+    // With fields left the count is the title's, so it is not said twice.
+    actions.push(el('span', 'muted small live-hint', card.submit.hint));
   }
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   if (card.show) actions.unshift(button(t('helperFlow.showIt'), 'primary', () => { setExpanded(view, true); view.screen.focus(); }));
-  actions.push(button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external'));
-  if (card.kind !== 'filling' && !card.stop) actions.push(button(t('pagesCommon.skipRole'), 'secondary', on.skip));
+  // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; Open in my browser and Skip go into the card's ⋯ menu,
+  // except a form our servers filled, whose one way on is Open in my browser.
+  const more = [];
+  if (card.kind === 'served') actions.push(button(t('pagesSession.openBrowser'), 'primary', on.open, 'external'));
+  else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
+  if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
+  view.more = more;
+  // Why (owner, 17 Dec 2026, via coordinator 27; ar): the drawer's own ⋯ (#ss-more, pages/session-log.js detailMenu) shows these first, so there is one menu, not two.
+  shared.liveMenu = {id: item.id, items: more};
   drawActions($('ss-actions'), actions);
 }
