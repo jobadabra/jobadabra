@@ -291,6 +291,9 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     profileChars: String(profile || '').length,
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
+    // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
+    // and the log could not say whether the AI proposed them or a floor did, nor on what fact). Ids and kind words only, never a value.
+    proposedKinds: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}:${String(a.fact || '').slice(0, 16)}:${String(a.confidence || '').slice(0, 6)}:ai-${String(paid.find((b) => b.field === a.field)?.use || '').slice(0, 8)}`).slice(0, 10),
     guessed: raw.filter((a) => known.has(a.field) && a.guess).length,   // guesses typed (owner, 14 Oct 2026): the log tells them from facts
     // Who answered (9 Oct 2026: "The AI answered" could not say whether Codex or Claude did): the adapter's engine, the provider and billing
     // of its usage, the model that replied. The raw Anthropic SDK (the Cloudflare deploy) has no .engine: 'api'.
