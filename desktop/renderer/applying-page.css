@@ -16,7 +16,11 @@
 .ss-drawer-head #ss-title { font-size: var(--fs-xl, var(--fs-lg)); }
 .ss-drawer-body > .ss-main { margin: 0; }
 .ss-drawer-foot { justify-content: space-between; align-items: center; }
-.ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty) { display: none; }
+.ss-drawer-foot:has(#ss-actions:empty):has(#ss-more:empty):has(#ss-quick:empty) { display: none; }
+/* The common actions in view (owner, 17 Dec 2026: "too hidden … We have a lot of space"): a row of icon buttons over the main one and ⋯. */
+.ss-drawer-foot { flex-wrap: wrap; row-gap: var(--sp-3); }
+.ss-quick { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
+.ss-quick:empty { display: none; }
 
 /* 2/6, the drawer shows what is left (owner via 27, 17 Dec 2026): View job by the title, the bar under the status line, and the list's own head only when it says
    something the status line does not (a pill: an account step, ready to submit); the other folds are inside Details, flat (no box in a box). */

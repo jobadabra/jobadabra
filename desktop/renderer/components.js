@@ -156,6 +156,8 @@ export function holdMenu(within, keyAttr) {
     else if (elsewhere?.isConnected) elsewhere.focus();   // a node the redraw replaced is gone: the menu keeps the focus
   };
 }
+// A label that carried its own glyph ("↺ Start again", "🔴 Stop the extension", "× Close this session") drops it once the item draws a real icon (owner, 17 Dec 2026: "let's add icons"); only a non-ASCII mark goes, never a letter, number, punctuation or a typed + = <.
+const plainLabel = label => String(label ?? '').replace(/^[^\x00-\x7F\p{L}\p{N}\p{P}\s]+\s*/u, '') || String(label ?? '');
 function menuItem(item) {
   if (item === '-') return document.createElement('hr');
   if (item.heading) return el('p', 'ui-menu-heading', item.heading);
@@ -166,7 +168,7 @@ function menuItem(item) {
     if (item.detail) words.append(el('span', 'ui-menu-detail', item.detail));
     button.append(...[item.tile && el('span', 'ui-menu-tile', icon(item.tile)), words, item.badge && pill(...item.badge)].filter(Boolean));
     button.dataset.find = `${item.label} ${item.detail || ''}`.toLocaleLowerCase();
-  } else if (item.icon) button.append(item.label); else button.textContent = item.label;
+  } else if (item.icon) button.append(plainLabel(item.label)); else button.textContent = item.label;
   if (item.current) button.setAttribute('aria-current', 'true');
   button.title = item.title || '';
   if (item.feature) button.dataset.feature = item.feature;   // feature-signals.js
@@ -218,6 +220,7 @@ export function openMenu(anchor, items, {search = 0, width = 'auto'} = {}) {
   }
   menu.replaceChildren(...nodes);
   menu.classList.toggle('is-list', nodes.some(node => node.classList?.contains('ui-menu-row')));
+  menu.classList.toggle('has-icons', items.some(item => item?.icon));   // the rows without one keep the icon column, so the labels line up
   menu.hidden = false;
   anchor.setAttribute('aria-expanded', 'true'); menuAnchor = anchor;
   const box = anchor.getBoundingClientRect();

@@ -55,10 +55,10 @@ export function cvMenu(item, {done = () => {}, problem = () => {}} = {}) {
   const job = jobOf(item);
   // A refusal says so (the old row turned into Retry with the reason): the menu closes, so a toast carries it.
   const failed = (title, result) => { if (!result?.ok) problem(title, result?.text || result?.error || t('pagesCommon.tryAgain')); };
-  if (!job?.code) return [{label: t('pagesSessionSimple.addJobList'), run: async () => { const added = await addJobFor(item); if (!added.ok) problem(t('pagesCommon.notAdded'), addWords(added)); done(); }}];
+  if (!job?.code) return [{icon: 'plus', label: t('pagesSessionSimple.addJobList'), run: async () => { const added = await addJobFor(item); if (!added.ok) problem(t('pagesCommon.notAdded'), addWords(added)); done(); }}];
   const info = [...cvSeen.entries()].filter(([key]) => key.startsWith(`${item.url}:`)).map(([, value]) => value.info).find(Boolean);
-  return [{label: t('pagesSessionSimple.checkMatch'), run: () => openMatchCheck(job)},
-    ...(info?.tailored || info?.working ? [] : [{label: t('pagesSessionStates.tailorMyCv'), run: async () => { failed(t('pagesJobs.tailorFailed'), await tailorFor(item).catch(error => ({ok: false, error: error.message}))); done(); }}])];
+  return [{icon: 'scale', label: t('pagesSessionSimple.checkMatch'), run: () => openMatchCheck(job)},
+    ...(info?.tailored || info?.working ? [] : [{icon: 'scissors', label: t('pagesSessionStates.tailorMyCv'), run: async () => { failed(t('pagesJobs.tailorFailed'), await tailorFor(item).catch(error => ({ok: false, error: error.message}))); done(); }}])];
 }
 // The missing approved letter: a row above the list (it decides an application more than any field), its pill beside the bar.
 function showBefore(item, account = false, letterGiven = false, letterAsked = false, letterFailed = false) {
