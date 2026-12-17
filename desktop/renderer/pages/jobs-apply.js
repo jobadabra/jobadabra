@@ -107,6 +107,7 @@ export function wireApplyDialog({startedApplying, openJob}) {
   $('apply-go').before(again);
   wireApplyCheck();
   window.addEventListener('apply-batch-open', () => openHeld(openJob));   // the batch card's Open (pages/sessions.js)
+  window.addEventListener('apply-batch-again', () => openDialog());   // the card of a batch the app's quit cut off: Start again (pages/sessions.js)
   // Long job titles wrap in the status line; the action buttons keep their short labels.
   window.pilot.onApplyProgress(text => { if (gate.isStarting()) $('apply-start-status').textContent = text; });
   $('apply-go').addEventListener('click', async event => {

@@ -1,4 +1,5 @@
 // Testable Electron startup, activation, quit decisions and terminal shutdown; services are injected.
+import {askedBy, takeAsker} from './quit-asker.js';
 import {activityText} from '../i18n/activity-notices.js';
 import * as quitDialog from './quit-dialog.js';
 import {chooseCloud, offerFor} from './cloud-quit.js';
@@ -68,14 +69,14 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
   let dataStopped = false;
   const stopDataThenQuit = () => {
     dataStopped = true;   // once: a job that will not stop does not hold the quit again
-    Promise.resolve().then(stopDataJob).catch(error => log('window', `stopping the data job failed: ${error.message}`)).then(() => app.quit());
+    Promise.resolve().then(stopDataJob).catch(error => log('window', `stopping the data job failed: ${error.message}`)).then(() => { askedBy('the quit under way'); app.quit(); });
   };
   // Why (31 Oct 2026, owner): every way out ends the engine's children and waits for their exit, so none outlives the app holding a hung AI call or the data folder. An untracked read
   // (src.focus, a store call) is no task the quit guard asks about, so this is the one place that stops it; it comes back here once they are gone.
   let enginesStopped = false;
   const stopEnginesThenQuit = () => {
     enginesStopped = true;   // once: a child that will not exit does not hold the quit again
-    Promise.resolve().then(() => pipeline.stopRunning()).catch(error => log('window', `stopping the engine runs failed: ${error.message}`)).then(() => app.quit());
+    Promise.resolve().then(() => pipeline.stopRunning()).catch(error => log('window', `stopping the engine runs failed: ${error.message}`)).then(() => { askedBy('the quit under way'); app.quit(); });
   };
   app.on('will-quit', event => {
     if (!dataStopped && dataRunning()) { event.preventDefault(); stopDataThenQuit(); return; }   // the quit comes back here once the job is gone
@@ -133,6 +134,8 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
   };
   const beforeQuit = event => {
     const {storage, window, telemetry, demo, smoke} = state();
+    // Why (17 Dec 2026, coordinator 27): the owner's app quit mid-batch on 16 Dec and nothing said who asked. One line per quit: ours name themselves (lib/quit-asker.js).
+    log('window', 'quit asked', {by: takeAsker() || (quitting ? 'the quit under way' : 'outside the app: the Dock, a signal, another program or the system')});
     if (quitting || demo || smoke) return;
     if (leaving()) {   // the computer shuts down or logs out: nobody is asked, and what runs is offered again at the next start
       log('window', 'quit without asking: the system is leaving');

@@ -6,6 +6,7 @@ import {featureUsed} from './feature-steps.js';
 import * as applicationOutcomes from './outcomes.js';
 import * as apply from './apply.js';
 import {trackBatch} from './batch-flow.js';
+import * as critical from './critical.js';
 import * as credentials from './credentials.js';
 import * as profileAccounts from './profile-accounts.js';
 import * as extensionInstall from './extension-install.js';
@@ -129,7 +130,11 @@ export function registerApplyHandlers(ctx) {
   /** One Apply batch, the one way in: the window's press (no `list`) and the schedule (lib/scheduled-apply.js, `list` = a reader of only the jobs it may take). -> the batch's answer, or the gate that refused it. */
   // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. -> that refusal, or null.
   const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
-  const batches = createBatchState({toWindow});   // the one Apply batch a person started, while it prepares
+  // The batch preparing when the app closed, in its own file (never Settings: a batch's pick writes nothing there, owner 7 Nov 2026): said once at the next start (lib/apply-batch-state.js).
+  const openFile = () => storage?.path?.('apply-batch-open.json');
+  const readOpen = () => { const file = openFile(); try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch (error) { log('apply', `the open batch could not be read: ${error.message}`); return null; } };
+  const keepOpen = open => { const file = openFile(); if (!file) return; try { if (open) fs.writeFileSync(file, JSON.stringify(open)); else fs.rmSync(file, {force: true}); } catch (error) { log('apply', `the open batch could not be kept: ${error.message}`); } };
+  const batches = createBatchState({toWindow, open: readOpen(), keep: keepOpen});   // the one Apply batch a person started, while it prepares; one the app's quit cut off is said at the next start
   // The batch run's kit, tailor, report and signal (lib/apply-batch-state.js batchHooks): a batch the person started (no `list`, not refused for the browser) gets its card, deadlines and the AI stop.
   const hooksFor = (options, list, noBrowser) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1))) : null, {toWindow,
     kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),
@@ -157,12 +162,15 @@ export function registerApplyHandlers(ctx) {
     // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a batch the person started shows in Application sessions with its real step, Stop and a deadline per
     // step, and stops at the AI's first "cannot go on" (lib/apply-batch-state.js); a scheduled run (`list`) keeps its own report.
     const hooks = hooksFor(options, list, noBrowser);
-    const started = await hooks.run(() => trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
-      hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))})));
+    // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec without asking): a batch the person started is work a quit must not cut off unasked (lib/critical.js), like an export.
+    const important = !list && !noBrowser ? work => critical.during('Preparing your Apply batch', work) : work => work();
+    const started = await important(() => hooks.run(() => trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
+      hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}))));
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));
   ipcMain.handle('applyBatchStop', () => batches.stop());   // the batch card's Stop (renderer/pages/sessions.js)
+  ipcMain.handle('applyBatchForget', () => batches.forget());   // the card of a batch that ended with the app: Start again opened the Apply dialog
   ipcMain.handle('applyBatchState', () => batches.current());   // a window that opens or reloads mid-batch draws its card
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
     const gate = needsNotion('apply') || aiNeeded();   // an AI that cannot run: its reason and the AI to go back to (lib/ai-needed.js)

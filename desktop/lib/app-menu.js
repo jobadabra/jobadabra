@@ -6,14 +6,16 @@
 import {t} from '../i18n/native.js';
 const channelKey = {stable: 'native.channelStable', beta: 'native.channelBeta', test: 'native.channelTest'};
 
-export function template({name, mac, checkForUpdates, sendFeedback = () => {}, find = () => {}, channel = 'stable', pickChannel = null, zoom = null}) {
+/** The menu bar's template for Menu.buildFromTemplate: {name, mac, checkForUpdates, sendFeedback, find, channel, pickChannel, zoom, quit}. quit(): the Jobadabra menu's own Quit
+ * (⌘Q), so the quit names itself in the log (lib/quit-asker.js); without it, Electron's own Quit role. Pure: no failure of its own. */
+export function template({name, mac, checkForUpdates, sendFeedback = () => {}, find = () => {}, channel = 'stable', pickChannel = null, zoom = null, quit = null}) {
   const feedback = {label: t('native.feedback'), click: sendFeedback};
   const channels = pickChannel ? [{label: t('native.updateChannel'), submenu: Object.entries(channelKey).map(([id, key]) =>
     ({label: t(key), type: 'radio', checked: id === channel, click: () => pickChannel(id)}))}] : [];
   const check = [{label: t('native.checkUpdates'), click: checkForUpdates}, ...channels];
   return [
     ...(mac ? [{label: name, submenu: [{role: 'about'}, ...check, {type: 'separator'}, {role: 'services'}, {type: 'separator'},
-      {role: 'hide'}, {role: 'hideOthers'}, {role: 'unhide'}, {type: 'separator'}, {role: 'quit'}]}] : []),
+      {role: 'hide'}, {role: 'hideOthers'}, {role: 'unhide'}, {type: 'separator'}, quit ? {label: t('native.quit', {name}), accelerator: 'CmdOrCtrl+Q', click: quit} : {role: 'quit'}]}] : []),   // quit: the menu's own Quit names itself in the log (lib/quit-asker.js)
     {role: 'fileMenu'},
     {label: t('native.edit'), submenu: [{role: 'undo'}, {role: 'redo'}, {type: 'separator'}, {role: 'cut'}, {role: 'copy'}, {role: 'paste'},
       ...(mac ? [{role: 'pasteAndMatchStyle'}] : []), {role: 'delete'}, {role: 'selectAll'}, {type: 'separator'},
