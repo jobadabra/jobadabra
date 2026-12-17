@@ -43,7 +43,9 @@ export function fieldRows(rows) {
       // on every site (11 Oct 2026, Datadog "Website"; the extension kept it since c67f153, this boundary dropped it).
       ...(typeof row.required === 'boolean' ? {required: row.required} : {}),
       // The pack meaning that placed the field (a field key such as "location", never a value), only when there was one (the live twin loop, 9 Oct 2026).
-      ...(typeof row.alias === 'string' && /^[a-z_]{1,30}$/.test(row.alias) ? {alias: row.alias} : {})}));
+      ...(typeof row.alias === 'string' && /^[a-z_]{1,30}$/.test(row.alias) ? {alias: row.alias} : {}),
+      // What a control that did not take its answer is (extension/page/fill-report.js controlShape: tag, shown, option count, listed, holds), fixed words only (17 Dec 2026, Nebius).
+      ...(typeof row.control === 'string' && /^[a-z/:0-9-]{1,60}$/.test(row.control) ? {control: row.control} : {})}));
 }
 
 /** The /extension/log entries as the route keeps them: the last 50, each cut to short fields. One copy, used by the route and by the e2e stand-in for it. */

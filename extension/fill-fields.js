@@ -5,7 +5,8 @@
 // One row per label: a later pass (Claude on the page) wins.
 export const loggedFields = trace => [...new Map((trace || []).map(row => [row.label, row])).values()].slice(0, 40).map(row => ({
   label: String(row.label || '').slice(0, 50), type: row.type || '', ...(typeof row.required === 'boolean' ? {required: row.required} : {}),
-  outcome: row.outcome, source: row.source || '', reason: row.reason || '', ...(row.alias ? {alias: String(row.alias).slice(0, 30)} : {})}));   // alias: the pack meaning's field key, never a value
+  outcome: row.outcome, source: row.source || '', reason: row.reason || '', ...(row.alias ? {alias: String(row.alias).slice(0, 30)} : {}),
+  ...(row.control ? {control: String(row.control).slice(0, 60)} : {})}));   // control: what a field that did not take its answer is (page/fill-report.js), fixed words   // alias: the pack meaning's field key, never a value
 
 // The one writer of the fields line (background.js after a fill; ladder/record-update.js after a late retype): "fields: N filled, M left" with the rows. updated: the record was settled
 // again after the page emptied a box once more and the retype typed it back; every reader of the line (desktop/e2e/lib/record-sites.mjs FIELDS_LINE) takes the later one. -> the rows.

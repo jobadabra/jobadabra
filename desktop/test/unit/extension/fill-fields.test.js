@@ -45,3 +45,12 @@ test('required reaches the app log and the smoke report\'s field list, through t
     assert.deepEqual(fieldLines(line).map(text => text.match(/"(.*)" required=(\S+)/).slice(1)), [['First Name', 'true'], ['Website', 'false']]);
   } finally { log.logTo(null); }
 });
+
+// 17 Dec 2026, Nebius: a select that did not take its answer. What control it was reaches app.log in fixed words; anything else in `control` is dropped at the boundary.
+test('a field that did not take its answer carries its control shape to app.log, never a value', async () => {
+  const {fieldRows} = await import('../../../shared/app-core/extension-log.js');
+  const row = {label: 'Have you ever been employed by us before?', type: 'select', required: true, outcome: 'left', source: 'Claude (on the page)', reason: 'answer given, but the field did not take it', control: 'select:shown:3opts:unlisted:empty'};
+  assert.equal(loggedFields([row])[0].control, 'select:shown:3opts:unlisted:empty');
+  assert.equal(fieldRows(loggedFields([row]))[0].control, 'select:shown:3opts:unlisted:empty', 'the log boundary keeps it');
+  assert.equal(fieldRows([{...row, control: 'No, I have not'}])[0].control, undefined, 'free text in it is dropped');
+});
