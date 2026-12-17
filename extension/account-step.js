@@ -134,6 +134,14 @@ async function codeMissed(tab, host, why, memo) {
   await chrome.storage.session.set({[memoKey(tab)]: {...memo, at: Date.now(), codeWait: true}}).catch(() => {});
   setTimeout(() => { chrome.tabs.get(tab.id).then(accountOutcome).catch(() => {}); }, CODE_WAIT_MS);
 }
+/**
+ * Whether a look's outcome is said to the app (account-pressed) and the page read again: always, except a code-wait look still pending (said once already).
+ * A wait that ends otherwise (the person typed the code, the mail came: 'confirmed') is said and read like any first look (Claude review, #4829).
+ * @param {{codeWait?: boolean}} memo the tab's account memo
+ * @param {string} action resultAction's word for this look
+ * @returns {boolean}
+ */
+export const saysOutcome = (memo, action) => !(memo?.codeWait && action === 'pending');
 export const NO_PASSWORD_NEED = {sign_in: 'Sign in with your password for this site', sign_up: 'Choose a password and create the account'};
 const stepOf = new Map();   // tab id → the AI's step for the page being worked on (sign_in, sign_up, ...): said to the app so its card can word it
 async function giveUp(tab, host, reason, needs = '') {
@@ -195,7 +203,7 @@ async function outcomeOnce(tab, frameId, memo) {
   }
   await chrome.storage.session.remove(memoKey(tab)).catch(() => {});
   const id = await identityOf(tab);
-  if (!memo.codeWait) {   // a look again for a late code mail (codeMissed) was said once already: no second event, no second read (Claude review, #4829)
+  if (saysOutcome(memo, action)) {   // a look again for a late code mail (codeMissed) that is still pending was said once already
     apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
     if (readsAgain(action, inPlace)) readAgain(tab, id.job).catch(() => {});   // the account is usable: the page it brought (often the same address) is read and filled as any other
   }
