@@ -49,7 +49,7 @@ function clearHeader() {
   $('ss-role').textContent = '';
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren();
-  $('ss-quick').replaceChildren();
+  $('ss-quick')?.replaceChildren();   // a page without the quick row (a test's stand-in) has none to clear
   $('ss-actions').replaceChildren();
   $('ss-next-title').textContent = '';
   $('ss-next-state').textContent = '';
@@ -95,7 +95,7 @@ function detailMenu(item) {
   return [...menu, ...sessionMenu(item).slice(1)];   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
 }
 function drawQuick(item) {
-  $('ss-quick').replaceChildren(...quickActions(item).map(action => {
+  $('ss-quick')?.replaceChildren(...quickActions(item).map(action => {
     const button = el('button', 'secondary small-btn with-icon', icon(action.icon));
     button.append(el('span', '', action.label));
     button.addEventListener('click', () => action.run());

@@ -160,11 +160,11 @@ function batchCard(view) {
 }
 export function sessionMenu(item) {
   const menu = [{icon: 'external', label: t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(item.url)}];
-  if (isLive(item)) menu.push({icon: 'clock', label: t('pagesSessionStates.pauseClaude'), run: () => pauseSession()});
-  if (item.resumable && !isSubmitted(item) && resumeOffered()) menu.push({icon: 'refresh', label: t('pagesSessionStates.resumeClaude'), run: () => resumeSession(item)});
-  if (isLive(item)) menu.push({icon: 'bot', label: t('pagesSessionStates.stopClaude'), run: () => window.pilot.sessionStop(item.id)});
-  menu.push({icon: 'puzzle', label: t('pagesSessionStates.stopExtension'), run: () => $('ss-stop').click()});   // always here: the header shows Stop only when ⌘K asks for it (owner, 29 Oct and 5 Nov 2026)
-  menu.push({icon: 'close', label: t('pagesSessionStates.closeSession'), danger: true, run: () => closeSession(item)});
+  if (isLive(item)) menu.push({label: t('pagesSessionStates.pauseClaude'), icon: 'clock', run: () => pauseSession()});
+  if (item.resumable && !isSubmitted(item) && resumeOffered()) menu.push({label: t('pagesSessionStates.resumeClaude'), icon: 'refresh', run: () => resumeSession(item)});
+  if (isLive(item)) menu.push({label: t('pagesSessionStates.stopClaude'), icon: 'bot', run: () => window.pilot.sessionStop(item.id)});
+  menu.push({label: t('pagesSessionStates.stopExtension'), icon: 'puzzle', run: () => $('ss-stop').click()});   // always here: the header shows Stop only when ⌘K asks for it (owner, 29 Oct and 5 Nov 2026)
+  menu.push({label: t('pagesSessionStates.closeSession'), icon: 'close', danger: true, run: () => closeSession(item)});
   return menu;
 }
 // Live while Claude works: a ticking duration, and its latest step from the log (the last "●" line it wrote).
