@@ -1,6 +1,5 @@
 // Jobs: loading and reloading the list, adding jobs, init(); the pieces are jobs-state/-render/-fit/-lead/-questions.js. Guarded by: search-changed, live-status-line, live-count, activity-selection-kept tests.
 import '../../i18n/screens-pages.js';
-import './jobs-stale-rows.js';   // Jobs redraws on opening after a session changed behind it
 import {t} from '../../i18n/index.js';
 import {askLinkedinOnPress} from './linkedin-consent.js';
 import {badgeLabel} from '../badge-label.js';
@@ -26,11 +25,13 @@ import {searchSelect} from '../search-select.js';
 import {jobsState, MORE, fullKey, startListRead} from './jobs-state.js';
 import {openJobPanel} from './job-panel.js';
 import {applySaved, renderJobs, renderStuck, showLoading} from './jobs-render.js';
+import {watchStaleRows} from './jobs-stale-rows.js';
 import {scoreFirst} from './score-first.js';
 import {noteOutdated, rescoreJob} from './rescore-run.js';
 import {paintJobsSuggestionsFirst} from './focus-suggestions.js';
 export {renderJobs} from './jobs-render.js';
 document.addEventListener('apply-saved', event => applySaved(event.detail));   // Settings → Apply saved a mode: the rows' Apply button names it (apply-settings.js dispatches)
+watchStaleRows(renderJobs);   // Jobs redraws on opening after a session changed behind it (pages/jobs-stale-rows.js)
 window.addEventListener('claude-help', () => renderJobs());   // Settings' Claude switch: the job menus follow it (claude-help.js)
 export {pageKey, fullKey} from './jobs-state.js';
 export {openLogFor} from './jobs-lead.js';

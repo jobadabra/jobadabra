@@ -26,5 +26,5 @@ test('the Jobs page wires it to the session list and to opening a page, and load
   const source = fs.readFileSync(new URL('../../../renderer/pages/jobs-stale-rows.js', import.meta.url), 'utf8');
   assert.match(source, /addEventListener\('sessions-loaded', \(\) => staleRows\.sessionsChanged\(\)\)/);
   assert.match(source, /addEventListener\('page-opened', event => staleRows\.pageOpened\(event\.detail\)\)/);
-  assert.match(fs.readFileSync(new URL('../../../renderer/pages/jobs.js', import.meta.url), 'utf8'), /import '\.\/jobs-stale-rows\.js';/);
+  assert.match(fs.readFileSync(new URL('../../../renderer/pages/jobs.js', import.meta.url), 'utf8'), /watchStaleRows\(renderJobs\);/);
 });
