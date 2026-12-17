@@ -49,6 +49,7 @@ function clearHeader() {
   $('ss-role').textContent = '';
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren();
+  $('ss-quick').replaceChildren();
   $('ss-actions').replaceChildren();
   $('ss-next-title').textContent = '';
   $('ss-next-state').textContent = '';
@@ -74,22 +75,32 @@ function syncStatus() {
   $('ss-status-line').className = `ss-subtitle ss-status-line tone-${tone}`;
   show($('ss-decision'), [...$('ss-question').childNodes].some(node => node.nodeType !== 3 ? node.textContent.trim() || node.children?.length || node.classList?.contains('skeleton') : node.textContent.trim()));
 }
-// The header's ⋯ (owner, 9 Dec 2026): every way out and every quiet action of this session, so only Open in Chrome and I submitted it sit beside it.
+// A pressed Submit not yet confirmed (#4688) offers neither Start again nor Cancel: starting again could apply twice.
+const stillOpen = item => !isSubmitted(item) && !pressedUnsure(item.background);
+// The drawer's visible row (owner, 17 Dec 2026: "the menu actions button is too hidden … We have a lot of space"): the common actions of this session,
+// with their icons: Cancel application, then Check match and Tailor my CV (or Add job to my list). -> [{icon, label, run}]
+function quickActions(item) {
+  const quick = stillOpen(item) ? [{icon: 'undo', label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)}] : [];
+  return [...quick, ...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || [])];
+}
+// The footer's ⋯ (owner, 9 Dec 2026; 17 Dec 2026): the rare and the risky ways out, each with its icon. View job is by the title, the common actions in the row above.
 function detailMenu(item) {
-  // A pressed Submit not yet confirmed (#4688) offers neither: starting again could apply twice.
-  const open = !isSubmitted(item) && !pressedUnsure(item.background), again = open && item.kind !== 'form';
+  const open = stillOpen(item), again = open && item.kind !== 'form';
   // A background card's own actions (Open in my browser, Skip this role) come first: the one ⋯ of the drawer (pages/session-live.js renderLive, owner 17 Dec 2026).
   const menu = open && item.background && shared.liveMenu?.id === item.id ? [...shared.liveMenu.items] : [];   // never after a pressed Submit or once it is done
-  if (again) menu.push({label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
-  if (open) menu.push({label: t('pagesSessionStates.cancelApplication'), run: () => cancelSession(item)});
-  if ($('ss-cancel-all').dataset.offered) menu.push({label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
+  if (again) menu.push({icon: 'refresh', label: t('pagesSessionStates.startAgain'), run: () => restartSession(item)});
+  if ($('ss-cancel-all').dataset.offered) menu.push({icon: 'layers', label: $('ss-cancel-all').textContent, danger: true, run: () => $('ss-cancel-all').click()});
   menu.push(...(shared.stepMenu || []));   // the state's quiet buttons: Pause, Skip, Watch the log, Resume, Remove (session-next-step.js)
-  menu.push(...(shared.cvMenu?.(item, {done: () => renderSessionPage(), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')}) || []));
-  menu.push({label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
-  // The session's own menu (sessions.js): its first entry, the posting, reads View job here.
-  const own = sessionMenu(item);
-  own[0] = {...own[0], label: t('pagesSessionStates.viewJob')};
-  return [...menu, ...own];
+  menu.push({icon: 'terminal', label: terminalShown(item) && !resumeOffered() ? t('pagesCommon.hideLog') : t('pagesCommon.technicalLog'), run: () => { toggleTechnicalLog(item); renderSessionPage(); }});
+  return [...menu, ...sessionMenu(item).slice(1)];   // the session's own menu (sessions.js) without its first entry, the posting: View job is by the title
+}
+function drawQuick(item) {
+  $('ss-quick').replaceChildren(...quickActions(item).map(action => {
+    const button = el('button', 'secondary small-btn with-icon', icon(action.icon));
+    button.append(el('span', '', action.label));
+    button.addEventListener('click', () => action.run());
+    return button;
+  }));
 }
 export function renderSessionPage() {
   // The session shown is the open one; after a reload (⌘R) the one open before it, else the first. It becomes the
@@ -133,6 +144,7 @@ export function renderSessionPage() {
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
   $('ss-status').replaceChildren();
   $('ss-more').replaceChildren(moreButton(() => detailMenu(item), t('pagesCommon.more')));
+  drawQuick(item);
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story
   const job = sessionJob(item);
