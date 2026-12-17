@@ -122,3 +122,25 @@ test('"Keep them" marks nothing as cancelling', async () => {
   await s.cancelAll();
   assert.deepEqual(terminals.list().filter(item => item.cancelling), []);
 });
+
+// The owner's run of 17 Dec 2026: one Cancel took 1.2-6.6 s (the store write) and the row looked unchanged until it left ("~7 s to drop a cancelled session").
+test('one Cancel says "Cancelling…" on its row from the yes, like Cancel all, and leaves at its own end', async () => {
+  let release;
+  const seen = [];
+  const {cancel} = setup({unapply: () => new Promise(resolve => { release = () => resolve({ok: true}); })});
+  const done = cancel('chrome');
+  for (let turn = 0; !release && turn < 50; turn++) await new Promise(setImmediate);   // until the store write has started (the question and the tab close come first)
+  seen.push(terminals.get('chrome')?.cancelling);
+  release();
+  const result = await done;
+  assert.equal(result.ok, true);
+  assert.deepEqual(seen, [true], 'the row says Cancelling… while the store is written');
+  assert.equal(terminals.get('chrome'), null, 'and leaves at the end');
+});
+
+test('a single Cancel the store refuses goes back to its own state', async () => {
+  const {cancel} = setup({unapply: async () => ({ok: false, error: 'offline'})});
+  const result = await cancel('chrome');
+  assert.equal(result.ok, false);
+  assert.equal(terminals.get('chrome')?.cancelling, false, 'no longer "Cancelling…"');
+});

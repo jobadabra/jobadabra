@@ -83,7 +83,11 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (pressedUnsure(old.background)) return finish(old);
     if (beingSent(old)) return {ok: false, error: `${old.company || 'This application'} is being sent right now. Its reply from the site settles it; wait a moment.`};
     if (!await ask(quitDialog.cancel(old.company), 'cancel-application')) return {ok: false, cancelled: true};
-    return cancelOne(old.id);
+    // Why (17 Dec 2026, the owner's run: one Cancel took 1.2-6.6 s, the store write, and its row looked unchanged until it left): the row says "Cancelling…" from the yes, as Cancel all does.
+    terminals.setCancelling(old.id, true);
+    const result = await cancelOne(old.id).catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (!result.ok || result.skipped) terminals.setCancelling(old.id, false);   // refused: back to its own state
+    return result;
   });
   // Why (5 Nov 2026, owner: "remove the "Stop extension" button. And we should add another button isntead which woudl be … "Cancel all applications""): every
   // application not finished yet (filling, queued, waiting on the person, ready) is cancelled the one way Cancel application does it, after one question. The Stop

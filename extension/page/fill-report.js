@@ -5,8 +5,22 @@
   window.__jobadabraFillReportLoaded = true;
   const {clean, norm, PROFILE_LABELS, aliasFor, questionOf, wantsUnchecked, boxOf, markAttention, markDraft} = window.__jobadabraFillKit;
 
+  // What a control that "did not take" its answer is, in fixed words, never a value (17 Dec 2026, Nebius: two selects did not take theirs and the log said only "select"):
+  // its tag and role, shown or hidden, how many options a native menu lists, whether the answer is one of them, and whether it holds anything now. Read by the fill log (extension/fill-fields.js).
+  window.__jobadabraControlShape = (el, answer) => {
+    if (!el) return 'missing';
+    const tag = el.tagName.toLowerCase(), role = (el.getAttribute('role') || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 12);
+    const shown = !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !el.hidden;
+    const options = tag === 'select' ? [...el.options].map(option => option.textContent) : [];
+    const want = norm(String(answer || ''));
+    const listed = tag === 'select' ? (options.some(text => norm(text) === want) ? 'listed' : 'unlisted') : '-';
+    const holds = tag === 'select' ? (el.value ? 'set' : 'empty') : String(el.value || el.textContent || '').trim() ? 'set' : 'empty';
+    return [tag + (role ? `/${role}` : ''), shown ? 'shown' : 'hidden', `${options.length}opts`, listed, holds].join(':');
+  };
+
   // A question's wording is kept whole (owner, 17 Oct 2026: labels cut at 120 characters were saved as "…We t: Yes" and never matched the form again); the cap only guards a runaway page.
   const TRACE_LABEL_MAX = 500;
+  const NOT_TAKEN = 'answer given, but the field did not take it';
 
   // Watch the first trusted edit, keeping only the question label.
   const watchCorrection = (field, label) => {
@@ -72,7 +86,7 @@
     // wording to learn (only NO_ANSWER rows are reported as such). 9 Oct 2026: "Lieu d'origine" went to the learner although its meaning was known.
     else if (!row.filled && !answer && !contactFields.has(row.field) && knownKey(row)) reason = `a detail of yours not saved yet (${knownKey(row)})`;
     else if (!row.filled && !answer && !contactFields.has(row.field)) reason = 'no answer in the kit, Profile or your details';
-    else if (!row.filled) { reason = 'answer given, but the field did not take it'; window.__jobadabraNoteNotTaken?.(row.field, answer?.value); }   // typed again for real after the fill (page/fill-verify.js)
+    else if (!row.filled) { reason = NOT_TAKEN; window.__jobadabraNoteNotTaken?.(row.field, answer?.value); }   // typed again for real after the fill (page/fill-verify.js)
     return reason;
   };
 
@@ -124,7 +138,8 @@
       ...(choices.length ? {options: choices} : {}), ...(rowOf[row.field]?.multiple ? {multiple: true} : {}),
       alias: (window.__jobadabraAliasUsed || {})[row.field] || '',
       fact: (answer || proposedOf[row.field])?.fact || '', category: (answer || proposedOf[row.field])?.category || '', known: knownKey(row),   // fixed words for the fill card's meaning (fill-meaning.js)
-      low: answer && answer.confidence && answer.confidence !== 'high' ? (answer.note || 'low confidence') : ''};
+      low: answer && answer.confidence && answer.confidence !== 'high' ? (answer.note || 'low confidence') : '',
+      ...(reason === NOT_TAKEN ? {control: window.__jobadabraControlShape(document.getElementById(row.field) || document.querySelector(`[name="${CSS.escape(row.field)}"]`), answer?.value)} : {})};
   };
 
   // Build the field trace and append the CV result without applicant values.
