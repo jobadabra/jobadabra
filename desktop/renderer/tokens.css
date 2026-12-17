@@ -134,7 +134,7 @@
     --bg: #0b1016;
     --surface: #121a23;
     --surface-2: #17212c;
-    --menu-surface: var(--surface-2);   /* a ⋯ menu over a drawer or card of --surface: a step lighter, so it reads as raised (owner, 17 Dec 2026) */
+    --menu-surface: var(--surface-2);   /* a ⋯ menu over a drawer or card: one step lighter than the card colour, so it reads as raised (owner, 17 Dec 2026) */
     --ink: #e8ecf0;
     --ink-2: #c3ccd6;
     --muted: #93a1b0;

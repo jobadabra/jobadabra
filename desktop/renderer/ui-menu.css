@@ -56,4 +56,4 @@
 /* Owner, 17 Dec 2026: "make another background to the drawer to be a bigger contrast": a menu is a raised sheet over the page or a drawer of the same colour,
    with the stronger line and the deep shadow (no new colour: the raised tokens of tokens.css). Every ⋯ menu shares it. */
 .ui-menu { background: var(--menu-surface, var(--surface)); border-color: var(--line-strong); box-shadow: var(--shadow-xl); }
-.ui-menu.has-icons button:not(.with-menu-icon, .ui-menu-row) { padding-inline-start: calc(9px + 15px + var(--sp-2)); }
+.ui-menu.has-icons button:not(.with-menu-icon, .ui-menu-row) { padding-inline-start: var(--sp-6); }   /* 32 px: the 9 px inset, the 15 px icon and its gap */
