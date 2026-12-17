@@ -56,10 +56,11 @@ export async function climbOnStall(tab, ask, key, kind) {
   return answer;
 }
 
-// -> {why: 'told', needs: <the page's own sentence>} when the digest said to tell the person what the page says (an email has its own report: non-form.js).
+// -> {why: 'told', needs: <the page's own sentence>} when the digest said to tell the person what the page says (an email has its own report: non-form.js;
+// a closed posting, 'expired', has the closed one: ladder/site-broken.js closedOf).
 export function toldReport(kind) {
   const digest = kind?.digest;
-  return digest?.verb === 'tell_person' && digest.outcome !== 'email' && digest.chosen?.[0]?.text ? {why: 'told', needs: digest.chosen[0].text} : null;
+  return digest?.verb === 'tell_person' && !['email', 'expired'].includes(digest.outcome) && digest.chosen?.[0]?.text ? {why: 'told', needs: digest.chosen[0].text} : null;
 }
 
 // What the app is told when a digest-named press led to a form (the one verified signal that can be seen: the page moved on as the digest said): fixed values and the page's address

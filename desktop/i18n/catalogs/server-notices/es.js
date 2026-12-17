@@ -32,5 +32,11 @@ export const messages = {
   "versionStore": "Chrome usa la extensión Jobadabra {version} de Chrome Web Store; esta aplicación incluye {latest}. Chrome la actualiza automáticamente cuando la nueva versión está disponible en la tienda, normalmente en un día.",
   "versionFolder": "Chrome usa la extensión Jobadabra {version}, anterior a {latest} incluida en esta aplicación: recárgala una vez (chrome://extensions → ↻ en Jobadabra); después se actualizará automáticamente.",
   "unreachedTitle": "No se llegó al formulario",
-  "unreachedBody": "{job}: no se llegó a ningún formulario en 2 horas, así que la solicitud terminó y el empleo vuelve a «Kit listo». Su pestaña sigue abierta."
+  "unreachedBody": "{job}: no se llegó a ningún formulario en 2 horas, así que la solicitud terminó y el empleo vuelve a «Kit listo». Su pestaña sigue abierta.",
+  "goneTitleOne": "Solicitud terminada",
+  "goneBodyOne": "{job}: su pestaña del formulario ya no está abierta, así que la solicitud terminó y la oferta vuelve a «Kit listo».",
+  "goneTitleMany": "{count} solicitudes terminadas",
+  "goneBodyMany": "Sus pestañas del formulario ya no están abiertas (cerradas, o Chrome o la app se reiniciaron), así que terminaron y las ofertas vuelven a «Kit listo».",
+  "closedTitle": "Oferta cerrada",
+  "closedBody": "{job}: la página dice que esta oferta está cerrada, así que la solicitud terminó."
 };

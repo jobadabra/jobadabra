@@ -32,5 +32,11 @@ export const messages = {
   "versionStore": "Chrome utilise l’extension Jobadabra {version} du Chrome Web Store ; cette application fournit {latest}. Chrome la met à jour automatiquement dès que la nouvelle version est disponible dans le Store, généralement sous un jour.",
   "versionFolder": "Chrome utilise l’extension Jobadabra {version}, plus ancienne que {latest} fournie avec cette application : rechargez-la une fois (chrome://extensions → ↻ sur Jobadabra) ; elle se mettra ensuite à jour automatiquement.",
   "unreachedTitle": "Formulaire inaccessible",
-  "unreachedBody": "{job} : aucun formulaire atteint en 2 heures, la candidature est donc terminée et l’offre revient dans « Dossier prêt ». Son onglet reste ouvert."
+  "unreachedBody": "{job} : aucun formulaire atteint en 2 heures, la candidature est donc terminée et l’offre revient dans « Dossier prêt ». Son onglet reste ouvert.",
+  "goneTitleOne": "Candidature terminée",
+  "goneBodyOne": "{job} : son onglet de formulaire n’est plus ouvert, la candidature est donc terminée et l’offre revient dans « Dossier prêt ».",
+  "goneTitleMany": "{count} candidatures terminées",
+  "goneBodyMany": "Leurs onglets de formulaire ne sont plus ouverts (fermés, ou Chrome ou l’app a redémarré) : elles sont terminées et les offres reviennent dans « Dossier prêt ».",
+  "closedTitle": "Offre fermée",
+  "closedBody": "{job} : la page indique que cette offre est fermée, la candidature est donc terminée."
 };

@@ -17,7 +17,7 @@ import {noEffectOf, noteNoEffect} from './no-effect.js';
 import {clickTrace} from './ladder/press-why.js';
 import {startRoute} from './start-route.js';
 import {emailReport} from './ladder/outcomes.js';
-import {closedReport} from './ladder/site-broken.js';
+import {closedReport, expiredOf} from './ladder/site-broken.js';
 import {noteProgress} from './ladder/progress.js';
 import {blindOn, blindOr, claimFrame, climbOnStall, confirmedBody, controlsOf, frameSrcOf, notePressed, otherReport, toldReport, verifiedBody} from './ladder/climb.js';
 
@@ -141,7 +141,7 @@ export async function climbPosting(step) {
   if (await openFormFrame(step, lookAfterPress) || await openFormFrame(step, kind)) return false;   // the look after the press first: the form frame often loads only after Apply (14 Oct 2026)
   // Nothing to press and no form: the numbered digest looks once (ladder/climb.js). It may name a control the sketch lost (Aldi, 10 Oct 2026: 20 menu links ahead of "Postuler"): pressed through the same floors as any Apply button.
   let stall = null;
-  if (role === 'no-form' && kind?.botCheck !== true && !emailReport(kind) && !toldReport(kind)) {
+  if (role === 'no-form' && kind?.botCheck !== true && !emailReport(kind) && !toldReport(kind) && !expiredOf(kind)) {
     stall = await climbOnStall(tab, askKind, key, kind);
     if (late(tab, gen, 'stall climb')) return false;
     if (await openFormFrame(step, stall)) return false;
@@ -178,7 +178,7 @@ export async function lookAtPosting(step) {
   let {role, pressed} = step;
   // The ladder ended at the person with nothing to say (the digest answered nothing usable): the picture rung looks once at the posting, from the sketch alone. It may press ONE control the page lists that the AI
   // calls Apply and the Apply floor accepts (desktop/lib/ladder/rung4-picture.js vetPage); the press is the next-step press, which never presses a control that submits.
-  if (role === 'no-form' && kind?.botCheck !== true && !emailReport(stall || kind) && !toldReport(stall || kind) && otherReport(stall || kind, tab.id)) {
+  if (role === 'no-form' && kind?.botCheck !== true && !emailReport(stall || kind) && !toldReport(stall || kind) && !expiredOf(stall || kind) && otherReport(stall || kind, tab.id)) {
     // A blind page (the digest said the way on is not in its list) is looked at with its PICTURE, in test runs only (the harness's ladderAct switch: the CI pool; owner, 13 Oct 2026, users keep it off);
     // the log says whether the picture confirmed the blind spot: the control it named led to a form, which the numbered list lacked.
     const blindLook = blindOn(tab.id) && (await settings().catch(() => null))?.ladderAct === true;
@@ -242,7 +242,7 @@ function nonFormReports(step) {
   const {tab, role, kind, counts, stall} = step;
   if (step.botCheck) return {said: kind, email: null, told: null, closed: null, other: null}; // the person must solve the check before another outcome is knowable
   const said = stall || kind;   // the digest's answer at a stall, else what the page-kind said
-  const email = role === 'no-form' ? emailReport(said) : null, told = role === 'no-form' && !email ? toldReport(said) : null, closed = email || told ? null : closedReport(kind, counts), other = role === 'no-form' && !email && !told && !closed ? otherReport(said, tab.id) : null;   // the page asks for email (ladder/outcomes.js) or tells what to do (ladder/climb.js)
+  const email = role === 'no-form' ? emailReport(said) : null, told = role === 'no-form' && !email ? toldReport(said) : null, closed = email || told ? null : closedReport(kind, counts) || (stall ? closedReport(stall, counts) : null), other = role === 'no-form' && !email && !told && !closed ? otherReport(said, tab.id) : null;   // the page asks for email (ladder/outcomes.js) or tells what to do (ladder/climb.js)
   return {said, email, told, closed, other};
 }
 

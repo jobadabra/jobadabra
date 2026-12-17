@@ -32,7 +32,7 @@ test('the digest is asked once per tab and page when a page without a form stall
 
 test('only a tell_person answer is reported as told, with the page\'s own sentence (an email has its own report)', () => {
   assert.deepEqual(toldReport({digest: {verb: 'tell_person', outcome: 'phone', chosen: [{text: 'Call us: 044 555 01 00'}]}}), {why: 'told', needs: 'Call us: 044 555 01 00'});
-  for (const kind of [null, {}, {digest: {verb: 'press', outcome: 'form', chosen: [{text: 'Apply'}]}}, {digest: {verb: 'none', outcome: 'other', chosen: []}}, {digest: {verb: 'tell_person', outcome: 'email', chosen: [{text: 'a@example.com'}]}}]) assert.equal(toldReport(kind), null);
+  for (const kind of [null, {}, {digest: {verb: 'press', outcome: 'form', chosen: [{text: 'Apply'}]}}, {digest: {verb: 'none', outcome: 'other', chosen: []}}, {digest: {verb: 'tell_person', outcome: 'email', chosen: [{text: 'a@example.com'}]}}, {digest: {verb: 'tell_person', outcome: 'expired', chosen: [{text: 'This job is no longer available'}]}}]) assert.equal(toldReport(kind), null);
 });
 
 test('what the app is told when a digest-named press led to a form: fixed values only, never a sentence, never an address', async () => {

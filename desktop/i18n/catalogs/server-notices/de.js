@@ -41,5 +41,11 @@ export const messages = {
   "versionStore": "Chrome verwendet die Jobadabra-Erweiterung {version} aus dem Chrome Web Store; diese App enthält {latest}. Chrome aktualisiert sie automatisch, sobald die neue Version im Store verfügbar ist, meist innerhalb eines Tages.",
   "versionFolder": "Chrome verwendet die Jobadabra-Erweiterung {version}, älter als {latest} in dieser App: Lade sie einmal neu (chrome://extensions → ↻ bei Jobadabra); danach aktualisiert sie sich selbst.",
   "unreachedTitle": "Formular nicht erreicht",
-  "unreachedBody": "{job}: In 2 Stunden wurde kein Formular erreicht, daher wurde die Bewerbung beendet; die Stelle ist wieder unter „Unterlagen bereit“. Ihr Tab bleibt offen."
+  "unreachedBody": "{job}: In 2 Stunden wurde kein Formular erreicht, daher wurde die Bewerbung beendet; die Stelle ist wieder unter „Unterlagen bereit“. Ihr Tab bleibt offen.",
+  "goneTitleOne": "Bewerbung beendet",
+  "goneBodyOne": "{job}: Der Formular-Tab ist nicht mehr offen, daher wurde die Bewerbung beendet und die Stelle ist wieder unter „Unterlagen bereit“.",
+  "goneTitleMany": "{count} Bewerbungen beendet",
+  "goneBodyMany": "Ihre Formular-Tabs sind nicht mehr offen (geschlossen, oder Chrome oder die App wurde neu gestartet), daher wurden sie beendet und die Stellen sind wieder unter „Unterlagen bereit“.",
+  "closedTitle": "Stelle geschlossen",
+  "closedBody": "{job}: Laut der Seite ist diese Stelle geschlossen, daher wurde die Bewerbung beendet."
 };

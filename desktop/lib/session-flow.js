@@ -15,10 +15,23 @@ import * as journal from './session-journal.js';
 
 const hostOf = url => { try { return new URL(String(url)).hostname; } catch { return ''; } };
 const fillLine = ({total, left}) => (left > 0 ? `Filling the form: ${total - left} of ${total} required fields` : `All ${total} required fields filled`);
+// A closed or gone posting on a form session of this app (not the hidden browser's): the session has nothing left to do.
+const closesPosting = (why, event, match) => why === 'site_broken' && ['gone', 'closed'].includes(event.broken) && match.kind === 'form' && !match.background;
 const counted = state => state.total > 0 && Number.isFinite(state.left) && !state.account;
 
-export function createSessionFlow({terminals, review, apply, appLog, toWindow = () => {}, startClaude, claudeAllowed, closeTab, offerNotice = () => {}}) {
+/**
+ * The Applying flows' decisions, with every service passed in (terminals, review, apply, appLog, toWindow, startClaude, claudeAllowed, closeTab, offerNotice,
+ * postingClosed(session): ends a session whose page called its posting closed). -> {stuck(event) -> what was decided, reported(state), handOver(url), …}; never throws.
+ */
+export function createSessionFlow({terminals, review, apply, appLog, toWindow = () => {}, startClaude, claudeAllowed, closeTab, offerNotice = () => {}, postingClosed = () => {}}) {
   const announced = new Set();   // sessions whose stuck page already got its "Claude can finish this" notice
+
+  // A report other than an account page: noted, and a closed posting ends its session (postingClosed). -> what was decided.
+  function endIfClosed(why, event, match) {
+    if (!closesPosting(why, event, match)) return 'noted';
+    postingClosed(match);
+    return 'posting-closed';
+  }
 
   // The extension can't reach a form ('no-form': nothing it may press; 'account': a sign-in or sign-up). The tab's own session first (it
   // carries it: lib/review.js pick); only a tab carrying none is matched by its job. Returns what was decided, for the tests.
@@ -46,7 +59,9 @@ export function createSessionFlow({terminals, review, apply, appLog, toWindow = 
       appLog('extension', 'no-form from an earlier tab: the account step stays', {host: event.host, id: match.id});
       return 'account-stays';   // not a dead end of this session: a hidden run is not handed over for it (lib/ext-server-handlers.js)
     }
-    if (why !== 'account') return 'noted';
+    // The page says the posting is closed or gone (the AI's judgment, extension/ladder/site-broken.js): nothing is left to do, so the session ends at once (owner, 17 Dec 2026:
+    // an Amazon "not available" page sat a day in Applying now). A hidden-browser run has its own hand-over (lib/background-apply-controller.js).
+    if (why !== 'account') return endIfClosed(why, event, match);
     // Claude is OFFERED here, never started by this function (extension first; the person's press, or claudeAuto's 5 s countdown in the panel, starts it: takeOverHandler). The extension reports
     // an account page only when it could not finish it (its account AI was unsure, a bot check, something only the person can give): the session says what is needed.
     appLog('extension', `account page: the extension could not finish it: ${claudeAllowed?.() ? 'Claude is offered' : 'the person is told what is needed (no Claude: off, or an OpenAI engine)'}`, {host: event.host, id: match.id, ...(event.needs ? {needs: String(event.needs).slice(0, 60)} : {})});

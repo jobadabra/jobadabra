@@ -47,7 +47,7 @@ import {registerFormFillsHandlers} from './lib/form-fills-handlers.js';
 import {registerSearchesHandlers} from './lib/searches-handlers.js';
 import {registerSearchTuningHandlers} from './lib/search-tuning-handlers.js';
 import {settingsDepsFor} from './lib/settings-deps.js';
-import {createSessionFlow} from './lib/session-flow.js';
+import {createSessionFlow} from './lib/session-flow.js'; import {closedPostingEnder} from './lib/unreached-forms.js';
 import * as cvlib from './lib/cv.js';
 import * as github from './lib/github.js';
 import * as reminders from './lib/interview-reminders.js';
@@ -362,7 +362,7 @@ const startClaude = async (url, details = null) => !claudeFamily(storage) ? {ok:
 let sessionFlow = null;
 const flow = () => (sessionFlow ||= createSessionFlow({terminals, review, apply, appLog, toWindow, startClaude,
   claudeAllowed: () => takeoverOffered(storage),
-  offerNotice: ({id, company}) => { const {title, body} = stuckSessionNotice({company}); notify(title, body, {view: 'sessions', session: id}, 'warn'); }, closeTab: session => closeSessionTab({review, closeTab: closeFormTab}, session)}));
+  offerNotice: ({id, company}) => { const {title, body} = stuckSessionNotice({company}); notify(title, body, {view: 'sessions', session: id}, 'warn'); }, closeTab: session => closeSessionTab({review, closeTab: closeFormTab}, session), postingClosed: item => closedPostingEnder({DEMO, storage, toWindow, log: appLog})(item)}));   // a posting its page called closed ends at once (lib/unreached-forms.js)
 const handOverForms = url => flow().handOver(url);
 async function claudeConsent() {
   if (!claudeFamily(storage)) return false;   // an OpenAI engine: no Claude feature, and no question about one

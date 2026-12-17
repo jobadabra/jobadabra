@@ -32,5 +32,11 @@ export const messages = {
   "versionStore": "Chrome usa l’estensione Jobadabra {version} dal Chrome Web Store; questa app include {latest}. Chrome la aggiorna automaticamente quando la nuova versione è disponibile nello Store, di solito entro un giorno.",
   "versionFolder": "Chrome usa l’estensione Jobadabra {version}, precedente a {latest} inclusa in questa app: ricaricala una volta (chrome://extensions → ↻ su Jobadabra); poi si aggiornerà automaticamente.",
   "unreachedTitle": "Modulo non raggiunto",
-  "unreachedBody": "{job}: nessun modulo raggiunto in 2 ore, quindi la candidatura è terminata e l’offerta torna in «Kit pronto». La sua scheda resta aperta."
+  "unreachedBody": "{job}: nessun modulo raggiunto in 2 ore, quindi la candidatura è terminata e l’offerta torna in «Kit pronto». La sua scheda resta aperta.",
+  "goneTitleOne": "Candidatura terminata",
+  "goneBodyOne": "{job}: la scheda del modulo non è più aperta, quindi la candidatura è terminata e l’offerta torna in «Kit pronto».",
+  "goneTitleMany": "{count} candidature terminate",
+  "goneBodyMany": "Le loro schede del modulo non sono più aperte (chiuse, o Chrome o l’app si sono riavviati), quindi sono terminate e le offerte tornano in «Kit pronto».",
+  "closedTitle": "Offerta chiusa",
+  "closedBody": "{job}: la pagina dice che questa offerta è chiusa, quindi la candidatura è terminata."
 };

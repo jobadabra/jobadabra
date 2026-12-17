@@ -13,7 +13,7 @@ import {clockTime} from './activity.js';
 import {$, show} from './core.js';
 import {renderJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
-import {cancelAllButton, isSubmitted, stopShown, tabAddress} from '../session-state.js';
+import {cancelAllButton, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
 import {checkingTab, tabLost, formGone, formReady, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
@@ -119,7 +119,8 @@ export function renderSessionPage() {
     // The mockup's row: the role, then company · when it started; the mode and the state as two chips in one column (the status the only filled one: owner, 5 Nov 2026); › opens it.
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
-    words.append(role, el('span', 'muted small ss-row-top', `${sessionCompany(entry)} · ${clockTime(entry.startedAt)}`));
+    const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
+    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')));
     const chips = el('div', 'ss-row-state');
     chips.append(modeChip(entry), pill(label, tone, {dot: true}));
     li.append(sessionLogo(entry), words, chips, icon('chevron'));

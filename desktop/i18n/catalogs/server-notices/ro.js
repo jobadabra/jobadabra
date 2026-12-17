@@ -44,5 +44,11 @@ export const messages = {
   "versionStore": "Chrome folosește extensia Jobadabra {version} din Chrome Web Store; această aplicație include {latest}. Chrome o actualizează automat când noua versiune apare în magazin, de obicei într-o zi.",
   "versionFolder": "Chrome folosește extensia Jobadabra {version}, mai veche decât {latest} inclusă în aplicație: reîncarc-o o dată (chrome://extensions → ↻ la Jobadabra); apoi se va actualiza automat.",
   "unreachedTitle": "Formularul nu a fost găsit",
-  "unreachedBody": "{job}: niciun formular nu a fost găsit în 2 ore, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”. Fila rămâne deschisă."
+  "unreachedBody": "{job}: niciun formular nu a fost găsit în 2 ore, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”. Fila rămâne deschisă.",
+  "goneTitleOne": "Candidatură încheiată",
+  "goneBodyOne": "{job}: fila formularului nu mai este deschisă, așa că aplicarea s-a încheiat și jobul revine la „Kit gata”.",
+  "goneTitleMany": "{count} candidaturi încheiate",
+  "goneBodyMany": "Filele formularelor nu mai sunt deschise (închise, sau Chrome ori aplicația au repornit), așa că s-au încheiat și joburile revin la „Kit gata”.",
+  "closedTitle": "Anunț închis",
+  "closedBody": "{job}: pagina spune că acest anunț este închis, așa că aplicarea s-a încheiat."
 };

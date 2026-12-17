@@ -41,5 +41,11 @@ export const messages = {
   "versionStore": "Chrome runs Jobadabra extension {version} from the Chrome Web Store; this app ships {latest}. Chrome updates it by itself once the store has the new version, usually within a day.",
   "versionFolder": "Chrome runs Jobadabra extension {version}, older than this app's {latest}: reload it once (chrome://extensions → ↻ on Jobadabra); from then on it updates itself.",
   "unreachedTitle": "Couldn't reach the form",
-  "unreachedBody": "{job}: no form was reached in 2 hours, so the application ended and the job is back in Kit ready. Its tab stays open."
+  "unreachedBody": "{job}: no form was reached in 2 hours, so the application ended and the job is back in Kit ready. Its tab stays open.",
+  "goneTitleOne": "Application ended",
+  "goneBodyOne": "{job}: its form tab is no longer open, so the application ended and the job is back in Kit ready.",
+  "goneTitleMany": "{count} applications ended",
+  "goneBodyMany": "Their form tabs are no longer open (closed, or Chrome or the app restarted), so they ended and the jobs are back in Kit ready.",
+  "closedTitle": "Posting closed",
+  "closedBody": "{job}: the page says this posting is closed, so the application ended."
 };
