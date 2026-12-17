@@ -166,12 +166,14 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (pressedUnsure(old.background)) return UNSURE;
     const opened = await formWindow().open().catch(error => ({ok: false, error: String(error?.message || error)}));
     if (!opened.ok) return {ok: false, error: opened.error || 'Jobadabra\'s browser did not open a window.'};
-    const handed = await background().handOver(old.id, readHandoff, {reason: 'opened_in_window', needed: true});
+    const handed = await background().handOver(old.id, readHandoff, {reason: 'opened_in_window', needed: true}).catch(() => null);
     if (!handed?.ok) { opened.close(); return {ok: false, error: 'This form could not be moved to a window. It is still here.'}; }
     const moved = await opened.move(handed.handoff, cvFor(old.url)).catch(error => ({ok: false, error: String(error?.message || error)}));
-    terminals.setStage(old.id, 'window');
     appLog('apply', 'background application shown in a window', {session: old.id, ok: !!moved.ok, kept: moved.kept ?? null, of: moved.of ?? null, files: moved.files ?? 0});
-    return moved.ok ? {ok: true, kept: moved.kept, of: moved.of} : {ok: false, error: 'The window opened, but the form did not load in it. Open in my browser opens the job again.'};
+    // A move that failed closes its blank or half-filled window, and the card does not say "in a window" (Claude review on #4838).
+    if (!moved.ok) { opened.close(); return {ok: false, error: 'The window opened, but the form did not load in it. Open in my browser opens the job again.'}; }
+    terminals.setStage(old.id, 'window');
+    return {ok: true, kept: moved.kept, of: moved.of};
   });
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));

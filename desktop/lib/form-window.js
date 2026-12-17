@@ -103,11 +103,15 @@ export function createFormWindow(storage, {find = findBackgroundBrowser, spawn =
       await wait(100);
       try { port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]) || 0; } catch { /* not yet */ }
     }
-    if (!port) { child.kill(); return {ok: false, error: 'Jobadabra\'s browser did not open a window.'}; }
-    const list = await (await fetchImpl(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(3000)})).json().catch(() => []);
-    const tab = (Array.isArray(list) ? list : []).find(target => target.type === 'page');
-    if (!tab?.webSocketDebuggerUrl) { child.kill(); return {ok: false, error: 'Jobadabra\'s browser did not open a window.'}; }
-    const cdp = await openCdp(tab.webSocketDebuggerUrl);
+    const failed = {ok: false, error: 'Jobadabra\'s browser did not open a window.'};
+    if (!port) { child.kill(); return failed; }
+    // Any step after the start that throws stops the browser it started: no empty window is left on screen (Claude review on #4838).
+    const cdp = await (async () => {
+      const list = await (await fetchImpl(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(3000)})).json();
+      const tab = (Array.isArray(list) ? list : []).find(target => target.type === 'page');
+      return tab?.webSocketDebuggerUrl ? openCdp(tab.webSocketDebuggerUrl) : null;
+    })().catch(() => null);
+    if (!cdp) { child.kill(); return failed; }
     return {ok: true, close: () => { cdp.detach?.().catch?.(() => {}); child.kill(); }, move: (handoff, fileFor) => move(cdp, profile, handoff, fileFor)};
   }
   async function move(cdp, profile, handoff, fileFor = () => null) {

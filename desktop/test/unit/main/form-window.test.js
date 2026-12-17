@@ -51,14 +51,14 @@ test('no downloaded browser: no window, and nothing is asked of the hidden tab',
   assert.ok(!fs.existsSync(path.join(dir, 'form-windows')));
 });
 
-function rig({open = {ok: true}, handed = {ok: true, handoff: {url: 'https://jobs.example.test/1'}}} = {}) {
+function rig({open = {ok: true}, handed = {ok: true, handoff: {url: 'https://jobs.example.test/1'}}, moved = {ok: true, kept: 3, of: 3, files: 1}} = {}) {
   terminals._reset();
   const handlers = new Map(), calls = [];
-  const opened = {...open, close: () => calls.push('window closed'), move: async () => { calls.push('moved'); return {ok: true, kept: 3, of: 3, files: 1}; }};
+  const opened = {...open, close: () => calls.push('window closed'), move: async () => { calls.push('moved'); return moved; }};
   registerSessionHandlers({ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, appLog() {}, here: '.', getWindow: () => null, nativeImage: {createFromPath: () => ({})}, DEMO: false,
     storage: {settings: () => ({}), path: name => name}, dialog: {}, review: {}, server: {}, claudeConsent: async () => true, apply: {}, pipeline: {},
     formWindow: () => ({open: async () => { calls.push('window opened'); return opened; }}),
-    background: () => ({handOver: async (id, read, options) => { calls.push(`hand over ${options.reason} ${options.needed}`); return handed; }})});
+    background: () => ({handOver: async (id, read, options) => { calls.push(`hand over ${options.reason} ${options.needed}`); if (handed instanceof Error) throw handed; return handed; }})});
   terminals.startForm({id: 'a', url: 'https://jobs.example.test/1', company: 'Northwind'});
   terminals.record('a').background = {mode: 'fill', state: 'ready_for_review'};
   return {act: id => handlers.get('sessionShowWindow')({}, id), calls};
@@ -79,6 +79,29 @@ test('a window that does not open takes nothing; a hand-off not read closes the 
   assert.equal((await kept.act('a')).ok, false);
   assert.deepEqual(kept.calls, ['window opened', 'hand over opened_in_window true', 'window closed']);
   assert.notEqual(terminals.get('a').stage, 'window');
+});
+
+test('a move that fails, or a hand-over that throws, closes the window and the card never says "in a window"', async () => {
+  const failed = rig({moved: {ok: false}});
+  assert.equal((await failed.act('a')).ok, false);
+  assert.deepEqual(failed.calls, ['window opened', 'hand over opened_in_window true', 'moved', 'window closed']);
+  assert.notEqual(terminals.get('a').stage, 'window');
+  const threw = rig({handed: new Error('browser gone')});
+  assert.equal((await threw.act('a')).ok, false);
+  assert.deepEqual(threw.calls, ['window opened', 'hand over opened_in_window true', 'window closed']);
+});
+
+test('a browser whose debugging list cannot be read is stopped, not left on screen', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fw-'));
+  const killed = [];
+  const spawn = (_exe, args) => {
+    const profile = args[0].replace('--user-data-dir=', '');
+    fs.writeFileSync(path.join(profile, 'DevToolsActivePort'), '9\n/devtools/browser/x');
+    return {on() {}, kill: () => killed.push(profile)};
+  };
+  const opened = await createFormWindow({path: name => path.join(dir, name)}, {find: () => '/bin/stand-in', spawn, wait: async () => {}, fetchImpl: async () => { throw new Error('refused'); }}).open();
+  assert.equal(opened.ok, false);
+  assert.equal(killed.length, 1);
 });
 
 test('a pressed Submit with no confirmation is never moved', async () => {
