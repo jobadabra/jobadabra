@@ -209,6 +209,9 @@ function drawCard(item) {
  * Draw a hidden-browser session's card (renderNextStep hands background sessions here). on: {open, skip, unsure() (the buttons of a pressed Submit without a confirmation), problem(title, text)} the session's own actions.
  * Submit presses the page's own sending button through main (liveSubmit), which reads the page again first.
  */
+/** The open background card's ⋯ items ({label, icon, run}), for the Applying drawer's own ⋯ (pages/session-log.js detailMenu) to show in its one menu; [] when no card is open.
+ * Why (ar, 17 Dec 2026): the drawer foot has its own ⋯ beside the card's, so a background session showed two. */
+export const liveMoreItems = () => view?.more || [];
 export function renderLive(item, on) {
   if (!listening) { listening = true; window.pilot.onLiveEvent(liveEvent); }
   const card = drawCard(item), actions = [];
@@ -239,6 +242,7 @@ export function renderLive(item, on) {
   if (card.kind === 'served') actions.push(button(t('pagesSession.openBrowser'), 'primary', on.open, 'external'));
   else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
   if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
+  view.more = more;   // also offered to the drawer's own ⋯ (liveMoreItems), so the two menus can become one
   if (more.length) actions.push(moreButton(more));
   drawActions($('ss-actions'), actions);
 }
