@@ -233,6 +233,10 @@ export function renderLive(item, on) {
       if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
     });
     actions.push(submit);
+  } else if (card.submit?.hint && !card.show) {
+    // No Submit to press: what to do instead stays said ("Use the page's own Submit", "After the check, use the page's own Submit", "Reading the page…"; Claude review on #4832).
+    // With fields left the count is the title's, so it is not said twice.
+    actions.push(el('span', 'muted small live-hint', card.submit.hint));
   }
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   if (card.show) actions.unshift(button(t('helperFlow.showIt'), 'primary', () => { setExpanded(view, true); view.screen.focus(); }));
@@ -243,6 +247,7 @@ export function renderLive(item, on) {
   else more.push({label: t('pagesSession.openBrowser'), icon: 'external', run: on.open});
   if (card.kind !== 'filling' && !card.stop) more.push({label: t('pagesCommon.skipRole'), run: on.skip});
   view.more = more;   // also offered to the drawer's own ⋯ (liveMoreItems), so the two menus can become one
-  if (more.length) actions.push(moreButton(more));
+  // The ⋯ reads the card's items when opened, so a redraw with the same buttons keeps it (pages/action-row.js drawActions keeps a button that carries `run`).
+  if (more.length) actions.push(Object.assign(moreButton(liveMoreItems), {run: () => {}}));
   drawActions($('ss-actions'), actions);
 }
