@@ -58,6 +58,7 @@ await new Promise(resolve => probe.close(resolve));
 const server = await import('../../../lib/server.js');
 const pageRender = await import('../../../lib/page-render.js');
 const hooks = await import('../../../lib/server-hooks.js');
+(await import('../../../lib/fill-notice.js'))._waitMs(0);   // no panel report to wait for here
 const origin = 'chrome-extension://gpffoneapcfceflfmfgedkcfbommgcfk';
 const foreign = 'https://foreign.test';
 const token = 'route-token';
@@ -240,11 +241,13 @@ test('every local route preserves its access, malformed-body, method and preflig
     calls.length = 0;
     await request('/extension/event',{body:JSON.stringify({type:'fill-started',url:'https://jobs.test/1'})});
     assert.ok(!calls.some(call => call[0] === 'notify'),'a started fill says nothing');
-    for (const [type,left,title,tone] of [['fill-done',0,'Form filled ✓','good'],['fill-done',2,'Form filled: a few things left for you','warn']]) {
+    // The notice waits for the panel's count (lib/fill-notice.js); with none reported, the tally words it.
+    for (const [left,title,body,tone] of [[0,'Form filled ✓',noticeText('serverNotice.fillAllBody',{job:'Engineer · Fixture',done:3,total:3}),'good'],
+      [2,'Form filled: a few things left for you',noticeText('serverNotice.fillLeftUnnamed',{job:'Engineer · Fixture',count:2,done:3,total:5}),'warn']]) {
       calls.length = 0;
-      await request('/extension/event',{body:JSON.stringify({type,url:'https://jobs.test/1',filled:3,left})});
-      assert.deepEqual(calls.at(-1),['notify',title,
-        noticeText('serverNotice.fillDoneBody',{job:'Engineer · Fixture',count:3,remaining:left?noticeText('serverNotice.fillRemaining',{count:left}):''}),{view:'sessions',session:'session-1'},tone]);
+      await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://jobs.test/1',filled:3,left})});
+      for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+      assert.deepEqual(calls.find(call => call[0] === 'notify'),['notify',title,body,{view:'sessions',session:'session-1'},tone]);
     }
     state.cached = false;
     calls.length = 0;

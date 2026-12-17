@@ -2,6 +2,14 @@
 export const messages = {
   "fillDoneTitle": "Form filled ✓",
   "fillLeftTitle": "Form filled: a few things left for you",
+  "fillSigninTitle": "Sign in to continue",
+  "fillSigninBody": "{job}: the site asks you to sign in or create an account first.",
+  "fillNoneTitle": "Could not fill this form",
+  "fillNoneBody": "{job}: nothing was filled. Open it to fill it yourself.",
+  "fillLeftNamed": "{job}: {count} left: {names}. Required filled: {done} of {total}.",
+  "fillLeftUnnamed": "{job}: {count} left (listed on the page). Required filled: {done} of {total}.",
+  "fillAllBody": "{job}: required filled: {done} of {total}. Review, then submit.",
+  "fillMore": " +{count} more",
   "appliedTitle": "Marked Applied ✓",
   "savedBody": "{job}. Saved {where}.",
   "appliedMessage": "Marked Applied {where}.",
@@ -18,14 +26,6 @@ export const messages = {
   "application": "Application",
   "waitingTitle": "Jobadabra is waiting for you in Chrome",
   "waitingBody": "Chrome asks for your permission. Press \"Allow on the sites the app opens\" once, then Jobadabra reads the sites by itself.",
-  "fillDoneBody": {
-    "one": "{job}: {count} field filled{remaining}. Review, then submit.",
-    "other": "{job}: {count} fields filled{remaining}. Review, then submit."
-  },
-  "fillRemaining": {
-    "one": ", {count} left (listed on the page)",
-    "other": ", {count} left (listed on the page)"
-  },
   "rememberedBody": {
     "one": "{count} answer you gave before, asked again by {company}: kept as standard answers. Undo in the job's drawer.",
     "other": "{count} answers you gave before, asked again by {company}: kept as standard answers. Undo in the job's drawer."
@@ -41,5 +41,5 @@ export const messages = {
   "versionStore": "Chrome runs Jobadabra extension {version} from the Chrome Web Store; this app ships {latest}. Chrome updates it by itself once the store has the new version, usually within a day.",
   "versionFolder": "Chrome runs Jobadabra extension {version}, older than this app's {latest}: reload it once (chrome://extensions → ↻ on Jobadabra); from then on it updates itself.",
   "unreachedTitle": "Couldn't reach the form",
-  "unreachedBody": "{job}: no form was reached in 2 hours, so the application ended and the job is back in Kit ready. Its tab stays open.",
+  "unreachedBody": "{job}: no form was reached in 2 hours, so the application ended and the job is back in Kit ready. Its tab stays open."
 };

@@ -2,6 +2,14 @@
 export const messages = {
   "fillDoneTitle": "Formular ausgefüllt ✓",
   "fillLeftTitle": "Formular ausgefüllt: Einiges bleibt für dich",
+  "fillSigninTitle": "Anmelden, um weiterzumachen",
+  "fillSigninBody": "{job}: Die Seite verlangt zuerst eine Anmeldung oder ein neues Konto.",
+  "fillNoneTitle": "Formular konnte nicht ausgefüllt werden",
+  "fillNoneBody": "{job}: Nichts wurde ausgefüllt. Öffne es und fülle es selbst aus.",
+  "fillLeftNamed": "{job}: {count} offen: {names}. Pflichtfelder ausgefüllt: {done} von {total}.",
+  "fillLeftUnnamed": "{job}: {count} offen (auf der Seite aufgelistet). Pflichtfelder ausgefüllt: {done} von {total}.",
+  "fillAllBody": "{job}: Pflichtfelder ausgefüllt: {done} von {total}. Prüfe alles und sende dann ab.",
+  "fillMore": " +{count} weitere",
   "appliedTitle": "Als beworben markiert ✓",
   "savedBody": "{job}. Gespeichert {where}.",
   "appliedMessage": "Als beworben markiert {where}.",
@@ -18,14 +26,6 @@ export const messages = {
   "application": "Bewerbung",
   "waitingTitle": "Jobadabra wartet in Chrome auf dich",
   "waitingBody": "Chrome fragt nach deiner Erlaubnis. Drücke einmal „Auf den von der App geöffneten Websites erlauben“: Danach liest Jobadabra die Websites selbstständig.",
-  "fillDoneBody": {
-    "one": "{job}: {count} Feld ausgefüllt{remaining}. Prüfe alles und sende dann ab.",
-    "other": "{job}: {count} Felder ausgefüllt{remaining}. Prüfe alles und sende dann ab."
-  },
-  "fillRemaining": {
-    "one": ", {count} offen (auf der Seite aufgelistet)",
-    "other": ", {count} offen (auf der Seite aufgelistet)"
-  },
   "rememberedBody": {
     "one": "{count} frühere Antwort, erneut gefragt von {company}: als Standardantwort gespeichert. Im Stellen-Drawer rückgängig machen.",
     "other": "{count} frühere Antworten, erneut gefragt von {company}: als Standardantworten gespeichert. Im Stellen-Drawer rückgängig machen."
@@ -41,5 +41,5 @@ export const messages = {
   "versionStore": "Chrome verwendet die Jobadabra-Erweiterung {version} aus dem Chrome Web Store; diese App enthält {latest}. Chrome aktualisiert sie automatisch, sobald die neue Version im Store verfügbar ist, meist innerhalb eines Tages.",
   "versionFolder": "Chrome verwendet die Jobadabra-Erweiterung {version}, älter als {latest} in dieser App: Lade sie einmal neu (chrome://extensions → ↻ bei Jobadabra); danach aktualisiert sie sich selbst.",
   "unreachedTitle": "Formular nicht erreicht",
-  "unreachedBody": "{job}: In 2 Stunden wurde kein Formular erreicht, daher wurde die Bewerbung beendet; die Stelle ist wieder unter „Unterlagen bereit“. Ihr Tab bleibt offen.",
+  "unreachedBody": "{job}: In 2 Stunden wurde kein Formular erreicht, daher wurde die Bewerbung beendet; die Stelle ist wieder unter „Unterlagen bereit“. Ihr Tab bleibt offen."
 };
