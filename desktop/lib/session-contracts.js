@@ -52,6 +52,7 @@ export const sessionContracts = Object.freeze({
   sessionCancel: {args: [id], response: result},
   sessionSkip: {args: [id], response: result},
   sessionRestart: {args: [id], response: result},
+  sessionShowWindow: {args: [id], response: result},   // Show in a window: the held form moves into a visible window of Jobadabra's browser (lib/form-window.js)
   sessionReopen: {args: [id, boolean], response: result},
   sessionsCancelAll: {args: [], response: result},   // the header's Cancel all applications: every unfinished session, after one question (lib/session-handlers.js)
   sessionsStopExtension: {args: [], response: result},   // the Stop button (sessions page, ⌘K): the extension is asked to stop everything; live forms say Stopped (lib/stop-all.js)

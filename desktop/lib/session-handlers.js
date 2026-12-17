@@ -12,6 +12,8 @@ import {sessionsNamedIn} from './session-tab.js';
 import {answersFromSnapshot, keepForJob} from './ready-handoff.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {readHandoff} from './live-view-handlers.js';
+import {createFormWindow} from './form-window.js';
+import * as cv from './cv.js';
 
 // Close a session's form tab and say whether it is closed. A tab the app already knows is gone needs no wait: asking its page
 // to close costs the whole 6 s timeout when nobody answers (a cancel took 5-10 s with no sign of life, 3 Oct 2026).
@@ -47,7 +49,7 @@ const OPEN_ACK_INTERVAL_MS = 500;
 export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, dialog, nativeImage, here,
   DEMO, extensionGate = () => null, apply, pipeline, review, server, claudeConsent, getRecipeReporter = () => null, version = '',
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
-  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob}) {
+  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog})}) {
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
   const checkedSessions = sessionIpc(ipcMain, appLog);
@@ -151,6 +153,26 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: '', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
     return restartAs(old, 'chrome');
   };
+  // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first, then the held tab's hand-off is read and the tab closes only with
+  // one in hand, then the form moves in: its address, cookies, storage, answers (typed back, no AI) and the CV it held. The job is the person's there; nothing is submitted.
+  const cvFor = url => name => {
+    const tailored = cv.forUrl(storage, url);
+    const kits = [tailored && [cv.finalName(storage, tailored), cv.pdfPath(storage, tailored.job.code)], [storage.settings().cvName || 'CV.pdf', storage.path('cv.pdf')]];
+    return kits.find(kit => kit && kit[0] === name && fs.existsSync(kit[1]))?.[1] || null;   // only the person's own CV, by the name the page held
+  };
+  checkedSessions.handle('sessionShowWindow', async (_, id) => {
+    const old = terminals.get(String(id));
+    if (!old?.background) return {ok: false, error: 'This session is no longer in the list.'};
+    if (pressedUnsure(old.background)) return UNSURE;
+    const opened = await formWindow().open().catch(error => ({ok: false, error: String(error?.message || error)}));
+    if (!opened.ok) return {ok: false, error: opened.error || 'Jobadabra\'s browser did not open a window.'};
+    const handed = await background().handOver(old.id, readHandoff, {reason: 'opened_in_window', needed: true});
+    if (!handed?.ok) { opened.close(); return {ok: false, error: 'This form could not be moved to a window. It is still here.'}; }
+    const moved = await opened.move(handed.handoff, cvFor(old.url)).catch(error => ({ok: false, error: String(error?.message || error)}));
+    terminals.setStage(old.id, 'window');
+    appLog('apply', 'background application shown in a window', {session: old.id, ok: !!moved.ok, kept: moved.kept ?? null, of: moved.of ?? null, files: moved.files ?? 0});
+    return moved.ok ? {ok: true, kept: moved.kept, of: moved.of} : {ok: false, error: 'The window opened, but the form did not load in it. Open in my browser opens the job again.'};
+  });
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};

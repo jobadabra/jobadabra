@@ -411,5 +411,11 @@ export const messages = {
   "youFinish": {"one": "You finish: {count} field left", "other": "You finish: {count} fields left"},
   "filledOf": "Jobadabra filled {done} of {of}",
   "showIt": "Show it",
+  "showWindow": "Show in a window",
+  "windowOpening": "Opening the window…",
+  "windowBusy": "Opening this form in a window: same page, same answers…",
+  "windowFailed": "The window did not open",
+  "inWindowTitle": "Open in a window: finish it there",
+  "inWindowNote": "Send it from that window. When it is sent, say so here.",
   "thingsLeft": {"one": "{count} thing left: {list}. Then press the page's Submit.", "other": "{count} things left: {list}. Then press the page's Submit."}
 };

@@ -17,7 +17,7 @@
 export const STUCK = ['account', 'incomplete', 'no-form', 'email', 'told', 'other', 'site_broken', 'ai_stopped'];   // ai_stopped: the AI cannot answer at all (lib/ai/stop-of.js)
 export const STOPPED = 'Stopped by you. Press Reopen form to fill it again.';   // invariant 8: the person's Stop (lib/stop-all.js) sets stuck to 'stopped': not a reason a page can report (STUCK), so no report changes it; only clear-stuck does (a fill's report, a reopen)
 export const INFORM = ['email', 'told', 'other', 'site_broken'];   // the page itself says what to do, or the site is broken: nothing for Claude to finish
-export const STAGES = ['account', 'form'];
+export const STAGES = ['account', 'form', 'window'];   // window: the form moved into a visible window of Jobadabra's browser (lib/form-window.js)
 export const ACCOUNT_STATES = ['created', 'confirm', 'exists', 'refused'];
 export const ACCOUNT_STEPS = ['sign_in', 'sign_up'];
 export const STEPS = ['posting', 'account', 'confirm', 'form', 'ended'];
@@ -95,7 +95,7 @@ export function journeyStep(session) {
   const needs = session.accountNeeds || '';
   if (session.stuck === 'stopped') return {step: session.stage === 'form' ? 'form' : session.stage === 'account' ? 'account' : 'posting', needs: session.note || stopNote()};
   if (session.stuck === 'ai_stopped') return {step: AI_STEP[session.stage] || 'posting', needs: AI_STOPPED};   // the AI line says which AI and why (lib/ai-paused.js)
-  if (session.stage === 'form' && session.stuck !== 'account') return {step: 'form', needs: session.stuck === 'incomplete' ? needs : ''};
+  if ((session.stage === 'form' || session.stage === 'window') && session.stuck !== 'account') return {step: 'form', needs: session.stuck === 'incomplete' ? needs : ''};
   if (session.accountState === 'confirm') return {step: 'confirm', needs};
   if (session.stage === 'account' || session.stuck === 'account' || session.accountState) return {step: 'account', needs};
   return {step: 'posting', needs: POSTING_NEEDS[session.stuck]?.(needs) ?? ''};
