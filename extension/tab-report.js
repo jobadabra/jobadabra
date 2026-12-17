@@ -33,6 +33,16 @@ const browserId = () => (browserKept ||= chrome.storage.local.get('browserId').t
   return made;
 }).catch(() => ''));
 
+// The sites this extension was reading before its worker started again, read again from where each tab is (see reportTabs). Moved out of reportTabs as is (17 Dec 2026), to keep it under the complexity limit.
+async function readAgain(reread) {
+  for (const {tab, ticket, mark} of Array.isArray(reread) ? reread : []) {
+    const open = await chrome.tabs.get(Number(tab)).catch(() => null);
+    if (open?.url && /^https?:/.test(open.url) && /^jp-(read(-filter)?|posting)$/.test(String(mark)) && /^[a-z0-9]{4,16}$/.test(String(ticket))) {
+      autoRead(open.id, `${open.url.split('#')[0]}#${mark}-${ticket}`);
+    }
+  }
+}
+
 export function createTabReport(ctx) {
   const {WORKER, armedLogged, bootId, fillsNow, jobOf, keepMemory, newer, readyHandoff, reportCorrections, started} = ctx;
   // The version this copy runs: the manifest's, or the one it last reloaded itself for when that is higher. A development copy (Chrome loads the checkout's extension/) keeps the manifest's
@@ -43,7 +53,7 @@ export function createTabReport(ctx) {
     const manifest = chrome.runtime.getManifest().version, {reloadedFor} = await chrome.storage.local.get('reloadedFor');
     return {manifest, reloadedFor: reloadedFor || '', running: reloadedFor && newer(reloadedFor, manifest) ? reloadedFor : manifest};   // `running` only decides when to reload again; the app is told the manifest's (desktop/lib/extension-version.js)
   };
-  const retry = createReportRetry();   // the app did not answer (it is closed or starting): asked again every few seconds, so a restarted app hears Chrome at once (report-retry.js)
+  const retry = createReportRetry(), reportAgain = () => reportTabs();   // the app did not answer (it is closed or starting): asked again every few seconds, so a restarted app hears Chrome at once (report-retry.js)
   // Tell the Jobadabra app which job pages are open, so its Jobs list shows "Opened in Chrome" only while they are.
   async function reportTabs() {
     const config = await settings();
@@ -83,12 +93,7 @@ export function createTabReport(ctx) {
       await stopFromApp(answer);   // the app's Stop button reaches a tab with no panel too (stop.js)
       // Sites this extension was reading before it started again (a reload, an update, Chrome stopping its worker): read again from where each
       // tab is, under the mark it was opened with (desktop/lib/visits.js noteTabs; 7 Oct 2026: a reload left 3 of 5 sites "stopped answering").
-      for (const {tab, ticket, mark} of Array.isArray(answer?.reread) ? answer.reread : []) {
-        const open = await chrome.tabs.get(Number(tab)).catch(() => null);
-        if (open?.url && /^https?:/.test(open.url) && /^jp-(read(-filter)?|posting)$/.test(String(mark)) && /^[a-z0-9]{4,16}$/.test(String(ticket))) {
-          autoRead(open.id, `${open.url.split('#')[0]}#${mark}-${ticket}`);
-        }
-      }
+      await readAgain(answer?.reread);
       // The app has a newer copy of this extension (its folder was updated): load it. Once per version, so a copy
       // that can't update (a store install) doesn't reload over and over.
       // Never while a form is being filled (fillsNow) or a site is being read: a reload ends every reading at once (7 Oct 2026: an update landed mid-run and a site died); the next
@@ -110,7 +115,7 @@ export function createTabReport(ctx) {
       }
     } catch (error) {
       connected(false, error.status ? 'error.notConnected' : 'error.noApp');
-      if (!error.status) retry.failed(reportTabs);   // no answer at all; a refusal (a 401) is not asked again sooner
+      retry.failed(reportAgain, error);   // no answer at all; a refusal (a 401) is not asked again sooner (report-retry.js)
     }
   }
 

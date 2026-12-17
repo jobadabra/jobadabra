@@ -56,5 +56,12 @@ test('the retries end inside one alarm period, and an app closed for a while is 
 test('only an app that did not answer is retried; one that refused (a 401) is not, and the tab report uses it', () => {
   const source = fs.readFileSync(new URL('../../../../extension/tab-report.js', import.meta.url), 'utf8');
   assert.match(source, /connected\(true\);\s*retry\.ok\(\);/, 'a report that went through ends the retries');
-  assert.match(source, /if \(!error\.status\) retry\.failed\(reportTabs\);/, 'no answer at all (the app is closed or starting): try again soon');
+  assert.match(source, /retry\.failed\(reportAgain, error\);/, 'a failed report is handed to the retry with its error');
+  const clock = fakeClock(), tries = [];
+  const retry = createReportRetry({schedule: clock.schedule, now: clock.now});
+  retry.ok();
+  const report = () => { tries.push(clock.now()); retry.failed(report, Object.assign(new Error('refused'), {status: 401})); };
+  report();
+  clock.run(30_000);
+  assert.equal(tries.length, 1, 'a 401 is not tried again sooner');
 });
