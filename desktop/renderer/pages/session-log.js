@@ -157,9 +157,9 @@ export function renderSessionPage() {
   }
   const cv = shared.cvLine?.(item) || '';
   if (cv) words.append(el('span', 'muted small', cv));
-  const view = Object.assign(el('a', 'link small', t('pagesSessionStates.viewJob')), {href: '#'});
-  view.addEventListener('click', event => { event.preventDefault(); window.pilot.openExternal(item.url); });
-  head.append(words, view);
+  // View job sits beside the title (owner via 27, 17 Dec 2026: "company · role, with View job ↗"), not here in Details.
+  $('ss-view-job').onclick = event => { event.preventDefault(); window.pilot.openExternal(item.url); };
+  head.append(words);
   $('ss-job').replaceChildren(head);
   renderNextStep(item);
   syncStatus();

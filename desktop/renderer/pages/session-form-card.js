@@ -90,6 +90,7 @@ function showBar(item, state, {gone, counts, account}) {
   show($('ss-needs-bar'), !!bar);
   $('ss-needs-count').textContent = bar ? bar.text : '';
   $('ss-needs-count').title = bar ? bar.title : '';
+  $('ss-needs-bar').title = bar ? `${bar.text} · ${bar.title}` : '';   // under the status line, the count is the bar's tooltip when the list's own head is folded away
   if (bar) $('ss-form-bar').style.width = bar.width;
   $('ss-needs-card').classList.toggle('is-ready', !!state?.ready && !gone);
 }
