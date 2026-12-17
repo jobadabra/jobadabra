@@ -313,3 +313,15 @@ export function accountRecordLine(item) {
 
 // The card's words for a session as the app itself reports it (no Chrome-tab checks): the step's line, else the session's state. [words, tone]
 export const cardWords = (item, state) => (stepShown(item, state) ? [pageLine(state.page), 'neutral'] : sessionState(item, !!state?.ready));
+
+// The posting's number in its address (the longest run of 5+ digits in the path), '' when none.
+const postingNumber = url => { try { return (new URL(String(url)).pathname.match(/\d{5,}/g) || []).sort((a, b) => b.length - a.length)[0] || ''; } catch { return ''; } };
+/** What tells this row from another of the same role at the same company (owner, 17 Dec 2026: one Amazon role looked listed twice): its place when theirs differ, else
+ * its posting number ("#10534416"), '' when no other row shares both. */
+export function rowTell(item, list) {
+  const same = (list || []).filter(other => other.id !== item.id && other.title === item.title && other.company === item.company);
+  if (!same.length) return '';
+  if (item.location && same.every(other => other.location !== item.location)) return item.location;
+  const number = postingNumber(item.url);
+  return number ? `#${number}` : '';
+}

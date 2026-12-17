@@ -14,8 +14,10 @@ export function brokenOf(shape) {
 }
 // A posting the page-kind AI calls closed (taken down, filled, "not found" served with a 200: Ashby, 18 Oct 2026) is reported like a gone one. The AI judges it, in any language; the
 // structure floor ANDs with it: a page that shows a form is never closed. -> 'closed' | null. kind: the page-kind answer; shape: pageShape's counts.
+// The digest's own "expired" answer (desktop/lib/ladder/rung3-digest.js) is the same judgment: before, it became "The page says: …" and the session sat open (owner, 17 Dec 2026).
+export const expiredOf = kind => kind?.digest?.verb === 'tell_person' && kind.digest.outcome === 'expired';
 export function closedOf(kind, shape) {
-  if (kind?.kind !== 'closed' || !shape) return null;
+  if ((kind?.kind !== 'closed' && !expiredOf(kind)) || !shape) return null;
   return (shape.fields || 0) + (shape.textareas || 0) + (shape.files || 0) >= 2 ? null : 'closed';
 }
 // -> {why, needs} for the app's stuck report when the AI called the page closed (and no form is there), else null.

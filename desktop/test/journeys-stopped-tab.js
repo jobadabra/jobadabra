@@ -1,4 +1,4 @@
-// A tab the person stopped stays open in the app's eyes (owner, 10 Dec 2026, a sign-up on a job board's account site: the card said "The form tab was closed"
+// A tab the person stopped stays open in the app's eyes (owner, 10 Dec 2026, a sign-up on a job board's account site: the card said "The form tab is no longer open"
 // while the tab sat on the verification-code page, and "Reopen form" found it open). Chrome's "Cancel" on the debugging bar stops everything (extension/stop.js),
 // which clears the tab's fill mark and arming; the extension's tab report then left the tab out, and the app took a report without the session's tab for "closed".
 // Real: extension/stop.js stopAll, extension/tab-report.js reportTabs, desktop/lib/review.js noteTabs and formStates. Stood in: Chrome's storage, tabs, debugger
@@ -38,7 +38,7 @@ async function extension(t, store, reports, removed) {
   return {stopAll, reporter};
 }
 
-test('J-stopped: Cancel on Chrome\'s debugging bar stops the fill, and the app still sees the session\'s open tab as open (never "The form tab was closed")', async t => {
+test('J-stopped: Cancel on Chrome\'s debugging bar stops the fill, and the app still sees the session\'s open tab as open (never "The form tab is no longer open")', async t => {
   review._reset();
   const store = {[`armed:${TAB}`]: true, [`session:${TAB}`]: SESSION, [`job:${TAB}`]: 'https://www.board.example.test/jobs/1', boot: BOOT};
   const reports = [], removed = [];

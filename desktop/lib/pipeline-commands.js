@@ -220,3 +220,14 @@ export const setStatus = afterWrite(async (storage, url, status, {on} = {}) => {
   if (result.ok) viewCache.statusChanged(storage, url, status, result.stage);   // whoever asked: the row's menu, a session's Skip or Close, the extension's report
   return result;
 });
+// A posting its own page called closed while its application was open (lib/unreached-forms.js): the stage Closed, the store's word for a gone posting
+// (apply-readiness.js), only over Saved, Kit ready or Applying: a real application stage (Applied, an interview…) is never replaced. call: the store's engine call
+// (lib/store/engine.js call), passed in: imported here it closes an import cycle. -> {ok, stage}.
+const CLOSABLE = ['', 'Saved', 'Kit ready', 'Applying'];
+export const closePosting = afterWrite(async (storage, url, call) => {
+  const record = await call(storage, 'applications', 'get', {url});
+  if (!record?.id || !CLOSABLE.includes(record.stage || '')) return {ok: true, stage: record?.stage || ''};
+  await call(storage, 'applications', 'update', {app_id: record.id, fields: {stage: 'Closed'}});
+  viewCache.statusChanged(storage, url, 'dismissed', 'Closed');
+  return {ok: true, stage: 'Closed'};
+});

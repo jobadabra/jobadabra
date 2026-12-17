@@ -135,7 +135,7 @@ test('a worker waking with empty storage gets each tab\'s posting and session ba
   assert.equal(run.restore['session:7'], 'ca582c3c');
 });
 
-// 27 Oct 2026 (the panel-tailor journey step): a tab report taken before the app opened a form says nothing about that new tab. The session page showed "The form tab was closed" (then
+// 27 Oct 2026 (the panel-tailor journey step): a tab report taken before the app opened a form says nothing about that new tab. The session page showed "The form tab is no longer open" (then
 // "Checking Chrome…") for up to 30 s, with no "Before you submit" card, while the form was open and filling. The form page's own report proves its tab open.
 test('a form page that just reported has its tab open while every tab report is older than its tab; a newer report decides', () => {
   let now = 1000;

@@ -477,3 +477,14 @@ test('the dock pills add up to the sessions that are going: needs you, waiting a
   const finished = [{id: 's', kind: 'form', status: 'done', outcome: 'submitted', live: false, endedAt: '2026-11-07T01:00:00Z'}, {id: 'e', kind: 'claude', status: 'ended', endedAt: '2026-11-07T01:00:00Z'}];
   assert.deepEqual(dockCounts(finished), {active: 0, needs: 0, waiting: 0}, 'a submitted or ended session is in no pill');
 });
+
+test('two rows of the same role at the same company say what tells them apart: the place, else the posting number (owner, 17 Dec 2026)', async () => {
+  const {rowTell} = await import('../../../renderer/session-state.js');
+  const row = (id, url, location = '') => ({id, title: 'Systems Engineer, Managed Operations', company: 'Example Cloud', url, location});
+  const a = row('a', 'https://jobs.example.com/en/jobs/10534416/systems-engineer', 'Dublin'), b = row('b', 'https://jobs.example.com/en/jobs/10615353/systems-engineer', 'Berlin');
+  assert.equal(rowTell(a, [a, b]), 'Dublin');
+  const c = {...b, location: 'Dublin'};
+  assert.equal(rowTell(a, [a, c]), '#10534416', 'the same place: the posting number from its address');
+  assert.equal(rowTell(a, [a, {...c, title: 'Data Engineer'}]), '', 'no other row like it: nothing added');
+  assert.equal(rowTell(a, [a]), '');
+});

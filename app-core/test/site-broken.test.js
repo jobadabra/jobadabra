@@ -102,6 +102,11 @@ test('a posting the page-kind AI calls closed is reported at once, never loaded 
   assert.equal(closedOf({kind: 'closed'}, shape(200, 2)), null, 'a form is there: the AI is overruled (AND)');
   assert.equal(closedOf({kind: 'closed'}, null), null);
   for (const kind of ['posting', 'other', 'form', 'account', undefined]) assert.equal(closedOf({kind}, shape(200)), null, String(kind));
+  // Owner, 17 Dec 2026: Amazon's "Sorry, the job you're looking for is not available" came back from the digest as tell_person/expired and showed "The page says what to do" for a day.
+  const expired = {digest: {verb: 'tell_person', outcome: 'expired', chosen: [{text: "Sorry, the job you're looking for is not available"}]}};
+  assert.equal(closedOf(expired, shape(200)), 'closed', 'the digest calls the posting expired: closed, like the page-kind AI');
+  assert.equal(closedOf(expired, shape(200, 2)), null, 'a form is there: never closed');
+  assert.equal(closedOf({digest: {verb: 'tell_person', outcome: 'phone', chosen: [{text: 'Call us'}]}}, shape(200)), null);
   assert.deepEqual(TRIES.closed, []);
   assert.equal(brokenNeed('closed', 200), 'This posting is closed');
 });
