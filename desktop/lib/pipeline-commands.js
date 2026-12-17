@@ -213,8 +213,9 @@ export const clearJobs = afterWrite(async (storage, {dryRun = false} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'clear-jobs', ...(dryRun ? ['--dry-run'] : [])]);
   try { return JSON.parse(stdout.trim().split('\n').pop() || '{}'); } catch { return {ok: false, error: 'The app could not read the answer.'}; }
 });
-export const setStatus = afterWrite(async (storage, url, status) => {
-  const {stdout} = await run(storage, ['src.desktop', 'status', url, status]);
+// `on`: the day an Applied was sent, when the person said it (Applying's "If yes, when?"); else the store stamps today.
+export const setStatus = afterWrite(async (storage, url, status, {on} = {}) => {
+  const {stdout} = await run(storage, ['src.desktop', 'status', url, status, ...(on ? ['--on', on] : [])]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{}');
   if (result.ok) viewCache.statusChanged(storage, url, status, result.stage);   // whoever asked: the row's menu, a session's Skip or Close, the extension's report
   return result;

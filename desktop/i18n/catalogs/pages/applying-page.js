@@ -1,6 +1,11 @@
 // The Applying page's sections and drawer (owner, 17 Dec 2026, mockup "Applying screen states" 1-7): Applying now, Did you submit these?, Just sent, the empty page.
 export const messages = {
   en: {
+    openOne: 'Open it to say whether it was sent',
+    sentOn: 'Sent on',
+    yesIApplied: 'Yes, I applied',
+    noIDidnt: 'No, I didn’t',
+    applyAgain: 'Apply again',
     title: 'Applying',
     inProgress: '{count} in progress',
     toConfirm: '{count} to confirm',
@@ -28,6 +33,11 @@ export const messages = {
     more: 'More',
   },
   de: {
+    openOne: 'Öffnen, um zu sagen, ob sie gesendet wurde',
+    sentOn: 'Gesendet am',
+    yesIApplied: 'Ja, beworben',
+    noIDidnt: 'Nein, nicht gesendet',
+    applyAgain: 'Erneut bewerben',
     title: 'Bewerben',
     inProgress: '{count} in Arbeit',
     toConfirm: '{count} zu bestätigen',
@@ -55,6 +65,11 @@ export const messages = {
     more: 'Mehr',
   },
   fr: {
+    openOne: 'Ouvrir pour dire si elle a été envoyée',
+    sentOn: 'Envoyée le',
+    yesIApplied: 'Oui, j’ai postulé',
+    noIDidnt: 'Non, pas envoyée',
+    applyAgain: 'Postuler à nouveau',
     title: 'Candidatures',
     inProgress: '{count} en cours',
     toConfirm: '{count} à confirmer',
@@ -82,6 +97,11 @@ export const messages = {
     more: 'Plus',
   },
   it: {
+    openOne: 'Aprila per dire se è stata inviata',
+    sentOn: 'Inviata il',
+    yesIApplied: 'Sì, mi sono candidato',
+    noIDidnt: 'No, non inviata',
+    applyAgain: 'Candidati di nuovo',
     title: 'Candidature',
     inProgress: '{count} in corso',
     toConfirm: '{count} da confermare',
@@ -109,6 +129,11 @@ export const messages = {
     more: 'Altro',
   },
   es: {
+    openOne: 'Ábrela para decir si se envió',
+    sentOn: 'Enviada el',
+    yesIApplied: 'Sí, me postulé',
+    noIDidnt: 'No, no se envió',
+    applyAgain: 'Postular de nuevo',
     title: 'Postulaciones',
     inProgress: '{count} en curso',
     toConfirm: '{count} por confirmar',
@@ -136,6 +161,11 @@ export const messages = {
     more: 'Más',
   },
   ro: {
+    openOne: 'Deschide-o ca să spui dacă a fost trimisă',
+    sentOn: 'Trimisă pe',
+    yesIApplied: 'Da, am aplicat',
+    noIDidnt: 'Nu, nu am trimis',
+    applyAgain: 'Aplică din nou',
     title: 'Aplicări',
     inProgress: '{count} în lucru',
     toConfirm: '{count} de confirmat',
@@ -163,6 +193,11 @@ export const messages = {
     more: 'Mai mult',
   },
   ru: {
+    openOne: 'Откройте, чтобы сказать, отправлено ли',
+    sentOn: 'Отправлено',
+    yesIApplied: 'Да, я откликнулся',
+    noIDidnt: 'Нет, не отправлял',
+    applyAgain: 'Откликнуться снова',
     title: 'Отклики',
     inProgress: 'В работе: {count}',
     toConfirm: 'Подтвердить: {count}',

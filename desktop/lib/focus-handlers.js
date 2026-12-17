@@ -51,7 +51,8 @@ export function registerFocusHandlers(ctx) {
     appLog('jobs', result?.ok ? 'deleted a dismissed job' : 'job not deleted', {host, trashed: result?.trashed ?? 0, by: 'you', error: result?.ok ? undefined : result?.error});
     return result;
   });
-  ipcMain.handle('setStatus', async (_, url, status) => {
+  ipcMain.handle('setStatus', async (_, url, status, opts) => {
+    const on = /^\d{4}-\d{2}-\d{2}$/.test(String(opts?.on || '')) ? {on: opts.on} : {};   // the day it was sent (Applying's "If yes, when?"); the engine refuses a day not yet come
     const reason = notionGate.statusReason(status);
     const gate = reason && needsNotion(reason);
     if (gate) return gate;
@@ -60,7 +61,7 @@ export function registerFocusHandlers(ctx) {
     }
     const job = String(url);
     appLog('applied', `asked from the app (you): ${job}`);
-    const result = await pipeline.setStatus(storage, job, status).catch(error => ({ok: false, error: error.message}));
+    const result = await pipeline.setStatus(storage, job, status, on).catch(error => ({ok: false, error: error.message}));
     appLog('applied', `asked from the app (you): ${job} -> ${result?.ok ? 'marked applied' : result?.error || 'failed'}`);
     if (result?.ok) { track('applied', {how: 'manual'}); cloudAutoOf(storage)?.stopForUrl(job); server.sessionSubmitted(job); }   // the job is Applied: its sessions are over, as for a submit the extension saw
     return result;
