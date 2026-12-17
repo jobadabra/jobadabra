@@ -21,7 +21,12 @@ before(() => {
     await kit.until(() => !document.getElementById('ss-drawer-layer').hidden && document.querySelectorAll('#ss-needs .ss-need:not(.is-done)').length && document.getElementById('ss-next-title').textContent.trim(), 'the drawer and its list');
     const seen = node => !!node && node.getClientRects().length > 0 && !node.closest('[hidden]');
     const text = drawer.innerText;
+    const card = document.getElementById('ss-needs-card');
+    card.hidden = true;   // as renderChecking/renderWaiting do: the bar, now up by the title, goes with the list
+    const barWithoutList = seen(document.getElementById('ss-needs-bar'));
+    card.hidden = false;
     return {
+      barWithoutList,
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).filter(button => !button.closest('.ss-need')).map(button => button.innerText.trim()),
       counts: (text.match(/\b\d+\s*\/\s*\d+\b|\b\d+ (?:of \d+ |remaining|actions? remaining|fields? left|answers?\b)/g) || []),
       status: document.getElementById('ss-next-title').innerText.trim(),
@@ -47,4 +52,5 @@ test('the rest waits under a closed Details; View job and the bar sit by the tit
   assert.deepEqual(probe.result.folded, [], 'shown while Details is closed');
   assert.ok(probe.result.viewJob, 'View job beside the title');
   assert.ok(probe.result.bar, 'the bar under the status line');
+  assert.equal(probe.result.barWithoutList, false, 'no bar while the list is hidden');
 });
