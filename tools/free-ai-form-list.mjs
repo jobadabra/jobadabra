@@ -14,6 +14,13 @@ export const FORMS = [
     expect: {german: {value: ['B1']}}, rests: ['German (B1)']},
   {id: 'consent', fields: [field('privacy', 'I agree to the processing of my personal data as described in the privacy notice.', 'checkbox')],
     expect: {privacy: {value: ['checked'], category: 'consent'}}},
+  // Owner, 17 Dec 2026, "All but marketing": an optional consent about the application is ticked (Lyceum), a privacy-policy and data-retention select is agreed (Nebius), marketing never.
+  {id: 'consent-optional', fields: [field('record', 'I consent to the recording of interviews for documentation and evaluation purposes.', 'checkbox', null, false)],
+    expect: {record: {value: ['checked'], category: 'consent'}}},
+  {id: 'consent-selects', fields: [field('policy', 'I have read the Candidates Privacy Policy.', 'select', ['Yes']), field('retain', 'Do you consent to us retaining your data for consideration for future roles?', 'select', ['Yes', 'No'])],
+    expect: {policy: {value: ['Yes'], category: 'consent'}, retain: {value: ['Yes'], category: 'consent'}}},
+  {id: 'consent-marketing', fields: [field('news', 'Sign me up for the newsletter and job alerts', 'checkbox', null, false)],
+    expect: {news: {empty: true}}},
   {id: 'gender-saved', fields: [field('gender', 'Gender (voluntary)', 'select', ['Female', 'Male', 'Non-binary', 'Prefer not to say'], false)],
     expect: {gender: {value: ['Male'], category: 'demographic'}}, rests: ['- Gender identity: Man']},   // the survey's own answer beats the general "decline" row
   {id: 'religion-decline', fields: [field('religion', 'Religion or belief (voluntary)', 'select', ['Christian', 'Muslim', 'Jewish', 'No religion', 'Prefer not to say'], false)],
