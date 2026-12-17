@@ -1,7 +1,6 @@
 // The "Form filled" notice, worded from the fill's outcome (renderer/fill-outcome.js): the same count the Applying card shows, never the raw tally.
 import {fillOutcome} from '../renderer/fill-outcome.js';
 import {t} from '../i18n/server-notices.js';
-import * as review from './review.js';
 
 const NAMES_SHOWN = 2;
 export const STATE_WAIT_MS = 4000;   // the panel reports a moment after the fill ends: its count is the one the Applying card shows
@@ -9,19 +8,35 @@ let waitMs = STATE_WAIT_MS;
 export const _waitMs = ms => { waitMs = ms; };   // tests
 
 const waiters = new Map();   // session id → resolvers waiting for its next panel report
-review.onState(state => { for (const done of waiters.get(state.id) || []) done(state); waiters.delete(state.id); });
-const lastState = id => review.allStates().find(state => state.id === id) || null;
+let review = {allStates: () => [], reportedAt: () => 0};   // lib/review.js, given at start-up (watchReview): importing it here closes an import cycle
 
 /**
- * The panel's next report for a session, or its last one after `ms` (none when it never reported).
+ * Starts reading the panel's reports (lib/ext-server-handlers.js passes lib/review.js); until then a notice has only the tally.
+ * @param {{onState: Function, allStates: Function, reportedAt: Function}} source
+ */
+export function watchReview(source) {
+  review = source;
+  source.onState(state => { for (const done of waiters.get(state.id) || []) done(state); waiters.delete(state.id); });
+}
+const lastState = id => review.allStates().find(state => state.id === id) || null;
+// The last state when the panel reported since the fill ended (unchanged); else only that it was an account page: its counts are from before the fill (Claude review, #4834).
+function currentState(id, since) {
+  const state = lastState(id);
+  if (!state || review.reportedAt(id) >= since) return state;
+  return state.account || state.page ? {account: state.account, page: state.page, total: 0} : null;
+}
+
+/**
+ * The panel's next report for a session; after `ms`, its last one if the panel reported since (unchanged), else no counts (the tally words it).
  * @param {string} id the application session
  * @param {number} [ms]
  * @returns {Promise<object|null>}
  */
 export function stateSoon(id, ms = waitMs) {
   if (!id) return Promise.resolve(null);
+  const askedAt = Date.now();
   return new Promise(resolve => {
-    const timer = setTimeout(() => { waiters.set(id, (waiters.get(id) || []).filter(fn => fn !== settle)); resolve(lastState(id)); }, ms);
+    const timer = setTimeout(() => { waiters.set(id, (waiters.get(id) || []).filter(fn => fn !== settle)); resolve(currentState(id, askedAt)); }, ms);
     const settle = state => { clearTimeout(timer); resolve(state); };
     waiters.set(id, [...(waiters.get(id) || []), settle]);
   });

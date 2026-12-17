@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
-import {fillNotice, noticeName, stateSoon} from '../lib/fill-notice.js';
+import {fillNotice, noticeName, stateSoon, watchReview} from '../lib/fill-notice.js';
 import '../i18n/server-notices.js';
 import {setLocale, t} from '../i18n/index.js';
+
+watchReview(review);
 
 const session = {id: 'journey-notice', url: 'https://jobs.example.test/apply/1', title: 'Backend Engineer', company: 'Fabrikam', startedAt: '2026-12-16T18:49:00Z', kind: 'form'};
 // The panel reports, then the extension's fill-done arrives: the notice reads the panel's count.
@@ -37,4 +39,22 @@ test('scenario: nothing filled and no report: "Could not fill", never a success 
   review._reset();
   const notice = fillNotice({event: {filled: 0, left: 0}, state: await stateSoon(session.id, 10), session, name: noticeName(null, session)});
   assert.deepEqual([notice.title, notice.tone], [t('serverNotice.fillNoneTitle'), 'warn']);
+});
+
+test('scenario: no report since the fill ended: the old counts are not used, the tally words it (Claude review, #4834)', async () => {
+  review._reset(); setLocale('en');
+  review.report([session], {url: session.url, session: session.id, tab: 7, total: 12, left: 9, missing: ['A']});   // a report from mid-fill
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const notice = fillNotice({event: {filled: 12, left: 0}, state: await stateSoon(session.id, 20), session, name: noticeName(null, session)});
+  assert.equal(notice.title, t('serverNotice.fillDoneTitle'), 'a mid-fill "9 left" must not word a finished fill');
+});
+
+test('scenario: an unchanged report after the fill ended is current: its counts word the notice', async () => {
+  review._reset(); setLocale('en');
+  const payload = {url: session.url, session: session.id, tab: 7, total: 17, left: 1, missing: ['Confirm you are not a robot']};
+  review.report([session], payload);
+  const soon = stateSoon(session.id, 50);
+  review.report([session], payload);   // the same state again: no listener call, but a report
+  const notice = fillNotice({event: {filled: 25, left: 0}, state: await soon, session, name: noticeName(null, session)});
+  assert.match(notice.body, /1 left: Confirm you are not a robot/);
 });

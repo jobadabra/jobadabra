@@ -9,7 +9,7 @@ import {fillNotice,noticeName} from '../../../lib/fill-notice.js';
 const read=file=>fs.readFileSync(new URL('../../../lib/'+file,import.meta.url),'utf8');
 afterEach(()=>setLocale('en'));
 test('a started fill says nothing; a finished one keeps its session target',()=>{
-  const source=read('server.js').match(/async function notifyFill\([\s\S]*?\n}\nasync function notifyFillDone\([\s\S]*?\n}\n/)[0];
+  const source=read('server.js').match(/async function notifyFill\([\s\S]*?\n}\n(?:\/\/[^\n]*\n)*async function notifyFillDone\([\s\S]*?\n}\n/)[0];
   assert.match(source,/if \(event\.type === 'fill-started'\) return;/,'owner, 13 Dec 2026: nothing to act on when a fill starts');
   assert.match(source,/notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone\)/);
 });
