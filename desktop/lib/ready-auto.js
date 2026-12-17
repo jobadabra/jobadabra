@@ -8,12 +8,16 @@ export const CHECK_EVERY_MS = 5 * 60 * 1000;
 const QUIT_WAIT_MS = 15000;   // a quit waits at most this long for the last send
 // Why (17 Dec 2026, owner's app.log: a full 35 s job-list read every 5 min): a refused send was never kept, so each check sent the same list again. The same list is tried again after this.
 export const FAILED_WAIT_MS = 60 * 60 * 1000;
+// Why (17 Dec 2026, coordinator 27 on the owner's app.log: "sent by itself (every few minutes)" refused 52 times, 13:28-17:55, "Full automation from the cloud is not available
+// yet"): the site's 404 (its switch is off) is an answer for good, not a busy moment. A 402 (Pro only, or a credit used up, lib/ready-site.js) can change within a run: it keeps the hourly wait. The timer stops for the rest of this app's run; a lock, sleep or quit
+// still tries once each, and a restart tries again.
+export const LASTING = new Set([404]);
 
 // deps: {storage, eligible() -> bool, tonightCodes() -> [code], sendNow() -> {ok, queued}, now() -> Date, log(message, extra)}.
 // -> {check(why): sends when tonight's list differs from the one last sent, one at a time, never throws; record(codes, result): a send made by hand}.
 export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = () => new Date(), log = () => {}}) {
   let running = null;
-  let failed = null;   // the list last refused and when: the timer waits FAILED_WAIT_MS before sending the same list again (a lock, sleep or quit still tries)
+  let failed = null;   // the list last refused, when, and whether for good: the timer waits FAILED_WAIT_MS (or for good) before sending again (a lock, sleep or quit still tries)
   const ready = () => storage.settings().ready || {};
   // A send made by hand (Fill tonight): recorded, so the next check knows it is up to date and does not send it again.
   const record = (codes, result, at = now()) => {
@@ -24,6 +28,7 @@ export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = 
     const at = now(), {night, fillAt} = nightOf(at);
     if (at >= new Date(fillAt)) return {skipped: 'tonight\'s fill time has passed'};
     if (ready().ranNight === night) return {skipped: 'tonight\'s night already started'};
+    if (why === 'every few minutes' && failed?.lasting) return {skipped: 'refused for good'};   // any list: the site's switch says no to all of them
     const codes = [...(await tonightCodes())].sort();
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
@@ -31,7 +36,7 @@ export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = 
     if (failed?.sig === sig && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
     const result = await sendNow();
     record(codes, result, at);
-    failed = result?.ok ? null : {sig, at};
+    failed = result?.ok ? null : {sig, at, lasting: LASTING.has(result?.status)};
     log(`sent by itself (${why})`, {ok: !!result?.ok, jobs: codes.length, error: result?.ok ? undefined : result?.error});
     return result;
   }
