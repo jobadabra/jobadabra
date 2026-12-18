@@ -31,6 +31,12 @@ test('only jobs that can still start an application are picked: the schedule\'s 
   for (const allowIneligible of [false, true]) assert.deepEqual(urls({allowIneligible}), list.filter(job => startable(job, {allowIneligible})).map(job => job.url), 'one rule with lib/apply.js and lib/scheduled-apply.js');
 });
 
+// Why (owner's QA, 18 Dec 2026, finding 17): the 10-job scan picked two roles already under Applying (a session open) and spent its reads on them; lib/apply.js starts only fresh jobs.
+test('a job already under Applying is not picked: the scan reads fresh jobs only, like lib/apply.js', () => {
+  const list = [{url: 'https://a.example/open', fit: 95, status: 'unreviewed', stage: 'Applying'}, {url: 'https://a.example/new', fit: 70, status: 'unreviewed'}];
+  assert.deepEqual(pickForTriage(list, {n: 10}).map(job => job.url), ['https://a.example/new']);
+});
+
 test('the input is not changed, and a missing fit ranks last', () => {
   const before = jobs.map(job => job.url);
   pickForTriage(jobs, {n: 10});

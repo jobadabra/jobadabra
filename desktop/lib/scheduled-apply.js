@@ -177,7 +177,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   }
 
   // Whether `kind` may start a batch now, and for how many jobs. -> {n} or {why}.
-  function mayRun(kind) {
+  async function mayRun(kind) {
     const {autoConfirmedAt} = applyOf(storage.settings());
     // Read at the run, not when the row was turned on: switching Full automation off stops the next run.
     if (kind === 'apply' && !autoConfirmedAt) return {why: 'Full automation is not confirmed'};
@@ -186,7 +186,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     if (held) return {why: `the AI in use is paused (${held.engine}: ${held.reason})`};
     const n = roomFor(kind, sessions.list());
     if (!n) return {why: 'forms still wait for the person'};
-    const can = canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);
+    const can = await canQueue(MODES[kind], {autoConfirmedAt: kind === 'apply' ? autoConfirmedAt : '', chosenAt: new Date(clock()).toISOString()}, []);
     return can.ok ? {n} : {why: can.error};   // before any kit is drafted: a batch that cannot start prepares nothing
   }
 
@@ -200,7 +200,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   const madeFor = (kind, slot) => { const {ahead: book} = saved(storage.settings()); return book?.kind === kind && book.slot === slot ? book : undefined; };
 
   async function run(kind, slot) {
-    const {n, why} = mayRun(kind);
+    const {n, why} = await mayRun(kind);
     if (!n) return log('apply', 'scheduled run skipped', {kind, why});
     const {ready, candidates, untailored} = await prepare(kind, n, {spent: madeFor(kind, slot)});
     if (!ready.size && untailored) sayOnce('tailorSaid', () => tellWaits(kind, {untailored}));
@@ -249,11 +249,11 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   }
 
   // The kind whose next run is prepared: Apply for me when it is on and may run, else Ready to send; one at a time, so never more than 3 jobs wait tailored. -> {kind, slot, n} or null.
-  function nextUp() {
+  async function nextUp() {
     const settings = storage.settings();
     for (const kind of Object.keys(MODES)) {
       if (!isOn(settings, kind) || !saved(settings)[kind]?.since) continue;
-      const slot = nextApplyAt(settings, kind, clock()), {n} = mayRun(kind);
+      const slot = nextApplyAt(settings, kind, clock()), {n} = await mayRun(kind);
       if (n && slot > clock() && !cloud()?.elsewhere(kind, slot)) return {kind, slot, n};
     }
     return null;
@@ -266,7 +266,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   /** Prepares the next run's jobs (form checked, CV and letter tailored) while nothing else happens; a run that becomes due, or a check the person asks for, stops it before its next step. Starts no application. */
   async function ahead() {
     if (busy || giveWay() || browserMissing() || !canRead()) return;
-    const next = nextUp(), made = next && madeFor(next.kind, next.slot);
+    const next = await nextUp(), made = next && madeFor(next.kind, next.slot);
     if (!next || made && (made.full || made.checks >= MAX_CHECKS || made.tailors >= MAX_TAILORS || clock() - made.at < AHEAD_MS)) return;
     busy = true;
     let stopped = false;   // then the next look goes on at once, not an hour later

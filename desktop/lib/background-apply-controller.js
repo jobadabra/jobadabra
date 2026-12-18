@@ -13,6 +13,7 @@ import {createBrowserHealth, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
 import {keptFormsFor} from './kept-forms.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
+import {MAX_BACKGROUND_SESSIONS, WITH_PERSON, roomRefusal} from './background-slots.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
@@ -25,12 +26,9 @@ import {easyApplyBatch} from './easy-apply-batch.js';
 import {batchSettings, decisionForPoll, dueAtOf} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 
-
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap();
 const READ_NEWS = new Set(['triage-step', 'triage-read']);
-const WITH_PERSON = new Set([...HANDOFF, 'ready_for_review']);   // the app does nothing more to these: the form waits for the person
-export const MAX_BACKGROUND_SESSIONS = 10;
 
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
 const APP_STARTED = Date.now() - process.uptime() * 1000;   // when this run of the app began
@@ -151,8 +149,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (error) return refused(error);
       const chosen = eligibility ? {...configured.chosen, allowIneligible: eligibility.allowIneligible === true} : configured.chosen;
       if (!browserOf().ready()) return refused(BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});   // before any store write, so nothing waits on a browser that is not there
-      const held = terminals.list().filter(item => item.background && !item.outcome);
-      if (held.length + jobs.filter(job => !terminals.byUrl(job.url)).length > MAX_BACKGROUND_SESSIONS) return refused(`At most ${MAX_BACKGROUND_SESSIONS} background forms can stay open. Finish or cancel one first.`);
+      const full = await fullFor(jobs); if (full) return refused(full);
       const enrolled = [], outcomes = [];
       const tally = {skipped: 0, busy: 0, live: 0};
       for (const job of jobs) {
@@ -192,13 +189,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /**
    * Whether `jobs` in `mode` (with `batch`, as enqueue takes them) could be queued now: {ok: true}, or the very refusal enqueue would answer (no Full automation confirmation, no browser), each job 'not-started'.
-   * Why (7 Nov 2026, spec 2026-11-07-full-automation-check-first): a Full automation batch is held for its form check first; a batch that could never queue is refused before the check, not after it.
+   * Why (7 Nov 2026, spec 2026-11-07-full-automation-check-first): a Full automation batch is held for its form check first; a batch that could never queue is refused before the check, not after it. Full slots too (18 Dec 2026).
    */
-  function canQueue(mode, batch = null, jobs = []) {
+  async function canQueue(mode, batch = null, jobs = []) {
     const {error} = batchSettings(config(), mode, batch);
     if (error) return refusedFor(jobs, error);
-    return browserOf().ready() ? {ok: true} : refusedFor(jobs, BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});
+    if (!browserOf().ready()) return refusedFor(jobs, BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});
+    const full = await fullFor(jobs); return full ? refusedFor(jobs, full) : {ok: true};
   }
+  // The slots are for forms holding a page in the hidden browser (lib/background-slots.js): a handed-over form whose page is closed keeps its row, not a slot.
+  const fullFor = jobs => roomRefusal({open: terminals.list().filter(item => item.background && !item.outcome), stateOf: item => latest.get(item.id)?.state || item.background?.state, pagesOf: browserOf().sessionsWithPage, jobs, isOpen: job => !!terminals.byUrl(job.url)});
   // A stopped or changed-mode job is handed over before any command is collected; a missing record skips only its own session.
   async function stateForPoll(item) {
     // Why (5 Nov 2026, [ap] 6/7, measured: 2 store subprocesses of ~80 ms per open job on every poll, 1,508 in 30 min): this controller is the state's one writer and

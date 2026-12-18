@@ -202,6 +202,13 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
     return tabOfSession(String(session || ''), pages)?.webSocketDebuggerUrl || null;
   }
+  /** Which of `sessions` (ids) hold a page in the hidden browser now, by the same tab rule as pageSocket: a Set, empty when no hidden browser runs. Throws when it does not answer (lib/background-slots.js counts every form then). */
+  async function sessionsWithPage(sessions) {
+    const live = await connect().catch(error => { if (notRunning(error)) return null; throw error; });
+    if (!live) return new Set();
+    const pages = (await get(live.port, '/json/list')).filter(target => target.type === 'page');
+    return new Set(sessions.filter(id => tabOfSession(String(id), pages)));
+  }
   /** One CDP command on the verified browser (cookies, a new tab, closing one) -> its result. Throws when the browser is not ours or not running; nothing is sent then. */
   async function send(method, params = {}) { const live = await connect(); return command(live.socket, method, params); }
   /** The loopback CDP address of one open tab by its target id, or null (a worker or a closed tab is not one). */
@@ -243,5 +250,5 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
   const wake = () => sessionAction(null, 'poll', {timeout: 30000});
   /** Whether a browser of this profile still runs: true when it answers or is there but silent (hung), false only when none runs (lib/browser-unanswered.js restarts a dead one without a kill). */
   const running = () => connect().then(() => true, error => !notRunning(error));
-  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
+  return {folder, ready: () => !!find(storage.path('background-browser-runtime')), start, quit, kill, running, pageSocket, sessionsWithPage, send, targetSocket, reveal: session => sessionAction(session, 'reveal'), closeSession: session => sessionAction(session, 'closeSession'), wake, close};
 }

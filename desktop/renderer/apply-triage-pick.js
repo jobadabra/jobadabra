@@ -7,12 +7,13 @@ import {postingGone, startable} from './open-to-apply.js';
 
 /**
  * The jobs the popup checks: the best `n` by fit among the jobs not checked before (owner, 30 Oct 2026: "the one that were not triaged before").
- * Only jobs that can still start an application (open-to-apply.js startable, with `allowIneligible` from Settings → Apply), so none already applied to.
+ * Only jobs that can still start an application (open-to-apply.js startable, with `allowIneligible` from Settings → Apply), so none already applied to, and none already under Applying:
+ * fresh jobs only, as lib/apply.js starts them (owner's QA, 18 Dec 2026, finding 17: the scan spent reads on roles that had a session).
  * `isChecked(job)` says a job has a read already; jobs with no fit count as -1, so they come last. Returns a new array; the input is not changed.
  */
 export function pickForTriage(jobs = [], {n = 10, isChecked = () => false, allowIneligible = false} = {}) {
   const fitOf = job => (Number.isFinite(job?.fit) ? job.fit : -1);
-  const ranked = [...jobs].filter(job => startable(job, {allowIneligible}) && !isChecked(job)).sort((a, b) => fitOf(b) - fitOf(a));
+  const ranked = [...jobs].filter(job => startable(job, {allowIneligible}) && job.stage !== 'Applying' && !isChecked(job)).sort((a, b) => fitOf(b) - fitOf(a));
   return ranked.slice(0, Math.max(0, Math.floor(n)));
 }
 
