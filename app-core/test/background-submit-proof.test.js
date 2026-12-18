@@ -8,7 +8,7 @@ import {submissionPage} from '../../extension/background-submit.js';
 const JSDOM = await loadJsdom();
 
 test('a fresh final form proves readiness only while its required answers and document evidence hold', {skip: !JSDOM}, async t => {
-  const window = openPage(JSDOM, '<form><input required name="name" value="Ada"><button type="submit">Send application</button></form>');
+  const window = openPage(JSDOM, '<form><input required name="name" value="Ada"><button type="submit">Send application</button></form>', {url: 'https://jobs.example.test/apply'});
   t.after(() => window.close());
   Object.defineProperty(window, 'crypto', {value: webcrypto});
   window.TextEncoder = TextEncoder;
@@ -54,6 +54,17 @@ test('a fresh final form proves readiness only while its required answers and do
   file.dataset.jobadabraInputFile = 'fictional.pdf';
   assert.equal((await inspect()).safe, false, 'an attempted attachment that the form no longer shows needs review');
   file.remove();
+
+  const upload = document.createElement('div');
+  upload.innerHTML = '<div role="group" aria-required="true" aria-labelledby="cv-title"><label id="cv-title">Resume</label><button type="button">Attach</button><input type="file" hidden></div><input type="file">';
+  const [ownInput, otherInput] = upload.querySelectorAll('input');
+  const fileList = [new window.File(['fictional'], 'example.pdf')];
+  Object.defineProperty(otherInput, 'files', {value: fileList});
+  form.prepend(upload);
+  assert.equal((await inspect()).requiredComplete, false, 'a file from another slot cannot prove a required upload group');
+  Object.defineProperty(ownInput, 'files', {value: fileList});
+  assert.equal((await inspect()).requiredComplete, true, 'the required upload group has its own attachment');
+  upload.remove();
 
   const group = document.createElement('div');
   group.setAttribute('role', 'radiogroup');

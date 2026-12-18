@@ -15,16 +15,25 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
   const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
   const uploads = asked?.uploads?.() || [];
+  const fileGiven = el => !!el.files?.length || (auto ? readBack?.fileState(el) === 'committed' : el.hasAttribute?.('data-jobadabra-filled'));
+  // Why (18 Dec 2026, Codex review on #4887): a required upload group has no checked state. Its own input or file chip proves the attachment.
+  const uploadGroupGiven = group => {
+    const own = fields.filter(el => el !== group && el.closest?.('[role=group]') === group);
+    if (own.length) return own.length === 1 && own[0].type === 'file' && fileGiven(own[0]);
+    const slots = uploads.filter(slot => slot.box.closest('[role=group]') === group);
+    return slots.length === 1 && slots[0].given;
+  };
   const requiredComplete = nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
     fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
-      if (el.type === 'file') return !!el.files?.length || (auto ? readBack?.fileState(el) === 'committed' : el.hasAttribute?.('data-jobadabra-filled'));
+      if (el.type === 'file') return fileGiven(el);
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.
       if (globalThis.__jobadabraReadBack && el.matches?.(globalThis.__jobadabraReadBack.MENU)) return asked.menus().some(menu => menu.el === el && menu.proven);
       if (auto && el.matches?.('input, textarea, select')) return readBack?.stateOf(el) === 'committed';
       if (auto && el.getAttribute('role') === 'radiogroup') return [...el.querySelectorAll('[role=radio][aria-checked=true], input[type=radio]:checked')]
         .some(radio => visible(radio) && radio.closest('[role=radiogroup]') === el);
+      if (auto && el.getAttribute('role') === 'group') return uploadGroupGiven(el);
       if (auto) return el.getAttribute('aria-checked') === 'true';
       // A menu that shows its choice beside an empty search box is answered only by our own fill's choice, still shown (page/read-back.js ownPick); no reader, no answer.
       return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || globalThis.__jobadabraReadBack?.ownPick(el) === true;
