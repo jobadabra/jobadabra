@@ -48,7 +48,7 @@
  },
  "start": "panel",
  "control": {
-  "build": "main 0b594aaa (extension 0.9.817)",
+  "build": "0.9.817",
   "failed": "notTold: a form with no fields (the count read the light DOM only; the AI's form was forgotten)"
  }
 }
