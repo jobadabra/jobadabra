@@ -33,7 +33,11 @@ test('an ended job drops its form; a closed app, a check or "Open in my browser"
   const keeper = createFormKeeper({kept, page: async () => 'ws://x', read: async () => handoff, send: async (...args) => sent.push(args)});
   await keeper.snap({id: 's1', url: JOB});
   for (const reason of ['app_closed', 'captcha_runtime', 'opened_in_browser']) { keeper.settle('s1', {state: 'needs_user_handoff', reason, manualOverride: true}); assert.equal(keeper.has('s1'), true, reason); }
-  await keeper.reseed('s1');
+  const job = {session: 's1', url: JOB, mode: 'fill'};
+  assert.equal(await keeper.launch(job, {state: 'preflight'}, 'queued'), job, 'positive control: a job never restored starts as before, no cookies sent');
+  assert.equal(await keeper.launch(job, {restoredAt: 1}, 'preflight'), job, 'a restored job claimed again from preflight is not a reopening');
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await keeper.launch(job, {restoredAt: 1}, 'queued'), {...job, restored: true});
   assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
   keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
   assert.equal(keeper.has('s1'), false);
@@ -54,14 +58,14 @@ test('after a restart a kept Background form is queued again and refilled: not h
       checkpoint: async () => (state = {...state, state: 'filling'})},
     browser: {start: async () => ({owner: 'o1'}), wake: async () => { woke.push(1); }, ready: () => true},
     terminals: {list: () => [{id: 's1', url: JOB, background: records.s1.background || {}, outcome: '', startedAt: new Date(started - 60000).toISOString()}], record: id => records[id] || null, report: () => {}},
-    keeper: {has: id => id === 's1', reseed: async id => { reseeded.push(id); }, snap: async item => { snapped.push(item.id); }, settle: () => {}, sweep: () => 0, snapAll: async () => 0},
+    keeper: {has: id => id === 's1', launch: async (job, claimed, from) => (claimed.restoredAt && from === 'queued' ? (reseeded.push(job.session), {...job, restored: true}) : job), snap: async item => { snapped.push(item.id); }, settle: () => {}, sweep: () => 0, snapAll: async () => 0},
     config: () => ({mode: 'fill', chosenAt: 'c1'}), now: () => now, started, token: () => 't', notify: (...args) => notices.push(args), stop: () => false, log: () => {}});
   assert.deepEqual(await controller.sweepInterrupted(), [], 'nothing handed over');
   assert.deepEqual(asked, [['s1', {quit: true, kept: true}]]);
   assert.deepEqual([notices, records.s1.background.state, records.s1.background.restored], [[], 'queued', true], 'the card says it is coming back, no "app was closed"');
   assert.equal(woke.length, 1, 'the browser is asked to fill it now');
   const polled = await controller.handle({action: 'poll', owner: 'o1'});
-  assert.deepEqual(polled.jobs.map(job => job.session), ['s1'], 'its tab opens again');
+  assert.deepEqual(polled.jobs.map(job => [job.session, job.restored]), [['s1', true]], 'its tab opens again, afresh over its dead one');
   assert.deepEqual(reseeded, ['s1'], 'with its cookies put back first');
   assert.equal(asked.length, 1, 'a poll never hands a reopened form over as closed');
   const {proof} = await controller.judgment({background: {session: 's1', owner: 'o1'}, sketch: {url: 'https://jobs.example.test/apply/1'}}, {answer: 'ready', step: 'middle', confidence: 1});

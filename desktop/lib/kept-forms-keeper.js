@@ -9,7 +9,7 @@ const ENDS = new Set(['stopped', 'cancelled', 'posting_gone', 'no_form', 'not_se
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
-/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, settle, reseed, has, sweep}. */
+/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, settle, reseed, launch, has, sweep}. */
 export function createFormKeeper({kept, page, send, read = readHandoff, log = () => {}, readMs = READ_MS}) {
   /** Reads `item`'s held tab into its kept form. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
   async function snap(item) {
@@ -30,6 +30,15 @@ export function createFormKeeper({kept, page, send, read = readHandoff, log = ()
     if (cookies.length) await send('Storage.setCookies', {cookies}).catch(error => log('apply', 'kept cookies not put back', {session: id, error: String(error?.message || error)}));
   }
   /**
+   * The extension's start `job` of one claimed job (`claimed`: its state after the claim, `from`: its state before). A restored form claimed from queued gets its cookies back
+   * before its tab loads, and says `restored` so the extension drops its dead tab's row (extension/background-session.mjs). -> the start to send.
+   */
+  async function launch(job, claimed, from) {
+    if (!claimed?.restoredAt || from !== 'queued') return job;
+    await reseed(job.session);
+    return {...job, restored: true};
+  }
+  /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.
    * It sweeps first, so a sign-in older than a day leaves the files then too, not only at the next start (review of #4853).
    */
@@ -37,5 +46,5 @@ export function createFormKeeper({kept, page, send, read = readHandoff, log = ()
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
     return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
   }
-  return {snap, snapAll, settle, reseed, has: id => !!kept.read(id), sweep: () => kept.sweep()};
+  return {snap, snapAll, settle, reseed, launch, has: id => !!kept.read(id), sweep: () => kept.sweep()};
 }

@@ -1,4 +1,5 @@
 import {HANDOFF} from './background-apply-words.js';
+import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 
 // The background controller's small pure parts, moved out of background-apply-controller.js (18 Dec 2026, its 500 lines were full): the mode a batch is queued under, the e2e proof of a due check, and the stall sweep's timer.
 
@@ -23,6 +24,8 @@ export function watchStalled(sweep, {every = 30000, set = setInterval, clear = c
   const timer = set(() => { Promise.resolve().then(sweep).catch(onError); }, every);
   return () => clear(timer);
 }
+/** When a ready job's Full automation wait runs out: its ready time plus the batch's wait (`settings.auto.waitMin`, else the default); 0 when it is not ready. */
+export const dueAtOf = (state, settings) => (state.readyAt ? state.readyAt + (settings?.auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0);
 /** Only an extension request can supply the e2e proof that it looked at this due job (`at`: the controller's clock now); app clock wakes are not evidence. -> the decision, or null. */
 export function decisionForPoll(state, dueAt, via, at) {
   if (process.env.JOBADABRA_E2E !== '1' || via !== 'extension' || state.mode !== 'auto' || !dueAt) return null;

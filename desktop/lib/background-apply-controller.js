@@ -22,7 +22,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
-import {batchSettings, decisionForPoll} from './background-apply-batch.js';
+import {batchSettings, decisionForPoll, dueAtOf} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 
 
@@ -218,7 +218,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function commandsForPoll(item, found, commands, via) {
     if (!found) return;
     let {state} = found;
-    const dueAt = state.readyAt ? state.readyAt + (found.current.auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0;
+    const dueAt = dueAtOf(state, found.current);
     const decision = decisionForPoll(state, dueAt, via, now());
     if (HANDOFF.has(state.state)) { commands.handoffs.push({session: item.id, reason: state.reason, reveal: state.reason !== 'captcha_preflight'}); cache(item, state, decision); return; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (state.state === 'submitting') return;
@@ -228,9 +228,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const claim = await store.claim(item.url, item.id, owner);
       if (claim.ok) {
         if (state.state === 'queued') commands.active++;
-        const restored = !!claim.state.restoredAt && state.state === 'queued';   // a restored form: its cookies back before its tab loads, and the extension drops its dead tab's row
-        if (restored) await keeper.reseed(item.id);
-        commands.filling = true; state = claim.state; commands.jobs.push({session: item.id, url: sessionTabUrl(item.url, item.id), mode: state.mode, ...(restored ? {restored: true} : {})});
+        commands.filling = true; commands.jobs.push(await keeper.launch({session: item.id, url: sessionTabUrl(item.url, item.id), mode: claim.state.mode}, claim.state, state.state)); state = claim.state;
       }
     }
     cache(item, state, decision);
