@@ -13,6 +13,7 @@ import {log as appLog, logFile} from './log.js';
 
 export function createAppUpdates(ctx) {
   const {Menu, app, dialog, getStorage, getTelemetry, toWindow, track, getWindow, isDemo = () => false, openExternal = () => {}, zoom = null, windowsStore = process.windowsStore} = ctx;
+  const up = ctx.updater || updater;   // lib/updater.js; a test gives a stand-in
   const storage = {settings: () => getStorage().settings(), saveSettings: patch => getStorage().saveSettings(patch)};   // storage is made after this runs: every use goes through the getter
   let updateOffer = null;  // the newer stable release, when there is one (lib/updater.js)
   let updateCheckedAt = null;  // the last check that reached GitHub (Settings → Diagnostics shows it)
@@ -30,13 +31,16 @@ export function createAppUpdates(ctx) {
   const testerOn = () => betaOn() || testOn();
   // The tester's run-log switch. Saved as `alphaLogs` before 0.5: that choice still counts until the switch is touched.
   const testerLogsOn = () => { const s = storage.settings(); return (s.testerLogs ?? s.alphaLogs) === true; };
-  async function checkForUpdate(asked = false) {
+  // `told`: the caller shows this offer itself (Menu → Check for Updates…), so the window's own once-per-version pop-up (renderer/update-ready.js) is marked as told and never opens beside it
+  // (owner, 18 Dec 2026, 0.9.68: "it shows two popups. One after another").
+  async function checkForUpdate(asked = false, {told = false} = {}) {
     // From source there is nothing to update, except under the e2e's fake release server (JOBADABRA_E2E_UPDATES_URL): the update flow is tested on the real check.
     if (FROM_SOURCE && !(process.env.JOBADABRA_E2E && process.env.JOBADABRA_E2E_UPDATES_URL)) return asked ? {ok: true, offer: null, current: app.getVersion(), fromSource: true} : null;
     if (FROM_STORE) return asked ? {ok: true, offer: null, current: app.getVersion(), fromStore: true} : null;
     try {
-      updateOffer = triedBefore(await updater.check(app.getVersion(), {channel: channel()}));
+      updateOffer = triedBefore(await up.check(app.getVersion(), {channel: channel()}));
       updateCheckedAt = new Date().toISOString();
+      if (updateOffer && told) storage.saveSettings({updateTold: updateOffer.version});   // before the window hears of it: its claim then answers false
       if (updateOffer) { appLog('update', `available: ${updateOffer.version}`); toWindow('update', updateOffer); }
       return {ok: true, offer: updateOffer, current: app.getVersion()};
     } catch (error) {
@@ -44,12 +48,13 @@ export function createAppUpdates(ctx) {
     }
   }
   // The last update this install started, and what became of it, read back at the next check: it runs after the app has quit,
-  // so only this start can tell. The same version still here means it didn't install (9 Oct 2026: Windows looped "Update to
+  // so only a LATER start can tell. The same version still here means it didn't install (9 Oct 2026: Windows looped "Update to
   // 0.6.15" → closes → 0.6.11 again); that offer then opens the download page instead of the same failing round.
-  let triedLogged = false;
+  // An install THIS run started is still under way, never judged (18 Dec 2026, 0.9.68: the 5-minute check 16 s into the download called it "did not take effect").
+  let triedLogged = false, startedHere = false;
   function triedBefore(offer) {
     const tried = storage.settings()?.updateTried;
-    if (!tried) return offer;
+    if (!tried || startedHere) return offer;
     const current = app.getVersion();
     if (current !== tried.from) {
       if (!triedLogged) appLog('update', `installed: ${tried.from} → ${current}`);
@@ -62,7 +67,7 @@ export function createAppUpdates(ctx) {
   }
   const parentWindow = () => (getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined);
   // The channel switch shared by the menu and Settings → Diagnostics; a change redraws the menu's radio and tells the window to redraw its switches.
-  const channels = createUpdateChannel({app, dialog, storage, updater, isLocked: () => isDemo() || NO_SELF_UPDATE, checkForUpdate: () => checkForUpdate(),
+  const channels = createUpdateChannel({app, dialog, storage, updater: up, isLocked: () => isDemo() || NO_SELF_UPDATE, checkForUpdate: () => checkForUpdate(),
     installUpdate: () => installUpdate(), setUpdateOffer: value => { updateOffer = value; }, parentWindow,
     onChange: () => { buildMenu(); toWindow('updateChannel', channels.current()); }});
   // Menu → Update Channel → a channel: switch (asked first), then the same answer as Check for Updates…, with Update now when a build is there.
@@ -88,7 +93,13 @@ export function createAppUpdates(ctx) {
     track('setup_step', {step: event.step, minutes: event.minutes});
   }
 
-  async function installUpdate() {
+  // One install at a time: a second Update now (the menu's dialog and the window's pop-up, or two clicks) joins the running one (18 Dec 2026: 0.9.68 "started" twice, 4 s apart).
+  let installing = null;
+  function installUpdate() {
+    if (!installing) installing = startInstall().finally(() => { installing = null; });
+    return installing;
+  }
+  async function startInstall() {
     if (FROM_SOURCE) return {ok: false, text: t('native.updateFromSource')};
     if (FROM_STORE) return {ok: false, text: t('native.updateFromStore')};
     if (!updateOffer) return {ok: false, text: t('native.updateNone')};
@@ -98,22 +109,24 @@ export function createAppUpdates(ctx) {
         text: t('native.updateManual', {version: updateOffer.version})};
     }
     try {
+      startedHere = true;
       storage.saveSettings({updateTried: {to: updateOffer.version, from: app.getVersion()}});
       appLog('update', `install ${updateOffer.version} over ${app.getVersion()}: started`);
-      await updater.install(updateOffer, {exe: app.getPath('exe'), logFile: logFile(),
+      await up.install(updateOffer, {exe: app.getPath('exe'), logFile: logFile(),
         onStep: (text, key) => { appLog('update', `install ${updateOffer.version}: ${text}`); toWindow('updateStep', updateStepText(text, key)); },
         quit: () => { appLog('update', `install ${updateOffer.version}: quitting so the new version can be put in place`); askedBy('update'); app.quit(); },
-        explain: async update => { await dialog.showMessageBox(parentWindow(), updater.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
+        explain: async update => { await dialog.showMessageBox(parentWindow(), up.windowsExplanation(update)); }});  // the quit dialog still asks if a job runs; the swap waits for the app to close
       return {ok: true};
     } catch (error) {
       appLog('update', `install failed: ${error.message}`);
+      startedHere = false;
       storage.saveSettings({updateTried: null});   // it never got to quit: nothing to read back at the next start, or the offer reads as "did not take" (#333)
       return {ok: false, text: displayText(error, error.message), url: updateOffer.url};
     }
   }
   // Menu → Check for Updates…: always answers (up to date, an update to install, or why it couldn't check).
   async function checkForUpdatesNow() {
-    const shown = appMenu.answer(await checkForUpdate(true), app.getVersion());
+    const shown = appMenu.answer(await checkForUpdate(true, {told: true}), app.getVersion());
     const parent = parentWindow();
     const {response} = await dialog.showMessageBox(parent, {popup: 'update-ready', type: shown.type, message: shown.message, detail: shown.detail,
       buttons: shown.buttons, defaultId: 0, cancelId: shown.buttons.length - 1});
