@@ -188,7 +188,8 @@ function drawCard(item) {
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
-  $('ss-next-state').textContent = card.meta;
+  // Why (coordinator 27, 18 Dec 2026, render): the ticker of a session drawn before (sessions.js ticking: data-since) went on rewriting this line, so a closed form read "working for 1934h".
+  const state = $('ss-next-state'); delete state.dataset.since; delete state.dataset.prefix; state.textContent = card.meta;
   $('ss-stage').replaceChildren(...(card.pill ? [pill(card.pill[0], card.pill[1], {dot: true})] : []));   // none: its title says the state already
   $('ss-form-state').replaceChildren();
   v.root.dataset.frame = card.frame;

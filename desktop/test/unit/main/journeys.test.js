@@ -9,6 +9,7 @@ import './journeys-fill-twice.test.js';
 import './journeys-email-buttons.test.js';
 import '../../journeys-profile.js';
 import '../../journeys-cover-letter-notice.js';
+import '../../journeys-kept-handoff.js';
 import '../../journeys-eligibility.js';
 import '../../journeys-popup.js';
 import '../../journeys-linkedin-refresh.js';
