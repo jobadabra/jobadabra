@@ -18,7 +18,7 @@ const ME = {contact: PROFILE, resume: RESUME};
 // Chrome and HTTP are the boundaries: page callbacks run against these deterministic page helpers.
 async function run(options = {}, scenario = {}) {
   const saved = {chrome: globalThis.chrome, fetch: globalThis.fetch, window: globalThis.window, document: globalThis.document};
-  const calls = [], fills = [], steps = [], requests = [], session = {...scenario.cache}, local = {};
+  const calls = [], fills = [], steps = [], requests = [], session = {...scenario.cache}, local = {...scenario.legacySettings};
   const form = scenario.form || [QUESTION];
   let fillCount = 0;
   const record = (name, value) => { calls.push(name); return value; };
@@ -291,4 +291,12 @@ test('a failed kit reread reports the form error without starting an answer requ
   assert.equal(got.result.aiError, 'the form could not be read after the first fill');
   assert.equal(got.fills.length, 1);
   assert.equal(got.requests.filter(item => item.path === '/extension/answer').length, 0);
+});
+
+
+test('an unavailable settings endpoint keeps the saved consent opt-out in both fill passes', async () => {
+  const got = await run({}, {filling: {ok: false}, legacySettings: {acceptConsents: false},
+    me: {...ME, acceptConsents: true}});
+  assert.ifError(got.error);
+  assert.deepEqual(got.fills.map(args => args[4]), [false, false]);
 });

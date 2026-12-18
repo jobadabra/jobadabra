@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import * as review from '../lib/review.js';
+import {fillSettingsRoute} from '../lib/fill-settings.js';
+import {mayAcceptConsents, readFillSettings, withValues} from '../../extension/fill-settings.js';
 
 test('scenario: a form report carries a personal commitment separately from a contact suggestion', () => {
   const label = 'Can you attend our office five days a week?';
@@ -28,4 +30,20 @@ test('scenario: a form report carries a personal commitment separately from a co
     assert.deepEqual(state.personalChoices, [label]);
     assert.deepEqual(state.proposals.map(({label, key}) => ({label, key})), [{label: 'Home town', key: 'location'}]);
   } finally { review._reset(); }
+});
+
+
+test('scenario: a saved consent opt-out survives an older connection and moves when the app supports it', async () => {
+  const legacy = {acceptConsents: false};
+  const chrome = {get: async () => ({...legacy}), remove: async () => { delete legacy.acceptConsents; }};
+  const saved = {};
+  const desktop = fillSettingsRoute({settings: () => ({...saved}), saveSettings: patch => Object.assign(saved, patch)});
+  const older = await readFillSettings({storage: chrome, ask: async () => ({ok: false})});
+  assert.equal(mayAcceptConsents(withValues({}, older), {acceptConsents: true}), false);
+  assert.deepEqual(legacy, {acceptConsents: false});
+
+  const current = await readFillSettings({storage: chrome, ask: async (url, init) => desktop(JSON.parse(init.body))});
+  assert.equal(mayAcceptConsents(withValues({}, current), saved), false);
+  assert.deepEqual(saved, {acceptConsents: false});
+  assert.deepEqual(legacy, {});
 });
