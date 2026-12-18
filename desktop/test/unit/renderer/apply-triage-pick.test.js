@@ -118,7 +118,7 @@ test('every reason the mode table gives is shown translated, never as its raw id
 // L2a (owner 7 Nov 2026, "3 general ones, and have substatus"): the sub-status is the chip's detail; "Can auto-apply" is its own status since 13 Dec 2026.
 test('the statuses: Can auto-apply, Needs you, Couldn\'t read, each with a sub-status in words', () => {
   const look = {eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: null};
-  assert.deepEqual(chipOf({...look, simple: true, why: ''}), {label: 'Can auto-apply', tone: 'good', detail: 'nothing needed from you'});
+  assert.deepEqual(chipOf({...look, simple: true, why: ''}), {label: 'Can auto-apply', tone: 'good', detail: 'No blockers found in the last check'});
   assert.deepEqual(chipOf({...look, captcha: true, simple: false, why: 'captcha'}), {label: 'Needs you', tone: 'warn', detail: 'a check that you are human'});
   assert.deepEqual(chipOf({unreadable: true, why: 'timeout'}), {label: "Couldn't read", tone: 'neutral', detail: 'took too long'});
   assert.deepEqual(chipOf({unreadable: true, why: 'frame'}).detail, 'the form is in a frame');
@@ -134,7 +134,7 @@ test('a simple form that lacks saved details says which, three at most and the r
   assert.equal(chipOf(some(['Phone', 'Street', 'Notice period', 'Postal code', 'City'])).short, '5 details needed');
   assert.equal(chipOf(some(['Phone', 'Street', 'Notice period', 'Postal code', 'City'])).detail, 'needs your details: Phone, Street, Notice period +2');
   assert.equal(chipOf(some(['Phone', 'Phone'])).detail, 'needs your details: Phone', 'the same detail asked twice is said once');
-  assert.equal(chipOf({...look, match: {missing: [], unjudged: 0}}).detail, 'nothing needed from you');
+  assert.equal(chipOf({...look, match: {missing: [], unjudged: 0}}).detail, 'No blockers found in the last check');
 });
 
 test('a form that still lacks an answer, or whose answers were not checked, never reads as automatic', () => {

@@ -18,7 +18,7 @@ const live = {skip: needsElectron.skip};
 const plain = {botCheck: false, loginWall: false, accountCreation: false};
 const CASES = [
   // chip/reason: the words the person reads for that read, written out here (not derived from the renderer's table, which would pass with the table wrong).
-  {name: 'plain, every answer saved', judged: plain, allFactsSaved: true, chip: 'Can auto-apply', reason: 'every answer is a saved fact'},
+  {name: 'plain, every answer saved', judged: plain, allFactsSaved: true, chip: 'Can auto-apply', reason: 'Saved answers matched the fields seen in the last check'},
   {name: 'plain, an answer not saved', judged: plain, allFactsSaved: false, chip: 'Simple form', reason: 'answers you have not saved'},
   {name: 'bot check', judged: {...plain, botCheck: true}, chip: 'Needs you', reason: 'a check that you are human'},   // was the raw id 'captcha' (#3548 review)
   {name: 'login wall', judged: {...plain, loginWall: true}, chip: 'Needs you', reason: 'login wall'},
