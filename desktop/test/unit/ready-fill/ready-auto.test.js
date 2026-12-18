@@ -147,6 +147,25 @@ test('a refusal for good (the site\'s 404) holds for this app version, across re
   assert.equal(tries, 2, 'a new version asks once more');
 });
 
+// Review of #4878: a refusal kept with the version must not outlive the cause (the site's switch turned on, the owner's secrets re-set): after a day the site is asked
+// again (no CV); a yes sends once, a no keeps it another day.
+test('a kept refusal holds a day at most: then the site is asked again, and a yes sends', async () => {
+  let clock = evening().getTime(), owner = false, asked = 0;
+  const isOwner = async () => { asked += 1; return owner; };
+  const first = setup({now: () => new Date(clock), isOwner});
+  await first.auto.check('app start');
+  assert.equal(asked, 1);
+  clock += 23 * 3600_000;
+  const later = setup({now: () => new Date(clock), isOwner, storage: first.storage});
+  await later.auto.check('app start');
+  assert.equal(asked, 1, 'within the day: not asked again');
+  clock += 2 * 3600_000; owner = true;
+  const nextDay = setup({now: () => new Date(clock), isOwner, storage: first.storage});
+  await nextDay.auto.check('app start');
+  assert.equal(asked, 2, 'a day later: asked again');
+  assert.equal(nextDay.sends.length, 1, 'the site knows the install now: it sends');
+});
+
 test('the site is asked first: an install it does not know as the owner\'s sends nothing, and that holds for this version', async () => {
   let asked = 0;
   const {auto, sends, logs} = setup({isOwner: async () => { asked += 1; return false; }});

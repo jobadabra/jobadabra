@@ -9,9 +9,11 @@ const QUIT_WAIT_MS = 15000;   // a quit waits at most this long for the last sen
 // Why (17 Dec 2026, owner's app.log: a full 35 s job-list read every 5 min): a refused send was never kept, so each check sent the same list again. The same list is tried again after this.
 export const FAILED_WAIT_MS = 60 * 60 * 1000;
 // Why (17 Dec 2026, coordinator 27 on the owner's app.log: "sent by itself (every few minutes)" refused 52 times, 13:28-17:55, "Full automation from the cloud is not available
-// yet"): the site's 404 (its switch is off) is an answer for good, not a busy moment. A 402 (Pro only, or a credit used up, lib/ready-site.js) can change within a run: it keeps the hourly wait. The timer stops for the rest of this app's run; a lock, sleep or quit
-// still tries once each, and a restart tries again.
+// yet"): the site's 404 (its switch is off) is an answer for good, not a busy moment. A 402 (Pro only, or a credit used up, lib/ready-site.js) can change within a run: it keeps the hourly wait. Since QA #19 (18 Dec 2026) an answer
+// for good holds on every check (the Mac leaving too) and across restarts of this version, for REFUSED_HOLD_MS at most; then the site is asked again, with no CV (review of #4878).
 export const LASTING = new Set([404]);
+/** How long a refusal for good holds before the site is asked again (no CV): a day, so a cause that went away (a switch on, the owner's secrets re-set) does not wait for a release. */
+export const REFUSED_HOLD_MS = 24 * 60 * 60 * 1000;
 
 // Why (QA #19, 18 Dec 2026, the owner's 0.9.65 log: the same 9-job send refused at every app start of each build): a refusal for good is kept in the settings with the app
 // version, so a restart does not send the same CVs again; a new version asks once more. Before any CV leaves, the site is asked whether it knows this install as the owner's.
@@ -22,7 +24,7 @@ export const LASTING = new Set([404]);
 // -> {check(why): sends when tonight's list differs from the one last sent, one at a time, never throws; record(codes, result): a send made by hand}.
 export function createAutoSend({storage, eligible, tonight, sendNow, isOwner = async () => true, version = () => '', now = () => new Date(), log = () => {}}) {
   let running = null;
-  let failed = null;   // the list last refused, when, and whether for good: the timer waits FAILED_WAIT_MS (or for good) before sending again (a lock, sleep or quit still tries)
+  let failed = null;   // the list last refused, when, and whether for good: the timer waits FAILED_WAIT_MS (or, for good, REFUSED_HOLD_MS on every check) before sending again
   const ready = () => storage.settings().ready || {};
   // A send made by hand (Fill tonight): recorded, so the next check knows it is up to date and does not send it again.
   const keepRefused = (at, error) => storage.saveSettings({ready: {...ready(), refused: {version: version(), at: at.toISOString(), error: String(error || '').slice(0, 200)}}});
@@ -34,7 +36,8 @@ export function createAutoSend({storage, eligible, tonight, sendNow, isOwner = a
     const at = now(), {night, fillAt} = nightOf(at);
     if (at >= new Date(fillAt)) return {skipped: 'tonight\'s fill time has passed'};
     if (ready().ranNight === night) return {skipped: 'tonight\'s night already started'};
-    if (failed?.lasting || ready().refused?.version === version()) return {skipped: 'refused for good'};   // any list, any moment: the site's answer holds for this version
+    const kept = ready().refused, holds = since => at - since < REFUSED_HOLD_MS;
+    if ((failed?.lasting && holds(failed.at)) || (kept?.version === version() && holds(Date.parse(kept.at)))) return {skipped: 'refused for good'};   // any list, any moment: for this version, a day at most
     const list = [...(await tonight())], codes = list.map(job => job.code).sort();
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
