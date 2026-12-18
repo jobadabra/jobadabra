@@ -1,5 +1,6 @@
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
+import {isLive} from './session-state.js';
 import {t} from '../i18n/index.js';
 // Apply triage's pure parts (spec 2026-10-30-apply-triage, PR B): which jobs the popup picks (the best N not checked before), and the chip each read shows. No window, no I/O.
 import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
@@ -63,6 +64,12 @@ export function chipOf(read) {
   const reasonKey = {'not eligible': 'triageIneligible', 'login wall': 'triageLogin', 'asks you to create an account': 'triageAccount', 'answers you have not saved': 'triageUnsaved', 'every answer is a saved fact': 'triageFacts', captcha: 'triageCaptcha', check: 'triageCheck', 'a simple form': 'triageSimple', 'no form': 'triageNoForm', 'not a simple form': 'triageNotSimple'}[reason];
   return {...CHIPS[mode], detail: reasonKey ? t(`helperTail.${reasonKey}`) : reason};
 }
+
+/**
+ * The readiness chip a job row shows: its session's word when it has one (`live`, the job's session or null), else chipOf(read). Pure.
+ * Why (owner's QA report, 18 Dec 2026, item 13): "nothing needed from you" from an earlier check sat beside the session's "Needs you"; the session is the newer evidence.
+ */
+export const rowChipOf = (read, live) => (live && isLive(live) ? {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')} : chipOf(read));
 
 // Why (30 Oct 2026, owner's "go" on the measured read): one real form-judge call on the Claude plan took 49 s wall; a first check has no timings yet, so the guess is a minute a job and says so.
 const FIRST_GUESS_SECONDS = 60;

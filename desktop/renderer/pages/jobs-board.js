@@ -13,6 +13,7 @@ import {openJobPanel} from './job-panel.js';
 import {toastMessage} from './startup.js';
 import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
+import {sessionFor} from './sessions.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
 import {jobPlace} from '../targets.js';
@@ -46,7 +47,7 @@ function card(job) {
   // tooltip, the list and the job's page (an applied or inbound card has no apply read).
   if (parts.triage) {
     const chips = el('div', 'chip-row');
-    chips.append(triageChip(job, {detail: false}));
+    chips.append(triageChip(job, {detail: false, live: sessionFor(job.url)}));   // a session wins over the earlier check (QA report item 13, 18 Dec 2026)
     const account = accountChip(readOf(job.url), job.apply_route);
     if (account) chips.append(account);
     const rights = euRightsChip(job);

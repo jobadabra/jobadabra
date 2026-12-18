@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {chip} from '../components.js';
 import {$} from './core.js';
-import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh} from '../apply-triage-pick.js';
+import {KEEP_TIMINGS, chipOf, estimateOf, pickForTriage, pickWhenFresh, rowChipOf} from '../apply-triage-pick.js';
 import {postingGone} from '../open-to-apply.js';
 import {listReady} from './jobs-state.js';
 import {heldAfterList} from '../apply-readiness-read.js';
@@ -35,8 +35,8 @@ export function keepStored(jobs = []) {
 }
 
 /** The chip for a job's row on the board: the mode of its last read, or "Not checked". */
-export function triageChip(job, {detail: withDetail = true} = {}) {   // detail false: the value only (a narrow board card); the detail stays in the tooltip
-  const {label, tone, detail, short} = chipOf(readOf(job?.url));
+export function triageChip(job, {detail: withDetail = true, live = null} = {}) {   // detail false: the value only (a narrow board card); live: the job's session, which wins over its last read (rowChipOf)
+  const {label, tone, detail, short} = rowChipOf(readOf(job?.url), live);
   return chip(label, {tone, detail: withDetail ? short || detail : '', title: detail || t('pagesJobsFinal.notReadYet')});   // one short line; the whole detail is the tooltip
 }
 
