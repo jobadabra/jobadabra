@@ -10,7 +10,7 @@ import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
 import {AI_BUSY, groupWarnings, humanError, limitedJobs, plainError, sentences} from '../run-warnings.js';
-import {aiLimitHead, failedOutcome, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun} from '../run-status.js';
+import {aiLimitHead, failedOutcome, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun, queueScoreResult} from '../run-status.js';
 import {el} from '../components.js';
 import {parseRunMessage} from '../run-cards.js';
 import {parseVisits} from '../visits-card.js';
@@ -239,7 +239,7 @@ function outcomeOf(run, fresh) {
   const problem = problemOf(run);
   if (problem) return problem;
   if (fresh) return newWords(fresh);   // a search the Jobs screen counts too: its words, never the row's own count (owner, 8 Dec 2026)
-  return doneOf(run);
+  return run.result || queueScoreResult(run) || doneOf(run);  // Preserve an explicit result from Search runs.
 }
 // Why a run did not finish as asked (stopped, interrupted, not connected, a problem, the AI limit, failed), or ''. Split out of outcomeOf as a pure move.
 function problemOf(run) {
@@ -259,7 +259,6 @@ function problemOf(run) {
 }
 // What a run that finished did: its own result line, the mail counts, a one-off job's line, a search's count.
 function doneOf(run) {
-  if (run.result) return run.result;  // a run read from Notion ⏱️ Search runs says it itself
   if (unsavedRun(run)) return t('pagesExtraCommon.resultNotSaved');   // the pill says No result (run-status.js)
   if (kindOf(run) === 'mail') {
     if (run.off) return t('pagesExtraCommon.gmailNotConnected');
