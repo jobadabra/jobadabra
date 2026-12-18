@@ -1,6 +1,12 @@
 {
   "_": "Each AI prompt and the fixed case set that protects it (tools/prompt-cases.mjs; owner, 27 Oct 2026: a prompt change adds the case it fixed, and the set replays on any prompt change). live: manual workflow_dispatch only; compares the selected ref with main on Haiku 5.5 through the API key (.github/workflows/prompt-cases.yml), not a PR check. A prompt in no set: its change says 'Prompt-case: none <why>' until it gets one.",
   "sets": {
+    "salary-market": {
+      "live": false,
+      "about": "Which salary fact of Your details is for a job's market (lib/salary-markets.js; owner's 0.9.71 retest A11): a London job and \"Salary expectation, United Kingdom\"; offline checks with a stub client that only a listed label is kept and the AI sees no amount.",
+      "cases": ["desktop/test/unit/main/salary-markets.test.js", "desktop/test/unit/renderer/salary-market.test.js"],
+      "prompts": {"desktop/lib/salary-markets.js": ["INSTRUCTIONS"]}
+    },
     "employer-name": {
       "live": false,
       "about": "Whether a company name on a job ad is a real employer (owner, 15 Dec 2026): a job board's test ad, \"Please do not apply!\", was offered as a site to read; offline stub checks of what is kept.",
