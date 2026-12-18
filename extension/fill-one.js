@@ -14,11 +14,11 @@ export async function fillOne({tabId, target, top = true, label, value, expires 
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
   // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
   for (let waited = 0; busy() && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300));
-  let result = await run();
+  let result = await run() || {ok: false};
   if (result.missing && Date.now() < expires) {
     await chrome.scripting.executeScript({target, world: 'MAIN', func: () => { window.__jobadabraNoGuard = true; }});
     await chrome.scripting.executeScript({target, world: 'MAIN', files: PAGE_FILES});
-    result = await run();
+    result = await run() || {ok: false};
   }
   // A menu armed with the app's choice (the one that means the same: "Suisse" for "+41") is picked at once when "Fill drop-down menus too" is
   // on, as during the fill; it used to wait for your click every time (owner, 8 Oct 2026: "why are we always stopped at this field?").
