@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {CHECK_LIMIT_MS, armCheck, settleAttempt} from '../../../renderer/use-attempt.js';
+import {CHECK_LIMIT_MS, armCheck, isCurrent, settleAttempt} from '../../../renderer/use-attempt.js';
 
 const LABEL = 'Expected salary (GBP)';
 const atPress = {pending: [LABEL]};
@@ -49,4 +49,16 @@ test('the time limit is armed when Use is pressed, so a fill that never answers 
   assert.equal(timers.has('job|salary'), false, 'the fired timer is forgotten');
   const source = fs.readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
   assert.ok(source.indexOf('armCheck(timers, key') < source.indexOf('await window.pilot.sessionFillField'), 'armed before the fill is awaited');
+});
+
+test('an answer from a superseded Use never overwrites the newer attempt (Codex review on #4926)', () => {
+  assert.equal(isCurrent({state: 'waiting', at: 2000}, 1000), false, 'a newer Use was pressed: the old answer is ignored');
+  assert.equal(isCurrent({state: 'failed', timedOut: true, at: 1000}, 1000), true, 'the same attempt, timed out: its late answer still lands');
+  assert.equal(isCurrent(undefined, 1000), false);
+  const source = fs.readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
+  const press = source.slice(source.indexOf('await window.pilot.sessionFillField'));
+  for (const awaited of ['sessionFillField', 'saveContactField']) {
+    const after = press.slice(press.indexOf(awaited));
+    assert.ok(after.indexOf('isCurrent(used.get(key), at)') < after.indexOf('used.set(key'), `checked after ${awaited}, before any write`);
+  }
 });

@@ -11,7 +11,7 @@ import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
-import {armCheck, settleAttempt} from '../use-attempt.js';
+import {armCheck, isCurrent, settleAttempt} from '../use-attempt.js';
 
 // What the row needs besides the form's report, asked once per window and kept: your details, the CV's proposals, and which detail a
 // label asks for (Claude reads the labels the extension doesn't know: lib/contact-keys.js).
@@ -96,10 +96,11 @@ export function proposedRow(item, label, proposal) {
     used.set(key, {state: 'waiting', value, at, report});
     armCheck(timers, key, at, renderSessionPage);   // the limit runs even when nothing redraws while the fill is awaited
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
+    if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
     if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
     if (!filled?.ok) {
       const error = filled?.error || t('pagesSession.fillFailed');
-      used.set(key, {state: 'failed', value, error});
+      used.set(key, {state: 'failed', value, error, at});
       renderSessionPage();
       return;
     }
@@ -114,7 +115,8 @@ export function proposedRow(item, label, proposal) {
         if (kept) contact = {...contact, [proposal.key]: value};
       }
     }
-    used.set(key, {state: 'filled', value, kept, report});
+    if (!isCurrent(used.get(key), at)) return;
+    used.set(key, {state: 'filled', value, kept, report, at});
     picks.forget(key);
     renderSessionPage();
   });

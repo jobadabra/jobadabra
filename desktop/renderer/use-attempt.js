@@ -34,3 +34,6 @@ export function armCheck(timers, key, at, redraw, {now = Date.now(), later = set
   if (timers.has(key)) return;
   timers.set(key, later(() => { timers.delete(key); return redraw(); }, Math.max(0, at + CHECK_LIMIT_MS - now)));
 }
+
+/** Pure: whether a Use answer still belongs to the attempt drawn now (its press time `at`); an answer from a superseded attempt is ignored (Codex review on #4926). */
+export const isCurrent = (entry, at) => !!entry && entry.at === at;
