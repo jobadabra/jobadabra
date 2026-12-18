@@ -487,4 +487,5 @@ test('a row says Chrome paused its tab only while the app lists it paused', asyn
   assert.equal(chromePaused({...item, outcome: 'submitted', live: false}, {known: true, paused: ['s1']}), false, 'a submitted application is never paused');
   assert.equal(chromePaused(item, null), false);
   assert.match(readScreenSource(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8'), /if \(chromePaused\(item, shared\.formsOpen\)\) return \[/, 'the row\'s pill says it');
+  assert.match(readScreenSource(new URL('../../../renderer/pages/activity.js', import.meta.url), 'utf8'), /if \(pausedMoved\) renderDock\(\)/, 'the sidebar\'s Needs you count follows a paused tab (Codex review on #4937)');
 });
