@@ -88,6 +88,17 @@ test('Gmail check: the interview prep message reads as the interview card, not l
   assert.equal(mail.interview.where, 'https://meet.example.com/x', lookAt('mail_prep'));
 });
 
+test('Gmail check: a reminder with a place and a call keeps both; a lead\'s line with no role keeps its company and what it said', () => {
+  const prep = parseMailReport(said.mail_prep_place, 'Gmail check: 1 new email(s) read, 0 update(s) recorded', []);
+  assert.deepEqual([prep.interview.where, prep.interview.summary], ['Geneva', 'https://meet.example.com/x'], lookAt('mail_prep_place'));
+  const lead = parseMailReport(said.mail_lead, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
+  assert.deepEqual(lead.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme', '', 'Can you share your availability?']], lookAt('mail_lead'));
+  // The e-mail's own row names the job "Acme — Reply from Acme": the role-less outcome lands on it, not on a second card.
+  const {results} = mailResults({...lead, emails: [{subject: 'Hi', sender: 'Acme', time: '', action: 'recorded', by: 'Acme — Reply from Acme', changes: ''}]});
+  assert.equal(results.length, 1, lookAt('mail_lead'));
+  assert.equal(results[0].outcome?.summary, 'Can you share your availability?', lookAt('mail_lead'));
+});
+
 test('Gmail check: the updates message and the "no new emails" message give no raw headings as notes', () => {
   for (const name of ['mail_updates', 'mail_none']) {
     const mail = parseMailReport(said[name], 'Gmail check: 0 new email(s) read, 0 update(s) recorded', []);

@@ -41,12 +41,15 @@ const OUTCOME = /^([^·]+?)\s+·\s+(.+?)\s+·\s+([^·]+)$/;
 const GROUP = /^(Offers|Interviews|Replies|Rejections|Applications received|Marked applied|Transcripts|Other|Which job is this for\?)\s+\(\d+\)$/;
 const GROUP_KIND = {Offers: 'Offer', Interviews: 'Interview', Replies: 'Reply received', Rejections: 'Rejected', 'Applications received': 'Application received',
   'Marked applied': 'Applied', Transcripts: 'Transcript', Other: 'Other'};
-const ITEM = /^•\s+(.+?)\s+·\s+(.+)$/;
+// "• Acme: <what it said>" has no role (a recruiter lead's role named the sender again): the role is '', so the line still finds its
+// e-mail's row, "Acme — Reply from Acme", by the company (review, 19 Dec 2026).
+const ITEM = /^•\s+(.+?)(?:\s+·\s+|:\s+)(.+)$/;
+const ROLELESS = /^•\s+[^·:]+?:\s/;
 function groupItem(kind, line) {
   const [, company, rest] = ITEM.exec(line) || [];
   if (!company) return null;
   const parts = rest.split(/\s+·\s+/), when = WHEN_PART.test(parts.at(-1)) && parts.length > 1 ? parts.pop() : '';
-  const [role, ...said] = parts.join(' · ').split(/:\s+/);
+  const [role, ...said] = ROLELESS.test(line) ? ['', parts.join(' · ')] : parts.join(' · ').split(/:\s+/);
   return {company: company.trim(), role: role.trim(), kind, summary: said.join(': ').trim() || when, details: []};
 }
 const WHY = /Why rejected\s+·\s+(.+?):\s+([^():]+?)\s+\((low|medium|high)\)\.\s*(.*)$/u;
@@ -251,6 +254,19 @@ function readPrep(line, reading, report) {
   return 'meeting';
 }
 
+// A line under the meeting (the reminder's own lines): who joins, the call's link, the event, the place. -> whether it was one.
+function readMeeting(line, interview) {
+  if (!interview) return false;
+  const call = JOIN.exec(line);
+  // A place and a call: the place stays the where, the call's link goes beside it (the panel shows "where · summary"; review, 19 Dec 2026).
+  if (call) { if (interview.where) interview.summary ||= call[1]; else interview.where = call[1]; return true; }
+  const people = PEOPLE.exec(line);
+  if (people) { interview.people = people[1].split(/\s*[,;]\s*/).map(name => name.trim()).filter(Boolean); return true; }
+  if (!interview.summary) { interview.summary = line; return true; }
+  if (!interview.where) { interview.where = line; return true; }
+  return false;
+}
+
 // A line of the grouped updates card: a group's heading, one of its e-mails, or its next step. -> what the parser reads next,
 // or '' when the line is none of them. The "which job?" group is skipped whole: each e-mail's own row asks it.
 const ENDS_AT_BLANK = /^(?:outcome|asked|group:.*)$/;
@@ -295,17 +311,7 @@ export function parseMailReport(message, result = '', fromRow = []) {
     if (topic && reading === 'topics') { report.topics.push(topic[1]); continue; }
     const step = NEXT_STEP.exec(line);
     if (step) { report.nextSteps.push(...paragraphs(step[1])); reading = 'next'; continue; }
-    if (reading === 'meeting' && report.interview) {
-      const call = JOIN.exec(line);
-      if (call) { report.interview.where ||= call[1]; continue; }
-      const people = PEOPLE.exec(line);
-      if (people) {
-        report.interview.people = people[1].split(/\s*[,;]\s*/).map(name => name.trim()).filter(Boolean);
-        continue;
-      }
-      if (!report.interview.summary) { report.interview.summary = line; continue; }
-      if (!report.interview.where) { report.interview.where = line; continue; }
-    }
+    if (reading === 'meeting' && readMeeting(line, report.interview)) continue;
     if (!fromRow_) {
       const review = assessment(line);
       if (review) { if (!report.assessments.some(seen => seen.job === review.job)) report.assessments.push(review); reading = ''; continue; }

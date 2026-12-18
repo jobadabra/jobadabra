@@ -87,8 +87,9 @@ def item(row, kind, summary='', when=''):
     who, role, group = _who(row), _role(row)[:60], GROUP.get(kind, 'other')
     role = '' if who.lower() in role.lower() else escape(role)
     said = '' if group in QUIET else escape(_brief(summary))
-    tail = f'{role}: {said}' if role and said else role or said
-    return Item(group, cards.raw(' · '.join(part for part in (f'• <b>{escape(who)}</b>', tail, escape(when)) if part)))
+    tail = f'{role}: {said}' if role and said else role
+    head = f'• <b>{escape(who)}</b>' + (f': {said}' if said and not role else '')   # no role: "• Acme: what it said" (the app's parser reads it as no role)
+    return Item(group, cards.raw(' · '.join(part for part in (head, tail, escape(when)) if part)))
 
 
 def question(who, summary, guess='', step=''):
