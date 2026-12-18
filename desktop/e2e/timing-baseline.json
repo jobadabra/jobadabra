@@ -29,6 +29,11 @@
     "elapsedAssertions": 0,
     "clockWaits": 8
   },
+  "journey": {
+    "fixedWaits": 0,
+    "elapsedAssertions": 0,
+    "clockWaits": 1
+  },
   "notion-real": {
     "fixedWaits": 2,
     "elapsedAssertions": 0,

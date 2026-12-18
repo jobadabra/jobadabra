@@ -1,0 +1,85 @@
+name: CI · Application journey (start to Sent)
+# The application journey, end to end on the built app (spec docs/superpowers/specs/2026-12-19-apply-journey-finish-line.md; suite desktop/e2e/suites/journey.mjs):
+# yesterday's application with one question left, finished in Background and in Full automation, live and after a relaunch, on the suite's own practice forms
+# (never an employer, never the owner's app or data). Its report: journey-report.json (artifact) and a table in this run's Summary.
+# Why its own workflow (owner, 18 Dec 2026: "Both, if this will be a source of slowness and unreliability, then let's avoid adding this to be CI. Let's add it to master CI or
+# scheduled workflows... or manually CI/local jobs"): never a PR check and never the beta gate; after a merge that touches the app, each night, and by hand
+# (`gh workflow run apply-journey.yml`, or locally `cd desktop && npm run journey -- --app <the built app's binary>`).
+# A step with a known finding is expected red (its expectedRed mark): its red keeps the job green, and its pass turns the job red until the PR that fixes it removes the mark.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'extension/**'
+      - 'requirements.txt'
+      - 'src/**'
+      - '.github/workflows/apply-journey.yml'
+  schedule:
+    - cron: '17 3 * * *'   # each night, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apply-journey-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}   # a newer merge replaces a run still going; a night or by-hand run finishes
+
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts/journey
+      E2E_STORE: sqlite
+      E2E_SEED: '0'
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 5
+      - uses: actions/setup-node@v5
+        timeout-minutes: 5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        timeout-minutes: 5
+        with:
+          python-version: '3.12'
+      - name: Electron's zip from the cache (a GitHub 504 only hits a cold cache)
+        timeout-minutes: 5
+        uses: ./.github/actions/electron-cache
+      - name: Install the app
+        timeout-minutes: 5
+        working-directory: desktop
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Build the app as people get it (unpacked Linux build of this commit)
+        timeout-minutes: 15
+        working-directory: desktop
+        run: |
+          node scripts/stage.mjs --app
+          npx electron-builder --linux dir --publish never -c.linux.executableName=jobadabra-journey
+          echo "E2E_APP_EXECUTABLE=$PWD/dist/linux-unpacked/jobadabra-journey" >> "$GITHUB_ENV"
+      - name: Install the tests
+        timeout-minutes: 5
+        working-directory: desktop/e2e
+        run: npm ci || npm install
+      - name: Python packages the engine needs
+        timeout-minutes: 5
+        run: pip install --quiet -r requirements.txt
+      - name: A virtual display and Electron's libraries
+        timeout-minutes: 5
+        run: bash tools/apt-install.sh xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0 libxss1 fonts-noto-color-emoji fonts-dejavu-core
+      - name: Run the journey on the built app
+        timeout-minutes: 30
+        working-directory: desktop/e2e
+        run: xvfb-run -a --server-args='-screen 0 1440x900x24 -noreset' node suite.mjs journey
+      - name: Keep the report and the evidence
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v5
+        with:
+          name: apply-journey-report
+          path: ${{ env.E2E_ARTIFACTS }}
+          retention-days: 14
