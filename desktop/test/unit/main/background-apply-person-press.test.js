@@ -76,3 +76,20 @@ test('a confirmed outcome of the person\'s press is a receipt', async () => {
   const done = await r.store.humanReceipt(URL, SESSION, OWNER, NOW);
   assert.equal(done.state, 'receipt_confirmed');
 });
+
+test('after the Send the controller caches it as pressed, so the 3-minute sweep can say Verify outcome with no extension (Codex on #4938)', async () => {
+  const {createBackgroundApplyController} = await import('../../../lib/background-apply-controller.js');
+  const record = {id: 's1', url: URL, background: {state: 'ready_for_review'}, outcome: ''}, asked = [];
+  for (const throws of [false, true]) {
+    record.background = {state: 'ready_for_review'};
+    const controller = createBackgroundApplyController({}, {
+      store: {personPress: async (_u, _s, press) => press(), read: async () => ({session: 's1', mode: 'fill', state: 'submitting', attempt: 'a1'}),
+        interrupted: async (url, session, options) => { asked.push([session, options.afterMs]); return null; }},
+      browser: {start: async () => ({owner: 'o'})}, terminals: {list: () => [record], record: id => (id === 's1' ? record : null), report: () => {}, byUrl: () => null}, notify: () => {}});
+    const pressed = controller.submitControl('s1', async () => { if (throws) throw new Error('lost'); return {ok: true}; });
+    if (throws) await assert.rejects(pressed); else assert.deepEqual(await pressed, {ok: true});
+    assert.equal(record.background.state, 'submitting', throws ? 'a press that may have clicked is cached too' : 'cached as pressed');
+    await controller.sweepStalled();
+  }
+  assert.deepEqual(asked.map(([session]) => session), ['s1', 's1'], 'the sweep asks the store about it');
+});

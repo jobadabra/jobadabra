@@ -473,7 +473,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }   // The live view reads only this hidden session's own tab.
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off. With `press`, the Send itself, held as a press (store.personPress).
   async function submitControl(id, press = null) {
-    const item = itemFor(id); if (!item) return press ? {ok: false, why: 'not_ready'} : ''; if (press) return store.personPress(item.url, item.id, press);
+    const item = itemFor(id); if (!item) return press ? {ok: false, why: 'not_ready'} : ''; if (press) { try { return await store.personPress(item.url, item.id, press); } finally { const state = await store.read(item.url).catch(() => null); if (state) cache(item, state); } }   // cached as pressed, so the 3-minute sweep (sweepStalled) can hand it over (Codex on #4938)
     const state = await store.read(item.url);
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
