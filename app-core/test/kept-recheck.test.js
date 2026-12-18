@@ -44,6 +44,8 @@ test('a restored date under "notice period" is checked once and becomes a questi
   const asked = JSON.stringify(first.seen[0].messages);
   assert.ok(asked.includes('notice') && asked.includes('years'), 'the date and the number are asked');
   assert.ok(!asked.includes('"first"'), 'a restored name is not asked again');
+  const sent = JSON.parse(first.seen[0].messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]);
+  assert.deepEqual(sent.map((f) => [f.field, f.kept_value]), [['notice', '2027-02-01'], ['years', '6']], 'each value goes with its question, so a figure saved nowhere is not lost (Codex review on #4933)');
   const notice = body.answers.find((a) => a.field === 'notice');
   assert.equal(notice.value, '', 'a start date is no notice period: it is asked of the person');
   assert.notEqual(notice.use, 'fill', 'never typed: a question for the person in Needs you');
@@ -67,4 +69,15 @@ test('with no AI the restored answers come back as kept, as before', async () =>
   assert.equal(seen.length, 0);
   assert.deepEqual(body.answers.map((a) => [a.field, a.value]), [['notice', '2027-02-01'], ['first', 'Ada'], ['years', '6']]);
   assert.equal(body.answers.some((a) => 'recheck' in a), false, 'the mark never reaches the page');
+});
+
+test('a failed check (a limit, a timeout) gives the restore back as it was, every kept answer, no error (review on #4933)', async () => {
+  const store = keptStore();
+  const { env } = envWith(store);
+  env.aiClient = { messages: { create: async () => { throw Object.assign(new Error('The AI limit is reached.'), { aiLimit: true }); } } };
+  const response = await ask(env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.answers.map((a) => [a.field, a.value]).sort(), [['first', 'Ada'], ['notice', '2027-02-01'], ['years', '6']]);
+  assert.equal(store.kept.notice.recheck, true, 'not checked: asked again on the next restore');
 });

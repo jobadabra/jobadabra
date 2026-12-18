@@ -15,10 +15,18 @@ const plain = ({ recheck, ...answer }) => answer;   // the mark never reaches th
 export function recheckKept(kept, all, canAsk) {
   if (!kept) return null;
   const again = canAsk ? kept.answers.filter((a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim())) : [];
-  const fields = again.map((a) => all.find((f) => f.field === a.field)).filter(Boolean);
+  // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
+  const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && { ...f, kept_value: String(a.value) }; }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label })) };
+  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label })),
+    held: kept.answers.filter((a) => asked.has(a.field)).map(plain) };
 }
+
+/**
+ * The restore as it was before the check, when the check call failed (a limit, a timeout) and only restored answers were asked: every kept answer, no AI
+ * (review on #4933: a failed check must not lose a restore that worked with no AI). -> the response body, or null when other questions were asked too.
+ */
+export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: [...kept.answers, ...kept.held], eligible: true, usd: 0, night: true } : null);
 
 /** The verdicts for the rechecked questions, for env.onKeptChecked: [{field, label, answer}]; a question the AI left out is the person's to answer. */
 export const checkedOf = (kept, answers) => (kept?.rechecked || []).map(({ field, label }) => ({ field, label,
