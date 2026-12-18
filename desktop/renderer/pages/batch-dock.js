@@ -16,6 +16,7 @@ export function setBatch(state, {announce = true} = {}) {
   clearInterval(ticker);
   ticker = shared.applyBatch?.state === 'preparing' ? setInterval(renderDock, TICK_MS) : null;
   renderDock();
+  window.dispatchEvent(new Event('apply-batch-changed'));   // Recent activity's batch row (pages/activity-batch-row.js)
 }
 // The sessions list rebuilds its cards independently of batch updates.
 function showBatchControls() {

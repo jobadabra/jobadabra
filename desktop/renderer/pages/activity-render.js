@@ -30,7 +30,7 @@ import {logOf, quietNews, seeded} from '../live-log.js';
 import {nextRunsOf, showScheduleState} from './connections.js';
 import {$, show} from './core.js';
 import {lastQuestions} from './focus.js';
-import {remembered} from './nav.js';
+import {remembered, openView} from './nav.js';
 import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
@@ -48,6 +48,7 @@ import {splitPartial} from './activity-partial.js';
 import {drawResultTop} from './activity-result-top.js';
 import {resultWords} from '../run-result-card.js';
 import {drawResultBottom} from './activity-result-bottom.js';
+import {placeBatch} from './activity-batch-place.js';
 export let lastActivity = null;
 const RUNS_PAGE = 8;
 let shownRuns = RUNS_PAGE;
@@ -236,6 +237,7 @@ export function renderActivity(fresh) {
   $('activity-recent').replaceChildren(...groupRuns(recent).flatMap(group => [
     Object.assign(document.createElement('li'), {className: 'recent-group', textContent: group.label}),
     ...group.runs.map(run => { const item = document.createElement('li'); item.append(recentRow(run)); return item; })]));
+  placeBatch($('activity-recent'), {open: () => openView('sessions')});   // the Apply batch is no run: its row is drawn beside them (owner, 18 Dec 2026)
   if (keepFocus) $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
   if (!recent.length) $('activity-recent').append(Object.assign(document.createElement('li'), {className: 'muted',
     textContent: runs.length && anyFilter(listFilter) ? t('pagesStatus.noMatchingRuns') : t('pagesStatus.nothingRun')}));
