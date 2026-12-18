@@ -7,7 +7,7 @@ import {emptyState, reviewList} from '../page-parts.js';
 import {chipOf} from '../apply-triage-pick.js';
 import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
 import {handedWords} from '../handed-words.js';
-import {readyGroups} from '../ready-groups.js';
+import {readyCount, readyGroups} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
@@ -49,7 +49,7 @@ const READY_HERE = ['submit', 'auto', 'waiting'];
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
   const groups = readyGroups(shared.allJobs || [], deps.sessions(), url => readOf(url) || checks.get(url) || null);
-  const count = READY_HERE.reduce((sum, name) => sum + groups[name].length, 0);
+  const count = readyCount(groups);
   $('ss-ready-count').textContent = count || '';
   show($('ss-ready-count'), count > 0);
   shared.readyCount = count;

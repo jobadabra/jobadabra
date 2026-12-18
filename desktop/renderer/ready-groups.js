@@ -41,5 +41,5 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   groups.needs.unshift(...inState(held => HANDED.has(held.state) && !filledAway(held) && !pressedUnsure(held)));
   return groups;
 }
-/** How many jobs the tab holds, the number beside its name. */
-export const readyCount = groups => READY_GROUPS.reduce((sum, name) => sum + groups[name].length, 0);
+/** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
+export const readyCount = groups => groups.submit.length + groups.auto.length;

@@ -26,7 +26,7 @@ test('a form waiting for Submit is ready to submit; one handed back is first amo
   const sessions = [held(1, 'ready_for_review'), held(2, 'needs_user_handoff'), held(3, 'manual_submit_required', 'auto'), held(4, 'ready_for_review', 'fill', {outcome: 'submitted'}), {id: 's6', url: url(6)}];
   const groups = groupsOf([job(5)], sessions, {[url(5)]: MISSING});
   assert.deepEqual(groups, {unsure: [], submit: ['s1'], auto: [], needs: ['s2', 's3', url(5)], waiting: []});
-  assert.equal(readyCount(readyGroups([job(5)], sessions, () => MISSING)), 4);
+  assert.equal(readyCount(readyGroups([job(5)], sessions, () => MISSING)), 1);
 });
 
 // Owner's groups, 13 Dec 2026 (coordinator): only a form our server filled completely waits under Ready to submit.
@@ -45,7 +45,7 @@ test('a form whose Submit was pressed with no confirmation is in its own group, 
   const pressed = n => held(n, 'needs_user_handoff', 'auto', {background: {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'}});
   const groups = groupsOf([job(1), job(3)], [pressed(1), held(2, 'needs_user_handoff')], {[url(1)]: READY, [url(3)]: READY});
   assert.deepEqual(groups, {unsure: ['s1'], submit: [], auto: [url(3)], needs: ['s2'], waiting: []});
-  assert.equal(readyCount(readyGroups([], [pressed(1)])), 1, 'it counts on the tab');
+  assert.equal(readyCount(readyGroups([], [pressed(1)])), 0, 'verification has its own count');
 });
 
 test('a job the person said "It was not sent" about is never offered as automatic; with an answer missing it still needs them', () => {
@@ -63,4 +63,10 @@ test('a form whose answers the AI has not compared yet waits by itself, never un
 
 test('a job at a stage past the start is in no group, the rule of the check and the schedule', () => {
   assert.deepEqual(groupsOf([job(1, {stage: 'Interview'})], [], {[url(1)]: READY}), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
+});
+
+test('the badge counts actionable candidates while comparison waits in its own group', () => {
+  const groups = readyGroups([job(1), job(2), job(3)], [], url => ({[job(1).url]: READY, [job(2).url]: {...READY, match: undefined}, [job(3).url]: MISSING})[url]);
+  assert.deepEqual([groups.auto.length, groups.waiting.length, groups.needs.length], [1, 1, 1]);
+  assert.equal(readyCount(groups), 1);
 });
