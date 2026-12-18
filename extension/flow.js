@@ -132,11 +132,12 @@ export async function settings() {
 }
 /** A copy of config with the app's four fill switches (checkEligibility, clickDropdowns, acceptConsents, testMode: fill-settings.js); every fill path starts from it. tabId: the tab whose silent clock stands still meanwhile. */
 export async function withFillSettings(config, tabId = null) {
-  const session = await sessionOf(tabId);
-  const [values, row] = await Promise.all([
+  const [values, {backgroundOwner}] = await Promise.all([
     readFillSettings({storage: chrome.storage.local, ask: (path, init) => apiFor(tabId, config, path, init)}),
-    session && createBackgroundSession({chrome}).inspect(session),
+    chrome.storage.local.get('backgroundOwner'),
   ]);
+  const session = backgroundOwner && await sessionOf(tabId);
+  const row = session && await createBackgroundSession({chrome}).inspect(session);
   return withValues(row?.resumed === true ? {...config, resumed: true} : config, values);
 }
 

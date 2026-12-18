@@ -291,7 +291,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
   async function handOverInterrupted(item, options) {
     let threw = false;
-    const restart = options.quit ? {...options, ...(keeper.has(item.id, item.url) ? {kept: true} : {}), ...(item.stuck === 'stopped' ? {wasStopped: true} : {})} : options;
+    const restart = options.quit ? {...options, ...(keeper.has(item.id, item.url) ? {kept: true} : {}), ...(item.stuck === 'stopped' ? {wasStopped: true} : {}), ...(updateInterrupted.has(item.id) ? {resumeOnUpdate: true} : {})} : options;
     const state = await store.interrupted(item.url, item.id, restart).catch(() => { threw = true; return null; });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
     if (state?.state === 'queued') return restored(item, state);
@@ -326,9 +326,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry))) if (await handOverInterrupted(item, told)) handed.push(item.id);
     return handed;
   }
-  let updatedStart = false;
-  /** Marks this start as the first of a new version: every hand-over of a job an earlier run held then says `app_updated`, whichever (poll or sweep) reaches it first. */
-  const markUpdatedStart = () => { updatedStart = true; };
+  let updatedStart = false, updateInterrupted = new Set();
+  /** Mark a version change and its proven interrupted sessions before the poll or startup sweep can run. */
+  const markUpdatedStart = (sessions = []) => { updatedStart = true; updateInterrupted = new Set(sessions); };
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off
   const heldOpen = item => heldBefore(item) && !item.background?.manualOverride && !reopened.has(item.id);   // one not handed over yet (the cached state, so a poll asks the store only for those)
   /**

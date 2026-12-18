@@ -52,7 +52,7 @@ const proofPayload = {action: 'ready', session, owner, requiredComplete: true, f
 
 test('an update resumes a partial fill with its own confirmation and starts the full wait on fresh proof', async () => {
   const {store, controller, record, events, advance} = await world();
-  controller.markUpdatedStart();
+  controller.markUpdatedStart([session]);
 
   const launched = await poll(controller);
   assert.deepEqual(launched.jobs.map(({session, mode, restored, resumed}) => [session, mode, restored, resumed]), [[session, 'auto', true, true]]);
@@ -84,7 +84,7 @@ test('an update resumes a partial fill with its own confirmation and starts the 
 
 test('the startup sweep resumes a queued Background fill, and records one privacy-safe reason if it stalls', async () => {
   const {store, controller, logs, advance} = await world({phase: 'queued', mode: 'fill'});
-  controller.markUpdatedStart();
+  controller.markUpdatedStart([session]);
   assert.deepEqual(await controller.sweepInterrupted(), []);
   const results = await poll(controller);
   assert.deepEqual(results.jobs.map(({session, mode}) => [session, mode]), [[session, 'fill']]);
@@ -121,7 +121,7 @@ test('an update never resumes work with a Stop, a manual gate or a possible prio
   ];
   for (const [label, options, reason] of cases) await t.test(label, async () => {
     const {store, controller} = await world(options);
-    controller.markUpdatedStart();
+    controller.markUpdatedStart([session]);
     const result = await poll(controller);
     assert.deepEqual(result.jobs, []);
     assert.deepEqual(result.checks, []);
@@ -132,14 +132,14 @@ test('an update never resumes work with a Stop, a manual gate or a possible prio
   assert.equal((await ordinaryQuit.store.read(url)).reason, 'app_closed');
   const stopped = await world();
   stopped.record.stuck = 'stopped';
-  stopped.controller.markUpdatedStart();
+  stopped.controller.markUpdatedStart([session]);
   assert.deepEqual((await poll(stopped.controller)).jobs, []);
   assert.equal((await stopped.store.read(url)).reason, 'stopped');
   const otherSession = await world({configure: async ({old, sections}) => {
     const existing = await old.read(url);
     sections.set('Background Apply', JSON.stringify({...existing, session: 'different-session'}));
   }});
-  otherSession.controller.markUpdatedStart();
+  otherSession.controller.markUpdatedStart([session]);
   assert.deepEqual((await poll(otherSession.controller)).jobs, []);
   assert.equal((await otherSession.store.read(url)).session, 'different-session');
 });
@@ -158,7 +158,7 @@ test('only saved answers from the same session, job and checkpoint can refill a 
   assert.equal(kept.answersFor(marked(checkpoint), [field], url), null);
   kept.save(session, url, capture('Blue'));
   const {controller} = await world({keeper});
-  controller.markUpdatedStart();
+  controller.markUpdatedStart([session]);
   assert.deepEqual((await poll(controller)).jobs.map(({mode, restored}) => [mode, restored]), [['auto', true]]);
   assert.equal(kept.answersFor(marked(checkpoint.replace('role=1', 'role=2')), [field], url), null);
   assert.equal(kept.answersFor(marked(checkpoint) + '-other', [field], url), null);

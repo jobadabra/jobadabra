@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {pickChoice} from '../../../lib/server-pages.js';
 import {answerFieldType} from '../../../../extension/flow.js';
+import {mayAcceptConsents} from '../../../../extension/fill-settings.js';
 
 const flow = fs.readFileSync(new URL('../../../../extension/flow.js', import.meta.url), 'utf8');
 const body = flow.slice(flow.indexOf('async function openQuestions('), flow.indexOf('// Claude\'s answers for a fill'));
-const openQuestions = new Function('inPage', 'answerFieldType', `${body}; return openQuestions;`)(async () => [], answerFieldType);
+const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents);
 
 test('AI reads native and custom legal controls with a kit; completed and file controls stay out', async () => {
   const rows = [
@@ -38,6 +39,7 @@ test('consent off does not add legal-only AI work, including a kit-covered form 
   for (const kit of [[],rows.map(row=>({field:row.field,category:'legal'}))]) {
     const {open}=await openQuestions({},rows,kit,{acceptConsents:false},{acceptConsents:true});
     assert.deepEqual(open,[]);
+    assert.deepEqual((await openQuestions({},rows,kit,{acceptConsents:true},{acceptConsents:true,resumed:true})).open,[]);
   }
 });
 

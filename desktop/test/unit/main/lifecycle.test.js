@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {claimInstance, startWhenReady, installQuitHandling} from '../../../lib/lifecycle.js';
+import {askedBy} from '../../../lib/quit-asker.js';
+import {takeUpdateRecovery} from '../../../lib/update-apply-recovery.js';
 
-function fixture({now = Date.now, choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false} = {}) {
+function fixture({now = Date.now, choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false, settings = {}} = {}) {
   const calls = [], handlers = {}, asked = [];
   let drain, timeout, engines = hasEngines;
   const idle = new Promise(resolve => { drain = resolve; });
   const app = {on: (event, fn) => { handlers[event] = fn; }, quit: () => calls.push('quit')};
-  const storage = {settings: () => ({}), saveSettings: patch => calls.push(patch)};
+  const storage = {settings: () => settings, saveSettings: patch => { Object.assign(settings, patch); calls.push(patch); }};
   const window = {show: () => calls.push('show'), isDestroyed: () => false};
   const beforeQuit = installQuitHandling({app, platform, now, state: () => ({storage, window, demo, smoke}),
     pipeline: {running: () => busy, queued: () => queue, taskName: () => 'Search', freezeQueue: value => { assert.equal(value, storage); calls.push('freeze'); },
@@ -20,7 +22,7 @@ function fixture({now = Date.now, choice = 0, busy = {kind: 'search'}, queue = [
     showDialog: (_parent, options) => { calls.push(options.buttons); return choice; }, icon: () => ({}), getWindows: () => [window],
     toWindow: (...args) => calls.push(args), notify: (...args) => calls.push(args), onCancel: () => calls.push('cancelled'), log: (area, text, data) => { if (text === 'quit asked') asked.push(data.by); }, later: (fn, ms) => { timeout = fn; assert.equal(ms, 300000); },
   });
-  return {app, handlers, calls, asked, drain, idle, timeout: () => timeout(), underWay: () => beforeQuit.underWay(), quit: () => beforeQuit({preventDefault: () => calls.push('prevent')})};
+  return {app, handlers, calls, asked, drain, idle, storage, timeout: () => timeout(), underWay: () => beforeQuit.underWay(), quit: () => beforeQuit({preventDefault: () => calls.push('prevent')})};
 }
 
 test('quit when done notifies, waits for idle, and allows the final quit without prompting again', async () => {
@@ -120,6 +122,38 @@ test('quit with only an application filling in the hidden browser asks first; a 
   for (const state of ['ready_for_review', 'needs_user_handoff', 'receipt_confirmed']) {
     const f = fixture({busy: null, listed: [job(state)]}); f.quit();
     assert.ok(!f.calls.includes('prevent'), `${state} quits without asking`);
+  }
+});
+
+test('only an accepted installer quit records the partial fills it interrupted', () => {
+  const job = {id: 'partial', kind: 'form', background: {state: 'filling', mode: 'auto'}};
+  const updateTried = {from: '0.9.70', to: '0.9.71'};
+  const settings = {lastStartedVersion: updateTried.from, updateTried};
+  const updating = fixture({busy: null, listed: [job], settings});
+  askedBy('update');
+  updating.quit();
+  assert.ok(!updating.calls.includes('prevent'), 'the prepared update is allowed to close a recoverable fill');
+  assert.equal(settings.updateRecovery, undefined, 'the quit has to finish first');
+  updating.handlers['will-quit']();
+  assert.deepEqual(settings.updateRecovery, {...updateTried, sessions: ['partial']});
+  settings.lastStartedVersion = updateTried.to;
+  assert.deepEqual(takeUpdateRecovery(updating.storage, true), ['partial']);
+  assert.deepEqual(takeUpdateRecovery(updating.storage, true), [], 'the evidence can be used only once');
+  settings.updateRecovery = {...updateTried, sessions: ['partial']};
+  settings.lastStartedVersion = '0.9.72';
+  assert.deepEqual(takeUpdateRecovery(updating.storage, true), [], 'a different version cannot use the evidence');
+
+  for (const by of ['menu', 'update']) {
+    const otherSettings = {lastStartedVersion: updateTried.from, updateTried};
+    const stopped = fixture({busy: by === 'update' ? {kind: 'search'} : null, listed: [job], choice: 1, settings: otherSettings});
+    askedBy(by);
+    stopped.quit();
+    assert.ok(stopped.calls.includes('prevent'), 'the person gets the ordinary quit question');
+    assert.ok(stopped.calls.includes('quit'), 'the person chose to stop and quit');
+    stopped.handlers['will-quit']();
+    assert.equal(otherSettings.updateRecovery, undefined);
+    otherSettings.lastStartedVersion = updateTried.to;
+    assert.deepEqual(takeUpdateRecovery(stopped.storage, true), [], 'a later version change cannot revive stopped work');
   }
 });
 
