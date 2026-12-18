@@ -3,6 +3,7 @@
 // Why (31 Oct 2026, coordinator, after #2729): a Store copy first used on a clean PC still keeps its data in the package's own folder (JOB-165), so the text never says the copies share data.
 import {detectCopies, installedTwice} from './two-installs.js';
 import {duplicateCopyOptions} from './native-notices.js';
+import {openOutside} from './open-outside.js';
 
 export const APPS_SETTINGS = 'ms-settings:appsfeatures';  // Windows Settings → Apps → Installed apps
 
@@ -26,7 +27,7 @@ export async function askInstalledTwice({dialog, shell, storage, window, package
     storage.saveSettings({installedTwiceAsked: true});
     const options = {...noticeOptions({self}), popup: 'two-installs'};
     const {response} = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
-    if (response === 0) shell.openExternal(APPS_SETTINGS);
+    if (response === 0) openOutside(shell, APPS_SETTINGS);
     return 'asked';
   } catch { return 'failed'; }
 }

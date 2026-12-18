@@ -17,6 +17,7 @@ import {linkedinTell} from './linkedin-notice.js';
 import {registerLinkedinMessages} from './linkedin-messages-handlers.js';
 import {boardsSeams} from './headless-boards-beside.js';
 import {demoPath} from './demo.js';
+import {openOutside} from './open-outside.js';
 
 export function registerVisitsHandlers(ctx) {
   const {DEMO, allowanceBlock, here, ipcMain, log, notify, readSites, shell, storage} = ctx;
@@ -28,7 +29,7 @@ export function registerVisitsHandlers(ctx) {
   registerLinkedinMessages({DEMO, ipcMain, storage, notify});   // LinkedIn messages read directly, at start and every 3 h while the app is open (lib/linkedin-messages.js)
   if (!DEMO) setBoardsStep(boardsSeams(storage).step);   // job boards that refuse plain reading, in Jobadabra's own headless Chrome beside every Find jobs (lib/headless-boards.js)
   registerRefusedReadsHandlers({allowanceBlock, log, storage});   // refused sites read in the browser after the person's press: lib/refused-reads.js
-  ipcMain.handle('openExternal', (_, url) => shell.openExternal(url));   // opening a job reads nothing in the browser: only the button does (lib/refused-now.js)
+  ipcMain.handle('openExternal', (_, url) => openOutside(shell, url));   // opening a job reads nothing in the browser: only the button does (lib/refused-now.js)
   ipcMain.handle('openVisit', (_, url) => visits.openYourself(url));   // the tab you already have for the site, else a new one
   ipcMain.handle('focusBrowser', () => visits.focusBrowser());
   ipcMain.handle('visitShowTab', (_, url) => visits.showTab(url));   // Find jobs using your browser' rows (Recent activity): the tab reading this site

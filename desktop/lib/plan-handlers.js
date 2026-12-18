@@ -17,6 +17,7 @@ import {whyFailed} from './plan-reach.js';
 import {FAMILY, GIT_PAGE} from '../renderer/ai-plan-guide.js';
 import {copyAndOpen, findDesktopAi, runOpen} from './desktop-ai.js';
 import {stateOf} from './desktop-ai-connect.js';
+import {openOutside} from './open-outside.js';
 
 const SETTINGS_KEY = {claude: 'claudeCode', openai: 'codex', google: 'antigravity'};
 const FILE_NAME = {claude: /^claude(?:\.exe|\.cmd)?$/i, openai: /^codex(?:\.exe|\.cmd)?$/i, google: /^agy(?:\.exe)?$/i};
@@ -98,7 +99,7 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
     if (!['claude', 'openai', 'google', 'git'].includes(which)) return {ok: false, reason: 'unsupported'};
     const install = async () => {
       const result = await run(`install:${which}`);
-      if (result.reason === 'not-found' && which === 'git') { shell.openExternal(GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
+      if (result.reason === 'not-found' && which === 'git') { openOutside(shell, GIT_PAGE); result.reason = 'opened-page'; }   // no winget on this PC: the official page is the way
       if (['failed', 'timeout'].includes(result.reason) && (reachNet || startFn === installer.start)) result.reason = await whyFailed(which, {net: reachNet});   // offline, or its site blocked (4/4, 3 Dec 2026); never a real request beside a fake installer (tests)
       return result;
     };
@@ -122,7 +123,7 @@ export function registerPlanHandlers({ipcMain, storage, dialog, getWindow, shell
   ipcMain.handle('planCancel', () => { running?.cancel(); return !!running; });
   ipcMain.handle('planOpenGuide', (_, which) => {
     const url = which === 'git' ? GIT_PAGE : FAMILY[which]?.page;
-    if (url) shell.openExternal(url);
+    if (url) openOutside(shell, url);
     return !!url;
   });
   ipcMain.handle('planSupportDetails', async (_, family) => {

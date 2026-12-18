@@ -10,6 +10,7 @@ import * as claudeCode from './claude-code.js';
 import * as contactDetails from './contact.js';
 import {baseCv} from './cv.js';
 import {log as appLog} from './log.js';
+import {openOrThrow} from './open-outside.js';
 
 const DEMO_REVIEW = {positions: [{id: 'p:0:0', kind: 'position', label: 'Data Analyst · Northwind', sub: '2019 – 2022', chip: 'new', newBullets: 0, ticked: true},
   {id: 'p:1:0', kind: 'position', label: 'Product Manager · Acme', sub: '2022 – Present', chip: 'new-bullets', newBullets: 2, ticked: true}],
@@ -24,7 +25,7 @@ const DEMO_REVIEW = {positions: [{id: 'p:0:0', kind: 'position', label: 'Data An
  * and deps (keychain, fetcher, sleep).
  */
 export function registerLinkedinImportHandlers({DEMO, ipcMain, storage, shell, getWindow = () => null, deps = {},
-  openExternal = url => shell.openExternal(url),
+  openExternal = url => openOrThrow(shell, url),
   sendStep = (channel, payload) => { const win = getWindow(); if (win && !win.isDestroyed()) win.webContents.send(channel, payload); },
   aiOf = () => ({apiKey: storage.secret('ANTHROPIC_API_KEY'), client: claudeCode.client(storage)}),
   readContact = () => contactDetails.read(storage), saveContact = contact => contactDetails.save(storage, contact)}) {
