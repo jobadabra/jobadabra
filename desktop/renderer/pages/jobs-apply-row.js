@@ -21,6 +21,15 @@ const MENU_ORDER = ['fill', 'check', 'auto'];
 let wired = {startedApplying: () => {}, confirm: async () => false, toastMessage: () => {}, sayRefused: () => false};
 const STARTING = new Set();   // job links whose Apply (the row's button, a ⋯ menu pick) is getting ready or starting: the rows are redrawn often, so this outlives one row
 
+// Why (18 Dec 2026, QA #16): a single job has no application session during preparation or dispatch.
+function startProgress(job, phase) {
+  if (phase) {
+    const {title, company, url} = job;
+    shared.applyStarts.set(url, {title, company, began: shared.applyStarts.get(url)?.began ?? Date.now(), phase});
+  } else if (!shared.applyStarts.delete(job.url)) return;
+  window.dispatchEvent(new Event('apply-start-changed'));
+}
+
 const QUEUING = new Set();   // job links past their readiness whose start (a hidden-browser queue writes the store first, ~30 s in the owner's log of 18 Dec 2026) has no session yet
 /** True while this job link's start is being made and its session is not in the list yet: its Jobs row reads Filling and its Open waits, busy (renderer/job-row-session.js). */
 export const applyStarting = url => QUEUING.has(url);
@@ -52,6 +61,7 @@ async function tailoredFirst(job) {
     if (!offerOn(patch)) wired.toastMessage({title: t('pagesTailorFirst.stopped'), body: t('pagesTailorFirst.stoppedText'), target: {card: 'apply-tailor'}, tone: 'info'});
     return true;
   }
+  startProgress(job, 'tailor');
   const result = await tailorRun(job, {show: false});
   if (!result.ok && !result.needsAi) wired.sayRefused(t('pagesTailorFirst.notApplied'), {...result, error: result.error || t('pagesCommon.tryAgain')}, {place: jobPlace(job)});
   return result.ok;
@@ -75,6 +85,7 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
   /** Apply readiness for this job (its kit when missing, then its form check), the button busy meanwhile. -> true when the job may start. */
   const getReady = async (button, track) => {
     const label = button?.textContent;
+    startProgress(job, 'readiness');
     track?.('local');
     if (button) { button.disabled = true; button.classList.add('busy', 'state-busy'); button.textContent = t('pagesJobs.checkingShort'); }   // the toast says the whole sentence; the fixed-width button only a short one
     const ready = await kitThroughStep(window.pilot, job);
@@ -94,9 +105,10 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
     STARTING.add(job.url);
     try {
       // Why (13 Dec 2026): a hidden-browser mode with no browser drafted the kit first (about 40 s, AI credit) and was then refused; the browser comes first, before the tailoring too, then this same press goes on (14 Dec 2026).
+      if (queuesNow(pick)) startProgress(job, 'browser');
       if (!await browserForApply(pick?.mode || applyOf(shared.state?.settings).mode) || !await tailoredFirst(job)) return;
       await startNow(button?.isConnected === false ? rowButton(job) : button, {pick, ready, track});
-    } finally { STARTING.delete(job.url); }
+    } finally { STARTING.delete(job.url); startProgress(job, null); }
   };
   const startNow = async (button, {pick, ready, track}) => {
     if (!ready && !(await getReady(button, track))) return;
@@ -104,8 +116,9 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
     // until the session is in the list (refresh), so it never flips back to Apply in between.
     // Only a start that goes straight to the hidden browser's queue (#4855 review): with no mode chosen yet the first-Apply question opens first, and Chrome's mode may offer the extension.
     if (!queuesNow(pick)) { await launch(button, pick); return; }
+    startProgress(job, 'queue');
     QUEUING.add(job.url); rerender();
-    try { await launch(button, pick); } finally { await refresh(); QUEUING.delete(job.url); rerender(); }
+    try { await launch(button, pick); } finally { try { await refresh(); } finally { QUEUING.delete(job.url); rerender(); } }
   };
   /** applyOne and what its answer says on the row and in a pop-up. */
   const launch = async (button, pick) => {

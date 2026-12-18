@@ -8,6 +8,20 @@ import {sessionTime} from './session-time.js';
 import {MODES} from './apply-settings-model.js';
 
 const w = (key, values) => t(`pagesApplyBatch.${key}`, values);
+const elapsed = (start, now) => {
+  const seconds = Math.max(0, Math.floor((now - start) / 1000));
+  return seconds < 60 ? `${seconds} s` : t('pagesShortActivity.m4', {value1: Math.floor(seconds / 60), value2: seconds % 60});
+};
+const START_STEPS = {browser: 'pagesApplyBatch.opening', tailor: 'pagesTailorFirst.pillBusy', readiness: 'pagesJobs.checkingReadiness', queue: 'pagesApplyBatch.singleQueue'};
+
+/** A single application's card before its session is ready. Its clock starts at the user's Apply press. */
+export function singleStartView(start, now = Date.now()) {
+  return {title: [start.company, start.title].filter(Boolean).join(' · '), pill: {label: w('pill'), tone: 'info', dot: true},
+    note: t(START_STEPS[start.phase]), timing: elapsed(start.began, now), share: null, action: null};
+}
+
+/** Whether an Apply press is underway before its application sessions appear. */
+export const applyingProgress = state => state.applyBatch?.state === 'preparing' || state.applyStarts?.size > 0;
 export const STILL_AFTER_MS = 60_000;   // a step quiet this long says how long it has been working
 
 /** Why fewer jobs went on than were asked: "6 of 10: 4 no longer open, 1 not eligible", or '' when none were left out. */
@@ -40,12 +54,17 @@ function cardOf(batch, now) {
   const title = batch.state === 'stopped' ? [w('stopped'), sessionTime(batch.stoppedAt)].filter(Boolean).join(' · ') : w('title', {count: batch.count || batch.asked || 0}), more = leftOut(batch);
   if (batch.state === 'stopped' && batch.byYou) return {title, pill: {label: w('stopped'), tone: 'neutral', dot: false}, note: w('stoppedYou'), more, share: null, action: null};
   if (batch.state === 'stopped') return {title, pill: {label: w('stoppedPill'), tone: 'warn', dot: false}, note: String(batch.error || '').slice(0, 240), more, share: null, action: 'ai'};
+  return preparationOf(batch, title, more, now);
+}
+
+function preparationOf(batch, title, more, now) {
   const {step = 'list', at = 0, total = 0, job = '', since = now} = batch;
   const words = step === 'kit' || step === 'tailor' ? w(step, {at, total, job}) : w(step === 'queue' ? 'queue' : 'list');
   const quiet = now - since, minutes = Math.floor(quiet / 60_000);
-  const note = quiet >= STILL_AFTER_MS ? `${words} · ${w('still', {minutes: Math.max(1, minutes)})}` : words;
+  const note = !Number.isFinite(batch.began) && quiet >= STILL_AFTER_MS ? `${words} · ${w('still', {minutes: Math.max(1, minutes)})}` : words;
   const share = (step === 'kit' || step === 'tailor') && total ? Math.max(0, Math.min(1, (at - 1) / total)) : null;
-  return {title, pill: {label: w('pill'), tone: 'info', dot: true}, note, more, share, action: 'stop'};
+  const timing = Number.isFinite(batch.began) ? w('timing', {elapsed: elapsed(batch.began, now), step: elapsed(since, now)}) : '';
+  return {title, pill: {label: w('pill'), tone: 'info', dot: true}, note, timing, more, share, action: 'stop'};
 }
 
 /**

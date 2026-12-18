@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {toggleOnBar} from '../components.js';
 import {escapesPanel} from '../overlay-slot.js';
+import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
@@ -22,7 +23,7 @@ import {showKeptStatusBar} from './activity-results.js';
 import {rerunKind} from './activity-problem-box.js';
 import {lastActivity, PANEL_HEIGHT, setPanelHeight, foldedWarnings, detailRunId, renderActivity, showMoreRuns, setFoldedWarnings} from './activity-render.js';
 import {showJumpToLatest, refreshActivity} from './activity-run-card.js';
-import {openActivity, announceEnded, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
+import {barLabel, openActivity, announceEnded, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
 let wasRunning = false;
 let lastPhases = '';   // every session card's time-based phase as last drawn (session-state.js tabPhases)
 let answersTimer;
@@ -123,7 +124,13 @@ export async function init() {
       refreshActivity();
     }
   });
-  $('activity-toggle').addEventListener('click', () => { if ($('activity-panel').hidden) shared.selectedRun = null; openActivity($('activity-panel').hidden); });   // the generic Details: the default run (renderer/run-pick.js)
+  window.addEventListener('apply-batch-changed', () => { if (lastActivity) renderActivity(lastActivity); else barLabel(); });
+  $('activity-toggle').addEventListener('click', () => {
+    const opening = $('activity-panel').hidden;
+    if (opening && applyBarView(shared, lastActivity?.running)) { openView('sessions'); return; }
+    if (opening) shared.selectedRun = null;
+    openActivity(opening);
+  });   // the generic Details: the default run (renderer/run-pick.js)
   $('activity-close').addEventListener('click', () => openActivity(false));
   $('activity-warnings-more').addEventListener('click', () => {
     const open = $('activity-warnings-list').hidden;

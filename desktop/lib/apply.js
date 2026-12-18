@@ -443,7 +443,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   const opened = new Set(chosen.map(job => job.url));
   if (outcomes.length) {
     const listed = new Set(outcomes.map(item => item.url));
-    outcomes = [...outcomes.map(item => item.status === 'prepared' && opened.has(item.url) ? {...item, ...chromeStatus(result)} : item), ...chosen.filter(job => !listed.has(job.url)).map(job => chromeRow(job, result))];
+    outcomes = [...outcomes.map(item => item.status === 'prepared' && opened.has(item.url) ? {...item, ...chromeStatus(result, item.url)} : item), ...chosen.filter(job => !listed.has(job.url)).map(job => chromeRow(job, result))];
   }
   return outcomes.length ? {...result, outcomes} : result;
 }
@@ -460,8 +460,8 @@ export async function openInChrome(storage, jobs, {open = openBrowser, focus = o
 }
 
 /** A Chrome open's answer as one job's status: 'started', or 'not-started' with the reason Chrome could not open. */
-const chromeStatus = result => result.ok ? {status: 'started', reason: ''} : {status: 'not-started', reason: result.error};
-const chromeRow = (job, result) => ({url: job.url, title: job.title || '', company: job.company || '', ...chromeStatus(result)});
+const chromeStatus = (result, url) => result.ok ? {status: 'started', reason: '', session: result.sessionsByUrl[url]} : {status: 'not-started', reason: result.error};
+const chromeRow = (job, result) => ({url: job.url, title: job.title || '', company: job.company || '', ...chromeStatus(result, job.url)});
 
 /** The Apply-to-N batch in Chrome: a form session per job, then one launch with a tab for each job whose tab is not open yet. -> the start() answer. */
 function openBatchInChrome(chosen, drafted, {open, focus}) {
@@ -472,7 +472,7 @@ function openBatchInChrome(chosen, drafted, {open, focus}) {
   const chrome = toOpen.length ? chromeCommand(toOpen.map(([job, owner]) => sessionTabUrl(job.url, owner.id)), process.platform, process.env, fs.existsSync, extensionBrowser()) : [];
   if (!chrome) { toOpen.forEach(([, owner]) => terminals.remove(owner.id)); return {ok: false, error: NO_CHROME}; }   // no tab will carry these sessions' ids (applyOne does the same); a reused tab keeps its session
   if (toOpen.length) open(...chrome, {detached: true, stdio: 'ignore'}).unref();
-  return {ok: true, jobs: chosen.map(job => `${job.title} · ${job.company}`),
+  return {ok: true, jobs: chosen.map(job => `${job.title} · ${job.company}`), sessionsByUrl: Object.fromEntries(chosen.map((job, index) => [job.url, owners[index].id])),
     message: `${drafted ? `Prepared ${drafted} application${drafted === 1 ? '' : 's'} first. ` : ''}Opened ${chosen.length} job(s) in Chrome; each fills itself in a few seconds. Review every tab and submit yourself. ` +
       '(If a form sits behind an "Apply" button, open it and click ✈️ → Fill with AI.)'};
 }

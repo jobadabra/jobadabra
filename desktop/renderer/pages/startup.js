@@ -21,6 +21,7 @@ import {refusal, refusalAction} from '../refusal.js';
 import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
+export {openTarget};   // the Apply result and a notification open the same application destination
 import {clean} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
 import {placeToasts, watchPanels} from '../toast-place.js';

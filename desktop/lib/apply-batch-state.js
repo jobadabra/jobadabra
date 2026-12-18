@@ -33,7 +33,7 @@ export function createBatchState({toWindow = () => {}, now = () => Date.now(), s
     },
     /** A new batch of `asked` jobs in apply mode `mode` ('check', 'fill', 'auto'; its start toast names it). -> {signal, step(name, at, total, job), left(why, count), limited(error), within(kind, work), end()}. */
     begin(asked, mode = '', {jobCodes, tailorFirst} = {}) {
-      const controller = new AbortController(), state = {state: 'preparing', asked, mode, jobCodes: jobCodes?.slice(), tailorFirst: !!tailorFirst, leftJobs: [], kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', since: now()};
+      const began = now(), controller = new AbortController(), state = {state: 'preparing', asked, mode, jobCodes: jobCodes?.slice(), tailorFirst: !!tailorFirst, leftJobs: [], kept: asked, count: asked, left: {}, step: 'list', at: 0, total: 0, job: '', began, since: began};
       const own = {controller, state};
       batch = own;
       ended = null;

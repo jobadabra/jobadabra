@@ -64,12 +64,15 @@ export async function applyDialogStart({count, jobCodes = null, tailorFirst = fa
 }
 
 /**
- * What the dialog does with a finished start: fully started batches close to the Sessions toast; batches with attempted-job outcomes stay open with rows and an optional browser offer.
+ * What the dialog does with a finished start: fully started batches close to a toast that opens Applying; batches with attempted-job outcomes stay open with rows and an optional browser offer.
  * -> {close: true, toast: {title, body, target, tone}} | {close: false, error?, outcomes?, browserOffer?}; with outcomes the words come from resultView (apply-result-model.js), not `error`
  */
 export function applyDialogOutcome(result) {
-  // Why (7 Nov 2026, #3424): a fully-started batch uses the existing Sessions toast; inline inspection is for skipped or failed jobs.
-  const toast = {title: t('helperFlow.applyingStarted'), body: result?.message, target: {view: 'sessions'}, tone: 'good'};
+  // Why (7 Nov 2026, #3424): a fully-started batch closes to a toast; inline inspection is for skipped or failed jobs. QA #10: a single start opens its exact application.
+  const started = result?.outcomes?.filter(item => item.status === 'started').map(item => item.session)
+    ?? (Array.isArray(result?.sessions) ? result.sessions : Object.values(result?.sessionsByUrl || {}));
+  const session = started.length === 1 ? started[0] : '';
+  const toast = {title: t('helperFlow.applyingStarted'), body: result?.message, target: {view: 'sessions', ...(session ? {session} : {})}, tone: 'good'};
   if (result?.ok && result.outcomes?.length && result.outcomes.every(item => item.status === 'started')) return {close: true, toast};
   if (result?.outcomes?.length) return {close: false, outcomes: result.outcomes, ...(result.code === 'BACKGROUND_BROWSER_MISSING' ? {browserOffer: true} : {})};
   if (result?.ok) return {close: true, toast};

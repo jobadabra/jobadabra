@@ -92,7 +92,7 @@ export function createCheckFirst({read, stored = async () => null, match = async
     const outcomes = [...parts.flatMap(part => part?.outcomes || []), ...split.none.map(({job, reason}) => ({...details(job), status: 'skipped', reason: notApplied(reason), ...(NOT_READ.includes(reason) ? {fault: 'not-read'} : {})}))];
     const started = outcomes.filter(item => item.status === 'started').length;
     if (!started) return {ok: false, outcomes, error: parts.find(part => part && !part.ok)?.error || 'Nothing was started.'};
-    return {ok: true, outcomes, message: `${plural(started, 'application')} started. Review them in Sessions.`};
+    return {ok: true, outcomes, message: `${plural(started, 'application')} started. Review them in Applying.`};
   }
 
   /** Ends a held batch with nothing queued (Cancel, the dialog closed). -> {ok: true, held}: `held` says a live batch was ended, so its reads in flight may be stopped. */

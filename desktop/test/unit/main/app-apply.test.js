@@ -88,7 +88,7 @@ test('an Apply batch drafts the missing kits for the best jobs first, quietly, a
   assert.deepEqual(prepared, ['b']);  // only the shortfall, best fit first
   assert.match(result.message, /^Prepared 1 application first\. Opened 2 job/);
   // #3617 (12 Nov 2026): every job the batch opened has a row, not only the drafted one, so the dialog's counts match the tabs.
-  assert.deepEqual(result.outcomes, [jobs[1], jobs[0]].map(job => ({url: job.url, title: job.title, company: job.company, status: 'started', reason: ''})), 'a successfully opened Chrome batch reports the drafted job and the one that already had a kit as started');
+  assert.deepEqual(result.outcomes, [jobs[1], jobs[0]].map(job => ({url: job.url, title: job.title, company: job.company, status: 'started', reason: '', session: terminals.byUrl(job.url).id})), 'both started jobs link to their own application sessions');
   assert.equal(spawned[0].length, 3 + 2);
 });
 

@@ -18,7 +18,7 @@ test('in a batch, a job with an open session in Chrome is skipped and said while
   assert.deepEqual(result.sessions, ['s-b']);
   assert.deepEqual(result.outcomes, [
     {url: open.url, title: '', company: '', status: 'busy', reason: 'This job already has an application session open.'},
-    {url: 'https://jobs.example.test/b', title: '', company: '', status: 'started', reason: ''},
+    {url: 'https://jobs.example.test/b', title: '', company: '', status: 'started', reason: '', session: 's-b'},
   ]);
   assert.match(result.message, /1 job was skipped: it already has an application session open/);
   assert.deepEqual(touched, ['startForm s-b', 'browser.start']);
