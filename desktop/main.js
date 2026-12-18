@@ -344,7 +344,7 @@ app.on('will-quit', () => appLog('window', 'quitting'));
 process.on('exit', code => appLog('window', `process exit ${code}`));
 // One copy per data folder: lifecycle callbacks are tested without launching Electron.
 const firstCopy = claimInstance({app, getWindow: () => window, createWindow,   // Why (3 Nov 2026, #3060, Windows tester): a second copy quits at once; the first brings its window forward (lifecycle.js). It used to stop on a blocking box first.
-  quitting: () => !!quitGuard?.underWay(), onSecondCopy: duringQuit => appLog('window', duringQuit ? 'a second copy was started during the quit: it quits, the app opens again after the quit' : 'a second copy was started: it quits, this window is brought forward'),
+  quitting: () => !!quitGuard?.underWay(), reopen: () => restarter.reopenAfterQuit('a second copy was started during the quit'), onSecondCopy: duringQuit => appLog('window', duringQuit ? 'a second copy was started during the quit: it quits, the app opens again after the quit' : 'a second copy was started: it quits, this window is brought forward'),
 });
 if (firstCopy) installAppLinks({app, ipcMain, getWindow: () => window, createWindow, toWindow});
 // Apply with Claude sessions run without asking before each action (--permission-mode bypassPermissions), so the

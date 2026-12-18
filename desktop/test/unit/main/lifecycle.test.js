@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {claimInstance, startWhenReady, installQuitHandling} from '../../../lib/lifecycle.js';
 
-function fixture({choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false} = {}) {
+function fixture({now = Date.now, choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false} = {}) {
   const calls = [], handlers = {}, asked = [];
   let drain, timeout, engines = hasEngines;
   const idle = new Promise(resolve => { drain = resolve; });
   const app = {on: (event, fn) => { handlers[event] = fn; }, quit: () => calls.push('quit')};
   const storage = {settings: () => ({}), saveSettings: patch => calls.push(patch)};
   const window = {show: () => calls.push('show'), isDestroyed: () => false};
-  const beforeQuit = installQuitHandling({app, platform, state: () => ({storage, window, demo, smoke}),
+  const beforeQuit = installQuitHandling({app, platform, now, state: () => ({storage, window, demo, smoke}),
     pipeline: {running: () => busy, queued: () => queue, taskName: () => 'Search', freezeQueue: value => { assert.equal(value, storage); calls.push('freeze'); },
       stopRunning: () => { calls.push('stop'); engines = false; return Promise.resolve(); }, hasChildren: () => engines, whenIdle: () => idle},
     terminals: {running: () => sessions, list: () => listed, label: () => 'Company', shutdown: () => calls.push('shutdown')},
@@ -149,15 +149,16 @@ test('a second copy quits on its own, with no callback needed and no other app c
 
 // Coordinator 27, 18 Dec 2026 (the owner's dev app): a copy opened while the app quit was told "this window is brought forward" by a window about to close.
 // During a quit the first copy opens again once it has ended (app.relaunch, once), and brings nothing forward (the real two copies: integration/app/second-copy.test.js).
-test('a launch during a quit opens the app again after it, once; otherwise the window comes forward', () => {
-  const handlers = {}, calls = []; let underWay = false;
-  const window = {isMinimized: () => false, show: () => calls.push('show'), focus: () => calls.push('focus')};
-  const app = {requestSingleInstanceLock: () => true, isReady: () => true, on: (event, fn) => { handlers[event] = fn; }, quit: () => calls.push('quit'), relaunch: () => calls.push('relaunch')};
-  claimInstance({app, getWindow: () => window, createWindow: () => calls.push('create'), quitting: () => underWay, onSecondCopy: duringQuit => calls.push(`second ${duringQuit}`)});
+test('a launch during a quit asks to reopen the app after it and brings forward only the window still there', () => {
+  const handlers = {}, calls = []; let underWay = false, window = {isMinimized: () => false, show: () => calls.push('show'), focus: () => calls.push('focus')};
+  const app = {requestSingleInstanceLock: () => true, isReady: () => true, on: (event, fn) => { handlers[event] = fn; }, quit: () => calls.push('quit')};
+  claimInstance({app, getWindow: () => window, createWindow: () => calls.push('create'), quitting: () => underWay, reopen: () => calls.push('reopen'), onSecondCopy: duringQuit => calls.push(`second ${duringQuit}`)});
   handlers['second-instance']();
   assert.deepEqual(calls, ['second false', 'show', 'focus']);
-  underWay = true; handlers['second-instance'](); handlers['second-instance']();
-  assert.deepEqual(calls.slice(3), ['second true', 'relaunch', 'second true'], 'one relaunch, however many launches');
+  underWay = true; handlers['second-instance']();
+  assert.deepEqual(calls.slice(3), ['second true', 'show', 'focus', 'reopen'], 'the window comes forward (a cancelled quit keeps it) and the app reopens after a quit that goes on');
+  window = null; handlers['second-instance']();
+  assert.deepEqual(calls.slice(7), ['second true', 'reopen'], 'no new window in a quitting app');
 });
 test('a quit is under way once the quit check lets it through, not while it asks', () => {
   const idle = fixture({busy: null}); idle.quit();
@@ -166,6 +167,12 @@ test('a quit is under way once the quit check lets it through, not while it asks
   assert.ok(asking.calls.includes('prevent')); assert.equal(asking.underWay(), false, 'a quit held on a question: its window is there');
   const chosen = fixture({choice: 1}); chosen.quit();
   assert.equal(chosen.underWay(), true, 'Quit now');
+});
+test('a quit let through is under way for 30 s at most: a later guard may have cancelled it', () => {
+  let clock = 1000;
+  const f = fixture({busy: null, now: () => clock}); f.quit();
+  clock += 29000; assert.equal(f.underWay(), true);
+  clock += 2000; assert.equal(f.underWay(), false, 'Electron says nothing when a later guard cancels a quit');
 });
 
 // cs 4/4 (owner, 10 Nov 2026: "Yes + 'Stop and quit' in case 3"): the quit dialog's three Always on cases, one test each, with the real quit-dialog words.

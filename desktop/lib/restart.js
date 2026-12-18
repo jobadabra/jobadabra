@@ -28,6 +28,14 @@ export function createRestarter({app, log = () => {}, beforeExit = () => {}}) {
       } else { askedBy('restart'); app.quit(); }
       return true;
     },
+    // A copy opened while the app quits (lib/lifecycle.js claimInstance): one new copy once the quit is certain (will-quit), so the person who opened the app gets one;
+    // nothing when that quit is cancelled at the quit guard (cancel), and nothing more when a restart is already under way. -> whether it was scheduled.
+    reopenAfterQuit(reason) {
+      if (pending) return false;
+      log(`reopen after the quit: ${reason}`);
+      pending = {how: 'quit'};
+      return true;
+    },
     // The user said Cancel at the quit guard: forget the restart so a later quit is just a quit.
     cancel() { if (pending?.how === 'quit') pending = null; },
   };

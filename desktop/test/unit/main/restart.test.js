@@ -45,6 +45,19 @@ test('a cancelled quit leaves no relaunch pending: the next normal quit starts n
   assert.equal(relaunches(calls).length, 1);
 });
 
+// Coordinator 27, 18 Dec 2026: a copy opened while the app quits reopens it once the quit has ended (lib/lifecycle.js claimInstance), through this one path.
+test('a reopen after a quit relaunches once at will-quit, never itself quits, and a cancelled quit drops it', () => {
+  const {app, calls, restarter} = make();
+  assert.equal(restarter.reopenAfterQuit('a second copy'), true);
+  assert.equal(restarter.reopenAfterQuit('a second copy'), false, 'one new copy, however many launches');
+  assert.deepEqual(calls, [], 'the quit is the person\'s own: this asks nothing and quits nothing');
+  app.emit('will-quit');
+  assert.equal(relaunches(calls).length, 1);
+  const cancelled = make();
+  cancelled.restarter.reopenAfterQuit('a second copy'); cancelled.restarter.cancel(); cancelled.app.emit('will-quit');
+  assert.equal(relaunches(cancelled.calls).length, 0);
+});
+
 test('an exit restart (reset, import, demo) relaunches with its options and exits at once, once', () => {
   const {calls, restarter} = make();
   restarter.restart('import', {args: ['--a']}, {how: 'exit'}); restarter.restart('import', {args: ['--a']}, {how: 'exit'});
