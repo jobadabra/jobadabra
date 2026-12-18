@@ -418,7 +418,7 @@ export function registerApplyHandlers(ctx) {
   // answers that are no learning from demoNotLearned.
   ipcMain.handle('openQuestions', () => (DEMO ? Promise.resolve({details: storage.settings().demoDetailsReview || [], learned: storage.settings().openQuestions || [], letter: storage.settings().demoLetterSetup || null,
     hidden: storage.settings().hiddenQuestions || [], notLearned: storage.settings().demoNotLearned || []}) : questionLists.openShown(storage))
-    .then(({details, learned, letter = null, hidden, dismissed = {}, consent = 0, fromDetails = 0, notLearned = []}) => ({ok: true, details, learned, letter, hidden, dismissed, consent, fromDetails, notLearned}),
+    .then(({details, learned, letter = null, hidden, dismissed = {}, consent = 0, fromDetails = 0, notLearned = [], salaryFacts = []}) => ({ok: true, details, learned, letter, hidden, dismissed, consent, fromDetails, notLearned, salaryFacts}),
       error => ({ok: false, error: error.message, details: [], learned: [], letter: null, hidden: [], notLearned: []})));
   // Why (PR B2b): each form label's learning (lib/learnings.js wrote it in the verdict cache), for What we learned's evidence chips (renderer/learning-evidence.js).
   ipcMain.handle('learnedLabels', () => Object.fromEntries(Object.entries(storage.settings().questionVerdicts || {}).filter(([, entry]) => entry?.learned).map(([key, entry]) => [key, entry.learned])));

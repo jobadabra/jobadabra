@@ -13,7 +13,7 @@ import {HOME_NAMES, homeOf, writeHome} from './answer-home.js';
 import {formatFor, splitMark, withMark} from '../renderer/question-kind.js';
 import {valueOf as stateOf} from '../renderer/answers-model.js';
 import {KEEP_AS_IS, keyOf} from '../renderer/question-filter.js';
-import {languageParts, needsCheck, partIsExact, withLevel} from '../renderer/question-values.js';
+import {languageParts, needsCheck, partIsExact, splitSalary, withLevel} from '../renderer/question-values.js';
 import {hasLabel, labelAsValue, sameWords} from '../renderer/question-sense.js';
 import {worded} from './open-wording.js';
 import * as missingFacts from './missing-facts.js';
@@ -80,6 +80,16 @@ function parse(key) {
   try { return {kind: rest.slice(0, at), ref: JSON.parse(rest.slice(at + 1))}; } catch { return {kind: '', ref: {}}; }
 }
 const item = (kind, ref, fields) => ({key: keyFor(kind, ref), company: '', hint: '', ...fields, details: {kind, source: SOURCES[kind], ...fields.details}});
+
+/** Saved salary rows available to a job-scoped review, each with an exact Profile save key. */
+export function salaryReviewRows(facts) {
+  return facts.filter(line => line.kind === 'salary' && Object.hasOwn(HOME_NAMES, line.home) && splitSalary(line.value).number).map(line => ({
+    ...item('check', {home: line.home, label: line.label, kind: 'salary', was: line.value}, {
+      value: line.value, details: {where: HOME_NAMES[line.home], fact: line.label, line: line.label},
+    }),
+    label: line.label,
+  }));
+}
 
 // The queue items, as the pages are now (a line gone from its page is not asked). Reads the Profile, and the answers page only when a choice is there.
 export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}) {
@@ -159,8 +169,12 @@ export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}
 }
 
 // A Your details line's value replaced (its kind and note kept); '' removes it. -> {ok, homeName, error}.
-async function setLine(storage, home, label, value, {fetcher, save}) {
+async function setLine(storage, home, label, value, {fetcher, save, was}) {
   const current = (await sections.read(storage, fetcher))[home] || [];
+  const matches = current.filter(line => same(line.label) === same(label));
+  if (was !== undefined && (matches.length !== 1 || matches[0].value !== was)) {
+    return {ok: false, error: t('detailNotice.lineChanged')};
+  }
   await save(storage, home, current.map(line => (same(line.label) === same(label) ? {...line, value} : line)).filter(line => String(line.value).trim()), fetcher);
   const back = (await sections.read(storage, fetcher))[home] || [];
   const ok = value ? back.some(line => same(line.label) === same(label) && same(line.value) === same(value)) : !back.some(line => same(line.label) === same(label));
@@ -255,7 +269,9 @@ async function answerTaught(storage, ref, text, {fetcher}) {
 // A line made exact: one language's level (ref.part), or the whole value once its parts read.
 function answerCheck(storage, ref, text, {fetcher, save}) {
   if (ref.part !== undefined) return answerPart(storage, ref, text, {fetcher, save});
-  return text && !needsCheck(ref.kind || '', text) ? setLine(storage, ref.home, ref.label, text, {fetcher, save}) : {ok: false, error: t('detailNotice.pickParts')};
+  const preciseSalary = ref.was === undefined || Object.values(splitSalary(text)).every(Boolean);
+  return text && preciseSalary && !needsCheck(ref.kind || '', text)
+    ? setLine(storage, ref.home, ref.label, text, {fetcher, save, was: ref.was}) : {ok: false, error: t('detailNotice.pickParts')};
 }
 
 // One language's level written into its part of the line; the other parts stay as written. The line must still hold the part that was asked.

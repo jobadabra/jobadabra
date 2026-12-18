@@ -153,3 +153,38 @@ test('translated composite choices retain canonical salary, permit and language 
     assert.equal(date.value, '1 December 2026; no constraints');
   } finally { setLocale('en'); }
 });
+
+test('a USD monthly salary field opens with its stated units and waits for its missing basis', () => {
+  const format = formatFor({marked: {kind: 'salary'}});
+  const control = answerControl(format, '', () => {}, {ariaLabel: 'Expected salary in USD monthly'});
+  const [currency, period, basis] = control.querySelectorAll('select');
+  assert.deepEqual([currency.value, period.value, basis.value], ['USD', 'month', '']);
+  assert.equal(control.complete, false);
+});
+
+test('a saved salary with conflicting units stays visible and cannot be confirmed', () => {
+  const control = answerControl({control: 'salary'}, '120000 CHF/year gross', () => {}, {ariaLabel: 'Expected salary in USD monthly'});
+  assert.equal(control.value, '120000 CHF/year gross');
+  assert.equal(control.complete, false);
+  assert.equal(control.querySelector('select').getAttribute('aria-invalid'), 'true');
+});
+
+test('an old number-only salary stays as written while the editor shows explicitly requested units', () => {
+  const control = answerControl({control: 'salary'}, '120000', () => {}, {ariaLabel: 'Expected salary in USD monthly'});
+  assert.equal(control.value, '120000');
+  assert.equal(control.complete, false);
+  assert.deepEqual([...control.querySelectorAll('select')].map(select => select.value), ['USD', 'month', '']);
+});
+
+test('competing requested units require a choice even when a saved salary has complete units', () => {
+  const control = answerControl({control: 'salary'}, '10000 USD/month gross', () => {}, {ariaLabel: 'Monthly salary in USD or CHF'});
+  const currency = control.querySelector('select');
+  assert.equal(control.value, '10000 USD/month gross');
+  assert.equal(control.complete, false);
+  assert.equal(currency.value, '');
+  assert.equal(currency.getAttribute('aria-invalid'), 'true');
+  currency.value = 'USD';
+  fire(currency, 'change');
+  assert.equal(control.complete, true);
+  assert.equal(currency.getAttribute('aria-invalid'), 'false');
+});

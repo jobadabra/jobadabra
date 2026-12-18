@@ -13,6 +13,7 @@ import {icon} from '../icons.js';
 import {answerControl} from '../question-control.js';
 import {markFor} from '../question-kind.js';
 import {needsCheck} from '../question-values.js';
+import {salaryForJob} from '../salary-market.js';
 import {KEEP_AS_IS} from '../question-filter.js';
 import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
@@ -36,6 +37,7 @@ export const DRAWERS = {
 const state = {open: false, scope: null, readFailed: false, counting: false, saves: 0, onClose: null, kind: 'details', queue: [], setAside: [], consent: 0, fromDetails: 0, at: 0, aside: null, saved: '', error: '', busy: false, loading: false, failed: ''};
 const drafts = new Map();
 try { for (const [key, value] of Object.entries(JSON.parse(localStorage.getItem(DRAFTS) || '{}'))) drafts.set(key, String(value)); } catch {}
+const draftKeyOf = q => q.answerKey || (q.format?.requireSalaryUnits && state.scope?.job ? `salary:${shortHash(`${state.scope.job.url}|${q.key}`)}` : q.key);
 const keepDrafts = () => { try { localStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries(drafts))); } catch {} };
 
 const current = () => state.aside || state.queue[state.at] || null;
@@ -99,6 +101,7 @@ function question(q) {
   if (state.aside) asked.append(' ', pill(t('pagesProfileMore.setAside'), 'neutral'));
   body.append(asked, el('h3', 'qr-question', q.question));
   if (mine?.line) body.append(el('p', 'qr-line', mine.line));
+  const draftKey = draftKeyOf(q);
   const suggested = Boolean(q.proposal);
   const box = el('div', `qr-answer ${suggested ? 'is-suggested' : 'is-missing'}`);
   const kind = el('p', 'qr-answer-kind');
@@ -108,8 +111,8 @@ function question(q) {
   // Why (28 Oct 2026, owner: "a textarea… please describe… different scenarios… Be as specific as possible"): a learning's free-text answer holds its
   // conditions ("Contract only if remote"), so What we learned writes it in a few lines with the cases asked for; choices keep their pickers.
   const written = state.kind === 'learned' && (q.format?.control || 'text') === 'text';
-  const control = answerControl(written ? {...q.format, control: 'textarea'} : q.format, drafts.get(q.key) ?? q.proposal ?? q.value ?? '', value => {
-    if (String(value) === String(q.proposal || '')) drafts.delete(q.key); else drafts.set(q.key, String(value));
+  const control = answerControl(written ? {...q.format, control: 'textarea'} : q.format, drafts.get(draftKey) ?? q.proposal ?? q.value ?? '', value => {
+    if (String(value) === String(q.proposal || '')) drafts.delete(draftKey); else drafts.set(draftKey, String(value));
     keepDrafts();
     word.textContent = saveWord(q, value);
     confirm.disabled = state.busy || !ready();
@@ -138,7 +141,7 @@ function question(q) {
   if (state.saved) body.append(el('p', 'muted small qr-saved', state.saved));
   if (state.error) body.append(el('p', 'message error', plainError(state.error)));
   if (state.consent) body.append(el('p', 'muted small qr-consent', t('pagesProfileMore.consentHelp')));
-  const word = el('span', '', saveWord(q, drafts.get(q.key) ?? q.proposal ?? q.value ?? ''));
+  const word = el('span', '', saveWord(q, drafts.get(draftKey) ?? q.proposal ?? q.value ?? ''));
   const confirm = Object.assign(el('button', 'primary'), {type: 'button', id: 'qr-confirm'});
   confirm.append(word, icon('chevron'));
   confirm.disabled = state.busy || !ready();
@@ -197,18 +200,18 @@ async function answer(q, value) {
   state.readFailed = false;   // each answer reads again: an earlier failed read does not skip this one (#4426 Gitar)
   draw();
   const began = Date.now();
-  const result = await window.pilot.answerQuestion(q.key, value, markFor(q.format), ...(q.also?.length ? [{also: alsoKeys(q)}] : [])).catch(error => ({ok: false, error: error.message}));
+  const result = await window.pilot.answerQuestion(q.answerKey || q.key, value, markFor(q.format), ...(!q.answerKey && q.also?.length ? [{also: alsoKeys(q)}] : [])).catch(error => ({ok: false, error: error.message}));
   state.busy = false;
   // Each Save's outcome in app.log (18 Dec 2026: a Save that seemed to do nothing left no line): the drawer, a job's queue or not, how long; the question only as a short hash, never its words or the answer.
   window.pilot?.uiLog?.('questions: an answer was saved', JSON.stringify({ok: !!result?.ok, drawer: state.kind, job: !!state.scope, key: shortHash(q.key), ms: Date.now() - began}));
   if (!result?.ok) { state.error = result?.error || t('pagesAuditThird.a151'); draw(); return; }
   state.saves += 1;
-  drafts.delete(q.key);
+  drafts.delete(draftKeyOf(q));
   keepDrafts();
   document.dispatchEvent(new Event('question-answered'));   // the answer may have gone to a Your details line: that page reads its lines again (details-facts.js)
   state.saved = value ? t('pagesDynamicProfileReady.m307', {"value1": result.homeName || t('pagesCommon.learned')}) : '✓ Done';
   if (state.aside) { state.setAside = state.setAside.filter(each => each !== q); state.aside = null; }
-  else { state.queue = state.queue.filter(each => each !== q); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
+  else { state.queue = state.queue.filter(each => each.key !== q.key); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
   // The finish card counts the other open questions: read them without this answer. Why (15 Nov 2026, #4424/#4425 Gitar): a failed read is logged and named on the card,
   // which then offers only Back (it reads the job's check again), never Continue from a list that still holds the answered question.
   // The store unreachable does not reject: the read resolves with questionsNow().error set (jobs-questions.js readQuestions), so that is a failed read too (#4426 Gitar).
@@ -288,7 +291,8 @@ export function draw() {
     panel.replaceChildren(header(), body, foot);
     return;
   }
-  const {body, confirm} = question(q);
+  const job = state.aside ? null : state.scope?.job;
+  const {body, confirm} = question(salaryForJob(q, job, questionsNow().salaryFacts));
   panel.replaceChildren(header(), body, footer(confirm));
 }
 

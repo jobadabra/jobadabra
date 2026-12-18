@@ -17,6 +17,21 @@ export const hasNumber = text => /\d/.test(String(text ?? ''));
 const NUMBER = String.raw`(\d[\d'’,.\s]*?)`;
 const SALARY = new RegExp(String.raw`^${NUMBER}\s*([A-Z]{3})(?:\s*/\s*(${PERIODS.join('|')}))?(?:\s+(${BASES.join('|')}))?$`);
 
+const PERIOD_WORDS = {hourly: 'hour', daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year', annually: 'year', annual: 'year'};
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf('currency'));
+const one = values => { const set = new Set(values); return set.size === 1 ? set.values().next().value : ''; };
+
+/** Explicit units written in a salary question. Competing units give no default for that part. */
+export function salaryUnits(label) {
+  const text = String(label ?? '');
+  const currencies = (text.match(/\b[A-Z]{3}\b/g) || []).filter(code => CURRENCY_CODES.has(code));
+  const direct = [...text.matchAll(/(?:\b(?:per|a)\s+|\/\s*)(hour|day|week|month|year)\b/gi)].map(match => match[1].toLowerCase());
+  const frequencies = (text.toLowerCase().match(/\b(?:hourly|daily|weekly|monthly|yearly|annually|annual)\b/g) || []).map(word => PERIOD_WORDS[word]);
+  const periods = [...direct, ...frequencies], bases = text.toLowerCase().match(/\b(?:gross|net)\b/g) || [];
+  return {currency: one(currencies), period: one(periods), basis: one(bases),
+    ambiguousCurrency: new Set(currencies).size > 1, ambiguousPeriod: new Set(periods).size > 1, ambiguousBasis: new Set(bases).size > 1};
+}
+
 // "150000 CHF/year gross" -> {number, currency, period, basis}; "95000 CHF" (an amount saved before this kind) has no period.
 export function splitSalary(value) {
   const match = String(value ?? '').trim().match(SALARY);
