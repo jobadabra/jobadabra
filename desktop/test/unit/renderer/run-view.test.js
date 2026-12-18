@@ -105,7 +105,8 @@ test('every entry point opens the right run in the right place', () => {
   assert.match(runsPage, /'View all runs →'/, 'the status card');
   assert.match(nav, /'Open Run history'[\s\S]{0,200}showRunsTab\(\)/, '⌘K: Run history');
   assert.match(nav, /'Open the current run'[\s\S]{0,250}shared\.selectedRun = null; openActivity\(true\)/, '⌘K: the drawer, generic');
-  assert.match(activity, /if \(\$\('activity-panel'\)\.hidden\) shared\.selectedRun = null; openActivity/, 'the bottom bar: generic, then kept');
+  assert.match(activity, /if \(opening && applyBarView\(shared, lastActivity\?\.running\)\).*openView\('sessions'\)/, 'the bottom bar links to Applying only while it shows Apply preparation');
+  assert.match(activity, /if \(opening\) shared\.selectedRun = null;\s*openActivity\(opening\)/, 'the run panel keeps its normal destination');
   assert.match(panel, /if \(open && runsTabShown\(\)\) \{ showRunsTab\(shared\.selectedRun \?\? undefined\); return; \}/, 'with Runs on screen, a named run opens there');
   assert.match(panel, /if \(open\) \{ mountInDrawer\(\); pinDefault\(\); \}/, 'the drawer picks once and keeps it');
   assert.match(tab, /'activity-open-runs'\)\.addEventListener\('click', event => \{ event\.preventDefault\(\); showRunsTab\(shared\.selectedRun\); \}\)/, 'Open in Runs keeps the run');
