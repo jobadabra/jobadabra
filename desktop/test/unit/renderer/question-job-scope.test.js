@@ -184,7 +184,7 @@ test('a job\'s queue opened early closes, without its onClose, when the fresh li
   let closes = 0;
   await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b'], onClose: () => { closes += 1; }});
   assert.equal(review.rescopeQuestions([]), 'empty');
-  assert.equal(document.getElementById('review-drawer-layer').hidden, true, 'closed: the caller names what is still missing');
+  assert.equal($('review-drawer-layer').hidden, true, 'closed: the caller names what is still missing');
   assert.equal(closes, 0, 'not the job drawer\'s way back: the caller routes');
   assert.equal(review.rescopeQuestions(['b']), 'kept', 'closed: nothing to rescope');
 });
