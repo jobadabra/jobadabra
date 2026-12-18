@@ -33,3 +33,14 @@ test('a component drawn again right after a lookup is read afresh, not from the 
   });
   assert.deepEqual(values, ['old', 'new']);
 });
+
+test('a component added right after a lookup, in the same task, is found at once', async () => {
+  const found = await page.evaluate(() => {
+    window.__jobadabraDeep.all('input');   // a lookup keeps the list
+    const late = document.createElement('div');
+    late.attachShadow({mode: 'open'}).innerHTML = '<input id="late">';
+    document.body.append(late);
+    return !!window.__jobadabraDeep.byId('late');
+  });
+  assert.equal(found, true);
+});

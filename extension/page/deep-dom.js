@@ -6,15 +6,20 @@
 (() => {
   if (window.__jobadabraDeep) return;
   const ours = el => /^jobadabra/.test(el.id || '');
-  // The open shadow roots of the page, nested ones too, in document order; kept for a moment, as one fill asks many times in a row. A kept list whose host left the page
-  // (a component drawn again) is read again at once (Claude review on #4879: else a read-back looked at the old, detached fields).
-  let roots = null, at = 0;
+  // The open shadow roots of the page, nested ones too, in document order; kept until the page's structure changes (a host added, removed or drawn again, in the page
+  // or inside a root), as one fill asks many times in a row. Claude review on #4879: a kept list on a clock missed a component drawn right after a lookup.
+  let roots = null;
+  const forget = () => { roots = null; };
+  const watcher = typeof MutationObserver === 'function' ? new MutationObserver(forget) : null;
+  const watch = root => watcher?.observe(root, {childList: true, subtree: true});
   const shadowRoots = () => {
-    if (roots && Date.now() - at < 100 && roots.every(root => root.host?.isConnected)) return roots;
+    if (watcher?.takeRecords().length) roots = null;   // a change in this same task: its record is not delivered yet
+    if (roots && watcher) return roots;
     const found = [];
     const walk = root => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot && !ours(el)) { found.push(el.shadowRoot); walk(el.shadowRoot); } };
     walk(document);
-    roots = found; at = Date.now();
+    watcher?.disconnect(); watch(document); found.forEach(watch);
+    roots = found;
     return found;
   };
   const all = selector => {
