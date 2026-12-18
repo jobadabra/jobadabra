@@ -1,7 +1,7 @@
 // Applying → Ready to send: which group a job stands in, from its one stored check and the forms the hidden browser holds (renderer/ready-groups.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readyCount, readyGroups, readyUnsure} from '../../../renderer/ready-groups.js';
+import {readyCount, readyGroups, readyUnsure, wasReady} from '../../../renderer/ready-groups.js';
 
 const url = n => `https://jobs.example.test/${n}`;
 const job = (n, more = {}) => ({url: url(n), title: `Role ${n}`, company: 'Birch', status: 'unreviewed', fit: 80, ...more});
@@ -91,4 +91,13 @@ test('an unconfirmed press from Ready to send stays in unsure for the reports, i
   assert.equal(readyCount(groups), 2);
   const elsewhere = readyGroups([], [{id: 's3', url: url(3), background: {...background, readyToSendAt: 0}}], () => null);
   assert.deepEqual([readyUnsure(elsewhere).length, readyCount(elsewhere)], [0, 0], 'one that never reached Ready to send is Needs you\'s "Did you submit these?"');
+});
+
+// Review on #4917: a form that reached Ready and was then stopped, cancelled or lost its posting leaves Ready to send, as before; a closed app keeps it there (its kept copy reopens).
+test('a Stop, Cancel or gone posting after Ready lets the form go; a closed app or an update restart keeps it in Ready to send', () => {
+  const after = reason => ({mode: 'fill', state: 'needs_user_handoff', reason, readyAt: 1, readyToSendAt: 5});
+  for (const reason of ['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']) assert.equal(wasReady(after(reason)), false, reason);
+  for (const reason of ['app_closed', 'app_updated', 'incomplete_or_uncertain', 'submission_outcome_unknown']) assert.equal(wasReady(after(reason)), true, reason);
+  const groups = readyGroups([], [{id: 's1', url: url(1), background: after('stopped')}], () => null);
+  assert.equal(readyCount(groups), 0, 'not counted in Ready to send');
 });

@@ -28,7 +28,10 @@ export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 
  * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): its later states (the check after its Submit press handing it back,
  * a restart's restore, a page found closed, a press with no confirmation) keep it in Ready to send, said on its row, until it is sent.
  */
-export const wasReady = held => Number(held?.readyToSendAt) > 0;
+/** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
+ * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */
+const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state === 'needs_user_handoff' && !held.attempt && LET_GO.has(held.reason));
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review), or one that reached Ready (wasReady): Ready to send's "submit" group, and the pipeline's Ready to send stage. */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review') || wasReady(held));
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
