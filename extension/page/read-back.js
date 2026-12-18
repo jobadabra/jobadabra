@@ -47,7 +47,7 @@
     if (own) return own;
     if (!el.matches('input, textarea, select') && String(el.textContent || '').trim()) return selectOnly(el);   // shown words: the choice (or the placeholder item); none: the chip search below
     for (let box = el.parentElement, i = 0; box && i < 4 && box.querySelectorAll(FIELDS).length <= 1; box = box.parentElement, i++) {
-      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && D.one(`label[for="${CSS.escape(hidden.id)}"]`));
+      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && hidden.labels?.length);
       if (found) return found;
     }
     const container = el.closest('[class*=container]');
@@ -192,7 +192,7 @@
   const customSelects = shown => [...D.all('div[role=combobox], button[role=combobox], button[aria-haspopup=listbox]')]
     .filter(el => shown(el) && !el.disabled && !hiddenAway(el) && !el.querySelector('input:not([type=hidden]), select, textarea') && !ownField(el));   // nor one whose own wrapper holds the real field (Workday's Phone Device Type button + its text input): that input is the question
   const choicesOf = el => {
-    const list = (el.getAttribute('aria-controls') && D.byId(el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
+    const list = (el.getAttribute('aria-controls') && window.__jobadabraRequired?.reference(el, el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
     return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
   };
   window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};

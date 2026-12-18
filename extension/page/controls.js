@@ -85,7 +85,7 @@
     const wanted = yesNo(value) || norm(value);
     // By its accessible name: an ARIA radio's words often live in another element (aria-labelledby), its own text is empty (page/radios.js).
     const named = button => button.getAttribute('aria-label') || (button.getAttribute('aria-labelledby') || '').split(/\s+/)
-      .map(id => (id && D.byId(id)?.textContent) || '').join(' ') || button.textContent;
+      .map(id => (id && window.__jobadabraRequired?.reference(button, id)?.textContent) || '').join(' ') || button.textContent;
     const target = buttons.find(button => (yesNo(named(button)) || norm(named(button))) === wanted);
     if (!target) return {ok: false, why: `no "${clean(value)}" option`};
     if (refuses(target)) return REFUSED;

@@ -52,11 +52,6 @@
   // Every required-marked question with a control near it, each with read: true/false. The share read is the reader's coverage
   // (the form lab reports it per board, day by day: the number that shows whether reading gets better).
   function audit(doc, read, shown = () => true) {
-    // Why (#4879): each shadow tree owns its question titles. Equal legends in different trees must not suppress each other.
-    const roots = doc === globalThis.document && globalThis.__jobadabraDeep?.shadowRoots?.();
-    return [doc, ...(roots || [])].flatMap(root => auditTree(root, read, shown));
-  }
-  function auditTree(doc, read, shown) {
     const view = doc.defaultView || doc.ownerDocument?.defaultView || globalThis;
     const labels = (read || []).map(norm).filter(Boolean);
     const claimed = q => labels.some(l => l === q || (q.length >= 8 && l.length >= 8 && (l.includes(q) || q.includes(l))));

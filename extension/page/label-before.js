@@ -59,7 +59,7 @@
   // Its words read as the panel reads a label: a required star and its spoken twin ("Required", "Pflichtfeld") left out (page/required-mark.js clean); the element keeps the mark.
   const words = node => (window.__jobadabraRequired?.clean ? text({textContent: window.__jobadabraRequired.clean(node)}) : text(node));
   window.__jobadabraOwnName = group => {
-    const named = String(group.getAttribute?.('aria-labelledby') || '').split(/\s+/).map(id => id && D.byId(id)).filter(Boolean);
+    const named = String(group.getAttribute?.('aria-labelledby') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(group, id)).filter(Boolean);
     const said = named.map(words).join(' ').trim();
     if (said) return {text: said, el: named[0]};
     const label = String(group.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim();

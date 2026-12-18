@@ -45,12 +45,15 @@
   // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
   const open = () => [...new Set(openRows().map(row => row.label))];
   // The same, each with `pick`: answered by choosing (a pair, a menu, a group of options), not by typing or by one tick.
+  // Why (#4879): the send proof needs each tree's own legends, even when another tree repeats the same question.
+  // The panel supplies only its own read labels, so its coverage comparison must stay in the tree it read.
+  const auditQuestions = () => [document, ...(D.shadowRoots?.() || [])].flatMap(root => cover.audit(root, [], shown));
   const openRows = () => {
     const pairs = choices(), inPair = el => pairs.some(pair => pair.box.contains(el));
     const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => ({label: pair.label, pick: true}));
     for (const el of D.all(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(el.labels[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
     // A question whose star is on its title (a legend over radios or boxes): open when every control of its own area is a choice and none is on.
-    for (const item of cover.audit(document, [], shown)) {
+    for (const item of auditQuestions()) {
       if (item.shared || !starred(item.title)) continue;
       const own = [...item.area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].filter(el => shown(el) && !inPair(el));
       const choice = el => el.matches('input[type=radio], input[type=checkbox], [role=radio], [role=checkbox]');
@@ -65,10 +68,10 @@
   // title over menus only.
   const ANY_STAR = /[*\u2217\uFF0A\u2731\u2733]/;
   const menus = () => {
-    const titled = cover.audit(document, [], shown).filter(item => !item.shared && starred(item.title));
+    const titled = auditQuestions().filter(item => !item.shared && starred(item.title));
     const alone = area => [...area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].every(el => !shown(el));
     return [...D.all(back.MENU)].filter(el => shown(el) && !el.disabled && !el.closest('[role=toolbar]')).map(el => {
-      const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => D.byId(id))].filter(Boolean);
+      const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => R.reference(el, id))].filter(Boolean);
       const title = titled.find(item => item.area.contains(el) && alone(item.area));
       const proven = back.ownPick(el);
       return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title,

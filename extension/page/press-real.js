@@ -53,7 +53,7 @@
   window.__jobadabraPressOptionSpot = field => {
     const control = controlOf(field), answer = answerOf(field);
     if (control?.kind !== 'menu' || !norm(answer)) return null;
-    const list = (id => (id ? D.byId(id) : null))(control.el.getAttribute('aria-controls'));
+    const list = (id => id ? window.__jobadabraRequired?.reference(control.el, id) : null)(control.el.getAttribute('aria-controls'));
     const options = [...(list || document).querySelectorAll('[role=option]')].filter(shown), option = optionFor(options, answer);
     if (!holds(control, answer) && window.__jobadabraReadBack?.choiceThere(control.el, options)) { window.__jobadabraForgetNotTaken?.(field); return spotOf(control.el); }   // the site's or the person's choice: the same press closes the list
     return option ? spotOf(option) : null;

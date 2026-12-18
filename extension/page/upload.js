@@ -72,7 +72,7 @@
     // What the page itself says labels the slot, by reference (aria-labelledby / aria-describedby of its input or trigger, a <label for>): the label block can sit where no climb reaches.
     const control = slot.input || slot.trigger, named = new Set();
     const ids = [control?.getAttribute('aria-labelledby'), control?.getAttribute('aria-describedby')].join(' ').split(/\s+/).filter(Boolean);
-    const refs = [...ids.map(id => D.byId(id)), ...(control?.labels ? [...control.labels] : [])].filter(Boolean);
+    const refs = [...ids.map(id => window.__jobadabraRequired?.reference(control, id)), ...(control?.labels ? [...control.labels] : [])].filter(Boolean);
     const said = refs.map(ref => clean(textOf(ref)).slice(0, 80)).filter(text => text && !named.has(text) && named.add(text));
     return clean([...said, textOf(el)].join(' ')).slice(0, 160);
   };

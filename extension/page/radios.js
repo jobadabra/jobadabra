@@ -18,7 +18,7 @@
   window.__jobadabraRadios = ({clean, norm, labelOf, questionOf, LEGAL, visible}) => {
     const words = node => (window.__jobadabraRequired?.read || (n => n?.textContent || ''))(node);   // the one words reader (page/required-mark.js): no icon text
     const nameOf = el => clean(el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '').split(/\s+/)
-      .map(id => (id && words(D.byId(id))) || '').join(' ') || words(el) || '');
+      .map(id => (id && words(window.__jobadabraRequired?.reference(el, id))) || '').join(' ') || words(el) || '');
     // The one option whose name is the answer: the same words, else the only one that starts with or contains them.
     const optionFor = (options, answer, name) => {
       const want = norm(answer);
@@ -106,7 +106,7 @@
     const CHOICE = 'button, [role=button], [role=option], [tabindex]:not([tabindex="-1"])';
     const namedGroups = () => {
       const named = new Set(D.all('[aria-labelledby]:not([role]), [aria-labelledby][role=group]'));
-      for (const label of D.all('label[for]')) { const el = D.byId(label.htmlFor); if (el && !label.control && (!el.getAttribute('role') || el.getAttribute('role') === 'group')) named.add(el); }
+      for (const label of D.all('label[for]')) { const el = window.__jobadabraRequired?.reference(label, label.htmlFor); if (el && !label.control && (!el.getAttribute('role') || el.getAttribute('role') === 'group')) named.add(el); }
       return [...named].filter(group => {
         if (group.closest('nav, header, footer, dialog, [role=navigation], [role=menu], [role=menubar], [role=listbox], [role=tablist], [role=toolbar], [role=radiogroup]')) return false;
         if (group.querySelector('input, select, textarea, a[href], [role=radio], [role=checkbox], [role=combobox], button[aria-pressed]')) return false;

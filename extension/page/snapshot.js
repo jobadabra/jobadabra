@@ -148,9 +148,9 @@
     // An open menu outside the container (react-select portals, listboxes) comes along.
     const menuIds = [el.getAttribute('aria-controls'), el.getAttribute('aria-owns')].filter(Boolean).join(' ').split(/\s+/).filter(Boolean);
     for (const box of containers(el)) {
-      const extra = menuIds.map(id => D.byId(id)).filter(menu => menu && !box.contains(menu));
+      const extra = menuIds.map(id => window.__jobadabraRequired?.reference(el, id)).filter(menu => menu && !box.contains(menu));
       const labelIds = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
-      const labels = labelIds.map(id => D.byId(id)).filter(l => l && !box.contains(l));
+      const labels = labelIds.map(id => window.__jobadabraRequired?.reference(el, id)).filter(l => l && !box.contains(l));
       const raw = {t: 'div', a: {class: 'jp-snapshot'}, c: [...labels, box, ...extra].map(node => toTree(node, el))};
       const fitted = snapshotFit(snapshotScrub(raw, list));
       if (fitted) return fitted;

@@ -2,6 +2,7 @@
 // checkbox clicks, or legal attestations. Return labels/status only, never applicant values.
 (() => {
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
+  const reference = (owner, id) => owner?.getRootNode?.().getElementById?.(id) || null;
   const forbidden = /submit|apply now|send application|privacy|terms|consent|acknowledg|i agree|i accept/i;
   const label = element => {
     const texts = [element.getAttribute('aria-label'), element.name, element.id,
@@ -201,7 +202,7 @@
   const redText = el => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle?.(el).color); return !!m && +m[1] >= 150 && +m[2] <= 100 && +m[3] <= 100; };
   const errorText = element => {
     const ids = `${element.getAttribute('aria-errormessage') || ''} ${element.getAttribute('aria-describedby') || ''}`.split(/\s+/).filter(Boolean);
-    for (const id of ids) { const text = (D.byId(id)?.textContent || '').trim(); if (text && text.length <= 200) return text; }
+    for (const id of ids) { const text = (reference(element, id)?.textContent || '').trim(); if (text && text.length <= 200) return text; }
     for (let box = element.parentElement, i = 0; box && i < 3 && box.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1; box = box.parentElement, i++) {
       for (const el of box.querySelectorAll('*')) {
         if (el.children.length || el.closest('label, legend, button, input, select, textarea, [id^=jobadabra]') || !visible(el)) continue;
