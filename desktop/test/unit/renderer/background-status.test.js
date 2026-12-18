@@ -120,9 +120,9 @@ test('a pressed Submit with no confirmation: every place says to check, none say
   assert.equal(dockBucket(item), 'needs', 'it is the person\'s to look at');
   assert.doesNotMatch(Object.values(sessionModeChip(item)).join(' '), /you submit|submit it yourself/i);
   const card = liveCard(background, {left: []});
-  assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Check if it was sent', null, false, false]);
+  assert.deepEqual([card.kind, card.title, card.submit, card.input, card.marks], ['unsure', 'Verify outcome', null, false, false]);
   assert.equal(card.pill, null, 'the title says it once');
-  assert.match(card.note, /do not send it again until you know/);
+  assert.match(card.note, /do not send again while the outcome is unclear/);
   assert.equal(liveCard({...background, cloudAt: 1}, null).live, false, 'pressed on our servers: no page here to show');
 });
 

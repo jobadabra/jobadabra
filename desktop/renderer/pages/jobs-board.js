@@ -14,13 +14,18 @@ import {toastMessage} from './startup.js';
 import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {sessionFor} from './sessions.js';
-import {openSession} from './session-log.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
 import {jobPlace} from '../targets.js';
 
 let dragged = null;   // the job being dragged (dataTransfer is unreadable during dragover)
+let openSession;
+
+/** Supplies the session drawer opener without making the Board depend on session page wiring. */
+export function wireBoardSession(open) {
+  openSession = open;
+}
 
 export async function moveJob(job, stage) {
   const live = sessionFor(job.url);

@@ -268,11 +268,17 @@ test('an unconfirmed send opens its existing session for verification and cannot
     assert.equal(row.querySelector('button.row-main').textContent, 'Verify outcome');
     row.querySelector('.ui-more').click();
     assert.doesNotMatch(doc.querySelector('.ui-menu').textContent, /I submitted|Not submitted|Mark applied|Dismiss|Apply to this job/i);
-    const {renderBoard} = await import('../../../renderer/pages/jobs-board.js');
+    const {renderBoard, wireBoardSession, moveJob} = await import('../../../renderer/pages/jobs-board.js');
+    const opened = [];
+    wireBoardSession(id => opened.push(id));
     renderBoard([job]);
     const card = $('jobs-board').querySelector('.board-card');
     assert.equal(card.draggable, false, 'dragging cannot bypass verification');
-    assert.equal(card.querySelector('button').textContent, 'Verify outcome');
+    const verify = card.querySelector('button');
+    assert.equal(verify.textContent, 'Verify outcome');
+    verify.click();
+    await moveJob(job, 'Applied');
+    assert.deepEqual(opened, [attempt.id, attempt.id], 'both verification and a stale stage move open the held session');
     assert.deepEqual(calls, []);
   } finally {
     closeMenu();
