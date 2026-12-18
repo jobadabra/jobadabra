@@ -1,3 +1,4 @@
+/* global window, document */
 // page/deep-dom.js: the page scripts' lookups see fields in open shadow roots, never our own panel's, and a component drawn again right after a lookup is read afresh, not from the kept list.
 // Why (Claude review on #4879): a 250 ms kept list served detached roots after a re-render, so a read-back saw the old field. Real headless Chrome.
 import assert from 'node:assert/strict';
