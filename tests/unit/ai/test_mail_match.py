@@ -148,8 +148,14 @@ class MailMatchTests(MailCase):
         convocation = email('o1', 'Convocation - premier entretien', sender='Sam Roe <sam.roe@office.test>', body='Votre conseiller vous attend.')
         invitation = {**email('o2', 'Invitation: Entretien Alex / Sam @ Thu 8 Oct 2026 10:00', sender='Sam Roe <sam.roe@office.test>', body='Teams'),
                       'invite_at': '2026-10-08T10:00:00+02:00'}
+        # 13 Dec and 5 Nov 2026 (owner): Google's "unknown sender" invitations to an audit of the owner's own app and to a daily tech meet-up
+        audit = {**email('o3', 'Invitation from an unknown sender: UI/UX Audit Jobadabra @ Tue 6 Oct 2026 15:00', sender='Studio Lumen <studio.lumen@mail.test>',
+                         body='Apel pentru analiza și soluții de îmbunătățire app Jobadabra'), 'invite_at': '2026-10-06T15:00:00+02:00'}
+        meet = {**email('o4', 'Invitation from an unknown sender: Daily CodeHive tech meet @ Wed 7 Oct 2026 17:30', sender='Dan Lupu <dan.lupu@mail.test>',
+                        body='Every weekday. Join with Google Meet'), 'invite_at': '2026-10-07T17:30:00+02:00'}
         for n, (one, kind, relevant) in enumerate(((convocation, 'Interview scheduled', True), (convocation, 'Recruiter outreach', True),
-                                                 (convocation, 'Reply received', True), (invitation, 'Interview scheduled', True), (invitation, 'Other', False))):
+                                                 (convocation, 'Reply received', True), (invitation, 'Interview scheduled', True), (invitation, 'Other', False),
+                                                 (audit, 'Interview scheduled', True), (audit, 'Other', False), (meet, 'Interview scheduled', True), (meet, 'Other', False))):
             with self.subTest(subject=one['subject'], kind=kind, relevant=relevant):
                 tracker = FakeTracker([app('p1', 'Scale AI', 'SRE')])
                 with mock.patch('src.ai.opportunity.extract', side_effect=RuntimeError('must not be read as a job')):

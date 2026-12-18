@@ -76,7 +76,9 @@ school, a doctor, a landlord, or a business partner, client, supplier, investor 
 their own work together (a project, an audit, a design review, a sale). Such an appointment is often called an "interview" and may ask for a CV, job \
 applications or proof of job search, in any language: it is still not a hiring process. False when that same \
 organisation is the employer (the owner applied for a job there), when it passes on a specific vacancy, and \
-whenever you cannot tell: a call with an unknown person that says nothing of its matter may be a recruiter's. True means relevant is false.
+whenever you cannot tell: a call with an unknown person that says nothing of its matter may be a recruiter's. An invitation \
+from an unknown sender that does state its matter is judged by that matter, in any language: an audit, review or redesign of \
+the owner's own app or company, a course, a meet-up or a team's daily meeting is not hiring. True means relevant is false.
 - relevant: true only when it is about one of the owner's own applications or hiring processes, or a recruiter or \
 hiring person writes to the owner personally about a specific role. Automated job alerts, newsletters, marketing, \
 "jobs you may like", other people's mail, and one-time sign-in or security codes (even when an applicant system sends \
