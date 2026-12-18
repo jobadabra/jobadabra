@@ -124,6 +124,24 @@ class NotAJobTests(Case):
         self.assertTrue(not_a_job.correct(self.s, app['id'])['ok'])
         self.assertEqual([row['id'] for row in self.s.applications.list()], [app['id']])
 
+    def test_correction_keeps_a_mail_created_job_with_edited_company_and_title(self):
+        app = self.made()
+        self.s.applications.update(app['id'], {'company': 'Studio North', 'title': 'Design Engineer'})
+        [event] = self.s.events.list(app_id=app['id'], source_id='p1')
+        self.assertTrue(not_a_job.correct(self.s, event['id'])['ok'])
+        kept = self.s.applications.by_id(app['id'])
+        self.assertIsNotNone(kept, 'the edits belong to the person')
+        self.assertEqual((kept['company'], kept['title']), ('Studio North', 'Design Engineer'))
+        self.assertTrue(self.s.events.get(event['id'])['changes']['not_a_job'])
+
+    def test_correction_keeps_legacy_mail_jobs_without_a_creation_snapshot(self):
+        app = self.made()
+        [event] = self.s.events.list(app_id=app['id'], source_id='p1')
+        self.s.events.update(event['id'], {'changes': {'from': PARTNER, 'subject': 'Invitation'}})
+        self.assertTrue(not_a_job.correct(self.s, event['id'])['ok'])
+        self.assertIsNotNone(self.s.applications.by_id(app['id']))
+        self.assertTrue(self.s.events.get(event['id'])['changes']['not_a_job'])
+
     def test_a_job_with_no_email_is_left_alone(self):
         app = self.s.applications.create({'url': 'https://x.test/1', 'title': 'SRE', 'company': 'Studio'}, 'Applied')
         self.assertFalse(not_a_job.correct(self.s, app['id'])['ok'])

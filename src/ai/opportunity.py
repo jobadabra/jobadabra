@@ -233,6 +233,11 @@ def message_markdown(text):
     return to_markdown(message_blocks(text))
 
 
+def mail_job_identity(record):
+    """The stored title and company to verify before undoing an automatic Gmail job creation."""
+    return {field: record.get(field) or '' for field in ('title', 'company')}
+
+
 def track(stores, lead, text, *, source, event_source, talking=False, at=None, gmail_id='', note='', seed=None, url=None,
           extra_markdown='', applied=False, changes=None):
     """The job's record, its message section and the events. Returns (record, one-line summary); record is None when the
@@ -262,6 +267,9 @@ def track(stores, lead, text, *, source, event_source, talking=False, at=None, g
     event, existing = rules.add_event(stores, record, 'Applied' if applied else LEAD_STAGE, event_source, at=at,
                                       note=note or f'Recruiter message: {label(lead)}'[:300])
     if gmail_id and not existing:
+        # Why (#4739): removing a mistaken email must preserve a job whose title or company changed after it was created.
+        if event_source == 'Gmail':
+            changes = {**(changes or {}), 'created_job': mail_job_identity(record)}
         stores.events.update(event['id'], {'source_id': gmail_id, **({'changes': changes} if changes else {})})
     if talking:
         rules.add_event(stores, record, 'Screening', event_source, note='Already talking to the recruiter when tracked')

@@ -177,7 +177,8 @@ def record(stores, row, kind, at, source, source_id, note, index, interview_at=N
         return None
     if existing:  # an interview logged without its time: this item gives it (Changes, Next interview)
         moved = advance(stores, row, kind, interview_at, now, by_app=by_app, feedback_text=feedback_text, out=fields)
-        stores.events.update(event['id'], {'changes': changes_of(moved, email), 'interview_at': interview_at})
+        changes = {**(event.get('changes') or {}), **changes_of(moved, email)}
+        stores.events.update(event['id'], {'changes': changes, 'interview_at': interview_at})
         known.add(source_id)
         return kind if moved else None
     by_app.setdefault(key, []).append((kind, at, event['id'], source_id))
