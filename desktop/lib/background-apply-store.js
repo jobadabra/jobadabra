@@ -249,6 +249,18 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return state?.session === session && keptHandoff(state) ? save(app, {...state, reason: 'stopped', handoffAt: now()}) : null;
     });
   }
+  /**
+   * Continue filling on a held Background form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page and then go on"): the person answered its
+   * question in the app, so the run goes back to filling on the same page and the extension judges it again (lib/background-apply-controller.js answerHeld). Only a 'fill' run's question
+   * hand-over (incomplete_or_uncertain), never a bot check, a press (attempt) or Full automation. -> the saved state, or null.
+   */
+  async function resume(url, session, owner) {
+    return serial(url, async app => {
+      const state = await load(app);
+      const asked = state?.session === session && state.owner === owner && state.mode === 'fill' && state.state === 'needs_user_handoff' && state.reason === 'incomplete_or_uncertain' && !state.attempt;   // words-ok: our own hand-off reason id, not page knowledge
+      return asked ? save(app, {...state, state: 'filling', manualOverride: false, reason: '', handoffAt: 0, resumedAt: now()}) : null;
+    });
+  }
   async function notSent(url) {
     return serial(url, async app => {
       const state = await load(app);
@@ -324,5 +336,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, personPress, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, personPress, resume, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

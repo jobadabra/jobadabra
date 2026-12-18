@@ -17,7 +17,7 @@ import {openSession, renderSessionPage} from './session-log.js';
 import {firstLine, refreshSessions, renderDock, sessionCompany, sessionList} from './sessions.js';
 import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
-import {listWords} from '../session-summary.js';
+import {formCounts, listWords} from '../session-summary.js';
 import {reasonFor} from '../reason-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -84,6 +84,8 @@ function doneRow(li, key, outcome) {
 }
 // The form page says every required field is filled (the extension's ring is green).
 export const formReady = item => !formGone(item) && !!reviewStates.get(item.id)?.ready;
+/** Whether its Chrome tab reported a form (the drawer counts from that report): pipelineStage's `formShown`, one fact for the row, the badge and the Jobs row (A03). */
+export const formShown = item => formCounts(reviewStates.get(item.id)).hasForm;
 // The form's Chrome tab was closed: the extension is reporting in and no open tab is this session's form (it was
 // seen before, so a form never opened is not "closed"). Its cached count and "Ready to submit" are then stale.
 // Still checking Chrome (just after the app started): the card shows a loading state, not the session's last state.
@@ -458,8 +460,9 @@ export async function init() {
       || JSON.stringify(before?.proposals || []) !== JSON.stringify(state.proposals || []);   // answers proposed after the rows were drawn (the AI step is slower than the fill)
     reviewStates.set(state.id, {...state, seenAt: Date.now()});   // when it reached the window: Use settles only on a report newer than its press (use-attempt.js)
     const item = sessionList.find(entry => entry.id === state.id);
-    // Ready to submit (or not any more): every pill that shows it, in the dock and the sessions list.
-    if (item && !!before?.ready !== !!state.ready) {
+    // Ready to submit (or not any more), a form first reported, or its fields left changing: every pill and stage that shows it, in the dock and the sessions list (A03: the row reads them too).
+    const facts = report => { const counts = formCounts(report); return [!!report?.ready, counts.hasForm, counts.left].join(); };
+    if (item && facts(before) !== facts(state)) {
       renderDock();
       if (!document.querySelector('.view[data-view="sessions"]').hidden) { renderSessionPage(); return; }
     }

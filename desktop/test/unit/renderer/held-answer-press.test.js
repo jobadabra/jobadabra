@@ -1,0 +1,41 @@
+// The owner's 0.9.71 retest, A01 (via coordinator 27): Continue filling on a held form writes the answer into its page, keeps it for this application only, and asks separately before
+// saving it for later applications. The drawer's press over a fictional window bridge; no page, no AI call.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {install} from '../../tiny-dom.js';
+
+install();
+const calls = [];
+let reply = {ok: true, written: [{label: 'Notice period', found: true, ok: true}], judged: true};
+globalThis.window.pilot = {sessionAnswerHeld: async (id, answers) => { calls.push(['inPage', id, answers]); return reply; }, rememberAnswer: async (question, value) => { calls.push(['saved', question, value]); return {ok: true}; }};
+const {answerInPage} = await import('../../../renderer/pages/held-answer-press.js');
+const item = {id: 's1', url: 'https://jobs.example.test/lakeside', company: 'Lakeside Payments'}, given = [{question: 'Notice period', value: 'One month'}];
+const toasts = [], on = {toast: (...args) => toasts.push(args)};
+
+test('the answer goes into the page and is kept for this application only, unless the person says Save for next time', async () => {
+  calls.length = 0;
+  assert.equal(await answerInPage(item, given, on, async () => false), 'done');
+  assert.deepEqual(calls, [['inPage', 's1', [{label: 'Notice period', value: 'One month'}]]], 'written into the page, never saved for reuse');
+  calls.length = 0;
+  assert.equal(await answerInPage(item, given, on, async () => true), 'done');
+  assert.deepEqual(calls.map(([name]) => name), ['inPage', 'saved'], 'saved only after the person said so');
+});
+
+test('a page that is gone goes back to Fill it again; a page that took nothing says so and saves nothing', async () => {
+  calls.length = 0; reply = {ok: false, gone: true};
+  assert.equal(await answerInPage(item, given, on, async () => true), 'gone');
+  reply = {ok: false, written: [{label: 'Notice period', found: false, ok: false}]};
+  assert.equal(await answerInPage(item, given, on, async () => true), 'refused');
+  assert.deepEqual(calls.map(([name]) => name), ['inPage', 'inPage'], 'nothing saved');
+  assert.match(toasts.at(-1)[1], /did not take this answer/);
+});
+
+test('one of two answers refused: one notice names that field, nothing is saved, the drawer keeps what was typed (refused, no redraw)', async () => {
+  calls.length = 0; toasts.length = 0;
+  reply = {ok: false, written: [{label: 'Notice period', found: true, ok: true}, {label: 'Salary', found: true, ok: false}]};
+  assert.equal(await answerInPage(item, [...given, {question: 'Salary', value: '90000'}], on, async () => true), 'refused');
+  assert.deepEqual(calls.map(([name]) => name), ['inPage'], 'nothing saved');
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0][1], /Salary/);
+  assert.doesNotMatch(toasts[0][1], /Notice period/);
+});

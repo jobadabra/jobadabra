@@ -13,7 +13,7 @@ import {hasSessionCache, rememberSessions, rememberedSessions} from '../sessions
 import {$, show} from './core.js';
 import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
-import {formGone, formReady, tabStatus} from './session-needs.js';
+import {formGone, formReady, formShown, tabStatus} from './session-needs.js';
 import {stageCounts} from '../pipeline-stage.js';
 import {pressedUnsure} from '../ready-groups.js';
 import {cancelSession, closeSession, fillAgainSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
@@ -27,7 +27,8 @@ const closedForm = item => formGone(item);  // its Chrome tab was closed (a form
 const tabSays = item => tabStatus(item) || (closedForm(item) ? [t('pagesFinalLabels.formClosed'), 'neutral'] : null);
 const sessionStatus = item => sessionLabel(item, {linkOff: !!shared.formsOpen?.linkOff, tab: tabSays(item), formReady: formReady(item)});
 export {firstLine, isLive, sessionDuration, sessionReview, sessionStatus as sessionState};
-export {formGone, formReady};   // the Jobs row reads its session's stage with them (job-row-session.js): through here, no new import of session-needs.js (arch check)
+export {formGone, formReady, formShown};
+export const pausedTab = item => chromePaused(item, shared.formsOpen);   // the Jobs row reads Chrome's paused tab as the Applying row does (session-log.js pausedNow)   // the Jobs row reads its session's stage with them (job-row-session.js): through here, no new import of session-needs.js (arch check)
 export const SESSION_PILL = {running: {label: t('pagesFinalLabels.applying'), tone: 'info'}, input: {label: t('pagesSessionStates.needsInput'), tone: 'warn'}, done: {label: t('pagesSessionStates.formFilled'), tone: 'good'}};
 export let sessionList = [], logChoice = {};
 // Set once the app has answered with its sessions: until then "no open session" can't be told from "not loaded yet".
@@ -92,7 +93,7 @@ function renderNavBadge() {
   const working = open.filter(item => urgency(item) === 2).length;
   const ready = open.filter(item => urgency(item) === 3).length;
   // The menu's number is what needs the person (owner via 27, 17 Dec 2026: "The 'Needs you' count shows in the sidebar badge, not the total"), amber; with none, it is hidden.
-  const count = stageCounts(sessionList, closedForm, formReady, item => chromePaused(item, shared.formsOpen)).needs + (shared.readyNeeds || 0), countTone = 'warn';
+  const count = stageCounts(sessionList, closedForm, formReady, item => chromePaused(item, shared.formsOpen), formShown).needs + (shared.readyNeeds || 0), countTone = 'warn';
   const shown = badgeLabel(count);
   // The foot says the badge's number (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')"); with nothing waiting, what runs, is filled, or how many there are.
   const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);

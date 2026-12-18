@@ -99,7 +99,9 @@ test('propose.js is loaded with the page scripts, before fill.js, as the extensi
   assert.match(panel, /payload\.fillResults = sentResults/);
   const worker = fs.readFileSync(new URL('../../extension/fill-flow.js', import.meta.url), 'utf8');
   assert.match(worker, /message\?\.type !== 'panelFillOne'/);
-  assert.match(worker, /files: PAGE_FILES/);
+  // the one-field writer moved from fill-flow.js into fill-one.js (#4935: the held page's answer uses it too); it still injects the page scripts when they are missing
+  assert.match(worker, /fillOne\(/);
+  assert.match(fs.readFileSync(new URL('../../extension/fill-one.js', import.meta.url), 'utf8'), /files: PAGE_FILES/);
 });
 
 test('Use verifies the selected accessible option in a radio or pressable choice group', { skip }, async () => {

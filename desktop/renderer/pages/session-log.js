@@ -15,7 +15,7 @@ import {renderJobs} from './jobs.js';
 import {openView, remembered} from './nav.js';
 import {cancelAllButton, chromePaused, isSubmitted, rowTell, stopShown, tabAddress} from '../session-state.js';
 import {sessionModeChip} from '../background-status.js';
-import {checkingTab, tabLost, formGone, formReady, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
+import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, silentChrome, waitingChrome} from './session-needs.js';
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {pressedUnsure} from '../ready-groups.js';
@@ -35,7 +35,7 @@ import {formCounts} from '../session-summary.js';
 
 /** The pipeline stage of a session (pipeline-stage.js), with this page's knowledge of its Chrome tab; Applying's rows and counts use it. */
 const pausedNow = item => chromePaused(item, shared.formsOpen);
-const stageOf = item => pipelineStage(item, formGone, formReady(item), pausedNow(item));
+const stageOf = item => pipelineStage(item, formGone, formReady(item), pausedNow(item), formShown(item));   // the drawer's own form report (A03)
 const rowsOf = (list, stage) => stageRows(list, stage, stageOf);
 
 export async function openSession(id) {

@@ -34,6 +34,7 @@ import {pressedUnsure} from '../renderer/ready-groups.js';
 import {leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {fillAgain} from './fill-again.js';
+import {answerHeld} from './held-answer.js';
 import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
 
@@ -188,6 +189,12 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   });
   // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
   checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, log: appLog}));
+  // Continue filling on a held form: the person's answers into the page it holds, then the run goes on there (lib/held-answer.js); {gone: true} sends the window to Fill it again. Logged without values.
+  checkedSessions.handle('sessionAnswerHeld', async (_, id, answers) => {
+    const result = await answerHeld(terminals.get(String(id)), answers, background().heldParts);
+    appLog('apply', 'held form answered in its page', {session: String(id), ok: !!result.ok, gone: !!result.gone, written: (result.written || []).filter(each => each.ok).length, judged: !!result.judged});
+    return result;
+  });
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};

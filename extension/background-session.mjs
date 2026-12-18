@@ -15,6 +15,21 @@ function namedField(label, focus) {
   return matches.length;
 }
 
+// Codex on #4935: the writer (page/propose.js find) matches the field's whole label, and namedField compares the first 120 characters; the one field found gives back its own whole label.
+function namedFieldWhole(label) {
+  const panel = globalThis.__jobadabraPanelForm;
+  if (!panel) return {count: 0, label: ''};
+  const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
+  const wanted = identity(label);
+  const matches = wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];
+  return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
+}
+
+/** A held Background form's question hand-over, which the person's answer in the app may lift (resumeAfterAnswer): never a bot check, a press (attempt), Full automation or a read. */
+// Our own hand-off reason ids that are never a question (a Stop, a Cancel, a sign-in, a press not confirmed, a page that could not be read); the app lifts only incomplete_or_uncertain.
+const NOT_A_QUESTION = new Set(['stopped', 'cancelled', 'sign_in_required', 'submission_outcome_unknown', 'judgment_unavailable', 'page_unavailable']);   // words-ok: our own hand-off reason ids, not page knowledge
+const answerable = row => !!row && row.mode === 'fill' && !row.attempt && !!row.manualRequired && !String(row.manualReason || '').startsWith('captcha_') && !NOT_A_QUESTION.has(String(row.manualReason || ''));   // words-ok: our own hand-off reason prefix, not page knowledge
+
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
 export async function isRead(session, {chrome = globalThis.chrome} = {}) {
   if (!session || !chrome?.storage?.local?.get) return false;
@@ -92,6 +107,33 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return focused[0]?.result === 1;
   }
 
+  /** The one document of this session's owned tab with exactly one field named `label` (namedFieldWhole), for an answer the person gave in the app: {tabId, documentId, frameId, label: the field's whole label}, or null when the
+   * tab is not this session's, is gone, or the label names no field or more than one (never a guess between two). frameId: 0 for the tab's top page. */
+  async function fieldIn(session, label) {
+    const row = (await all())[String(session || '')];
+    const tab = row && label && chrome.scripting?.executeScript ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+    if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return null;
+    const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: namedFieldWhole, args: [label]}).catch(() => []);
+    const matches = (frames || []).filter(frame => frame?.result?.count > 0);
+    const one = matches.length === 1 && matches[0].result.count === 1 ? matches[0] : null;
+    return one ? {tabId: tab.id, documentId: one.documentId, frameId: one.frameId ?? 0, label: one.result.label || label} : null;
+  }
+
+  /**
+   * After the person answered a held Background form's question in the app (Continue filling), lift that hand-over so the page is judged again and the run goes on.
+   * Why (owner, 18 Dec 2026, via coordinator 27: Continue filling on a held page "must fill only the newly answered fields into that same page and then go on"): the one exception to the
+   * sticky hand-over (patch). Never a bot check, never after a Submit press (attempt), never a Full automation or read session: those stay the person's. -> true when lifted.
+   */
+  async function resumeAfterAnswer(session) {
+    return serial(async () => {
+      const id = String(session || ''), rows = await all(), row = rows[id];
+      if (!answerable(row)) return false;
+      rows[id] = {...row, manualRequired: false, manualReason: '', resumedAt: Date.now()};
+      await save(rows);
+      return true;
+    });
+  }
+
   /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
   async function reveal(session, label = '') {
     const row = (await all())[String(session || '')];
@@ -143,5 +185,8 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     if (!(await owns(tab, session))) return false;
     await chrome.tabs.remove(row.tab); return true;
   }
-  return {start, requireManual, reveal, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  /** Whether this session's hand-over is one the person's answer may lift (answerable), read without changing it: answerHeld asks before it lets the page take an answer. */
+  const mayAnswer = async session => answerable((await all())[String(session || '')]);
+
+  return {start, requireManual, reveal, fieldIn, mayAnswer, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }

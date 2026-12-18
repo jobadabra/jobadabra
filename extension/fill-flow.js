@@ -13,11 +13,12 @@ import {preparePage, readPage, askPage, correctPage, describePage} from './fill-
 import {pressPosting, correctPosting, climbPosting, lookAtPosting, leavePage, fillPage, afterFill} from './fill-flow-steps.js';
 import {backgroundLook, backgroundMayFill, backgroundPage, backgroundRead} from './background-apply.js';
 import {lookAtForm} from './triage-look.js';
-import {PAGE_FILES, apiFor, clickCombos, settings, withFillSettings} from './flow.js';
+import {apiFor, settings} from './flow.js';
 import {aiStoppedOn, noteAiAnswer} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
+import {fillOne} from './fill-one.js';
 import {handoffKey} from './ready-handoff.js';
 import {sweepConsent} from './consent-sweep.js';
 import {closerLook} from './ladder/rung4-picture.js';
@@ -52,39 +53,12 @@ export function initFillFlow(shared) {
 }
 
 // "Use" on the app's Needs your attention row, passed on by the form's panel (review.js stays read only): that one field is filled
-// in the page by the extension's own fill (page/propose.js), the page scripts loaded first if a reload took them. Logged without the value.
+// in the page by the extension's own fill (fill-one.js fillOne, page/propose.js), the page scripts loaded first if a reload took them. Logged without the value.
 function onFillOne(message, sender, reply) {
   if (message?.type !== 'panelFillOne' || !sender.tab) return false;
   const tabId = sender.tab.id, label = String(message.label || '').slice(0, 120), value = String(message.value || '').slice(0, 200);
-  const expires = Number(message.expiresAt) || Infinity;
-  const target = {tabId, frameIds: [sender.frameId ?? 0]};
-  const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
-    func: (l, v) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
-  // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
-  // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
-  const fillDone = async () => { for (let waited = 0; fillsNow.has(tabId) && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300)); };
-  fillDone().then(run).then(async result => {
-    if (result.missing && Date.now() < expires) {
-      await chrome.scripting.executeScript({target, world: 'MAIN', func: () => { window.__jobadabraNoGuard = true; }});
-      await chrome.scripting.executeScript({target, world: 'MAIN', files: PAGE_FILES});
-      result = await run();
-    }
-    // A menu armed with the app's choice (the one that means the same: "Suisse" for "+41") is picked at once when "Fill drop-down menus too" is
-    // on, as during the fill; it used to wait for your click every time (owner, 8 Oct 2026: "why are we always stopped at this field?").
-    if (!result.ok && result.armed && !sender.frameId && Date.now() < expires && (await withFillSettings(await settings(), tabId)).clickDropdowns !== false) {
-      const combos = await clickCombos(tabId).catch(() => []);
-      const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-      const mine = combos.find(combo => combo.picked && same(combo.label) === same(label));
-      if (mine) {
-        const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
-          func: (l, v) => window.__jobadabraOneKept?.(l, v)});
-        result = {...result, ok: mine.matched === true && read?.result === true, armed: false, picked: true, matched: mine.matched};
-      }
-    }
-    decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
-      {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {})});
-    reply({ok: !!result.ok, armed: !!result.armed});
-  }).catch(error => reply({ok: false, error: String(error?.message || error)}));
+  fillOne({tabId, target: {tabId, frameIds: [sender.frameId ?? 0]}, top: !sender.frameId, label, value, expires: Number(message.expiresAt) || Infinity, busy: () => fillsNow.has(tabId)})
+    .then(result => reply({ok: !!result.ok, armed: !!result.armed})).catch(error => reply({ok: false, error: String(error?.message || error)}));
   return true;
 }
 

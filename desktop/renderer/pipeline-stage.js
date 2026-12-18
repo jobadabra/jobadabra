@@ -23,9 +23,10 @@ export const STAGES = [
  * @param {(item: object) => boolean} gone whether the item's Chrome tab was closed
  * @param {boolean} formReady whether its form is judged ready to submit
  * @param {boolean} paused whether Chrome paused its tab while its fill or a Use runs (session-state.js chromePaused): the person brings it to the front
+ * @param {boolean} formShown whether its Chrome tab reported a form (pages/session-needs.js reviewStates, session-summary.js formCounts hasForm): what the drawer counts from
  * @returns {'filling'|'needs'|'ready'|'sent'}
  */
-export function pipelineStage(item, gone = () => false, formReady = false, paused = false) {
+export function pipelineStage(item, gone = () => false, formReady = false, paused = false, formShown = false) {
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
   if (wasReady(item?.background)) return 'ready';   // reached Ready to send: only forward from there (owner, 18 Dec 2026, "Only forward"); its row says what it waits on (readyAction)
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
@@ -34,9 +35,13 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
   if (paused) return 'needs';   // Chrome paused its tab: the fill waits for the person to bring it to the front (19 Dec 2026)
   const bucket = dockBucket(item, gone);
-  if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good') return 'filling';   // green = ready to submit: the person's press
+  // Why (the owner's 0.9.71 retest, A03, via coordinator 27: 9fin "stayed under Filling with 'nothing to do'" while its drawer asked one answer, then said "Ready: submit in Chrome"; "Row, badge
+  // and drawer must come from one validated state"): a Chrome form whose fill ended with its form reported is the person's turn, as its drawer says, never Filling.
+  if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good' && !fillEnded(item, formShown)) return 'filling';   // green = ready to submit: the person's press
   return 'needs';
 }
+/** A Chrome form (the extension's own fill, no AI takeover) whose fill ended and whose tab reported its form: what is left is the person's (the drawer's list or its Submit). */
+const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
 const REOPENING = new Set(['queued', 'preflight', 'filling']);   // a form from Ready to send in these states is its kept copy being reopened (lib/kept-forms.js)
 /**
  * What a Ready to send row waits on, as its words, or '' when it is filled and only Submit is left (the row's Review says that). `sending`: its Submit was just pressed in the drawer;
@@ -87,8 +92,8 @@ export function nextLine(stage, label, item = {}, facts = {}) {
   return t('pagesPipeline.yourTurn', {action: t(`pagesPipeline.do${key}`, values)});
 }
 /** How many are in each stage of a list of sessions: {filling, needs, ready, sent}. */
-export function stageCounts(items, gone = () => false, formReady = () => false, paused = () => false) {
+export function stageCounts(items, gone = () => false, formReady = () => false, paused = () => false, formShown = () => false) {
   const count = {filling: 0, needs: 0, ready: 0, sent: 0};
-  for (const item of items || []) count[pipelineStage(item, gone, formReady(item), paused(item))]++;
+  for (const item of items || []) count[pipelineStage(item, gone, formReady(item), paused(item), formShown(item))]++;
   return count;
 }

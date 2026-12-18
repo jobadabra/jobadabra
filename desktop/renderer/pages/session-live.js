@@ -18,6 +18,8 @@ import {plainError} from '../run-warnings.js';
 import {closedQuestionsBlock} from './closed-questions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {markSending, sending} from '../ready-sending.js';
+import {answersInPage} from '../answers-in-page.js';
+import {answerInPage} from './held-answer-press.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -312,11 +314,14 @@ export function renderLive(item, on) {
   const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
   const open = () => button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external');
-  // Continue filling: every answer typed is kept like a Needs-you answer, then the form is filled again in the background (lib/fill-again.js: it stops at Ready, nothing is pressed).
+  // Continue filling: a page still held takes the answers in place and goes on (pages/held-answer-press.js, A01); a page that is gone keeps each answer like a Needs-you answer, then the form
+  // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(t('pagesReadyTab.continueFilling'), 'primary', async event => {
     const pressed = event.currentTarget, given = asks.answers().filter(one => one.value);
     if (!given.length) { asks.answers()[0]?.input.focus(); on.toast?.(t('pagesReadyTab.continueFilling'), t('pagesReadyTab.asksEmpty'), sessionPlace(item), 'warn'); return; }
     pressed.disabled = true;
+    const inPage = answersInPage(item) ? await answerInPage(item, given, on) : 'gone';
+    if (inPage !== 'gone') { pressed.disabled = inPage === 'done'; return; }
     for (const one of given) {
       const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
