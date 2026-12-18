@@ -19,7 +19,7 @@ test('only a job with a code can be picked (tailoring needs it), and at most 10 
 
 test('the boxes show only in Select mode; its bar holds Tailor and Apply for exactly the ticked jobs, and Cancel (owner, 7 Dec 2026)', () => {
   const render = read('pages/jobs-render.js'), page = read('pages/jobs-pick.js'), html = read('index.html');
-  assert.match(html, /<div class="list-right"><button type="button" class="secondary small-button" id="jobs-select" aria-pressed="false"/, 'Select sits beside List/Board');
+  assert.match(html, /<div class="list-right">[^\n]*id="jobs-select" aria-pressed="false"[^>]*>[^<]*<\/button><div class="density" id="jobs-mode"/, 'Select sits beside List/Board');
   assert.match(page, /if \(!selecting \|\| !pickable\(job\)\) return null;/, 'no box until Select is pressed');
   assert.match(render, /pickBox\(job, renderJobs\)/, 'every row gets its box in the mode');
   assert.match(render, /paintPickBar\(renderJobs, toastMessage\)/, 'the bar follows the list');
