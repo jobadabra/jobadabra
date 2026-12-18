@@ -95,3 +95,12 @@ test('the check judges the restored value, never replaces it: another value is o
   assert.deepEqual([notice.value, notice.use], ['2027-02-01', 'propose'], 'no verdict (left out, or a passed date cleared): the restored value is only proposed, never typed unconfirmed');
   assert.equal(store.kept.notice.recheck, true, 'and it is checked again next time');
 });
+
+test('the same value with a low-confidence proposal stays a proposal: the check\'s doubt is kept, not promoted to typing (Codex review on #4933)', async () => {
+  const store = keptStore();
+  const { env } = envWith(store, { said: [{ field: 'years', value: '6', confidence: 'low', note: 'the CV says 5', use: 'propose' }] });
+  const body = await (await ask(env)).json();
+  const years = body.answers.find((a) => a.field === 'years');
+  assert.deepEqual([years.value, years.use], ['6', 'propose']);
+  assert.deepEqual([store.kept.years.value, store.kept.years.use], ['6', 'propose']);
+});
