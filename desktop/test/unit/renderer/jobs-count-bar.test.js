@@ -83,7 +83,8 @@ const cardCount = {
   applied: () => countFor(cardJobs, 'applied'),
   interviews: () => applicationStats(cardJobs).interviews,
 };
-for (const [kind, expected] of Object.entries({total: 5, fresh: 2, applied: 4, interviews: 1})) {
+// total 6: the job still Applying (9) was not sent, so it stays a match, on the card and in All matches (owner, 18 Dec 2026: "Ask 'Was it sent?' (Recommended)").
+for (const [kind, expected] of Object.entries({total: 6, fresh: 2, applied: 4, interviews: 1})) {
   test(`the ${kind} card counts ${expected}, and its click shows exactly ${expected} rows`, () => {
     jobsState.statFilter = null;
     assert.equal(cardCount[kind](), expected, 'the number on the card');
