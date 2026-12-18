@@ -113,4 +113,5 @@ test('a background form that names its questions says how many on its row, close
   const held = {id: 'h', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks}};
   assert.equal(nextLine('needs', '', held), 'Your turn: answer 2 questions');
   assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
+  assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer 2 questions', 'a held form whose session still runs counts them too');
 });

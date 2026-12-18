@@ -20,7 +20,8 @@ let probe;
 before(() => {
   if (needsElectron.skip) return;
   probe = probeWindow({settings: {apply: {mode: 'fill', chosenAt: NOW}}, timeout: 180000,
-    files: {'sessions.json': [session('live-filling', 'E2E Filling Co', {state: 'filling'}), session('live-stopped', 'E2E Stopped Co', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true})]},
+    files: {'sessions.json': [session('live-filling', 'E2E Filling Co', {state: 'filling'}), session('live-stopped', 'E2E Stopped Co', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true}),
+      session('live-asks', 'E2E Asks Co', {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: ['What is your notice period?', 'Do you need a visa?']})]},
     script: async kit => {
       await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
       await kit.go('sessions');
@@ -43,7 +44,14 @@ before(() => {
       cards.push(document.getElementById('ss-drawer')?.innerText || '');
       [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
-      return {stopped, filling, pressed, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      // Continue filling (owner, 18 Dec 2026; Claude review on #4903): what the person typed survives the drawer drawing again.
+      const asksRow = () => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Asks Co'));
+      (await kit.until(asksRow, 'the E2E Asks Co session')).click();
+      const box = await kit.until(() => document.querySelectorAll('.live-closed-questions .ss-ask-input')[0], 'the first answer box');
+      box.value = '1 month'; box.dispatchEvent(new Event('input', {bubbles: true}));
+      asksRow().click();
+      const asks = await kit.until(() => { const boxes = [...document.querySelectorAll('.live-closed-questions .ss-ask-input')]; return boxes.length === 2 ? {values: boxes.map(one => one.value), ...drawer(), row: asksRow().innerText} : null; }, 'the drawn-again questions');
+      return {stopped, filling, pressed, asks, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -66,4 +74,13 @@ test('a page that is gone says why and offers Fill it again, no Watch live and n
   assert.ok(stopped.buttons.includes('Fill it again') && stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
   assert.deepEqual(stopped.buttons.filter(text => /watch live|try again/i.test(text)), []);
   assert.equal(tryAgain, false, 'no card says Try again');
+});
+
+test('a form that still asks named questions asks them with Continue filling and Later, and what was typed survives a redraw', live, () => {
+  const {asks} = probe.result;
+  assert.deepEqual(asks.values, ['1 month', ''], 'the typed answer is still in its box after the drawer drew again');
+  assert.ok(asks.buttons.includes('Continue filling') && asks.buttons.includes('Later'), JSON.stringify(asks.buttons));
+  assert.ok(!asks.buttons.includes('Fill it again'), JSON.stringify(asks.buttons));
+  assert.match(asks.text, /Questions the form asks that we couldn't answer/);
+  assert.match(asks.row, /answer 2 questions/);
 });

@@ -58,7 +58,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (left > 0) return ['Answer', {count: left}];
   if (item.status === 'input') return answerOr(askedCount(item) || named, 'AnswerIt');
-  return ['FinishForm', {}];
+  return answerOr(named, 'FinishForm');   // a held form still running its session names its questions too (screen-live-preview.test.js)
 }
 /** The row's one line that says who acts next (owner via 27: "Working on it — nothing to do", "Your turn: <action>"); `label` is the row's state words (sessionLabel), `facts` as turnAction. */
 export function nextLine(stage, label, item = {}, facts = {}) {

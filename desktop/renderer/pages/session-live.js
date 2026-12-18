@@ -193,6 +193,13 @@ export function closeLive() {
 }
 onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going to another page closes the stream too, not only drawing another session
 const button = actionButton;
+// Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new block would empty what the person typed; the same questions keep the same block.
+function asksBlock(v, item, card, on) {
+  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, ...closedQuestions(state)].join('\n');
+  if (v.asks && v.asksKey === key) return v.asks;
+  v.asksKey = key;
+  return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed'});
+}
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
 function drawCard(item, on = view?.on) {
   const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: closedQuestions(on?.formState?.(item.id) || item.background).length, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
@@ -222,7 +229,7 @@ function drawCard(item, on = view?.on) {
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
-  const asks = card.asks ? closedQuestionsBlock(on?.formState?.(item.id) || item.background, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed'}) : null;
+  const asks = card.asks ? asksBlock(v, item, card, on) : null;
   v.asks = asks;
   $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
   clearInterval(clock);
