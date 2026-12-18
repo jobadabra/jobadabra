@@ -114,7 +114,8 @@ function closeBar(chosen) {
 
 export async function init() {
   if (!$('apply-modes')) return;
-  ready = window.pilot.state().catch(() => null).then(state => { current = state?.settings || {}; });
+  // 'apply-settings-read': the saved settings have arrived, so a page that drew from the defaults (savedApply) draws again (ready-tab.js; review of #4925).
+  ready = window.pilot.state().catch(() => null).then(state => { current = state?.settings || {}; document.dispatchEvent(new CustomEvent('apply-settings-read')); });
   await ready;
   const box = $('apply-auto-checks');
   box.replaceChildren(...CHECKS.map(checkRow));

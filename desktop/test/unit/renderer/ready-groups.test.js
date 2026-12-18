@@ -148,3 +148,12 @@ test('every caller passes the saved "Apply to jobs marked not eligible"', async 
     for (const call of calls) assert.match(call, /allowIneligible: [\w.?()]+\.allowIneligible\}/, `${file}: ${call}`);
   }
 });
+
+// Why (review of #4925): the groups read the saved setting, so the tab draws again when it first arrives and after every save, never only on an unrelated event.
+test('Ready to send draws again when the saved setting arrives and after every save', async () => {
+  const {readFileSync} = await import('node:fs');
+  const here = new URL('../../../', import.meta.url);
+  const tab = readFileSync(new URL('renderer/pages/ready-tab.js', here), 'utf8'), settings = readFileSync(new URL('renderer/pages/apply-settings.js', here), 'utf8');
+  for (const event of ['apply-settings-read', 'apply-saved']) assert.match(tab, new RegExp(`addEventListener\\('${event}', paintSoon\\)`), event);
+  assert.match(settings, /current = state\?\.settings \|\| \{\}; document\.dispatchEvent\(new CustomEvent\('apply-settings-read'\)\)/);
+});

@@ -102,5 +102,8 @@ export function init(given) {
   document.addEventListener('sessions-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);
   document.addEventListener('ready-sending', paintSoon);   // a Submit pressed in a drawer: its row says Sending…
+  // "Apply to jobs marked not eligible" decides who is in the groups (savedApply): its first read and every save draw them again (review of #4925).
+  document.addEventListener('apply-settings-read', paintSoon);
+  document.addEventListener('apply-saved', paintSoon);
   paintReady();
 }
