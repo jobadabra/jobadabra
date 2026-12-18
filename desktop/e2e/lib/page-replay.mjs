@@ -120,6 +120,8 @@ export async function judgePhase(item, scope) {
   }
   if (!Object.keys(checks).some(kind => (expect[kind] || []).length)) await (windowMode() === 'quick' && item.start !== 'panel' ? watchWindow(page, scope.strict || all, deadline) : wait(Math.max(0, deadline - Date.now())));   // only "must not happen" checks: watch the window, but end it when the fill has finished and the page went quiet
   for (const left of pending) failures.push(`${left.kind}: ${left.arg}`);
+  // Why (#4879): an upload can clear fields before the fill restores them. Compare the panel and fill record after the same settling period as the kept values.
+  if (expect.kept?.length) await wait(expect.keptAfter || 2500);
   const readings = await falseReadings(item, {page, mine}, {deadline});   // truth and agreement at the case's end (lib/replay-truth.mjs): a false reading fails every case
   failures.push(...readings.failures);
   for (const word of expect.notTold || []) if (requestChecks(all).told(word)) failures.push(`notTold: ${word}`);
@@ -128,7 +130,7 @@ export async function judgePhase(item, scope) {
   for (const selector of expect.absent || []) if (await checks.present(selector)) failures.push(`absent: ${selector} is on the page`);   // e.g. "#org[data-jobadabra-ai]": a plain fact is not marked as an AI answer
   for (const text of expect.notPanelSays || []) if (await checks.panelSays(text)) failures.push(`notPanelSays: the panel says "${text}"`);   // e.g. "Ready to submit" over a required control it could not fill
   // kept: a box the fill typed must still hold its value once the page has had its say (an upload's own autofill rewrites boxes a moment later): read after the page settled.
-  if ((expect.kept || []).length) { await wait(expect.keptAfter || 2500); for (const selector of expect.kept) if (!(await checks.filled(selector))) failures.push(`kept: ${selector} is empty after the page settled`); }
+  for (const selector of expect.kept || []) if (!(await checks.filled(selector))) failures.push(`kept: ${selector} is empty after the page settled`);
   // The end state, once (the panel reports before the fill too): after the page settled, the fill's settled record and the panel's last report must say the same as the case
   // (spec 2026-10-12-fill-ladder, amendment 4: one truth per control). traced: "<label>:<outcome>" in /extension/run's trace; pending: in /extension/review's pending;
   // notPending: not in it AND in its filled list (a required field the panel reports filled).
