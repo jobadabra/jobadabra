@@ -22,6 +22,8 @@
     {"label": "Gender", "answer": "Prefer not to say", "verdict": "private"},
     {"label": "Have you ever been convicted of a criminal offence?", "answer": "No", "verdict": "private"},
     {"label": "Do you hold a driving licence?", "answer": "Yes, category B", "verdict": "new", "question_has": ["driv"]},
-    {"label": "Código postal", "answer": "10115", "verdict": "owned", "key": "postal_code"}
+    {"label": "Código postal", "answer": "10115", "verdict": "owned", "key": "postal_code"},
+    {"label": "Have you ever been employed by Northwind Bank before?", "answer": "No", "verdict": "new", "question_has": ["employer", "cv"]},
+    {"label": "Have you worked for Northwind Bank before?", "answer": "Yes, 2018-2020 in Frankfurt", "verdict": "one_job"}
   ]
 }

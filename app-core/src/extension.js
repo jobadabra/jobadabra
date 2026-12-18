@@ -19,6 +19,7 @@ export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay } from './pay-convert.js';
+import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -137,7 +138,7 @@ export function anthropicKey(env) {
 const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks'],
+  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks'],
   properties: {
     eligible: { type: 'boolean' },
     eligibility_note: { type: 'string' },
@@ -154,6 +155,7 @@ const ANSWER_SCHEMA = {
         },
       },
     },
+    start_asks: START_ASKS_SCHEMA,   // an earliest-start question answered from the saved notice period; the code counts the date (start-date.js). Empty when none.
     answers: {
       type: 'array',
       items: {
@@ -267,7 +269,8 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
   const given = [profile, standard, search, cvFacts, kit ? JSON.stringify(kit) : ''].join('\n');
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
-  const paid = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
+  const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code
+  const paid = applyStart(priced, result.start_asks, { now: env.now?.() ?? Date.now() });   // an earliest start date counted by the code from the saved notice period
   const typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(a, typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
