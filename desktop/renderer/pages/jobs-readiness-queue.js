@@ -34,7 +34,9 @@ async function back(job, {away}) {
  * The question the queue cannot hold, asked in a pop-up: an answer typed there is kept with the answers; only "Open and fill in Chrome" runs `fallback` (a Chrome application, filled).
  * Why (owner's 0.9.71 retest, 18 Dec 2026, A05): Answer opened and filled a Chrome application before saying so; the person now chooses first.
  */
-async function answerOrOpen(job, left, fallback) {
+async function answerOrOpen(job, left, fallback, formOnly = []) {
+  // A question kept for its form (a one-job or consent verdict, lib/queue-job-missing.js `unavailable`) is never saved as an answer for every job: its form opens as before (Codex review on #4926).
+  if (formOnly.includes(left)) { await fallback(); return; }
   const choice = await askAnswerHere(left, job);
   if (choice?.chrome) { await fallback(); return; }
   if (!choice?.answer) return;
@@ -48,13 +50,13 @@ async function answerOrOpen(job, left, fallback) {
  * None of the items is in the queue. The check was read again: what it no longer lacks needs nothing; a detail that is still missing is typed in Profile → Your details, and a question that has no place there is said.
  * Why (13 Dec 2026, seen in the staging app): "Answer it" went back to the same drawer without a word.
  */
-async function elsewhere(job, queue, labels, asked, fallback) {
+async function elsewhere(job, queue, labels, asked, fallback, formOnly = []) {
   const read = fallback ? await Promise.resolve().then(() => window.pilot.applyReadinessStored(job)).catch(() => null) : await back(job, {away: false});
   if (read && typeof read === 'object') setRead(job.url, read);
   if (read === undefined) return;   // another job took over
   const left = [...labels, ...asked].find(label => !read || (read.match?.missing || []).some(item => item.label === label || item.asked === label));
   if (!left) return;
-  if (fallback) { await answerOrOpen(job, left, fallback); return; }
+  if (fallback) { await answerOrOpen(job, left, fallback, formOnly); return; }
   if (queue === 'details') await openDetailsTab();
   toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t(queue === 'details' ? 'pagesReadinessTab.typeInDetails' : 'pagesReadinessTab.answerOnForm'), queue === 'details' ? {view: 'settings', section: 'profile'} : jobPlace(job), 'warn');
 }
@@ -91,7 +93,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
   const route = queueRoute({hidden, keys, fallback});
   if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
-  if (route === 'form' || route === 'elsewhere') { await elsewhere(job, queue, labels, asked, fallback); return; }
+  if (route === 'form' || route === 'elsewhere') { await elsewhere(job, queue, labels, asked, fallback, queued?.unavailable || []); return; }
   if (route === 'queue-and-name') toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn');
   await openQuestionReview({queue: drawer, start: keys[0] || '', jobKeys: keys, job, onClose: closed => back(job, closed)});
 }
