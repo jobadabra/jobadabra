@@ -14,6 +14,7 @@ test('scenario: Apply readiness opens the Berlin salary and confirms it through 
   const previous = names.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   t.after(() => names.forEach((key, at) => previous[at] ? Object.defineProperty(globalThis, key, previous[at]) : delete globalThis[key]));
   install();
+  const {document, window} = globalThis;
   const calls = [];
   window.pilot = new Proxy({
     state: async () => ({}),
