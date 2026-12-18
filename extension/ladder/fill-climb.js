@@ -17,7 +17,6 @@ import {closeLayer} from '../consent.js';
 import {runRepairs} from './fill-repair.js';
 import {repairDoors} from './control-door.js';
 import {repairActs} from './acts.js';
-import {typeNotTakenOnTab} from '../fill-verify.js';
 
 const inPage = (tabId, func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args}).then(([row]) => row?.result);
 
@@ -59,7 +58,8 @@ async function typeForReal(tab, turn, typeReal) {
 
 // tab, config (flow.js settings(): repairAct false switches repair off), turn: the worker's one-debugger-at-a-time queue (flow.js debuggerTurn).
 // -> {readBack} when the page was read again (a repair or a late retype changed something), else null: the caller keeps its first read.
-export async function climbFill(tab, config, {turn = work => work(), typeReal = typeNotTakenOnTab} = {}) {
+// typeReal(tabId) -> {tried, taken}: rung 0's real typing (extension/fill-verify.js typeNotTakenOnTab), handed in by the caller (extension/fill-tab-finish.js), so this file imports no worker page.
+export async function climbFill(tab, config, {turn = work => work(), typeReal = async () => ({tried: 0, taken: 0})} = {}) {
   // Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): a box the page emptied after a script set held was handed to real typing
   // by the retype watch (page/browser-form-fastpath.js), often after rung 0's own pass had run (extension/fill-tab-finish.js retryFill). It is typed for real here, in the same debugger
   // turn and limits, before the repair or the late retype could set it by script again and spend its tries.
