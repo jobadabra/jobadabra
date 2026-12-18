@@ -3,7 +3,7 @@
 //   node release-failed-alert.mjs stable <version> --step "Promote to stable"                       (a promotion or store step that failed)
 // Why (5 Nov 2026, owner: "I didn't get any notification. I should have"; beta 0.9.12, run 42056409953): release-alert.mjs only speaks when a lane was OFFERED, so a build that failed in both lanes was silent
 // (9 of the last 28 betas failed; a beta started by hand had no alert path at all). This is the other half: the same sender (ci-alert.mjs send, switchboard event `release-failed`, old CI-alerts bot as fallback).
-// A lane that WAS offered is not told here: release-alert.mjs says "offered on Mac only; Windows was not". A cancelled run says nothing. A failed alert never fails the release.
+// A lane that WAS offered is not told here: release-alert.mjs says "offered on Mac only; Windows was not". A cancelled run says it was cancelled, plainly (cancelledRun). A failed alert never fails the release.
 // Job: report health
 import path from 'node:path';
 import {card} from './lib/tg-card.mjs';
@@ -53,13 +53,29 @@ export function failedMessage({kind, version, lanes, red = [], env = process.env
     facts: red.length ? [`🔴 Red: ${red.slice(0, 3).join(', ')}${red.length > 3 ? ` and ${red.length - 3} more` : ''}`] : [], verdict: {ok: false, text: kind === 'stable' ? 'It was not promoted to stable.' : 'No lane was offered to beta testers.'}, link: run ? {text: 'Open the run', url: run} : null});
 }
 
+/**
+ * Whether the RUN was cancelled (by hand, or replaced by a newer run), not a job that failed: its first job ("Anything new?", `changes`) was cancelled and no job failed.
+ * Why (coordinator 27, 18 Dec 2026, run 50284693090): the clean-up job of a cancelled beta still ran the alert step (`!cancelled()` held there), and the cancelled jobs read as red.
+ * A single job that timed out leaves `changes` green, so a hang is still told as "was cancelled" where it stopped.
+ */
+export const cancelledRun = needs => resultOf(needs, 'changes') === 'cancelled' && !Object.values(needs || {}).some(job => job?.result === 'failure');
+
+/** The plain message of a cancelled run: no red, no list; the run link. */
+export function cancelledMessage({kind, version, env = process.env}) {
+  const server = env.GITHUB_SERVER_URL || 'https://github.com', repo = env.GITHUB_REPOSITORY || '';
+  const run = env.GITHUB_RUN_ID && repo ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : '';
+  return card({level: 'grey', headline: `${kind === 'stable' ? 'Stable' : 'Beta'} ${version} was cancelled`, verdict: {ok: true, text: 'Cancelled before it finished: nothing failed, nothing was offered.'},
+    link: run ? {text: 'Open the run', url: run} : null});
+}
+
 /** Decides and sends; returns the line to print. Never throws, never prints a token. */
 export async function alertReleaseFailed({kind = 'beta', version, needs = {}, lanes = null, gate = true, env = process.env, fetcher = fetch}) {
   try {
     const stopped = lanes || failedLanes(needs, {gate});
     const offered = !lanes && LANES.some(({stages}) => resultOf(needs, stages.at(-1)[0]) === 'success');
-    // A cancelled RUN never gets here (the workflow step is `!cancelled()`); a job that timed out may read `cancelled` and is told as "was cancelled" (code review of 3/4b: a hang must not be silent).
+    // A cancelled RUN can still get here (its clean-up job runs this step): it is said plainly (cancelledRun). A job that timed out may read `cancelled` and is told as "was cancelled" where it stopped (code review of 3/4b: a hang must not be silent).
     if (!version || !stopped.length || offered) return 'release-failed-alert: nothing to tell (a lane was offered, or nothing failed)';
+    if (!lanes && cancelledRun(needs)) return await send(cancelledMessage({kind, version, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
     const red = lanes ? [] : await redJobs(env, fetcher);
     return await send(failedMessage({kind, version, lanes: stopped, red, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
   } catch (error) { return `release-failed-alert: not sent (${String(error?.name || 'error')})`; }

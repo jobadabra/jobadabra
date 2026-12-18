@@ -116,10 +116,25 @@ test('a healthy build-only run (gate empty) says nothing; a build-only run whose
   assert.ok(text.includes('Build failed') && text.includes('Mac') && !text.includes('E2E gate') && !text.includes('Windows'), text);
 });
 
-test('a job that timed out (it reads "cancelled") is told, not silent: a hung build must reach the owner; a cancelled RUN never gets here (the workflow step is !cancelled())', async () => {
+test('a job that timed out (it reads "cancelled") is told, not silent: a hung build must reach the owner (a cancelled RUN is said plainly, below)', async () => {
   const n = net();
   await alertReleaseFailed({kind: 'beta', version: '0.9.12', needs: {...OWNERS_RUN, build: {result: 'cancelled'}}, env: RUN, fetcher: n.fetcher});
   assert.match(n.site()[0].body.text, /Build was cancelled/);
+});
+
+// Coordinator 27, 18 Dec 2026: beta-by-hand run 50284693090 (0.9.66) was cancelled to restart on main's head as 0.9.67, and its clean-up job still ran this step: the alert read
+// "🔴 Beta 0.9.66 did not ship · Mac: Build was cancelled · Red: Anything new?, Build · Mac, …", a failure. A run cancelled before its first job finished says so plainly, with no red list.
+test('a cancelled RUN says it was cancelled, plainly, with no red jobs and no "did not ship"', async () => {
+  const cancelled = {result: 'cancelled'};
+  const CANCELLED_RUN = {changes: cancelled, build: cancelled, windows: cancelled, 'test-mac': cancelled, 'test-windows': cancelled, 'release-mac': cancelled, 'release-windows': cancelled,
+    'release-mac-offer': cancelled, 'release-windows-offer': cancelled, cleanup: ok};
+  const n = net(), asked = [];
+  const fetcher = async (url, init) => { if (String(url).includes('/jobs')) asked.push(url); return n.fetcher(url, init); };
+  await alertReleaseFailed({kind: 'beta', version: '0.9.66', needs: CANCELLED_RUN, env: RUN, fetcher});
+  const text = n.site()[0].body.text;
+  assert.match(text, /Beta 0\.9\.66 was cancelled/);
+  assert.doesNotMatch(text, /did not ship|Red:|🔴/);
+  assert.deepEqual(asked, [], 'the red jobs are not read: a cancelled job is no fault');
 });
 
 test('a stable promotion that failed names the step it was given', async () => {
