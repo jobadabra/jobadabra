@@ -22,7 +22,8 @@ export async function fillAgain(item, {controller, read, log = () => {}}) {
   // Why (coordinator 27, 18 Dec 2026, live): one the check already handed over (a question left) is not stopped again, and it kept answering as the live run: nothing started and nothing was said. It ends here.
   await controller.endHandoff?.(item.id).catch(() => null);
   const job = {url: item.url, title: item.title || '', company: item.company || '', location: item.location || '', workMode: item.workMode || ''};
-  const result = await controller.enqueue([job], 'fill', {chosenAt: kept.chosenAt || ''}, {allowIneligible: kept.allowIneligible === true});
+  // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send filled again (Continue filling) stays in Ready to send: the new run carries its stamp.
+  const result = await controller.enqueue([job], 'fill', {chosenAt: kept.chosenAt || ''}, {allowIneligible: kept.allowIneligible === true, ...(kept.readyToSendAt ? {readyToSendAt: kept.readyToSendAt} : {})});
   log('apply', 'background application filled again by the person', {session: item.id, was: kept.mode, ok: !!result?.ok, next: result?.sessions?.[0] || ''});
   return result;
 }

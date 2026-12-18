@@ -71,7 +71,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt};
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt, readyToSendAt: state.readyToSendAt || 0};
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -145,7 +145,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const configured = batchSettings(config(), mode, batch);
       const {error} = configured;
       if (error) return refused(error);
-      const chosen = eligibility ? {...configured.chosen, allowIneligible: eligibility.allowIneligible === true} : configured.chosen;
+      const chosen = eligibility ? {...configured.chosen, allowIneligible: eligibility.allowIneligible === true, ...(eligibility.readyToSendAt ? {readyToSendAt: eligibility.readyToSendAt} : {})} : configured.chosen;   // a Ready to send form filled again keeps its stamp (lib/fill-again.js)
       if (!browserOf().ready()) return refused(BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});   // before any store write, so nothing waits on a browser that is not there
       const full = await fullFor(jobs); if (full) return refused(full);
       const enrolled = [], outcomes = [];

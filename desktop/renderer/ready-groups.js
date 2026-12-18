@@ -17,18 +17,26 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  * Why (13 Dec 2026, the end-to-end run): three of them stood under "Needs you first" as "its filled form waits for you", which asks for the same application twice.
  */
 export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';
+/** A press with no confirmation on a form that never reached Ready to send: Needs you's "Did you submit these?". One from Ready to send asks it on its own row there (wasReady). */
+const unsureElsewhere = held => pressedUnsure(held) && !wasReady(held);
 
 /**
  * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
  * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
  * `readOf(url)` gives a job's check or null; `sessions` is the Applying list.
  */
-/** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, and the pipeline's Ready to send stage. */
-export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
+/**
+ * Whether a form reached Ready to send in this run (the store's readyToSendAt stamp, lib/background-apply-store.js ready).
+ * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): its later states (the check after its Submit press handing it back,
+ * a restart's restore, a page found closed, a press with no confirmation) keep it in Ready to send, said on its row, until it is sent.
+ */
+export const wasReady = held => Number(held?.readyToSendAt) > 0;
+/** A form filled ahead with only Submit left (our server's, or the hidden browser's review), or one that reached Ready (wasReady): Ready to send's "submit" group, and the pipeline's Ready to send stage. */
+export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review') || wasReady(held));
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
-  const groups = {unsure: inState(pressedUnsure), submit: inState(filledAhead), auto: [], needs: [], waiting: []};
+  const groups = {unsure: inState(unsureElsewhere), submit: inState(filledAhead), auto: [], needs: [], waiting: []};
   for (const job of jobs) {
     const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
@@ -42,4 +50,5 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   return groups;
 }
 /** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
-export const readyCount = groups => groups.submit.length + groups.auto.length;
+// Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
+export const readyCount = groups => groups.submit.length;

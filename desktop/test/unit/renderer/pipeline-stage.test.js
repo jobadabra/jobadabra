@@ -24,6 +24,13 @@ const CASES = [
   ['an update restarted the app under its form', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_updated'})}, 'needs'],
   ['a form our server filled, only Submit left', {kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}, 'ready'],
   ['a form filled ahead, waiting for review', {kind: 'form', status: 'done', background: held('ready_for_review')}, 'ready'],
+  // Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): "something from 'Ready to send' can move only forward". A form that reached Ready (the store's readyToSendAt stamp) stays there
+  // through every later state of its run, until it is sent: the check after its Submit press handing it back, a restart's restore, a page found closed, a press with no confirmation.
+  ['a form from Ready to send whose Submit press brought a new question', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'incomplete_or_uncertain', readyToSendAt: 5})}, 'ready'],
+  ['a form from Ready to send reopened from its kept copy after a restart', {kind: 'form', status: 'running', live: true, background: held('queued', {readyToSendAt: 5, restored: true})}, 'ready'],
+  ['a form from Ready to send whose page is gone', {kind: 'form', status: 'running', background: held('needs_user_handoff', {reason: 'app_closed', readyAt: 1, readyToSendAt: 5})}, 'ready'],
+  ['a form from Ready to send pressed with no confirmation', {kind: 'form', status: 'input', background: held('needs_user_handoff', {reason: 'submission_outcome_unknown', readyToSendAt: 5})}, 'ready'],
+  ['a form from Ready to send the employer confirmed', {kind: 'form', status: 'done', background: held('receipt_confirmed', {readyToSendAt: 5})}, 'sent'],
   ['submitted', {status: 'done', outcome: 'submitted', live: false}, 'sent'],
   ['the employer confirmed the receipt', {kind: 'form', status: 'done', background: held('receipt_confirmed')}, 'sent'],
 ];
@@ -114,4 +121,19 @@ test('a background form that names its questions says how many on its row, close
   assert.equal(nextLine('needs', '', held), 'Your turn: answer 2 questions');
   assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
   assert.equal(nextLine('needs', '', {...held, status: 'running'}), 'Your turn: answer 2 questions', 'a held form whose session still runs counts them too');
+});
+
+// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send stays there, and its row says what it waits on: sending, its kept copy reopening, a page that is gone,
+// a press to confirm, questions the Submit press brought (answered in its drawer, Continue filling), or nothing (filled, waiting for Submit).
+test('a Ready to send row says what its form waits on, and nothing while it only waits for Submit', async () => {
+  const {readyLine} = await import('../../../renderer/pipeline-stage.js');
+  const at = (state, extra = {}) => ({id: 'r', kind: 'form', status: 'running', background: held(state, {readyToSendAt: 5, ...extra})});
+  assert.equal(readyLine(at('ready_for_review')), '', 'filled, only Submit left: the row\'s Review says it');
+  assert.equal(readyLine(at('ready_for_review'), {sending: true}), 'Sending…');
+  assert.equal(readyLine(at('queued', {restored: true})), 'Reopening the saved form…');
+  assert.equal(readyLine(at('needs_user_handoff', {reason: 'app_closed', readyAt: 1})), 'The saved form is gone: open it in your browser to send it');
+  assert.equal(readyLine(at('needs_user_handoff', {reason: 'submission_outcome_unknown'})), 'Say whether it was sent');
+  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain', pending: ['Notice period?', 'Visa?']})), 'Answer 2 questions to send it');
+  assert.equal(readyLine(at('needs_user_handoff', {reason: 'incomplete_or_uncertain'})), 'Finish the form to send it');
+  assert.equal(readyLine({id: 's', kind: 'form', status: 'done', background: held('needs_user_handoff', {reason: 'filled_on_server'})}), '', 'a form our server filled: its Open in my browser says it');
 });

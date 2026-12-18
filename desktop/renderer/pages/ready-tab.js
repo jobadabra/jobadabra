@@ -13,6 +13,8 @@ import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
 import {toastMessage} from './startup.js';
 import {readyPress} from '../ready-action.js';
+import {readyLine} from '../pipeline-stage.js';
+import {sending} from '../ready-sending.js';
 
 const WORDS = {unsure: 'warn', submit: 'good', auto: 'info', needs: 'warn', waiting: 'neutral'};   // each group's tone; its words are pagesReadyTab.<name>Title and <name>Lead
 const word = (key, values) => t(`pagesReadyTab.${key}`, values);
@@ -21,11 +23,16 @@ let tab = 'filling', picked = false, deps = {sessions: () => [], open: {}};
 const whoOf = ({title, company, fit}) => ({title: title || '', why: [company, Number.isFinite(fit) ? word('match', {fit}) : ''].filter(Boolean).join(' · ')});
 // Each button's press, kept by its row and words (press-state.js): busy while it runs, across the tab's redraws; a failure says why in a toast.
 const failed = reason => toastMessage(word('actionFailed'), reason, null, 'bad');
+// A saved form's row says what it waits on once it left Ready (pipeline-stage.js readyLine: Sending…, its kept copy reopening, a question, a gone page); Needs you's says its hand-over.
+function statusOf(name, session) {
+  const line = name === 'submit' ? readyLine(session, {sending: sending(session.id)}) : name === 'needs' ? handedWords(session.background) : '';
+  return line ? {text: line, tone: name === 'submit' ? 'info' : 'neutral'} : null;
+}
 function rowsOf(name, entries, lead) {
   const action = (label, run, job, key = job.url) => ({label, ...readyPress(`ready:${key}:${label}`, run, failed, t('pagesCommon.tryAgain')), primary: lead,
     aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
-    if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' && handedWords(session.background) ? {text: handedWords(session.background), tone: 'neutral'} : null,
+    if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: statusOf(name, session),
       actions: [action(word('review'), () => deps.open.session(session), session, session.id)]};
     if (name === 'waiting') return {key: job.url, ...whoOf(job), actions: []};   // the app's own work: nothing to press
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
@@ -44,7 +51,9 @@ function groupCard(name, entries, lead) {
 
 // The pipeline (owner, 17 Dec 2026): what needs the person is one stage, so Ready to send keeps the forms filled ahead and the jobs waiting their turn; its "Needs you first"
 // jobs are drawn under Needs you (#ap-needs-jobs) and its "Did you submit these?" sessions are Needs you's own section (applying-page.js), never twice.
-const READY_HERE = ['submit', 'auto', 'waiting'];
+// Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Applying holds only jobs the person chose, and Ready to send only their saved, filled forms; the jobs Check jobs
+// only read ("Can be applied automatically", "waiting") stay on Jobs, where their read is the row's chip.
+const READY_HERE = ['submit'];
 /** Draws the tab's count, the Needs you jobs, and the tab when it is the one shown. */
 export function paintReady() {
   const checks = new Map((shared.allJobs || []).map(job => [job.url, job.check]));   // the row's stored check, for a row the Jobs page has not drawn yet
@@ -89,5 +98,6 @@ export function init(given) {
   document.addEventListener('pipeline-first', event => { if (!picked && event.detail !== tab) showStage(event.detail); });
   document.addEventListener('sessions-loaded', paintSoon);
   document.addEventListener('readiness-changed', paintSoon);
+  document.addEventListener('ready-sending', paintSoon);   // a Submit pressed in a drawer: its row says Sending…
   paintReady();
 }

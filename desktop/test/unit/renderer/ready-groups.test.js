@@ -65,8 +65,18 @@ test('a job at a stage past the start is in no group, the rule of the check and 
   assert.deepEqual(groupsOf([job(1, {stage: 'Interview'})], [], {[url(1)]: READY}), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
 });
 
-test('the badge counts actionable candidates while comparison waits in its own group', () => {
+// Why-changed: the badge counted a job the check only read (auto) — owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)": Ready to send counts saved, filled forms only.
+test('a comparison still waits in its own group, and the badge counts no job the check only read', () => {
   const groups = readyGroups([job(1), job(2), job(3)], [], url => ({[job(1).url]: READY, [job(2).url]: {...READY, match: undefined}, [job(3).url]: MISSING})[url]);
   assert.deepEqual([groups.auto.length, groups.waiting.length, groups.needs.length], [1, 1, 1]);
-  assert.equal(readyCount(groups), 1);
+  assert.equal(readyCount(groups), 0);
+});
+
+// Owner, 18 Dec 2026 (via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only. A job only read by Check jobs has no form to continue, so it is not counted
+// there (its read stays on its Jobs row); the groups still say it, for Jobs and the Apply for me report (lib/scheduled-report.js).
+test('Ready to send counts only saved, filled forms, never a job the check only read', () => {
+  const groups = readyGroups([job(1), job(2)], [held(3, 'ready_for_review'), held(4, 'needs_user_handoff', 'fill', {background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyToSendAt: 5}})],
+    () => READY);
+  assert.deepEqual([groups.auto.length, groups.submit.map(({session}) => session.id)], [2, ['s3', 's4']], 'the read jobs are still known; a form from Ready that got a question stays in submit');
+  assert.equal(readyCount(groups), 2, 'only the two saved forms');
 });

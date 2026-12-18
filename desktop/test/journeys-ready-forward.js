@@ -1,0 +1,78 @@
+// The owner's scenario of 18 Dec 2026 (via coordinator 27, "Only forward"), registered by journeys.test.js: "when I click for an application 'Send' which is in 'Ready to send' ... I expect it
+// to stay there while it's being sent and then to move directly to 'Sent'/Applied. For now, it gets queued and goes back to 'Needs you' ... something from 'Ready to send' can move only forward."
+// The real store and controller (no browser, no AI call): a Background form reaches Ready, its Submit press brings a new question, Continue filling fills it again, the employer confirms.
+// At every step the Applying list puts it in Ready to send, until Sent.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {fillAgain} from '../lib/fill-again.js';
+import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
+import {pipelineStage, readyLine} from '../renderer/pipeline-stage.js';
+import {readyCount, readyGroups} from '../renderer/ready-groups.js';
+import {markSending, sending} from '../renderer/ready-sending.js';
+
+const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T10:00:00Z');
+const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
+
+function world() {
+  const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map();
+  const call = async (_storage, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return app;
+    if (entity === 'applications' && method === 'section') return sections.get(args.name) || '';
+    if (entity === 'applications' && method === 'set_section') { sections.set(args.name, args.markdown); return null; }
+    if (entity === 'events' && method === 'list') return [];
+    if (entity === 'events' && method === 'add') return {id: 'e1', ...args};
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  const records = new Map();
+  const terminals = {list: () => [...records.values()], byUrl: u => [...records.values()].filter(r => r.url === u && !r.outcome).pop() || null, record: id => records.get(id) || null,
+    report: () => {}, remove: id => records.delete(id), startForm: given => (records.set(given.id, {...given, kind: 'form', status: 'running', outcome: ''}), records.get(given.id))};
+  let ids = 0;
+  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
+  const controller = createBackgroundApplyController({}, {store, uuid: () => `run${++ids}-xyz`, terminals, started: NOW - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},
+    config: () => ({mode: 'fill', chosenAt: 'c1'}), browser: {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {}},
+    reader: {busy: () => false, take: () => null, takeEnded: () => []}});
+  // The window's view of a run: its record with the store's state as the controller words it (background-apply-controller.js cache).
+  const row = async () => {
+    const state = await store.read(url), item = [...records.values()].find(each => each.id === state.session);
+    return {...item, background: {mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0, readyToSendAt: state.readyToSendAt || 0, pending: state.pending}};
+  };
+  return {store, controller, records, row};
+}
+const stageOf = item => [pipelineStage(item), readyLine(item, {sending: sending(item.id)})];
+
+test('scenario: Send on a form in Ready to send keeps it there, through a new question and its refill, until Sent', async () => {
+  const w = world();
+  const first = await w.controller.enqueue([{url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill');
+  assert.equal(first.ok, true, first.error);
+  const session = first.sessions[0];
+  assert.equal((await w.store.claim(url, session, 'o1')).ok, true);
+  assert.equal((await w.store.ready(url, session, 'o1', proof)).state, 'ready_for_review');
+  let item = await w.row();
+  assert.deepEqual(stageOf(item), ['ready', ''], 'filled and saved: Ready to send, only Submit left');
+  assert.equal(readyCount(readyGroups([], [item])), 1);
+
+  // The person presses Submit in its drawer (live-view-handlers.js liveSubmit): the row says Sending…, still in Ready to send.
+  markSending(item.id, Date.now());
+  assert.deepEqual(stageOf(item), ['ready', 'Sending…']);
+
+  // The page answers with a new question: the check after the press hands the form back. Before the fix this went to Needs you.
+  await w.store.ready(url, session, 'o1', {...proof, answer: 'needs_person', safe: false, signature: 'page-2'});
+  item = await w.row();
+  assert.equal(item.background.state, 'needs_user_handoff');
+  assert.deepEqual(stageOf({...item, background: {...item.background, pending: ['What is your notice period?']}}), ['ready', 'Answer 1 question to send it'], 'the question is asked on its Ready to send row');
+
+  // Continue filling in its drawer fills it again (lib/fill-again.js): the new run is still in Ready to send, reopening, never Filling.
+  const again = await fillAgain(item, {controller: w.controller, read: next => w.store.read(next)});
+  assert.equal(again.ok, true, again.error);
+  item = await w.row();
+  assert.notEqual(item.id, session, 'a new run of the same job');
+  assert.deepEqual(stageOf(item), ['ready', 'Reopening the saved form…']);
+  assert.equal((await w.store.claim(url, item.id, 'o1')).ok, true);
+  await w.store.ready(url, item.id, 'o1', {...proof, signature: 'page-3'});
+  assert.deepEqual(stageOf(await w.row()), ['ready', ''], 'filled again: waiting for Submit in Ready to send');
+
+  // The person presses Submit and the employer's page confirms it: Sent, the only way out.
+  await w.store.humanReceipt(url, item.id, 'o1', NOW);
+  assert.deepEqual(stageOf(await w.row())[0], 'sent');
+});

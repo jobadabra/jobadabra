@@ -127,7 +127,8 @@ test('every drawer card that names a button in its words shows that button in it
     [{state: 'needs_user_handoff', reason: 'filled_on_server', mode: 'fill', server: {until}}, null], [{state: 'needs_user_handoff', reason: 'server_needs_you', mode: 'fill', server: {until, why: ''}}, null],
   ].map(([background, page]) => liveCard(background, page, {at}));
   cards.push(liveCard({state: 'ready_for_review', readyAt: 1}, facts(1), {at, closed: true}), liveCard({state: 'ready_for_review'}, facts(1), {at, inWindow: true}),
-    liveCard({state: 'ready_for_review', readyAt: 1}, facts(1), {at, closed: true, asks: 2}), liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2}));
+    liveCard({state: 'ready_for_review', readyAt: 1}, facts(1), {at, closed: true, asks: 2}), liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at, asks: 2}),
+    liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, readyToSendAt: 5}, facts(1), {at, asks: 2}));
   assert.ok(new Set(cards.map(card => card.kind)).size >= 10, 'every kind of card is read');
   for (const card of cards) {
     const {row} = liveButtons(card, {window: true}), words = [card.title, card.meta, card.note, card.submit?.hint].join(' ');
@@ -170,4 +171,18 @@ test('a held human check stays interactive and a closed check hides stale questi
   assert.equal(closed.input, false);
   assert.equal(closed.asks, undefined);
   assert.equal(liveButtons(closed).row.includes('continueFilling'), false);
+});
+
+// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"; "If the restore can't reach the same form … the row stays in Ready to send and says so, with Open in my browser. It never falls back
+// to Needs you or a re-fill"): a form from Ready to send (readyToSendAt) whose page and kept copy are gone offers Open in my browser only, never Fill it again or Continue filling.
+test('a form from Ready to send whose page is gone offers Open in my browser only, never a re-fill', () => {
+  for (const asks of [0, 2]) {
+    const card = liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, readyToSendAt: 5}, facts(1), {at, asks});
+    assert.deepEqual([card.kind, card.asks || 0], ['closed', 0], 'no questions asked on a page that is gone');
+    assert.deepEqual(liveButtons(card, {window: true}), {row: ['openBrowser'], menu: ['skip']});
+    assert.doesNotMatch(card.note, /Fill it again|Continue filling/);
+    assert.deepEqual(card.pill, ['Ready to send', 'neutral'], 'its pill says its stage, never Needs you');
+  }
+  const held = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, readyToSendAt: 5}, facts(2), {at, asks: 2});
+  assert.deepEqual(liveButtons(held, {window: false}).row, ['continueFilling', 'later'], 'a page still held keeps Continue filling: its new run stays in Ready to send (lib/fill-again.js)');
 });

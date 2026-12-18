@@ -5,7 +5,7 @@ import {t} from '../i18n/index.js';
 import {dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
-import {filledAhead, pressedUnsure} from './ready-groups.js';
+import {filledAhead, pressedUnsure, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
 
 /** The stages in their order: the app at work, the person's turn, filled ahead and waiting to go, sent. Each has its own name, icon and tone (owner via 27, 17 Dec 2026). */
@@ -25,14 +25,30 @@ export const STAGES = [
  * @returns {'filling'|'needs'|'ready'|'sent'}
  */
 export function pipelineStage(item, gone = () => false, formReady = false) {
-  if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
+  if (wasReady(item?.background)) return 'ready';   // reached Ready to send: only forward from there (owner, 18 Dec 2026, "Only forward"); its row says what it waits on (readyAction)
+  if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
   const bucket = dockBucket(item, gone);
   if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good') return 'filling';   // green = ready to submit: the person's press
   return 'needs';
+}
+const REOPENING = new Set(['queued', 'preflight', 'filling']);   // a form from Ready to send in these states is its kept copy being reopened (lib/kept-forms.js)
+/**
+ * What a Ready to send row waits on, as its words, or '' when it is filled and only Submit is left (the row's Review says that). `sending`: its Submit was just pressed in the drawer.
+ * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send never moves back to Needs you or Filling; its row says what it waits on instead.
+ */
+export function readyLine(item, {sending = false} = {}) {
+  const held = item?.background || {};
+  if (!wasReady(held)) return '';
+  if (pressedUnsure(held)) return t('pagesPipeline.readyConfirm');
+  if (appClosedForm(held)) return t('pagesPipeline.readyGone');
+  if (REOPENING.has(held.state)) return t('pagesPipeline.readyReopening');
+  if (held.state === 'ready_for_review') return sending ? t('pagesPipeline.readySending') : '';
+  const named = closedQuestions(held).length;
+  return named ? t('pagesPipeline.readyAnswer', {count: named}) : t('pagesPipeline.readyFinish');
 }
 /** "Answer N questions" when there are any, else `otherwise`'s line. */
 const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
