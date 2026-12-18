@@ -15,4 +15,4 @@ export function placeBatch(list = document.getElementById('activity-recent'), {o
   const heading = list.querySelector('.recent-group');
   if (heading) heading.after(item); else list.prepend(item);
 }
-window.addEventListener?.('apply-batch-changed', () => placeBatch());   // a step, a stop or the end of the batch (pages/batch-dock.js, pages/jobs-apply.js)
+window.addEventListener('apply-batch-changed', () => placeBatch());   // a step, a stop or the end of the batch (pages/batch-dock.js, pages/jobs-apply.js)
