@@ -199,3 +199,23 @@ test('a real failure among cancelled jobs: Red names only the failed job, never 
   assert.ok(!/Red:[^\n]*(apply-4of8|Main's CI)/.test(text), `a cancelled job is not red: ${text}`);
   assert.ok(text.includes('Main\'s CI on b970cf3: cancelled (a newer merge replaced it)'), text);
 });
+
+// Coordinator 27, 18 Dec 2026: beta 0.9.70 (run 50328731728) was cancelled by hand during its builds; the alert read "did not ship · Mac: Build was cancelled · Windows: Build was
+// cancelled · Red: Build · Windows, Build · Mac, Main's CI on b204797 … and 2 more". Recorded from that run.
+test('beta 0.9.70: a run cancelled during its builds is the grey "was cancelled" card, with no Red line', async () => {
+  const c = {result: 'cancelled'};
+  const needs = {changes: ok, build: c, windows: c, 'main-ci': c, 'test-mac': c, 'test-windows': c, 'release-mac': c, 'release-windows': c, 'release-mac-offer': c, 'release-windows-offer': c};
+  const jobs = {jobs: [['Anything new?', 'success'], ['Build · Windows', 'cancelled'], ['Build · Mac', 'cancelled'], ['Main\'s CI on b204797 · main\'s head · 3 minutes ago', 'cancelled'],
+    ['matrix.name || format(\'E2E · Mac + Linux · {0}\', matrix.key)', 'cancelled'], ['matrix.name || format(\'E2E · Windows · {0}\', matrix.key)', 'cancelled'],
+    ['Beta 0.9.70 · clean up old builds', 'in_progress'], ['Release · Windows beta', 'cancelled'], ['Release · Mac beta', 'cancelled'], ['Release · Mac beta · offer', 'cancelled'],
+    ['Release · Windows beta · offer', 'cancelled']].map(([name, conclusion], at) => ({name, conclusion, html_url: `u${at}`}))};
+  const calls = [];
+  await alertReleaseFailed({kind: 'beta', version: '0.9.70', needs, env: RUN, fetcher: async (url, init = {}) => {
+    calls.push({url: String(url), body: init.body ? JSON.parse(init.body) : null});
+    return String(url).includes('/jobs') ? new Response(JSON.stringify(jobs), {status: 200}) : new Response(JSON.stringify({ok: true, sent: true, id: 10}), {status: 200});
+  }});
+  const text = calls.find(call => call.url.includes('/ops/notify')).body.text;
+  assert.match(text, /Beta 0\.9\.70 was cancelled/);
+  assert.doesNotMatch(text, /Red:|🔴|did not ship/, text);
+  assert.ok(text.includes('Main\'s CI on b204797: cancelled (a newer merge replaced it)'), text);
+});
