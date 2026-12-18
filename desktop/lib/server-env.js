@@ -210,7 +210,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
         // (1 Oct 2026: a Claude session hit exactly that and filled the whole form by hand).
         const stale = staleExtension(run.debug?.version || '', latestExtension());   // the version Chrome said, not the report's "-dev" build name
         if (stale) formIssue({site: report.site, label: 'Jobadabra extension', type: 'version', reason: stale, version: report.version});
-        for (const field of report?.fields || []) formIssue({site: report.site, label: field.label, type: field.type, reason: field.reason, version: report.version});
+        for (const field of report?.fields || []) formIssue({site: report.site, label: field.label, type: field.type, reason: field.reason, version: report.version, ...(field.control ? {control: field.control} : {})});   // control: fixed words (lib/reports.js controlOf)
       }).catch(error => console.error('Fill report:', error.message));
     },
   };

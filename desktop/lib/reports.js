@@ -20,7 +20,12 @@ export const ENDPOINT = process.env.JOBADABRA_REPORT_URL || 'https://www.jobadab
 export const MECHANICAL = ['dropdown not clicked', 'dropdown clicked, but its menu did not open', 'dropdown clicked, but no option matched',
   'dropdown option clicked, but not selected', 'dropdown selected, but the reader cannot see it', 'dropdown clicked, but it selected another choice', 'dropdown that opens only on a real click',
   'answer given, but the field did not take it', 'question text not found on the page',
-  'question on the page not read'];
+  'question on the page not read',
+  // Why (18 Dec 2026, coordinator 27 after the owner's Grafana and GitLab forms): a box the site emptied after every try was never reported, so the cases were seen only on the owner's Mac.
+  'the site did not keep it after its tries'];
+// What a control is, as the fill describes one that did not keep its answer (extension/page/fill-report.js controlShape): fixed words only, the log boundary's own check
+// (app-core/src/extension-log.js fieldRows); anything else is dropped, never sent.
+const controlOf = f => (typeof f.control === 'string' && /^[a-z/:0-9-]{1,60}$/.test(f.control) ? {control: f.control} : {});
 const SNAPPED = '#snapshot';  // reportedFailures entry "<label key> #snapshot": reported with its snapshot
 const AT = '@';               // reportedFailures entry "<label key> @<build>": reported from that extension build
 
@@ -58,7 +63,7 @@ export function build(run, reported = {}, {latest = ''} = {}) {
   const fields = (run.trace || []).filter(f => MECHANICAL.some(reason => reasonOf(f).startsWith(reason)) && (newBuild(f.label) || (!done.has(`${key(f.label)} ${SNAPPED}`) &&
     !(done.has(key(f.label)) && !snapshotOf(f.label))))).map(f => ({
     label: f.label, type: f.type || byLabel.get(key(f.label))?.type || '', required: !!f.required, reason: reasonOf(f),
-    options: (byLabel.get(key(f.label))?.options || []).slice(0, 30), ...(snapshotOf(f.label) ? {snapshot: snapshotOf(f.label)} : {})}));
+    options: (byLabel.get(key(f.label))?.options || []).slice(0, 30), ...controlOf(f), ...(snapshotOf(f.label) ? {snapshot: snapshotOf(f.label)} : {})}));
   return fields.length ? {site, version, fields} : null;
 }
 
