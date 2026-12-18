@@ -149,3 +149,12 @@ test('a form whose tab Chrome paused is the person\'s: Needs you, "bring its Chr
   assert.equal(stageCounts([filling], () => false, () => false, item => item.id === 's1').needs, 1);
   assert.equal(pipelineStage({...filling, live: false, status: 'done', outcome: 'submitted'}, () => false, false, true), 'sent', 'a submitted application stays sent');
 });
+
+// The owner's 0.9.71 retest, A03 (via coordinator 27): 9fin "stayed under Filling with 'nothing to do'" while its drawer asked one answer, then said "Ready: submit in Chrome".
+test('a Chrome form whose fill ended with its form reported is under Needs you, as its drawer says; one still filling, or with no form seen yet, stays under Filling', async () => {
+  const {pipelineStage} = await import('../../../renderer/pipeline-stage.js');
+  const chrome = {id: 'c1', kind: 'form', status: 'done', url: 'https://jobs.example.test/9', stage: 'form'};
+  assert.equal(pipelineStage(chrome, () => false, false, false, true), 'needs', 'an answer left, or only Submit: the person\'s turn');
+  assert.equal(pipelineStage(chrome, () => false, false, false, false), 'filling', 'no form reported by its tab yet');
+  assert.equal(pipelineStage({...chrome, status: 'running'}, () => false, false, false, true), 'filling', 'the extension still filling');
+});

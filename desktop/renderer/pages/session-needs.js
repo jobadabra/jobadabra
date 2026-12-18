@@ -17,7 +17,7 @@ import {openSession, renderSessionPage} from './session-log.js';
 import {firstLine, refreshSessions, renderDock, sessionCompany, sessionList} from './sessions.js';
 import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
-import {listWords} from '../session-summary.js';
+import {formCounts, listWords} from '../session-summary.js';
 import {reasonFor} from '../reason-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
@@ -458,8 +458,9 @@ export async function init() {
       || JSON.stringify(before?.proposals || []) !== JSON.stringify(state.proposals || []);   // answers proposed after the rows were drawn (the AI step is slower than the fill)
     reviewStates.set(state.id, {...state, seenAt: Date.now()});   // when it reached the window: Use settles only on a report newer than its press (use-attempt.js)
     const item = sessionList.find(entry => entry.id === state.id);
-    // Ready to submit (or not any more): every pill that shows it, in the dock and the sessions list.
-    if (item && !!before?.ready !== !!state.ready) {
+    // Ready to submit (or not any more), a form first reported, or its fields left changing: every pill and stage that shows it, in the dock and the sessions list (A03: the row reads them too).
+    const facts = report => { const counts = formCounts(report); return [!!report?.ready, counts.hasForm, counts.left].join(); };
+    if (item && facts(before) !== facts(state)) {
       renderDock();
       if (!document.querySelector('.view[data-view="sessions"]').hidden) { renderSessionPage(); return; }
     }

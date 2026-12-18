@@ -1,4 +1,5 @@
-// Background modes use the real extension fill/judge/submit watcher in an owned browser; manual handoff is permanent for this application.
+// Background modes use the real extension fill/judge/submit watcher in an owned browser; manual handoff is permanent for this application, except a Background form's question
+// the person answered in the app (answerHeld below, background-session.mjs resumeAfterAnswer).
 import {createBackgroundSession} from './background-session.mjs';
 import {parseMark, pageFingerprint, pageKey} from './tab-pages.js';
 import {sessionOf} from './tab-identity.js';
@@ -8,12 +9,14 @@ import {automaticPress, submissionPage} from './background-submit.js';
 import {decide} from './log.js';
 import {formNext, forgetJudged} from './form-ready.js';
 import {allFactsSavedOf} from './triage-facts.js';
+import {fillOne} from './fill-one.js';
 
 let runner = null, watcher = () => {}, polling = null;
 const owned = () => (runner ||= createBackgroundSession({chrome, parseMark}));
 globalThis.__jobPilottoBackgroundSessions = {reveal: (session, label) => owned().reveal(session, label), targetsFor: sessions => owned().targetsFor(sessions), closeSession: session => owned().closeSession(session),
   // The app asks for the alarm's ordinary poll now: a Jobs-check read it queued (lib/background-browser.js wake, 10 Nov 2026: reads waited 24-27 s for the 30 s report), and after its e2e clock moved.
   // The poll still checks ownership and every submit guard. Never gate it to e2e: every read would wait for the report again.
+  answer: (session, answers) => answerHeld(session, answers), goOn: session => goOnAfterAnswer(session),
   poll: async () => {
     const config = await settings();
     if (polling) await polling;   // the alarm may already be running; its reply cannot acknowledge a new poll after the clock move
@@ -24,6 +27,32 @@ const request = async (context, payload) => api(await settings(), '/extension/ba
 const script = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, world: 'MAIN', func, args}).then(rows => rows?.[0]?.result);
 // The extension's own world, where page/submit-press.js (the press floor and the mark of its own presses) lives: the press itself runs here (background-submit.js automaticPress).
 const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId, frameIds: [frameId ?? 0]}, func, args}).then(rows => rows?.[0]?.result);
+
+/**
+ * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
+ * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 10. Never presses anything.
+ * -> [{label, found, ok, armed}] in the same order (found: false when the label names no field or more than one).
+ */
+async function answerHeld(session, answers) {
+  const done = [];
+  for (const each of (Array.isArray(answers) ? answers : []).slice(0, 10)) {
+    const label = String(each?.label || '').slice(0, 120), value = String(each?.value || '').slice(0, 200);
+    const at = label && value ? await owned().fieldIn(session, label) : null;
+    if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
+    const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label, value, expires: Date.now() + 60000});
+    done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
+  }
+  return done;
+}
+/** After answerHeld, the run goes on: the hand-over is lifted (only a Background form's question, background-session.mjs resumeAfterAnswer) and the page is judged again, as after a fill. -> true when judged. */
+async function goOnAfterAnswer(session) {
+  if (isStopped() || !(await owned().resumeAfterAnswer(session))) return false;
+  const row = await owned().inspect(session), tab = row ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+  if (!tab) return false;
+  forgetJudged(tab.id);
+  await formNext(tab, row.frameId || 0);
+  return true;
+}
 
 /** Attach the existing submit watcher; automatic clicks arm it explicitly and never impersonate a human submit message. */
 export function setBackgroundWatcher(fn) { watcher = fn; }

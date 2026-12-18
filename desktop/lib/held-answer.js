@@ -1,0 +1,37 @@
+// Continue filling on a held Background form: the person's answers go into the page the hidden browser still holds, then the run goes on there (no new tab, no refill).
+// Why (owner, 18 Dec 2026, via coordinator 27: "we have the session stored/saved and we just finish/continue it"; Continue filling on a held page "must fill only the newly answered fields
+// into that same page and then go on"; the 0.9.71 retest, A01). A page that is gone keeps lib/fill-again.js (its kept copy). Plan docs/superpowers/plans/2026-12-19-held-page-answer.md.
+// Invariants: nothing is pressed here, never Next or Submit (the extension's own judge decides a middle step's Next, as after any fill, and a Background run never submits); only a 'fill'
+// run's question hand-over goes on (store.resume); an answer is written only into its one named field of the session's own tab (extension/background-session.mjs fieldIn).
+import {answersInPage} from '../renderer/answers-in-page.js';
+
+const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id, not page knowledge
+export {answersInPage};
+
+/**
+ * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most 10). `parts`: the controller's {store, owner(), browser(), cache, serial}.
+ * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
+ * again from its kept copy); {ok: false, written} when no field took its answer (the form stays with the person as it was).
+ */
+export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
+  if (!answersInPage(item)) return {ok: false, gone: true};
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 120), value: String(each?.value || '').slice(0, 200)})).filter(each => each.label && each.value).slice(0, 10);
+  if (!given.length) return {ok: false, written: []};
+  const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
+  if (!pages?.has(item.id)) return {ok: false, gone: true};
+  const written = await browser().answer(item.id, given).catch(() => null);
+  if (!Array.isArray(written)) return {ok: false, gone: true};
+  if (!written.some(each => each.ok)) return {ok: false, written};
+  const state = await serial(async () => {
+    const resumed = await store.resume(item.url, item.id, owner());
+    if (resumed) cache(item, resumed);
+    return resumed;
+  });
+  if (!state) return {ok: false, written};
+  const judged = await browser().goOn(item.id).catch(() => false);
+  if (!judged) {   // the extension did not take it back (a Stop, the tab went): the form is the person's again, as it was
+    const back = await serial(() => store.handoff(item.url, item.id, owner(), GOES_ON));
+    if (back?.ok !== false) cache(item, back);
+  }
+  return {ok: true, written, judged};
+}

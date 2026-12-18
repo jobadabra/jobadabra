@@ -92,6 +92,32 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return focused[0]?.result === 1;
   }
 
+  /** The one document of this session's owned tab with exactly one field named `label` (namedField), for an answer the person gave in the app: {tabId, documentId}, or null when the
+   * tab is not this session's, is gone, or the label names no field or more than one (never a guess between two). frameId: 0 for the tab's top page. */
+  async function fieldIn(session, label) {
+    const row = (await all())[String(session || '')];
+    const tab = row && label && chrome.scripting?.executeScript ? await chrome.tabs.get(row.tab).catch(() => null) : null;
+    if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return null;
+    const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: namedField, args: [label, false]}).catch(() => []);
+    const matches = frames.filter(frame => frame.result > 0);
+    return matches.length === 1 && matches[0].result === 1 ? {tabId: tab.id, documentId: matches[0].documentId, frameId: matches[0].frameId ?? 0} : null;
+  }
+
+  /**
+   * After the person answered a held Background form's question in the app (Continue filling), lift that hand-over so the page is judged again and the run goes on.
+   * Why (owner, 18 Dec 2026, via coordinator 27: Continue filling on a held page "must fill only the newly answered fields into that same page and then go on"): the one exception to the
+   * sticky hand-over (patch). Never a bot check, never after a Submit press (attempt), never a Full automation or read session: those stay the person's. -> true when lifted.
+   */
+  async function resumeAfterAnswer(session) {
+    return serial(async () => {
+      const id = String(session || ''), rows = await all(), row = rows[id];
+      if (!row || row.mode !== 'fill' || row.attempt || !row.manualRequired || String(row.manualReason || '').startsWith('captcha_')) return false;   // words-ok: our own hand-off reason prefix, not page knowledge
+      rows[id] = {...row, manualRequired: false, manualReason: '', resumedAt: Date.now()};
+      await save(rows);
+      return true;
+    });
+  }
+
   /** Reveal the verified owned tab. A named field also returns whether it was located and shown. */
   async function reveal(session, label = '') {
     const row = (await all())[String(session || '')];
@@ -143,5 +169,5 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     if (!(await owns(tab, session))) return false;
     await chrome.tabs.remove(row.tab); return true;
   }
-  return {start, requireManual, reveal, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
+  return {start, requireManual, reveal, fieldIn, resumeAfterAnswer, targetsFor, mayContinue, inspect, observe, patch, closeSession, all};
 }

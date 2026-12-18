@@ -209,3 +209,21 @@ test('a redirected held tab can still supply its live-view target, but a lost bi
   fake.chrome.storage.session.get = async () => ({[`session:${tab}`]: 'other', [`armed:${tab}`]: true});
   assert.deepEqual(await run.targetsFor(['held']), []);
 });
+
+// Owner, 18 Dec 2026, via coordinator 27 (A01): Continue filling on a held Background form lifts its question hand-over so the page is judged again; every other hand-over stays the person's.
+test('only a Background question hand-over is lifted after the person answered it; a bot check, a press, Full automation or a read stays manual', async () => {
+  const cases = [['fill', 'incomplete_or_uncertain', {}, true], ['fill', 'captcha_runtime', {}, false], ['fill', 'incomplete_or_uncertain', {attempt: 'a1'}, false],
+    ['auto', 'incomplete_or_uncertain', {}, false], ['read', 'incomplete_or_uncertain', {}, false]];
+  for (const [mode, reason, extra, lifted] of cases) {
+    const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark}), session = `s-${mode}-${reason}`;
+    await run.start({session, url: `https://jobs.example.test/app#jobpilotto-fill=${session}`, mode});
+    await run.requireManual(session, reason);
+    if (extra.attempt) await fake.chrome.storage.local.set({backgroundApplySessions: {...(await run.all()), [session]: {...(await run.inspect(session)), attempt: extra.attempt}}});
+    assert.equal(await run.resumeAfterAnswer(session), lifted, `${mode} ${reason} ${JSON.stringify(extra)}`);
+    assert.equal((await run.inspect(session)).manualRequired, !lifted);
+  }
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+  await run.start({session: 's-open', url: 'https://jobs.example.test/app#jobpilotto-fill=s-open', mode: 'fill'});
+  assert.equal(await run.resumeAfterAnswer('s-open'), false, 'nothing to lift on a run not handed over');
+  assert.equal(await run.fieldIn('s-open', 'Notice period'), null, 'no scripting in this fake: no field is guessed');
+});
