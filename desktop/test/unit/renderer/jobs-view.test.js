@@ -299,3 +299,10 @@ test('an inbound lead the person applied to counts in Applied while Total matche
   assert.equal(isSent(lead), true);
   assert.equal(isSent({...lead, applied_on: undefined}), false, 'control: the same lead before the person applied is not Applied');
 });
+
+// Owner, 18 Dec 2026: "8 jobs stuck in Applying" were hidden from All matches (the engine reads Applying as status applied). A job still Applying was not sent: it stays a match.
+test('a job still Applying stays in All matches; a sent one does not', async () => {
+  const {openMatches} = await import('../../../renderer/jobs-view.js');
+  const jobs = [{url: 'stuck', status: 'applied', stage: 'Applying', fit: 80}, {url: 'sent', status: 'applied', stage: 'Applied', fit: 80}];
+  assert.deepEqual(openMatches(jobs).map(job => job.url), ['stuck']);
+});

@@ -1,4 +1,5 @@
 // Jobs: loading and reloading the list, adding jobs, init(); the pieces are jobs-state/-render/-fit/-lead/-questions.js. Guarded by: search-changed, live-status-line, live-count, activity-selection-kept tests.
+import {watchSearchBox} from '../search-box-watch.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {askLinkedinOnPress} from './linkedin-consent.js';
@@ -385,6 +386,7 @@ export async function init() {
   wireLead(toastMessage);
   wireAdd();
   $('filter-text').addEventListener('input', renderJobs);
+  watchSearchBox($('filter-text'), (what, fields) => window.pilot.uiLog(what, fields));   // counts only, when letters typed do not arrive (search-box-watch.js)
 
   // ---------- questions to answer once ----------
   // The start-up move to Notion can finish after the first read: read them again then.
