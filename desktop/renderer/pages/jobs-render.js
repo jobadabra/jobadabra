@@ -54,6 +54,7 @@ import {heldOrder, queueRuns} from './score-queue.js';
 import {staleTip} from '../rescore-words.js';
 import {ringPress} from './rescore-run.js';
 import {paintPickBar, pickBox} from './jobs-pick.js';
+import {pressedUnsure} from '../ready-groups.js';
 
 // Applying, with no session open for it: one to settle, an item of the Jobs attention bar (renderer/jobs-notices.js).
 const stuck = job => isStuck(job, entry => sessionList.some(item => pageKey(item.url) === pageKey(entry.url)));
@@ -159,6 +160,7 @@ export function renderJobs() {
     if (press?.busy) fit.title = press.label;
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
     const live = sessionFor(job.url), atWork = rowSession(live, {starting: applyStarting(job.url), gone: formGone, formReady: live ? formReady(live) : false});   // job-row-session.js
+    const verify = pressedUnsure(live?.background);
     const [statusLabel, statusTone] = atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 
     const role = el('div', 'role');
@@ -215,6 +217,8 @@ export function renderJobs() {
     const menu = [];
     // Notion is the source of truth: if it can't be written, nothing changes and the user is told.
     const setStatus = next => async () => {
+      const current = sessionFor(job.url);
+      if (pressedUnsure(current?.background)) return openSession(current.id);  // Why (18 Dec 2026, QA N07): a menu opened before the receipt was lost must still lead to verification.
       const result = await setStatusOnCopies(job, next, (url, status) => window.pilot.setStatus(url, status));   // a merged row stands for every copy of its posting (pages/jobs-copies.js)
       if (!result.ok) { toastMessage(t('pagesJobs.statusNotChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
       const stage = result.stage || job.stage;   // what Notion now holds (a dismissed job in process becomes Closed)
@@ -233,9 +237,13 @@ export function renderJobs() {
     // The row's Apply and the ⋯ menu's per-job modes, through Apply readiness (pages/jobs-apply-row.js); `modes` are listed after the job's own pages.
     const saveAt = savePlacement(job, atWork);
     const applier = createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), modes = [];
-    // Why (2026-11-05, owner screenshots; 18 Dec 2026, owner's screenshot: a ⋯ Full automation pick still offered "Apply automatically" while it was queued): an application at work, from
-    // the press on, opens its session and never offers another Apply. One word, Open; the status says the stage. While no session exists yet, Open waits, busy.
-    if (job.status !== 'applied' && job.url && atWork) {
+    // Why (18 Dec 2026, #4855 and QA N07): queued and active work opens its own session, and an unconfirmed send needs verification in that session.
+    // While the queue has yet to report its session, Open waits, busy.
+    if (verify) {
+      const open = el('button', 'row-main state-apply', t('pagesApplying.verifyOutcome'));
+      open.addEventListener('click', () => openSession(live.id));
+      box.append(open);
+    } else if (job.status !== 'applied' && job.url && atWork) {
       const open = el('button', `row-main ${atWork.stage === 'needs' ? 'state-apply' : 'state-opened'}`, t('pagesCommon.open'));
       open.title = live?.note || t('pagesJobs.openSession');
       if (atWork.ready) open.addEventListener('click', () => openSession(live.id));
@@ -345,7 +353,7 @@ export function renderJobs() {
     if (press) menu.push({icon: 'refresh', wand: true, label: press.label, title: press.tip, disabled: press.busy, run: press.run});
     // "How did it go?": one click records what the employer did (in Notion, like a stage the Gmail check finds) and counts it anonymously,
     // by job board and days only, when Technical reports are on. It is how Jobadabra learns which applications get answers.
-    const choices = job.url ? outcomeChoices(job.stage, storeName()) : [];
+    const choices = job.url && !verify ? outcomeChoices(job.stage, storeName()) : [];
     if (choices.length) {
       menu.push('-');
       if (jobsState.benchmarkText[job.url]) menu.push({icon: 'info', label: jobsState.benchmarkText[job.url], disabled: true, title: t('pagesJobsHelp.anonymousStats')});
@@ -361,12 +369,13 @@ export function renderJobs() {
     }
     // Actions read as verbs (the Status column shows where a job stands).
     menu.push('-');
-    if (saveAt === 'menu') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
-    if (job.stage === 'Applying') {  // the session is over or was closed: say what happened, instead of staying Applying
+    if (!verify && saveAt === 'menu') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
+    // Why (18 Dec 2026, QA N07): only the verification drawer can settle an active unconfirmed attempt.
+    if (!verify && job.stage === 'Applying') {
       menu.push({icon: 'tick', label: t('pagesSession.iSubmitted'), run: setStatus('applied'), title: t('pagesDynamicJobs.m234', {"storeName": storeName()})});
       menu.push({icon: 'undo', label: t('pagesJobs.notSubmitted'), title: t('pagesJobsHelp.markNotSubmitted'), run: notSent});
-    } else if (job.status !== 'applied') menu.push({icon: 'tick', label: t('pagesJobs.markApplied'), run: setStatus('applied'), title: t('pagesJobsHelp.trackApplied')});
-    if (job.stage === 'Applied') menu.push({icon: 'undo', label: t('pagesJobsHelp.wasNotSubmitted'), title: t('pagesJobsHelp.removeApplied'),
+    } else if (!verify && job.status !== 'applied') menu.push({icon: 'tick', label: t('pagesJobs.markApplied'), run: setStatus('applied'), title: t('pagesJobsHelp.trackApplied')});
+    if (!verify && job.stage === 'Applied') menu.push({icon: 'undo', label: t('pagesJobsHelp.wasNotSubmitted'), title: t('pagesJobsHelp.removeApplied'),
       run: async () => {
         // Only a bare Applied: a stage past it (a confirmation, an interview) is the employer's own evidence.
         if (!await confirmPopup(t('pagesDynamicJobs.m235', {"storeName": storeName()})
@@ -377,10 +386,10 @@ export function renderJobs() {
         toastMessage(t('pagesJobs.backApplying'), t('pagesDynamicJobs.m236', {"value1": result.events ? t('pagesDynamicJobs.eventsRemoved', {count: result.events, store: byStore('Notion ', '')}) : ''}), jobPlace(job), 'good');
         renderJobs();
       }});
-    if (reopenable(job.stage)) menu.push({icon: 'undo', label: t('pagesJobs.reopen'), run: setStatus('applied'), title: t('pagesDynamicJobs.m237', {"storeName": storeName()})});
-    if (job.status !== 'dismissed') menu.push({icon: 'close', label: t('pagesCommon.dismiss'), run: setStatus('dismissed'), title: t('pagesJobsHelp.notInterested'), danger: true});
+    if (!verify && reopenable(job.stage)) menu.push({icon: 'undo', label: t('pagesJobs.reopen'), run: setStatus('applied'), title: t('pagesDynamicJobs.m237', {"storeName": storeName()})});
+    if (!verify && job.status !== 'dismissed') menu.push({icon: 'close', label: t('pagesCommon.dismiss'), run: setStatus('dismissed'), title: t('pagesJobsHelp.notInterested'), danger: true});
     // A dismissed job can go for good (owner, 7 Oct 2026): its Notion pages to the trash (30 days there), and no search brings it back.
-    else menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
+    else if (!verify) menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
       run: async () => {
         if (!await confirmPopup(t('pagesShortJobs.m194', {"title": job.title, "company": job.company, "byStore": byStore(t('pagesJobsFinal.notionTrashHelp'), t('pagesJobsFinal.localDeleteHelp'))}), t('ownPopup.delete'), {danger: true, popup: 'delete-job'})) return;
         const result = await onEveryCopy(job, url => window.pilot.deleteJob(url));

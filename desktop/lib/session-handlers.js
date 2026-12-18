@@ -118,6 +118,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionSkip', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};
+    if (pressedUnsure(old.background)) return UNSURE;
     const started = Date.now();
     terminals.stop(old.id);
     review.queueClose(old.id);
@@ -313,6 +314,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   checkedSessions.handle('sessionResume', async (_, id) => (await claudeConsent()) ? apply.resumeSession(storage, String(id)) : {ok: false, error: 'Cancelled.'});
   checkedSessions.handle('sessionRemove', async (_, id) => {
     const old = terminals.get(String(id));
+    if (pressedUnsure(old?.background)) throw new Error(UNSURE.error);
     if (old?.background) {
       const retired = await background().cancel(old.id);
       if (!retired.ok) throw new Error(retired.error || 'The background application could not be stopped.');

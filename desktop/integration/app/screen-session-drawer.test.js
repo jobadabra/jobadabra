@@ -9,7 +9,7 @@ import {probeWindow} from './window-probe.js';
 import fs from 'node:fs';
 import {sessionDay} from '../../renderer/session-time.js';
 
-// One fictional session whose Submit was pressed and never confirmed, beside the demo's own: Applying lists it under Did you submit these?
+// One fictional attempt whose receipt is unknown, beside the demo's sessions.
 const OPENED = '2026-12-14T12:00:00Z';
 const UNSURE = {id: 'u1', url: 'https://jobs.example/u1', title: 'Staff Site Reliability Engineer', company: 'Fjord Analytics', status: 'input', note: 'Submit pressed', kind: 'form',
   startedAt: OPENED, endedAt: OPENED, live: false, background: {mode: 'fill', state: 'needs_user_handoff', reason: 'submission_outcome_unknown', readyAt: 0, dueAt: 0, manualOverride: false}};
@@ -43,11 +43,12 @@ before(() => {
       viewJob: seen(document.getElementById('ss-view-job')),
       bar: seen(document.getElementById('ss-needs-bar')) && !!document.getElementById('ss-needs-bar').closest('.ss-drawer-head'),
     };
-    // "Did you send this application?" (mockup state 5): a Did you submit these? row opens its drawer with the answers and the day it was sent
     document.getElementById('ss-drawer-close').click();
-    document.querySelector('#ap-unsure .review-item').click();
+    const listButtons = [...document.querySelectorAll('#ap-unsure button')].filter(seen);
+    const listActions = listButtons.map(button => button.innerText.trim());
+    listButtons[0].click();
     const day = await kit.until(() => document.getElementById('ss-sent-day'), 'the sent-on day');
-    const unsure = {day: day.value, max: day.max, answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
+    const unsure = {listActions, title: kit.text('#ss-next-title'), day: day.value, max: day.max, answers: [...document.querySelectorAll('#ss-actions button')].map(button => button.innerText.trim()),
       primaries: [...drawer.querySelectorAll('button.primary')].filter(seen).map(button => button.innerText.trim())};
     return {...acme, unsure};
   }});
@@ -57,11 +58,13 @@ test('the drawer has one primary button outside the list rows', live, () => {
   assert.equal(probe.result.primaries.length, 1, probe.result.primaries.join(' | '));
 });
 
-test('a Did you submit these? row opens on Yes, I applied / No / Apply again and the day the form was opened', live, () => {
-  const {day, max, answers, primaries} = probe.result.unsure;
+test('an unconfirmed attempt opens for verification before the person records an individual outcome', live, () => {
+  const {listActions, title, day, max, answers, primaries} = probe.result.unsure;
+  assert.deepEqual(listActions, ['Verify outcome']);
+  assert.equal(title, 'Verify outcome');
   assert.equal(day, sessionDay(OPENED), 'the day the form was opened');
-  assert.deepEqual(answers, ['Yes, I applied', 'No, I didn’t', 'Apply again']);
-  assert.deepEqual(primaries, ['Yes, I applied']);
+  assert.deepEqual(answers, ['Confirmed sent', 'Confirmed not sent']);
+  assert.deepEqual(primaries, []);
   assert.ok(day <= max, `${day} after ${max}`);
 });
 

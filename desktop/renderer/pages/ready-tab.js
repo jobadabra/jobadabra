@@ -26,8 +26,7 @@ function rowsOf(name, entries, lead) {
     aria: `${label}: ${[job.title, job.company].filter(Boolean).join(' · ')}`});
   return entries.map(({session, job, read}) => {
     if (session) return {key: session.id, ...whoOf({fit: shared.allJobs.find(each => each.url === session.url)?.fit, ...session}), status: name === 'needs' && handedWords(session.background) ? {text: handedWords(session.background), tone: 'neutral'} : null,
-      actions: [action(word('review'), () => deps.open.session(session), session, session.id), ...(name !== 'unsure' ? [] : [['wasSent', 'sent'], ['wasNotSent', 'notSent']]
-        .map(([label, run]) => ({...action(word(label), () => deps.open[run](session), session, session.id), primary: false})))]};
+      actions: [action(word('review'), () => deps.open.session(session), session, session.id)]};
     if (name === 'waiting') return {key: job.url, ...whoOf(job), actions: []};   // the app's own work: nothing to press
     const missing = name === 'needs' ? fixAllOf(readinessOf(read).todo) : null, blocked = readinessOf(read).blocked;
     const press = name === 'auto' ? action(word('apply'), () => deps.open.apply(job), job)
@@ -79,7 +78,7 @@ function showStage(name) {
   paintReady();
   if (tab !== 'ready') document.dispatchEvent(new Event('applying-stage'));
 }
-/** `sessions()` -> the Applying list; `open` = {session, sent, notSent, apply, answer, form, check, schedule}: what each button starts, handed in so this page imports no other page. */
+/** `sessions()` gives the Applying list and `open` supplies its row and toolbar actions. */
 export function init(given) {
   deps = given;
   document.querySelectorAll('[data-applying-tab]').forEach(node => node.addEventListener('click', () => showApplyingTab(node.dataset.applyingTab)));

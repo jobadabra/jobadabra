@@ -8,8 +8,8 @@ import {liveEvent} from './pages/session-live.js';   // __jp.liveEvent: a shot f
 import {offerBrowser, showBrowserProgress} from './pages/browser-progress.js';   // __jp.browserProgress: a shot draws a download step
 import {shared} from './pages/shared.js';
 import {applyingNow, fillingNow, refreshSessions, sessionList} from './pages/sessions.js';
-import {markSubmitted, removeSession} from './pages/session-actions.js';
 import {openSession} from './pages/session-log.js';
+import {wireBoardSession} from './pages/jobs-board.js';
 import {createRowApply} from './pages/jobs-apply-row.js';
 import {renderJobs} from './pages/jobs-render.js';
 import {init as wizard} from './pages/wizard.js';
@@ -120,6 +120,7 @@ await settings();
 await theme();
 await textSize();
 sidebarRail();
+wireBoardSession(openSession);
 await nav();
 await jobs();
 await strategy();
@@ -166,12 +167,12 @@ await sessions();
 await sessionNeeds();
 const rowApply = job => createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), showReady = () => { openView('sessions'); showApplyingTab('ready'); };
 readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: each button starts what the app already has; nothing here submits
-  session: item => openSession(item.id), sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})}),
+  session: item => openSession(item.id), answer: (job, missing) => openReadinessQueue(job, missing, {fallback: () => rowApply(job).start(null, {pick: {mode: 'check'}})}),
   apply: job => rowApply(job).start(null), form: job => rowApply(job).start(null, {pick: {mode: 'check'}}),   // the Jobs row's own Apply, in the saved mode; "Open form": in Chrome, where the person passes a check or signs in
   check: () => document.getElementById('triage-open').click(), schedule: () => openSetting('schedule')}});
-// Applying's sections (pages/applying-page.js): the same two answers as Ready to send's, and Jobs on its Applied card.
+// Applying's sections open the verification drawer or the Applied list on Jobs.
 const showApplied = () => { openView('jobs'); const card = document.querySelector('[data-stat="applied"]'); if (card?.getAttribute('aria-pressed') !== 'true') card?.click(); };
-applyingPage({sent: markSubmitted, notSent: item => removeSession(item, 'notSent'), open: item => openSession(item.id), applied: showApplied});
+applyingPage({open: item => openSession(item.id), applied: showApplied});
 document.addEventListener('readiness-checked', showReady);
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
 document.addEventListener('open-applying-stage', event => { openView('sessions'); showApplyingTab(event.detail); });   // ⌘K: Needs you, Filling, Sent (pages/nav.js)

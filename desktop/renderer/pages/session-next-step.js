@@ -22,12 +22,11 @@ import {openSession, renderSessionPage, say} from './session-log.js';
 import {applyFormStates, askRow, reviewStates, opening, openForm, reopenClosedTab, checkingTab, redirecting, silentChrome, waitingChrome, tabLost, formGone, formReady, emptyFields, emptyRow, explainExtension, needRow, showFormState, updateNeedsCount, watchAgreements} from './session-needs.js'; import {showSendBar} from './need-send.js';
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
-import {createRowApply} from './jobs-apply-row.js';
 import {fillAgainSession, markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
-import {openLog, refreshSessions, sessionCompany, sessionJob, sessionTail, ticking} from './sessions.js';
+import {openLog, refreshSessions, sessionCompany, sessionTail, ticking} from './sessions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 
 // Sessions whose form page has just failed to answer the app: only those are offered the "Reload the tab" repair
@@ -133,12 +132,6 @@ function renderLost(item) {
   $('ss-question').replaceChildren(el('p', 'rich-p', t('pagesSessionHelp.tabLost')));
   drawActions($('ss-actions'), [reopenButton(item)]);
 }
-// Apply again on a pressed, unconfirmed application (mockup state 5): first the person's "It was not sent" (the only thing that opens the job again,
-// test/guards/safety/pressed-unsure.test.js), then the Jobs row's own Apply with all its checks; Full automation still refuses a job marked not sent.
-async function applyAgain(item) {
-  const job = sessionJob(item);
-  if (await removeSession(item, 'notSent')) await createRowApply(job, {rerender: () => {}}).start(null);
-}
 /** The stopped card's line in the person's language, from the origin the journey stored (lib/application-journey.js stopSource); a session saved before it had one reads neutral.
  * Why (#3410, owner 7 Nov 2026: "Yes, ship it (Recommended)" on the preview): only an explicit Stop press says "by you". */
 const STOP_HELP = {user: 'stoppedByYou', browser: 'stoppedByChrome'};
@@ -147,11 +140,13 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    const card = renderLive(item, {toast: toastMessage, formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent'), again: () => applyAgain(item)}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    shared.stepMenu = [];
+    const card = renderLive(item, {toast: toastMessage, formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
     // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
-    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed'});
+    // Why (18 Dec 2026, QA N07): an unresolved send stays in verification even if old field actions are still cached.
+    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || card.kind === 'unsure'});
     return;
   }
   closeLive();

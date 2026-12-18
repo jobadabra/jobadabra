@@ -59,6 +59,7 @@ import {inUse} from './ai-needed.js';
 import {ENGINE} from '../renderer/ai-engines.js';
 import {batchHooks, createBatchState} from './apply-batch-state.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
+import {pressedUnsure} from '../renderer/ready-groups.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
 // Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted'), never a null.
@@ -268,8 +269,9 @@ export function registerApplyHandlers(ctx) {
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });
-  // The job row's "Not submitted": a job whose pressed Submit was never confirmed is let go the same way as on its card (lib/session-handlers.js finish).
+  // Why (18 Dec 2026, QA N07): a stale Jobs prompt must leave an active unconfirmed attempt for its verification drawer.
   ipcMain.handle('unapplyJob', async (_, url) => {
+    if (pressedUnsure(terminals.byUrl(String(url))?.background)) return {ok: false, error: 'Verify the outcome from the application session first.'};
     const result = await pipeline.unapply(storage, String(url));
     if (result.ok && !DEMO && await background.notSent(String(url)).catch(() => false)) { leaveOut(storage, String(url)); const item = terminals.byUrl(String(url)); if (item) terminals.remove(item.id); }
     return result;
