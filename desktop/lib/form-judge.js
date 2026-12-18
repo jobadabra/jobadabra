@@ -41,6 +41,14 @@ export const CONFIDENCE_RULE = ` Also say confidence, from 0 to 1: how sure you 
 const plain = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);
 // One of the page's own buttons or links (never a field's label), as the page writes it.
 export const listedButton = (text, sketch) => (plain(text) ? sketch.buttons.find(button => plain(button) === plain(text)) || '' : '');
+// Why (18 Dec 2026, QA N01): a ready verdict may name a blocker that the display fields discard (e.g. a required question the sketch did not read).
+function verdictOf(found) {
+  if (found.answer !== 'ready') return found.answer;
+  if (found.bot_check === true) return 'needs_person';
+  const nextOnFinal = found.step === 'final' && found.next_control;
+  return found.needs || found.needs_kind || found.blocked_kind || found.login_wall === true || found.account_to_create === true || nextOnFinal
+    ? 'unsure' : 'ready';
+}
 export async function judgeForm(client, raw) {
   if (!client) return {error: 'no AI'};
   const sketch = accountSketch(raw);
@@ -52,11 +60,7 @@ export async function judgeForm(client, raw) {
     if (response.stop_reason === 'max_tokens') return {error: 'cut off'};
     const found = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '');
     if (!['ready', 'needs_person', 'blocked', 'unsure'].includes(found?.answer)) return {error: 'not an answer'};
-    // Why (18 Dec 2026, QA N01): a ready verdict may name a blocker that the display fields below discard (e.g. a required question the sketch did not read).
-    const conflict = found.answer === 'ready' && (found.needs || found.needs_kind || found.blocked_kind || found.login_wall === true ||
-      found.account_to_create === true || (found.step === 'final' && found.next_control));
-    const blocked = found.answer === 'blocked', robot = found.bot_check === true;
-    const said = robot && found.answer === 'ready' ? 'needs_person' : conflict ? 'unsure' : found.answer;   // a ready that names a robot check is the person's
+    const blocked = found.answer === 'blocked', robot = found.bot_check === true, said = verdictOf(found);   // a ready that names a robot check is the person's
     return {answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
       confidence: Math.max(0, Math.min(1, Number(found.confidence) || 0)),
       step: ['middle', 'final'].includes(found.step) ? found.step : 'unsure', nextControl: found.step === 'middle' ? listedButton(found.next_control, sketch) : '',
