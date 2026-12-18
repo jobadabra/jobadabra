@@ -3,29 +3,32 @@
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {actionButton} from './action-row.js';
-import {toastMessage} from './startup.js';
+import {answerControl} from '../question-control.js';
+import {formatFor} from '../question-kind.js';
 import {plainError} from '../run-warnings.js';
 import {closedQuestions} from '../live-card.js';
 
 /**
- * The block under a closed card: its lead and one row per question (label, answer box, Save). `remember(question, answer)`: window.pilot.rememberAnswer ({ok, error}).
- * Each result is a toast (owner rule: toasts, not in-line messages). -> the block, or null with no question left.
+ * The block under a closed card: its lead and one row per question (label, answer control, Save). `remember(question, answer)`: window.pilot.rememberAnswer ({ok, error});
+ * `toast(title, text, place, tone)`: the window's toast (pages/startup.js toastMessage, passed in: importing it here closes an import cycle). Each result is a toast (owner rule). -> the block, or null with no question left.
  */
-export function closedQuestionsBlock(state, {remember = (question, answer) => window.pilot.rememberAnswer(question, answer), place = null} = {}) {
+export function closedQuestionsBlock(state, {toast, remember = (question, answer) => window.pilot.rememberAnswer(question, answer), place = null} = {}) {
   const questions = closedQuestions(state);
   if (!questions.length) return null;
   const list = el('ol', 'live-closed-asks');
   for (const question of questions) {
-    const input = Object.assign(el('input', 'ss-ask-input'), {type: 'text', placeholder: t('pagesCommon.yourAnswer')});
-    input.setAttribute('aria-label', question);
+    let answer = '';
+    // The page's own kind of value is not kept with a closed form's labels, so it is a text answer; formatFor draws the typed control once a kind is known.
+    const input = answerControl(formatFor({}), '', next => { answer = next; }, {ariaLabel: question, placeholder: t('pagesCommon.yourAnswer')});
+    input.classList.add('ss-ask-input');
     const save = actionButton(t('pagesCommon.save'), 'secondary', async () => {
-      const value = input.value.trim();
+      const value = String(answer || input.value || '').trim();
       if (!value) { input.focus(); return; }
       save.disabled = true;
       const result = await Promise.resolve(remember(question, value)).catch(error => ({ok: false, error: String(error?.message || error)}));
       save.disabled = false;
-      if (result?.ok) toastMessage(t('pagesReadyTab.answerSaved'), t('pagesReadyTab.answerSavedText'), place, 'good');
-      else toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(result?.error || ''), place, 'bad');
+      if (result?.ok) toast?.(t('pagesReadyTab.answerSaved'), t('pagesReadyTab.answerSavedText'), place, 'good');
+      else toast?.(t('pagesReadyTab.answerNotSaved'), plainError(result?.error || ''), place, 'bad');
     });
     input.addEventListener('keydown', event => { if (event.key === 'Enter') save.click(); });
     const line = el('div', 'ss-ask-line');
