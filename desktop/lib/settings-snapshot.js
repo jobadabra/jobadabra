@@ -122,7 +122,7 @@ export const SKIP = {
   workingState: ['aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
     'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'letterInNotion', 'missingFacts', 'notifyJoin', 'notionMoveIn',
     'profileConflicts', 'profileUnsure', 'questionFormats', 'questionVerdicts', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
-    'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'viewCache', 'zoneSuggestions'],
+    'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],
 };
 
 /** The Keychain parts (Gmail through Truto, the Google sign-in's Calendar), read at most once an hour: each read starts a process. */

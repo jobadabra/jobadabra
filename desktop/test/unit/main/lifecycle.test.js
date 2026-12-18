@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {claimInstance, startWhenReady, installQuitHandling} from '../../../lib/lifecycle.js';
 import {askedBy} from '../../../lib/quit-asker.js';
 import {takeUpdateRecovery} from '../../../lib/update-apply-recovery.js';
+import {startAutoSend} from '../../../lib/ready-auto.js';
 
 function fixture({now = Date.now, choice = 0, busy = {kind: 'search'}, queue = [], sessions = [], listed = [], important = [], importantDone = Promise.resolve(), platform = 'darwin', ask = false, demo = false, smoke = false, dataJob = false, hasEngines = false, settings = {}} = {}) {
   const calls = [], handlers = {}, asked = [];
@@ -155,6 +156,27 @@ test('only an accepted installer quit records the partial fills it interrupted',
     otherSettings.lastStartedVersion = updateTried.to;
     assert.deepEqual(takeUpdateRecovery(stopped.storage, true), [], 'a later version change cannot revive stopped work');
   }
+});
+
+test('the Ready quit guard preserves an accepted installer quit while its last send settles', async t => {
+  const updateTried = {from: '0.9.70', to: '0.9.71'};
+  const settings = {lastStartedVersion: updateTried.from, updateTried};
+  const job = {id: 'partial', background: {state: 'filling', mode: 'auto'}};
+  const updating = fixture({busy: null, listed: [job], settings});
+  await new Promise(resolve => {
+    let readyQuit;
+    const app = {
+      on: (_event, fn) => { readyQuit = fn; },
+      quit: () => { updating.quit(); resolve(); },
+    };
+    t.after(startAutoSend(async () => {}, {app, powerMonitor: {on: () => {}}, quitWait: 1}));
+    askedBy('update');
+    updating.quit();
+    readyQuit({defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }});
+  });
+  assert.ok(!updating.calls.includes('prevent'), 'the internal retry does not open an ordinary quit question');
+  updating.handlers['will-quit']();
+  assert.deepEqual(settings.updateRecovery, {...updateTried, sessions: ['partial']});
 });
 
 test('any quit with a data job and an engine child stops the job, then the children, and only then shuts down (31 Oct 2026, owner: quit ends every child)', async () => {

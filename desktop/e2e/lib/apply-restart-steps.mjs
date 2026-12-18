@@ -1,6 +1,6 @@
 // The apply suite's restart steps: the app quits while its hidden browser holds a job (Background automation's filled form, Full automation's wait), then starts again.
 // Why (30 Oct 2026, owner: "app quits mid-job" picked from the coverage sketch; then "A quit is a Stop"): only unit tests played a cut-off job. This step's first runs saw the job continued
-// after the start, and Full automation press 80 s after it on the wait the quit cut off; nothing an earlier run held is ever pressed. Every wait is on a state.
+// after the start, and Full automation press 80 s after it on the wait the quit cut off. These steps prove ordinary quit; the installer-quit fixture lives in journeys-restart-midfill.js.
 // Why (18 Dec 2026, owner: "easily restorable in the final state"; "Wait at Ready"): a filled form the quit closed is reopened from its kept answers and waits at Ready for the person's Submit.
 // Why (31 Oct 2026, owner, a8): move the app's test clock past the cut-off wait and read its handoff decision; the step's hang cap is the only real clock.
 // Job: wait on state

@@ -175,9 +175,11 @@ export function installQuitHandling({app, platform, state, pipeline, terminals, 
     if (!busy && !queue.length && !important.length) {
       // An update can close these fills without stopping them. Any other active work still goes through the quit question.
       if (who === 'update' && storage) updateRecovery = prepareUpdateRecovery(storage, sessions);
-      if (updateRecovery) cloudAutoOf(storage)?.declineQuit();
-      if (!sessions.length || updateRecovery) { passed = now(); return; }
+      const sameWork = updateRecovery && sessions.every(item => updateRecovery.sessions.includes(item.id));
+      if (sameWork) cloudAutoOf(storage)?.declineQuit();
+      if (!sessions.length || sameWork) { passed = now(); return; }
     }
+    updateRecovery = null;
     event.preventDefault();
     askQuit({storage, window, busy, queue, sessions, important});
   };

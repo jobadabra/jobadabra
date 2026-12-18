@@ -15,9 +15,8 @@ const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'recei
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
 const HELD = new Set([...TERMINAL, 'cloud']);
 const BEFORE_PRESS = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
-// A filled form a restart closed comes back filled (lib/kept-forms.js, owner 18 Dec 2026: "easily restorable in the final state"): queued again in the same run, refilled from its kept answers, and checked by the
-// same form judge before it is ready again. Full automation comes back too, but waits at Ready for the person's Submit and never sends by itself (owner, 18 Dec 2026: "Wait at Ready"; the 30 Oct 2026
-// "A quit is a Stop" still holds for its press): requeue makes it a Background job, so ready() stops at ready_for_review and reserve() refuses it (mode is not 'auto').
+// Why (18 Dec 2026, owner: "easily restorable in the final state" and "Wait at Ready"): a kept form reopens in Background for the person's Submit.
+// When a verified installer quit interrupted pre-ready work, the separate rule below keeps its original mode (19 Dec 2026, owner; #4927).
 const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
 // Why (coordinator 27, 18 Dec 2026, live on a Doctolib form: "This form was closed… Fill it again" on a form kept with its answers): a form the check handed to the person before any press
 // (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
@@ -189,7 +188,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * `afterMs` (default 0): only a press older than that is handed over, for a reply that never came with the app still open (the extension closed); a younger press may still be answered.
    * `quit`: an earlier run held the job. `updated` describes the version change. `resumeOnUpdate` means the updater's accepted quit interrupted this session.
    * Why (30 Oct 2026, owner: "A quit is a Stop"): #2598's restart step saw Full automation press 80 s after a restart on the wait the quit cut off, through the reused hidden browser. An ordinary quit remains a Stop for automatic sends.
-   * `kept`: a filled form of it is kept on disk (lib/kept-forms.js): one before the press is queued again (`restoredAt`) instead, to be refilled from it; Full automation then waits at Ready.
+   * `kept`: a saved form can reopen in Background for review when it cannot use the updater-specific recovery path.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
   async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false} = {}) {

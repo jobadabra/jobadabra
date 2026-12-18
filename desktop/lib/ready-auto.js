@@ -3,6 +3,7 @@
 // or shuts down, so the night runs with the laptop off. Never after tonight's fill time, never over a night already started (Fill now), only on
 // the owner's install. Wired in lib/ready-handlers.js. Guard: test/unit/ready-fill/ready-auto.test.js.
 import {nightOf} from './ready-batch.js';
+import {askedBy} from './quit-asker.js';
 
 export const CHECK_EVERY_MS = 5 * 60 * 1000;
 const QUIT_WAIT_MS = 15000;   // a quit waits at most this long for the last send
@@ -78,8 +79,8 @@ export function startAutoSend(check, {app, powerMonitor, every = CHECK_EVERY_MS,
   app.on('before-quit', event => {
     if (lastDone || event.defaultPrevented) return;   // the app's own quit check asked first: its next quit comes back here
     event.preventDefault();
-    // Why (14 Dec 2026, live test): with nothing to hand over the check ends at once, and a quit() asked before Electron has finished dropping this one closes the window and leaves the app running without one: ask on the next turn.
-    withLimit(check('the app quits', true), quitWait).then(() => setImmediate(() => { lastDone = true; app.quit(); }));
+    // Why (14 Dec 2026, live test; 19 Dec, update recovery): wait one turn for Electron to finish dropping this quit, then continue the same accepted quit without losing its installer evidence.
+    withLimit(check('the app quits', true), quitWait).then(() => setImmediate(() => { lastDone = true; askedBy('the quit under way'); app.quit(); }));
   });
   return () => { clearInterval(timer); clearTimeout(first); };
 }
