@@ -30,7 +30,6 @@ export function salaryUnits(label) {
   const periods = [...direct, ...frequencies], bases = text.toLowerCase().match(/\b(?:gross|net)\b/g) || [];
   return {currency: one(currencies), period: one(periods), basis: one(bases),
     ambiguousCurrency: new Set(currencies).size > 1, ambiguousPeriod: new Set(periods).size > 1, ambiguousBasis: new Set(bases).size > 1};
-
 }
 
 // "150000 CHF/year gross" -> {number, currency, period, basis}; "95000 CHF" (an amount saved before this kind) has no period.
