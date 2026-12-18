@@ -87,3 +87,12 @@ test('the selected batch lists the exact jobs and clears the list in the top mat
   assert.equal(list.textContent, 'Job details unavailable');
   assert.equal(doc.getElementById('apply-n-row').hidden, true, 'a missing selection never turns into a top-matches batch');
 });
+
+// Why (19 Dec 2026, owner: "It should be positioned fixed to the bottom. It should have a bit different background"): the bar sits on the scroll edge in Select mode's tint, not on the rows' --surface; Esc leaves the mode like Cancel.
+test('the selection bar floats at the bottom with the dock look, and Esc leaves Select mode', () => {
+  const css = read('jobs-pick.css'), page = read('pages/jobs-pick.js');
+  assert.match(css, /\.jobs-pick-bar \{ bottom: calc\(-20px - var\(--sessions-height, 0px\)\); background: var\(--signal-soft\);[^}]*box-shadow: var\(--shadow-up\);/, 'on the scroll edge above the sessions dock, in Select mode\'s tint');
+  assert.match(page, /event\.key !== 'Escape' \|\| !selecting[\s\S]{0,260}leave\(redraw\);/, 'Esc leaves the mode, not inside a dialog or a field');
+  // Why (19 Dec 2026, Codex and Claude review on #4919): Esc that closes any open drawer (job, Application sessions, review, notices: all .job-drawer-layer) keeps the jobs being picked.
+  assert.match(page, /event\.key !== 'Escape'[^\n]*document\.querySelector\('\.job-drawer-layer:not\(\[hidden\]\)'\)/, 'Esc closing any drawer keeps the selection');
+});

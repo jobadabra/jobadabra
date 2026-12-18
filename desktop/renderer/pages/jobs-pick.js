@@ -34,7 +34,15 @@ function leave(redraw) { selecting = false; picked = []; redraw(); }
  * as importing a page from here makes an import cycle. Board view has no rows to tick: the button hides and the mode ends there. */
 export function paintPickBar(redraw, toast) {
   const select = $('jobs-select'), bar = $('jobs-pick-bar');
-  if (!wired) { wired = true; select.addEventListener('click', () => (selecting ? leave(redraw) : (selecting = true, redraw()))); }   // once: the button lives in the page's markup
+  if (!wired) {   // once: the button lives in the page's markup
+    wired = true;
+    select.addEventListener('click', () => (selecting ? leave(redraw) : (selecting = true, redraw())));
+    // Esc leaves Select mode like Cancel; an open dialog or a field being typed in keeps its own Esc.
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !selecting || event.defaultPrevented || document.querySelector('dialog[open]') || document.querySelector('.job-drawer-layer:not([hidden])') || event.target?.closest?.('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
+      leave(redraw);
+    });
+  }
   if (jobsState.mode === 'board') { selecting = false; picked = []; }
   select.hidden = jobsState.mode === 'board';
   select.setAttribute('aria-pressed', String(selecting));
