@@ -62,6 +62,11 @@ test('every applying setting is on the Apply tab, and nowhere else', () => {
   const apply = page('apply');
   for (const id of ['setting-apply-mode', 'setting-apply-answers', 'setting-apply-ineligible', 'setting-consent', 'setting-claude', 'setting-apply-auto', 'apply-confirm-bar']) assert.ok(apply.includes(`id="${id}"`), id);
   assert.match(apply, /id="allow-ineligible"[^>]*aria-describedby="allow-ineligible-note"/);
+  // Owner, 19 Dec 2026: "make the tick to be a switch like the ones above": Consent boxes uses the shared switch row, its text beside the switch, no "Tick" label.
+  const consent = apply.slice(apply.indexOf('id="setting-consent"'), apply.indexOf('id="setting-claude"'));
+  assert.match(consent, /<label class="switch-row">\s*<span class="switch"><input type="checkbox" id="consent-tick" aria-describedby="consent-tick-note">/);
+  assert.match(consent, /id="consent-tick-note">Tick every consent about the application for you/);
+  assert.doesNotMatch(consent, />Tick</);
   assert.match(apply, /Apply to jobs marked not eligible/);
   assert.match(apply, /Include jobs even when the application kit says you are not eligible\./);
   assert.ok(!page('automation').includes('setting-claude'));
