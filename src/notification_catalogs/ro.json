@@ -13,11 +13,6 @@
   "digest.heading.best.out": "Cele mai bune în alte locuri",
   "digest.heading.older.in": "Mai multe în locurile tale",
   "digest.heading.older.out": "Mai multe în alte locuri",
-  "digest.jobs": {
-    "one": "{count} post",
-    "other": "{count} de posturi",
-    "few": "{count} posturi"
-  },
   "digest.tap": "Apasă numărul unui post pentru a-l marca drept aplicat, a-l salva sau a-l respinge.",
   "digest.more": "Încă {count} cu ➕.",
   "digest.next": "➕ Următoarele {count}",

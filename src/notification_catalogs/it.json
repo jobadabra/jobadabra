@@ -12,10 +12,6 @@
   "digest.heading.best.out": "Migliori altrove",
   "digest.heading.older.in": "Altre nelle tue località",
   "digest.heading.older.out": "Altre altrove",
-  "digest.jobs": {
-    "one": "{count} offerta",
-    "other": "{count} offerte"
-  },
   "digest.tap": "Tocca il numero di un’offerta per segnarla come candidatura inviata, salvarla o scartarla.",
   "digest.more": "Altre {count} con ➕.",
   "digest.next": "➕ Altre {count}",

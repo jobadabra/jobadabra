@@ -12,10 +12,6 @@
   "digest.heading.best.out": "Best elsewhere",
   "digest.heading.older.in": "More in your places",
   "digest.heading.older.out": "More elsewhere",
-  "digest.jobs": {
-    "one": "{count} job",
-    "other": "{count} jobs"
-  },
   "digest.tap": "Tap a job number to mark it applied, save or dismiss it.",
   "digest.more": "{count} more with ➕.",
   "digest.next": "➕ Next {count}",

@@ -34,7 +34,9 @@ class RealisticRing(unittest.TestCase):
         self.assertTrue(one['search']['searched'], 'a role of the search, on a career change: the flag the digest reads')
         self.assertEqual(header(self.db, hide_unscored=True)[1], 13, 'low but listed in the digest')
         self.assertEqual(app_total(self.db), 13, 'and in the Jobs list')
-        self.assertIn(f'25/100 · Career change: {GAP}', digest.build_digest(self.db, seed=1, hide_unscored=True)[0][0])
+        page = digest.build_digest(self.db, seed=1, hide_unscored=True)[0][0]
+        self.assertIn('</b> · 25\n', page)   # the fit on the title line (19 Dec 2026 Telegram look), the why on its own line under the place
+        self.assertIn(f'\nCareer change: {GAP}\n', page)
 
     def test_a_job_that_is_not_a_role_of_the_search_is_dropped_under_the_bar(self):
         """The accounting "Pilotage" job and the flight-controls engineer: the title check said yes, the first lines say no."""

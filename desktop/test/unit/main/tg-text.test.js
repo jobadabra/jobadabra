@@ -1,10 +1,10 @@
 // Guard: data — every Telegram message the app sends keeps the one look the owner approved (19 Dec 2026, via coordinator 27: "Yes, build it"): one emoji and a bold
 // title, no emoji at the start of other lines, only <b> and <a> markup and balanced, no line past 160 characters, no system id or extension version. The same loop for
-// the engine's messages: tests/unit/engine/test_telegram_look.py. The title/company/places cases are shared with src/tgcard.py (test/fixtures/tg-text-cases.json).
+// the engine's messages: tests/unit/engine/test_telegram_look.py. The title and company cases are shared with src/tgcard.py (places: the engine's digest only) (test/fixtures/tg-text-cases.json).
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {companyName, placesLine, shortTitle} from '../../../lib/tg-text.js';
+import {companyName, shortTitle} from '../../../lib/tg-text.js';
 import {botMessage} from '../../../lib/daily-message.js';
 import {groupWaiting, waitingHtml} from '../../../lib/waiting-groups.js';
 import {words as fewWords} from '../../../lib/few-jobs.js';
@@ -14,10 +14,9 @@ import {SUPPORTED_LOCALES} from '../../../i18n/index.js';
 
 const CASES = JSON.parse(readFileSync(new URL('../../fixtures/tg-text-cases.json', import.meta.url), 'utf8'));
 
-test('a title is cut at a separator, never mid-thought; a company reads as a name; many places are the first and a count', () => {
+test('a title is cut at a separator, never mid-thought; a company reads as a name', () => {
   for (const [given, want] of CASES.shortTitle) assert.equal(shortTitle(given), want, given);
   for (const [given, want] of CASES.company) assert.equal(companyName(given), want, given);
-  for (const [given, want] of CASES.places) assert.equal(placesLine(given), want, given);
 });
 
 const EMOJI = /^\p{Extended_Pictographic}/u;

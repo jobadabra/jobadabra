@@ -14,12 +14,6 @@
   "digest.heading.best.out": "Лучшие в других местах",
   "digest.heading.older.in": "Ещё в ваших местах",
   "digest.heading.older.out": "Ещё в других местах",
-  "digest.jobs": {
-    "one": "{count} вакансия",
-    "other": "{count} вакансий",
-    "few": "{count} вакансии",
-    "many": "{count} вакансий"
-  },
   "digest.tap": "Нажмите номер вакансии, чтобы отметить отклик, сохранить или скрыть её.",
   "digest.more": "Ещё {count} — кнопка ➕.",
   "digest.next": "➕ Ещё {count}",

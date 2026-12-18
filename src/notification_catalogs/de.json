@@ -12,10 +12,6 @@
   "digest.heading.best.out": "Am besten anderswo",
   "digest.heading.older.in": "Mehr an deinen Orten",
   "digest.heading.older.out": "Mehr anderswo",
-  "digest.jobs": {
-    "one": "{count} Stelle",
-    "other": "{count} Stellen"
-  },
   "digest.tap": "Tippe auf eine Stellennummer, um sie als beworben zu markieren, zu speichern oder zu verwerfen.",
   "digest.more": "{count} weitere mit ➕.",
   "digest.next": "➕ Weitere {count}",

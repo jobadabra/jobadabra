@@ -1,5 +1,5 @@
-// The words of one item line in a Telegram message (and its e-mail form): a job title cut at a separator, never mid-word; a company as a person reads it; a list of places as its first and a count.
-// The JavaScript twin of src/tgcard.py's short_title, company and places; the same rules, the same cases (test/unit/main/tg-text.test.js, tests/unit/test_tgcard.py). Pure: no I/O.
+// The words of one item line in a Telegram message (and its e-mail form): a job title cut at a separator, never mid-word; a company as a person reads it.
+// The JavaScript twin of src/tgcard.py's short_title and company; the same rules, the same cases (test/unit/main/tg-text.test.js, tests/unit/engine/test_telegram_look.py). Pure: no I/O.
 // Why (owner, 19 Dec 2026, via coordinator 27: every Telegram message "reads clean and scans in 2-3 seconds"): the chat export showed "Member of Technical Staff, GPU…", "nebius" and six-city lists.
 
 export const TITLE_MAX = 48;
@@ -24,11 +24,4 @@ export function companyName(name = '') {
   const text = String(name ?? '').replace(/\s+/g, ' ').trim();
   if (!text || (!text.includes(' ') && MACHINE.test(text))) return '';
   return text === text.toLowerCase() && /^\p{Ll}/u.test(text) ? text[0].toUpperCase() + text.slice(1) : text;
-}
-
-/** "Amsterdam, Netherlands; Berlin, Germany; Remote" -> "Amsterdam +2": the first place's city and how many more. One place stays whole. */
-export function placesLine(text = '') {
-  const all = [...new Set(String(text ?? '').split(/\s*;\s*/).map(one => one.trim()).filter(Boolean))];
-  if (all.length < 2) return all[0] || '';
-  return `${all[0].split(',')[0].trim()} +${all.length - 1}`;
 }

@@ -12,10 +12,6 @@
   "digest.heading.best.out": "Les meilleures ailleurs",
   "digest.heading.older.in": "D’autres dans vos lieux",
   "digest.heading.older.out": "D’autres ailleurs",
-  "digest.jobs": {
-    "one": "{count} offre",
-    "other": "{count} offres"
-  },
   "digest.tap": "Touchez le numéro d’une offre pour la marquer comme postulée, l’enregistrer ou l’écarter.",
   "digest.more": "Encore {count} avec ➕.",
   "digest.next": "➕ {count} suivantes",
