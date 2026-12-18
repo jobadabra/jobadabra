@@ -42,15 +42,13 @@ const OUTCOME = /^([^·]+?)\s+·\s+(.+?)\s+·\s+([^·]+)$/;
 const GROUP = /^(Offers|Interviews|Replies|Rejections|Applications received|Marked applied|Transcripts|Other|Which job is this for\?)\s+\(\d+\)$/;
 const GROUP_KIND = {Offers: 'Offer', Interviews: 'Interview', Replies: 'Reply received', Rejections: 'Rejected', 'Applications received': 'Application received',
   'Marked applied': 'Applied', Transcripts: 'Transcript', Other: 'Other'};
-// "• Acme: <what it said>" has no role (a recruiter lead's role named the sender again): the role is '', so the line still finds its
-// e-mail's row, "Acme — Reply from Acme", by the company (review, 19 Dec 2026).
-const ITEM = /^•\s+(.+?)(?:\s+·\s+|:\s+)(.+)$/;
-const ROLELESS = /^•\s+[^·:]+?:\s/;   // the producer writes a company's own ": " as " - " (src/ai/mail_lines.py item), so this colon is the mark
+// A line with no role or summary is the company alone ("• Acme"): its role is ''.
+const ITEM = /^•\s+(.+?)(?:\s+·\s+(.+))?$/;
 function groupItem(kind, line) {
-  const [, company, rest] = ITEM.exec(line) || [];
+  const [, company, rest = ''] = ITEM.exec(line) || [];
   if (!company) return null;
   const parts = rest.split(/\s+·\s+/), when = WHEN_PART.test(parts.at(-1)) && parts.length > 1 ? parts.pop() : '';
-  const [role, ...said] = ROLELESS.test(line) ? ['', parts.join(' · ')] : parts.join(' · ').split(/:\s+/);
+  const [role, ...said] = parts.join(' · ').split(/:\s+/);
   return {company: company.trim(), role: role.trim(), kind, summary: said.join(': ').trim() || when, details: []};
 }
 const WHY = /Why rejected\s+·\s+(.+?):\s+([^():]+?)\s+\((low|medium|high)\)\.\s*(.*)$/u;

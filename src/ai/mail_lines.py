@@ -82,16 +82,13 @@ def _brief(text, most=BRIEF):
 
 
 def item(row, kind, summary='', when=''):
-    """One recorded update as one line: "• <b>Who</b> · role: summary · when". A role that names the sender again ("Reply from
-    Acme") is left out; an interview, a confirmation or a transcript says no summary (its heading says it)."""
-    who, role, group = _who(row), _role(row)[:60], GROUP.get(kind, 'other')
-    role = '' if who.lower() in role.lower() else escape(role)
+    """One recorded update as one line: "• <b>Who</b> · role: summary · when". The role always stays, even when it names the
+    sender again ("Reply from Acme"): a real role can hold its company too ("Engineer at Acme"), and the app's parser reads
+    every line the same way (review, 19 Dec 2026). An interview, a confirmation or a marked application says no summary."""
+    who, role, group = _who(row), escape(_role(row)[:60]), GROUP.get(kind, 'other')
     said = '' if group in QUIET else escape(_brief(summary))
-    tail = f'{role}: {said}' if role and said else role
-    # No role: "• Acme: what it said". A company's own ": " is written " - ", so the first ": " before any " · " is always that mark
-    # (renderer/mail-report.js ROLELESS; review, 19 Dec 2026).
-    head = f"• <b>{escape(who.replace(': ', ' - '))}</b>" + (f': {said}' if said and not role else '')
-    return Item(group, cards.raw(' · '.join(part for part in (head, tail, escape(when)) if part)))
+    tail = f'{role}: {said}' if role and said else role or said
+    return Item(group, cards.raw(' · '.join(part for part in (f'• <b>{escape(who)}</b>', tail, escape(when)) if part)))
 
 
 def question(who, summary, guess='', step=''):

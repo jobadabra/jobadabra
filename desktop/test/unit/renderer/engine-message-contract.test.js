@@ -88,18 +88,24 @@ test('Gmail check: the interview prep message reads as the interview card, not l
   assert.equal(mail.interview.where, 'https://meet.example.com/x', lookAt('mail_prep'));
 });
 
-test('Gmail check: a reminder with a place and a call keeps both; a lead\'s line with no role keeps its company and what it said', () => {
+test('Gmail check: a reminder with a place and a call keeps both; a lead, a company with a colon and a job with no role each find their e-mail', () => {
   const prep = parseMailReport(said.mail_prep_place, 'Gmail check: 1 new email(s) read, 0 update(s) recorded', []);
   assert.deepEqual([prep.interview.where, prep.interview.summary], ['Geneva', 'https://meet.example.com/x'], lookAt('mail_prep_place'));
   const lead = parseMailReport(said.mail_lead, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
-  assert.deepEqual(lead.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme', '', 'Can you share your availability?']], lookAt('mail_lead'));
-  // The e-mail's own row names the job "Acme — Reply from Acme": the role-less outcome lands on it, not on a second card.
+  assert.deepEqual(lead.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme', 'Reply from Acme', 'Can you share your availability?']], lookAt('mail_lead'));
+  // The e-mail's own row names the job "Acme — Reply from Acme": the outcome lands on it, not on a second card.
   const {results} = mailResults({...lead, emails: [{subject: 'Hi', sender: 'Acme', time: '', action: 'recorded', by: 'Acme — Reply from Acme', changes: ''}]});
   assert.equal(results.length, 1, lookAt('mail_lead'));
   assert.equal(results[0].outcome?.summary, 'Can you share your availability?', lookAt('mail_lead'));
-  // A company with its own colon keeps its role: the line is not read as role-less.
+  // A company with its own colon keeps its name and its role, so it still finds its e-mail's row.
   const colon = parseMailReport(said.mail_colon, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
-  assert.deepEqual(colon.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme - Labs', 'Site Reliability Engineer', 'Thanks for your interest']], lookAt('mail_colon'));
+  assert.deepEqual(colon.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme: Labs', 'Site Reliability Engineer', 'Thanks for your interest']], lookAt('mail_colon'));
+  const byColon = mailResults({...colon, emails: [{subject: 'Hi', sender: 'Acme', time: '', action: 'recorded', by: 'Acme: Labs — Site Reliability Engineer', changes: ''}]});
+  assert.equal(byColon.results.length, 1, lookAt('mail_colon'));
+  // A job with no role and a quiet kind is the company alone ("• Fabrikam"), still an update on its job.
+  const bare = parseMailReport(said.mail_bare, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
+  assert.deepEqual(bare.outcomes.map(o => [o.company, o.role, o.kind]), [['Fabrikam', '', 'Application received']], lookAt('mail_bare'));
+  assert.deepEqual(bare.notes, [], lookAt('mail_bare'));
 });
 
 test('Gmail check: the updates message and the "no new emails" message give no raw headings as notes', () => {
