@@ -47,7 +47,7 @@
     if (own) return own;
     if (!el.matches('input, textarea, select') && String(el.textContent || '').trim()) return selectOnly(el);   // shown words: the choice (or the placeholder item); none: the chip search below
     for (let box = el.parentElement, i = 0; box && i < 4 && box.querySelectorAll(FIELDS).length <= 1; box = box.parentElement, i++) {
-      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && hidden.labels?.length);
+      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && hidden.getRootNode().querySelector(`label[for="${CSS.escape(hidden.id)}"]`));
       if (found) return found;
     }
     const container = el.closest('[class*=container]');
