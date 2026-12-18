@@ -29,7 +29,13 @@ export function createFormKeeper({kept, page, send, read = readHandoff, log = ()
     const cookies = kept.read(id)?.cookies || [];
     if (cookies.length) await send('Storage.setCookies', {cookies}).catch(error => log('apply', 'kept cookies not put back', {session: id, error: String(error?.message || error)}));
   }
-  /** When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept. */
-  const snapAll = async items => (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
+  /**
+   * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.
+   * It sweeps first, so a sign-in older than a day leaves the files then too, not only at the next start (review of #4853).
+   */
+  async function snapAll(items) {
+    try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
+    return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
+  }
   return {snap, snapAll, settle, reseed, has: id => !!kept.read(id), sweep: () => kept.sweep()};
 }

@@ -39,7 +39,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
   const signedIn = kept => now() - kept.at < COOKIE_MS;
   const opened = kept => { try { return kept.sealed && unseal && signedIn(kept) ? JSON.parse(unseal(kept.sealed)) : []; } catch { return []; } };
-  const read = session => { const kept = load(session); return fresh(kept) ? {...kept, sealed: undefined, cookies: opened(kept)} : null; };
+  // A sign-in older than a day leaves the file as soon as it is read, not only at the next sweep (review of #4853).
+  const stale = (session, kept) => { if (fresh(kept) && kept.sealed && !signedIn(kept)) write(session, {...kept, sealed: ''}); return kept; };
+  const read = session => { const kept = stale(session, load(session)); return fresh(kept) ? {...kept, sealed: undefined, cookies: opened(kept)} : null; };
   const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
   const all = () => sessions().map(read).filter(Boolean);
   function save(session, jobUrl, handoff) {
@@ -58,7 +60,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
   function sweep() {
-    for (const session of sessions()) { const kept = load(session); if (fresh(kept) && kept.sealed && !signedIn(kept)) write(session, {...kept, sealed: ''}); }
+    for (const session of sessions()) stale(session, load(session));
     return sessions().filter(session => !fresh(load(session))).map(forget).length;
   }
   const byJob = url => all().find(kept => pageKey(kept.jobUrl) === pageKey(url)) || null;

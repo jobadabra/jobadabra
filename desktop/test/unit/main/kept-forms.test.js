@@ -59,6 +59,7 @@ test('a kept form keeps its cookies sealed and a day at most, then they leave th
   assert.equal(fs.readFileSync(path.join(open, 's2.json'), 'utf8').includes('fictional'), false);
   time += 24 * 60 * 60 * 1000;
   assert.deepEqual(kept.read('s1').cookies, [], 'a day later it is not handed out');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(where, 's1.json'), 'utf8')).sealed, '', 'and reading it removed it from the disk, with no restart');
   assert.equal(kept.sweep(), 0);
   assert.equal(JSON.parse(fs.readFileSync(path.join(where, 's1.json'), 'utf8')).sealed, '', 'and the sweep removed it from the disk');
   assert.equal(kept.read('s1').answers.length, 1, 'the answers stay');
