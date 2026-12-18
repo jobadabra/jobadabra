@@ -202,7 +202,8 @@ function asksBlock(v, item, card, on) {
 }
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
 function drawCard(item, on = view?.on) {
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: closedQuestions(on?.formState?.(item.id) || item.background).length, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
+  const named = closedQuestions(on?.formState?.(item.id) || item.background).length;   // the named questions the drawer asks (Continue filling)
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
