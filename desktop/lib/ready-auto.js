@@ -13,14 +13,19 @@ export const FAILED_WAIT_MS = 60 * 60 * 1000;
 // still tries once each, and a restart tries again.
 export const LASTING = new Set([404]);
 
-// deps: {storage, eligible() -> bool, tonight() -> [job] (the cached list: never a fresh read), sendNow(list) -> {ok, queued}, now() -> Date, log(message, extra)}.
-// Why (coordinator 27, 18 Dec 2026, app.log): sendNow() with no list read every job afresh through the engine (56 s) and a quit cut it off ("Could not read the job list"): it now gets the list checked.
+// Why (QA #19, 18 Dec 2026, the owner's 0.9.65 log: the same 9-job send refused at every app start of each build): a refusal for good is kept in the settings with the app
+// version, so a restart does not send the same CVs again; a new version asks once more. Before any CV leaves, the site is asked whether it knows this install as the owner's.
+// deps: {storage, eligible() -> bool, tonight() -> [job] (the cached list: never a fresh read), sendNow(list) -> {ok, queued}, isOwner() -> true, false or null when the site did not answer (lib/ready-site.js ownerKnown, no CV),
+// version() -> the app's version, now() -> Date, log(message, extra)}.
+// Why (coordinator 27, 18 Dec 2026, app.log): sendNow() with no list read every job afresh through the engine (56 s) and a quit cut it off ("Could not read the job list"): it now gets the list checked;
+// and (QA #19, 18 Dec 2026) isOwner and version: the site is asked before any CV leaves, and a refusal for good holds for this app version.
 // -> {check(why): sends when tonight's list differs from the one last sent, one at a time, never throws; record(codes, result): a send made by hand}.
-export function createAutoSend({storage, eligible, tonight, sendNow, now = () => new Date(), log = () => {}}) {
+export function createAutoSend({storage, eligible, tonight, sendNow, isOwner = async () => true, version = () => '', now = () => new Date(), log = () => {}}) {
   let running = null;
   let failed = null;   // the list last refused, when, and whether for good: the timer waits FAILED_WAIT_MS (or for good) before sending again (a lock, sleep or quit still tries)
   const ready = () => storage.settings().ready || {};
   // A send made by hand (Fill tonight): recorded, so the next check knows it is up to date and does not send it again.
+  const keepRefused = (at, error) => storage.saveSettings({ready: {...ready(), refused: {version: version(), at: at.toISOString(), error: String(error || '').slice(0, 200)}}});
   const record = (codes, result, at = now()) => {
     if (result?.ok) storage.saveSettings({ready: {...ready(), sent: {sig: `${nightOf(at).night}:${[...codes].sort().join(',')}`, night: nightOf(at).night, count: result.queued, at: at.toISOString()}}});
   };
@@ -29,16 +34,25 @@ export function createAutoSend({storage, eligible, tonight, sendNow, now = () =>
     const at = now(), {night, fillAt} = nightOf(at);
     if (at >= new Date(fillAt)) return {skipped: 'tonight\'s fill time has passed'};
     if (ready().ranNight === night) return {skipped: 'tonight\'s night already started'};
-    if (why === 'every few minutes' && failed?.lasting) return {skipped: 'refused for good'};   // any list: the site's switch says no to all of them
+    if (failed?.lasting || ready().refused?.version === version()) return {skipped: 'refused for good'};   // any list, any moment: the site's answer holds for this version
     const list = [...(await tonight())], codes = list.map(job => job.code).sort();
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
     if (ready().sent?.sig === sig) return {skipped: 'up to date'};
     if (failed?.sig === sig && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
+    const known = await isOwner();
+    if (known === null) { log(`not sent (${why})`, {jobs: codes.length, error: 'our site did not answer'}); return {skipped: 'the site did not answer'}; }
+    if (!known) {
+      keepRefused(at, 'not the owner\'s install');
+      log(`refused before sending (${why})`, {jobs: codes.length, error: 'Our site does not know this install as the owner\'s: nothing was sent.'});
+      return {skipped: 'not the owner\'s install'};
+    }
+    log(`sending by itself (${why})`, {jobs: codes.length});
     const result = await sendNow(list);
     record(codes, result, at);
     failed = result?.ok ? null : {sig, at, lasting: LASTING.has(result?.status)};
-    log(`sent by itself (${why})`, {ok: !!result?.ok, jobs: codes.length, error: result?.ok ? undefined : result?.error});
+    if (failed?.lasting) keepRefused(at, result?.error);
+    log(`${result?.ok ? 'accepted' : 'refused'} (${why})`, {ok: !!result?.ok, jobs: codes.length, queued: result?.ok ? result.queued : undefined, error: result?.ok ? undefined : result?.error});
     return result;
   }
   const check = why => {
