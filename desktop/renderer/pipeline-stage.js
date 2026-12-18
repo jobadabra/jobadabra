@@ -40,7 +40,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
   if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good' && !fillEnded(item, formShown)) return 'filling';   // green = ready to submit: the person's press
   return 'needs';
 }
-/** A Chrome form (the extension's, no Claude) whose fill ended and whose tab reported its form: what is left is the person's (the drawer's list or its Submit). */
+/** A Chrome form (the extension's own fill, no AI takeover) whose fill ended and whose tab reported its form: what is left is the person's (the drawer's list or its Submit). */
 const fillEnded = (item, formShown) => formShown && (item?.kind === 'form' || item?.inChrome === true) && item.status === 'done' && !item.background;
 const REOPENING = new Set(['queued', 'preflight', 'filling']);   // a form from Ready to send in these states is its kept copy being reopened (lib/kept-forms.js)
 /**

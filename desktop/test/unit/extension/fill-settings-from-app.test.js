@@ -38,9 +38,11 @@ test('the filling code gets each value from the app: settings() carries none of 
     const body = flow.slice(flow.indexOf(head), flow.indexOf('\n}\n', flow.indexOf(head)));
     assert.match(body, /const config = await withFillSettings\(connection, tab\.id\)/, head);
   }
-  assert.match(source('fill-flow.js'), /\(await withFillSettings\(await settings\(\), tabId\)\)\.clickDropdowns/);
+  // The one-field writer moved from fill-flow.js into fill-one.js (#4935: a held page's answer uses it too); fill-flow.js calls it, and it still reads the menus setting from the app.
+  assert.match(source('fill-flow.js'), /fillOne\(/);
+  assert.match(source('fill-one.js'), /\(await withFillSettings\(await settings\(\), tabId\)\)\.clickDropdowns/);
   // No extension file reads one of the four from chrome.storage but the one that hands them over.
-  const files = ['flow.js', 'fill-flow.js', 'fill-tab-inputs.js', 'fill-tab-finish.js', 'background.js', 'popup.js', 'options.js', 'background-apply.js'];
+  const files = ['flow.js', 'fill-flow.js', 'fill-one.js', 'fill-tab-inputs.js', 'fill-tab-finish.js', 'background.js', 'popup.js', 'options.js', 'background-apply.js'];
   for (const file of files) for (const key of OLD_KEYS) assert.doesNotMatch(source(file), new RegExp(`storage\\.local\\.get\\([^)]*${key}`), `${file} reads ${key} from chrome.storage`);
 });
 
