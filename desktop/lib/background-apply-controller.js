@@ -414,7 +414,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function reveal(id, label = '') {
     return serial(async () => {
       const item = itemFor(id); if (!item) return {ok: false};
-      if (!isTheirs(item) && (!owner || (await markManual(item, 'review_requested')).ok === false)) return {ok: false};
+      if (!owner) owner = (await browserOf().start({port, token: token(), reuseOnly: true}))?.owner || '';
+      if (!owner || (!isTheirs(item) && (await markManual(item, 'review_requested')).ok === false)) return {ok: false};
       const shown = await browserOf().reveal(id, label);
       return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });

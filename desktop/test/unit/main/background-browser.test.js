@@ -144,3 +144,39 @@ test('the same verified owned target drives the preview and slot count after a r
   assert.equal(await browser.pageSocket('s2'), null);
   assert.deepEqual(await browser.sessionsWithPage(['s1', 's2']), new Set(['s1']));
 });
+
+test('lazy reveal attaches to the running owned browser without launching or closing a process', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-bb-attach-'));
+  t.after(() => fs.rmSync(home, {recursive: true, force: true}));
+  const profile = path.join(home, 'background-browser', 'profile'), appPort = 47999, browserPort = 4242;
+  const root = path.resolve(import.meta.dirname, '../../../..');
+  const {extensionStamp} = await import('../../../ready-fill/extension-copy.mjs');
+  const stamp = extensionStamp(path.join(root, 'extension'), appPort);
+  const socket = 'ws://127.0.0.1:4242/devtools/browser/x';
+  const targets = [{type: 'service_worker', url: 'chrome-extension://fictional/background-owned.js', webSocketDebuggerUrl: 'ws://127.0.0.1:4242/devtools/page/worker'}];
+  let attached = false, sameProfile = true;
+  const browser = createBackgroundBrowser({path: name => path.join(home, name)}, {
+    find: () => assert.fail('reveal must not look for a runtime to launch'),
+    spawn: () => assert.fail('reveal must not launch Chromium'),
+    fetchImpl: async url => ({ok: true, json: async () => new URL(url).pathname === '/json/list' ? targets : {webSocketDebuggerUrl: socket}}),
+    command: async (_socket, method, params) => {
+      if (method === 'Browser.getBrowserCommandLine') return {arguments: [`--user-data-dir=${sameProfile ? profile : '/other-profile'}`]};
+      assert.equal(method, 'Runtime.evaluate', 'reveal must not close a browser');
+      if (params.expression.includes('__jobadabraOwnedCopy')) return {result: {value: stamp}};
+      if (params.expression.includes('local.set')) attached = true;
+      return {result: {value: true}};
+    },
+  });
+  const options = {port: appPort, token: 'fictional-token', reuseOnly: true};
+  assert.equal(await browser.start(options), null, 'no running browser, so there is nothing to attach to');
+  fs.mkdirSync(profile, {recursive: true});
+  fs.writeFileSync(path.join(profile, 'DevToolsActivePort'), `${browserPort}\n/devtools/browser/x`);
+  sameProfile = false;
+  assert.equal(await browser.start(options), null, 'a port for another profile cannot be attached');
+  assert.equal(attached, false);
+  sameProfile = true;
+  const running = await browser.start(options);
+  assert.ok(running.owner);
+  assert.equal(running.port, browserPort);
+  assert.equal(attached, true);
+});

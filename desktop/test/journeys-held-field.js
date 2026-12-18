@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as terminals from '../lib/terminals.js';
 import {registerApplyHandlers} from '../lib/apply-handlers.js';
+import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
 
 test('scenario: Open in form passes the exact checklist label to the held session, even with another job tab at the same URL', async t => {
   terminals._reset();
@@ -22,4 +23,31 @@ test('scenario: Open in form passes the exact checklist label to the held sessio
   const moved = await handlers.get('reviewFocus')({}, 'held', 'Work location', url);
   assert.equal(moved.went, 'window');
   assert.equal(opened.length, 1, 'the old hidden tab is not used after a move to its own window');
+});
+
+test('scenario: a held form reconnects to its existing browser before the app has an owner', async () => {
+  const calls = [], url = 'https://jobs.example.test/cold';
+  const active = {id: 'warm-form', url, background: {state: 'ready_for_review'}};
+  const held = {id: 'already-held', url: 'https://jobs.example.test/held', background: {state: 'needs_user_handoff', manualOverride: true}};
+  const records = new Map([[active.id, active], [held.id, held]]);
+  const controller = createBackgroundApplyController({}, {
+    terminals: {record: id => records.get(id), report: () => {}},
+    store: {handoff: async (_url, session, owner, reason) => {
+      calls.push(['handoff', session, owner, reason]);
+      return {session, state: 'needs_user_handoff', mode: 'fill', manualOverride: true};
+    }},
+    browser: {start: async options => { calls.push(['start', options]); return {owner: 'fixture'}; },
+      reveal: async (id, label) => { calls.push(['reveal', id, label]); return {ok: true, found: true}; }},
+    token: () => 'fictional-token', port: 4242, log: () => {},
+  });
+  assert.deepEqual(await controller.reveal('missing', 'Location'), {ok: false});
+  assert.deepEqual(calls, [], 'a missing record does not touch the browser');
+  assert.deepEqual(await controller.reveal(active.id, 'Location'), {ok: true, found: true});
+  assert.deepEqual(await controller.reveal(held.id, 'Notice period'), {ok: true, found: true});
+  assert.deepEqual(calls, [
+    ['start', {port: 4242, token: 'fictional-token', reuseOnly: true}],
+    ['handoff', active.id, 'fixture', 'review_requested'],
+    ['reveal', active.id, 'Location'],
+    ['reveal', held.id, 'Notice period'],
+  ]);
 });

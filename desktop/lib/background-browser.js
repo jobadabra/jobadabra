@@ -154,10 +154,12 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
     while (Date.now() < until) { if (!(await connect().catch(() => null))) return; await pause(100); }
     throw new Error('The background browser runs an old copy of the extension and did not close.');
   }
-  async function start({port: appPort, token}) {
+  async function start({port: appPort, token, reuseOnly = false}) {
     if (!Number.isInteger(appPort) || !token) throw new Error('The app server is not ready.');
-    pending ||= (async () => {
+    const begin = async () => {
       await startsWait;
+      let live = await connect().catch(() => null);
+      if (!live && reuseOnly) return null;
       fs.mkdirSync(folder, {recursive: true, mode: 0o700});
       let owner; try { owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8')).owner; } catch { /* first use */ }
       if (!owner) { owner = randomUUID(); writePrivate(ownerFile, JSON.stringify({owner})); }
@@ -165,7 +167,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
       // extension this app ships (its stamp: extension-copy.mjs extensionStamp). Any other (a kept worker, a browser an older app left running) is closed and the
       // browser launched once more; a worker that never shows counts the same; a second miss is refused with its code. Test: integration/extension/hidden-browser-runs-new-copy.test.mjs.
       const expected = (await copyModule()).extensionStamp(path.join(root, 'extension'), appPort);
-      let live = await connect().catch(() => null), worker = null, running = '';
+      let worker = null, running = '';
       for (let misses = 0; ; ) {
         live ||= await launch(appPort);
         worker = await workerOf(live);
@@ -175,6 +177,7 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
           await setExtensionStorage({evaluate: evaluator(worker)}, {workerUrl: `http://127.0.0.1:${appPort}`, token, ...(claims ? {backgroundOwner: owner} : {backgroundReadsOnly: true})});
           return {owner, port: live.port};
         }
+        if (reuseOnly) return null;
         misses += 1;
         if (misses >= 2) break;
         await end(live);
@@ -182,7 +185,10 @@ export function createBackgroundBrowser(storage, {find = findBackgroundBrowser, 
       }
       if (!worker) throw Object.assign(new Error('The owned browser extension did not start, also after a relaunch.'), {code: 'BACKGROUND_EXTENSION_NOT_STARTED'});
       throw Object.assign(new Error(`The background browser still runs another copy of the extension after a relaunch (running ${running || 'none'}, expected ${expected}).`), {code: 'BACKGROUND_EXTENSION_STALE'});
-    })().finally(() => { pending = null; });
+    };
+    // Why (#4894, QA N04): a field shortcut may reconnect but cannot replace a browser holding forms. A normal start already underway can supply the same owner.
+    if (reuseOnly) return pending || begin();
+    pending ||= begin().finally(() => { pending = null; });
     return pending;
   }
   async function workerAction(targets, action, args, options = {}) {
