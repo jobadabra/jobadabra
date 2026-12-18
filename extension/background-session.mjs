@@ -15,6 +15,16 @@ function namedField(label, focus) {
   return matches.length;
 }
 
+// Codex on #4935: the writer (page/propose.js find) matches the field's whole label, and namedField compares the first 120 characters; the one field found gives back its own whole label.
+function namedFieldWhole(label) {
+  const panel = globalThis.__jobadabraPanelForm;
+  if (!panel) return {count: 0, label: ''};
+  const identity = text => panel.clean(text).slice(0, 120).toLowerCase();
+  const wanted = identity(label);
+  const matches = wanted ? panel.fields().filter(field => identity(field.label) === wanted) : [];
+  return {count: matches.length, label: matches.length === 1 ? String(matches[0].label || '') : ''};
+}
+
 /** Whether a session id is a triage read: a tab opened only to look at a form, which is no application (the row is kept before its tab opens). */
 export async function isRead(session, {chrome = globalThis.chrome} = {}) {
   if (!session || !chrome?.storage?.local?.get) return false;
@@ -92,15 +102,16 @@ export function createBackgroundSession({chrome = globalThis.chrome, parseMark} 
     return focused[0]?.result === 1;
   }
 
-  /** The one document of this session's owned tab with exactly one field named `label` (namedField), for an answer the person gave in the app: {tabId, documentId}, or null when the
+  /** The one document of this session's owned tab with exactly one field named `label` (namedFieldWhole), for an answer the person gave in the app: {tabId, documentId, frameId, label: the field's whole label}, or null when the
    * tab is not this session's, is gone, or the label names no field or more than one (never a guess between two). frameId: 0 for the tab's top page. */
   async function fieldIn(session, label) {
     const row = (await all())[String(session || '')];
     const tab = row && label && chrome.scripting?.executeScript ? await chrome.tabs.get(row.tab).catch(() => null) : null;
     if (!tab || typeof parseMark !== 'function' || !(await owns(tab, session))) return null;
-    const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: namedField, args: [label, false]}).catch(() => []);
-    const matches = frames.filter(frame => frame.result > 0);
-    return matches.length === 1 && matches[0].result === 1 ? {tabId: tab.id, documentId: matches[0].documentId, frameId: matches[0].frameId ?? 0} : null;
+    const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: namedFieldWhole, args: [label]}).catch(() => []);
+    const matches = (frames || []).filter(frame => frame?.result?.count > 0);
+    const one = matches.length === 1 && matches[0].result.count === 1 ? matches[0] : null;
+    return one ? {tabId: tab.id, documentId: one.documentId, frameId: one.frameId ?? 0, label: one.result.label || label} : null;
   }
 
   /**

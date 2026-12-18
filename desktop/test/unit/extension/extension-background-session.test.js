@@ -227,3 +227,17 @@ test('only a Background question hand-over is lifted after the person answered i
   assert.equal(await run.resumeAfterAnswer('s-open'), false, 'nothing to lift on a run not handed over');
   assert.equal(await run.fieldIn('s-open', 'Notice period'), null, 'no scripting in this fake: no field is guessed');
 });
+
+// Codex on #4935: the writer (page/propose.js find) matches a field's whole label; a question longer than 120 characters was found here but refused there.
+test('the one field found gives back its whole label, so a long question reaches the writer as the page names it', async () => {
+  const fake = browser(), run = createBackgroundSession({chrome: fake.chrome, parseMark});
+  await run.start({session: 's-long', url: 'https://jobs.example.test/app#jobpilotto-fill=s-long', mode: 'fill'});
+  const whole = `Please describe a project where you ${'improved reliability and cut costs, '.repeat(6)}and what you learned`;
+  fake.chrome.scripting = {executeScript: async ({func, args}) => {
+    globalThis.__jobadabraPanelForm = {clean: text => String(text).replace(/\s+/g, ' ').trim(), fields: () => [{label: whole, el: {}}, {label: 'Notice period', el: {}}], flash() {}};
+    try { return [{result: func(...args), documentId: 'doc-1', frameId: 0}]; } finally { delete globalThis.__jobadabraPanelForm; }
+  }};
+  const at = await run.fieldIn('s-long', whole.slice(0, 120));
+  assert.ok(whole.length > 120);
+  assert.deepEqual(at && [at.documentId, at.frameId, at.label], ['doc-1', 0, whole]);
+});

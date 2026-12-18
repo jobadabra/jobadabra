@@ -36,11 +36,11 @@ const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript(
 async function answerHeld(session, answers) {
   const done = [];
   for (const each of (Array.isArray(answers) ? answers : []).slice(0, 10)) {
-    const label = String(each?.label || '').slice(0, 120), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
+    const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
     if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
     const at = label && value ? await owned().fieldIn(session, label) : null;
     if (!at) { done.push({label, found: false, ok: false, armed: false}); continue; }
-    const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label, value, expires: Date.now() + 60000});
+    const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, expires: Date.now() + 60000});
     done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
   }
   return done;

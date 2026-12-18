@@ -17,7 +17,7 @@ export {answersInPage};
  */
 export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
   if (!answersInPage(item)) return {ok: false, gone: true};
-  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 120), value: String(each?.value || '')})).filter(each => each.label && each.value).slice(0, 10);
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), value: String(each?.value || '')})).filter(each => each.label && each.value).slice(0, 10);
   if (given.some(each => each.value.length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
