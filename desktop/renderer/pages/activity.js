@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {toggleOnBar} from '../components.js';
 import {escapesPanel} from '../overlay-slot.js';
-import {applyingProgress} from '../batch-card.js';
+import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
@@ -124,10 +124,10 @@ export async function init() {
       refreshActivity();
     }
   });
-  window.addEventListener('apply-batch-changed', barLabel);
+  window.addEventListener('apply-batch-changed', () => { if (lastActivity) renderActivity(lastActivity); else barLabel(); });
   $('activity-toggle').addEventListener('click', () => {
     const opening = $('activity-panel').hidden;
-    if (opening && applyingProgress(shared)) { openView('sessions'); return; }
+    if (opening && applyBarView(shared, lastActivity?.running)) { openView('sessions'); return; }
     if (opening) shared.selectedRun = null;
     openActivity(opening);
   });   // the generic Details: the default run (renderer/run-pick.js)

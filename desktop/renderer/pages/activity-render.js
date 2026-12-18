@@ -48,6 +48,7 @@ import {splitPartial} from './activity-partial.js';
 import {drawResultTop} from './activity-result-top.js';
 import {resultWords} from '../run-result-card.js';
 import {drawResultBottom} from './activity-result-bottom.js';
+import {applyBarView} from '../activity-batch.js';
 import {placeBatch} from './activity-batch-place.js';
 export let lastActivity = null;
 const RUNS_PAGE = 8;
@@ -137,6 +138,14 @@ function hideRepeated(run) {
   const bare = $('activity-result').textContent.trim();
   if (bare === $('activity-warnings-title').textContent.trim() || (!run?.ok && / failed$/.test(bare) && !bare.includes('\n'))) show($('activity-result'), false);
 }
+// Why (#4898 review): the title and action must point to the same task even when a search or mail check overlaps Apply.
+function paintApplyBar(view) {
+  if (!view) return;
+  $('activity').dataset.state = 'busy';
+  $('activity-title').textContent = view.title;
+  $('activity-step').textContent = view.note;
+  $('activity-meta').textContent = view.timing || '';
+}
 export function renderActivity(fresh) {
   if (!$('activity-panel').hidden) remembered(PANEL_KEY, panelMemory(true, shared.selectedRun));   // another run picked in the open panel
   const data = withKept(fresh);
@@ -182,6 +191,7 @@ export function renderActivity(fresh) {
     $('activity-meta').textContent = mailNote;
   }
   if (!running) keepStatusBar();
+  paintApplyBar(applyBarView(shared, running));
 
   // The one run the panel shows: the picked one wherever it is now (queued, running, done), else the default (renderer/run-pick.js).
   const {run: picked, keep} = pickRun(data, shared.selectedRun);

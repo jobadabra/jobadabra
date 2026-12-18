@@ -36,3 +36,11 @@ export function singleStartRow(start, now = Date.now()) {
   const view = singleStartView(start, now);
   return {live: true, name: view.title, what: [view.note, view.timing].join(' · '), pill: [view.pill.label, view.pill.tone], stop: false, at: 0};
 }
+
+/** The bar represents Apply preparation only when it is free of a running task. */
+export function applyBarView(state, running, now = Date.now()) {
+  if (running) return null;
+  if (state.applyBatch?.state === 'preparing') return batchView(state.applyBatch, now);
+  const start = state.applyStarts?.values().next().value;
+  return start ? singleStartView(start, now) : null;
+}

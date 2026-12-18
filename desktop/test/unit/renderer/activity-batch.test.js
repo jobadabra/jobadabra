@@ -2,7 +2,7 @@
 // but Recent activity had no row for it, because it lists runs and the batch is not one. While a batch prepares it is one live row with its step and Stop; when it ends, its outcome.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {batchRowView, doneOf} from '../../../renderer/activity-batch.js';
+import {applyBarView, batchRowView, doneOf} from '../../../renderer/activity-batch.js';
 import {messages} from '../../../i18n/catalogs/pages/apply-batch.js';
 import {SUPPORTED_LOCALES} from '../../../i18n/index.js';
 
@@ -45,4 +45,11 @@ test('a stopped batch keeps its card\'s words; positive control: no batch and no
 
 test('every language has the row\'s words', () => {
   for (const locale of SUPPORTED_LOCALES) for (const key of ['rowName', 'finishedPill']) assert.ok(messages[locale]?.[key], `${locale}.${key}`);
+});
+
+test('a running search or mail check keeps its own activity bar while an application prepares', () => {
+  const state = {applyBatch: preparing};
+  assert.match(applyBarView(state, null, NOW).note, /Glacier Labs/);
+  for (const kind of ['search', 'mail']) assert.equal(applyBarView(state, {kind}, NOW), null);
+  assert.equal(applyBarView({applyBatch: {...preparing, state: 'check'}}, null, NOW), null);
 });
