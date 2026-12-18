@@ -3,4 +3,10 @@
 .job-pick { position: absolute; top: -9px; left: -9px; z-index: 1; display: flex; padding: var(--sp-1); background: var(--surface); border-radius: var(--r-sm); cursor: pointer; }
 .job-pick input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
 .jobs-pick-bar b { font-weight: 600; }
+/* Why (19 Dec 2026, owner: "It should be positioned fixed to the bottom. It should have a bit different background"): the bar wore the rows' --surface and stopped above
+   main's bottom padding (style.css: 20px + --sessions-height), so it floated over the list with a row showing under it and read as one more row. It now sits on the
+   scroll area's bottom edge, on top of the Application sessions dock (a negative sticky bottom equal to that padding), in Select mode's own tint (the pressed Select
+   button: --signal-soft, --signal-edge) with the bottom dock's shadow up (card-shell.css .page-dock). In the list's flow, at the list's end it sits under the last row. */
+.jobs-pick-bar { bottom: calc(-20px - var(--sessions-height, 0px)); background: var(--signal-soft); border: 1px solid var(--signal-edge); border-top-width: 2px;
+  box-shadow: var(--shadow-up); padding: var(--sp-3) var(--sp-5); margin: var(--sp-3) calc(-1 * var(--sp-3)) 0; }   /* wider than the rows: their corner boxes (.job-pick, -9px) never peek past it */
 #jobs-select[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal-edge); color: var(--signal-ink); }
