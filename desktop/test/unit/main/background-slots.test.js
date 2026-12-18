@@ -46,3 +46,12 @@ test('a browser that does not answer the page check counts every form, as before
 test('canQueue with room still answers ok', async () => {
   assert.deepEqual(await controller(rows('filling').slice(0, 9), []).canQueue('fill', {chosenAt: 'c1'}, [job]), {ok: true});
 });
+
+test('a batch larger than the remaining room is refused with the actual number of available slots', async () => {
+  const oneLeft = controller(rows('filling').slice(0, 9), []);
+  const second = {...job, url: 'https://jobs.example.test/second'};
+  const capacity = await oneLeft.canQueue('fill', {chosenAt: 'c1'}, [job, second]);
+  assert.equal(capacity.ok, false);
+  assert.match(capacity.error, /Available background slots: 1.*need a slot: 2.*Standard automation in Chrome/);
+  assert.equal(capacity.outcomes.length, 2);
+});

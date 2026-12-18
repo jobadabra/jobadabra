@@ -155,6 +155,15 @@ export function registerApplyHandlers(ctx) {
   const hooksFor = (options, list, noBrowser, applyMode) => batchHooks(!list && !noBrowser ? batches.begin(Math.max(1, Math.min(10, Number(options?.n) || 1)), applyMode, options) : null, {toWindow, log: appLog,
     kit: job => readiness.applyReadiness({...jobOf(job), title: named(job)}, {notices: 'failures'}).then(done => done.kit),
     tailor: options?.tailorFirst === true && tailorCv ? job => tailorCv(job.code, named(job), {show: false, quiet: true}) : null});
+  const runBatch = (options, {mode, applyMode, list, batch, hooks, noBrowser}) => {
+    const hidden = mode === 'background';
+    const trackMode = hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : mode === 'agents' ? 'agents' : 'chrome';
+    const admit = hidden && background.canQueue ? jobs => background.canQueue(applyMode, batch, jobs) : null;
+    const enqueue = (jobs, which, eligibility) => which === 'auto' && options?.checkFirst === true
+      ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility);
+    return hooks.run(() => trackBatch(trackMode, track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode},
+      undefined, list, undefined, undefined, hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, admit, enqueue})));
+  };
   const applyBatch = async (options, {list} = {}) => {
     const fromSettings = options?.mode === 'settings';   // Why (27 Oct 2026, owner): read after the first-choice gate replays the held call, so Start never uses a stale mode
     // Why (7 Nov 2026, owner, #3363: "We don't want to change the settings from the Apply to jobs"; "we can choose a different apply mode every time, for every new batch"): a call with a `pick` (the dialog's card) runs
@@ -180,8 +189,7 @@ export function registerApplyHandlers(ctx) {
     const hooks = hooksFor(options, list, noBrowser, applyMode);
     // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec without asking): a batch the person started is work a quit must not cut off unasked (lib/critical.js), like an export.
     const important = !list && !noBrowser ? work => critical.during('Preparing your Apply batch', work) : work => work();
-    const started = await important(() => hooks.run(() => trackBatch(hidden ? (applyMode === 'auto' ? 'auto' : 'fill') : agents ? 'agents' : 'chrome', track, async () => noBrowser || applyRunner.start(storage, {...options, mode, applyMode}, undefined, list, undefined, undefined,
-      hooks.kit, hooks.report, {signal: hooks.signal, tailor: hooks.tailor, enqueue: (jobs, which, eligibility) => (which === 'auto' && options?.checkFirst === true ? holdForCheck(jobs, batch, eligibility) : background.enqueue(jobs, which, batch, eligibility))}))));
+    const started = await important(() => runBatch(options, {mode, applyMode, list, batch, hooks, noBrowser}));
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));
