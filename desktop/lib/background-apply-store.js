@@ -178,7 +178,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const app = await appOf(url), state = await load(app);
       if (!state || state.session !== session) return null;
       if (quit && kept && restorable(state)) return requeue(app, state);
-      if (quit && !state.manualOverride && BEFORE_PRESS.has(state.state)) return manual(app, state, updated ? 'app_updated' : 'app_closed');   // Why (7 Nov 2026, owner: his update restarted the app, he closed nothing): an update restart says so   // words-ok: our own hand-off reason id, not page knowledge
+      // Why (7 Nov 2026, owner, and QA 12): the app's restart also closes a local pre-submit hand-off. Kept forms are restored above.
+      if (quit && (keptHandoff(state) || !state.manualOverride && BEFORE_PRESS.has(state.state))) return manual(app, state, updated ? 'app_updated' : 'app_closed');   // words-ok: our own hand-off reason ids, not page knowledge
       if (state.state !== 'submitting' || state.receiptAt) return null;
       if (afterMs && now() - (state.submittedAt || 0) < afterMs) return null;
       return manual(app, state, 'submission_outcome_unknown');
