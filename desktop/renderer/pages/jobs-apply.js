@@ -64,8 +64,8 @@ function openHeld(openJob) {
 function showOutcomes(result, openJob) {
   const view = resultView(result);
   $('apply-dialog').classList.toggle('apply-result', view.rows.length > 0);   // Why (8 Nov 2026, owner: "bad UI"; [ad] try 3): one state at a time: while the results show, the form (count, modes, Apply) is hidden; the CSS for it is in apply-result.css
-  drawResult({summary: $('apply-summary'), counts: $('apply-counts'), left: $('apply-left'), hint: $('apply-hint'), list: $('apply-outcomes')}, view, job => { $('apply-dialog').close(); openJob(job, 'application'); });   // the title is a link that opens the job, as in the Jobs list
-  message('apply-message', view.note?.text || '', view.note?.tone === 'error' ? 'error' : undefined);
+  drawResult({summary: $('apply-summary'), counts: $('apply-counts'), note: $('apply-blocker'), left: $('apply-left'), hint: $('apply-hint'), list: $('apply-outcomes')}, view, job => { $('apply-dialog').close(); openJob(job, 'application'); });   // the title is a link that opens the job, as in the Jobs list
+  message('apply-message', view.rows.length ? '' : view.note?.text || '', view.note?.tone === 'error' ? 'error' : undefined);   // with results, the note is the summary's (apply-blocker)
   const again = $('apply-again');
   if (again) again.hidden = !view.rows.length || batchFinished;
 }

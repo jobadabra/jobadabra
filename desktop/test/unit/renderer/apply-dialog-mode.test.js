@@ -128,7 +128,7 @@ test('batch outcome inspection is the title link and the Jobs page drawer callba
 
 test('fully refused batches keep the error tone when they also have per-job outcomes', () => {
   assert.match(read('renderer/pages/jobs-apply.js'), /view\.note\?\.tone === 'error' \? 'error' : undefined/);
-  assert.match(read('renderer/apply-result-model.js'), /'not-started': \['notStarted', 'warn', 'clock', 'skipped'\]/, 'a verdict about the job is a warning with an icon; only a failure is red');
+  assert.match(read('renderer/apply-result-model.js'), /'not-started': \['notStarted', 'warn', 'clock', 'notStarted'\]/, 'a verdict about the job is a warning with an icon; only a failure is red; never started is its own count (QA 18 Dec 2026, finding 07)');
   assert.match(read('renderer/pages/jobs-apply.js'), /classList\.toggle\('apply-result'/, 'one state at a time: results hide the form');
   assert.match(read('renderer/pages/jobs-apply.js'), /batchFinished = !!result\.ok;[^\n]*\n\s*showOutcomes\(result/, 'batchFinished is set before showOutcomes: no "Change and try again" over a batch that started jobs');
 });

@@ -8,14 +8,15 @@ import '../i18n/screens-pages.js';
 /** status -> [chip label key, tone, icon, counts group]. A status the engine adds later falls back to `skipped`. */
 export const STATES = {
   started: ['started', 'good', 'tick', 'started'], prepared: ['ready', 'info', 'tick', 'ready'], ineligible: ['notEligible', 'warn', 'flag', 'skipped'],
-  failed: ['failed', 'bad', 'close', 'failed'], 'not-started': ['notStarted', 'warn', 'clock', 'skipped'], busy: ['alreadyOpen', 'neutral', 'info', 'skipped'],
+  failed: ['failed', 'bad', 'close', 'failed'], 'not-started': ['notStarted', 'warn', 'clock', 'notStarted'], busy: ['alreadyOpen', 'neutral', 'info', 'skipped'],
   'already-queued': ['alreadyQueued', 'warn', 'clock', 'skipped'], skipped: ['skipped', 'warn', 'info', 'skipped'],
 };
-const COUNT_ORDER = ['started', 'ready', 'skipped', 'failed'];
+// Why (owner's QA, 18 Dec 2026, finding 07: "3 skipped" for jobs a full queue never started): never started is its own count, not "skipped" (a policy) or "failed" (after starting).
+const COUNT_ORDER = ['started', 'ready', 'notStarted', 'skipped', 'failed'];
 const SELF_EXPLAINING = new Set(['started', 'prepared', 'busy']);   // the chip says it all; the engine's sentence ("This job already has an application session open.") only repeats it
 
 /**
- * -> {rows: [{url, job: {url, title, company} as the engine gave them (what a click opens), title, company, label, tone, icon, reason, detail}], counts: [{group, count, text}], leftOut: the jobs the batch left to their open forms, or '', hint, note: {text, tone} | null}
+ * -> {rows: [{url, job: {url, title, company} as the engine gave them (what a click opens), title, company, label, tone, icon, reason, detail, blocked (the note says its reason)}], counts: [{group, count, text}], leftOut: the jobs the batch left to their open forms, or '', hint, note: {text, tone} | null}
  * `result` is the app's answer ({ok, error, outcomes}). `reason` is what the row shows, `detail` the engine's sentence kept as the chip's tooltip.
  * Invariants: every outcome is one row, in order; the counts add up to the rows; a reason appears once on the screen (every reason shared by several rows, and the batch's error, in one note).
  */
@@ -29,7 +30,8 @@ export function resultView(result) {
   const rows = outcomes.map(item => {
     const [label, tone, glyph] = STATES[item.status] || STATES.skipped;
     const own = item.reason && !SELF_EXPLAINING.has(item.status) && !said.has(item.reason) ? item.reason : '';
-    return {url: item.url, job: {url: item.url, title: item.title || '', company: item.company || ''}, title: item.title || item.company || t('pagesApplyResult.job'), company: item.title ? item.company || '' : '', label: t(`pagesApplyResult.${label}`), tone, icon: glyph, reason: own, detail: item.reason || ''};
+    const blocked = !!item.reason && said.has(item.reason);   // the note under the counts says this row's reason: the row points to it (pages/apply-result.js aria-describedby)
+    return {url: item.url, job: {url: item.url, title: item.title || '', company: item.company || ''}, title: item.title || item.company || t('pagesApplyResult.job'), company: item.title ? item.company || '' : '', label: t(`pagesApplyResult.${label}`), tone, icon: glyph, reason: own, detail: item.reason || '', blocked};
   });
   const tally = {};
   for (const item of outcomes) { const group = (STATES[item.status] || STATES.skipped)[3]; tally[group] = (tally[group] || 0) + 1; }
