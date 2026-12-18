@@ -4,6 +4,7 @@
 (() => {
   if (window.__jobadabraSnapshotLoaded) return;
   window.__jobadabraSnapshotLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
 
   // <scrub> The scrubber, a pure function of a {t, a, c} tree. This block is identical in app-core/src/snapshot.js,
   // which scrubs every report again (anyone can post one); app-core/test/snapshot.test.js fails when the two differ.
@@ -114,13 +115,13 @@
   };
   const findField = ({field, label}) => {
     const name = String(field || '');
-    if (name.startsWith('radio:')) return document.querySelector(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`);
-    const byName = name && (document.getElementById(name) || document.querySelector(`[name="${CSS.escape(name)}"]`));
+    if (name.startsWith('radio:')) return D.one(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`);
+    const byName = name && (D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`));
     if (byName) return byName;
-    const armed = label && Array.from(document.querySelectorAll('[data-jobadabra-armed]')).find(el => el.dataset.jobadabraArmed === label);
+    const armed = label && Array.from(D.all('[data-jobadabra-armed]')).find(el => el.dataset.jobadabraArmed === label);
     if (armed) return armed.querySelector('input, [role=combobox]') || armed;
     // A required question the reader did not read (page/coverage.js): its area, marked by the fill.
-    const unread = label && Array.from(document.querySelectorAll('[data-jobadabra-unread]')).find(el => el.dataset.jobadabraUnread === label);
+    const unread = label && Array.from(D.all('[data-jobadabra-unread]')).find(el => el.dataset.jobadabraUnread === label);
     return unread ? unread.querySelector('input, textarea, select, [role]') || unread : null;
   };
   // Containers from widest to narrowest: the group of a radio/checkbox, else the first ancestor holding the field's
@@ -147,9 +148,9 @@
     // An open menu outside the container (react-select portals, listboxes) comes along.
     const menuIds = [el.getAttribute('aria-controls'), el.getAttribute('aria-owns')].filter(Boolean).join(' ').split(/\s+/).filter(Boolean);
     for (const box of containers(el)) {
-      const extra = menuIds.map(id => document.getElementById(id)).filter(menu => menu && !box.contains(menu));
+      const extra = menuIds.map(id => D.byId(id)).filter(menu => menu && !box.contains(menu));
       const labelIds = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
-      const labels = labelIds.map(id => document.getElementById(id)).filter(l => l && !box.contains(l));
+      const labels = labelIds.map(id => D.byId(id)).filter(l => l && !box.contains(l));
       const raw = {t: 'div', a: {class: 'jp-snapshot'}, c: [...labels, box, ...extra].map(node => toTree(node, el))};
       const fitted = snapshotFit(snapshotScrub(raw, list));
       if (fitted) return fitted;

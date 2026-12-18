@@ -2,6 +2,7 @@
 // submission while an agent fills a form. It is not an adversarial security boundary:
 // arbitrary browser code or a site-specific background request can bypass DOM event hooks.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   // Already set up on this page (a second fill): its getter can't be redefined, and may read false (the extension's).
   if ('__jobPilottoGuardActive' in window) return;
   // The Chrome extension sets __jobadabraNoGuard: it never submits, and blocking the user's own Submit only
@@ -31,7 +32,8 @@
   };
   const block = event => {
     if (!active) return;
-    if (isSubmit(event.target) || isLegal(event.target)) {
+    const target = event.composedPath?.()[0] || event.target;   // the control itself, also inside a shadow root (at the document the event's target is the shadow host)
+    if (isSubmit(target) || isLegal(target)) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -41,7 +43,8 @@
     if (active) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
   document.addEventListener('change', event => {
-    if (active && isLegal(event.target) && event.target.checked) event.target.checked = false;
+    const target = event.composedPath?.()[0] || event.target;
+    if (active && isLegal(target) && target.checked) target.checked = false;
   }, true);
   const nativeSubmit = HTMLFormElement.prototype.submit;
   const nativeRequestSubmit = HTMLFormElement.prototype.requestSubmit;
@@ -59,7 +62,7 @@
   // with consents ticked, so the user only presses Submit. The extension itself never submits.
   window.__jobadabraHandOver = () => {
     active = false;
-    const box = document.getElementById('jobadabra-submit-guard');
+    const box = D.byId('jobadabra-submit-guard');
     if (box) box.firstChild.textContent = 'Jobadabra: filled, consents ticked. Review everything, then press Submit yourself. ';
     box?.querySelector('button')?.remove();
   };

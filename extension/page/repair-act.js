@@ -6,8 +6,9 @@
 // Values never leave the page: each verb returns {ok, why} only. Guard: app-core/test/repair-act.test.js.
 (() => {
   if (window.__jobadabraRepairAct) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const holds = el => !!window.__jobadabraReadBack?.holds(el);
-  const target = n => document.querySelector(`[data-jobadabra-n="${Number(n)}"]`);
+  const target = n => D.one(`[data-jobadabra-n="${Number(n)}"]`);
   const labelOf = el => (window.__jobadabraFillKit?.labelOf ? window.__jobadabraFillKit.labelOf(el) : '') || el.labels?.[0]?.textContent || el.getAttribute('aria-label') || '';
   // The floors: why a control is never repaired, or '' when it may be.
   const refused = el => !el ? 'no such control'

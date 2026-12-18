@@ -5,6 +5,7 @@
 (() => {
   if (window.__jobadabraFillVerifyLoaded) { window.__jobadabraRealTypingNew?.(); return; }   // injected again: a new fill starts (extension/fill-tab-inputs.js), its own passes are to come
   window.__jobadabraFillVerifyLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const notTaken = new Map();   // field (id or name) -> the answer the fill gave it
   const notedAt = new Map();    // field -> when it was noted (the wait for real typing ends, see __jobadabraWaitsRealTyping)
   const WAIT_MS = 60000;        // the fill's real-typing passes (extension/fill-tab-finish.js retryFill, ladder/fill-climb.js) come well within a minute of a note
@@ -12,7 +13,7 @@
   const TEXT = 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input[type=search], textarea';
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const holds = (el, value) => { const want = alnum(value), now = alnum(el?.value); return !!want && (now === want || now.includes(want)); };
-  const byField = field => Array.from(document.querySelectorAll('input, textarea')).find(el => el.id === field || el.name === field);
+  const byField = field => Array.from(D.all('input, textarea')).find(el => el.id === field || el.name === field);
   const typable = el => !!el && el.matches(TEXT) && !el.disabled && !el.readOnly && el.getAttribute('role') !== 'combobox'
     && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   // The fill gave this box an answer and the page did not take it: a bare mark (no value) so the judges' sketch says match "no" (extension/account-fill.js matchOf), a box the fill's own

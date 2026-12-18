@@ -5,6 +5,7 @@
 // reader cannot read never holds a finished form. Guard: desktop/integration/extension/asked-fields.test.mjs.
 (() => {
   if (window.__jobadabraAsked) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const R = window.__jobadabraRequired, back = window.__jobadabraReadBack, cover = window.__jobadabraCoverage;
   const FIELDS = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]), select, textarea';
   const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[id^=jobadabra]');
@@ -14,7 +15,7 @@
 
   // Questions drawn as two or more press buttons side by side (Yes/No): [{box, inputs, label, required, given}]. A hidden or helper box inside is the same question, and "No" leaves it unticked.
   const choices = () => {
-    const groups = Map.groupBy([...document.querySelectorAll('button[aria-pressed]')].filter(button => shown(button) && !button.closest('[role=toolbar]')), button => button.parentElement);
+    const groups = Map.groupBy([...D.all('button[aria-pressed]')].filter(button => shown(button) && !button.closest('[role=toolbar]')), button => button.parentElement);
     return [...groups].filter(([, buttons]) => buttons.length > 1).map(([box, buttons]) => {
       const title = window.__jobadabraGroupTitle(box);
       return title && {box, inputs: [...box.querySelectorAll(FIELDS)], label: R.clean(title.text), required: box.getAttribute('aria-required') === 'true' || starred(title.el), given: buttons.some(on)};
@@ -24,14 +25,14 @@
   // Upload fields we gave a file to that hold no control any more (the page drew the file's chip where its buttons were): [{box, label, required, given}]. given: the field shows our file's name.
   // A redrawn field lost our mark: it is found by its title, and only while it shows the name.
   const uploads = () => {
-    const names = new Set([...(window.__jobadabraAttached || []), ...[...document.querySelectorAll('[data-jobadabra-file]')].map(el => el.dataset.jobadabraFile)].filter(Boolean));
+    const names = new Set([...(window.__jobadabraAttached || []), ...[...D.all('[data-jobadabra-file]')].map(el => el.dataset.jobadabraFile)].filter(Boolean));
     const shows = box => [...names].some(name => (box.innerText ?? '').includes(name)), rows = [];
-    const titles = [...document.querySelectorAll(cover.TITLE)].filter(el => shown(el) && !shows(el) && R.clean(el));
+    const titles = [...D.all(cover.TITLE)].filter(el => shown(el) && !shows(el) && R.clean(el));
     const add = (box, title) => {
       if (!box || !title || box.querySelector(FIELDS) || rows.some(row => row.box.contains(box) || box.contains(row.box))) return;
       rows.push({box, label: R.clean(title), required: starred(title) || !!box.querySelector('[aria-required=true]') || box.closest('[aria-required]')?.getAttribute('aria-required') === 'true', given: shows(box)});
     };
-    for (const box of document.querySelectorAll('[data-jobadabra-file]')) if (shown(box)) add(box, titles.find(title => box.contains(title)));
+    for (const box of D.all('[data-jobadabra-file]')) if (shown(box)) add(box, titles.find(title => box.contains(title)));
     for (const title of titles) { const box = names.size ? cover.emptyField(title) : null; if (box && shows(box)) add(box, title); }
     return rows;
   };
@@ -39,7 +40,7 @@
   // One starred control that is empty for sure. A choice is judged with its siblings (one of a group is enough) unless its own label carries the star; a file stays the check's own rule.
   const emptyControl = el => {
     if (el.type === 'file' || back.stateOf(el) !== 'empty' || ![...(el.labels || [])].some(starred)) return false;
-    return el.type !== 'radio' || !el.name || ![...document.querySelectorAll('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.checked);
+    return el.type !== 'radio' || !el.name || ![...D.all('input[type=radio]')].some(other => other.name === el.name && other.form === el.form && other.checked);
   };
   // The starred questions the page shows that are known to be unanswered, by their words: [label]. Empty: nothing known is missing.
   const open = () => [...new Set(openRows().map(row => row.label))];
@@ -47,7 +48,7 @@
   const openRows = () => {
     const pairs = choices(), inPair = el => pairs.some(pair => pair.box.contains(el));
     const missing = pairs.filter(pair => pair.required && !pair.given).map(pair => ({label: pair.label, pick: true}));
-    for (const el of document.querySelectorAll(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(el.labels[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
+    for (const el of D.all(FIELDS)) if (shown(el) && !el.disabled && !back.hiddenAway(el) && !inPair(el) && emptyControl(el)) missing.push({label: R.clean(el.labels[0]), pick: el.matches('select, [role=combobox], [type=radio]')});
     // A question whose star is on its title (a legend over radios or boxes): open when every control of its own area is a choice and none is on.
     for (const item of cover.audit(document, [], shown)) {
       if (item.shared || !starred(item.title)) continue;
@@ -66,8 +67,8 @@
   const menus = () => {
     const titled = cover.audit(document, [], shown).filter(item => !item.shared && starred(item.title));
     const alone = area => [...area.querySelectorAll(`${FIELDS}, [role=radio], [role=checkbox], [aria-pressed]`)].every(el => !shown(el));
-    return [...document.querySelectorAll(back.MENU)].filter(el => shown(el) && !el.disabled && !el.closest('[role=toolbar]')).map(el => {
-      const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id))].filter(Boolean);
+    return [...D.all(back.MENU)].filter(el => shown(el) && !el.disabled && !el.closest('[role=toolbar]')).map(el => {
+      const labels = [...(el.labels || []), ...String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => D.byId(id))].filter(Boolean);
       const title = titled.find(item => item.area.contains(el) && alone(item.area));
       const proven = back.ownPick(el);
       return {el, label: R.clean(labels[0] || title?.title || el.getAttribute('aria-label') || ''), required: el.getAttribute('aria-required') === 'true' || labels.some(label => starred(label) || ANY_STAR.test(label.textContent)) || !!title,
@@ -79,7 +80,7 @@
   // Every required question an untouched form shows that a list of its inputs does not say, for the readiness check: [{label, pick}]. Why (13 Dec 2026, seen live): the check listed typed boxes only, so a form
   // with six required menus was promised as "can be applied automatically" and the fill stopped at the first one.
   const questions = () => {
-    const picked = [...document.querySelectorAll('select, [role=combobox]')].filter(el => shown(el) && !el.disabled && R.marked(el)).map(el => ({label: R.clean(el.labels?.[0] || el.getAttribute('aria-label') || ''), pick: true}));
+    const picked = [...D.all('select, [role=combobox]')].filter(el => shown(el) && !el.disabled && R.marked(el)).map(el => ({label: R.clean(el.labels?.[0] || el.getAttribute('aria-label') || ''), pick: true}));
     return [...openRows(), ...menus().filter(menu => menu.required && menu.state !== 'filled').map(menu => ({label: menu.label, pick: true})), ...picked].filter(row => row.label);
   };
   // filesShown(ms): resolves {waited, shown} once every file we attached shows in its field, or after `ms`. Why (13 Dec 2026, the practice app): a field that shows the CV's name 6 s after the attach was judged

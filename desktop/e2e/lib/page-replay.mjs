@@ -95,7 +95,8 @@ export async function judgePhase(item, scope) {
   const checks = {
     ...requestChecks(mine),
     attached: selector => page().evaluate(css => (document.querySelector(css)?.files?.length || 0) > 0, selector).catch(() => false),
-    filled: selector => page().evaluate(css => !!document.querySelector(css)?.value, selector).catch(() => false),
+    // In the page or any open shadow root (a form built of web components keeps its fields there).
+    filled: selector => page().evaluate(css => { const find = root => root.querySelector(css) || [...root.querySelectorAll('*')].filter(el => el.shadowRoot).map(el => find(el.shadowRoot)).find(Boolean) || null; return !!find(document)?.value; }, selector).catch(() => false),
     pressed: selector => page().evaluate(css => document.querySelector(css)?.getAttribute('aria-pressed') === 'true', selector).catch(() => false),
     chosen: selector => page().evaluate(css => { const el = document.querySelector(css); return !!el && (['aria-checked', 'aria-pressed'].some(name => el.getAttribute(name) === 'true') || el.checked === true || !!el.querySelector('input:checked')); }, selector).catch(() => false),
     // valueHas: ["<selector>|<digits>"]: the box's value still holds those digits (a phone widget that went back to its own country code does not).

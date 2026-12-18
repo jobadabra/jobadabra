@@ -8,10 +8,11 @@
 (() => {
   if (window.__jobadabraProposeLoaded) return;
   window.__jobadabraProposeLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const clean = text => window.__jobadabraRequired.clean(text).toLowerCase();   // the required star before or after the words (SuccessFactors: "* Titre de civilité")
-  const elOf = field => (String(field).startsWith('radio:') ? document.querySelector(`[name="${CSS.escape(String(field).slice(6))}"]`)
-    : String(field).startsWith('aria:') ? document.getElementById(String(field).slice(5)) || document.querySelector(`[data-jobadabra-group="${CSS.escape(String(field).slice(5))}"]`)   // page/radios.js
-    : document.getElementById(field) || document.querySelector(`[name="${CSS.escape(String(field))}"]`));
+  const elOf = field => (String(field).startsWith('radio:') ? D.one(`[name="${CSS.escape(String(field).slice(6))}"]`)
+    : String(field).startsWith('aria:') ? D.byId(String(field).slice(5)) || D.one(`[data-jobadabra-group="${CSS.escape(String(field).slice(5))}"]`)   // page/radios.js
+    : D.byId(field) || D.one(`[name="${CSS.escape(String(field))}"]`));
 
   window.__jobadabraMarkProposal = (row, answer, key) => {
     const el = elOf(row.field);
@@ -41,7 +42,7 @@
       const ok = !result?.error && (result?.filled || 0) > 0;
       if (ok) delete elOf(row.field)?.dataset.jobadabraSuggested;
       // Chrome's page translation rewrites the form's words (labels, a menu's choices) but not the answers: said in the log.
-      return {ok, armed: !!elOf(row.field)?.closest('[data-jobadabra-armed]') || !!document.querySelector('[data-jobadabra-armed]'),
+      return {ok, armed: !!elOf(row.field)?.closest('[data-jobadabra-armed]') || !!D.one('[data-jobadabra-armed]'),
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false}; }
   };

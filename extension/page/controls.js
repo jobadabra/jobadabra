@@ -3,6 +3,7 @@
 // would (a click, typing), re-reads it, and says whether it worked. They only touch the control an answer was matched to,
 // never a Submit button and never a consent box. Loaded in the page before fill.js; also loaded by the tests (module.exports).
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const clean = text => String(text || '').replace(/\s+/g, ' ').replace(/\s*\*+\s*$/, '').trim();
   const norm = text => (window.__jobadabraFold ? window.__jobadabraFold(clean(text)) : clean(text).toLowerCase()).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();   // accents ignored (page/fold-text.js)
@@ -84,7 +85,7 @@
     const wanted = yesNo(value) || norm(value);
     // By its accessible name: an ARIA radio's words often live in another element (aria-labelledby), its own text is empty (page/radios.js).
     const named = button => button.getAttribute('aria-label') || (button.getAttribute('aria-labelledby') || '').split(/\s+/)
-      .map(id => (id && document.getElementById(id)?.textContent) || '').join(' ') || button.textContent;
+      .map(id => (id && D.byId(id)?.textContent) || '').join(' ') || button.textContent;
     const target = buttons.find(button => (yesNo(named(button)) || norm(named(button))) === wanted);
     if (!target) return {ok: false, why: `no "${clean(value)}" option`};
     if (refuses(target)) return REFUSED;

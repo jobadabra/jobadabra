@@ -7,15 +7,16 @@
 (() => {
   if (window.__jobadabraFillLoaded) return;
   window.__jobadabraFillLoaded = true;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, tickConsents, fillConsentChoices, markAttention,
     prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armDemographics, armPhoneCountry, armProfileMenus,
     buildTrace, markReviewAnswers} = window.__jobadabraFillKit;
 
-  const letterBoxes = () => Array.from(document.querySelectorAll('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
+  const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
 
   // The same visible manual-entry shape drives filling and missing-letter observation.
   const manualLetterButton = () => {
-    const heading = Array.from(document.querySelectorAll('label, legend, h3, h4, div')).find(el => visible(el) && /^\s*cover\s*letter\s*\*?\s*$/i.test(el.textContent || ''));
+    const heading = Array.from(D.all('label, legend, h3, h4, div')).find(el => visible(el) && /^\s*cover\s*letter\s*\*?\s*$/i.test(el.textContent || ''));
     return heading && Array.from(heading.parentElement.querySelectorAll('button, a')).find(el => visible(el) && /enter manually|type it|paste/i.test(el.textContent || ''));
   };
 
@@ -72,12 +73,12 @@
   // Collapse native radio options into their described question row.
   const auditRadio = (row, rowOf, seenGroups) => {
     // The audit lists each radio option on its own: one row per group instead, named and required as the form described it.
-    const el = document.getElementById(row.field) || document.querySelector(`input[type=radio][name="${CSS.escape(row.field)}"]`);
+    const el = D.byId(row.field) || D.one(`input[type=radio][name="${CSS.escape(row.field)}"]`);
     if (!el?.name) return [row];
     const key = `radio:${el.name}`;
     if (seenGroups.has(key)) return [];
     seenGroups.add(key);
-    const radios = Array.from(document.querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`));
+    const radios = Array.from(D.all(`input[type=radio][name="${CSS.escape(el.name)}"]`));
     return [{...row, field: key, label: rowOf[key]?.label || questionOf(el) || row.label, filled: radios.some(r => r.checked),
       required: row.required || !!rowOf[key]?.required}];
   };
@@ -86,7 +87,7 @@
   const auditCheckbox = (row, groupOf, seenGroups) => {
     const q = row.type === 'checkbox' && groupOf.get(row.field);
     if (!q) return [row];
-    const boxes = Array.from(document.querySelectorAll('input[type=checkbox]')).filter(b => questionOf(b) === q);
+    const boxes = Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === q);
     if (boxes.length < 2) return [{...row, label: q}];
     if (seenGroups.has(q)) return [];
     seenGroups.add(q);
@@ -97,7 +98,7 @@
   const auditFields = (form, rowOf) => {
     // One row per checkbox group (not per option); legal boxes named by their question, not their id.
     const groupOf = new Map();
-    for (const b of document.querySelectorAll('input[type=checkbox]')) {
+    for (const b of D.all('input[type=checkbox]')) {
       const q = questionOf(b);
       if (q) groupOf.set(b.id || b.name, q);
     }
@@ -150,7 +151,7 @@
   // Tick authorized agreement checkboxes and update the audited legal rows.
   const acceptCheckboxConsents = (after) => {
     const consented = tickConsents();
-    for (const row of after) if (row.legal && consented.length) row.filled = row.filled || !!document.getElementById(row.field)?.checked;
+    for (const row of after) if (row.legal && consented.length) row.filled = row.filled || !!D.byId(row.field)?.checked;
     return consented;
   };
 
@@ -201,7 +202,7 @@
     const answers = prepareAnswers(all);
     const {form, rowOf, reach, proposedOf} = await describePlan(all, answers);
     const {contact, contactFields, fromCvFields} = planContact(answers, form, profile);
-    const todo = [], review = [], armed = []; document.querySelectorAll('.jobadabra-badge').forEach(badge => badge.remove());
+    const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
     const consentChoices = await gate() ? fillConsentChoices(all, form, acceptConsents) : {filled: [], armed: []};
     armed.push(...consentChoices.armed.map(field => rowOf[field]?.label || field));
     let filled = consentChoices.filled.length;

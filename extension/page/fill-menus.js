@@ -2,6 +2,7 @@
 // trusted) click opens it (page/menu-pick.js checks the pick took); where the next armed menu and the phone box are, for flow.js clickCombos;
 // the phone's country from its prefix. Needs page/fill-labels.js first. Guarded by desktop/e2e/test/menu-pick.test.mjs, fill-categories.test.js.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const suggested = answer => (window.__jobadabraDisplayWords?.suggested || '✈️ Suggested: {answer} (pick it yourself)').replace('{answer}', () => String(answer));
   if (window.__jobadabraFillMenusLoaded) return;
   window.__jobadabraFillMenusLoaded = true;
@@ -20,7 +21,7 @@
   // The innermost option elements of an open menu (not the phone field's hidden country list).
   // A suggest-only box (suggestPick below) has no markup of its own to find its options by: what appeared beside it once it was typed in is its list (page/suggest-box.js).
   let suggestCtx = null;
-  const optionNodes = () => (suggestCtx ? window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before) : Array.from(document.querySelectorAll(OPTION))
+  const optionNodes = () => (suggestCtx ? window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before) : Array.from(D.all(OPTION))
     .filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className)));
   // A menu that draws its choices page by page (SuccessFactors: 100 of 200 countries) loads the next page when its list is scrolled: scroll the open list's own scroller to its end.
   const loadMoreOptions = () => {
@@ -146,7 +147,7 @@
   const armCombo =(field, fullAnswer, opts = {}) => {
     // A menu that takes several choices gets them joined by " && " (the AI's answer for a `multiple` field): the first is picked now, the rest arm the same menu again after it.
     const [answer, ...rest] = String(fullAnswer).split(' && ').map(part => part.trim()).filter(Boolean);
-    const el = document.getElementById(field) || document.querySelector(`[name="${CSS.escape(field)}"]`);
+    const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
     if (!el || answer === undefined) return false;
     const control = comboControl(el); control.__jobadabraDisarm?.();   // armed again (Use in the app, a re-arm): the earlier answer's click handler goes
     control.style.outline = '3px solid #b87400';
@@ -200,7 +201,7 @@
         const opened = el.getAttribute('aria-expanded') === 'true' || optionNodes().length > 0;   // before the pick closes it
         took = option ? await (window.__jobadabraMenuPick?.({el, option, control, readValue: comboValue, multiple: !!el.closest('[class*="is-multi"], [aria-multiselectable="true"]')}) ?? ((globalThis.__jobadabraPress?.(option) || option.click()), {selectedAfter: true, trusted: false})) : {selectedAfter: false, trusted: false};
         window.__jobadabraLastPick = {asked: opts.consent && option ? clean(option.textContent) : String(answer).split(' || ')[0], got: option ? clean(option.textContent) : '', same: option ? !!window.__jobadabraValueClass?.fits?.(String(answer).split(' || ')[0], clean(option.textContent)) : null, opened, found: !!option, choices: option ? [] : (shown || []).slice(0, 8).map(text => text.slice(0, 60)),
-          peek: option ? '' : Array.from(document.querySelectorAll('[class*="menu-notice"], [class*="menu-list"], [role="listbox"]')).filter(n => !/iti__|country/.test(String(n.className))).map(n => clean(n.textContent).slice(0, 30)).slice(0, 3).join(' | '), ...took};   // choices, peek: the form's own wording of a menu nothing matched (its choices, or its "No options" notice), for the log; never the answer
+          peek: option ? '' : Array.from(D.all('[class*="menu-notice"], [class*="menu-list"], [role="listbox"]')).filter(n => !/iti__|country/.test(String(n.className))).map(n => clean(n.textContent).slice(0, 30)).slice(0, 3).join(' | '), ...took};   // choices, peek: the form's own wording of a menu nothing matched (its choices, or its "No options" notice), for the log; never the answer
         if (took.selectedAfter) { el.setAttribute('data-jobadabra-picked', clean(option.textContent).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160)); done(); if (rest.length) moreChoices.push([field, rest.join(' && ')]); return; }   // the fill's own pick, for the one reader's mismatch (page/read-back.js)
         badge.textContent = suggested(answer); if (!option) window.__jobadabraMenuMissed?.(el, shown);   // page/propose.js: no text left in the box; its choices go to the app
       } finally { window.__jobadabraPicking = false; attemptLog?.note(el, 'pick', before, !!took?.selectedAfter); } }, 120);
@@ -216,11 +217,11 @@
   window.__jobadabraNextCombo = async (skip = 0) => {
     while (moreChoices.length) { const [field, answer] = moreChoices.shift(); armCombo(field, answer); }
     // A menu whose attempt log refuses another opening (page/attempts.js) is disarmed here, before it is counted and clicked: its suggestion stays for the person.
-    for (const armed of document.querySelectorAll('[data-jobadabra-armed]')) {
+    for (const armed of D.all('[data-jobadabra-armed]')) {
       const box = armed.matches('input, select') ? armed : armed.querySelector('input[role=combobox], input, select');
       if (box && window.__jobadabraAttempts && !window.__jobadabraAttempts.mayTry(box, 'pick')) armed.__jobadabraDisarm?.();
     }
-    const armed = Array.from(document.querySelectorAll('[data-jobadabra-armed]'));
+    const armed = Array.from(D.all('[data-jobadabra-armed]'));
     const control = Array.isArray(skip) ? armed.find(one => !skip.includes(one.dataset.jobadabraArmedId)) : armed[skip];
     if (!control) return null;
     // Instant, not smooth: sites with smooth scrolling (Greenhouse) moved the menu after it was measured.
@@ -233,13 +234,13 @@
   // After the country menu is picked: where to type the national number (the widget adds the prefix).
   window.__jobadabraPhoneSpot = async () => {
     const phone = window.__jobadabraPhone;
-    const el = phone && (document.getElementById(phone.field) || document.querySelector(`[name="${CSS.escape(phone.field)}"]`));
+    const el = phone && (D.byId(phone.field) || D.one(`[name="${CSS.escape(phone.field)}"]`));
     if (!el) return null;
     el.scrollIntoView({block: 'center', behavior: 'instant'});
     await sleep(120);
     const rect = el.getBoundingClientRect();
     return {field: phone.field, x: Math.round(rect.left + 30), y: Math.round(rect.top + rect.height / 2), text: phone.national};
   };
-  window.__jobadabraArmedCount = () => document.querySelectorAll('[data-jobadabra-armed]').length;
+  window.__jobadabraArmedCount = () => D.all('[data-jobadabra-armed]').length;
   Object.assign(window.__jobadabraFillKit, {DIAL, dialOf, armCombo});
 })();

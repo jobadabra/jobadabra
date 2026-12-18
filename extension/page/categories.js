@@ -4,6 +4,7 @@
 // caught and would have been ticked); each kind is marked on its field, so the review panel (review.js) ranks knockouts first and marks
 // what to agree to yourself. Guarded by desktop/test/unit/extension/fill-categories.test.js.
 (() => {
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
   window.__jobadabraMarkCategories = (answers, rowOf) => {
     for (const item of answers || []) {
@@ -15,7 +16,7 @@
       if (item.category === 'unanswered') row.unanswered = true;   // asked twice, the AI named it in neither answer: said so, not left blank
       if (item.category === 'demographic') row.demographic = true;
       if (item.category === 'preference') row.demographic = true;   // the same hold: a preference nothing given states is the person's own choice   // fill.js declines it, as for the English words of DEMOGRAPHIC
-      const el = document.getElementById(item.field) || document.querySelector(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`);
+      const el = D.byId(item.field) || D.one(`[name="${CSS.escape(String(item.field).replace(/^(radio|group):/, ''))}"]`);
       if (el) el.dataset.jobadabraCategory = item.category;
       if (el && typeof item.consent === 'boolean') el.dataset.jobadabraConsentReading = item.consent ? 'agreement' : 'review';
       if (el && Array.isArray(item.remind) && item.remind.length) el.dataset.jobadabraRemind = JSON.stringify(item.remind.slice(0, 6).map(text => String(text).slice(0, 200)));   // what to add in the person's own words: shown beside the box (panel-written.js), never typed

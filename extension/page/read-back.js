@@ -8,6 +8,7 @@
 // (data-jobadabra-r0; unreachable when a dialog or a big fixed layer is drawn at the control's centre) and returns the states. Values never leave the page. Guard: app-core/test/read-back.test.js.
 (() => {
   if (window.__jobadabraReadBack) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const visible = el => !!(el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   const textOf = el => el?.innerText ?? el?.textContent ?? '';
   // aria-hidden marks a helper input (react-select's "required" input) that is no field; a select that still holds choices is the field a menu library hides beside its own box (Select2).
@@ -46,7 +47,7 @@
     if (own) return own;
     if (!el.matches('input, textarea, select') && String(el.textContent || '').trim()) return selectOnly(el);   // shown words: the choice (or the placeholder item); none: the chip search below
     for (let box = el.parentElement, i = 0; box && i < 4 && box.querySelectorAll(FIELDS).length <= 1; box = box.parentElement, i++) {
-      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && document.querySelector(`label[for="${CSS.escape(hidden.id)}"]`));
+      const found = box.querySelector(CHIP) || [...box.querySelectorAll('input[type=hidden][id]')].find(hidden => hidden.value && D.one(`label[for="${CSS.escape(hidden.id)}"]`));
       if (found) return found;
     }
     const container = el.closest('[class*=container]');
@@ -172,7 +173,7 @@
   const pass = async ({quietMs = 700, maxMs = 2000} = {}) => {
     await settle(quietMs, maxMs);
     const rows = [];
-    for (const el of document.querySelectorAll('input, select, textarea')) {
+    for (const el of D.all('input, select, textarea')) {
       if (SKIP.includes(el.type) || el.disabled || own(el) || (el.type !== 'file' && !visible(el))) continue;
       let state = stateOf(el);
       if (state !== 'committed' && el.type !== 'file' && covered(el)) state = 'unreachable';
@@ -188,10 +189,10 @@
   // The trigger's own wrapper holds its real field: one box beside it in a wrapper that is no form or fieldset (a trigger set straight in a form among its other boxes is the question
   // itself: widget zoo custom-select-1, a div combobox named by aria-labelledby, was never read).
   const ownField = el => { const up = el.parentElement; return !!up && !up.matches('form, fieldset') && up.querySelectorAll('input:not([type=hidden]), select, textarea').length === 1; };
-  const customSelects = shown => [...document.querySelectorAll('div[role=combobox], button[role=combobox], button[aria-haspopup=listbox]')]
+  const customSelects = shown => [...D.all('div[role=combobox], button[role=combobox], button[aria-haspopup=listbox]')]
     .filter(el => shown(el) && !el.disabled && !hiddenAway(el) && !el.querySelector('input:not([type=hidden]), select, textarea') && !ownField(el));   // nor one whose own wrapper holds the real field (Workday's Phone Device Type button + its text input): that input is the question
   const choicesOf = el => {
-    const list = (el.getAttribute('aria-controls') && document.getElementById(el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
+    const list = (el.getAttribute('aria-controls') && D.byId(el.getAttribute('aria-controls'))) || el.parentElement?.parentElement?.querySelector('[role=listbox]');
     return Array.from(list?.querySelectorAll('[role=option]') || [], o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
   };
   window.__jobadabraReadBack = {customSelects, choicesOf, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, comboValue, fileState, baseline, namesIn, shownSlot, pass};

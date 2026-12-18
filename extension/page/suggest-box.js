@@ -4,6 +4,7 @@
 // holds a chosen option (holds). fill.js arms the lost boxes as type-to-search boxes (page/fill-menus.js pickSuggestion). Guarded by desktop/e2e/recorded/suggest-only-place-*.
 (() => {
   if (window.__jobadabraSuggest) return;
+  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const fold = window.__jobadabraFold;   // page/fold-text.js, loaded first: accents, case and spacing ignored
   const OWN = '[class*="jobadabra"], [id*="jobadabra"], [id*="jobadabra"], [data-jobadabra-armed]';
@@ -25,7 +26,7 @@
   const lostOnBlur = async (entries, typedKeys = []) => {
     const keys = new Set(typedKeys.map(String));
     const typed = entries.filter(entry => keys.has(String(entry.field)) && String(entry.value || '').trim())
-      .map(entry => ({...entry, el: document.getElementById(entry.field) || document.querySelector(`[name="${CSS.escape(entry.field)}"]`)})).filter(entry => textBox(entry.el));
+      .map(entry => ({...entry, el: D.byId(entry.field) || D.one(`[name="${CSS.escape(entry.field)}"]`)})).filter(entry => textBox(entry.el));
     if (!typed.length) return [];
     await sleep(250);   // a page's blur handler may run a tick later
     return typed.filter(({el}) => !String(el.value || '').trim());
