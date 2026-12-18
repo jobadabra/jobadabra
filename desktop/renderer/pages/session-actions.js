@@ -1,4 +1,4 @@
-// Session actions: remove, close, cancel, skip, restart, resume and pause one application session.
+// Session actions: remove, close, cancel, skip, restart, fill again, resume and pause one application session.
 // Moved out of sessions.js (which re-exports them). Guarded by test/unit/main/terminals.test.js and test/unit/main/form-tab-closed.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -72,6 +72,15 @@ export async function restartSession(item) {
   startedApplying(sessionJob(item));
   await refreshSessions();
   if (result.session?.id) openSession(result.session.id);
+}
+// Fill it again: a background application whose form page is gone, queued again in its own mode (lib/fill-again.js); the new session opens. Shared by the drawer and Ready to send.
+export async function fillAgainSession(item) {
+  const result = await window.pilot.sessionFillAgain(item.id);
+  if (result?.cancelled || result?.needsExtension) return;
+  if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }
+  startedApplying(sessionJob(item));
+  await refreshSessions();
+  if (result.sessions?.[0]) openSession(result.sessions[0]);
 }
 // Claude again, in this session's conversation (the app was closed, or the session stopped). The log opens to show it.
 export async function resumeSession(item) {

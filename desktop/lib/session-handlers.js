@@ -32,6 +32,8 @@ import * as journal from './session-journal.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
 import {leaveOut, skipCancelled} from './scheduled-apply.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
+import {fillAgain} from './fill-again.js';
+import {createBackgroundApplyStore} from './background-apply-store.js';
 import {WINDOW_MS} from './tab-expect.js';
 
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
@@ -49,7 +51,7 @@ const OPEN_ACK_INTERVAL_MS = 500;
 export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, dialog, nativeImage, here,
   DEMO, extensionGate = () => null, apply, pipeline, review, server, claudeConsent, getRecipeReporter = () => null, version = '',
   closeTab = closeFormTab, focusTab = openFormTab, verifyOpenedTab = !DEMO && process.platform === 'darwin',
-  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog})}) {
+  pause = ms => new Promise(resolve => setTimeout(resolve, ms)), background = () => backgroundApplyFor(storage), keepHandoff = keepForJob, formWindow = () => createFormWindow(storage, {log: appLog}), backgroundRun = url => createBackgroundApplyStore(storage).read(url)}) {
   const reopenedAt = new Map();   // session id -> when Reopen last opened its form: a second press inside REOPEN_MS opens nothing
   const reopening = new Map();   // session id -> the pending extension acknowledgement shared with a second press
   const checkedSessions = sessionIpc(ipcMain, appLog);
@@ -179,6 +181,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     terminals.setStage(old.id, 'window');
     return {ok: true, kept: moved.kept, of: moved.of};
   });
+  // Fill it again: a background application whose form page is gone (lib/fill-again.js); `backgroundRun(url)` only reads the job's stored run (its choice stamp and eligibility).
+  checkedSessions.handle('sessionFillAgain', (_, id) => fillAgain(terminals.get(String(id)), {controller: background(), read: backgroundRun, log: appLog}));
   checkedSessions.handle('sessionRestart', async (_, id) => {
     const old = terminals.get(String(id));
     if (!old) return {ok: false, error: 'This session is no longer in the list.'};

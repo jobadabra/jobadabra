@@ -9,8 +9,14 @@ const UNFILLED = {no_form: 'pagesExtraLabels.noForm', posting_gone: 'pagesExtraL
   browser_session_unavailable: 'helperTail.triageNoLoad'};
 // The ones that come only after the form was filled and judged, or that our server gives for a form it filled in part.
 const FILLED = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'server_needs_you']);   // words-ok: our own hand-off reason ids
+// Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; 27's report: eight rows said "its filled form waits for you" after a restart had closed every form): the hidden browser
+// dies with the app, so a run handed over for a quit or an update has no page left. Its row says so and offers Fill it again, never a filled form that waits.
+const GONE = new Set(['app_closed', 'app_updated']);   // words-ok: our own hand-off reason ids
+/** Whether a session's filled page is gone for sure: its run was handed over because the app (and its hidden browser) closed. Pure. */
+export const formGone = background => GONE.has(background?.reason || '');
 /** `background`: the session's state ({reason, readyAt: when its form was judged filled}). -> the words, '' when nothing is known to be filled and the reason has no words of its own. */
 export function handedWords(background = {}) {
   const {reason = '', readyAt = 0} = background || {};
+  if (formGone(background)) return t('pagesReadyTab.formClosed');
   return Object.hasOwn(UNFILLED, reason) ? t(UNFILLED[reason]) : readyAt || FILLED.has(reason) ? t('pagesReadyTab.formWaits') : '';
 }

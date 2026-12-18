@@ -3,6 +3,8 @@
 // the app's demo window with fictional hidden-browser sessions. Drawing a filling or a handed-over card asks main for no picture (no "live view asked" in the app log);
 // Watch live asks once; a page that is gone says why and offers no Try again (here the demo app's own answer, "no hidden browser"; the real closed answer is
 // test/unit/ready-fill/live-view-handlers.test.js and its states test/unit/renderer/live-view-state.test.js). The picture itself: the apply suite's Background step presses Watch live.
+// Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; "Ship + hide list (Recommended)" on the render): a page found gone turns the card into "This form was
+// closed" with Fill it again first and Open in my browser beside it (renderer/live-card.js closedCard), instead of a stage note inside the live view.
 import assert from 'node:assert/strict';
 import {before, test} from 'node:test';
 import {needsElectron} from '../../test/needs-electron.js';
@@ -29,13 +31,19 @@ before(() => {
       };
       const read = view => ({stage: view.dataset.stage, watching: view.classList.contains('is-watching'), text: view.innerText.replace(/\s+/g, ' ').trim(),
         buttons: [...view.querySelectorAll('button')].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel)});
-      const stopped = read(await kit.until(async () => { const view = await open('E2E Stopped Co'); return view.dataset.stage === 'closed' ? view : null; }, 'the stopped card to say its page is closed'));
+      const drawer = () => { const node = document.getElementById('ss-drawer'); return {title: document.getElementById('ss-next-title')?.innerText.trim() || '', text: (node?.innerText || '').replace(/\s+/g, ' ').trim(),
+        buttons: [...(node?.querySelectorAll('button') || [])].filter(button => button.offsetParent).map(button => button.innerText.trim() || button.ariaLabel)}; };
+      const stopped = await kit.until(async () => {
+        const row = await kit.until(() => [...document.querySelectorAll('#ss-grid .ss-row')].find(one => one.textContent.includes('E2E Stopped Co')), 'the E2E Stopped Co session');
+        row.click();
+        return /This form was closed/.test(document.getElementById('ss-next-title')?.innerText || '') ? drawer() : null;
+      }, 'the stopped card to say its form was closed');
       const cards = [document.getElementById('ss-drawer')?.innerText || ''];
       const filling = read(await open('E2E Filling Co'));
       cards.push(document.getElementById('ss-drawer')?.innerText || '');
       [...document.querySelectorAll('.live-view button')].find(button => button.innerText.trim() === 'Watch live').click();
       const pressed = read(await kit.until(() => { const view = document.querySelector('.live-view'); return /no hidden browser/.test(view?.innerText || '') ? view : null; }, 'the answer to Watch live'));
-      return {stopped, filling, pressed, read: cards.map(text => /The page is (closed|hidden)/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
+      return {stopped, filling, pressed, read: cards.map(text => /The page is hidden|This form was closed/.test(text)), tryAgain: [...cards, pressed.text].some(text => /try again/i.test(text))};
     }});
 });
 
@@ -51,11 +59,11 @@ test('a hidden application\'s card streams nothing until Watch live, and Watch l
   assert.equal(pressed.stage, 'off', 'the demo app\'s refusal leaves the note with Watch live, not a broken picture');
 });
 
-test('a page that is gone says why, offers no Watch live and no Try again', live, () => {
+test('a page that is gone says why and offers Fill it again, no Watch live and no Try again', live, () => {
   const {stopped, tryAgain, read} = probe.result;
-  assert.deepEqual(read, [true, true], 'positive control: the Try again read sees each card\'s stage, not only its header');
-  assert.equal(stopped.stage, 'closed');
-  assert.match(stopped.text, /The page is closed/);
+  assert.deepEqual(read, [true, true], 'positive control: the Try again read sees each card\'s words, not only its header');
+  assert.equal(stopped.title, 'This form was closed');
+  assert.ok(stopped.buttons.includes('Fill it again') && stopped.buttons.includes('Open in my browser'), JSON.stringify(stopped.buttons));
   assert.deepEqual(stopped.buttons.filter(text => /watch live|try again/i.test(text)), []);
   assert.equal(tryAgain, false, 'no card says Try again');
 });
