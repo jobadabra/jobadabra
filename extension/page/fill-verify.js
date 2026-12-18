@@ -17,7 +17,8 @@
     // The same registry feeds press-real.js. ARIA groups use a prefixed key and menu triggers use their id.
     const group = field.startsWith('aria:');
     const key = group ? field.slice(5) : field;
-    const matches = D.all(group ? '[id], [data-jobadabra-group]' : '[id], input, textarea, select').filter(el =>
+    const controls = 'input, textarea, select, div[role=combobox], button[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]';
+    const matches = D.all(group ? '[id], [data-jobadabra-group]' : controls).filter(el =>
       el.id === key || (group ? el.getAttribute('data-jobadabra-group') === key : el.name === key));
     // Why (#4879): typing recovery must never choose between components that reuse an answer key.
     if (matches.length !== 1) {

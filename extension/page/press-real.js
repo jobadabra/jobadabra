@@ -12,7 +12,7 @@
   const shown = el => !!el && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   const TRIGGER = 'div[role=combobox], button[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]';
   const ops = () => window.__jobadabraFillKit?.radioOps;
-  const groupOf = key => D.byId(key) || D.one(`[data-jobadabra-group="${CSS.escape(key)}"]`);
+  const groupOf = key => ops()?.groupOf(key);
   // field -> {kind: 'group' | 'menu', el}, or null for any other control (a text box, a native choice: not this move's).
   const controlOf = field => {
     if (String(field).startsWith('aria:')) { const group = groupOf(String(field).slice(5)); return group ? {kind: 'group', el: group} : null; }

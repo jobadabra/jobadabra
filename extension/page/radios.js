@@ -35,7 +35,10 @@
       if (!match.checked) (globalThis.__jobadabraPress?.(match) || match.click());
       return match.checked;
     };
-    const groupOf = key => D.byId(key) || D.one(`[data-jobadabra-group="${CSS.escape(key)}"]`);
+    const groupOf = key => {
+      const groups = D.all(`[id="${CSS.escape(key)}"], [data-jobadabra-group="${CSS.escape(key)}"]`);
+      return groups.length === 1 ? groups[0] : null;
+    };
     // The options of a group: its role=radio elements, else (a pressable-button group) its aria-pressed buttons.
     const pressables = group => (group?.dataset?.jobadabraPlainGroup ? plainButtons(group) : group?.dataset?.jobadabraNamedGroup ? Array.from(group.children)
       : Array.from(group?.querySelectorAll('button[aria-pressed]') || []).filter(button => button.getAttribute('role') !== 'radio'));
@@ -132,6 +135,6 @@
       .map(row => ({...row, filled: checked(radiosOf(groupOf(row.field.slice(5))))}));
     // The option of a group (its element) whose name is the answer, for a press for real (page/press-real.js); null for a legal question or no such option.
     const optionOf = (group, answer) => { const match = group && optionFor(radiosOf(group), answer, nameOf); return match && !LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`) ? match : null; };
-    return {nameOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
+    return {nameOf, groupOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
   };
 })();

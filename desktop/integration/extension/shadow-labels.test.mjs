@@ -49,3 +49,28 @@ test('a label for a group in one shadow tree resolves its local target', async (
   const fields = await page.evaluate(() => window.__jobadabraFillKit.radioOps.ariaFields());
   assert.ok(fields.some(field => field.field === 'aria:choice-group'), 'the label names the group in its own tree despite the duplicate outside it');
 });
+
+test('a wrapper id cannot hide a unique input from real typing', async () => {
+  const found = await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="city"><input name="city" id="city-input"></div>');
+    window.__jobadabraNoteNotTaken('city', 'London');
+    return window.__jobadabraNotTakenSpots().some(spot => spot.field === 'city');
+  });
+  assert.equal(found, true);
+});
+
+test('identical ARIA group keys never press an option in the wrong component', async () => {
+  const clicks = await page.evaluate(() => {
+    let pressed = 0;
+    for (const title of ['First', 'Second']) {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = host.attachShadow({mode: 'open'});
+      root.innerHTML = '<div role="radiogroup" id="repeat" aria-label="' + title + '"><button type="button" role="radio">Yes</button><button type="button" role="radio">No</button></div>';
+      root.addEventListener('click', () => { pressed++; });
+    }
+    window.__jobadabraFillKit.radioOps.pickAriaRadio('repeat', 'Yes');
+    return pressed;
+  });
+  assert.equal(clicks, 0);
+});
