@@ -30,3 +30,12 @@ test('no ask where Codex reviews by itself, already reviewed this head, or shoul
   assert.equal(askFor(pull({state: 'closed'}), [summary(OLD)], PUSHED), false, 'a closed PR');
   assert.equal(askFor(pull({user: {type: 'Bot', login: 'dependabot[bot]'}}), [summary(OLD)], PUSHED), false, 'a bot\'s PR');
 });
+
+// Claude review on #4906: the commit's own time stood for the push, so an ask made after the commit but before its push (about the older head) hid the new head's re-review.
+test('the push time is the head\'s first check suite, not the commit\'s own time', async () => {
+  const {pushTimeOf} = await import('../../../../tools/codex-label.mjs');
+  assert.equal(pushTimeOf([{created_at: '2026-12-18T10:02:00Z'}, {created_at: '2026-12-18T10:00:30Z'}], '2026-12-18T09:00:00Z'), '2026-12-18T10:00:30Z');
+  assert.equal(pushTimeOf([], '2026-12-18T09:00:00Z'), '2026-12-18T09:00:00Z', 'no check suite yet: the commit\'s time');
+  const early = {user: {login: 'GarryOne'}, created_at: '2026-12-18T09:30:00Z', body: '@codex review'};   // after the commit (09:00), before the push (10:00:30)
+  assert.equal(askFor(pull(), [summary(OLD), early], pushTimeOf([{created_at: '2026-12-18T10:00:30Z'}], '2026-12-18T09:00:00Z')), true);
+});

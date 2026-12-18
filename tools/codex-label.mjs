@@ -73,11 +73,18 @@ export function sync(repo, pr, run = gh) {
   throw new Error('Codex labels still changing on #' + pr);
 }
 
-/** After a push to PR `pr`: one "@codex review" for its head when askFor says so (the head's commit time stands for the push). -> true when it asked. */
+/** When the head was pushed: its first check suite's start (a commit made at 10:00 and pushed at 11:00 is 11:00; Claude review on #4906), else the commit's own date. Pure. */
+export function pushTimeOf(suites, commitDate) {
+  const first = (suites || []).map(c => c.created_at).filter(Boolean).sort()[0];
+  return first || commitDate;
+}
+
+/** After a push to PR `pr`: one "@codex review" for its head when askFor says so. -> true when it asked. */
 export function ask(repo, pr, run = gh) {
   const base = 'repos/' + repo, pull = JSON.parse(run('api', base + '/pulls/' + pr));
   const comments = JSON.parse(run('api', base + '/issues/' + pr + '/comments?per_page=100', '--paginate', '--slurp')).flat();
-  const pushedAt = JSON.parse(run('api', base + '/commits/' + pull.head?.sha)).commit?.committer?.date;
+  const sha = pull.head?.sha, suites = JSON.parse(run('api', base + '/commits/' + sha + '/check-suites?per_page=100')).check_suites;
+  const pushedAt = pushTimeOf(suites, JSON.parse(run('api', base + '/commits/' + sha)).commit?.committer?.date);
   if (!askFor(pull, comments, pushedAt)) { console.log('#' + pr, 'no Codex ask'); return false; }
   run('api', base + '/issues/' + pr + '/comments', '-f', 'body=' + ASK(pull.head.sha));
   console.log('#' + pr, 'asked Codex to review', pull.head.sha.slice(0, 8));
