@@ -25,7 +25,7 @@ const KEPT_HANDOFFS = new Set(['incomplete_or_uncertain']);   // words-ok: our o
 const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOFFS.has(state.reason) && !state.attempt && !state.submittedAt && !state.notSentAt;
 const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
 const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
-// Why (19 Dec 2026, coordinator 27): an update ended active partial fills as app_updated even though no readiness check or press had happened. Only their own batch can continue.
+// Why (19 Dec 2026, owner: "Yes, resume after updates (Recommended)"): an update may resume pre-ready work with its own batch confirmation. A fresh form proof and full wait still gate any automatic press.
 const updateCanContinue = (state, stage) => !state.manualOverride && !state.readyAt && !state.reason && UPDATE_CONTINUES.has(state.state) &&
   !!state.chosenAt && (state.mode === 'fill' ? canStart(stage) : state.mode === 'auto' && !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage));
 // The hand-offs that end a run with nothing left to settle: the person's Stop or Cancel, a quit before the press, a mode change, a page with no form to reach (8 Nov 2026), a posting that is gone, a fill that stood still. Applying again starts a new run.
@@ -172,6 +172,17 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return save(app, {...state, state: 'receipt_confirmed', receiptAt: now()});
     });
   }
+  async function recoverBeforePress(app, state, {updated, kept, wasStopped}) {
+    const stoppedOnQuit = wasStopped || stopped();
+    if (!stoppedOnQuit && noPress(state) && canStart(app.stage)) {
+      const continueFill = updated && updateCanContinue(state, app.stage);
+      if (continueFill || kept && restorable(state)) return await hasReservation(app)
+        ? manual(app, state, 'submission_outcome_unknown') : requeue(app, state, continueFill);
+    }
+    // Why (7 Nov 2026, owner, QA 12, and 19 Dec 2026, coordinator 27): a closed pre-submit form needs a handoff unless it can be safely reopened above. A person's Stop remains a Stop.
+    if (!keptHandoff(state) && (state.manualOverride || !BEFORE_PRESS.has(state.state))) return null;
+    return manual(app, state, stoppedOnQuit ? 'stopped' : updated ? 'app_updated' : 'app_closed');   // words-ok: our own hand-off reason ids, not page knowledge
+  }
   /**
    * A press the app's quit cut off: the job is still `submitting` with no receipt, and the hidden browser that pressed it died with the app, so nothing will ever read the site's reply.
    * Hands it to the person as `submission_outcome_unknown` ("check whether it went through") whichever browser owned it; the attempt stays used, so it is never reserved again.
@@ -185,16 +196,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
       if (!state || state.session !== session) return null;
-      if (quit && !wasStopped && !stopped() && noPress(state) && canStart(app.stage)) {
-        const continueFill = updated && updateCanContinue(state, app.stage);
-        if (continueFill || kept && restorable(state)) {
-          if (await hasReservation(app)) return manual(app, state, 'submission_outcome_unknown');
-          return requeue(app, state, continueFill);
-        }
-      }
-      // Why (7 Nov 2026, owner, QA 12, and 19 Dec 2026, coordinator 27): a closed pre-submit form needs a handoff unless it can be safely reopened above. A person's Stop remains a Stop.
-      if (quit && (keptHandoff(state) || !state.manualOverride && BEFORE_PRESS.has(state.state))) {
-        return manual(app, state, wasStopped || stopped() ? 'stopped' : updated ? 'app_updated' : 'app_closed');   // words-ok: our own hand-off reason ids, not page knowledge
+      if (quit) {
+        const recovered = await recoverBeforePress(app, state, {updated, kept, wasStopped});
+        if (recovered) return recovered;
       }
       if (state.state !== 'submitting' || state.receiptAt) return null;
       if (afterMs && now() - (state.submittedAt || 0) < afterMs) return null;
