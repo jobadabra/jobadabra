@@ -5,6 +5,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {MAX_PICK, pickable, togglePick} from '../../../renderer/job-pick.js';
+import {install} from '../../tiny-dom.js';
 
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 
@@ -35,4 +36,49 @@ test('Apply to jobs… from the bar opens the same Apply dialog on exactly the t
   assert.match(dialog, /document\.addEventListener\('apply-picked', event => openDialog\(event\.detail\)\)/);
   assert.match(dialog, /\$\('apply-intro'\)\.hidden = \$\('apply-n-row'\)\.hidden = !!chosen/);
   assert.match(dialog, /applyDialogStart\(\{count: n, jobCodes: chosen,/);
+});
+
+test('the selected batch lists the exact jobs and clears the list in the top matches picker', async t => {
+  install();
+  const interval = globalThis.setInterval;
+  t.mock.method(globalThis, 'setInterval', (...args) => interval(...args).unref());
+  const doc = globalThis.document, find = doc.getElementById;
+  doc.getElementById = id => {
+    const existing = find(id);
+    if (existing) return existing;
+    const node = doc.createElement('div');
+    node.id = id;
+    doc.body.append(node);
+    return node;
+  };
+  const sent = [];
+  globalThis.window.pilot = {state: async () => ({settings: {}}), onApplyProgress() {}, apply: async args => { sent.push(args); return {stopped: true}; }};
+  const {shared} = await import('../../../renderer/pages/shared.js');
+  const {wireApplyDialog} = await import('../../../renderer/pages/jobs-apply.js');
+  shared.allJobs = [
+    {code: 'a', title: 'Platform Engineer', company: 'Northwind'},
+    {code: 'b', title: 'Site Reliability Engineer', company: 'Beacon'},
+    {code: 'c', title: 'Cloud Engineer', company: 'Aster'},
+  ];
+  wireApplyDialog({startedApplying() {}, openJob() {}});
+  doc.dispatchEvent(new CustomEvent('apply-picked', {detail: ['b', 'a']}));
+  await new Promise(resolve => setImmediate(resolve));
+  const list = doc.getElementById('apply-picked-jobs');
+  assert.equal(list.hidden, false);
+  const rows = [...list.querySelectorAll('.review-item')].map(row => [row.querySelector('b').textContent, row.querySelector('.review-source').textContent]);
+  assert.deepEqual(rows, [['Site Reliability Engineer', 'Beacon'], ['Platform Engineer', 'Northwind']]);
+  assert.equal(doc.getElementById('apply-n-row').hidden, true);
+  await doc.getElementById('apply-go').listeners.click[0]({preventDefault() {}});
+  assert.deepEqual(sent.map(({jobCodes}) => jobCodes), [['b', 'a']]);
+
+  await doc.getElementById('apply-open').listeners.click[0]();
+  assert.equal(list.hidden, true);
+  assert.equal(list.textContent, '');
+  assert.equal(doc.getElementById('apply-n-row').hidden, false);
+  doc.getElementById('apply-dialog').close();
+
+  doc.dispatchEvent(new CustomEvent('apply-picked', {detail: ['gone']}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(list.textContent, 'Job details unavailable');
+  assert.equal(doc.getElementById('apply-n-row').hidden, true, 'a missing selection never turns into a top-matches batch');
 });

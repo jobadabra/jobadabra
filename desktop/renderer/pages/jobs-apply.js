@@ -7,6 +7,7 @@ import {t} from '../../i18n/index.js';
 import {browserForApply} from './apply-browser.js';
 import {offerBrowser} from './browser-progress.js';
 import {el} from '../components.js';
+import {reviewList} from '../page-parts.js';
 import {$, message} from './core.js';
 import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
@@ -71,6 +72,19 @@ function showOutcomes(result, openJob) {
   if (again) again.hidden = !view.rows.length || batchFinished;
 }
 
+// Why (18 Dec 2026, QA row 20): show the jobs the same codes will send, in the order the person selected them.
+function drawChosen(codes) {
+  const list = $('apply-picked-jobs');
+  list.hidden = !codes;
+  if (!codes) { list.replaceChildren(); return; }
+  const byCode = new Map(shared.allJobs.map(job => [job.code, job]));
+  const rows = codes.map(code => {
+    const job = byCode.get(code);
+    return {key: code, title: job?.title || t('pagesJobsPick.unavailableJob'), source: job?.company};
+  });
+  list.replaceChildren(reviewList(rows, {joined: true, statusAt: 'title'}));
+}
+
 async function pick(mode) {
   if (saving || gate.isStarting()) return;
   saving = true;
@@ -92,10 +106,11 @@ export function wireApplyDialog({startedApplying, openJob}) {
   wireRowApply({startedApplying, confirm: askFullAutomation, toastMessage, sayRefused});   // a Jobs row's ⋯ menu pick asks the same confirmation as this dialog
   // codes: the jobs ticked in Select mode, or null: the best N matches with their count field. The same dialog either way (mode cards, confirmation, results).
   const openDialog = async (codes = null, restart = null) => {
-    chosen = codes?.length ? codes : null;
+    chosen = codes?.length ? [...codes] : null;
     $('apply-intro').hidden = $('apply-n-row').hidden = !!chosen;   // the ticked jobs say how many: no count to type (owner, 7 Dec 2026: "take as many decisions as possible for the user")
     $('apply-picked-intro').hidden = !chosen;
     if (chosen) $('apply-picked-intro').textContent = t('pagesJobsPick.applyIntro', {count: chosen.length});
+    drawChosen(chosen);
     message('apply-message', '');
     settings = (await window.pilot.state().catch(() => null))?.settings || {};
     picked = openingMode(); confirmedAt = ''; linkedinAt = '';   // Why (owner, 3 Dec 2026: "We just need to preselect tha latest batch mode used"; replaces the 7 Nov "the one in settings"): every open starts on the last batch's pick, with no confirmation of its own yet
