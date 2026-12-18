@@ -114,3 +114,14 @@ test('two answers, one refused: the run does not go on, the form stays with the 
   const kept = await w.store.read(url);
   assert.deepEqual([kept.state, kept.reason], ['needs_user_handoff', 'incomplete_or_uncertain']);
 });
+
+// Codex on #4935: a form may ask more than ten questions (lib/review.js keeps up to 30 pending); none is dropped.
+test('twelve answers all go in, and more than thirty are refused whole before anything is written', async () => {
+  const w = world(), item = await askedOne(w);
+  const twelve = Array.from({length: 12}, (_, i) => ({label: `Question ${i + 1}`, value: `Answer ${i + 1}`}));
+  assert.equal((await answerHeld(item, twelve, w.controller.heldParts)).ok, true);
+  assert.equal(w.calls[0][2].length, 12, 'every answer handed to the page');
+  const many = world(), held = await askedOne(many);
+  assert.deepEqual(await answerHeld(held, Array.from({length: 31}, (_, i) => ({label: `Q${i}`, value: 'x'})), many.controller.heldParts), {ok: false, tooMany: true});
+  assert.deepEqual(many.calls, []);
+});

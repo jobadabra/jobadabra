@@ -6,18 +6,20 @@
 import {answersInPage} from '../renderer/answers-in-page.js';
 
 const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id, not page knowledge
+export const ANSWERS_MAX = 30;   // answers in one press: the most questions a form report keeps pending (lib/review.js); more is refused whole, never cut (Codex on #4935)
 export const ANSWER_MAX = 4000;   // characters of one answer, a long free-text field's room; extension/background-apply.js answerHeld keeps the same
 export {answersInPage};
 
 /**
- * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most 10). `parts`: the controller's {store, owner(), browser(), cache, serial}.
+ * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most ANSWERS_MAX). `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
- * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX
+ * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX ({tooMany: true} past ANSWERS_MAX answers)
  * (refused whole, never cut); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
  */
 export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
   if (!answersInPage(item)) return {ok: false, gone: true};
-  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), value: String(each?.value || '')})).filter(each => each.label && each.value).slice(0, 10);
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), value: String(each?.value || '')})).filter(each => each.label && each.value);
+  if (given.length > ANSWERS_MAX) return {ok: false, tooMany: true};
   if (given.some(each => each.value.length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer

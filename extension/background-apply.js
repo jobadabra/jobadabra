@@ -30,12 +30,12 @@ const own = (tabId, frameId, func, args = []) => chrome.scripting.executeScript(
 
 /**
  * Continue filling on a held form (owner, 18 Dec 2026, via coordinator 27: "fill only the newly answered fields into that same page"): each answer the person gave in the app goes into
- * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 10. Never presses anything.
+ * its one named field of this session's owned tab, by the extension's own fill (fill-one.js). `answers`: [{label, value}], at most 30. Never presses anything.
  * -> [{label, found, ok, armed}] in the same order (found: false when the label names no field or more than one).
  */
 async function answerHeld(session, answers) {
   const done = [];
-  for (const each of (Array.isArray(answers) ? answers : []).slice(0, 10)) {
+  for (const each of (Array.isArray(answers) ? answers : []).slice(0, 30)) {   // the app refuses more than 30 whole (desktop/lib/held-answer.js ANSWERS_MAX)
     const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '');   // the app refuses an answer past 4000 characters whole (desktop/lib/held-answer.js ANSWER_MAX)
     if (value.length > 4000) { done.push({label, found: false, ok: false, armed: false}); continue; }
     const at = label && value ? await owned().fieldIn(session, label) : null;
