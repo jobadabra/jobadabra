@@ -13,7 +13,7 @@ from unittest import mock
 from src.ai import slots
 from src.sources import aggregators, board_reader, board_web, boards_ahead, boards_first, careers, found_boards, read_budget
 from tests.unit.sources import test_boards_first as fixture   # the module, not its OldState class: its own tests run in their own file
-from tests.unit.sources.test_boards_first import SEARCH, FakeClient, fetch, setUpModule, tearDownModule  # noqa: F401 (the page reader stays off)
+from tests.unit.sources.test_boards_first import SEARCH, FakeClient, fetch
 
 
 _GET_TEXT = careers.get_text
@@ -42,8 +42,12 @@ def no_judging():
 
 
 class BoardReaderTest(unittest.TestCase):
-    setUp = fixture.OldState.setUp   # the owner's old state: boards read 37 min ago, a fake web search, fixture boards
     no_search_thread_left = fixture.OldState.no_search_thread_left
+
+    def setUp(self):
+        self.addCleanup(setattr, careers, 'READER', careers.READER)
+        careers.READER = None
+        fixture.OldState.setUp(self)
 
     def test_the_boards_first_pages_come_as_listed_jobs_in_todays_order_and_nothing_is_kept_here(self):
         patches = no_judging()
