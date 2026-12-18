@@ -14,9 +14,12 @@ test('the pop-up\'s close: a typed answer, Chrome only when pressed, nothing on 
 
 test('9fin: Answer never starts the Chrome fill before the person chose it in the pop-up', () => {
   const source = fs.readFileSync(new URL('../../../renderer/pages/jobs-readiness-queue.js', import.meta.url), 'utf8');
-  const body = source.slice(source.indexOf('async function elsewhere'), source.indexOf('\n}\n', source.indexOf('async function elsewhere')));
+  const fn = name => source.slice(source.indexOf(`async function ${name}`), source.indexOf('\n}\n', source.indexOf(`async function ${name}`)));
+  const elsewhere = fn('elsewhere'), body = fn('answerOrOpen');
+  assert.match(elsewhere, /if \(fallback\) \{ await answerOrOpen\(job, left, fallback\); return; \}/, 'elsewhere hands the fallback only to answerOrOpen');
+  assert.doesNotMatch(elsewhere.replace('answerOrOpen(job, left, fallback)', ''), /fallback\(\)/, 'and never runs it itself');
   const asked = body.indexOf('askAnswerHere('), started = body.indexOf('fallback()');
   assert.ok(asked > 0 && started > asked, 'the fallback (a Chrome application) runs only after askAnswerHere');
-  assert.match(body, /choice\?\.chrome[\s\S]*fallback\(\)/, 'and only on the Chrome choice');
+  assert.match(body, /choice\?\.chrome\) \{ await fallback\(\)/, 'and only on the Chrome choice');
   assert.match(body, /rememberAnswer\(left, choice\.answer\)/, 'an answer typed here is kept with the answers');
 });

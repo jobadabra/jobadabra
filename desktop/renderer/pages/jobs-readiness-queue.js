@@ -31,6 +31,20 @@ async function back(job, {away}) {
 }
 
 /**
+ * The question the queue cannot hold, asked in a pop-up: an answer typed there is kept with the answers; only "Open and fill in Chrome" runs `fallback` (a Chrome application, filled).
+ * Why (owner's 0.9.71 retest, 18 Dec 2026, A05): Answer opened and filled a Chrome application before saying so; the person now chooses first.
+ */
+async function answerOrOpen(job, left, fallback) {
+  const choice = await askAnswerHere(left, job);
+  if (choice?.chrome) { await fallback(); return; }
+  if (!choice?.answer) return;
+  const saved = await Promise.resolve().then(() => window.pilot.rememberAnswer(left, choice.answer)).catch(error => ({ok: false, error: String(error?.message || error)}));
+  if (!saved?.ok) { toastMessage(t('pagesReadyTab.answerNotSaved'), plainError(saved?.error || ''), null, 'bad'); return; }
+  toastMessage(t('pagesReadyTab.answerSaved'), '', null, 'good');
+  await back(job, {away: false});
+}
+
+/**
  * None of the items is in the queue. The check was read again: what it no longer lacks needs nothing; a detail that is still missing is typed in Profile → Your details, and a question that has no place there is said.
  * Why (13 Dec 2026, seen in the staging app): "Answer it" went back to the same drawer without a word.
  */
@@ -40,18 +54,7 @@ async function elsewhere(job, queue, labels, asked, fallback) {
   if (read === undefined) return;   // another job took over
   const left = [...labels, ...asked].find(label => !read || (read.match?.missing || []).some(item => item.label === label || item.asked === label));
   if (!left) return;
-  // Why (owner's 0.9.71 retest, 18 Dec 2026, A05): the fallback opens a Chrome application and fills it, so the person chooses first: answer here, or "Open and fill in Chrome".
-  if (fallback) {
-    const choice = await askAnswerHere(left, job);
-    if (choice?.answer) {
-      const saved = await Promise.resolve().then(() => window.pilot.rememberAnswer(left, choice.answer)).catch(error => ({ok: false, error: String(error?.message || error)}));
-      toastMessage(t(saved?.ok ? 'pagesReadyTab.answerSaved' : 'pagesReadyTab.answerNotSaved'), saved?.ok ? '' : plainError(saved?.error || ''), null, saved?.ok ? 'good' : 'bad');
-      if (saved?.ok) await back(job, {away: false});
-      return;
-    }
-    if (choice?.chrome) await fallback();
-    return;
-  }
+  if (fallback) { await answerOrOpen(job, left, fallback); return; }
   if (queue === 'details') await openDetailsTab();
   toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t(queue === 'details' ? 'pagesReadinessTab.typeInDetails' : 'pagesReadinessTab.answerOnForm'), queue === 'details' ? {view: 'settings', section: 'profile'} : jobPlace(job), 'warn');
 }
