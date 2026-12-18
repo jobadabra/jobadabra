@@ -89,16 +89,25 @@ export function summaryWords(entries, shown = (entries || []).length) {
   return [...named, ...(rest > 0 ? [t('pagesDynamicJobs.moreItems', {count: rest})] : [])].join(' · ');
 }
 
-/** The dots: [{group, tone, count, text}] for each group with items; the suggestions dot counts the suggestions themselves; `text` is the tooltip ("2 block applying"). */
+/** The counters: [{group, tone, count, text, word}] for each group with items; the suggestions one counts the suggestions themselves; `word` is drawn beside the number ("blocking", QA #21), `text` is the tooltip ("2 block applying"). */
 export function groupDots(entries) {
   const list = entries || [];
   const suggestions = list.find(entry => entry.kind === 'suggestions');
   return [
-    {group: 'blocks', tone: 'bad', count: list.filter(entry => groupOf(entry) === 'blocks').length, key: 'dotBlocks'},
-    {group: 'improves', tone: 'warn', count: list.filter(entry => groupOf(entry) === 'improves' && entry !== suggestions).length, key: 'dotImproves'},
-    {group: 'suggestions', tone: 'info', count: suggestions?.count || 0, key: 'suggestionsShort'},
-  ].filter(dot => dot.count > 0).map(({key, ...dot}) => ({...dot, text: t(`pagesDynamicJobs.${key}`, {count: dot.count})}));
+    {group: 'blocks', tone: 'bad', count: list.filter(entry => groupOf(entry) === 'blocks').length, key: 'dotBlocks', word: 'dotBlocksWord'},
+    {group: 'improves', tone: 'warn', count: list.filter(entry => groupOf(entry) === 'improves' && entry !== suggestions).length, key: 'dotImproves', word: 'dotImprovesWord'},
+    {group: 'suggestions', tone: 'info', count: suggestions?.count || 0, key: 'suggestionsShort', word: 'suggestionsWord'},
+  ].filter(dot => dot.count > 0).map(({key, word, ...dot}) => ({...dot, text: t(`pagesDynamicJobs.${key}`, {count: dot.count}), word: t(`pagesDynamicJobs.${word}`, {count: dot.count})}));
 }
+
+/** The items the folded summary names (QA #21): optional suggestions are left to their own counter, unless they are all there is. */
+export const namedEntries = entries => {
+  const list = entries || [];
+  return list.some(entry => entry.kind !== 'suggestions') ? list.filter(entry => entry.kind !== 'suggestions') : list;
+};
+
+/** A counter's visible parts (QA #21): its coloured number, then the word of what it counts, so the number never relies on colour alone. */
+export const counterParts = ({tone, count, word}) => [{className: `nav-badge tone-${tone}`, text: String(count)}, ...(word ? [{className: 'attention-word', text: word}] : [])];
 
 /** The toggle's words, in the bar's own row: "Show all ▾" folded, "Show less ▴" open. */
 export const toggleWords = open => (open ? `${t('pagesStatus.showLess')} ▴` : `${t('pagesDynamicJobs.showAll')} ▾`);   // the same place in both states: the bar's own row
