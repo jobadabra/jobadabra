@@ -24,7 +24,8 @@ export const OUTCOME_STATUS = {NOT_ELIGIBLE: 'ineligible', LIVE_AUTO: 'already-q
 const plural = (n, why) => `${n} job${n === 1 ? ' was' : 's were'} skipped: ${why}`;
 // A batch refused before any queue row: every job 'not-started' with the refusal as its reason (the one shape enqueue and canQueue answer with).
 export const refusedFor = (jobs, error, extra = {}) => ({ok: false, ...extra, error, outcomes: jobs.map(job => ({url: job.url, title: job.title || '', company: job.company || '', status: 'not-started', reason: error}))});
-export const HELD = {opened_in_browser: 'Already open in your browser: finish it there.', opened_in_window: 'Already open in a Jobadabra window: finish it there.', other: 'This application already needs you in Sessions: finish it there.'};   // words-ok: our own hand-off reason ids
+// Why (owner's 0.9.71 retest, 18 Dec 2026, A12): a Submit with no confirmation pointed the person at the browser; it is the outcome to verify, never a second send.
+export const HELD = {submission_outcome_unknown: 'Already sent once without a confirmation: verify the outcome in Applying before sending again.', opened_in_browser: 'Already open in your browser: finish it there.', opened_in_window: 'Already open in a Jobadabra window: finish it there.', other: 'This application already needs you in Sessions: finish it there.'};   // words-ok: our own hand-off reason ids
 export const BROWSER_MISSING = "Download Jobadabra's browser first: about 200 MB, only once.";
 /** How many jobs of a batch were left out, as sentences with a leading space; takes the counts {skipped, busy, live}, '' when all are 0. */
 export const skippedWords = ({skipped, busy, live}) => (skipped ? ` ${plural(skipped, 'not eligible to start another application.')}` : '')
