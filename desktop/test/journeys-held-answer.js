@@ -12,7 +12,7 @@ const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T1
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
 const ANSWER = [{label: 'Notice period', value: 'One month'}];
 
-function world({held = true, takes = true, goesOn = true} = {}) {
+function world({held = true, takes = true, goesOn = true, answers = true} = {}) {
   const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map();
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -28,7 +28,7 @@ function world({held = true, takes = true, goesOn = true} = {}) {
   const calls = [];
   // The hidden browser, faked at its boundary (lib/background-browser.js): which sessions still have a tab, the extension writing each answer into its one field, then judging the page again.
   const browser = {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {},
-    sessionsWithPage: async ids => new Set(held ? ids : []),
+    sessionsWithPage: async ids => { if (!answers) throw new Error('timed out'); return new Set(held ? ids : []); },
     answer: async (session, answers) => { calls.push(['answer', session, answers]); return answers.map(each => ({label: each.label, found: takes, ok: takes, armed: false})); },
     goOn: async session => { calls.push(['goOn', session]); return goesOn; }};
   let ids = 0;
@@ -90,4 +90,16 @@ test('a page that took no answer stays with the person as it was; one the extens
   assert.deepEqual((await answerHeld(held, ANSWER, stuck.controller.heldParts)).judged, false);
   const back = await stuck.store.read(url);
   assert.deepEqual([back.state, back.reason, back.manualOverride], ['needs_user_handoff', 'incomplete_or_uncertain', true]);
+});
+
+// Codex on #4935: a browser that did not answer is not a gone page (gone saves every answer for reuse and fills again); a long answer is never cut.
+test('a hidden browser that did not answer is busy, never gone; an answer past the cap is refused whole, never cut; a long one under it goes in whole', async () => {
+  const busy = world({answers: false}), item = await askedOne(busy);
+  assert.deepEqual(await answerHeld(item, ANSWER, busy.controller.heldParts), {ok: false, busy: true}, 'the page may still be open: no refill');
+  assert.deepEqual([(await busy.store.read(url)).state, busy.records.size], ['needs_user_handoff', 1]);
+  const w = world(), held = await askedOne(w), long = 'x'.repeat(4000);
+  assert.deepEqual(await answerHeld(held, [{label: 'Why us', value: long + 'y'}], w.controller.heldParts), {ok: false, tooLong: true});
+  assert.deepEqual(w.calls, [], 'nothing written');
+  assert.equal((await answerHeld(held, [{label: 'Why us', value: long}], w.controller.heldParts)).ok, true);
+  assert.equal(w.calls[0][2][0].value.length, 4000, 'the whole answer, as typed');
 });

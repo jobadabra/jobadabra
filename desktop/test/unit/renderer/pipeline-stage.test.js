@@ -158,3 +158,10 @@ test('a Chrome form whose fill ended with its form reported is under Needs you, 
   assert.equal(pipelineStage(chrome, () => false, false, false, false), 'filling', 'no form reported by its tab yet');
   assert.equal(pipelineStage({...chrome, status: 'running'}, () => false, false, false, true), 'filling', 'the extension still filling');
 });
+
+test('the badge counts a finished Chrome form under Needs you, as its row does (stageCounts forwards the form report)', async () => {
+  const {stageCounts} = await import('../../../renderer/pipeline-stage.js');
+  const chrome = {id: 'c1', kind: 'form', status: 'done', url: 'https://jobs.example.test/9', stage: 'form'};
+  assert.equal(stageCounts([chrome], () => false, () => false, () => false, () => true).needs, 1);
+  assert.equal(stageCounts([chrome], () => false, () => false).filling, 1, 'no form reported yet');
+});

@@ -6,21 +6,25 @@
 import {answersInPage} from '../renderer/answers-in-page.js';
 
 const GOES_ON = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id, not page knowledge
+export const ANSWER_MAX = 4000;   // characters of one answer, a long free-text field's room; extension/background-apply.js answerHeld keeps the same
 export {answersInPage};
 
 /**
  * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most 10). `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
- * again from its kept copy); {ok: false, written} when no field took its answer (the form stays with the person as it was).
+ * again from its kept copy); {ok: false, written} when no field took its answer (the form stays with the person as it was); {ok: false, tooLong: true} for an answer past ANSWER_MAX
+ * (refused whole, never cut); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
  */
 export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
   if (!answersInPage(item)) return {ok: false, gone: true};
-  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 120), value: String(each?.value || '').slice(0, 200)})).filter(each => each.label && each.value).slice(0, 10);
+  const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 120), value: String(each?.value || '')})).filter(each => each.label && each.value).slice(0, 10);
+  if (given.some(each => each.value.length > ANSWER_MAX)) return {ok: false, tooLong: true};
   if (!given.length) return {ok: false, written: []};
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);   // a Set of the sessions whose tab is open (lib/background-browser.js); null: the browser did not answer
-  if (!pages?.has(item.id)) return {ok: false, gone: true};
+  if (!pages) return {ok: false, busy: true};
+  if (!pages.has(item.id)) return {ok: false, gone: true};
   const written = await browser().answer(item.id, given).catch(() => null);
-  if (!Array.isArray(written)) return {ok: false, gone: true};
+  if (!Array.isArray(written)) return {ok: false, busy: true};
   if (!written.some(each => each.ok)) return {ok: false, written};
   const state = await serial(async () => {
     const resumed = await store.resume(item.url, item.id, owner());

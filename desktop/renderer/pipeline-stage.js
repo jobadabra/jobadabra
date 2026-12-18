@@ -92,8 +92,8 @@ export function nextLine(stage, label, item = {}, facts = {}) {
   return t('pagesPipeline.yourTurn', {action: t(`pagesPipeline.do${key}`, values)});
 }
 /** How many are in each stage of a list of sessions: {filling, needs, ready, sent}. */
-export function stageCounts(items, gone = () => false, formReady = () => false, paused = () => false) {
+export function stageCounts(items, gone = () => false, formReady = () => false, paused = () => false, formShown = () => false) {
   const count = {filling: 0, needs: 0, ready: 0, sent: 0};
-  for (const item of items || []) count[pipelineStage(item, gone, formReady(item), paused(item))]++;
+  for (const item of items || []) count[pipelineStage(item, gone, formReady(item), paused(item), formShown(item))]++;
   return count;
 }

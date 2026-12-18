@@ -6,11 +6,11 @@ import {STAGES, pipelineStage} from './pipeline-stage.js';
 
 /**
  * The row's application at work, or null (none: the row's own status and Apply). `live`: the job's session in the Applying list; `starting`: its Apply press is getting
- * ready or being queued (no session yet: the queue writes to the store first, about 30 s in the owner's log of 18 Dec 2026); `gone` and `formReady` as pipelineStage takes them.
+ * ready or being queued (no session yet: the queue writes to the store first, about 30 s in the owner's log of 18 Dec 2026); `gone`, `formReady`, `paused` and `formShown` as pipelineStage takes them.
  * @returns {{stage: string, label: string, tone: string, ready: boolean}|null} ready: false while no session exists yet (Open waits, busy)
  */
-export function rowSession(live, {starting = false, gone = () => false, formReady = false} = {}) {
-  const stage = live ? pipelineStage(live, gone, formReady) : starting ? 'filling' : null;
+export function rowSession(live, {starting = false, gone = () => false, formReady = false, paused = false, formShown = false} = {}) {
+  const stage = live ? pipelineStage(live, gone, formReady, paused, formShown) : starting ? 'filling' : null;
   if (!stage) return null;
   return {stage, label: t(`pagesPipeline.${stage}`), tone: STAGES.find(each => each.name === stage).tone, ready: !!live};
 }

@@ -84,6 +84,8 @@ function doneRow(li, key, outcome) {
 }
 // The form page says every required field is filled (the extension's ring is green).
 export const formReady = item => !formGone(item) && !!reviewStates.get(item.id)?.ready;
+/** Whether its Chrome tab reported a form (the drawer counts from that report): pipelineStage's `formShown`, one fact for the row, the badge and the Jobs row (A03). */
+export const formShown = item => formCounts(reviewStates.get(item.id)).hasForm;
 // The form's Chrome tab was closed: the extension is reporting in and no open tab is this session's form (it was
 // seen before, so a form never opened is not "closed"). Its cached count and "Ready to submit" are then stale.
 // Still checking Chrome (just after the app started): the card shows a loading state, not the session's last state.

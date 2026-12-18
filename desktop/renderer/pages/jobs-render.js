@@ -24,7 +24,7 @@ import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSpli
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
-import {formGone, formReady, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
+import {formGone, formReady, formShown, pausedTab, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
 import {rowSession} from '../job-row-session.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply, rowMain, savePlacement} from '../apply-settings-model.js';
@@ -159,7 +159,7 @@ export function renderJobs() {
     const inQueue = parts.fit && job.fit == null && !scoring && !job.place_unclear && drawQueueRing(fit, ring, job, shared.scoreFound || null);   // queued, scoring, or the Score press (pages/score-queue-draw.js)
     if (press?.busy) fit.title = press.label;
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
-    const live = sessionFor(job.url), atWork = rowSession(live, {starting: applyStarting(job.url), gone: formGone, formReady: live ? formReady(live) : false});   // job-row-session.js
+    const live = sessionFor(job.url), atWork = rowSession(live, {starting: applyStarting(job.url), gone: formGone, formReady: live ? formReady(live) : false, paused: live ? pausedTab(live) : false, formShown: live ? formShown(live) : false});   // job-row-session.js
     const verify = pressedUnsure(live?.background);
     const [statusLabel, statusTone] = atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 

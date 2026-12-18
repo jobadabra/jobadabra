@@ -27,7 +27,7 @@ export async function answerInPage(item, given, on, ask = askKeep) {
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(one => ({label: one.question, value: one.value})))).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
   if (!result?.ok) {
-    on.toast?.(t('pagesReadyTab.continueFilling'), result?.error || t('pagesReadyTab.answerNotInPage'), sessionPlace(item), 'warn');
+    on.toast?.(t('pagesReadyTab.continueFilling'), result?.error || t(result?.tooLong ? 'pagesReadyTab.answerTooLong' : 'pagesReadyTab.answerNotInPage'), sessionPlace(item), 'warn');
     return 'refused';
   }
   await offerToKeep(given, on, item, ask);   // asked after the answers went in: the run already goes on in the page
