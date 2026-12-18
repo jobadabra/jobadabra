@@ -2,14 +2,18 @@
 // from notice period, or ask once and reuse"). The AI only reads the question and the saved notice (answer-facts.js FACT_RULE: start_asks); the code counts the days, as
 // pay-convert.js does for a salary. A notice it cannot read stays what the AI said (a proposal the person answers once). Guarded by app-core/test/start-date.test.js.
 
-/** The answer call's start_asks (extension.js ANSWER_SCHEMA): per start question, the notice as the applicant saved it. */
+/**
+ * The answer call's start_asks (extension.js ANSWER_SCHEMA): every start question, with the notice as the applicant saved it (notice false, amount 0, unit '' when none is saved)
+ * and the date the answer names ('YYYY-MM-DD', '' when it names none: "immediately").
+ */
 export const START_ASKS_SCHEMA = {
   type: 'array',
   items: {
     type: 'object',
     additionalProperties: false,
-    required: ['field', 'amount', 'unit', 'month_end'],
-    properties: { field: { type: 'string' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month'] }, month_end: { type: 'boolean' } },
+    required: ['field', 'notice', 'amount', 'unit', 'month_end', 'date'],
+    properties: { field: { type: 'string' }, notice: { type: 'boolean' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month', ''] }, month_end: { type: 'boolean' },
+      date: { type: 'string' } },
   },
 };
 
@@ -44,7 +48,17 @@ export function startFromNotice(ask, { now = Date.now() } = {}) {
 export function applyStart(answers, starts, { now = Date.now() } = {}) {
   const byField = new Map((Array.isArray(starts) ? starts : []).map((ask) => [ask?.field, ask]));
   return answers.map((a) => {
-    const date = byField.has(a.field) ? startFromNotice(byField.get(a.field), { now }) : null;
-    return date ? { ...a, value: date, use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined } : a;
+    const ask = byField.get(a.field);
+    const date = ask && ask.notice !== false ? startFromNotice(ask, { now }) : null;
+    if (date) return { ...a, value: date, use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined };
+    return ask && passed(ask.date, now) ? { ...a, value: '', use: 'propose', expired: true, guess: undefined } : a;
   });
+}
+
+// Why (QA on 0.9.65, 18 Dec 2026, #06: "Your earliest start date" offered as 1 November 2026, a saved date already past): a start date the answer names that is before today is
+// asked again, never typed or offered for Use. The AI reads the date out of its answer (start_asks date); the code only compares it with today (UTC), never a word of the question.
+function passed(date, now) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false;
+  const day = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(day) && day < utcDay(now);
 }

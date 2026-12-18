@@ -92,3 +92,21 @@ test('the stated target in its own currency and period is typed in a text box th
   assert.deepEqual(out.map((a) => a.use), ['fill', 'propose', 'fill']);
   assert.equal(typeGuess({ ...out[0], category: 'normal', confidence: 'medium' }).use, 'fill', 'the guess floor does not take it back');
 });
+
+// 18 Dec 2026 (coordinator 27): a Berlin form's salary suggestion came in CHF and no line said which currency the saved target was read as, or why it was not converted.
+test('the answer call logs each salary ask\'s path: currencies, periods, basis and its end, never an amount', async () => {
+  forgetRatesForTests();
+  const { answerForm } = await import('../src/extension.js');
+  const lines = [];
+  const client = { messages: { create: async () => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({
+    eligible: true, eligibility_note: '', start_asks: [],
+    answers: [{ field: 'pay', value: 'CHF 150000', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'salary' }, { field: 'pay2', value: '140000', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'salary' }],
+    pay_asks: [{ field: 'pay', amount: 150000, currency: 'CHF', per: 'year', asked_currency: 'EUR', asked_per: 'year', basis_clear: false },
+      { field: 'pay2', amount: 140000, currency: 'CHF', per: 'year', asked_currency: 'EUR', asked_per: 'year', basis_clear: true }] }) }] }) } };
+  const down = async () => { throw new Error('offline'); };
+  await answerForm({ PROFILE_TEXT: 'Salary target: CHF 150000 a year gross', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', fetchFn: down, onAnswer: (line) => { lines.push(line); } },
+    { url: 'https://example.test/job/1', fields: [{ field: 'pay', label: 'Salary expectation', type: 'text', required: true }, { field: 'pay2', label: 'Gross salary (EUR per year)', type: 'number', required: true }] }, client);
+  assert.deepEqual(lines[0].payPath, ['pay:CHF/year>EUR/year:basis_false:proposed', 'pay2:CHF/year>EUR/year:basis_true:converted']);
+  assert.doesNotMatch(JSON.stringify(lines[0].payPath), /\d{3}/, 'no amount');
+  forgetRatesForTests();
+});
