@@ -115,7 +115,7 @@ export function registerApplyHandlers(ctx) {
   const checkFirst = createCheckFirst({stored: storedCheck, match: matchHeld, read: job => (DEMO ? demoTriageRead(storage.settings(), job.url) : readiness.applyReadiness(jobOf(job)).then(done => done.check, error => { appLog('apply', 'readiness: the held batch read failed', {error: String(error?.message || error).slice(0, 200)}); return null; })),   // Why (8 Nov 2026, R2): the held batch's read goes through the same step, so a stored check is reused instead of a second form read (a fresh simple form is stored only once a question match judged it)
     enqueue: (jobs, mode, batch, eligibility) => background.enqueue(jobs, mode, batch, eligibility), openInChrome: jobs => applyRunner.openInChrome(storage, jobs), chromeBlocked: needExtension});
   const holdForCheck = async (jobs, batch, eligibility) => {
-    const can = background.canQueue('auto', batch, jobs);   // the batch's own Full automation confirmation and the browser, refused before the check with enqueue's own answer
+    const can = await background.canQueue('auto', batch, jobs);   // the batch's own Full automation confirmation, the browser and free slots, refused before the check with enqueue's own answer
     return can.ok ? await checkFirst.hold(jobs, {batch, eligibility}) : can;
   };
   ipcMain.handle('applyCheckRead', (_, plan, url) => checkFirst.readOne(plan, url));
@@ -131,8 +131,8 @@ export function registerApplyHandlers(ctx) {
     return {ok: true};
   });
   /** One Apply batch, the one way in: the window's press (no `list`) and the schedule (lib/scheduled-apply.js, `list` = a reader of only the jobs it may take). -> the batch's answer, or the gate that refused it. */
-  // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. -> that refusal, or null.
-  const noBrowserFor = (hidden, applyMode, batch) => { const can = hidden ? background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
+  // Why (13 Dec 2026): the queue refused a batch with no browser only after its missing kits were drafted (about 40 s and AI credit each); this says it before, with the same answer, which the dialog turns into the download. Awaited since canQueue also reads free slots (18 Dec 2026, lib/background-slots.js). -> that refusal, or null.
+  const noBrowserFor = async (hidden, applyMode, batch) => { const can = hidden ? await background.canQueue?.(applyMode, batch, []) : null; return can?.code === 'BACKGROUND_BROWSER_MISSING' ? can : null; };
   // The batch preparing when the app closed, in its own file (never Settings: a batch's pick writes nothing there, owner 7 Nov 2026): said once at the next start (lib/apply-batch-state.js).
   const openFile = () => storage?.path?.('apply-batch-open.json');
   const readOpen = () => { const file = openFile(); try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch (error) { log('apply', `the open batch could not be read: ${error.message}`); return null; } };
@@ -171,7 +171,7 @@ export function registerApplyHandlers(ctx) {
     // Why (owner, 8 Dec 2026, AI switch point 5): an AI that cannot run says why and offers the AI to go back to (lib/ai-needed.js); the window asks, Switch back runs this press again.
     const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock() || (agents || hidden ? null : needExtension());   // the hidden browser carries its own copy of the extension
     if (blocked) return blocked;
-    const noBrowser = noBrowserFor(hidden, applyMode, batch);
+    const noBrowser = await noBrowserFor(hidden, applyMode, batch);
     if (agents && !SHOW_RESUME_CLAUDE) return {ok: false, error: 'Applying by session is not available in this version. Use Fill in Chrome.'};
     if (agents && !(await claudeConsent())) return {ok: false, error: 'Apply with Claude is off. Use Fill in Chrome, or allow it next time.'};
     // Why (16 Dec 2026, owner: "can [this] also go in the background?"): a manual batch keeps its chosen mode for the toast and restart (17 Dec 2026), with Stop and a deadline per
