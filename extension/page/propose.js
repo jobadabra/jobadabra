@@ -37,11 +37,51 @@
     const rows = ((await window.__jobadabraDescribeForm?.()) || []).filter(item => clean(item.label) === clean(label));
     return rows.length === 1 && !rows[0].legal ? rows[0] : null;
   };
+  // A phone field by its type or autocomplete token; inputmode only picks the keyboard, so a phone field may ask for digits too (Codex on #4907).
+  const phoneControl = el => el?.type === 'tel' || !!el?.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'));
+  // Why (19 Dec 2026, owner on #4907: "Field declares it"): a field takes the plain amount only when it says it holds a number: a number control, or a text
+  // control whose pattern accepts digits only. A digit keyboard (inputmode) alone declares nothing: phones, postal codes and ids use it, so guessing from the answer's text kept breaking.
+  const digitsPattern = el => /^(?:\\d|\[0-9\])(?:[+*]|\{\d+(?:,\d*)?\})$/.test(el?.getAttribute?.('pattern') || '');   // words-ok: an HTML pattern's shape, not page words
+  const numeric = el => el?.type === 'number' || (el?.type === 'text' && digitsPattern(el) && !phoneControl(el));
+  const NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
+  const GROUPED = /^([+-]?\d{1,3})([, '’\u00a0\u202f])\d{3}(?:\2\d{3})*(?:\.\d+)?$/;
+  const AMOUNT = String.raw`([+-]?(?:\d[\d,.'’ \u00a0\u202f]*|\.\d+))`;
+  const UNIT = String.raw`(?:\s*(?:/\s*|per\s+)(?:hour|day|week|month|year))?(?:\s+(?:gross|net))?(?:\s+\([^()\d]+\))?`;   // words-ok: the person's own salary wording (Jobadabra's salary format), stripped to one amount; it reads no page text and decides nothing
+  const PREFIX = new RegExp(String.raw`^([A-Z]{3})\s+${AMOUNT}${UNIT}$`, 'i');
+  const SUFFIX = new RegExp(String.raw`^${AMOUNT}\s*([A-Z]{3})${UNIT}$`, 'i');
+  // Why (18 Dec 2026, QA N09): a numeric control needs the single amount while the user's salary wording retains its currency and period.
+  const plainAmount = text => NUMBER.test(text) ? text : GROUPED.test(text) ? text.replace(/[, '’\u00a0\u202f]/g, '') : '';
+  function amountFor(value) {
+    const text = String(value).trim();
+    const prefix = text.match(PREFIX), suffix = prefix ? null : text.match(SUFFIX);
+    const currency = prefix?.[1] || suffix?.[2];
+    if (!currency) return plainAmount(text);
+    if (!Intl.supportedValuesOf?.('currency').includes(currency.toUpperCase())) return '';
+    const amount = (prefix?.[2] || suffix?.[1]).trim();
+    // A lone dot with three trailing digits can be decimal or thousands punctuation in formatted pay.
+    return /^[+-]?\d{1,3}\.\d{3}$/.test(amount) ? '' : plainAmount(amount);
+  }
+  function valueFor(el, value) {
+    if (!numeric(el)) return String(value);
+    const amount = amountFor(value);
+    if (!amount || (el.type === 'text' && !/^\d+$/.test(amount))) return '';
+    // Why (18 Dec 2026, QA N09): a refusal must leave the user's field available for a valid answer.
+    const probe = el.cloneNode?.();
+    if (probe) { probe.value = amount; if (probe.value !== amount || !probe.validity.valid) return ''; }
+    return amount;
+  }
+  const canonicalAmount = value => {
+    if (/e/i.test(value)) return value.toLowerCase();   // preserve an already valid number without evaluating it at limited precision
+    const [whole, decimal = ''] = value.replace(/^\+/, '').split('.');
+    const digits = whole.replace(/^(-?)0+/, '$1') || '0';
+    const fraction = decimal.replace(/0+$/, '');
+    return `${digits === '-' ? '-0' : digits}${fraction ? '.' + fraction : ''}`.replace(/^-0$/, '0');
+  };
   const normalized = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   // A phone mask may insert separators. Preserve digit order, country prefixes, and all other characters.
   const compactPhone = text => /^\+?[\d\s().-]+$/.test(text) ? text.replace(/[\s().-]/g, '') : '';
   const samePhone = (el, expected) => {
-    if (el.type !== 'tel' && !el.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'))) return false;
+    if (!phoneControl(el)) return false;
     const kept = compactPhone(el.value);
     return /\d/.test(kept) && kept === compactPhone(expected);
   };
@@ -67,6 +107,8 @@
     if (el.type === 'checkbox') return checkboxKept(el, value);
     const read = window.__jobadabraReadBack;
     if (!read?.answered(el)) return false;
+    // A number control normalises what it holds (0100 reads 100); a text control is compared as written, so leading zeros count (#4907 review).
+    if (el.type === 'number' && NUMBER.test(value)) return NUMBER.test(el.value) && canonicalAmount(el.value) === canonicalAmount(value);
     const expected = normalized(value);
     if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
     if (el.type === 'radio') return ariaOps()?.nativeOptionOf(String(row.field).slice(6), value) === el;
@@ -78,17 +120,21 @@
   // A dropdown clicked by the worker is checked on the page again before its answer can be learned.
   window.__jobadabraOneKept = async (label, value) => {
     const row = await find(label);
-    return !!row && accepts(row, fieldElement(row), value);
+    if (!row) return false;
+    const el = fieldElement(row), wanted = valueFor(el, value);
+    return !!wanted && accepts(row, el, wanted);
   };
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value) => {
     try {
       const row = await find(label);
       if (!row || !value || !window.__jobadabraExtensionFill) return {ok: false};
-      const result = await window.__jobadabraExtensionFill([{field: row.field, value: String(value), source: 'you, from Jobadabra'}], {}, null, '', false);
+      const wanted = valueFor(fieldElement(row), value);
+      if (!wanted) return {ok: false};
+      const result = await window.__jobadabraExtensionFill([{field: row.field, value: wanted, source: 'you, from Jobadabra'}], {}, null, '', false);
       const el = fieldElement(row);
       const current = await find(label);
-      const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, value);
+      const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, wanted);
       if (ok) delete el.dataset.jobadabraSuggested;
       // Chrome's page translation rewrites the form's words, but not the answers.
       return {ok, armed: !!el?.closest('[data-jobadabra-armed]'),

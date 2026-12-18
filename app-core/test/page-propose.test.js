@@ -36,6 +36,54 @@ test('a field left empty is marked with the answer the form did not take, or the
   assert.equal($('rue').value, 'Rue du Lac 1');
 });
 
+function payForm(extra = 'type="number" step="any"') {
+  return openPage(JSDOM, `<form><label for="amount">Expected pay *</label><input id="amount" ${extra} required></form>`,
+    {url: 'https://careers.example.test/apply'});
+}
+
+test('Use fills the last numeric field with the amount from a formatted salary', {skip}, async () => {
+  const window = payForm();
+  const result = await window.__jobadabraFillOne('Expected pay', 'EUR 100,000 per year (West)');
+  assert.equal(result.ok, true);
+  assert.equal(window.document.getElementById('amount').value, '100000');
+});
+
+test('Use accepts plain digits and a single amount with a currency and period', {skip}, async () => {
+  for (const [answer, wanted] of [['95000', '95000'], ['9e4', '9e4'], ['95 000 EUR/year gross', '95000'], ['39.50 EUR/hour', '39.50']]) {
+    const window = payForm();
+    assert.equal((await window.__jobadabraFillOne('Expected pay', answer)).ok, true, answer);
+    assert.equal(window.document.getElementById('amount').value, wanted);
+  }
+});
+
+test('formatted Use still needs exact readback and refuses ranges or an invalid amount', {skip}, async () => {
+  const window = payForm('type="number" max="150000"');
+  const amount = window.document.getElementById('amount');
+  assert.equal((await window.__jobadabraFillOne('Expected pay', 'EUR 100,000–110,000 per year')).ok, false);
+  assert.equal((await window.__jobadabraFillOne('Expected pay', '151000 EUR/year')).ok, false);
+  assert.equal((await window.__jobadabraFillOne('Expected pay', 'EUR 100.000/year')).ok, false);
+  assert.equal(amount.value, '', 'rejected amounts did not touch the field');
+  amount.addEventListener('input', () => { amount.value = '90000'; });
+  assert.equal((await window.__jobadabraFillOne('Expected pay', 'EUR 100,000 per year')).ok, false);
+  assert.equal(amount.value, '90000', 'the employer kept a different value');
+});
+
+test('a digits-only input accepts the grouped amount but rejects a fraction', {skip}, async () => {
+  const window = payForm('type="text" inputmode="numeric" pattern="[0-9]+"');
+  const amount = window.document.getElementById('amount');
+  assert.equal((await window.__jobadabraFillOne('Expected pay', '39.50 EUR/hour')).ok, false);
+  assert.equal(amount.value, '');
+  assert.equal((await window.__jobadabraFillOne('Expected pay', "CHF 99'000/year")).ok, true);
+  assert.equal(amount.value, '99000');
+});
+
+test('a plain text control receives the original salary wording', {skip}, async () => {
+  const window = payForm('type="text"');
+  const salary = 'EUR 100,000 per year';
+  assert.equal((await window.__jobadabraFillOne('Expected pay', salary)).ok, true);
+  assert.equal(window.document.getElementById('amount').value, salary);
+});
+
 test('propose.js is loaded with the page scripts, before fill.js, as the extension injects them', () => {
   const flow = fs.readFileSync(new URL('../../extension/flow.js', import.meta.url), 'utf8');
   // The order, not the exact list: propose.js and menu-pick.js (the armed menus' pick) load before fill.js, which calls them.
@@ -126,4 +174,36 @@ test('Use verifies native radio options by the same accessible names as the fill
   one.checked = true;
   assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
   assert.equal(await window.__jobadabraOneKept('Notice period', '1 month'), true);
+});
+
+// Why (18 Dec 2026, Codex on #4907): inputmode="numeric" only asks for a digit keyboard, and phone fields use it too; a phone answer is not a salary amount.
+test('Use keeps phone handling on a text phone control with a numeric keyboard', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="phone">Phone</label><input id="phone" type="text" inputmode="numeric" autocomplete="tel-national" required></form>');
+  const phone = window.document.getElementById('phone');
+  assert.equal((await window.__jobadabraFillOne('Phone', '+41 79 555 01 23')).ok, true);
+  assert.equal(phone.value, '+41 79 555 01 23', 'the phone answer is filled as written, not as an amount');
+  phone.value = '+41 (79) 555-01-23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '+41 79 555 01 23'), true, 'a mask on the same number is still acknowledged');
+});
+
+// Why (19 Dec 2026, owner on #4907: "Field declares it"): only a number control or a digits-only pattern makes a field take the plain amount; a digit keyboard alone
+// declares nothing, so phones, postal codes and ids on it are written and read back as text, leading zeros included (Claude review and Codex on #4907).
+test('a text field with only a digit keyboard keeps every answer as written', {skip}, async () => {
+  for (const [label, answer] of [['Mobile', '+49 170 1234567'], ['Mobile', '+491701234567'], ['Mobile', '+49 170 123 456'], ['Phone', '030 123 456'],
+    ['Reference number', '123-456'], ['Postal code', '01234'], ['Expected pay', 'CHF 99,000 per year']]) {
+    const window = openPage(JSDOM, `<form><label for="f">${label} *</label><input id="f" type="text" inputmode="numeric" required></form>`, {url: 'https://careers.example.test/apply'});
+    const field = window.document.getElementById('f');
+    assert.equal((await window.__jobadabraFillOne(label, answer)).ok, true, answer);
+    assert.equal(field.value, answer);
+    assert.equal(await window.__jobadabraOneKept(label, answer), true, `${answer} is read back as text`);
+  }
+});
+
+test('a text field reads back leading zeros as written, with or without a digits pattern', {skip}, async () => {
+  for (const attrs of ['inputmode="numeric"', 'inputmode="numeric" pattern="[0-9]+"', 'pattern="\\d+"']) {
+    const window = openPage(JSDOM, `<form><label for="f">Postal code *</label><input id="f" type="text" ${attrs} required></form>`, {url: 'https://careers.example.test/apply'});
+    const field = window.document.getElementById('f');
+    field.addEventListener('input', () => { field.value = field.value.replace(/^0+/, ''); });   // a mask that drops the leading zero
+    assert.equal((await window.__jobadabraFillOne('Postal code', '01234')).ok, false, `${attrs}: a form that dropped the zero did not keep the answer`);
+  }
 });
