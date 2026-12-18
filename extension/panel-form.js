@@ -44,6 +44,10 @@
   const firstState = new WeakMap();
   const widgetState = el => [...['aria-valuenow', 'aria-checked', 'aria-pressed', 'aria-selected'].map(name => el.getAttribute(name)), clean(el.textContent),
     el.querySelector('[aria-selected=true], [aria-checked=true]') ? 1 : 0].join('|');
+  // A choice field's own option names, as the person sees them (a menu's placeholder, an empty value, is none): the app holds a detail it proposes to them
+  // (review-payload.js `choices`; owner's 0.9.71 retest A07: Geneva offered for a yes/no question).
+  const choiceNames = options => [...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))].slice(0, 60);
+  const choicesOf = (el, group) => (group ? choiceNames(group.options) : el.tagName === 'SELECT' ? choiceNames([...el.options].filter(option => option.value !== '')) : null);
   function fields() {
     const groups = new Map();
     for (const el of document.querySelectorAll('input, textarea, select, [role=combobox]:not(input):not(textarea):not(select)')) {   // a select-only combobox is a <div role=combobox> holding its shown choice (page/read-back.js selectOnly)
@@ -56,6 +60,7 @@
       entry.required ||= required(el) || !!(group?.box && (group.box.getAttribute('aria-required') === 'true' || (named?.el && window.__jobadabraRequired.has(named.el))));   // the group's own mark: aria-required on it, or the star in the title it names itself by
       entry.ai ||= el.hasAttribute('data-jobadabra-ai'); entry.suggested ||= el.dataset.jobadabraSuggested || ''; entry.guess ||= !!el.dataset.jobadabraGuess; entry.wants ||= el.dataset.jobadabraWants || ''; entry.options ||= el.dataset.jobadabraOptions || '';   // page/propose.js: proposals, reported with what is left (the app's rows)
       entry.cause ||= el.dataset.jobadabraCause || ''; entry.gaveUp ||= el.getAttribute('data-jobadabra-gaveup') || ''; entry.byUs ||= el.hasAttribute('data-jobadabra-filled') || el.hasAttribute('data-jobadabra-ai'); entry.category ||= el.dataset.jobadabraCategory || '';   // the AI's reading, any language (page/categories.js)
+      entry.choices ||= choicesOf(el, group);
       entry.draft ||= el.dataset.jobadabraDraft || '';   // page/fill-marks.js: text we drafted that the person has not yet read
       entry.changed ||= !!window.__jobadabraTypedChanged?.(el); entry.filled ||= filled && !entry.changed && !entry.draft;   // a box the page changed after we typed it is not filled (page/typed-check.js)
       groups.set(key, entry);
@@ -82,7 +87,7 @@
       if (!named) continue;
       const inner = [...groups].filter(([, entry]) => entry.el !== box && box.contains(entry.el)), title = named.el;
       inner.forEach(([key]) => groups.delete(key));   // what the fill marked on the checkbox (by us, suggested) stays with the question
-      groups.set(box, {...inner[0]?.[1], el: box, label: clean(named.text), ai: false,
+      groups.set(box, {...inner[0]?.[1], el: box, label: clean(named.text), ai: false, choices: choiceNames(buttons),
         required: /required/i.test(title.className) || window.__jobadabraRequired.has(title),
         filled: buttons.some(button => button.getAttribute('aria-pressed') === 'true')});
     }
@@ -95,7 +100,7 @@
       if (options.length < 2 || !visible(box) || [...groups.values()].some(entry => entry.el === box || box.contains(entry.el))) continue;
       const named = window.__jobadabraOwnName?.(box) || window.__jobadabraGroupTitle?.(box);
       if (!named) continue;
-      groups.set(box, {el: box, label: clean(named.text), ai: box.hasAttribute('data-jobadabra-ai'), byUs: box.hasAttribute('data-jobadabra-filled'), suggested: box.dataset.jobadabraSuggested || '', guess: !!box.dataset.jobadabraGuess, options: box.dataset.jobadabraOptions || '',
+      groups.set(box, {el: box, choices: choiceNames(options), label: clean(named.text), ai: box.hasAttribute('data-jobadabra-ai'), byUs: box.hasAttribute('data-jobadabra-filled'), suggested: box.dataset.jobadabraSuggested || '', guess: !!box.dataset.jobadabraGuess, options: box.dataset.jobadabraOptions || '',
         required: box.getAttribute('aria-required') === 'true' || options.some(option => option.getAttribute('aria-required') === 'true') || (!!named.el && window.__jobadabraRequired.has(named.el)),
         filled: options.some(option => option.getAttribute('aria-checked') === 'true' || option.getAttribute('aria-pressed') === 'true' || option.dataset.jobadabraChosen === '1' || !!option.querySelector('input[type=radio]:checked'))});
     }

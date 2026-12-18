@@ -255,7 +255,7 @@ const behindBound = (id, tab, boot, payload) => {
 };
 // The steps a card shows as one line, with no counts (extension/page-mark.js): being read, a posting, Apply pressed, a sign-in or sign-up form, its button pressed.
 export const LINE_PAGES = ['reading', 'posting', 'opening', 'other', 'account', 'sign-up', 'signing-in', 'signing-up'];
-const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', manual: [], missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], filled: []};
+const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', manual: [], missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], choices: [], filled: []};
 // The extension's word for a session's page, as it happens (the worker sends it, so a page with no panel moves the card too). 'form': the line goes, the panel's report brings the counts.
 export function notePage(id, page, now = Date.now()) {
   if (!id || ![...LINE_PAGES, 'form'].includes(page)) return false;
@@ -318,6 +318,10 @@ export function report(sessions, payload, now = Date.now()) {
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
     options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
+  // An empty choice field's own options: a detail proposed for it must be one of them (renderer/proposal-pick.js; owner's 0.9.71 retest A07).
+  if (Array.isArray(payload.choices)) state.choices = payload.choices.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
+    options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
+    .filter(item => item.label && item.options.length > 1);
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the
   // application's progress: no "ready to submit", no Form completion, no empty-field rows (the session page reads `account`).
   if (payload.role ? payload.role === 'account' : payload.account) state.account = true;   // the rule's word wins: a combined page (CV + password) is the form
