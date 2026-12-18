@@ -153,7 +153,7 @@ export const messages = {
   "triageFacts": "Gespeicherte Antworten passten zu den Feldern der letzten Prüfung",
   "triageCaptcha": "eine Prüfung, ob Sie ein Mensch sind",
   "triageCheck": "das Formular enthält womöglich eine Prüfung",
-  "triageSimple": "Bei der letzten Prüfung wurden keine Hindernisse gefunden",
+  "triageSimple": "Letzte Prüfung: keine Hindernisse",
   "triageNoForm": "hier ist kein Bewerbungsformular",
   "triageNeedsDetails": "braucht Ihre Angaben: {names}",
   "triageMatching": "Abgleich mit Ihren gespeicherten Antworten …",

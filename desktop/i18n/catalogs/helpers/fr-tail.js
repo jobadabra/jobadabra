@@ -153,7 +153,7 @@ export const messages = {
   "triageFacts": "Les réponses enregistrées correspondaient aux champs du dernier contrôle",
   "triageCaptcha": "une vérification que vous êtes humain",
   "triageCheck": "le formulaire contient peut-être une vérification",
-  "triageSimple": "Aucun blocage détecté lors du dernier contrôle",
+  "triageSimple": "Aucun blocage au dernier contrôle",
   "triageNoForm": "pas de formulaire de candidature ici",
   "triageNeedsDetails": "a besoin de vos informations : {names}",
   "triageMatching": "Comparaison avec vos réponses enregistrées…",
