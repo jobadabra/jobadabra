@@ -55,7 +55,7 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   const want = {queue, labels, asked, others, otherAsked};
   // Why (18 Dec 2026, owner: "it's loading way too much… way too slow"): the queue write and a whole new read of the questions (tens of seconds on Notion) came before the drawer.
   // The list already read names the job's question in the usual case: the drawer opens on it at once, and those reads follow behind it (the scope is set again from the fresh list).
-  const early = queueScope(questionsNow(), want);
+  const early = questionsNow().read ? queueScope(questionsNow(), want) : {keys: []};   // only a list read from the store: a cached one would wait for that read inside the open (#4865 review)
   if (early.keys.length) { await openQuestionReview({queue: early.drawer, start: early.keys[0], jobKeys: early.keys, onClose: closed => back(job, closed)}); step('shown'); }
   const queued = await Promise.resolve().then(() => window.pilot.queueJobMissing(job)).catch(error => ({ok: false, reason: String(error?.message || error)}));   // written before the queue is read
   if (queued?.skipped?.length) window.pilot?.uiLog?.('readiness: questions with no stored verdict were not queued', String(queued.skipped.length));   // counts only, never the questions
@@ -68,8 +68,9 @@ export async function openReadinessQueue(job, {queue, labels, asked = labels, ot
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
   const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
   const {drawer, keys} = queueScope(questionsNow(), want);   // Fix all: the other drawer's items of this job follow in the same scope
-  // Already open on this job from the list read before: the fresh list sets its scope (none left: the drawer's own Save already moved on), never a second way out over it.
-  if (early.keys.length) { if (latest === job.url) rescopeQuestions(keys); if (hidden) toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn'); return; }
+  // Already open on this job from the list read before: the fresh list sets its scope, never a second drawer over it; when it holds none of the job's items (and nothing was saved),
+  // the drawer has closed and the routes below say what is still missing.
+  if (early.keys.length && (latest !== job.url || rescopeQuestions(keys) === 'kept')) { if (hidden) toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn'); return; }
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
   const route = queueRoute({hidden, keys, fallback});
   if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));

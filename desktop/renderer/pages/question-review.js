@@ -348,11 +348,17 @@ function syncQueue() {
   draw();
 }
 
-/** A job's queue opened from the list already read gets its keys again once the store's fresh list is in (pages/jobs-readiness-queue.js): the same drawer, on the question being read. */
+/**
+ * A job's queue opened from the list already read gets its keys again once the store's fresh list is in (pages/jobs-readiness-queue.js): the same drawer, on the question being read.
+ * -> 'kept' (rescoped, or left as it is: closed by the person, or a Save since, whose list may predate it), or 'empty': the fresh list holds none of the job's items and nothing was
+ * saved, so the drawer closes without its onClose and the caller says what is still missing (#4865 review: never left on a question no longer queued).
+ */
 export function rescopeQuestions(jobKeys) {
-  if (!state.open || !state.scope || !jobKeys?.length || state.saves) return;   // a Save since: that list may predate it and name the answered question again
+  if (!state.open || !state.scope || state.saves) return 'kept';
+  if (!jobKeys?.length) { state.onClose = null; closeQuestionReview(); return 'empty'; }
   state.scope = new Set(jobKeys);
   syncQueue();
+  return 'kept';
 }
 
 /** Closes the drawer. `{away: true}`: another screen took over (the overlay slot, Profile), so the opener's onClose does not bring its own drawer back. A click or Esc passes no `away`. */

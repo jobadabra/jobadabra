@@ -176,3 +176,15 @@ test('a job\'s queue opened early takes the fresh scope; after a Save it keeps i
   assert.doesNotMatch(panel().textContent, /of 2|of 3/, 'a Save happened: the older list cannot bring the answered question back');
   review.closeQuestionReview();
 });
+
+// #4865 review: the fresh list holds none of the job's items (answered or set aside elsewhere): the early drawer must not stay on a question no longer queued.
+test('a job\'s queue opened early closes, without its onClose, when the fresh list holds none of its items', async () => {
+  answered.clear();
+  await loadQuestions({force: true});
+  let closes = 0;
+  await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b'], onClose: () => { closes += 1; }});
+  assert.equal(review.rescopeQuestions([]), 'empty');
+  assert.equal(document.getElementById('review-drawer-layer').hidden, true, 'closed: the caller names what is still missing');
+  assert.equal(closes, 0, 'not the job drawer\'s way back: the caller routes');
+  assert.equal(review.rescopeQuestions(['b']), 'kept', 'closed: nothing to rescope');
+});

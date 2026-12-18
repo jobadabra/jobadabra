@@ -86,8 +86,9 @@ test('an answer the app saved settles the same question in other words on 50 sto
   for (const [at, {url}] of reads.entries()) assert.deepEqual(after[url].missing.map(item => item.label), [`Can you work nights at site ${at}?`]);
 });
 
-// Coordinator, 13 Dec 2026: the saved words settle a reusable question only; an answer given to another employer never settles this one's.
-test('the same words on the answers page settle a reusable question only: one employer\'s, unjudged, private, person-only and still open ones stay as they were', async () => {
+// Coordinator, 13 Dec 2026: the saved words settle a reusable question only; an answer given to another employer never settles this one's. Owner, 18 Dec 2026 ("Yes, your saved
+// answer counts"): a sensitive one the person answered themselves is settled too; an own-words consent or in-person one still is not.
+test('the same words on the answers page settle a reusable question only: one employer\'s, unjudged, person-only and still open ones stay as they were', async () => {
   const s = fresh(), parts = {ai: {}, facts: [CITY], contactKeys: KEYS}, one = async (question, verdict, saved = true) => {
     s.saveSettings({questionVerdicts: verdict ? {[keyOf(question)]: {covered_by: '', question, v: 8, sig: 'City', sensitive: false, person_only: false, ...verdict}} : {}});
     const held = saved && await questions.answeredKeys(s);
@@ -101,7 +102,7 @@ test('the same words on the answers page settle a reusable question only: one em
   for (const question of [LICENCE, WHY, HEALTH, TRUE, NEW]) await questions.remember(s, question, 'Yes');
   const blocks = label => ({missing: [{kind: 'answer', label, asked: label}], unjudged: 0, unnamed: 0});
   assert.deepEqual(await one(LICENCE, {reuse: 'reusable'}), {missing: [], unjudged: 0, unnamed: 0});
-  assert.deepEqual(await one(HEALTH, {reuse: 'reusable', sensitive: true}), blocks(HEALTH));
+  assert.deepEqual(await one(HEALTH, {reuse: 'reusable', sensitive: true}), {missing: [], unjudged: 0, unnamed: 0}, 'the person\'s own saved answer covers a sensitive question');
   assert.deepEqual(await one(TRUE, {reuse: 'reusable', person_only: true}), blocks(TRUE));
   assert.deepEqual(await one(WHY, {reuse: 'one_job', person_only: true}), blocks(WHY));
   assert.deepEqual(await one(NEW, null), {missing: [], unjudged: 1, unnamed: 0}, 'never judged: still not compared');
