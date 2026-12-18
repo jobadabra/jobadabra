@@ -225,3 +225,19 @@ test('the CV read of an install without one reads the contact through the fetche
     assert.ok(real.mock.callCount() > 0, 'with none given, the real fetch is still the default');
   } finally { real.mock.restore(); }
 });
+
+test('confirming Berlin salary units edits only the selected Profile line on each adapter', async () => {
+  for (const make of Object.values(ADAPTERS)) {
+    const {storage, fetcher} = await make();
+    const berlin = {label: 'Salary expectation, Berlin', kind: 'salary', value: '105000 EUR/year'};
+    const generic = {label: 'Salary expectation', kind: 'salary', value: '140000 CHF/year gross'};
+    await sections.save(storage, 'availability', [generic, berlin], fetcher);
+    const {salaryFacts} = await openShown(storage, {fetcher, rows: [], details: [], groups: [], ai});
+    const wanted = salaryFacts.find(row => row.label === berlin.label);
+    assert.equal(wanted.value, berlin.value);
+    assert.equal((await review.answer(storage, wanted.key, berlin.value, {fetcher})).ok, false, 'basis is still missing');
+    assert.equal((await review.answer(storage, wanted.key, '105000 EUR/year gross', {fetcher})).ok, true);
+    assert.deepEqual((await sections.read(storage, fetcher)).availability, [generic, {...berlin, value: '105000 EUR/year gross'}]);
+    assert.equal((await review.answer(storage, wanted.key, '115000 EUR/year gross', {fetcher})).ok, false, 'the reviewed value has changed');
+  }
+});

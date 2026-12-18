@@ -73,7 +73,7 @@ export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows 
   const mine = split(storage, ranked([...facts, ...savedFacts], known)), reusable = split(storage, ranked([...formatted(learned), ...savedLearned], known));
   return {details: mine.shown, learned: reusable.shown, dismissed: {details: mine.dismissed, learned: reusable.dismissed}, letter: letterQuestion(storage),
     hidden: [...formatted(hidden), ...savedAside],
-    fromDetails: fromDetails.length, usage, consent: hidden.filter(row => known[keyOf(row.question)]?.reuse === 'consent').length, notLearned};
+    salaryFacts: detailsReview.salaryReviewRows(baseFacts), fromDetails: fromDetails.length, usage, consent: hidden.filter(row => known[keyOf(row.question)]?.reuse === 'consent').length, notLearned};
 }
 
 // "What Claude needs": the standard answers' groups with the open questions the filter hides left out (cached verdicts only, no AI call here).

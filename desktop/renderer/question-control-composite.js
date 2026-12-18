@@ -6,7 +6,7 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {el} from './components.js';
 import {composite, refresh, savedAs, segmented} from './question-control-values.js';
-import {BASES, CURRENCIES_ALL, LEVELS, PERIODS, UNITS, joinDuration, joinPermit, joinRange, joinSalary, languageParts, partIsExact, splitDuration, splitPermit, splitRange, splitSalary, withLevel} from './question-values.js';
+import {BASES, CURRENCIES_ALL, LEVELS, PERIODS, UNITS, joinDuration, joinPermit, joinRange, joinSalary, languageParts, partIsExact, salaryUnits, splitDuration, splitPermit, splitRange, splitSalary, withLevel} from './question-values.js';
 import {STATUSES, STATUS_NAMES} from './work-eligibility.js';
 
 const VALUE_TEXT = {year: 'periodYear', month: 'periodMonth', week: 'periodWeek', day: 'periodDay', hour: 'periodHour', net: 'basisNet', gross: 'basisGross', native: 'nativeLevel'};
@@ -27,18 +27,28 @@ function menu(options, value, ariaLabel, blank = '', labelFor = option => option
 const readable = (raw, parts) => raw && !parts;
 
 function salary(format, raw, onChange, label) {
-  const start = splitSalary(raw), empty = !start.number;   // nothing readable (empty or free words): a new amount starts per year, gross
-  const state = {number: start.number, currency: start.currency || format?.options?.[0] || 'CHF', period: empty ? 'year' : start.period, basis: empty ? 'gross' : start.basis};
-  const currencies = [...new Set([...(format?.options?.length ? format.options : CURRENCIES_ALL), state.currency])];
-  const answer = () => (state.number ? joinSalary(state) : readable(raw, start.number) ? raw : '');
-  const node = composite(answer, () => Boolean(answer()));
-  const number = input('number', state.number, label, t('helperMore.amount'));
-  const parts = [menu(currencies, state.currency, t('helperMore.currencyLabel', {label: label})), menu(PERIODS, state.period, t('helperMore.periodLabel', {label: label}), t('helperMore.perBlank'), valueText), menu(BASES, state.basis, t('helperMore.basisLabel', {label: label}), t('helperMore.basisBlank'), valueText)];
-  number.addEventListener('input', () => { state.number = number.value; onChange(answer()); });
+  const saved = splitSalary(raw), requested = salaryUnits(label);
   const keys = ['currency', 'period', 'basis'];
-  parts.forEach((part, at) => part.addEventListener('change', () => { state[keys[at]] = part.value; onChange(answer()); }));
+  const explicit = Object.values(requested).some(Boolean) || format.requireSalaryUnits;
+  const defaults = explicit ? requested : {currency: format.options?.[0] || 'CHF', period: 'year', basis: 'gross'};
+  const state = saved.number || raw ? saved : {number: '', ...defaults};
+  const currencies = [...new Set([...(format.options?.length ? format.options : CURRENCIES_ALL), requested.currency, state.currency].filter(Boolean))];
+  const conflicted = key => Boolean(requested[key] && state[key] && state[key] !== requested[key]);
+  const answer = () => (state.number ? joinSalary(state) : readable(raw, saved.number) ? raw : '');
+  const complete = () => Boolean(answer()) && (!explicit || (state.number && keys.every(key => state[key] && !conflicted(key))));
+  const node = composite(answer, complete);
+  const number = input('number', state.number, label, t('helperMore.amount'));
+  const parts = [menu(currencies, state.currency, t('helperMore.currencyLabel', {label}), t('helperMore.currencyLabel', {label: ''}).replace(/^[:\s]+/, '')),
+    menu(PERIODS, state.period, t('helperMore.periodLabel', {label}), t('helperMore.perBlank'), valueText),
+    menu(BASES, state.basis, t('helperMore.basisLabel', {label}), t('helperMore.basisBlank'), valueText)];
+  const ambiguities = [requested.ambiguousCurrency, requested.ambiguousPeriod, requested.ambiguousBasis];
+  const validate = () => parts.forEach((part, at) => part.setAttribute('aria-invalid', String(conflicted(keys[at]) || (ambiguities[at] && !state[keys[at]]))));
+
+  number.addEventListener('input', () => { state.number = number.value; onChange(answer()); });
+  parts.forEach((part, at) => part.addEventListener('change', () => { state[keys[at]] = part.value; validate(); onChange(answer()); }));
   node.append(number, ...parts);
-  if (readable(raw, start.number)) node.append(savedAs(raw));
+  validate();
+  if (readable(raw, saved.number) || keys.some(conflicted)) node.append(savedAs(raw));
   return node;
 }
 

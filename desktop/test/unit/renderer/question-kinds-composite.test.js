@@ -153,3 +153,18 @@ test('translated composite choices retain canonical salary, permit and language 
     assert.equal(date.value, '1 December 2026; no constraints');
   } finally { setLocale('en'); }
 });
+
+test('a USD monthly salary field opens with its stated units and waits for its missing basis', () => {
+  const format = formatFor({marked: {kind: 'salary'}});
+  const control = answerControl(format, '', () => {}, {ariaLabel: 'Expected salary in USD monthly'});
+  const [currency, period, basis] = control.querySelectorAll('select');
+  assert.deepEqual([currency.value, period.value, basis.value], ['USD', 'month', '']);
+  assert.equal(control.complete, false);
+});
+
+test('a saved salary with conflicting units stays visible and cannot be confirmed', () => {
+  const control = answerControl({control: 'salary'}, '120000 CHF/year gross', () => {}, {ariaLabel: 'Expected salary in USD monthly'});
+  assert.equal(control.value, '120000 CHF/year gross');
+  assert.equal(control.complete, false);
+  assert.equal(control.querySelector('select').getAttribute('aria-invalid'), 'true');
+});
