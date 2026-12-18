@@ -61,3 +61,21 @@ test('field keys reused in separate components cannot route an answer to the fir
   });
   assert.deepEqual(result, {picked: false, skipped: ['answer'], values: ['', '']});
 });
+
+test('a checkbox key must identify a single box across components', async () => {
+  await page.evaluate(() => {
+    window.__jobadabraFillKit = {LEGAL: /consent/, labelOf: el => el.id, questionOf: () => ''};
+    for (const key of ['id', 'name']) {
+      const host = document.createElement('div');
+      host.attachShadow({mode: 'open'}).innerHTML = '<input type="checkbox" ' + key + '="shared">';
+      document.body.append(host);
+    }
+    document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="single">');
+  });
+  await page.addScriptTag({content: fs.readFileSync(new URL('../../../extension/page/fill-checks.js', import.meta.url), 'utf8')});
+  const result = await page.evaluate(() => {
+    const {setCheckbox} = window.__jobadabraFillKit;
+    return [setCheckbox('shared', 'yes'), setCheckbox('single', 'yes'), ...window.__jobadabraDeep.all('input[type=checkbox]').map(el => el.checked)];
+  });
+  assert.deepEqual(result, [false, true, true, false, false]);
+});

@@ -23,7 +23,12 @@
   // Anything else (empty, another language) is neither: it is never read as "no".
   const wantsChecked = answer => /^(checked|yes|true)$/i.test(answer);
   const wantsUnchecked = answer => /^(unchecked|no|false)$/i.test(answer);
-  const boxOf = field => D.byId(field) || D.one(`input[type=checkbox][name="${CSS.escape(field)}"]`);
+  // Why (#4879): a repeated id or name in another component cannot identify which box to change.
+  const boxOf = field => {
+    if (!field) return null;
+    const matches = D.all('input[type=checkbox]').filter(box => box.id === field || box.name === field);
+    return matches.length === 1 ? matches[0] : null;
+  };
   const setCheckbox = (field, answer) => {
     const box = boxOf(field);
     if (!box || LEGAL.test(`${questionOf(box)} ${labelOf(box)}`)) return false;
