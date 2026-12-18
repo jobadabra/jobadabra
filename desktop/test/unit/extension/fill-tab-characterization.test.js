@@ -284,3 +284,11 @@ test('a pending custom dropdown answer follows the regenerated custom control', 
   assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
   assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q-custom', 'Soon']]);
 });
+
+test('a failed kit reread reports the form error without starting an answer request', async () => {
+  const got = await run({hasKit: true}, {rereadError: true});
+  assert.ifError(got.error);
+  assert.equal(got.result.aiError, 'the form could not be read after the first fill');
+  assert.equal(got.fills.length, 1);
+  assert.equal(got.requests.filter(item => item.path === '/extension/answer').length, 0);
+});

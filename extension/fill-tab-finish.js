@@ -123,7 +123,8 @@ export async function fillLaterAnswers(run) {
     if (!form) {
       aiError = 'the form could not be read after the first fill';
       debug.errors.push(aiError);
-      if (!pendingAI) return;
+      // Kit requests start from a fresh form; only the no-kit path has an early request to await.
+      if (withKit || !pendingAI) return;
     }
     const byField = new Map((form || []).map(field => [field.field, field]));
     // The kit has had its go. An in-flight ask uses the current fields to count and apply its answers.
