@@ -11,10 +11,17 @@ const atPress = {pending: [LABEL]};
 const waiting = {state: 'waiting', value: '85000', at: 1000, report: atPress};
 
 test('9fin: a fresh report with the field no longer empty settles "Checking…" as filled, in place, before the fill\'s own answer', () => {
-  const zeroLeft = {pending: [], optional: []};
+  const zeroLeft = {pending: [], optional: [], seenAt: 1500};
   assert.equal(settleAttempt(waiting, zeroLeft, LABEL, 1000 + 2000).state, 'filled');
   assert.equal(settleAttempt(waiting, atPress, LABEL, 1000 + 2000).state, 'waiting', 'the report from the press itself proves nothing');
-  assert.equal(settleAttempt(waiting, {pending: [LABEL]}, LABEL, 1000 + 2000).state, 'waiting', 'a fresh report that still lists it: keep checking');
+  assert.equal(settleAttempt(waiting, {pending: [LABEL], seenAt: 1500}, LABEL, 1000 + 2000).state, 'waiting', 'a fresh report that still lists it: keep checking');
+});
+
+test('a report that reached the window before the press never settles it (Claude review on #4926)', () => {
+  assert.equal(settleAttempt(waiting, {pending: [], seenAt: 999}, LABEL, 1000 + 2000).state, 'waiting', 'on its way before Use: it says nothing about the value');
+  assert.equal(settleAttempt(waiting, {pending: []}, LABEL, 1000 + 2000).state, 'waiting', 'one with no receipt time (read when the window opened) is older than any press');
+  const source = fs.readFileSync(new URL('../../../renderer/pages/session-needs.js', import.meta.url), 'utf8');
+  assert.match(source, /reviewStates\.set\(state\.id, \{\.\.\.state, seenAt: Date\.now\(\)\}\)/, 'each report is stamped as it reaches the window');
 });
 
 test('a check that takes too long becomes a recoverable error, never a disabled editor for good', () => {
@@ -34,8 +41,8 @@ test('a filled row that a fresh report lists as empty again reads as failed (as 
 });
 
 test('only a real report settles a waiting row: one with no pending or missing list proves nothing (Claude review on #4926)', () => {
-  assert.equal(settleAttempt(waiting, {proposals: []}, LABEL, 3000).state, 'waiting');
-  assert.equal(settleAttempt(waiting, {missing: []}, LABEL, 3000).state, 'filled');
+  assert.equal(settleAttempt(waiting, {proposals: [], seenAt: 2000}, LABEL, 3000).state, 'waiting');
+  assert.equal(settleAttempt(waiting, {missing: [], seenAt: 2000}, LABEL, 3000).state, 'filled');
 });
 
 test('the time limit is armed when Use is pressed, so a fill that never answers and never redraws still ends (Codex review on #4926)', () => {

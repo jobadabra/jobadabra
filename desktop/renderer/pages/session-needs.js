@@ -455,7 +455,7 @@ export async function init() {
     const before = reviewStates.get(state.id);
     const changed = JSON.stringify(before?.missing || []) !== JSON.stringify(state.missing || []) || before?.url !== state.url || before?.needs !== state.needs || JSON.stringify(before?.manual || []) !== JSON.stringify(state.manual || [])   // the header shows the tab's address
       || JSON.stringify(before?.proposals || []) !== JSON.stringify(state.proposals || []);   // answers proposed after the rows were drawn (the AI step is slower than the fill)
-    reviewStates.set(state.id, state);
+    reviewStates.set(state.id, {...state, seenAt: Date.now()});   // when it reached the window: Use settles only on a report newer than its press (use-attempt.js)
     const item = sessionList.find(entry => entry.id === state.id);
     // Ready to submit (or not any more): every pill that shows it, in the dock and the sessions list.
     if (item && !!before?.ready !== !!state.ready) {

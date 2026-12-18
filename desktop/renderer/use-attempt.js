@@ -16,7 +16,8 @@ const emptyIn = report => [...(report?.pending || report?.missing || []), ...(re
  */
 export function settleAttempt(tried, reported, label, now = Date.now()) {
   if (!tried) return tried;
-  const fresh = isReport(reported) && reported !== tried.report;
+  // Fresh: a real report received after the press (`seenAt`, stamped as it reaches the window: session-needs.js), never one that was on its way before it (Claude review on #4926).
+  const fresh = isReport(reported) && reported !== tried.report && (reported.seenAt ?? 0) >= (tried.at ?? 0);
   if (tried.state === 'waiting') {
     if (fresh && !emptyIn(reported).includes(label)) return {...tried, state: 'filled', kept: false, report: reported};
     if (now - (tried.at || now) >= CHECK_LIMIT_MS) return {...tried, state: 'failed', timedOut: true};
