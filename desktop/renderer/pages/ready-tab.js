@@ -7,7 +7,7 @@ import {emptyState, reviewList} from '../page-parts.js';
 import {chipOf} from '../apply-triage-pick.js';
 import {fixAllOf, readinessOf} from '../apply-readiness-view.js';
 import {handedWords} from '../handed-words.js';
-import {readyCount, readyGroups, readyUnsure} from '../ready-groups.js';
+import {readyCount, readyGroups, readyHeld} from '../ready-groups.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
@@ -67,7 +67,7 @@ export function paintReady() {
   if (shared.readyNeeds !== needsJobs.length) { shared.readyNeeds = needsJobs.length; document.dispatchEvent(new Event('applying-stage')); }
   $('ap-needs-jobs').replaceChildren(...(needsJobs.length ? [groupCard('needs', needsJobs, true)] : []));
   if (tab !== 'ready') return;
-  groups.submit = [...groups.submit, ...readyUnsure(groups)];   // a press with no confirmation from Ready to send asks its question on its own row here (only forward)
+  groups.submit = [...groups.submit, ...readyHeld(groups)];   // a form from Ready to send that was handed back says what it waits on on its own row here (only forward)
   const names = READY_HERE.filter(name => groups[name].length);
   $('ready-groups').replaceChildren(...(names.length ? names.map((name, at) => groupCard(name, groups[name], at === 0))
     : [emptyState({icon: 'send', chip: word('emptyChip'), title: word('emptyTitle'), text: word('emptyText'), actions: [{label: word('checkJobs'), run: () => deps.open.check()}]})]));

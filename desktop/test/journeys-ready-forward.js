@@ -53,7 +53,7 @@ test('scenario: Send on a form in Ready to send keeps it there, through a new qu
   assert.equal(readyCount(readyGroups([], [item])), 1);
 
   // The person presses Submit in its drawer (live-view-handlers.js liveSubmit): the row says Sending…, still in Ready to send.
-  markSending(item.id, Date.now());
+  markSending(item.id, Date.now());   // clock: relative ready-sending.js sending() compares against its own real clock (2 min)
   assert.deepEqual(stageOf(item), ['ready', 'Sending…']);
 
   // The page answers with a new question: the check after the press hands the form back. Before the fix this went to Needs you.
