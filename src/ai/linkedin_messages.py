@@ -41,15 +41,24 @@ def items_of(payload, ledger):
     seen, items, taken = set(ledger['seen']), [], []
     for conversation in payload.get('conversations') or []:
         thread, name = str(conversation.get('thread') or ''), str(conversation.get('name') or '').strip()
-        new = [m for m in conversation.get('messages') or [] if not m.get('mine') and str(m.get('text') or '').strip()
-               and key_of(thread, m.get('id')) not in seen]
-        if not thread or not new:
+        new, keys = [], []
+        if not thread:
             continue
-        keys = [key_of(thread, m.get('id')) for m in new]
+        for message in conversation.get('messages') or []:
+            text = str(message.get('text') or '').strip()
+            key = key_of(thread, message.get('id'))
+            if message.get('mine') or not text or key in seen:
+                continue
+            sender = ledgers.name_key(message.get('from') or name)
+            if ledgers.take_gmail_match(ledger['items'], sender, thread, since - timedelta(seconds=ledgers.SLACK_S),
+                                       read_at + timedelta(seconds=ledgers.SLACK_S), text):
+                taken.append(key)
+            else:
+                new.append(message)
+                keys.append(key)
+        if not new:
+            continue
         sender = ledgers.name_key(new[-1].get('from') or name)
-        if ledgers.matches(ledger['items'], sender, thread, since - timedelta(seconds=ledgers.SLACK_S), read_at + timedelta(seconds=ledgers.SLACK_S), 'gmail'):
-            taken += keys
-            continue
         who = str(new[-1].get('from') or name or 'Someone').strip()
         body = '\n\n'.join(str(m['text']).strip() for m in new)[:MAX_TEXT]
         items.append(({'id': f'li:{thread}:{keys[-1]}', 'from': f'{who} (LinkedIn message) <linkedin.com/messaging>', 'subject': f'LinkedIn message from {who}',

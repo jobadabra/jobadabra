@@ -5,8 +5,9 @@ Owner, 15 Dec 2026: "let's not rely on gmail. Let's read it directly from linked
 Match rule (one place): the same sender (name, any case or accent) in the same conversation when both sides know it, at a time the other side
 could have seen it. While the direct read works (a good read in the last FRESH_S), a LinkedIn notification mail younger than FRESH_S is left
 for the direct read, which has the whole text; it is not marked seen, so if the direct read then fails the Gmail check takes it next time.
-Holds names, conversation ids and times only; never a message's text. Guard: tests/unit/ai/test_linkedin_messages.py."""
+Holds names, conversation ids, times and message digests; never a message's text. Guard: tests/unit/ai/test_linkedin_messages.py."""
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import re
 import sys
@@ -82,6 +83,34 @@ def thread_of(text):
     return found.group(1) if found else ''
 
 
+def message_digest(text):
+    """Hash complete message text after normalizing whitespace."""
+    cleaned = ' '.join(str(text or '').split())
+    return hashlib.sha256(cleaned.encode()).hexdigest() if cleaned else ''
+
+
+def _mail_digest(email, sender):
+    # Why (#4794): a truncated preview cannot identify a particular reply in a conversation.
+    shown = re.fullmatch(r'([^:\n]+):\s*(.+?)\s+https://www\.linkedin\.com/messaging/thread/\S+', str(email.get('body') or '').strip(), re.S)
+    if not shown or name_key(shown[1]) != sender or shown[2].endswith(('…', '...')):
+        return ''
+    return message_digest(shown[2])
+
+
+def take_gmail_match(items, sender, thread, earliest, latest, text):
+    """Consume one Gmail entry with complete text matching this direct message."""
+    digest = message_digest(text)
+    if not digest or not thread:
+        return False
+    for item in items:
+        if item.get('thread') != thread or item.get('digest') != digest or item.get('matched'):
+            continue
+        if matches((item,), sender, thread, earliest, latest, 'gmail'):
+            item['matched'] = True
+            return True
+    return False
+
+
 def matches(items, sender, thread, earliest, latest, via):
     """An item the other way already recorded: same sender, same conversation when both know it, its time inside [earliest, latest]."""
     for item in items:
@@ -116,7 +145,7 @@ def from_gmail(emails, state, now=None, dry_run=False, path=None):
             continue   # the direct read has the whole message; this mail waits for the next check
         kept.append(email)
         if not dry_run and at:
-            ledger['items'].append({'via': 'gmail', 'sender': sender, 'thread': thread, 'at': at.isoformat()})
+            ledger['items'].append({'via': 'gmail', 'sender': sender, 'thread': thread, 'at': at.isoformat(), 'digest': _mail_digest(email, sender)})
     if taken:
         print(f'Gmail: {taken} LinkedIn message mail(s) already read on LinkedIn', file=sys.stderr)
     if not dry_run:

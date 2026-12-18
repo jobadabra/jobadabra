@@ -92,11 +92,35 @@ class LinkedinMessagesTests(unittest.TestCase):
     def test_a_message_the_gmail_check_had_is_not_a_second_item(self):
         state = {'seen': []}
         mail_one = email('g1', 'Jane Doe sent you a message', date=(SINCE + timedelta(minutes=20)).isoformat(), sender='Jane Doe <messages-noreply@linkedin.com>',
-                         body='Jane Doe: Hi Sam, I am hiring a Platform… https://www.linkedin.com/messaging/thread/2-ZjQ5abc/?trk=eml')
+                         body=f'Jane Doe: {PITCH} https://www.linkedin.com/messaging/thread/2-ZjQ5abc/?trk=eml')
         kept = linkedin_ledger.from_gmail([mail_one], state, now=READ_AT, path=self.ledger)
         self.assertEqual(kept, [mail_one], 'the direct read never worked: Gmail takes it')
         _, counts, _ = self.read(payload([{'id': 'urn:2', 'from': 'Jane Doe', 'text': PITCH, 'mine': False}]), Client())
         self.assertEqual(counts['items'], 0)
+
+    def test_gmail_match_only_suppresses_one_message_in_a_batch(self):
+        state = {'seen': []}
+        mail_one = email('g1', 'Jane Doe sent you a message', date=(SINCE + timedelta(minutes=20)).isoformat(),
+                         sender='Jane Doe <messages-noreply@linkedin.com>',
+                         body=f'Jane Doe: {PITCH} https://www.linkedin.com/messaging/thread/2-ZjQ5abc/?trk=eml')
+        linkedin_ledger.from_gmail([mail_one], state, now=READ_AT, path=self.ledger)
+        client = Client(outreach(), LEAD)
+        messages = [{'id': id_, 'from': 'Jane Doe', 'text': PITCH, 'mine': False} for id_ in ('urn:2', 'urn:3')]
+        _, counts, _ = self.read(payload(messages), client)
+        self.assertEqual(counts['handled'], 1)
+        self.assertEqual(client.calls[0]['messages'][0]['content'].count(PITCH), 1)
+
+    def test_gmail_preview_does_not_hide_a_distinct_reply_in_the_same_thread(self):
+        state = {'seen': []}
+        mail_one = email('g1', 'Jane Doe sent you a message', date=(SINCE + timedelta(minutes=20)).isoformat(),
+                         sender='Jane Doe <messages-noreply@linkedin.com>',
+                         body='Jane Doe: Hi Sam, I am hiring a Platform… https://www.linkedin.com/messaging/thread/2-ZjQ5abc/?trk=eml')
+        linkedin_ledger.from_gmail([mail_one], state, now=READ_AT, path=self.ledger)
+        reply = 'Hi Sam, I am hiring a Platform Engineer again. Are you free next Monday?'
+        client = Client(outreach(), LEAD)
+        _, counts, _ = self.read(payload([{'id': 'urn:3', 'from': 'Jane Doe', 'text': reply, 'mine': False}]), client)
+        self.assertEqual(counts['handled'], 1)
+        self.assertIn(reply, client.calls[0]['messages'][0]['content'])
 
     def test_a_notification_mail_of_a_message_read_directly_is_skipped_and_marked_seen(self):
         self.read(payload([{'id': 'urn:2', 'from': 'Jane Doe', 'text': PITCH, 'mine': False}]), Client(outreach(), LEAD))
