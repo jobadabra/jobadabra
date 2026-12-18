@@ -50,7 +50,7 @@ test('Use and Open in form return when a later report says the answer disappeare
   useOf(row).click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(proposedRow(job, label, proposal).classList.contains('is-done'), true);
-  reviewStates.set(job.id, {pending: [label]});
+  reviewStates.set(job.id, {pending: [label], seenAt: Date.now()});   // as onReview stamps a report reaching the window (use-attempt.js settles only on one after the press)
   const reopened = proposedRow(job, label, proposal);
   assert.equal(reopened.querySelector('select').disabled, false);
   assert.equal(useOf(reopened)?.disabled, false);
@@ -64,7 +64,7 @@ test('a clearing report that arrives while Use is being saved still reopens the 
   try {
     const row = proposedRow(job, label, {...proposal, value: '2 months'});
     useOf(row).click();
-    reviewStates.set(job.id, {pending: [label]});
+    reviewStates.set(job.id, {pending: [label], seenAt: Date.now()});   // as onReview stamps a report reaching the window (use-attempt.js settles only on one after the press)
     resolve({ok: true});
     await new Promise(done => setImmediate(done));
     assert.equal(useOf(proposedRow(job, label, proposal))?.disabled, false);
