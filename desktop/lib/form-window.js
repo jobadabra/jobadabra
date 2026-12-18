@@ -30,11 +30,18 @@ const STORAGE = `((s) => { if (location.origin !== s.origin || sessionStorage.ge
   const put = (area, items) => { for (const [k, v] of Object.entries(items || {})) { try { if (area.getItem(k) === null) area.setItem(k, v); } catch {} } };
   put(localStorage, s.local); put(sessionStorage, s.session); try { sessionStorage.setItem('__jobadabra_window', '1'); } catch {} })`;
 
+// Resolve the saved radio option itself for both read-back and restore. A name alone identifies a group.
+const RADIO = `((f) => {
+  const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
+  const matches = [...document.querySelectorAll('input[type=radio]')].filter(e =>
+    e.name === f.name && (f.id ? e.id === f.id : f.shown && said(e) === f.shown));
+  return matches.length === 1 ? matches[0] : null;
+})`;
+
 // In the page: the field a snapshot row names (id first, then name; a radio by its name and own label), focused for typing, or how it was set. Never a password field.
 const PUT = `((f) => {
   const all = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
-  const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
-  const e = f.type === 'radio' ? all.find(x => x.type === 'radio' && x.name === f.name && (f.id ? x.id === f.id : said(x) === f.shown))
+  const e = f.type === 'radio' ? ${RADIO}(f)
     : all.find(x => f.id && x.id === f.id) || all.find(x => f.name && x.name === f.name && x.type === f.type);
   if (!e || e.disabled) return 'none';
   if (e.type === 'checkbox' || e.type === 'radio') { if (e.checked !== (f.value === true)) e.click(); return 'set'; }
@@ -42,7 +49,10 @@ const PUT = `((f) => {
   if (e.value === f.value) return 'set';
   e.focus(); e.select?.(); return 'type';
 })`;
-const READ = `((f) => { const e = (f.id && document.getElementById(f.id)) || document.getElementsByName(f.name)[0]; return e ? (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value) : null; })`;
+const READ = `((f) => {
+  const e = f.type === 'radio' ? ${RADIO}(f) : (f.id && document.getElementById(f.id)) || document.getElementsByName(f.name)[0];
+  return e ? (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value) : null;
+})`;
 
 /** The snapshot rows worth typing back: answered, never a password, a dropdown only when an answer was picked (ready-handoff.js answersFromSnapshot keeps the same rule). */
 export const answered = fields => (fields || []).filter(f => f && (f.id || f.name) && f.type !== 'password' && (f.type === 'checkbox' || f.type === 'radio' ? f.value === true : f.type === 'select-one' || f.type === 'select-multiple' ? f.picked === true : String(f.value ?? '') !== ''));

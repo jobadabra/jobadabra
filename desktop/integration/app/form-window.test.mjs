@@ -18,13 +18,18 @@ const FORM = `<!doctype html><title>Apply</title><form>
 <label for="mail">Email</label><input id="mail" type="email">
 <label><input id="terms" type="checkbox"> I agree</label>
 <label for="country">Country</label><select id="country"><option value="">Choose</option><option value="CH">Switzerland</option></select>
+<fieldset><legend>Work setup</legend>
+<label><input name="setup" type="radio" value="office" checked> Office</label>
+<label><input name="setup" type="radio" value="remote"> Remote</label>
+</fieldset>
 <label for="pw">Password</label><input id="pw" type="password">
 </form>`;
 
-test('the held form arrives in the window with its cookie, storage and answers, and its profile goes when the window closes', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async () => {
+test('the held form arrives in the window with its cookie, storage and answers, and its profile goes when the window closes', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
   const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(FORM); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   onHang(() => server.close());
+  t.after(() => { if (server.listening) server.close(); });
   const url = `http://127.0.0.1:${server.address().port}/apply`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-form-window-'));
   const storage = {path: name => path.join(dir, name)};
@@ -32,20 +37,21 @@ test('the held form arrives in the window with its cookie, storage and answers, 
   const opened = await createFormWindow(storage, {find: () => chromium.executablePath(), headless: true}).open();
   assert.equal(opened.ok, true, opened.error);
   onHang(() => opened.close());
+  t.after(() => opened.close());
   const handoff = {url, storage: {cookies: [{name: 'sid', value: 'abc', domain: '127.0.0.1', path: '/', secure: false, httpOnly: false, size: 6, session: true}],
       origins: [{origin: new URL(url).origin, localStorage: [{name: 'draft', value: 'step-2'}]}]}, sessionStorage: {seen: '1'},
     snapshot: {fields: [{id: 'first', type: 'text', value: 'Ada'}, {id: 'mail', type: 'email', value: 'ada@example.test'}, {id: 'terms', type: 'checkbox', value: true},
-      {id: 'country', type: 'select-one', value: 'CH', picked: true}, {id: 'pw', type: 'password', value: 'never'}], files: []}};
+      {id: 'country', type: 'select-one', value: 'CH', picked: true}, {name: 'setup', type: 'radio', shown: 'Remote', value: true}, {id: 'pw', type: 'password', value: 'never'}], files: []}};
   at('moving the form');
   const moved = await opened.move(handoff);
-  assert.deepEqual({ok: moved.ok, kept: moved.kept, of: moved.of}, {ok: true, kept: 4, of: 4}, 'every answer, never the password');
+  assert.deepEqual({ok: moved.ok, kept: moved.kept, of: moved.of}, {ok: true, kept: 5, of: 5}, 'every answer, never the password');
   at('reading the window');
   const profile = fs.readdirSync(storage.path('form-windows')).map(name => path.join(storage.path('form-windows'), name))[0];
   const port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(target => target.type === 'page');
   const seen = await evaluate(page.webSocketDebuggerUrl, `JSON.stringify({url: location.href, cookie: document.cookie, draft: localStorage.getItem('draft'), seen: sessionStorage.getItem('seen'),
-    first: first.value, mail: mail.value, terms: terms.checked, country: country.value, pw: pw.value})`);
-  assert.deepEqual(JSON.parse(seen), {url, cookie: 'sid=abc', draft: 'step-2', seen: '1', first: 'Ada', mail: 'ada@example.test', terms: true, country: 'CH', pw: ''});
+    first: first.value, mail: mail.value, terms: terms.checked, country: country.value, setup: [...document.getElementsByName('setup')].map(radio => radio.checked), pw: pw.value})`);
+  assert.deepEqual(JSON.parse(seen), {url, cookie: 'sid=abc', draft: 'step-2', seen: '1', first: 'Ada', mail: 'ada@example.test', terms: true, country: 'CH', setup: [false, true], pw: ''});
   at('closing the window');
   opened.close();
   for (const end = Date.now() + 10000; fs.existsSync(profile) && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 100));
