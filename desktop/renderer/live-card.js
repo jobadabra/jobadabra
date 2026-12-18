@@ -62,7 +62,7 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
 }
 
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"
-// with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js); a form kept across a restart is reopened by itself (lib/kept-forms.js).
+// with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js). Reopening a kept form by itself after a restart is PR #4853, not merged yet.
 const GONE_KINDS = new Set(['review', 'check', 'ready']);
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
   note: t('pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});

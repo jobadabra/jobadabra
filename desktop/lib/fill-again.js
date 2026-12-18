@@ -1,9 +1,9 @@
 // "Fill it again" for a background application whose filled form page is gone (the app restarted, the hidden browser closed it): the same job, filled again to wait for the person's Submit.
 // Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; asked via AskUserQuestion: "Save + Restore (Recommended)"):
-// a form kept across a restart is reopened by itself (lib/kept-forms.js, ae); one with nothing kept gets this button, and the new fill starts from the answers kept for the job (server-env nightAnswers).
+// reopening a form kept across a restart by itself is PR #4853 (not merged yet). Until then this button is the way on for every closed form; after it, for one with nothing kept.
 // Invariant: nothing is pressed, here or after. The job is queued again in Background automation ('fill'), whatever its mode was, so its form is filled and waits at Ready for the person's own
 // Submit: no countdown, no press, no Full automation stamp carried. Owner, 18 Dec 2026, via coordinator 27: a Full automation job filled again "stops at Ready for the person's Submit and never sends
-// by itself", the rule of a restored job (lib/kept-forms.js). A job whose Submit was pressed without a confirmation is refused before anything changes. Guard: test/unit/main/fill-again.test.js.
+// by itself", the rule #4853 gives a restored job. A job whose Submit was pressed without a confirmation is refused before anything changes. Guard: test/unit/main/fill-again.test.js.
 import {pressedUnsure} from '../renderer/ready-groups.js';
 
 const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
