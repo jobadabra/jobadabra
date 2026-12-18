@@ -60,3 +60,11 @@ test('a market answer that comes after the person typed is not applied (Codex re
   assert.equal(settledMarket('Salary expectation, United Kingdom', true), '');
   assert.equal(settledMarket('', false), '');
 });
+
+test('the judged market is matched as it was sent: spaces collapsed and cut at 120 characters (review of #4930)', () => {
+  const spaced = {label: 'Salary expectation,  United Kingdom', value: '90000 GBP/year gross', key: 'uk-spaced'};
+  const long = {label: `Salary expectation, United Kingdom ${'x'.repeat(120)}`, value: '91000 GBP/year gross', key: 'uk-long'};
+  const london = {location: 'London', work_mode: 'hybrid'};
+  assert.equal(salaryForJob(question, london, [spaced], 'Salary expectation, United Kingdom').answerKey, 'uk-spaced');
+  assert.equal(salaryForJob(question, london, [long], long.label.slice(0, 120)).answerKey, 'uk-long');
+});

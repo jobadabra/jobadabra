@@ -3,6 +3,8 @@ import {salaryUnits, splitSalary} from './question-values.js';
 
 const words = value => String(value ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') || '';
 const marketsOf = job => [...new Set(String(job?.location || '').split(/[,·]/).map(words).filter(Boolean))];
+// A label as lib/salary-markets.js sends and returns it (spaces collapsed, at most 120 characters): the judged market is compared in that form (review of #4930).
+const sent = text => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
 const applies = (label, market) => label.endsWith(` ${market}`) || label.startsWith(`${market} salary`);
 
 /**
@@ -24,7 +26,7 @@ export function salaryForJob(question, job, facts = [], market = '') {
     if (matches.length > 1) return empty;
     if (matches.length === 1) return use(matches[0]);
   }
-  const judged = market ? facts.filter(fact => fact.label === market) : [];
+  const judged = market ? facts.filter(fact => sent(fact.label) === sent(market)) : [];
   return judged.length === 1 ? use(judged[0]) : empty;
 }
 
