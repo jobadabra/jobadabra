@@ -86,7 +86,7 @@ export function install({realNodeLists: strict = false} = {}) {
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
     dispatchEvent(event) { for (const fn of this.listeners[event.type] || []) fn(event); return true; },
     getElementById: id => body.all().find(node => node.id === id) || null, querySelector: s => body.querySelector(s), querySelectorAll: s => body.querySelectorAll(s)};
-  globalThis.window = {pilot: {}, addEventListener() {}, matchMedia: () => ({matches: false, addEventListener() {}})};
+  globalThis.window = {pilot: {}, addEventListener() {}, dispatchEvent() { return true; }, matchMedia: () => ({matches: false, addEventListener() {}})};
   globalThis.localStorage = {getItem: () => null, setItem() {}};
   return body;
 }
