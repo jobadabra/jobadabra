@@ -39,7 +39,7 @@ export function paintPickBar(redraw, toast) {
     select.addEventListener('click', () => (selecting ? leave(redraw) : (selecting = true, redraw())));
     // Esc leaves Select mode like Cancel; an open dialog or a field being typed in keeps its own Esc.
     document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !selecting || event.defaultPrevented || document.querySelector('dialog[open]') || document.getElementById('job-drawer-layer')?.hidden === false || event.target?.closest?.('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
+      if (event.key !== 'Escape' || !selecting || event.defaultPrevented || document.querySelector('dialog[open]') || document.querySelector('.job-drawer-layer:not([hidden])') || event.target?.closest?.('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
       leave(redraw);
     });
   }
