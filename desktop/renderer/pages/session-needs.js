@@ -217,7 +217,7 @@ export function emptyRow(label, item) {
   const more = /^\d+ more fields?$/.test(label), name = label.replace(/^\s*\*\s*|\s*\*\s*$/g, '');
   body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : name), el('span', 'ss-need-desc small', more
     ? t('pagesDynamicSessionReports.stillEmpty')
-    : draftNote(state, label) || reasonFor(state, label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
+    : draftNote(state, label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
   actions.append(more ? smallButton(t('pagesSession.openForm'), 'secondary is-review', event => openForm(item, event.currentTarget))
     : smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
   li.append(badge(), body, actions);
