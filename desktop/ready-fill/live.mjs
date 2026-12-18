@@ -20,6 +20,32 @@ const OPTIONS_OF = "function () { const l = this.labels?.[0]?.cloneNode(true); l
 // The person's pick, set the way a page hears it: the native value setter (a framework's own setter would swallow it), then input and change.
 const CHOOSE = "function (value) { if (![...this.options].some(o => o.value === value && !o.disabled)) return false; this.focus(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(this, value); this.dispatchEvent(new Event('input', {bubbles: true})); this.dispatchEvent(new Event('change', {bubbles: true})); return true; }";
 
+// Why (18 Dec 2026, QA N10): check the focused control before Chromium can filter a formatted paste into a different number.
+const PASTE_FIELD = `(() => {
+  let field = document.activeElement;
+  while (field) {
+    const inner = field.shadowRoot?.activeElement || field.contentDocument?.activeElement;
+    if (!inner) break;
+    field = inner;
+  }
+  if (!field || field.disabled || field.readOnly) return '';
+  if (field.isContentEditable || field.tagName === 'TEXTAREA') return 'text';
+  if (field.tagName !== 'INPUT') return '';
+  if (field.type === 'number') return 'number';
+  if (field.type === 'text' && ['numeric', 'decimal'].includes(field.inputMode)) return field.inputMode;
+  return ['text', 'email', 'tel', 'url', 'search'].includes(field.type) ? 'text' : '';
+})()`;
+const PLAIN_NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
+async function pasteIntoField(cdp, text) {
+  if (typeof text !== 'string' || !text || text.length > 10000) return 'field';
+  const {result} = await cdp.send('Runtime.evaluate', {expression: PASTE_FIELD, returnByValue: true});
+  const kind = result?.value;
+  if (!kind) return 'field';
+  if (kind !== 'text' && !(kind === 'numeric' ? /^\d+$/ : PLAIN_NUMBER).test(text)) return 'number';
+  await cdp.send('Input.insertText', {text});
+  return '';
+}
+
 const FACTS_MS = 500;
 // What the viewer draws over the picture, read from the page's structure only (never judged here): how many fields, how many hold a value, the required
 // ones still empty (each a box as a share of the viewport, so any picture size maps it) and the field being typed in. A radio group is one field.
@@ -204,7 +230,13 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: CHOOSE, arguments: [{value: message.value}], returnByValue: true});
     if (result?.value === true) onEdited();
   };
+  const paste = async text => {
+    const reason = await pasteIntoField(cdp, text);
+    if (reason) send('paste-rejected', {reason});
+    else onEdited();
+  };
   const handle = async message => {
+    if (message?.t === 'paste') return paste(message.text);
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') {

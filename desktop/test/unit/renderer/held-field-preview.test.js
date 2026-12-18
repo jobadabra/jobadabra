@@ -26,6 +26,7 @@ globalThis.window.pilot = new Proxy({
   state: async () => ({settings: {}}),
   reviewFocus: async (id, label) => { calls.push(['focus', id, label]); return focusResult; },
   liveOpen: async id => { calls.push(['open', id]); return {ok: true}; },
+  liveInput: async (id, message) => calls.push(['input', id, message]),
   livePage: async id => { calls.push(['page', id]); return pageResult; },
   sessionFillAgain: async () => assert.fail('the field shortcut must not trigger recovery'),
   sessionReopen: async () => assert.fail('a held form must never be reopened in Chrome'),
@@ -112,4 +113,29 @@ test('an inconclusive tab check preserves the live card and does not offer recov
   assert.deepEqual(calls, [['focus', 'held', 'Work location'], ['page', 'held']]);
   assert.notEqual(doc.getElementById('ss-actions').querySelector('button.primary')?.textContent, 'Fill it again');
   assert.ok(doc.querySelector('.live-view'));
+});
+
+
+test('the watched field forwards clipboard text once and leaves native paste shortcuts available', async t => {
+  t.after(closeLive);
+  const notices = [];
+  renderLive(item, {toast: (...args) => notices.push(args)});
+  await showInForm(item, 'Work location');
+  const screen = doc.querySelector('.live-screen');
+  calls.length = 0;
+  const cancelKey = () => assert.fail('the shortcut must reach native paste');
+  for (const modifier of [{metaKey: true}, {ctrlKey: true}, {shiftKey: true, key: 'Insert'}]) {
+    screen.dispatch('keydown', {key: 'v', ...modifier, preventDefault: cancelKey});
+    screen.dispatch('keyup', {key: 'v', ...modifier, preventDefault: cancelKey});
+  }
+  for (const text of ['Alpha\nBeta', '1250', 'USD 1,250 / year']) {
+    screen.dispatch('paste', {clipboardData: {getData: kind => kind === 'text/plain' ? text : ''}});
+  }
+  assert.deepEqual(calls, ['Alpha\nBeta', '1250', 'USD 1,250 / year'].map(text => ['input', 'held', {t: 'paste', text}]));
+  liveEvent({session: 'another-session', message: {kind: 'paste-rejected', reason: 'number'}});
+  assert.equal(notices.length, 0);
+  liveEvent({session: 'held', message: {kind: 'paste-rejected', reason: 'number'}});
+  assert.deepEqual(notices.map(([title, body]) => [title, body]), [
+    ["Couldn't paste", 'Paste a plain number without currency or grouping separators.'],
+  ]);
 });

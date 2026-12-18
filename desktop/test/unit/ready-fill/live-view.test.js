@@ -60,6 +60,26 @@ test('the person\'s mouse and keys reach the page; anything else never does', as
   assert.equal(after.some(([method]) => method === 'Runtime.evaluate'), false, 'no message runs code in the page, and none presses a button by its words');
 });
 
+test('paste inserts text and plain numbers once, but does not insert formatted text into a number field', async () => {
+  let field = {tagName: 'TEXTAREA'};
+  const f = fakes({evaluate: expression => ({result: {value: runInNewContext(expression, {document: {activeElement: field}})}})});
+  let edits = 0;
+  // The initial facts read needs a viewport and DOM, which are outside this focused-control fixture.
+  await attachLive(f.channel, f.cdp, {onEdited: () => { edits += 1; }});
+  await f.message({t: 'paste', text: 'Alpha\nBeta'});
+  field = {tagName: 'INPUT', type: 'number'};
+  await f.message({t: 'paste', text: '1250'});
+  await f.message({t: 'paste', text: 'USD 1,250 / year'});
+  field = {tagName: 'BUTTON', type: 'submit'};
+  await f.message({t: 'paste', text: 'no focused text field'});
+  assert.deepEqual(f.calls.filter(([method]) => method === 'Input.insertText'), [
+    ['Input.insertText', {text: 'Alpha\nBeta'}], ['Input.insertText', {text: '1250'}],
+  ]);
+  assert.deepEqual(f.sent.filter(message => message.kind === 'paste-rejected').map(message => message.reason), ['number', 'field']);
+  assert.equal(edits, 2);
+  f.close();
+});
+
 test('only input that can edit the page requests a recovery checkpoint', async () => {
   const f = fakes();
   let edits = 0;
