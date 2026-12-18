@@ -44,10 +44,10 @@ export function createAutoLine({client, reserve, stopped = async () => false, se
     const judged = judgments.get(body.proof);
     if (!judged || now() - judged.at > JUDGMENT_MS) return {ok: false, recheck: true};
     judgments.delete(body.proof);
-    const proof = {...judged.answer, signature: judged.signature, page: judged.page, requiredComplete: body.requiredComplete === true, factsOnly: body.factsOnly === true, safe: body.safe === true && judged.answer.confidence >= 0.9};
+    const proof = {...judged.answer, signature: judged.signature, page: judged.page, requiredComplete: body.requiredComplete === true, factsOnly: body.factsOnly === true, pageCurrent: body.pageCurrent === true, safe: body.safe === true && judged.answer.confidence >= 0.9};
     own.proof = proof;
     if (proof.botCheck) return handOver('bot_check', 'captcha_runtime');   // words-ok: our own hand-off reason id, not page knowledge
-    if (proof.step === 'middle') return proof.answer === 'ready' && proof.requiredComplete && proof.safe ? {ok: true, continue: true} : handOver('incomplete_or_uncertain');
+    if (proof.step === 'middle') return proof.answer === 'ready' && proof.requiredComplete && proof.safe && proof.pageCurrent ? {ok: true, continue: true} : handOver('incomplete_or_uncertain');
     // Why (10 Nov 2026, cs 3/4): as the Mac's store (background-apply-store.js ready): a page judged ready again with another signature starts its wait again.
     if (proofOk(proof) && (proof.signature !== own.signature || !own.readyAt)) { own.signature = proof.signature; own.readyAt = now(); }
     // A Stop the site heard ends the job unreported, as a stopped fill. The site's /reserve takes only a live row, so a Stop that crosses this check still never presses.

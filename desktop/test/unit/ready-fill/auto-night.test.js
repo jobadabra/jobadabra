@@ -60,7 +60,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
     const page = await opened(command);
     const judged = await call('/extension/account-judge', {phase: 'form', sketch, background: context});
     if (!judged.background?.proof) { await call('/extension/background-apply', {...context, action: 'manual', reason: 'judgment_unavailable'}); return; }
-    const permit = await call('/extension/background-apply', {...context, action: 'ready', proof: judged.background.proof, requiredComplete: true, factsOnly: true, safe: true});
+    const permit = await call('/extension/background-apply', {...context, action: 'ready', proof: judged.background.proof, requiredComplete: true, pageCurrent: true, factsOnly: true, safe: true});
     seen.permits.push(permit);
     if (permit.manual) { await call('/extension/background-apply', {...context, action: 'manual', reason: permit.reason}); return; }
     if (!permit.submit) return;
@@ -106,7 +106,7 @@ const lineFor = (reserve, more = {}) => {
     confirm: async () => ({confirmation: true}), ...more});
   line.begin(job('j1'));
   const context = {owner: AUTO_OWNER, session: 's-j1'};
-  const ready = async () => line.background({...context, action: 'ready', proof: (await line.formJudge({phase: 'form', sketch: SKETCH, background: context})).background.proof, requiredComplete: true, safe: true});
+  const ready = async () => line.background({...context, action: 'ready', proof: (await line.formJudge({phase: 'form', sketch: SKETCH, background: context})).background.proof, requiredComplete: true, pageCurrent: true, safe: true});
   return {line, context, ready};
 };
 const later = (value, ms = 30) => new Promise(resolve => setTimeout(() => resolve(value), ms));
@@ -204,7 +204,7 @@ test('the item\'s own wait holds the press; the recheck after it presses, and a 
   line.begin(each);
   const ask = async n => {
     const proof = (await line.formJudge({phase: 'form', sketch: {...SKETCH, n: answers[n].signature}, background: context})).background.proof;
-    const permit = await line.background({...context, action: 'ready', proof, requiredComplete: true, safe: true});
+    const permit = await line.background({...context, action: 'ready', proof, requiredComplete: true, pageCurrent: true, safe: true});
     judged.push(permit.submit ? 'pressed' : 'waiting');
     return permit;
   };

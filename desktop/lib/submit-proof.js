@@ -4,11 +4,14 @@
 import {STARTABLE_STAGES} from './apply-eligibility.js';
 
 /**
- * Pure: true when the form judge's proof says the page may be sent: its last step, every required field filled, safe, a named sending control and a page signature.
+ * Pure: true when the final step is complete, safe and has a unique named sending control. Automatic sends also require the page to match what the judge saw.
  * The bot check is not read here: each caller refuses anything but an explicit `botCheck: false` with its own reason.
  */
-export function proofOk(proof) {
+export function proofOk(proof, automatic = true) {
+  // Why (18 Dec 2026, QA N01): a ready verdict may contradict its own missing-answer or blocker fields. An older extension cannot attest to a fresh send check.
   return proof?.answer === 'ready' && proof.step === 'final' && proof.requiredComplete === true && proof.safe === true &&
+    !proof.needs && !proof.needsKind && !proof.blockedKind && !proof.nextControl && !proof.loginWall && !proof.accountCreation &&
+    (!automatic || proof.pageCurrent === true) &&
     typeof proof.submitControl === 'string' && !!proof.submitControl.trim() && typeof proof.signature === 'string' && !!proof.signature;
 }
 

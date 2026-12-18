@@ -248,3 +248,15 @@ test('manual letter reveal fills once; a rejected letter and missing setup retai
     } finally { window.close(); }
   }
 });
+
+test('a requested cover letter with unfinished placeholders marks the page unsafe to send', {skip: !JSDOM}, async t => {
+  const window = page('<form><label for="letter">Cover letter</label><textarea id="letter"></textarea></form>');
+  t.after(() => window.close());
+  const status = {state: 'invalid', ready: false, reason: 'The cover letter still has placeholders to complete.', action: 'Complete cover letter'};
+  const result = await window.__jobadabraExtensionFill([], {}, {coverLetterStatus: status});
+  assert.ok(result.todo.some(item => item.includes(status.reason)));
+  assert.ok(window.document.documentElement.hasAttribute('data-jobadabra-letter-pending'));
+  window.document.getElementById('letter').value = 'I am applying for the fictional role.';
+  await window.__jobadabraExtensionFill([], {}, {coverLetterStatus: status});
+  assert.ok(!window.document.documentElement.hasAttribute('data-jobadabra-letter-pending'));
+});

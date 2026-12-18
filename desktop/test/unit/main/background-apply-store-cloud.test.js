@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 
 const config = {mode: 'auto', chosenAt: '2026-10-27T10:00:00Z', autoConfirmedAt: '2026-10-27T10:00:01Z', auto: {waitMin: 0}};
-const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, factsOnly: true, safe: true, botCheck: false, signature: 'page-1'};
+const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, pageCurrent: true, factsOnly: true, safe: true, botCheck: false, signature: 'page-1'};
 function rig() {
   let time = Date.parse('2026-10-27T12:00:00Z'), id = 0;
   const apps = new Map(), sections = new Map(), events = [];

@@ -3,6 +3,7 @@
 // data-jobadabra-needs, which the panel shows instead of "Ready". It only ever VETOES a ready claim: it never accepts a consent, never presses Submit, and without AI nothing changes.
 // The answer is kept per tab for the sketch it was given (asked again only when the page changed), one look at a time. Guards: app-core/test/form-ready.test.js, desktop/test/unit/main/form-judge.test.js.
 import {backgroundContext, backgroundFormReady} from './background-apply.js';
+import {submissionPage} from './background-submit.js';
 import {apiFor, gaveUpOn, settings} from './flow.js';
 import {decide} from './log.js';
 import {flagAccount} from './account-fill.js';
@@ -99,10 +100,11 @@ async function noAnswer(tab, frameId, sig, silent) {
 const nextStepPressed = (pressed, tab, before, frameId) => { if (pressed) readNextStep(tab, before, frameId).catch(() => {}); };
 
 // The page as the judge reads it, once the files we attached show on it (timing.fileMs at most).
-async function settledSketch(tabId, frameId) {
-  const files = await attachedFilesShown(tabId, frameId, 'MAIN', timing.fileMs);
+async function settledSketch(tab, frameId, mode) {
+  const files = await attachedFilesShown(tab.id, frameId, 'MAIN', timing.fileMs);
   if (files?.waited) decide('upload', files.shown ? 'waited until the attached file showed' : 'the attached file never showed: judged without it', {ms: files.waited});
-  return sketchOf(tabId, frameId, 'MAIN');
+  const inspected = mode === 'auto' ? await run(tab, frameId, submissionPage, ['inspect', {mode}], 'MAIN') : null;
+  return {sketch: await sketchOf(tab.id, frameId, 'MAIN'), seal: inspected?.seal};
 }
 
 async function askForm(tab, frameId, again = false) {
@@ -112,7 +114,8 @@ async function askForm(tab, frameId, again = false) {
   try {
     const config = await settings();
     if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return;   // your own Worker: no app to ask
-    const sketch = await settledSketch(tab.id, frameId);   // with the one control reader loaded first (judge-sketch.js)
+    const background = await backgroundContext(tab.id);
+    const {sketch, seal} = await settledSketch(tab, frameId, background?.mode);   // with the one control reader loaded first (judge-sketch.js)
     if (!sketch) return;
     sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
     const sig = sigOf(sketch);
@@ -120,7 +123,7 @@ async function askForm(tab, frameId, again = false) {
     if (judged.get(tab.id) === sig) return;   // the page is as it was when it was judged: the flag stays as it is
     const silent = unanswered.get(tab.id);
     if (silent?.sig === sig && silent.n >= MAX_NO_ANSWER) return;   // asked enough times without an answer: the same page is not asked again
-    const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background: await backgroundContext(tab.id)})}).catch(() => null);
+    const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(() => null);
     if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent); return; }   // no AI or no answer: the panel keeps its own count
     unanswered.delete(tab.id);
     judged.set(tab.id, sig);
@@ -131,7 +134,7 @@ async function askForm(tab, frameId, again = false) {
     await run(tab, frameId, flagAccount, [answer.answer === 'blocked' ? blockedWords(answer.blockedKind) : answer.answer === 'needs_person' ? answer.needs || '' : null]);
     await run(tab, frameId, markFormStep, [stepMark(answer)]);   // the panel words a filled middle step "Ready to continue" (panel-review-view.js)
     if (answer.answer === 'blocked') decide('fill', `the page is blocked after the fill: ${answer.blockedKind || 'overlay'}`, {host});   // the fill log and the smoke verdict read this line
-    if (await backgroundFormReady(tab, frameId, answer)) return;
+    if (await backgroundFormReady(tab, frameId, answer, seal)) return;
     // The site's own error about what was entered, on a phone number: it is typed again in another writing the AI names from the error text (format-retry.js, at most twice), then the page is judged anew.
     if (answer.answer === 'blocked' && answer.blockedKind === 'error' && await retryRefusedFormats(tab, frameId, config)) { setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, again).catch(() => {}); }, 2500); return; }
     if (answer.answer === 'blocked' && !again) setTimeout(() => { judged.delete(tab.id); askForm(tab, frameId, true).catch(() => {}); }, timing.recheckMs);

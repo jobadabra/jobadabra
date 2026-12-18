@@ -52,7 +52,11 @@ export async function judgeForm(client, raw) {
     if (response.stop_reason === 'max_tokens') return {error: 'cut off'};
     const found = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '');
     if (!['ready', 'needs_person', 'blocked', 'unsure'].includes(found?.answer)) return {error: 'not an answer'};
-    const blocked = found.answer === 'blocked', robot = found.bot_check === true, said = robot && found.answer === 'ready' ? 'needs_person' : found.answer;   // a ready that names a robot check is the person's
+    // Why (18 Dec 2026, QA N01): a ready verdict may name a blocker that the display fields below discard (e.g. a required question the sketch did not read).
+    const conflict = found.answer === 'ready' && (found.needs || found.needs_kind || found.blocked_kind || found.login_wall === true ||
+      found.account_to_create === true || (found.step === 'final' && found.next_control));
+    const blocked = found.answer === 'blocked', robot = found.bot_check === true;
+    const said = robot && found.answer === 'ready' ? 'needs_person' : conflict ? 'unsure' : found.answer;   // a ready that names a robot check is the person's
     return {answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
       confidence: Math.max(0, Math.min(1, Number(found.confidence) || 0)),
       step: ['middle', 'final'].includes(found.step) ? found.step : 'unsure', nextControl: found.step === 'middle' ? listedButton(found.next_control, sketch) : '',
