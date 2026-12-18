@@ -8,6 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
+import {formUrl} from './form-address.js';
+import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
 import {writePrivate} from './private-file.js';
@@ -17,16 +19,31 @@ const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
 const SESSION = /^[\w-]{1,64}$/;
 const keyOf = answer => `${answer.field}\n${answer.label}`;
 
+// Why (18 Dec 2026, QA N16): query values can identify roles that use the same form path.
+function restoreKey(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    if (markedSession(url) || parsed.hash === '#jobpilotto-fill') parsed.hash = '';
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+  } catch { return ''; }
+}
+
 /**
  * Pure: the next kept form from the last one (or null) and a fresh read of its tab (live.mjs handoffOf). The answers add up across a form's steps, a newer value for
- * the same field and question replacing the older; the first address read is where a reopened form starts. A LinkedIn page keeps no cookies.
+ * the same field and question replacing the older, and a captured blank removing it. The first address read is where a reopened form starts. A LinkedIn page keeps no cookies.
  */
 export function merged(old, {session, jobUrl, handoff}, at) {
   const page = String(handoff?.url || '');
   const answers = new Map((old?.answers || []).map(each => [keyOf(each), each]));
-  for (const each of answersFromSnapshot(handoff?.snapshot?.fields)) { answers.delete(keyOf(each)); answers.set(keyOf(each), each); }
+  for (const each of answersFromSnapshot(handoff?.snapshot?.fields, {includeClears: true})) {
+    answers.delete(keyOf(each));
+    if (each.answer.value !== '') answers.set(keyOf(each), each);
+  }
   const linkedin = linkedinAddress(jobUrl) || linkedinAddress(page) || linkedinAddress(old?.start);
-  return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since || at, at, addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
+  // Older builds still read addresses on a rollback. This build only trusts the complete URLs in pages.
+  return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
+    addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
+    pages: [...new Set([...(old?.pages || []), restoreKey(page)].filter(Boolean))],
     cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: [...answers.values()].slice(-MAX_ANSWERS)};
 }
 
@@ -44,7 +61,6 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const stale = (session, kept) => { if (fresh(kept) && kept.sealed && !signedIn(kept)) write(session, {...kept, sealed: ''}); return kept; };
   const read = session => { const kept = stale(session, load(session)); return fresh(kept) ? {...kept, sealed: undefined, cookies: opened(kept)} : null; };
   const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
-  const all = () => sessions().map(read).filter(Boolean);
   function save(session, jobUrl, handoff) {
     if (!file(session) || !handoff?.url) return null;
     const next = merged(read(session), {session, jobUrl, handoff}, now());
@@ -62,16 +78,27 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     for (const session of sessions()) stale(session, load(session));
     return sessions().filter(session => !fresh(load(session))).map(forget).length;
   }
-  const byJob = url => all().find(kept => pageKey(kept.jobUrl) === pageKey(url)) || null;
-  /** The fill's questions on a page a kept form passed (its addresses or its job's own), answered as the night's are; null when none holds it. */
+  // A later capture in an older session must never outrank a newer session. Ties provide no order.
+  function byJob(key) {
+    if (!key) return null;
+    const candidates = sessions().map(load).filter(kept => kept?.version === 1 && restoreKey(kept.jobUrl) === key);
+    candidates.sort((a, b) => b.since - a.since);
+    const [newest, previous] = candidates;
+    return fresh(newest) && Number.isFinite(newest.since) && (!previous || newest.since > previous.since) ? newest : null;
+  }
+  /** Match from the named session on its own page, or the newest session for an exact role URL. Return null when the identity or answer is missing. */
   function answersFor(url, fields) {
-    const key = pageKey(url);
-    const kept = key ? all().find(each => each.addresses.includes(key) || pageKey(each.jobUrl) === key) : null;
-    return kept?.answers.length ? matchAnswers(kept.answers, fields) : null;
+    const key = restoreKey(url), session = markedSession(url);
+    if (!key) return null;
+    const kept = session ? load(session) : byJob(key);
+    if (!fresh(kept)) return null;
+    // Legacy path-only addresses cannot prove page identity. The full start and job URL on those files still can.
+    if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key))) return null;
+    return Array.isArray(kept.answers) && kept.answers.length ? matchAnswers(kept.answers, fields) : null;
   }
   /** One job's kept form, by its session id or its job address: {session, start, answers}, or null. Also "Fill it again" on a closed page reads it. */
   function keptAnswers(sessionOrUrl) {
-    const kept = read(sessionOrUrl) || byJob(sessionOrUrl);
+    const kept = read(sessionOrUrl) || byJob(restoreKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
   return {save, read, forget, sweep, answersFor, keptAnswers};
