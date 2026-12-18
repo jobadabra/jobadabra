@@ -11,7 +11,7 @@ import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
-import {CHECK_LIMIT_MS, settleAttempt} from '../use-attempt.js';
+import {armCheck, settleAttempt} from '../use-attempt.js';
 
 // What the row needs besides the form's report, asked once per window and kept: your details, the CV's proposals, and which detail a
 // label asks for (Claude reads the labels the extension doesn't know: lib/contact-keys.js).
@@ -54,7 +54,7 @@ const picks = rowPicks();   // a redraw builds a new box: what the person chose 
 const timers = new Map();
 function lastAttempt(item, label, key) {
   const tried = used.get(key), next = settleAttempt(tried, reviewStates.get(item.id), label);
-  if (next?.state === 'waiting' && !timers.has(key)) timers.set(key, setTimeout(() => { timers.delete(key); renderSessionPage(); }, Math.max(0, (next.at || Date.now()) + CHECK_LIMIT_MS - Date.now())));
+  if (next?.state === 'waiting') armCheck(timers, key, next.at || Date.now(), renderSessionPage);
   if (next === tried) return tried;
   const settled = next.state === 'failed' ? {...next, error: t(next.timedOut ? 'pagesSession.checkTookLong' : 'pagesSession.fillFailed')} : next;
   used.set(key, settled);
@@ -92,7 +92,9 @@ export function proposedRow(item, label, proposal) {
     use.disabled = input.disabled = true;
     note.textContent = t('pagesCommon.checking');
     const report = reviewStates.get(item.id);
-    used.set(key, {state: 'waiting', value, at: Date.now(), report});
+    const at = Date.now();
+    used.set(key, {state: 'waiting', value, at, report});
+    armCheck(timers, key, at, renderSessionPage);   // the limit runs even when nothing redraws while the fill is awaited
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
     if (!filled?.ok) {

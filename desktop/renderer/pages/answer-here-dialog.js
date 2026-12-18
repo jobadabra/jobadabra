@@ -21,7 +21,7 @@ export function askAnswerHere(question, job = {}) {
   head.append(title, close);
   foot.append(chrome, save);
   const which = [job.company, job.title].filter(Boolean).join(' · ');
-  box.append(head, ...(which ? [el('p', 'small muted answer-here-job', which)] : []), input, foot);
+  box.append(head, ...(which ? [el('p', 'small muted', which)] : []), input, foot);
   document.body.append(box);
   box.showModal();
   input.focus();

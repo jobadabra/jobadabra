@@ -5,6 +5,8 @@
 /** How long a value may stay "Checking…" before the row says so and lets the person try again. */
 export const CHECK_LIMIT_MS = 20000;
 
+// A real report of the form carries its list of empty fields; one without (a partial or refreshed state) proves nothing (Claude review on #4926).
+const isReport = report => Array.isArray(report?.pending) || Array.isArray(report?.missing);
 const emptyIn = report => [...(report?.pending || report?.missing || []), ...(report?.optional || [])];
 
 /**
@@ -14,7 +16,7 @@ const emptyIn = report => [...(report?.pending || report?.missing || []), ...(re
  */
 export function settleAttempt(tried, reported, label, now = Date.now()) {
   if (!tried) return tried;
-  const fresh = !!reported && reported !== tried.report;
+  const fresh = isReport(reported) && reported !== tried.report;
   if (tried.state === 'waiting') {
     if (fresh && !emptyIn(reported).includes(label)) return {...tried, state: 'filled', kept: false, report: reported};
     if (now - (tried.at || now) >= CHECK_LIMIT_MS) return {...tried, state: 'failed', timedOut: true};
@@ -22,4 +24,13 @@ export function settleAttempt(tried, reported, label, now = Date.now()) {
   }
   if (tried.state === 'filled' && fresh && emptyIn(reported).includes(label)) return {...tried, state: 'failed'};
   return tried;
+}
+
+/**
+ * Arms one redraw for a field's time limit (per `key`, at most one at a time): when it fires, settleAttempt turns a still-waiting row into the recoverable error. Armed at the Use press,
+ * not only on a redraw: a fill that never answers and never redraws must still end (Codex review on #4926). `at`: when Use was pressed; `later`: setTimeout (a test passes its own).
+ */
+export function armCheck(timers, key, at, redraw, {now = Date.now(), later = setTimeout} = {}) {
+  if (timers.has(key)) return;
+  timers.set(key, later(() => { timers.delete(key); return redraw(); }, Math.max(0, at + CHECK_LIMIT_MS - now)));
 }

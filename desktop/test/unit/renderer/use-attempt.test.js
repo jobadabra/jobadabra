@@ -2,8 +2,9 @@
 // Why (owner's 0.9.71 retest, 18 Dec 2026, A02): on 9fin, Use on the last numeric field left the editor disabled on "Checking…" after the form had the value and the app had
 // recorded 0 left (the fill's answer took 18.2 s); only closing and reopening the drawer cleared it.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
-import {CHECK_LIMIT_MS, settleAttempt} from '../../../renderer/use-attempt.js';
+import {CHECK_LIMIT_MS, armCheck, settleAttempt} from '../../../renderer/use-attempt.js';
 
 const LABEL = 'Expected salary (GBP)';
 const atPress = {pending: [LABEL]};
@@ -30,4 +31,22 @@ test('a filled row that a fresh report lists as empty again reads as failed (as 
   assert.equal(settleAttempt(filled, {pending: []}, LABEL, 5000).state, 'filled');
   assert.equal(settleAttempt(filled, atPress, LABEL, 5000).state, 'filled', 'the same report as at the press');
   assert.equal(settleAttempt(undefined, atPress, LABEL, 5000), undefined);
+});
+
+test('only a real report settles a waiting row: one with no pending or missing list proves nothing (Claude review on #4926)', () => {
+  assert.equal(settleAttempt(waiting, {proposals: []}, LABEL, 3000).state, 'waiting');
+  assert.equal(settleAttempt(waiting, {missing: []}, LABEL, 3000).state, 'filled');
+});
+
+test('the time limit is armed when Use is pressed, so a fill that never answers and never redraws still ends (Codex review on #4926)', () => {
+  const timers = new Map(), armed = [];
+  const later = (fn, ms) => { armed.push({fn, ms}); return armed.length; };
+  armCheck(timers, 'job|salary', 1000, () => 'redrawn', {now: 1000, later});
+  armCheck(timers, 'job|salary', 1000, () => 'redrawn', {now: 1500, later});
+  assert.equal(armed.length, 1, 'once per field');
+  assert.equal(armed[0].ms, CHECK_LIMIT_MS);
+  assert.equal(armed[0].fn(), 'redrawn');
+  assert.equal(timers.has('job|salary'), false, 'the fired timer is forgotten');
+  const source = fs.readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
+  assert.ok(source.indexOf('armCheck(timers, key') < source.indexOf('await window.pilot.sessionFillField'), 'armed before the fill is awaited');
 });
