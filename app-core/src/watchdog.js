@@ -34,12 +34,24 @@ export function dueStarts(now = new Date(), {hours = 26, grace = GRACE_MIN, cron
   return [...latest.values()].sort((a, b) => a.workflow.localeCompare(b.workflow) || Boolean(a.night) - Boolean(b.night));
 }
 
+const windowOf = ({at}) => [Date.parse(at) - 120000, Date.parse(at) + WINDOW_MIN * 60000];
+
+/** Filter before GitHub paginates. A workflow can have several independent slots in the same day. */
+export function runsBySlot(due, list) {
+  const runs = {};
+  for (const item of due) {
+    const created = windowOf(item).map(time => new Date(time).toISOString().slice(0, 19) + 'Z').join('..');
+    (runs[item.workflow] ??= []).push(...list(item.workflow, created));
+  }
+  return runs;
+}
+
 // A run is that start when it carries the on-time title, or was started by hand-or-API (workflow_dispatch) in the minutes after the slot.
 export function startedAt(due, runs = []) {
-  const from = Date.parse(due.at), to = from + WINDOW_MIN * 60000;
+  const [from, to] = windowOf(due);
   return runs.find(run => {
     const created = Date.parse(run.createdAt);
-    return created >= from - 120000 && created <= to && (run.displayTitle === TITLES[due.workflow] || run.displayTitle?.startsWith(`Night burn-in ${due.night || '-'} `) || run.event === 'workflow_dispatch');
+    return created >= from && created <= to && (run.displayTitle === TITLES[due.workflow] || run.displayTitle?.startsWith(`Night burn-in ${due.night || '-'} `) || run.event === 'workflow_dispatch');
   }) || null;
 }
 

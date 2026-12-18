@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {TITLES} from '../src/scheduler.js';
-import {dueStarts, fires, issueBody, keyOf, missingStarts, recoveredComment, ROUND_STALE_MIN, roundFromIssue, staleRound, startedAt} from '../src/watchdog.js';
+import {dueStarts, fires, issueBody, keyOf, missingStarts, recoveredComment, ROUND_STALE_MIN, roundFromIssue, runsBySlot, staleRound, startedAt} from '../src/watchdog.js';
 
 const at = iso => new Date(iso);
 
@@ -80,4 +80,22 @@ test('a round the read could not judge keeps what the open issue says about it: 
   assert.equal(kept.round, true);
   assert.equal(roundFromIssue(issueBody([{workflow: 'e2e.yml', cron: '47 21,23,1 * * *', at: '2026-11-01T01:47:00.000Z'}], {checked: '2026-11-01T12:23:00Z'})), null, 'an issue about starts only has no round to keep');
   for (const none of [undefined, null, '', 'no marker']) assert.equal(roundFromIssue(none), null);
+});
+
+test('a busy workflow keeps both scheduled starts beyond the latest 100 runs (#4889)', () => {
+  const due = dueStarts(at('2026-12-18T19:00:00Z')).filter(item => item.workflow === 'e2e.yml');
+  const history = [
+    ...Array(101).fill({createdAt: '2026-12-18T12:00:00Z', event: 'workflow_dispatch'}),
+    {createdAt: '2026-12-18T05:30:56Z', event: 'workflow_dispatch'},
+    {createdAt: '2026-12-18T01:47:31Z', event: 'workflow_dispatch'},
+  ];
+  const runs = runsBySlot(due, (workflow, created) => {
+    assert.equal(workflow, 'e2e.yml');
+    if (!created) return history.slice(0, 100);
+    const [from, to] = created.split('..').map(Date.parse);
+    return history.filter(run => Date.parse(run.createdAt) >= from && Date.parse(run.createdAt) <= to).slice(0, 100);
+  });
+  assert.equal(runs['e2e.yml'].length, 2);
+  assert.deepEqual(missingStarts(due, runs), []);
+  assert.deepEqual(missingStarts(due, {'e2e.yml': runs['e2e.yml'].slice(1)}), [due[0]]);
 });
