@@ -103,7 +103,7 @@ export function proposedRow(item, label, proposal) {
       renderSessionPage();
       return;
     }
-    if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
+    // A row the form's report already settled as filled (lastAttempt) still goes on: a contact detail is saved below for every later form (Codex review on #4926).
     noteUse(item.id, proposal.source, proposal.value && value === String(proposal.value).trim() ? 'used' : 'edited');
     let kept = filled.remembered === true;
     if (proposal.key) {

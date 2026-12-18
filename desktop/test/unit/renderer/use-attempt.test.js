@@ -77,5 +77,6 @@ test('a new Use re-arms the limit for its own attempt, even while the old attemp
 test('the fill\'s own failure wins over a row a report already settled as filled (Claude review on #4926)', () => {
   const source = fs.readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
   const press = source.slice(source.indexOf('await window.pilot.sessionFillField'));
-  assert.ok(press.indexOf('if (!filled?.ok)') < press.indexOf("used.get(key)?.state === 'filled'"), 'a failed fill is shown before the settled row is kept');
+  assert.ok(press.indexOf('if (!filled?.ok)') < press.indexOf('saveContactField'), 'a failed fill is shown before anything else');
+  assert.doesNotMatch(press.slice(0, press.indexOf('saveContactField')), /state === 'filled'\) \{[^}]*return/, 'a row already settled still saves the contact detail (Codex review on #4926)');
 });
