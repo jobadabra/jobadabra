@@ -75,6 +75,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       }
       if (!(mode === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage))) throw Object.assign(new Error('This job is not eligible to start another application.'), {code: 'NOT_ELIGIBLE'});   // the picker's rule too (lib/apply-eligibility.js); Full automation is as strict as its submit gate: a job with no stage never queues
       if (!config?.chosenAt || config.mode !== mode) throw new Error('Confirm this Apply mode in Settings first.');
+      // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a form from Ready to send filled again (lib/fill-again.js) carries its Ready stamp into the new run, so it stays in Ready to send.
       return save(app, {version: 1, session, mode, ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(mode === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(mode === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself.
     });
   }

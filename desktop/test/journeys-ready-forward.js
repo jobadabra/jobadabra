@@ -76,3 +76,18 @@ test('scenario: Send on a form in Ready to send keeps it there, through a new qu
   await w.store.humanReceipt(url, item.id, 'o1', NOW);
   assert.deepEqual(stageOf(await w.row())[0], 'sent');
 });
+
+// The store's side of the same rule (lib/background-apply-store.js ready): only a Background form is stamped (Full automation waiting to send by itself was never in Ready to send),
+// and a restart that restores the run from its kept copy keeps the stamp.
+test('the Ready stamp: a Background form only, kept through a restart\'s restore', async () => {
+  const w = world(), first = await w.controller.enqueue([{url, title: 'Analyst', company: 'Lakeside Payments'}], 'fill');
+  const session = first.sessions[0];
+  await w.store.claim(url, session, 'o1');
+  const stamp = (await w.store.ready(url, session, 'o1', proof)).readyToSendAt;
+  assert.equal(typeof stamp, 'number');
+  const back = await w.store.interrupted(url, session, {quit: true, kept: true});
+  assert.deepEqual([back.state, back.readyToSendAt], ['queued', stamp], 'restored, still in Ready to send');
+  const auto = world(), queued = await auto.store.queue(url, 'auto1', 'auto', {mode: 'auto', chosenAt: 'c1', autoConfirmedAt: 'a1'});
+  await auto.store.claim(url, queued.session, 'o1');
+  assert.equal((await auto.store.ready(url, queued.session, 'o1', proof)).readyToSendAt, undefined, 'Full automation waits to send by itself: never in Ready to send');
+});

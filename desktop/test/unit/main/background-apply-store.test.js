@@ -495,19 +495,3 @@ test('a job whose press was reserved never starts over, even when a Stop saved i
   r.setSection(app.id, raw);
   assert.equal((await s2.queue(j2.url, 'new-run', 'auto', config)).session, p2.session, 'the reservation event keeps the old run');
 });
-
-// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): "something from 'Ready to send' can move only forward". The store stamps the first time a Background form reached Ready
-// (readyToSendAt), and every later state of the same run keeps it: the Submit press's check handing it back, a restart's restore, a hand-over. The window reads the stamp (renderer/ready-groups.js).
-test('a Background form that reached Ready keeps its Ready stamp through a hand-over and a restore; Full automation and a new run carry none', async () => {
-  const r = rig(), held = await prepared(r, r.add('s', 'Stamped employer'), 'fill', {...config, mode: 'fill'});
-  const first = await held.store.read(held.job.url);
-  assert.equal(first.state, 'ready_for_review');
-  assert.equal(typeof first.readyToSendAt, 'number', 'reaching Ready stamps it');
-  const handed = await held.store.ready(held.job.url, held.session, 'owned-browser', {...ready, answer: 'needs_person', safe: false, signature: 'page-2'});
-  assert.deepEqual([handed.state, handed.readyToSendAt], ['needs_user_handoff', first.readyToSendAt], 'the check after the press hands it back: the stamp stays');
-  const auto = await prepared(r, r.add('a', 'Auto employer'), 'auto');
-  assert.equal((await auto.store.read(auto.job.url)).readyToSendAt, undefined, 'Full automation waiting to send by itself was never in Ready to send');
-  const kept = await prepared(r, r.add('k', 'Kept employer'), 'fill', {...config, mode: 'fill'}), stamp = (await kept.store.read(kept.job.url)).readyToSendAt;
-  const back = await r.make().interrupted(kept.job.url, kept.session, {quit: true, kept: true});
-  assert.deepEqual([back.state, back.readyToSendAt], ['queued', stamp], 'a restart restores the same run, still in Ready to send');
-});
