@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {afterEach, test} from 'node:test';
+import * as terminals from '../../../lib/terminals.js';
 import * as apply from '../../../lib/apply.js';
 
 // The launcher reads the browser's last-used profile from HOME / LOCALAPPDATA: point both at an empty folder so no test reads the owner's real browser.
@@ -15,7 +16,8 @@ process.env.LOCALAPPDATA = emptyHome;
 import * as strategy from '../../../lib/strategy.js';
 import {createStorage} from '../../../lib/storage.js';
 
-afterEach(() => apply.forgetFailedPreps());   // a job whose preparation failed is skipped by the next batch for an hour (lib/apply.js): each test starts with none
+// A job whose preparation failed is skipped by the next batch for an hour, and a job with an open session is never picked (lib/apply.js): each test starts with neither.
+afterEach(() => { apply.forgetFailedPreps(); for (const session of terminals.list()) terminals.remove(session.id); });
 
 // Stand-in for safeStorage: reversible, and obviously not plain text on disk.
 const fakeCrypto = {encrypt: v => Buffer.from(v).reverse().toString('base64'), decrypt: s => Buffer.from(s, 'base64').reverse().toString()};
@@ -203,6 +205,7 @@ test('drafting stops at the extra-attempt cap when every job is not eligible, an
 
 test('with the opt-in on, a drafted not-eligible kit is picked and reported as started, not as not eligible', async () => {
   for (const mode of ['chrome', 'background']) {
+    for (const session of terminals.list()) terminals.remove(session.id);   // the Chrome pass's open form would keep the job out of the background pass
     const storage = tempStorage();
     storage.saveSettings({apply: {allowIneligible: true}});
     const job = {code: 'x', url: 'https://jobs.example.test/x', title: 'Fictional role', company: 'Example Air', status: 'saved', stage: 'Saved', fit: 80};
@@ -462,6 +465,7 @@ test('the picker defaults to skipping a kit marked not eligible; opt-in includes
 
 test('a saved opt-in is threaded through Chrome and Background batch picks', async () => {
   for (const mode of ['chrome', 'background']) {
+    for (const session of terminals.list()) terminals.remove(session.id);   // the Chrome pass's open form would keep the job out of the background pass
     const storage = tempStorage();
     storage.saveSettings({apply: {allowIneligible: true}});
     const jobs = [{url: `https://jobs.example.test/${mode}`, status: 'saved', stage: 'Kit ready', fit: 90, kit: true, ineligible: 'needs a work permit'}];

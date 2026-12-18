@@ -24,6 +24,7 @@ import {openFormTab} from './form-tab.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {applyOf} from '../renderer/apply-settings-model.js';
 import {closedPosting, openToApply, startable} from '../renderer/open-to-apply.js';
+import {allLeft, applyingNote} from './apply-left.js';
 
 export const FILL_MARK = 'jobpilotto-fill'; // must match extension/background.js
 
@@ -32,8 +33,12 @@ const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit
 const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url && !closedPosting(job);   // a closed posting is never tailored (17 Dec 2026: CVs tailored for closed jobs)
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
-// Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30): a batch takes jobs with no session yet; a job already Applying keeps its session for its own Apply (applyOne).
-const fresh = job => job.stage !== 'Applying';
+// Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30; 18 Dec 2026, via coordinator 27: asked for 7, got 4, nothing said): a batch takes jobs with no session yet.
+// A job Applying, or with an open session in any mode (no outcome yet; a background form waiting for the person keeps its earlier stage), keeps it for its own Apply (applyOne), and the batch
+// says how many it left: waiting for the person, or still applying (withEndedRuns). Test: test/unit/main/batch-new-jobs.test.js.
+const sessionOf = job => terminals.list().find(item => item.url === String(job.url || '').split('#')[0] && !item.outcome) || null;
+const fresh = job => job.stage !== 'Applying' && !sessionOf(job);
+const waitsForYou = job => sessionOf(job)?.background?.manualOverride === true;
 // A job whose preparation failed, by code -> when: the next press drafts the next job instead of failing on the same one again, for an hour (the same wait as lib/ready-auto.js).
 const FAILED_PREP_MS = 60 * 60 * 1000, failedPrep = new Map();
 const failedLately = (job, now = Date.now()) => now - (failedPrep.get(job.code) ?? -Infinity) < FAILED_PREP_MS;
@@ -363,15 +368,15 @@ export function onlyThese(list, jobCodes) {
 }
 
 /** The batch's answer when no job can start: why, with each job's outcome when some were tried; with none tried and jobs already applying, says so. */
-function noneChosen(outcomes, why, jobs, eligibility, applying = 0) {
-  if (!outcomes.length && applying) return {ok: false, alreadyApplying: applying, error: `All your open jobs are already applying (${applying}). Press Find jobs for new ones.`};
+function noneChosen(outcomes, why, jobs, eligibility, applying = 0, waiting = 0) {
+  if (!outcomes.length && (applying || waiting)) return allLeft(applying, waiting);
   if (!outcomes.length) return {ok: false, error: why || nothingStarted(jobs, eligibility)};
   return {ok: false, error: why || 'No applications were started. Review the outcomes for each job.', outcomes};
 }
 
 /**
  * Fewer new jobs than asked: jobs already Applying whose hidden-browser run ended with no answer are released, best first and only as many as needed, and start afresh
- * (review of #4824: before, such a job was picked and released; with Applying left out it would stay there for good). -> {chosen, applying: the jobs left to their sessions}.
+ * (review of #4824: before, such a job was picked and released; with Applying left out it would stay there for good). -> {chosen, applying: the jobs left still applying, waiting: those waiting for the person}.
  */
 async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
   const waiting = jobs.filter(job => startable(job, eligibility) && !fresh(job) && job.kit).sort(best), more = [];
@@ -380,9 +385,10 @@ async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
     if (await release(job.url.split('#')[0]).catch(() => false)) more.push(job);
   }
   const all = [...chosen, ...more];
-  return {chosen: all, applying: all.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job) && !more.includes(job)).length : 0};
+  const left = all.length < n ? jobs.filter(job => startable(job, eligibility) && !fresh(job) && !more.includes(job)) : [];
+  const held = left.filter(waitsForYou).length;
+  return {chosen: all, applying: left.length - held, waiting: held};
 }
-const applyingNote = (chosen, applying) => applying ? {alreadyApplying: applying, message: `${chosen.length} new; ${applying} already applying, left to their sessions.`} : {};
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
@@ -413,9 +419,9 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     chosen = pick(jobs.filter(job => !refused.has(job.code)), n, eligibility);
   }
   if (outcomes.length) outcomes = settleDrafted(outcomes, codes, jobs, chosen, eligibility);
-  let applying;
-  ({chosen, applying} = await withEndedRuns(chosen, jobs, n, release, eligibility, signal));   // fewer new jobs than asked: ended runs start afresh; the rest is said
-  if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility, applying);
+  let applying, waiting;
+  ({chosen, applying, waiting} = await withEndedRuns(chosen, jobs, n, release, eligibility, signal));   // fewer new jobs than asked: ended runs start afresh; the rest is said
+  if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility, applying, waiting);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
   // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.
   if (signal?.aborted) return {ok: false, stopped: true, error: 'Stopped', outcomes};
@@ -425,7 +431,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
     const result = enqueue ? await enqueue(chosen, applyMode, eligibility) : {ok: false, error: 'Background applying is not available in this version.'};
     const queued = result.outcomes || [], queuedUrls = new Set(queued.map(item => item.url));
     const combined = [...queued, ...outcomes.filter(item => !queuedUrls.has(item.url))];
-    return {...result, ...applyingNote(chosen, applying), ...(combined.length ? {outcomes: combined} : {})};
+    return {...result, ...applyingNote(chosen, applying, waiting), ...(combined.length ? {outcomes: combined} : {})};
   }
   await releaseEndedRuns(release, chosen.map(job => job.url));   // ended hidden-browser runs leave the list first, as in applyOne (7 Nov 2026, review of the owner's HYPE fix)
   const result = openBatchInChrome(chosen, drafted, {open, focus});

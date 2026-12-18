@@ -73,3 +73,29 @@ test('a stopped batch releases no ended run', async () => {
   assert.deepEqual(released, []);
   assert.equal(result.ok, false);
 });
+
+// Owner, 18 Dec 2026 (via coordinator 27): "Apply to jobs…", Background, 7: the pick took the 7 best matches, 3 already held a background form waiting in Needs you (their stage is not
+// Applying), the queue skipped them as busy and 4 started with nothing said. A job with an open application session, in any mode, is never picked: the next best fills its place.
+test('the owner\'s case: jobs whose form waits in Needs you are not picked; the next best fill the batch, and the count left is said', async () => {
+  const terminals = await import('../../../lib/terminals.js');
+  const jobs = Array.from({length: 10}, (_, i) => job(500 + i));
+  for (const each of jobs.slice(0, 3)) { terminals.startForm({id: `held-${each.code}`, url: each.url, company: 'Acme'}); terminals.record(`held-${each.code}`).background = {mode: 'fill', state: 'needs_user_handoff', manualOverride: true}; }
+  terminals.startForm({id: 'filling-n530', url: job(530).url, company: 'Acme'});   // a form still filling in the person's Chrome
+  try {
+    const {queued, result} = await press(jobs, 7);
+    assert.deepEqual(queued, jobs.slice(3, 10).map(each => each.code), 'the 7 next best, none of the 3 held');
+    assert.equal(result.alreadyApplying, undefined, 'the batch got its 7');
+    const few = await press(Array.from({length: 5}, (_, i) => job(520 + i)).concat(jobs.slice(0, 3), [job(530)]), 9);
+    assert.equal(few.queued.length, 5);
+    assert.deepEqual([few.result.waitingForYou, few.result.alreadyApplying], [3, 1], 'a form waiting for the person is told apart from one still filling');
+    assert.match(few.result.message, /5 new; 3 waiting for you in Applying; 1 already applying/);
+  } finally { for (const each of jobs.slice(0, 3)) terminals.remove(`held-${each.code}`); terminals.remove('filling-n530'); }
+});
+
+test('positive control: a job whose session ended (an outcome) is picked again', () => {
+  return import('../../../lib/terminals.js').then(terminals => {
+    const done = job(540), row = terminals.startForm({id: 'ended-n540', url: done.url, company: 'Acme'});
+    terminals.setOutcome(row.id, 'cancelled');
+    try { assert.deepEqual(pick([done], 1).map(each => each.code), ['n540']); } finally { terminals.remove('ended-n540'); }
+  });
+});
