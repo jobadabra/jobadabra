@@ -16,6 +16,7 @@ Two steps of uncluttering (owner, via coordinator 27): the list and the details 
 - [x] 1/6 (#4828) (proof: desktop/integration/app/screen-tour-stops.test.js @86e32f5b)
 - [x] 2/6 (proof: desktop/integration/app/screen-session-drawer.test.js)
 - [x] 3/6 (proof: desktop/integration/app/screen-session-drawer.test.js)
+- [x] 3/6 state 4: Continue filling / Later (owner, 18 Dec 2026: "Build Continue filling", then "Yes, ship it" on the render) (proof: desktop/test/journeys-continue-filling.js)
 - [ ] 4/6
 - [ ] 5/6
 - [ ] 6/6

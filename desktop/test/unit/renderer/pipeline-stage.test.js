@@ -104,3 +104,13 @@ test('a form the app closed under never offers review or submit words, whatever 
     assert.equal(pipelineStage(item), 'needs', `${reason}: a closed form is not Ready to send`);
   }
 });
+
+// Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the row said "answer its question" for a background form that named 2; it counts what the drawer asks.
+test('a background form that names its questions says how many on its row, closed or still held', () => {
+  const asks = ['Do you require visa sponsorship?', 'What is your notice period?', '3 more fields'];
+  const closed = {id: 'c', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1, missing: asks}};
+  assert.equal(nextLine('needs', '', closed), 'Your turn: answer 2 questions');
+  const held = {id: 'h', kind: 'form', status: 'input', background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1, pending: asks}};
+  assert.equal(nextLine('needs', '', held), 'Your turn: answer 2 questions');
+  assert.equal(nextLine('needs', '', {...closed, background: {...closed.background, missing: ['3 more fields']}}), 'Your turn: fill it again', 'nothing named: Fill it again, as before');
+});

@@ -55,3 +55,6 @@
 .live-closed-ask { display: grid; gap: var(--sp-1); }
 .live-closed-ask .ss-ask-line { flex-wrap: nowrap; }
 .live-closed-ask .ss-ask-input { flex: 1; min-width: 0; max-width: none; }
+/* Continue filling's questions (mockup board 4): one titled card, one way on in the footer. */
+.live-closed-questions > .live-asks-title { margin: 0; font-size: var(--fs-md, 15px); font-weight: 700; }
+.live-closed-questions > p.muted { margin: 0; }
