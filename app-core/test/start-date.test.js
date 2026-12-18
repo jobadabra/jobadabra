@@ -29,9 +29,9 @@ test('applyStart types the date for each listed field and leaves every other ans
   assert.deepEqual(applyStart(answers, [{ field: 'start', amount: 1, unit: 'year' }], { now: DEC_18 })[0], answers[0], 'unreadable: it stays what the AI said');
 });
 
-const ask = async (fields, answers, start_asks, profile = '# Alex\nNotice period: three months') => {
+const ask = async (fields, answers, start_asks, profile = '# Alex\nNotice period: three months', seen = []) => {
   const client = { messages: { create: async () => ({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks, answers }) }] }) } };
-  const env = { PROFILE_TEXT: profile, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', now: () => DEC_18, store: { findJob: async () => null, kit: async () => null } };
+  const env = { PROFILE_TEXT: profile, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', now: () => DEC_18, onAnswer: (line) => { seen.push(line); }, store: { findJob: async () => null, kit: async () => null } };
   return (await answerForm(env, { url: 'https://example.com/j', fields, page_text: 'x' }, client)).answers;
 };
 const field = { field: 'start', label: 'Your earliest start date', type: 'text', required: true };
@@ -45,4 +45,27 @@ test('the owner\'s case: a start date from the saved notice period is typed, not
 test('positive control: a date the AI worked out with no notice listed is still only proposed (never invented), so the person answers it once', async () => {
   const got = await ask([field], [{ field: 'start', value: '2027-01-31', confidence: 'high', note: '', category: 'normal', use: 'fill', fact: 'start_date', link_box: 'none' }], []);
   assert.equal(got[0].use, 'propose');
+});
+
+// QA on 0.9.65 (owner's report, 18 Dec 2026, #06): "Your earliest start date" was offered as 1 November 2026, a saved date already past, with a Use button. The AI now lists every
+// start question in start_asks with the date its answer names (notice false when no notice is saved); the code compares that date with today, never a word in the question.
+const SAVED_DATE = { field: 'start', notice: false, amount: 0, unit: '', month_end: false };
+const answered = (value, use = 'fill') => [{ field: 'start', value, confidence: 'high', note: '', category: 'normal', use, fact: 'start_date', link_box: 'none' }];
+
+test('a saved start date already past is never typed or offered: the field is left for the person, and the log names it expired', async () => {
+  const seen = [];
+  const got = await ask([field], answered('1 November 2026'), [{ ...SAVED_DATE, date: '2026-11-01' }], '# Alex\nEarliest start: 1 November 2026', seen);
+  assert.deepEqual(got.filter((a) => a.field === 'start'), [], 'no value and no proposal with Use: the form asks the person again');
+  assert.deepEqual(seen[0].expiredStarts, ['start']);
+});
+
+test('a saved start date still ahead is typed as saved; today counts as ahead', async () => {
+  assert.deepEqual((await ask([field], answered('1 March 2027'), [{ ...SAVED_DATE, date: '2027-03-01' }]))[0].value, '1 March 2027');
+  assert.equal((await ask([field], answered('18 December 2026'), [{ ...SAVED_DATE, date: '2026-12-18' }]))[0].value, '18 December 2026');
+});
+
+test('a start answer that names no date ("immediately") is left as the AI gave it; a notice still wins over a past date', async () => {
+  assert.deepEqual((await ask([field], answered('Immediately'), [{ ...SAVED_DATE, date: '' }]))[0].value, 'Immediately');
+  const got = await ask([field], answered('2026-11-01'), [{ field: 'start', notice: true, amount: 3, unit: 'month', month_end: false, date: '2026-11-01' }]);
+  assert.deepEqual([got[0].value, got[0].use], ['2027-03-19', 'fill']);
 });

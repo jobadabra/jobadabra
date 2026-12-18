@@ -56,3 +56,13 @@ export async function applyPay(answers, asks, fields, env = {}) {
     return value ? { ...a, value, use: 'fill', fact: 'salary', converted: { from: ask.currency, to: ask.asked_currency, rates: today.source } } : { ...a, use: 'propose' };
   });
 }
+
+const code = (text) => String(text || '').slice(0, 8);
+/** Each salary ask as the log line says it: field, from/to currency and period, basis_clear, and its answer's end (converted, typed, proposed, none). No amount. */
+export function payPathOf(asks, answers) {
+  return (Array.isArray(asks) ? asks : []).slice(0, 5).map((ask) => {
+    const answer = answers.find((a) => a.field === ask?.field);
+    const end = !answer ? 'none' : answer.converted ? 'converted' : answer.use === 'fill' ? 'typed' : 'proposed';
+    return `${String(ask?.field || '').slice(0, 60)}:${code(ask?.currency)}/${code(ask?.per)}>${code(ask?.asked_currency)}/${code(ask?.asked_per)}:basis_${ask?.basis_clear === true}:${end}`;
+  });
+}

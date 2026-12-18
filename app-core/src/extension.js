@@ -18,7 +18,7 @@ import { BILLED, billedTo, learnings, runBlocks, runData, runRecord } from './ex
 export { BILLED, billedTo, learnings, runData, runRecord };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, floorBoxGuess, floorInventedFigure, floorLinkKind, floorUngrounded, typeGuess } from './answer-facts.js';
-import { applyPay } from './pay-convert.js';
+import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
@@ -297,6 +297,10 @@ export async function answerForm(env, { url, fields, page_text, test = false }, 
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
     // and the log could not say whether the AI proposed them or a floor did, nor on what fact). Ids and kind words only, never a value.
     proposedKinds: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}:${String(a.fact || '').slice(0, 16)}:${String(a.confidence || '').slice(0, 6)}:ai-${String(paid.find((b) => b.field === a.field)?.use || '').slice(0, 8)}`).slice(0, 10),
+    // A start date that had passed, asked again (start-date.js; QA #06, 18 Dec 2026), and each salary ask's path (18 Dec 2026, coordinator 27: a CHF suggestion on a Berlin form could not
+    // be traced): currency codes, periods, basis_clear and what became of it. Field ids and codes only, never an amount or a date.
+    expiredStarts: paid.filter((a) => a.expired && known.has(a.field)).map((a) => String(a.field).slice(0, 60)).slice(0, 10),
+    payPath: payPathOf(result.pay_asks, paid),
     guessed: raw.filter((a) => known.has(a.field) && a.guess).length,   // guesses typed (owner, 14 Oct 2026): the log tells them from facts
     // Who answered (9 Oct 2026: "The AI answered" could not say whether Codex or Claude did): the adapter's engine, the provider and billing
     // of its usage, the model that replied. The raw Anthropic SDK (the Cloudflare deploy) has no .engine: 'api'.
