@@ -40,7 +40,7 @@ test('not chosen yet: every apply action answers "choose first" and starts nothi
   const {handles, started} = registerAll({});
   const {id} = terminals.startForm({id: 's1', url: 'https://jobs.example.test/a', company: 'Acme'});
   const args = {apply: [{n: 2, mode: 'chrome'}], applyOne: ['https://jobs.example.test/a', {}], applyWithClaude: ['https://jobs.example.test/a', {}],
-    sessionRestart: [id], sessionReopen: [id, false], sessionResume: [id], readySend: [{}], readyRun: [{}], readyOpen: ['a1'], readyAgain: ['a1']};
+    sessionRestart: [id], sessionFillAgain: [id], sessionReopen: [id, false], sessionResume: [id], readySend: [{}], readyRun: [{}], readyOpen: ['a1'], readyAgain: ['a1']};
   assert.deepEqual(Object.keys(args).sort(), [...APPLY_ACTIONS].sort(), 'each listed action is called below');
   for (const name of APPLY_ACTIONS) {
     assert.ok(handles.has(name), `${name} is registered`);
@@ -114,8 +114,8 @@ test('every window caller of an apply action stays quiet on Not now ({cancelled}
       assert.match(after, /cancelled/, `${file}: window.pilot.${match[1]}(…) handles {cancelled} within its next lines`);
     }
   }
-  // Why (13 Dec 2026): a count of 10 went red when the old Ready to send card left with its 4 callers; the names say which caller the scan lost.
-  const KNOWN = ['pages/jobs-apply-row.js:applyOne', 'pages/jobs-apply.js:apply', 'pages/jobs-render.js:readyOpen', 'pages/jobs-render.js:applyWithClaude', 'pages/session-actions.js:sessionRestart', 'pages/session-actions.js:sessionResume', 'pages/session-needs.js:sessionReopen'];
+  // Why (13 Dec 2026): a count of 10 went red when the old Ready to send card left with its 4 callers; the names say which caller the scan lost (18 Dec 2026: Fill it again's caller added).
+  const KNOWN = ['pages/jobs-apply-row.js:applyOne', 'pages/jobs-apply.js:apply', 'pages/jobs-render.js:readyOpen', 'pages/jobs-render.js:applyWithClaude', 'pages/session-actions.js:sessionRestart', 'pages/session-actions.js:sessionFillAgain', 'pages/session-actions.js:sessionResume', 'pages/session-needs.js:sessionReopen'];
   const found = calls.map(call => call.replaceAll('\\', '/'));   // Windows paths
   assert.deepEqual(KNOWN.filter(call => !found.includes(call)), [], `the scan no longer finds these callers (found ${found.join(', ')})`);
 });

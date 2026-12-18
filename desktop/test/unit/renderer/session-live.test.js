@@ -2,7 +2,7 @@
 // background state and the page's facts, Submit on only when the form judge's ready stands and no required field is empty; presses and keys map to the page.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {keyMessage, liveCard, toPage} from '../../../renderer/live-card.js';
+import {keyMessage, liveButtons, liveCard, toPage} from '../../../renderer/live-card.js';
 
 const at = () => '21:48';
 const facts = (left, extra = {}) => ({address: 'jobs.example.test/apply', fields: 12, filled: 12 - left, left: Array.from({length: left}, (_, i) => ({label: `Field ${i}`, x: 0, y: 0, w: 1, h: 0.1})), active: '', ...extra});
@@ -92,4 +92,39 @@ test('an application on our servers has no page here: Stop while they have it, t
   assert.match(noteOf('server_needs_you', {why: 'signin'}), /^This site asks you to sign in\./);
   assert.match(noteOf('server_needs_you', {why: 'check'}), /CAPTCHA check/);
   assert.match(noteOf('server_needs_you', {why: ''}), /^Open it in your browser/, 'no reason known: the sentence alone, never a code');
+});
+
+// Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: "The page is closed … Open in my browser"
+// was said with no such button, and nothing could fill the form again).
+test('a form whose page is gone says so, with Fill it again first and Open in my browser second; no picture, no Submit', () => {
+  for (const [background, options] of [[{state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, {}], [{state: 'needs_user_handoff', reason: 'app_updated'}, {}],
+    [{state: 'ready_for_review', readyAt: 1}, {closed: true}], [{state: 'manual_submit_required', reason: 'captcha_runtime'}, {closed: true}]]) {
+    const card = liveCard(background, facts(1), {at, ...options});
+    assert.deepEqual([card.kind, card.live, card.submit, card.input, card.title], ['closed', false, null, false, 'This form was closed'], JSON.stringify(background));
+    assert.deepEqual(liveButtons(card, {window: true}), {row: ['fillAgain', 'openBrowser'], menu: ['skip']});
+  }
+  assert.equal(liveCard({state: 'filling'}, null, {at, closed: true}).kind, 'filling', 'a fill that starts may open its page a moment later');
+  assert.equal(liveCard({state: 'needs_user_handoff', reason: 'stopped'}, facts(1), {at}).kind, 'review', 'a stop keeps the page: it is not closed');
+});
+
+// Why (27, 18 Dec 2026: "A test that every drawer state the text names a button for actually renders that button, as a class guard"): the drawer once said "Open in my browser opens
+// the job" while that button sat hidden in ⋯ for a closed page. Every card the drawer draws is read here: a button its words name is in its own row, never only in the menu or missing.
+test('every drawer card that names a button in its words shows that button in its row', () => {
+  const BUTTONS = {fillAgain: 'Fill it again', openBrowser: 'Open in my browser', showIt: 'Show it', showWindow: 'Show in a window', stop: 'Stop'};
+  const until = new Date(2026, 11, 16, 3, 42).getTime();
+  const cards = [
+    [{state: 'queued'}, null], [{state: 'cloud', mode: 'auto'}, null], [{state: 'filling'}, facts(3)], [{state: 'waiting_to_submit', mode: 'auto', readyAt: 1, dueAt: 9e15}, facts(0)],
+    [{state: 'manual_submit_required', reason: 'captcha_runtime', readyAt: 1}, facts(0)], [{state: 'ready_for_review', readyAt: 1}, facts(0)], [{state: 'ready_for_review', readyAt: 1}, facts(2)],
+    [{state: 'ready_for_review'}, null], [{state: 'needs_user_handoff', reason: 'stopped'}, facts(1)], [{state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1)],
+    [{state: 'needs_user_handoff', reason: 'submission_outcome_unknown', attempt: 1}, null],
+    [{state: 'needs_user_handoff', reason: 'filled_on_server', mode: 'fill', server: {until}}, null], [{state: 'needs_user_handoff', reason: 'server_needs_you', mode: 'fill', server: {until, why: ''}}, null],
+  ].map(([background, page]) => liveCard(background, page, {at}));
+  cards.push(liveCard({state: 'ready_for_review', readyAt: 1}, facts(1), {at, closed: true}), liveCard({state: 'ready_for_review'}, facts(1), {at, inWindow: true}));
+  assert.ok(new Set(cards.map(card => card.kind)).size >= 10, 'every kind of card is read');
+  for (const card of cards) {
+    const {row} = liveButtons(card, {window: true}), words = [card.title, card.meta, card.note, card.submit?.hint].join(' ');
+    for (const [name, label] of Object.entries(BUTTONS)) {
+      if (new RegExp(`\\b${label}\\b`).test(words)) assert.ok(row.includes(name), `${card.kind}: its words name "${label}", its row is [${row}]`);
+    }
+  }
 });

@@ -23,7 +23,7 @@ import {applyFormStates, askRow, reviewStates, opening, openForm, reopenClosedTa
 import {toastMessage} from './startup.js';
 import {sentQuestion} from './session-sent-question.js';
 import {createRowApply} from './jobs-apply-row.js';
-import {markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
+import {fillAgainSession, markSubmitted, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 import {closeLive, renderLive} from './session-live.js';
 import {storeName} from '../store-words.js';
 import {INFORM_STUCK} from '../session-steps-list.js';
@@ -147,10 +147,11 @@ const stopHelp = item => t(`pagesSessionHelp.${STOP_HELP[item.stopSource] || 'st
 export function renderNextStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    renderLive(item, {open: () => restartSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent'), again: () => applyAgain(item)}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), skip: () => skipSession(item), window: () => window.pilot.sessionShowWindow(item.id), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent'), again: () => applyAgain(item)}), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
-    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: false});
+    // A closed form has no page for the list's Use or Open in form (owner, 18 Dec 2026: "Ship + hide list (Recommended)"): only Fill it again and Open in my browser are left.
+    renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed'});
     return;
   }
   closeLive();

@@ -24,3 +24,19 @@ test('in every language a row says its form is filled only when it was; else why
   setLocale('en');
   assert.equal(handedWords({reason: 'no_form'}), 'no form found');
 });
+
+// Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; 27's report: eight rows said "its filled form waits for you" after a restart had closed every form).
+test('a run handed over for a quit or an update says its form was closed, in every language, even when it had been filled', t => {
+  const before = getLocale();
+  t.after(() => setLocale(before));
+  for (const locale of SUPPORTED_LOCALES) {
+    setLocale(locale);
+    const waits = handedWords({reason: 'stopped', readyAt: 1000});
+    for (const reason of ['app_closed', 'app_updated']) {   // words-ok: our own hand-off reason ids
+      const words = handedWords({reason, readyAt: 1000});
+      assert.ok(words && words !== waits && !/pages|helper/.test(words), `${locale} ${reason}: ${words}`);
+    }
+  }
+  setLocale('en');
+  assert.equal(handedWords({reason: 'app_closed', readyAt: 1000}), 'its form was closed');
+});

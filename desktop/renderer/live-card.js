@@ -1,5 +1,5 @@
-// The live card's pure parts (renderer/pages/session-live.js draws them): what a hidden-browser session's Applying card says in each of its four
-// states, and how a press or a key on the page's picture becomes the page's own. No DOM here. Guard: test/unit/renderer/session-live.test.js.
+// The live card's pure parts (renderer/pages/session-live.js draws them): what a hidden-browser session's Applying card says in each of its
+// states, which buttons the drawer shows for it (liveButtons), and how a press or a key on the page's picture becomes the page's own. No DOM here. Guard: test/unit/renderer/session-live.test.js.
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
 import '../i18n/activity-notices.js';
@@ -7,6 +7,7 @@ import {t} from '../i18n/index.js';
 import {date} from '../i18n/format.js';
 import {backgroundStatus} from './background-status.js';
 import {pressedUnsure} from './ready-groups.js';
+import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 const FILLING = new Set(['preflight', 'filling']);
@@ -60,12 +61,23 @@ function reviewCard(background, facts, {left, filled, note, cancelling}) {
     input: true, filling: '', marks: true, submit: {on: false, hint: !judged ? t('helperFlow.usePageSubmit') : left === null ? t('helperFlow.readingPage') : t('helperFlow.requiredLeft', {count: left})}};
 }
 
+// Why (owner, 18 Dec 2026: "Too many times the tab/session is getting lost … there is no way to restore in the exact state"; 27's report: the drawer said "The page is closed … Open in my browser"
+// with no such button and no way to fill it again): a form whose page is gone says so, and Fill it again is its one primary action (lib/fill-again.js); a form kept across a restart is reopened by itself (lib/kept-forms.js).
+const GONE_KINDS = new Set(['review', 'check', 'ready']);
+const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
+  note: t('pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
+
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
- * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window. -> {kind: waiting|unsure|filling|countdown|check|review|ready|served|window, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks}
+ * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
+ * -> {kind: waiting|unsure|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
-export function liveCard(background = {}, facts = null, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
+export function liveCard(background = {}, facts = null, options = {}) {
+  const card = openCard(background, facts, options);
+  return GONE_KINDS.has(card.kind) && (options.closed || formGone(background)) ? closedCard(card, background, !!options.cancelling) : card;
+}
+function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
@@ -93,6 +105,26 @@ export function liveCard(background = {}, facts = null, {note = '', at = clock, 
       note: t('helperFlow.submitIsYou'), input: true, filling: '', submit: {on: true, hint: ''}, marks: false};
   }
   return reviewCard(background, facts, {left, filled, note, cancelling});
+}
+
+/**
+ * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
+ * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
+ */
+export function liveButtons(card, {window = false} = {}) {
+  if (card.kind === 'waiting') return {row: ['stop'], menu: []};
+  if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
+  if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
+  if (card.kind === 'closed') return {row: ['fillAgain', 'openBrowser'], menu: ['skip']};
+  const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
+  if (card.show) row.unshift('showIt');
+  const menu = [];
+  // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
+  (card.kind === 'served' ? row : menu).push('openBrowser');
+  if (card.kind !== 'filling' && !card.stop) menu.push('skip');
+  if (card.show && window) menu.unshift('showWindow');
+  return {row, menu};
 }
 
 /** Pure: a press at (x, y) on a picture drawn at `box` ({left, top, width, height}) -> the page's own CSS pixels, for a viewport of w × h. */
