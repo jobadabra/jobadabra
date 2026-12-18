@@ -92,6 +92,6 @@ test('the check judges the restored value, never replaces it: another value is o
   assert.equal(years.value, '5');
   assert.deepEqual([store.kept.years.value, store.kept.years.use], ['6', 'propose'], 'the person\'s own 6 stays kept, only proposed from now on, never lost');
   const notice = body.answers.find((a) => a.field === 'notice');
-  assert.equal(notice.value, '2027-02-01', 'left out by the AI: the restored value stays for this restore');
+  assert.deepEqual([notice.value, notice.use], ['2027-02-01', 'propose'], 'no verdict (left out, or a passed date cleared): the restored value is only proposed, never typed unconfirmed');
   assert.equal(store.kept.notice.recheck, true, 'and it is checked again next time');
 });

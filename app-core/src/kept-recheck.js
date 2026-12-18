@@ -31,8 +31,8 @@ export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length ===
 /**
  * The check's answers settled against what was restored -> {answers (for this page), checked: [{field, label, key, answer}] for env.onKeptChecked}.
  * The AI only judges whether the restored value fits (review on #4933: never replace the person's own value): the same value keeps the restored one; an empty
- * answer makes it a question; another value is only proposed, never typed, and the kept form keeps the person's value as a proposal. A restored question the AI
- * left out keeps its value and stays unchecked.
+ * answer makes it a question; another value is only proposed, never typed, and the kept form keeps the person's value as a proposal. A restored question with
+ * no verdict is only proposed and stays unchecked.
  */
 export function settleKept(kept, answers) {
   const list = answers || [], checked = [];
@@ -40,11 +40,13 @@ export function settleKept(kept, answers) {
   const settled = list.map((a) => {
     const asked = kept.rechecked.find((r) => r.field === a.field), held = kept.held.find((h) => h.field === a.field);
     if (!asked || !held) return a;
-    if (a.category === 'unanswered') return held;   // the AI left it out (answer-missing.js unanswered): no verdict, the restored value stays unchecked
+    // No verdict (answer-missing.js 'unanswered': the AI left it out, or start-date.js cleared a passed date): the restored value is only proposed, never
+    // typed unconfirmed, and stays unchecked (Codex review on #4933).
+    if (a.category === 'unanswered') return { ...held, use: 'propose' };
     if (a.value === '' || String(a.value).trim() === String(held.value).trim()) { const verdict = a.value === '' ? a : held; checked.push({ ...asked, answer: verdict }); return verdict; }
     // Another value: this page proposes the AI's; the kept form keeps the person's own value, checked but only proposed, never typed unasked (review on #4933).
     checked.push({ ...asked, answer: { ...held, use: 'propose' } });
     return { ...a, use: 'propose', guess: undefined };
   });
-  return { answers: [...settled, ...kept.held.filter((h) => !list.some((a) => a.field === h.field))], checked };
+  return { answers: [...settled, ...kept.held.filter((h) => !list.some((a) => a.field === h.field)).map((h) => ({ ...h, use: 'propose' }))], checked };
 }
