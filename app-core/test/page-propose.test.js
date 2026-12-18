@@ -114,3 +114,16 @@ test('Use verifies explicit checkbox answers against checked state', { skip }, a
   assert.equal((await window.__jobadabraFillOne('I agree to the privacy notice', 'yes')).ok, false);
   assert.equal(window.document.getElementById('privacy').checked, false);
 });
+
+test('Use verifies native radio options by the same accessible names as the fill', { skip }, async () => {
+  const window = openPage(JSDOM, `<form><fieldset><legend>Notice period</legend>
+    <input id="one" type="radio" name="notice" value="1"><label for="one">1 month</label>
+    <input id="two" type="radio" name="notice" value="2" aria-label="2 months">
+  </fieldset></form>`);
+  const one = window.document.getElementById('one'), two = window.document.getElementById('two');
+  assert.equal((await window.__jobadabraFillOne('Notice period', '2 months')).ok, true);
+  assert.equal(two.checked, true);
+  one.checked = true;
+  assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
+  assert.equal(await window.__jobadabraOneKept('Notice period', '1 month'), true);
+});

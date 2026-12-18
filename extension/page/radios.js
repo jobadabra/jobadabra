@@ -26,12 +26,16 @@
       const one = list => (list.length === 1 ? list[0].option : null);
       return named.find(item => item.n === want)?.option || one(named.filter(item => item.n.startsWith(want))) || one(named.filter(item => item.n.includes(want)));
     };
-    const pickRadio = (name, answer) => {
+    const nativeOptionOf = (name, answer) => {
       const options = Array.from(D.all(`input[type=radio][name="${CSS.escape(name)}"]`));
-      // Why (#4879): a name shared across trees or forms identifies more than one question.
-      if (options.some(el => el.form !== options[0].form || el.getRootNode?.() !== options[0].getRootNode?.())) return false;
+      // Why (#4879): the writer and reader both need a radio group in one form and one tree.
+      if (options.some(el => el.form !== options[0].form || el.getRootNode?.() !== options[0].getRootNode?.())) return null;
       const match = optionFor(options, answer, labelOf);
-      if (!match || LEGAL.test(`${questionOf(match)} ${labelOf(match)}`)) return false;
+      return match && !LEGAL.test(`${questionOf(match)} ${labelOf(match)}`) ? match : null;
+    };
+    const pickRadio = (name, answer) => {
+      const match = nativeOptionOf(name, answer);
+      if (!match) return false;
       if (!match.checked) (globalThis.__jobadabraPress?.(match) || match.click());
       return match.checked;
     };
@@ -135,6 +139,6 @@
       .map(row => ({...row, filled: checked(radiosOf(groupOf(row.field.slice(5))))}));
     // The option of a group (its element) whose name is the answer, for a press for real (page/press-real.js); null for a legal question or no such option.
     const optionOf = (group, answer) => { const match = group && optionFor(radiosOf(group), answer, nameOf); return match && !LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`) ? match : null; };
-    return {nameOf, groupOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
+    return {nameOf, groupOf, nativeOptionOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
   };
 })();

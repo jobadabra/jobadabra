@@ -48,7 +48,7 @@
   const ariaOps = () => window.__jobadabraFillKit?.radioOps;
   const fieldElement = ({field, type}) => {
     if (type === 'checkbox') return window.__jobadabraFillKit?.boxOf(field);
-    if (String(field).startsWith('radio:')) return D.one(`input[name="${CSS.escape(String(field).slice(6))}"]:checked`);
+    if (String(field).startsWith('radio:')) return D.one(`input[type=radio][name="${CSS.escape(String(field).slice(6))}"]:checked`);
     if (String(field).startsWith('aria:')) return ariaOps()?.groupOf(String(field).slice(5));
     return elOf(field);
   };
@@ -69,7 +69,7 @@
     if (!read?.answered(el)) return false;
     const expected = normalized(value);
     if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
-    if (el.type === 'radio') return [el.value, ...Array.from(el.labels || [], label => label.textContent)].some(item => normalized(item) === expected);
+    if (el.type === 'radio') return ariaOps()?.nativeOptionOf(String(row.field).slice(6), value) === el;
     if (el.hasAttribute('data-jobadabra-picked') && read.ownPick(el)) {
       return el.getAttribute('data-jobadabra-picked') === expected.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160);
     }
