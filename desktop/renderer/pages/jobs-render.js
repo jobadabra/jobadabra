@@ -24,8 +24,7 @@ import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSpli
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
-import {refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
-import {formGone, formReady} from './session-needs.js';
+import {formGone, formReady, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
 import {rowSession} from '../job-row-session.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
