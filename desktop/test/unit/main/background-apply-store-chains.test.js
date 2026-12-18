@@ -24,12 +24,13 @@ const make = call => createBackgroundApplyStore({}, {call, now: () => NOW, realN
 const PENDING = {pending: true};
 const settle = async (rig, promise) => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); for (let i = 0; i < 40 && !done; i++) await rig.release(); return done ? promise : PENDING; };
 
-test('7 kept forms reopen side by side: each step of every job is in flight together, not one job after another', async () => {
+test('7 kept forms reopen side by side, at most 3 store calls at once, not one job after another', async () => {
   const rig = gated(), store = make(rig.call);
   const all = Promise.all(JOBS.map(job => store.restore(job.url, `s-${job.id}`)));
-  assert.equal(await rig.release(), 7, 'the 7 record look-ups go out together');
-  assert.equal(await rig.release(), 7, 'then the 7 state reads');
-  assert.equal(await rig.release(), 7, 'then the 7 writes: 3 rounds, not 21 calls in a row');
+  const rounds = [];
+  for (let n = await rig.release(); n; n = await rig.release()) rounds.push(n);
+  assert.equal(Math.max(...rounds), 3, 'at most 3 store calls at once (a Notion store paces every process together), never one job after another');
+  assert.ok(rounds.length <= 8, `21 calls in ${rounds.length} rounds of up to 3, not 21 in a row`);
   const restored = await all;
   assert.deepEqual(restored.map(state => state.state), Array(7).fill('queued'));
 });
@@ -61,4 +62,10 @@ test('presses stay one at a time across jobs (the LinkedIn turn counts them all)
   await rig.release();   // both look-ups
   assert.equal(await rig.release(), 1, 'only the first press reads its state; the second waits for it');
   await settle(rig, Promise.all([a, b]));
+});
+
+test("two jobs' writes in parallel both land: each writes only its own record", async () => {
+  const rig = gated(), store = make(rig.call);
+  await settle(rig, Promise.all([store.handoff(JOBS[5].url, 's-job-5', 'b', 'stopped'), store.handoff(JOBS[6].url, 's-job-6', 'b', 'stopped')]));
+  assert.deepEqual([5, 6].map(i => JSON.parse(rig.sections.get(`job-${i}`)).reason), ['stopped', 'stopped']);
 });

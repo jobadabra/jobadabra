@@ -34,10 +34,15 @@ const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_upd
 export const finishedHandoff = state => state?.state === 'needs_user_handoff' && !state.attempt && FINISHED_REASONS.has(state.reason);
 const readState = text => { try { const state = JSON.parse(text || '{}'); return state?.version === 1 ? state : null; } catch { return null; } };
 
+const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
 export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false} = {}) {
-  const ask = (entity, method, args = {}) => call(storage, entity, method, args);
+  // At most CALLS store calls at once across jobs: each starts the engine, and a Notion store paces ~3 requests a second for every process (src/notion/pace.py); more in flight only queue there (coordinator 27).
+  let running = 0; const waiting = [];
+  const slot = () => (running < CALLS ? (running++, Promise.resolve()) : new Promise(go => waiting.push(go)));
+  const free = () => { const next = waiting.shift(); if (next) next(); else running--; };
+  const ask = async (entity, method, args = {}) => { await slot(); try { return await call(storage, entity, method, args); } finally { free(); } };
   const appOf = async url => { const app = await ask('applications', 'get', {url}); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); return app; };
   // One chain per Application record: each step reads a job's state and writes it back with no other step of that job between, while other jobs go on.
   // Why (owner's app.log, 18 Dec 2026, via coordinator 27): one chain for every job reopened the 7 kept forms one at a time (~8 s each, 56 s) and held the browser's poll 78 s behind them.
