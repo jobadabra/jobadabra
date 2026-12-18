@@ -17,7 +17,7 @@ import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {closedQuestionsBlock} from './closed-questions.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
-import {markSending} from '../ready-sending.js';
+import {markSending, sending} from '../ready-sending.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -293,7 +293,8 @@ export function renderLive(item, on) {
   const asks = viewFor(item).asks;
   const {row, menu} = liveButtons(card, {window: !!on.window});
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
-  const submit = () => button(t('pagesSession.submit'), 'primary', async event => {
+  // A redraw while its Submit is on its way keeps Sending…, disabled (ready-sending.js; Codex review on #4917).
+  const submit = () => (sending(item.id) ? Object.assign(button(t('pagesPipeline.readySending'), 'primary', () => {}), {disabled: true}) : button(t('pagesSession.submit'), 'primary', async event => {
     const pressed = event.currentTarget;
     pressed.disabled = true;
     const result = await window.pilot.liveSubmit(item.id).catch(error => ({ok: false, error: error.message}));
@@ -302,7 +303,7 @@ export function renderLive(item, on) {
     pressed.textContent = t('pagesPipeline.readySending');
     markSending(item.id);
     document.dispatchEvent(new Event('ready-sending'));
-  });
+  }));
   // Fill it again (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.currentTarget.disabled = true; await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
