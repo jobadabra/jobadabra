@@ -268,8 +268,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * happened ({ok: false}: covered, not found) puts the form back at Ready. -> the press's answer, or {ok: false, why: 'not_ready'} (not this session's Ready form: pressed already, handed over).
    */
   async function personPress(url, session, press) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
       const attempt = uuid(), reserve = () => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Your Send', source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
       await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow()});
