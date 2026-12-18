@@ -3,6 +3,7 @@
 // viewer, and a file the app resolves. Nothing here presses anything on its own. Fakes only: no browser, no page, no file outside the test's folder.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
 import {attachLive, handoffOf, pageFacts, pressText} from '../../../ready-fill/live.mjs';
 
 function fakes({nodeAt = () => null, evaluate = () => ({}), cookies = []} = {}) {
@@ -57,6 +58,18 @@ test('the person\'s mouse and keys reach the page; anything else never does', as
   const after = f.calls.slice(before);
   assert.deepEqual(after.filter(([method]) => method.startsWith('Input.')).map(([method]) => method), ['Input.dispatchMouseEvent', 'Input.dispatchKeyEvent']);
   assert.equal(after.some(([method]) => method === 'Runtime.evaluate'), false, 'no message runs code in the page, and none presses a button by its words');
+});
+
+test('only input that can edit the page requests a recovery checkpoint', async () => {
+  const f = fakes();
+  let edits = 0;
+  await attachLive(f.channel, f.cdp, {onEdited: () => { edits += 1; }});
+  await f.message({t: 'key', key: 'a', text: 'a'});
+  await f.message({t: 'key', key: 'Backspace'});
+  await f.message({t: 'key', key: 'a', up: true});
+  await f.message({t: 'mouse', type: 'mouseMoved', x: 20, y: 20});
+  assert.equal(edits, 2);
+  f.close();
 });
 
 test('a press on a native dropdown sends its options to the viewer instead of opening a list the hidden browser never draws', async () => {
@@ -156,6 +169,21 @@ test('Open in my browser from a hidden tab: the shape ready-handoff keeps, with 
   assert.deepEqual(made, {url: page.url, storage: {cookies: [cookie], origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: {step: '2'}, snapshot: {fields: page.fields, files: page.files}});
   assert.deepEqual(f.calls.find(([method]) => method === 'Network.getCookies')[1], {urls: [page.url]});
   assert.equal(await handoffOf(fakes().cdp), null, 'a page that cannot be read hands nothing off');
+});
+
+test('the edit read keeps an actual required clear and filters rejected or hidden values without reading storage', async () => {
+  const control = (id, flags = {}) => ({id, type: 'number', value: '', validity: {valid: false, badInput: false}, getClientRects: () => [1],
+    getAttribute: () => null, ...flags});
+  const fields = [control('clear'), control('accepted', {value: '8', validity: {valid: true}}), control('bad-number', {validity: {badInput: true}}),
+    control('out-of-range', {value: '99'}), control('hidden', {getClientRects: () => []}), control('login-code', {autocomplete: 'one-time-code'}),
+    control('read-only', {readOnly: true})];
+  const url = 'https://jobs.example.test/apply/1';
+  const f = fakes({evaluate: expression => ({result: {value: runInNewContext(expression, {
+    document: {querySelectorAll: () => fields}, getComputedStyle: () => ({visibility: 'visible'}), location: {href: url},
+  })}})});
+  const edit = await handoffOf(f.cdp, {edits: true});
+  assert.deepEqual(JSON.parse(JSON.stringify(edit.snapshot.fields.map(({id, value}) => [id, value]))), [['clear', ''], ['accepted', '8']]);
+  assert.deepEqual(f.calls.map(([method]) => method), ['Runtime.evaluate']);
 });
 
 // B follow-up 3 (28 Oct 2026): fields inside a frame were not counted, so an iframe form read "0 fields" and Submit's floor saw nothing.

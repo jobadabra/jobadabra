@@ -1,16 +1,21 @@
 // The background controller's side of kept forms (lib/kept-forms.js): reads a held tab into its kept form at each step, at Ready and when the computer goes away,
 // puts the page's cookies back before a restored form loads, and drops the form when its job ends. A read that fails or hangs never holds up the fill.
 // Guard: test/unit/main/kept-forms-keeper.test.js.
-import {readHandoff} from './live-view-handlers.js';
+import {readFormEdit, readHandoff} from './live-view-handlers.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again".
 const ENDS = new Set(['stopped', 'cancelled', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
+// Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
+const EDIT_MS = 250;
+const editable = item => !item?.outcome && (item?.background?.state === 'ready_for_review' ||
+  (item?.background?.state === 'needs_user_handoff' && ['incomplete_or_uncertain', 'review_requested'].includes(item.background.reason)));
 const HELD_OPEN = new Set(['filling', 'ready_for_review', 'waiting_to_submit']);   // the states whose tab holds a form being or already filled
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
-/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, settle, reseed, launch, has, sweep}. */
-export function createFormKeeper({kept, page, send, read = readHandoff, log = () => {}, readMs = READ_MS}) {
+/** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, keepEdit, settle, reseed, launch, has, sweep}. */
+export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
+  const edits = new Map();
   /** Reads `item`'s held tab into its kept form. -> the kept form, or null (no tab, no answer in time, a failure: logged). */
   async function snap(item) {
     try {
@@ -21,6 +26,32 @@ export function createFormKeeper({kept, page, send, read = readHandoff, log = ()
       log('apply', 'filled form not kept', {session: item.id, error: String(error?.message || error)});
       return null;
     }
+  }
+  async function saveEdit(id, itemFor) {
+    const at = kept.savedAt(id);
+    if (at === null || !editable(itemFor(id))) return null;
+    const address = await capped(page(id), readMs);
+    if (!address) return null;
+    const handoff = await capped(readEdit(address), readMs);
+    if (!handoff) { log('apply', 'manual form edit could not be read', {session: id}); return null; }
+    return editable(itemFor(id)) ? kept.saveEdit(id, handoff, at) : null;
+  }
+  /** Coalesce live edits per session and return the time of the last successful write in the burst. */
+  function keepEdit(id, itemFor) {
+    const active = edits.get(id);
+    if (active) { active.dirty = true; return active.done; }
+    const entry = {dirty: true, done: null};
+    entry.done = (async () => {
+      let at = null;
+      while (entry.dirty) {
+        await new Promise(resolve => { setTimeout(resolve, editMs); });
+        entry.dirty = false;
+        at = (await saveEdit(id, itemFor)) ?? at;
+      }
+      return at;
+    })().catch(() => { log('apply', 'manual form edit not kept', {session: id}); return null; }).finally(() => edits.delete(id));
+    edits.set(id, entry);
+    return entry.done;
   }
   /** At each state the controller keeps: a job that ended drops its form. */
   const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id); };
@@ -46,5 +77,5 @@ export function createFormKeeper({kept, page, send, read = readHandoff, log = ()
     try { kept.sweep(); } catch (error) { log('apply', 'kept forms not swept', {error: String(error?.message || error)}); }
     return (await Promise.all(items.filter(item => item.background && !item.outcome && HELD_OPEN.has(item.background.state)).map(snap))).filter(Boolean).length;
   }
-  return {snap, snapAll, settle, reseed, launch, has: id => !!kept.read(id), sweep: () => kept.sweep()};
+  return {snap, snapAll, keepEdit, settle, reseed, launch, has: id => !!kept.read(id), sweep: () => kept.sweep()};
 }

@@ -13,16 +13,31 @@ import {CV_FILES} from '../renderer/cv-files.js';
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
 
 /** "Open in my browser": the hand-off of the hidden tab at `address` (live.mjs handoffOf), read over its own short CDP session. */
-export async function readHandoff(address, openCdp = openCdpSession) {
+export async function readHandoff(address, openCdp = openCdpSession, options) {
   const cdp = await openCdp(address);
-  try { return await (await liveModule()).handoffOf(cdp); } finally { await cdp.detach().catch(() => {}); }
+  try { return await (await liveModule()).handoffOf(cdp, options); } finally { await cdp.detach().catch(() => {}); }
 }
+
+/** Read only the editable fields for a recovery checkpoint, over a short session independent of the preview. */
+export const readFormEdit = address => readHandoff(address, undefined, {edits: true});
 
 // Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and points to the way out.
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Open in my browser opens the job in your own browser.';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const PRESS_FAILED = {covered: 'Something on the page covers its Submit button. Close it in the live page, then press Submit again.',
   not_found: 'The page\'s Submit button is not where it was. Use the page\'s own button in the live view.'};
+
+function reportEdits(id, keepEdit, channel, stale, log) {
+  let pending = null;
+  return () => {
+    const saving = keepEdit(id);
+    if (saving === pending) return;
+    pending = saving;
+    saving.then(at => {
+      if (at !== null && !stale()) channel.send({kind: 'saved', savedAt: at});
+    }, () => log('apply', 'manual form edit not kept', {session: id}));
+  };
+}
 
 /**
  * Register livePage(session) -> {open, error?}, liveOpen(session) -> {ok, closed?, error?}, liveInput(session, message), liveClose(session), liveSubmit(session) and liveStop(session). page(session) -> the held tab's loopback CDP address
@@ -31,7 +46,7 @@ const PRESS_FAILED = {covered: 'Something on the page covers its Submit button. 
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {},
-  openCdp = openCdpSession, attach = null, core = null}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -50,7 +65,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('livePage', async (_, session) => {
     if (DEMO) return {open: false, error: 'The demo app has no hidden browser.'};
     const address = await page(String(session || '')).catch(() => undefined);
-    return address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
+    const at = savedAt(String(session || ''));
+    const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
+    return at === null ? result : {...result, savedAt: at};
   });
   ipcMain.handle('liveOpen', async (_, session) => {
     const id = String(session || '');
@@ -73,7 +90,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     // Why (2026-10-28, review of the live-view fix): the window marks the view open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
     cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); toWindow('liveEvent', {session: id, message: {kind: 'closed'}}); });
     try {
-      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list});
+      const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
+      await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
       ended(); frames.close();

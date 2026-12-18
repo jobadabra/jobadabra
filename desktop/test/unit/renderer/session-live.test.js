@@ -2,10 +2,17 @@
 // background state and the page's facts, Submit on only when the form judge's ready stands and no required field is empty; presses and keys map to the page.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {keyMessage, liveButtons, liveCard, toPage} from '../../../renderer/live-card.js';
+import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../../../renderer/live-card.js';
 
 const at = () => '21:48';
 const facts = (left, extra = {}) => ({address: 'jobs.example.test/apply', fields: 12, filled: 12 - left, left: Array.from({length: left}, (_, i) => ({label: `Field ${i}`, x: 0, y: 0, w: 1, h: 0.1})), active: '', ...extra});
+
+test('recovery time is shown only when there is a disk checkpoint, with enough precision for successive edits', () => {
+  const earlier = new Date(2026, 11, 18, 20, 50, 1).getTime();
+  assert.equal(recoveryLabel(), '');
+  assert.match(recoveryLabel(earlier), /Recovery saved .*:01/);
+  assert.match(recoveryLabel(earlier + 1000), /Recovery saved .*:02/);
+});
 
 test('Filling: watch only, the count from the page, the field being filled, Stop and no Submit', () => {
   const card = liveCard({state: 'filling'}, facts(3, {active: 'Bachelor\'s degree result'}), {at});

@@ -118,24 +118,29 @@ export async function pressText(cdp, text) {
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
-const SNAPSHOT = `(() => {
+const SNAPSHOT = (edits) => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().slice(0, 300);
-  return {fields: [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')].map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
+  const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
+  const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
+    && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
+  const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || '').trim().slice(0, 300) : said(e),
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
-      picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined})),   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
-    files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
+      picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
+  if (${edits}) return {url: location.href, fields};
+  return {fields, files: [...document.querySelectorAll('input[type=file]')].map(e => ({slot: e.id || e.name, name: e.files[0]?.name || '', size: e.files[0]?.size || 0})),
     url: location.href, origin: location.origin,
     local: safe(() => Object.entries(localStorage).map(([name, value]) => ({name, value})), []), session: safe(() => Object.fromEntries(Object.entries(sessionStorage)), {})};
 })()`;
-/** "Open in my browser" from a hidden-browser tab: the shape ready-handoff.js keeps (address, the page's cookies and its origin's storage, the snapshot). */
-export async function handoffOf(cdp) {
-  const {result} = await cdp.send('Runtime.evaluate', {expression: SNAPSHOT, returnByValue: true});
+/** Read a hidden tab for hand-off. With edits enabled, return only visible, editable field readings, without files or browser storage. */
+export async function handoffOf(cdp, {edits = false} = {}) {
+  const {result} = await cdp.send('Runtime.evaluate', {expression: SNAPSHOT(edits), returnByValue: true});
   const page = result?.value;
   if (!page?.url) return null;
+  if (edits) return {url: page.url, snapshot: {fields: page.fields}};
   const {cookies = []} = await cdp.send('Network.getCookies', {urls: [page.url]}).catch(() => ({}));
   return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files}};
 }
@@ -146,15 +151,19 @@ export function wsChannel(ws) {
     onClose: fn => ws.on('close', fn)};
 }
 
+const canEdit = message => (message.t === 'key' && !message.up && (message.text || ['Backspace', 'Delete'].includes(message.key))) ||
+  (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
+
 /**
  * The live view of one held tab over any channel ({send, onMessage, onClose}: the Mac app's screen now, a phone later) and any CDP session
  * ({send, on, detach}: Playwright's, or the app's own to its hidden browser). Out: {kind: 'first'|'frame', data, w, h} pictures (w/h: the viewport in CSS pixels), {kind: 'needs'} the page's
  * facts (pageFacts), {kind: 'select'} a native dropdown's list to draw, {kind: 'file'} a file chooser to answer. In: mouse and key ({t: 'mouse'|'key'}), {t: 'choose', id, value}, {t: 'file', id, choice}.
  * frameTargets() -> [{id, cdp}] the page's iframes that run in their own process, with their own sessions (lib/frame-targets.js), read for the facts.
+ * onEdited() signals input that might change fields after CDP accepted the command. The caller reads the result; no answer is taken from the message.
  * resolveFile(choice) -> a path the APP allows (the person's CVs, a file they picked in the app's own dialog) or null; a path from the channel is never used.
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => []} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -185,13 +194,15 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, functionDeclaration: SELECT_OF}).catch(() => ({}));
     return result?.objectId || null;
   };
+  const choose = async message => {
+    const objectId = selects.get(message.id); selects.delete(message.id);
+    if (!objectId || typeof message.value !== 'string') return;
+    const {result} = await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: CHOOSE, arguments: [{value: message.value}], returnByValue: true});
+    if (result?.value === true) onEdited();
+  };
   const handle = async message => {
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
-    if (message?.t === 'choose') {
-      const objectId = selects.get(message.id); selects.delete(message.id);
-      if (objectId && typeof message.value === 'string') await cdp.send('Runtime.callFunctionOn', {objectId, functionDeclaration: CHOOSE, arguments: [{value: message.value}]});
-      return;
-    }
+    if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') {
       const backendNodeId = choosers.get(message.id); choosers.delete(message.id);
       const file = backendNodeId && message.choice ? await resolveFile(message.choice) : null;
@@ -208,7 +219,10 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
       }
     }
     const call = inputToCdp(message);
-    if (call) await cdp.send(...call);
+    if (call) {
+      await cdp.send(...call);
+      if (canEdit(message)) onEdited();
+    }
   };
   channel.onMessage(message => handle(message).catch(fail));
   channel.onClose(() => { closed = true; clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });

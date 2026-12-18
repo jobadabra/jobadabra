@@ -329,6 +329,7 @@ export const messages = {
   "livePictureOnRequest": "{lead} The picture shows only when you ask, so your Mac stays fast.",
   "watchLive": "Watch live",
   "command": "Command",
+  "recoverySavedAt": "Recovery saved {time}",
   "liveBrowserHidden": "· in Jobadabra's browser, hidden",
   "liveBrowserUnheard": "Jobadabra can't hear its browser",
   "liveHiddenBrowser": "Jobadabra's hidden browser",

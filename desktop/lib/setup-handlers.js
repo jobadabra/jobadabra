@@ -37,6 +37,7 @@ import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {registerLiveViewHandlers} from './live-view-handlers.js';
+import {keptFormsFor} from './kept-forms.js';
 import * as terminals from './terminals.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
@@ -60,7 +61,8 @@ export function registerSetupHandlers(ctx) {
   if (!DEMO) for (const part of [office, browser]) part.resume();   // a download that a quit cut off starts again; the window says so when it opens
   registerBackgroundBrowserHandlers({ipcMain, addon: browser, dir: storage.path('background-browser-runtime'), busy: () => terminals.list().some(fillingHidden), DEMO, demoStep: () => storage.settings().demoBrowser || 'ready'});
   registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: id => backgroundApplyFor(storage).page(id),   // a hidden-browser session's held tab, in the app
-    submitControl: id => backgroundApplyFor(storage).submitControl(id), stop: id => stopSession(storage, id)});
+    submitControl: id => backgroundApplyFor(storage).submitControl(id), stop: id => stopSession(storage, id),
+    keepEdit: id => backgroundApplyFor(storage).keepEdit(id), savedAt: id => keptFormsFor(storage).savedAt(id)});
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};

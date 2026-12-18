@@ -333,6 +333,7 @@ export const messages = {
   "livePictureOnRequest": "{lead} Изображение показывается только по запросу, чтобы Mac оставался быстрым.",
   "watchLive": "Смотреть вживую",
   "command": "Команда",
+  "recoverySavedAt": "Копия для восстановления сохранена {time}",
   "liveBrowserHidden": "· в скрытом браузере Jobadabra",
   "liveBrowserUnheard": "Jobadabra не слышит свой браузер",
   "liveHiddenBrowser": "скрытый браузер Jobadabra",

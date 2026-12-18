@@ -7,6 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerLiveViewHandlers} from '../../../lib/live-view-handlers.js';
+import {createKeptForms} from '../../../lib/kept-forms.js';
+import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
+import {attachLive} from '../../../ready-fill/live.mjs';
 
 function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-')), handles = new Map(), sent = [], attached = [], closed = [], opened = [];
@@ -48,6 +51,37 @@ test('opening a session attaches its held tab; its events reach the window tagge
   assert.ok(s.closed.includes('channel'));
   await s.call('liveInput', 's1', {t: 'key', key: 'c'});
   assert.equal(s.attached[0].inputs.length, 1, 'a closed view takes no input');
+});
+
+test('a live key updates cold recovery through its own session and publishes only the saved time', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-recovery-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const handles = new Map(), sent = [], url = 'https://jobs.example.test/apply/1';
+  const item = {id: 's1', url, background: {state: 'ready_for_review'}};
+  let value = '7', time = 100, checkpoint;
+  const snapshot = () => ({url, snapshot: {fields: [{id: 'amount', label: 'Amount', type: 'number', value}]}});
+  const kept = createKeptForms(dir, {now: () => time});
+  kept.save(item.id, url, snapshot());
+  const page = async id => id === item.id ? 'ws://127.0.0.1:9/devtools/page/A' : null;
+  const keeper = createFormKeeper({kept, page, readEdit: async () => snapshot(), send: async () => {}, editMs: 0, readMs: 50});
+  registerLiveViewHandlers({ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, event) => sent.push(event), page, attach: attachLive,
+    openCdp: async () => ({on() {}, detach: async () => {}, send: async (method, params) => {
+      if (method === 'Input.dispatchKeyEvent') value = params.key === 'Backspace' ? '' : params.text;
+      return {};
+    }}),
+    keepEdit: id => { checkpoint = keeper.keepEdit(id, () => item); return checkpoint; }, savedAt: kept.savedAt});
+  const call = (name, ...args) => handles.get(name)(null, ...args);
+  assert.deepEqual(await call('livePage', 's1'), {open: true, savedAt: 100});
+  assert.deepEqual(await call('liveOpen', 's1'), {ok: true});
+  for (const [key, expected] of [['8', '8'], ['Backspace', undefined]]) {
+    time += 10;
+    await call('liveInput', 's1', {t: 'key', key, text: expected});
+    await checkpoint;
+    const cold = createKeptForms(dir, {now: () => time});
+    assert.equal(cold.answersFor(url, [{field: 'amount', label: 'Amount'}])?.answers[0]?.value, expected);
+    assert.deepEqual(sent.at(-1), {session: 's1', message: {kind: 'saved', savedAt: time}});
+  }
+  await call('liveClose', 's1');
 });
 
 test('a session with no held tab, or the demo app, opens nothing', async () => {
