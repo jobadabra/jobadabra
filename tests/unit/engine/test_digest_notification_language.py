@@ -109,7 +109,7 @@ class DigestNotificationLanguageTests(unittest.TestCase):
             self.assertIn(notification_language.render('job.language.Portuguese', locale=locale), shown)
             self.assertIn(notification_language.render('job.saved', locale=locale), shown)
         job['fit']['reason'] = None
-        self.assertIn('87/100', digest._job_block(1, job))
+        self.assertIn('</b> · 87\n', digest._job_block(1, job))   # the score on the title line, no "Fit:" label (19 Dec 2026)
         with self.assertRaises(TypeError):
             notification_language.projected_text('canonical', job, lambda facts, locale: facts)
 

@@ -52,5 +52,7 @@ export default {
   "todo": "To do today",
   "whichLine": {"one": "{shown} e-mail to match to a job", "other": "{shown} e-mails to match to a job"},
   "replyTo": "Reply to {who}",
-  "repliesButton": {"one": "See the {shown} reply", "other": "See the {shown} replies"}
+  "repliesButton": {"one": "See the {shown} reply", "other": "See the {shown} replies"},
+  "dayTitle": "Your day",
+  "plusMore": "+ {shown} more"
 };

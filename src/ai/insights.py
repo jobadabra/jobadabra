@@ -255,15 +255,15 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
 
 
 def message(insight):
-    """Canonical insight card with immutable authored labels; generated headline, evidence and action remain raw."""
+    """Canonical insight card with immutable authored labels; generated headline, evidence and action remain raw.
+    The one look of every Telegram message (owner, 19 Dec 2026, via coordinator 27): the finding in bold with its bullets, "Next step: …" on one line, then one quiet line of confidence and basis."""
     basis = 'application' if insight['basis'] == 'Applications' else 'job'
     count = insight['sample_size']
-    based = (cards.words('insight.basedApplications' if basis == 'application' else 'insight.basedJobs', count=count)
-             if insight['basis'] in ('Applications', 'Jobs') else
-             f"Based on {insight['basis'].lower()} data, {plural(count, basis)}.")
+    key = {'Applications': 'insight.basedApplications', 'Jobs': 'insight.basedJobs', 'Both': 'insight.basedBoth'}.get(insight['basis'])
+    based = cards.words(key, count=count) if key else f"Based on {insight['basis'].lower()} data, {plural(count, basis)}."   # was "Based on both data" (19 Dec 2026)
     blocks = [cards.block(escape(insight['headline']), *[f'• {escape(line)}' for line in insight['evidence']]),
-              cards.block(cards.words('notice.nextStep'), escape(insight['action'])),
-              cards.block(cards.safe(cards.words('insight.confidence', {'confidence': insight['confidence'].lower()})), cards.safe(based))]
+              cards.join('\n', [cards.fact(cards.words('notice.nextStep'), insight['action']),
+                                 cards.join(' · ', [cards.safe(cards.words('insight.confidence', {'confidence': insight['confidence'].lower()})), cards.safe(based)])])]
     return cards.card(cards.words('insight.title'), insight['category'], blocks, emoji='💡')
 
 

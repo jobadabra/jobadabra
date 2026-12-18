@@ -8,6 +8,7 @@
 
 No italics for content, no emoji per line, no scores in emoji. Build with card()/block().
 """
+import re
 from html import escape
 
 
@@ -30,3 +31,40 @@ def card(title, subtitle='', blocks=(), emoji='', footer=''):
 def dot(*parts):
     """Join the non-empty parts with ' · '."""
     return ' · '.join(str(p) for p in parts if p not in (None, ''))
+
+
+# The words of one item line, the same rules as desktop/lib/tg-text.js (owner, 19 Dec 2026, via coordinator 27: every message "reads clean and scans in 2-3 seconds").
+TITLE_MAX = 48
+_SEPARATOR = r'\s+[-–—|·]\s+|,\s+|\s+\('
+_MACHINE = re.compile(r'^[\w.-]*[._][\w.-]*\d[\w.-]*$|^[\w-]+(\.[\w-]+){2,}$')
+
+
+def short_title(title, most=TITLE_MAX):
+    """A title for one line: whole when it fits; else its tail dropped at the last separator that makes it fit; else cut at a word with '…'."""
+    text = re.sub(r'\s+', ' ', str(title or '')).strip()
+    if len(text) <= most:
+        return text
+    pieces = re.split(f'(?={_SEPARATOR})', text)
+    for keep in range(len(pieces) - 1, 0, -1):
+        head = ''.join(pieces[:keep]).strip()
+        if 8 <= len(head) <= most:
+            return head
+    cut = text[:most - 1]
+    space = cut.rfind(' ')
+    return re.sub(r'[\s,;:(\-–—|·]+$', '', cut[:space] if space > most / 2 else cut) + '…'
+
+
+def company(name):
+    """A company as a person reads it: a lower-case board slug gets its capital; a system's id is no name (''). Names with their own capitals stay."""
+    text = re.sub(r'\s+', ' ', str(name or '')).strip()
+    if not text or (' ' not in text and _MACHINE.match(text)):
+        return ''
+    return text[0].upper() + text[1:] if text == text.lower() and text[0].isalpha() else text
+
+
+def places(text):
+    """'Amsterdam, Netherlands; Berlin, Germany; Remote' -> 'Amsterdam +2'; one place stays whole."""
+    seen = list(dict.fromkeys(part.strip() for part in str(text or '').split(';') if part.strip()))
+    if len(seen) < 2:
+        return seen[0] if seen else ''
+    return f"{seen[0].split(',')[0].strip()} +{len(seen) - 1}"

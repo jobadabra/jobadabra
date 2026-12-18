@@ -47,7 +47,7 @@ test('a fake fill error gives one Sentry event with no personal data and one not
   clock += 3600_001;   // an hour later: told again
   watch([failing]);
   assert.equal(notices.length, 2);
-  assert.match(notices[0], /fill error on boards\.example\.com \(extension 0\.9\.12\): .*reading 'trace'/);
+  assert.match(notices[0], /^⚠️ A form was not filled on boards\.example\.com\n.*reading 'trace'/);
 });
 
 test('the extension turns an uncaught error into a decision line this watcher reads', () => {

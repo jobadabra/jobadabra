@@ -1,0 +1,28 @@
+{
+  "_": "The one set of cases for lib/tg-text.js and src/tgcard.py (short_title, company, places): both read this file, so the two languages cannot drift. Made-up names only.",
+  "shortTitle": [
+    ["DevOps Engineer", "DevOps Engineer"],
+    ["", ""],
+    ["Member of Technical Staff, GPU Infrastructure and Scheduling", "Member of Technical Staff"],
+    ["Staff Software Engineer - Databases SRE | Ireland | Remote", "Staff Software Engineer - Databases SRE"],
+    ["Site Reliability Engineer, Infrastructure Platforms — UK", "Site Reliability Engineer"],
+    ["Site Reliability Engineer (Remote)(Located in the United Kingdom)", "Site Reliability Engineer"],
+    ["Senior Kubernetes Platform Engineer / DevOps Engineer (a) 80-100% hybrid", "Senior Kubernetes Platform Engineer / DevOps…"],
+    ["Supercalifragilisticexpialidocious Engineering Wizard Of Distributed Things", "Supercalifragilisticexpialidocious Engineering…"]
+  ],
+  "company": [
+    ["contoso", "Contoso"],
+    ["Fabrikam Labs", "Fabrikam Labs"],
+    ["ACME", "ACME"],
+    ["tailwind traders", "Tailwind traders"],
+    ["fa-errt-prod1.ocs.CX_1", ""],
+    ["jobs.example.com", ""],
+    ["", ""]
+  ],
+  "places": [
+    ["Amsterdam, Netherlands; Berlin, Germany; Dublin, Ireland; Remote", "Amsterdam +3"],
+    ["Berlin", "Berlin"],
+    ["Zurich; Zurich", "Zurich"],
+    ["", ""]
+  ]
+}

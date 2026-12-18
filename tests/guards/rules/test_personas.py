@@ -91,7 +91,7 @@ class WordingIsNotSwiss(unittest.TestCase):
             self.assertTrue(digest.in_places(job('Austin, TX')))
             self.assertFalse(digest.in_places(job('Zurich, Switzerland')))
         source = Path(digest.__file__).read_text(encoding='utf-8')
-        self.assertEqual(notification_language.render('digest.outside'), 'Outside your preferred locations')
+        self.assertEqual(notification_language.render('digest.heading.new.in'), 'New in your places')
         self.assertNotRegex(source.replace('Zürich Versicherungs', ''), r'🇨🇭|Swiss')
 
     def test_salary_follows_the_posting(self):

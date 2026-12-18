@@ -114,9 +114,9 @@ class Waiting(unittest.TestCase):
                 row('c', 'Maple Health', 'Analyst', stage='Interview scheduled', interview='2026-12-13T09:00:00Z')]
         data = self.items(event('a', 'Screening', ago(20)), event('a', 'Rejected', ago(5)), event('b', 'Feedback received', ago(3)), event('c', 'Interview scheduled', ago(1)), rows=rows)
         card = str(focus.reminder_card(data, now=NOW))
-        self.assertIn('<b>Birch Bank</b>\nAsk what decided it: one point helps your next interview.\nWaiting 5 days · since 7 Dec · last: they said no', card)
-        self.assertIn('<b>Cedar Labs</b>\nReview one learning point before your next interview.\nWaiting 3 days · since 9 Dec · last: they sent you feedback', card)
-        self.assertIn('<b>Maple Health</b>\nInterview soon.', card)
+        self.assertIn('• <b>Birch Bank</b> · Ask what decided it: one point helps your next interview.\nWaiting 5 days · since 7 Dec · last: they said no', card)
+        self.assertIn('• <b>Cedar Labs</b> · Review one learning point before your next interview.\nWaiting 3 days · since 9 Dec · last: they sent you feedback', card)
+        self.assertIn('• <b>Maple Health</b> · Interview soon.', card)
         self.assertNotIn('an interview was booked', card, 'the interview date matters, not the day it was booked')
 
     def test_the_app_and_the_card_say_one_line_in_english_for_every_last_event(self):

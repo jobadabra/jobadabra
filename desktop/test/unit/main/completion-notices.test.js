@@ -56,12 +56,12 @@ test('actual private error watcher localizes only scrubbed framing per invocatio
   const watch = createWatcher({locale: () => settings.language, notice: text => notices.push(text), sentry: (...args) => reports.push(args), now: () => now});
   const entry = {kind: 'fill', text: 'the page fill failed', fields: {error: 'Raw <exception> {name} ada@example.test', url: 'https://fictional.test/private?name=Ada', version: 'raw-version'}};
   watch([entry]); watch([entry]);
-  assert.equal(notices.length, 1); assert.match(notices[0], /Fehler beim Ausfüllen/);
+  assert.equal(notices.length, 1); assert.match(notices[0], /Ein Formular wurde nicht ausgefüllt/);
   assert.ok(notices[0].includes('Raw <exception> {name}')); assert.doesNotMatch(notices[0], /ada@example|private|name=Ada/);
-  settings.language = 'ru'; now += 3600001; watch([entry]); assert.match(notices[1], /Ошибка заполнения/);
+  settings.language = 'ru'; now += 3600001; watch([entry]); assert.match(notices[1], /Форма не заполнена/);
   assert.deepEqual(reports[0], reports[2]);
   const canonical = []; createWatcher({notice: text => canonical.push(text)})([entry]);
-  assert.match(canonical[0], /^⚠️ Jobadabra fill error on fictional.test \(extension raw-version\): /);
+  assert.match(canonical[0], /^⚠️ A form was not filled on fictional\.test\n/); assert.ok(!canonical[0].includes('raw-version'), 'the version stays in Sentry');
 });
 
 

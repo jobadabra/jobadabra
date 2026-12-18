@@ -69,7 +69,8 @@ WEEKLY_SYSTEM = WRITING_RULES + '\n\n' + learning.RULES + '\n' + HONEST + '\n' +
 
 def weekly_message(report, page_url='', tried=None):
     """The weekly message. `tried`: what try_line.chosen gave, for its last block."""
-    blocks = [cards.block(escape(report['headline']), cards.fact(cards.words('weekly.finding'), report.get('finding')), escape(report['summary']))]
+    # No summary paragraph: it restated the numbers in 80 words (owner, 19 Dec 2026, via coordinator 27: every message "scans in 2-3 seconds"); it stays in the full report.
+    blocks = [cards.block(escape(report['headline']), cards.fact(cards.words('weekly.finding'), report.get('finding')))]
     if report['worked']:
         blocks.append(cards.block(cards.words('weekly.worked'), *[f'• {escape(item)}' for item in report['worked']]))
     blocks.append(cards.block(cards.words('weekly.change'), *[f'• {escape(item)}' for item in report['change']]))

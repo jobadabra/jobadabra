@@ -35,14 +35,16 @@ class DigestFormatTests(unittest.TestCase):
             with job_store.connect(Path(tmp) / 'jobs.sqlite') as db:
                 job_store.import_watch_report(db, {'jobs': jobs})
                 message = digest.format_digest(db)
-        for heading in ('In your preferred locations', 'Outside your preferred locations'):
-            self.assertLessEqual(message.count(heading), 1, heading)
-        self.assertIn('📍 <b>In your preferred locations</b>', message)
-        self.assertIn('🌍 <b>Outside your preferred locations</b>', message)
+        # 19 Dec 2026 (owner, via coordinator 27): one bold heading a group with its count, no emoji per section.
+        for heading in ('New in your places', 'New elsewhere'):
+            self.assertEqual(message.count(heading), 1, heading)
+        self.assertIn('<b>New in your places (3)</b>\n<b>1. ', message)
+        self.assertIn('<b>New elsewhere (3)</b>\n<b>4. ', message)
+        self.assertNotIn('📍', message)
         # the numbers run 1..n in the order shown, and each job sits under the heading that names its place
-        numbers = [int(n) for n in re.findall(r'(?m)^(\d+)\. ', message)]
+        numbers = [int(n) for n in re.findall(r'(?m)^(?:<b>)?(\d+)\. ', message)]
         self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
-        inside = message.split('In your preferred locations')[1].split('Outside your preferred locations')[0] if 'Outside your preferred locations' in message else message
+        inside = message.split('New in your places')[1].split('New elsewhere')[0]
         for city in ('Zurich',):
             self.assertIn(city, inside)
 

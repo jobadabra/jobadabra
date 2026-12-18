@@ -328,14 +328,17 @@ def reminder_card(focus, now=None, mail=False):
     learning = [i for i in items if i['kind'] in ('feedback', 'feedback_review')]
     hour = now.astimezone(TZ).hour + now.astimezone(TZ).minute / 60
     behind = today['applied'] < today['target'] * min(max((hour - 8) / 12, 0), 1)
-    blocks = []
-    mark = focus_cards.mail_mark if mail else lambda _: ''
-    for number, item in enumerate(waiting[:3]):
-        blocks.append(cards.block(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), focus_cards.waiting(item), mark(number)))
-    for item in soon[:2]:
-        blocks.append(cards.block(escape(_who(item)), cards.words('focus.soon')))
-    for number, item in enumerate(learning[:3], len(waiting[:3])):   # the order of _answerable
-        blocks.append(cards.block(escape(_who(item)), cards.words('focus.askFeedback' if item['kind'] == 'feedback' else 'focus.learning'), focus_cards.age(item), mark(number)))
+    # One line a person in a group (owner, 19 Dec 2026, via coordinator 27, the one look of every Telegram message): "• <b>Who</b> · what waits", in place of a heading
+    # per person over the same sentence. In the e-mail form each person's mark stays on the line under them (where the site draws their buttons).
+    line = lambda who, what, extra='': cards.join('', ['• <b>', who, '</b>', cards.join(' · ', ['', what]) if what else '', extra])
+    marked = lambda part, number: cards.join('\n', [part, focus_cards.mail_mark(number)]) if mail else part
+    learned = lambda item: cards.join('\n', ['', focus_cards.age(item)]) if focus_cards.age(item) else ''   # its age on the line under it: one line would run past 120 characters
+    blocks = [cards.block('', *[marked(line(cards.safe(_who(item)) if _who(item) else cards.words('focus.recruiter'), focus_cards.waiting(item)), number)
+                                for number, item in enumerate(waiting[:3])]),
+              cards.block('', *[line(escape(_who(item)), cards.words('focus.soon')) for item in soon[:2]]),
+              cards.block('', *[marked(line(escape(_who(item)), cards.words('focus.askFeedback' if item['kind'] == 'feedback' else 'focus.learning'), learned(item)), number)
+                                for number, item in enumerate(learning[:3], len(waiting[:3]))])]   # the order of _answerable
+    blocks = [block for block in blocks if cards.shown(block).strip()]
     if behind or not blocks:
         blocks.append(cards.block(cards.words('focus.today'), cards.safe(cards.words('focus.progress', {'applied': today['applied'], 'target': today['target']}))))
     counts = [cards.words('focus.waitingCount', count=len(waiting)) if waiting else '',

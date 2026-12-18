@@ -29,8 +29,8 @@ export default {
     "other": "The last check found {shown} new jobs. See what would bring more, easiest first."
   },
   "fewTelegram": {
-    "one": "🔎 Your last job check found {shown} new job. Open Jobadabra → Strategy: a filter to loosen, words or places to add, job sources to connect, and sites only you can open.",
-    "other": "🔎 Your last job check found {shown} new jobs. Open Jobadabra → Strategy: a filter to loosen, words or places to add, job sources to connect, and sites only you can open."
+    "one": "🔎 Your last job check found {shown} new job\nWiden the search in Jobadabra → Strategy: a filter, words, places or sources.",
+    "other": "🔎 Your last job check found {shown} new jobs\nWiden the search in Jobadabra → Strategy: a filter, words, places or sources."
   },
   "linkedinTitleMissing": "LinkedIn jobs: no sign-in kept",
   "linkedinTitleSignedOut": "LinkedIn signed you out",

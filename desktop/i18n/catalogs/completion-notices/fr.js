@@ -29,9 +29,8 @@ export default {
   "limitTitle": "{name} : limite de temps atteinte{where}",
   "noSiteTitle": "{name} n’a lu aucun site{where}",
   "noSiteBody": "Le temps a manqué avant de lire l’un des {total} sites d’employeurs. Appuyez sur Trouver des offres pour réessayer maintenant.",
-  "error": "⚠️ Jobadabra : erreur de remplissage{host}{version} : {message}",
+  "error": "⚠️ Un formulaire n’a pas été rempli{host}\n{message}",
   "host": " sur {host}",
-  "version": " (extension {version})",
   "added": {
     "one": "{shown} offre ajoutée à votre liste.",
     "other": "{shown} offres ajoutées à votre liste.",

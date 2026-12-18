@@ -29,9 +29,8 @@ export default {
   "limitTitle": "{name}: limite di tempo raggiunto{where}",
   "noSiteTitle": "{name}: nessun sito letto{where}",
   "noSiteBody": "Il tempo è finito prima di leggere uno dei {total} siti dei datori di lavoro. Premi Trova lavori per riprovare ora.",
-  "error": "⚠️ Jobadabra: errore di compilazione{host}{version}: {message}",
+  "error": "⚠️ Un modulo non è stato compilato{host}\n{message}",
   "host": " su {host}",
-  "version": " (estensione {version})",
   "added": {
     "one": "{shown} offerta aggiunta al tuo elenco.",
     "other": "{shown} offerte aggiunte al tuo elenco.",

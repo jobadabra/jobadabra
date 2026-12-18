@@ -32,9 +32,9 @@ export default {
     "few": "Ultima căutare a găsit {shown} locuri de muncă noi. Vezi cum ai putea găsi mai multe, începând cu pașii cei mai simpli."
   },
   "fewTelegram": {
-    "one": "🔎 Ultima căutare a găsit {shown} loc de muncă nou. Deschide Jobadabra → Strategie: relaxează un filtru, adaugă cuvinte sau locuri, conectează surse de anunțuri și deschide site-urile accesibile doar ție.",
-    "other": "🔎 Ultima căutare a găsit {shown} de locuri de muncă noi. Deschide Jobadabra → Strategie: relaxează un filtru, adaugă cuvinte sau locuri, conectează surse de anunțuri și deschide site-urile accesibile doar ție.",
-    "few": "🔎 Ultima căutare a găsit {shown} locuri de muncă noi. Deschide Jobadabra → Strategie: relaxează un filtru, adaugă cuvinte sau locuri, conectează surse de anunțuri și deschide site-urile accesibile doar ție."
+    "one": "🔎 Ultima căutare a găsit {shown} loc de muncă nou\nLărgește căutarea în Jobadabra → Strategie: filtru, cuvinte, locuri sau surse.",
+    "other": "🔎 Ultima căutare a găsit {shown} de locuri de muncă noi\nLărgește căutarea în Jobadabra → Strategie: filtru, cuvinte, locuri sau surse.",
+    "few": "🔎 Ultima căutare a găsit {shown} de locuri de muncă noi\nLărgește căutarea în Jobadabra → Strategie: filtru, cuvinte, locuri sau surse."
   },
   "linkedinTitleMissing": "Joburi LinkedIn: nicio autentificare păstrată",
   "linkedinTitleSignedOut": "LinkedIn te-a deconectat",

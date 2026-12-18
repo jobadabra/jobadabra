@@ -32,9 +32,9 @@ export default {
     "many": "L’ultima ricerca ha trovato {shown} nuove offerte. Scopri come trovarne di più, iniziando dai passi più semplici."
   },
   "fewTelegram": {
-    "one": "🔎 L’ultima ricerca ha trovato {shown} nuova offerta. Apri Jobadabra → Strategia: allenta un filtro, aggiungi parole o località, collega fonti di offerte e apri i siti accessibili solo a te.",
-    "other": "🔎 L’ultima ricerca ha trovato {shown} nuove offerte. Apri Jobadabra → Strategia: allenta un filtro, aggiungi parole o località, collega fonti di offerte e apri i siti accessibili solo a te.",
-    "many": "🔎 L’ultima ricerca ha trovato {shown} nuove offerte. Apri Jobadabra → Strategia: allenta un filtro, aggiungi parole o località, collega fonti di offerte e apri i siti accessibili solo a te."
+    "one": "🔎 L’ultima ricerca ha trovato {shown} nuova offerta\nAllarga la ricerca in Jobadabra → Strategia: filtro, parole, località o fonti.",
+    "other": "🔎 L’ultima ricerca ha trovato {shown} nuove offerte\nAllarga la ricerca in Jobadabra → Strategia: filtro, parole, località o fonti.",
+    "many": "🔎 L’ultima ricerca ha trovato {shown} nuove offerte\nAllarga la ricerca in Jobadabra → Strategia: filtro, parole, località o fonti."
   },
   "linkedinTitleMissing": "Offerte LinkedIn: nessun accesso salvato",
   "linkedinTitleSignedOut": "LinkedIn ti ha disconnesso",

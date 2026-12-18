@@ -52,5 +52,7 @@ export default {
   "todo": "À faire aujourd'hui",
   "whichLine": {"one": "{shown} e-mail à relier à une offre", "many": "{shown} e-mails à relier à une offre", "other": "{shown} e-mails à relier à une offre"},
   "replyTo": "Répondre à {who}",
-  "repliesButton": {"one": "Voir la {shown} réponse", "many": "Voir les {shown} réponses", "other": "Voir les {shown} réponses"}
+  "repliesButton": {"one": "Voir la {shown} réponse", "many": "Voir les {shown} réponses", "other": "Voir les {shown} réponses"},
+  "dayTitle": "Votre journée",
+  "plusMore": "+ {shown} de plus"
 };

@@ -39,8 +39,8 @@ test('one waiting application: after the short window one message goes to every 
   assert.match(sent.email[0].text, /Solve the CAPTCHA, then Submit \(1\)\n• Acme a · Role a/);
   assert.match(sent.email[0].html, /<b>Solve the CAPTCHA, then Submit \(1\)<\/b>\n• <b>Acme a<\/b> · Role a/);
   assert.equal(sent.email[0].buttons[0].text, 'Open in Jobadabra');
-  assert.match(sent.telegram[0].html, /^<b>1 application is waiting for you<\/b>/);
-  assert.equal(sent.telegram[0].text, `1 application is waiting for you\n\n${sent.email[0].text}`, 'one message for both channels; the e-mail\'s card shows the title');
+  assert.match(sent.telegram[0].html, /^⏸ <b>1 application is waiting for you<\/b>/);
+  assert.equal(sent.telegram[0].text, `⏸ 1 application is waiting for you\n\n${sent.email[0].text}`, 'one message for both channels; the e-mail\'s card shows the title');
   assert.doesNotMatch(sent.email[0].html, /waiting for you/, 'not said twice in the e-mail');
   assert.equal(sent.telegram[0].buttons[0].text, 'Open in Jobadabra', 'Telegram has the button too');
 });
