@@ -155,7 +155,7 @@ const buildInfo = (() => { try { return JSON.parse(fs.readFileSync(path.join(her
 const about = {version: app.getVersion(), build: buildInfo?.build || null, commit: buildInfo?.commit || null, dev: !app.isPackaged && !DEMO, mark: devMarker.mark(),
   label: DEMO ? app.getVersion() : buildInfo ? `${app.getVersion()} (build ${buildInfo.build}, ${buildInfo.commit})` : `${app.getVersion()} (development)`};
 let storage;
-let window, applyBatch, tailorFor;   // one Apply batch, and one job's tailored CV and letter (lib/apply-handlers.js), kept for the schedule (lib/background-handlers.js)
+let window, applyBatch, tailorFor, quitGuard;   // one Apply batch, and one job's tailored CV and letter (lib/apply-handlers.js), kept for the schedule (lib/background-handlers.js); the quit check (installQuitHandling), read when a second copy starts
 // AI steps can run: the user chose their own Claude Code, or saved an API key (lib/claude-code.js).
 const aiReady = () => claudeCode.aiReadyWith(storage.settings(), keysOf(storage));
 let polling = null;
@@ -344,7 +344,7 @@ app.on('will-quit', () => appLog('window', 'quitting'));
 process.on('exit', code => appLog('window', `process exit ${code}`));
 // One copy per data folder: lifecycle callbacks are tested without launching Electron.
 const firstCopy = claimInstance({app, getWindow: () => window, createWindow,   // Why (3 Nov 2026, #3060, Windows tester): a second copy quits at once; the first brings its window forward (lifecycle.js). It used to stop on a blocking box first.
-  onSecondCopy: () => appLog('window', 'a second copy was started: it quits, this window is brought forward'),
+  quitting: () => !!quitGuard?.underWay(), reopen: () => restarter.reopenAfterQuit('a second copy was started during the quit'), onSecondCopy: duringQuit => appLog('window', duringQuit ? 'a second copy was started during the quit: it quits, the app opens again after the quit' : 'a second copy was started: it quits, this window is brought forward'),
 });
 if (firstCopy) installAppLinks({app, ipcMain, getWindow: () => window, createWindow, toWindow});
 // Apply with Claude sessions run without asking before each action (--permission-mode bypassPermissions), so the
@@ -489,7 +489,7 @@ const FOCUS_HOURS = [11, 15, 19];
 const skippedLoops = new Set();
 const {skipUntilNotion, focusReminder, resumeQueue, sessionNeedsYou} = createAppReminders({FOCUS_HOURS, dialog, log, notify, skippedLoops, getStorage: () => storage, getWindow: () => window});   // lib/app-reminders.js
 // Quitting decisions read current services, so they remain testable without global mocks.
-installQuitHandling({app, platform: process.platform,
+quitGuard = installQuitHandling({app, platform: process.platform,
   state: () => ({storage, window, telemetry, demo: DEMO, smoke: !!process.env.JOBADABRA_SMOKE}),
   pipeline, terminals, critical, stopDataJob: () => dataJob.stop(), dataRunning: () => !!dataJob.running(), shouldAskOnQuit: setupFunnel.shouldAskOnQuit,
   askWhyLeaving: () => toWindow('askWhyLeaving'),

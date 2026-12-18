@@ -3,9 +3,18 @@
 // Guards: test/unit/main/restart.test.js (incl. "app.relaunch( appears only in this file"), test/unit/main/build-handlers.test.js.
 import {askedBy} from './quit-asker.js';
 
-export function createRestarter({app, log = () => {}, beforeExit = () => {}}) {
-  let pending = null;
+const REOPEN_MS = 60 * 1000;   // a reopen asked during a quit holds this long: a quit that a later guard cancelled says nothing, so a later quit must not reopen the app
+
+/**
+ * The app's one restart path. `app`: Electron's app; `log(text)`: the app log; `beforeExit()`: what an exit restart awaits first (a failure is logged, the exit goes on); `now()`: the clock of a reopen's lapse.
+ * -> {restart(reason, options, {how}), reopenAfterQuit(reason), cancel()}: each relaunch is scheduled once, at will-quit for a quit, so a quit that is cancelled starts nothing.
+ */
+export function createRestarter({app, log = () => {}, beforeExit = () => {}, now = Date.now}) {
+  let pending = null, reopenAt = 0;   // reopenAt: when a copy opened during a quit asked for the app again (reopenAfterQuit); apart from `pending`, so a restart is never refused for it
   app.on('will-quit', () => {
+    const reopen = reopenAt && now() - reopenAt < REOPEN_MS;
+    reopenAt = 0;
+    if (reopen && !pending) { app.relaunch(); return; }   // one new copy; a restart under way relaunches once below
     if (!pending || pending.how !== 'quit') return;
     const {options} = pending;
     pending = {...pending, how: 'done'};
@@ -28,7 +37,15 @@ export function createRestarter({app, log = () => {}, beforeExit = () => {}}) {
       } else { askedBy('restart'); app.quit(); }
       return true;
     },
+    // A copy opened while the app quits (lib/lifecycle.js claimInstance): one new copy once the quit is certain (will-quit), so the person who opened the app gets one;
+    // nothing when that quit is cancelled at the quit guard (cancel) or another guard (it lapses after REOPEN_MS), and nothing more when a restart is under way. -> whether it was scheduled.
+    reopenAfterQuit(reason) {
+      if (pending || reopenAt) return false;
+      log(`reopen after the quit: ${reason}`);
+      reopenAt = now();
+      return true;
+    },
     // The user said Cancel at the quit guard: forget the restart so a later quit is just a quit.
-    cancel() { if (pending?.how === 'quit') pending = null; },
+    cancel() { if (pending?.how === 'quit') pending = null; reopenAt = 0; },
   };
 }
