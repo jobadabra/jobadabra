@@ -19,6 +19,7 @@ import {claudeAi} from './question-ai.js';
 import * as terminals from './terminals.js';
 import * as reports from './reports.js';
 import {jobKey} from '../shared/app-core/extension.js';
+import {byQueryId} from '../shared/app-core/job-id.js';
 import {log as appLog} from './log.js';
 import {pageKey} from './server-pages.js';
 import {devVersion} from './dev-extension-version.js';
@@ -98,7 +99,7 @@ const lastRead = new WeakMap();   // storage -> {at, jobs: Promise}: the last fr
 export function localEnv(storage, submitted = sessionSubmitted, {find: injected, setStatus = pipeline.setStatus, runs: injectedRuns, readJobs = pipeline.jobs, now = Date.now} = {}) {
   const settings = storage.settings();
   const summary = job => ({title: job.title, company: job.company, stage: job.status, url: job.url, notion_url: ''});
-  const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))); };
+  const inList = (jobs, url) => { const key = jobKey(url); return jobs.find(job => job.url === url || (key && job.url.includes(key))) || byQueryId(jobs, url); };
   const find = injected || (async url => inList((await readJobs(storage)).jobs, url));
   // Why (17 + 19 Dec 2026, owner's app.log: /extension/kit held 36 s during a batch; the retest via 27: seven reopened forms got their kits in waves, five whole reads of 49-77 s back
   // to back): the kit's look-up looks in the list the window last read (lib/view-cache.js) first, and reads afresh only for a job not in it (one added since: Gitar on #4820);

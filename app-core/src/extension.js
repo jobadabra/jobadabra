@@ -11,6 +11,7 @@
 
 import { anthropicClient, priceOf } from './ai.js';
 import { cleanEntries } from './extension-log.js';
+import { byQueryId, queryIdsOf } from './job-id.js';
 import { githubFetch } from './github-fetch.js';
 import { askAgainForGaps, unanswered } from './answer-missing.js';
 import { withholdOwner } from './owner-guard.js';
@@ -72,8 +73,7 @@ export function jobKey(url) {
   const greenhouse = /greenhouse\.io$/.test(parsed.hostname) &&
     (/\/jobs\/(\d+)/.exec(parsed.pathname)?.[1] || parsed.searchParams.get('gh_jid') || parsed.searchParams.get('token'));
   if (greenhouse) return greenhouse;
-  // Why (19 Dec 2026, owner's retest via 27: a reopened form on the employer's own page missed its row, and its kit waited for whole job-list reads): an id-shaped query value, on any host.
-  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(parsed.pathname)?.[0] || [...parsed.searchParams.values()].find(value => /^(\d{6,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value)) || null;
+  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(parsed.pathname)?.[0] || null;
 }
 
 // The desktop app with the data on its Mac (desktop/lib/server-env.js) hands a store instead of Notion: env.store {findJob(url) -> job
@@ -84,10 +84,10 @@ async function findRow(env, url) {
   const query = (filter) => notion(env, `databases/${env.NOTION_APPLICATIONS_DB}/query`, 'POST', { filter, page_size: 5 });
   const exact = await query({ property: 'Job URL', url: { equals: url } });
   if (exact.results.length) return exact.results[0];
-  const key = jobKey(url);
-  if (!key) return null;
-  const loose = await query({ property: 'Job URL', url: { contains: key } });
-  return loose.results[0] || null;
+  const key = jobKey(url), ids = key ? [] : queryIdsOf(url);   // no key: the job id in the query string, kept only as a whole value (job-id.js)
+  if (!key && !ids.length) return null;
+  const loose = await query({ property: 'Job URL', url: { contains: key || ids[0] } });
+  return (key ? loose.results[0] : byQueryId(loose.results, url, row => row.properties?.['Job URL']?.url)) || null;
 }
 
 async function children(env, id) {
