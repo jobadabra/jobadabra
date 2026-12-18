@@ -43,7 +43,7 @@
   const NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
   const GROUPED = /^([+-]?\d{1,3})([, '’\u00a0\u202f])\d{3}(?:\2\d{3})*(?:\.\d+)?$/;
   const AMOUNT = String.raw`([+-]?(?:\d[\d,.'’ \u00a0\u202f]*|\.\d+))`;
-  const UNIT = String.raw`(?:\s*(?:/\s*|per\s+)(?:hour|day|week|month|year))?(?:\s+(?:gross|net))?(?:\s+\([^()\d]+\))?`;
+  const UNIT = String.raw`(?:\s*(?:/\s*|per\s+)(?:hour|day|week|month|year))?(?:\s+(?:gross|net))?(?:\s+\([^()\d]+\))?`;   // words-ok: the person's own salary wording (Jobadabra's salary format), stripped to one amount; it reads no page text and decides nothing
   const PREFIX = new RegExp(String.raw`^([A-Z]{3})\s+${AMOUNT}${UNIT}$`, 'i');
   const SUFFIX = new RegExp(String.raw`^${AMOUNT}\s*([A-Z]{3})${UNIT}$`, 'i');
   // Why (18 Dec 2026, QA N09): a numeric control needs the single amount while the user's salary wording retains its currency and period.
