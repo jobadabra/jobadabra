@@ -71,3 +71,19 @@ test('a pressed Submit with no confirmation, a gone session or an unreadable run
     assert.deepEqual(calls, [], 'nothing stopped, nothing queued');
   }
 });
+
+// Coordinator 27, 18 Dec 2026 (live, a form the check handed to the person with one question left): "Fill it again" said nothing and started nothing, because the held hand-off still
+// answered the store's queue as the live run (stopOne skips a run already handed over). It is ended first ('stopped'), so a new run starts; still nothing is pressed.
+test('a form handed to the person before the press is filled again in a new run', async () => {
+  const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain'});
+  const result = await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+  assert.equal(result.ok, true, result.error);
+  const queued = JSON.parse(w.sections.get('Background Apply'));
+  assert.deepEqual([queued.state, queued.mode, queued.session !== 'old'], ['queued', 'fill', true], 'a new run, queued to fill');
+});
+
+test('a run that cannot be started shows its reason', async () => {
+  const calls = [], controller = {...fake(calls), enqueue: async () => ({ok: false, error: 'Confirm this Apply mode in Settings first.'})};
+  const result = await fillAgain(item(), {controller, read: async () => ({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'app_closed'})});
+  assert.deepEqual(result, {ok: false, error: 'Confirm this Apply mode in Settings first.'});
+});

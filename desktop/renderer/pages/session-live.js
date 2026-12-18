@@ -15,6 +15,9 @@ import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
+import {closedQuestionsBlock} from './closed-questions.js';
+import {reviewStates} from './session-needs.js';
+import {sessionPlace} from '../targets.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -206,7 +209,9 @@ function drawCard(item) {
   // While Show in a window opens (7-8 s measured), a busy line under the title says what happens (owner approved the render, 17 Dec 2026).
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
-  $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note));
+  // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
+  const asks = card.kind === 'closed' ? closedQuestionsBlock(reviewStates.get(item.id), {place: sessionPlace(item)}) : null;
+  $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
   return card;

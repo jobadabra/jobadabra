@@ -18,7 +18,11 @@ const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_revie
 // same form judge before it is ready again. Full automation comes back too, but waits at Ready for the person's Submit and never sends by itself (owner, 18 Dec 2026: "Wait at Ready"; the 30 Oct 2026
 // "A quit is a Stop" still holds for its press): requeue makes it a Background job, so ready() stops at ready_for_review and reserve() refuses it (mode is not 'auto').
 const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
-const restorable = state => !!state && !state.manualOverride && RESTORE_MODES.has(state.mode) && RESTORE_STATES.has(state.state);
+// Why (coordinator 27, 18 Dec 2026, live on a Doctolib form: "This form was closed… Fill it again" on a form kept with its answers): a form the check handed to the person before any press
+// (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
+const KEPT_HANDOFFS = new Set(['incomplete_or_uncertain']);   // words-ok: our own hand-off reason id
+const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOFFS.has(state.reason) && !state.attempt && !state.submittedAt && !state.notSentAt;
+const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
 // The hand-offs that end a run with nothing left to settle: the person's Stop or Cancel, a quit before the press, a mode change, a page with no form to reach (8 Nov 2026), a posting that is gone, a fill that stood still. Applying again starts a new run.
 // Every other reason stays with the person (a bot check, an unknown or reserved press, a form taken to their own browser, where they may have submitted it).
 const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_updated', 'mode_changed', 'no_form', 'posting_gone', 'no_progress', 'filled_on_server', 'server_needs_you']);   // the last two: a form our server filled and never sent (lib/cloud-runs.js)   // words-ok: our own hand-off reason ids, not page knowledge
@@ -188,12 +192,22 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
   // A Full automation one comes back as Background (`restoredFrom: 'auto'`), its confirmation dropped: only the person's own Submit sends it.
   const requeue = (app, state) => save(app, {...state, ...(state.mode === 'auto' ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
-    state: 'queued', owner: '', signature: '', submitControl: '', readyAt: 0, restoredAt: realNow()});
+    state: 'queued', owner: '', signature: '', submitControl: '', readyAt: 0, restoredAt: realNow(), manualOverride: false, reason: '', handoffAt: 0});   // a kept hand-off starts over too
   /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again to be refilled from its kept form. -> the saved state, or null (not restorable, another session's). */
   async function restore(url, session) {
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
       return state?.session === session && restorable(state) ? requeue(app, state) : null;
+    });
+  }
+  /**
+   * "Fill it again" (lib/fill-again.js) on a form the check handed to the person before any press (a kept hand-off, see `keptHandoff`): its run ends as 'stopped', so `queue` starts a new one.
+   * Why (coordinator 27, 18 Dec 2026, live): the button said nothing and started nothing, because the held hand-off still answered `queue` as live. -> the saved state, or null (another session's, a bot check, a press).
+   */
+  async function endHandoff(url, session) {
+    return serial(async () => {
+      const app = await appOf(url), state = await load(app);
+      return state?.session === session && keptHandoff(state) ? save(app, {...state, reason: 'stopped', handoffAt: now()}) : null;
     });
   }
   async function notSent(url) {
@@ -250,5 +264,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }
