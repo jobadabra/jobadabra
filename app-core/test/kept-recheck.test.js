@@ -89,7 +89,8 @@ test('the check judges the restored value, never replaces it: another value is o
   const body = await (await ask(env)).json();
   const years = body.answers.find((a) => a.field === 'years');
   assert.equal(years.use, 'propose', 'the AI\'s other figure is a proposal for the person, never typed over theirs');
-  assert.equal(store.kept.years.use, 'propose');
+  assert.equal(years.value, '5');
+  assert.deepEqual([store.kept.years.value, store.kept.years.use], ['6', 'propose'], 'the person\'s own 6 stays kept, only proposed from now on, never lost');
   const notice = body.answers.find((a) => a.field === 'notice');
   assert.equal(notice.value, '2027-02-01', 'left out by the AI: the restored value stays for this restore');
   assert.equal(store.kept.notice.recheck, true, 'and it is checked again next time');
