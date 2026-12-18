@@ -92,15 +92,16 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
  */
 export async function rememberDefaults(storage, labels, {client = engineClient(storage), company = '', host = '', confirmedUse = false} = {}) {
   const asked = (Array.isArray(labels) ? labels : []).map(clean).filter(Boolean).slice(0, 40);
-  const {verdicts: known} = await verdicts.ensure(storage, asked, {company, host, ai: {client}}).catch(() => ({verdicts: {}}));
+  const {verdicts: known} = await verdicts.ensure(storage, asked, {company, host, ai: {client}, marketScope: confirmedUse})
+    .catch(() => ({verdicts: verdicts.cached(storage)}));
   return Object.fromEntries(asked.map(label => {
-    const verdict = known[keyOf(label)];
-    // The existing classifier names this topic in English for every form language. A confirmed edit on one employer's
-    // form establishes an answer for that application. Market pay can be saved separately in the regional Profile fields.
-    const marketPay = /\b(?:salary|pay|compensation|remuneration|wages?)\b/.test(verdict?.topic || '') || verdict?.fact === 'salary';
+    const entry = known[keyOf(label)];
+    if (verdicts.isJobOnly(entry)) return [label, false];
+    // A confirmed Use can teach other employers only after the classifier establishes scope for this question.
     const reusable = confirmedUse
-      ? !!verdict?.topic && ['reusable', 'details'].includes(verdict.reuse) && !verdict.onlyJob && !verdict.person_only && !verdict.sensitive
-      : !['one_job', 'consent'].includes(verdict?.reuse);
+      ? !!entry?.topic && ['reusable', 'details'].includes(entry.reuse) && entry.marketPay === false && !entry.person_only && !entry.sensitive
+      : !['one_job', 'consent'].includes(entry?.reuse);
+    const marketPay = entry?.marketPay || entry?.topic === 'salary expectation' || entry?.fact === 'salary';
     return [label, reusable && !marketPay];
   }));
 }

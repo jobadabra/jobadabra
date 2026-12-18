@@ -38,6 +38,13 @@
     return rows.length === 1 && !rows[0].legal ? rows[0] : null;
   };
   const normalized = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // A phone mask may insert separators. Preserve digit order, country prefixes, and all other characters.
+  const compactPhone = text => /^\+?[\d\s().-]+$/.test(text) ? text.replace(/[\s().-]/g, '') : '';
+  const samePhone = (el, expected) => {
+    if (el.type !== 'tel' && !el.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'))) return false;
+    const kept = compactPhone(el.value);
+    return /\d/.test(kept) && kept === compactPhone(expected);
+  };
   const ariaOps = () => window.__jobadabraFillKit?.radioOps;
   const fieldElement = ({field}) => String(field).startsWith('radio:')
     ? D.one(`input[name="${CSS.escape(String(field).slice(6))}"]:checked`)
@@ -57,7 +64,7 @@
     if (el.hasAttribute('data-jobadabra-picked') && read.ownPick(el)) {
       return el.getAttribute('data-jobadabra-picked') === expected.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160);
     }
-    return normalized(el.value) === expected;
+    return normalized(el.value) === expected || samePhone(el, expected);
   };
   // A dropdown clicked by the worker is checked on the page again before its answer can be learned.
   window.__jobadabraOneKept = async (label, value) => {

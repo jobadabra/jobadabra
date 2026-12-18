@@ -70,3 +70,24 @@ test('Use verifies the selected accessible option in a radio or pressable choice
     assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
   }
 });
+
+test('Use accepts a phone mask only when the control keeps the same number', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="phone">Phone</label><input id="phone" type="tel" required></form>');
+  const phone = window.document.getElementById('phone');
+  phone.addEventListener('input', () => { phone.value = '(079) 555-01 23'; });
+  assert.equal((await window.__jobadabraFillOne('Phone', '0795550123')).ok, true);
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), true);
+
+  phone.value = '079 555 01 32';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'digit order matters');
+  phone.value = '+44 79 555 01 23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '+41 79 555 01 23'), false, 'country code matters');
+  phone.value = '079 555 01 23 ext 4';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'an added extension changes the number');
+
+  phone.type = 'text';
+  phone.value = '079 555 01 23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'ordinary text still uses text comparison');
+  phone.autocomplete = 'tel-national';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), true, 'autocomplete identifies a plain text phone input');
+});

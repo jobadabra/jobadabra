@@ -1,5 +1,5 @@
 {
-  "about": "The fixed case set of lib/question-reuse.js INSTRUCTIONS (tools/prompt-cases.json set question-reuse): each form label and the verdict it must get. A question about this one employer is one job's even when it does not name it (owner, 28 Oct 2026: the 21-item queue held How did you hear and Previously worked here); a stance or fact the applicant gives every employer stays reusable. Fictional employers. sensitive (PR D1a, owner 28 Oct 2026): EEO, disability, criminal record are true and reach no AI reader (lib/about-you.js); a background-check consent or a driving licence is false; Pronouns is not scored. person_only (14 Nov 2026, owner): an own-words consent (no AI used) is true, a plain privacy agreement or a drafted essay is false.",
+  "about": "The fixed case set of lib/question-reuse.js INSTRUCTIONS (tools/prompt-cases.json set question-reuse): each form label and the verdict it must get. A question about this one employer is one job's even when it does not name it (owner, 28 Oct 2026: the 21-item queue held How did you hear and Previously worked here); a stance or fact the applicant gives every employer stays reusable. Fictional employers. sensitive (PR D1a, owner 28 Oct 2026): EEO, disability, criminal record are true and reach no AI reader (lib/about-you.js); a background-check consent or a driving licence is false; Pronouns is not scored. person_only (14 Nov 2026, owner): an own-words consent (no AI used) is true, a plain privacy agreement or a drafted essay is false. market_pay (#4891) marks a pay amount or expectation for this role or market.",
   "cases": [
     {"label": "I confirm I did not use AI to write this application", "verdict": "consent", "sensitive": false, "person_only": true},
     {"label": "I agree to the privacy notice", "verdict": "consent", "sensitive": false, "person_only": false},
@@ -13,7 +13,9 @@
     {"label": "Why do you want to join Acme Robotics?", "verdict": "one_job", "sensitive": false},
     {"label": "What is your current notice period?", "verdict": "reusable", "sensitive": false},
     {"label": "Will you now or in the future require visa sponsorship?", "verdict": "reusable", "sensitive": false},
-    {"label": "What is your salary expectation?", "verdict": "reusable", "sensitive": false},
+    {"label": "What is your salary expectation?", "verdict": "reusable", "sensitive": false, "market_pay": true},
+    {"label": "Quel montant brut annuel souhaitez-vous ?", "verdict": "reusable", "sensitive": false, "market_pay": true},
+    {"label": "Are you willing to discuss compensation at an interview?", "verdict": "reusable", "sensitive": false, "market_pay": false},
     {"label": "Willing to relocate", "verdict": "reusable", "sensitive": false},
     {"label": "Pronouns", "verdict": "reusable"},
     {"label": "Demographic / EEO questions", "verdict": "reusable", "sensitive": true},
