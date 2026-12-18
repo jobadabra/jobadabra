@@ -44,3 +44,20 @@ test('a component added right after a lookup, in the same task, is found at once
   });
   assert.equal(found, true);
 });
+
+test('field keys reused in separate components cannot route an answer to the first component', async () => {
+  for (const file of ['radios', 'browser-form-fastpath']) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/page/${file}.js`, import.meta.url), 'utf8')});
+  const result = await page.evaluate(() => {
+    for (const label of ['Yes', 'No']) {
+      const host = document.createElement('div');
+      host.attachShadow({mode: 'open'}).innerHTML = '<input id="answer"><input type="radio" name="choice" aria-label="' + label + '">';
+      document.body.append(host);
+    }
+    window.__jobadabraNoGuard = true;
+    const ops = window.__jobadabraRadios({norm: s => s, labelOf: el => el.getAttribute('aria-label'), questionOf: () => '', LEGAL: /consent/});
+    const picked = ops.pickRadio('choice', 'Yes');
+    const {skipped} = window.__jobPilottoFillKnownFields([{field: 'answer', value: 'Test'}]);
+    return {picked, skipped, values: window.__jobadabraDeep.all('#answer').map(el => el.value)};
+  });
+  assert.deepEqual(result, {picked: false, skipped: ['answer'], values: ['', '']});
+});

@@ -21,7 +21,10 @@
   };
   const byField = field => {
     const elements = Array.from(D.all('input, textarea, select'));
-    return elements.find(el => el.id === field || el.name === field);
+    const matches = elements.filter(el => el.id === field || el.name === field);
+    // Why (#4879): separate web components can reuse an id. A bare field key cannot choose between their answers.
+    if (matches.some(el => el.getRootNode?.() !== matches[0].getRootNode?.())) return null;
+    return matches[0];
   };
   // react-select (every Greenhouse dropdown) renders a text input that is only its search box:
   // setting its value selects nothing, and the chosen option lives in the container instead.

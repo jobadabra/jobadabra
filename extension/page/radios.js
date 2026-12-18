@@ -27,7 +27,10 @@
       return named.find(item => item.n === want)?.option || one(named.filter(item => item.n.startsWith(want))) || one(named.filter(item => item.n.includes(want)));
     };
     const pickRadio = (name, answer) => {
-      const match = optionFor(Array.from(D.all(`input[type=radio][name="${CSS.escape(name)}"]`)), answer, labelOf);
+      const options = Array.from(D.all(`input[type=radio][name="${CSS.escape(name)}"]`));
+      // Why (#4879): a name shared across trees or forms identifies more than one question.
+      if (options.some(el => el.form !== options[0].form || el.getRootNode?.() !== options[0].getRootNode?.())) return false;
+      const match = optionFor(options, answer, labelOf);
       if (!match || LEGAL.test(`${questionOf(match)} ${labelOf(match)}`)) return false;
       if (!match.checked) (globalThis.__jobadabraPress?.(match) || match.click());
       return match.checked;
