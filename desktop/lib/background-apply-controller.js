@@ -279,7 +279,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function triageRead(job) {
     const why = cannotRead();
     if (why) return {unreadable: true, why};
-    // Why (30 Oct 2026, g2's G4 step, #2636): `owner` outlives the browser it came from; a read after the hidden browser closed queued for a poll that never came and ended at the 90 s timeout. start() connects to a live browser or launches one, so every read asks.
+    // Why (#2636 and 18 Dec 2026, QA #18): reconnect or start the owned browser for every read, since a remembered owner can outlive its browser. Show startup and queue time independently.
     const generation = triageCancels, url = job?.url;
     tellWindow('triageStep', {url, step: 'browser'});
     ({owner} = await browserOf().start({port, token: token()}));
