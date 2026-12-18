@@ -23,7 +23,7 @@
   document.getElementById('jobadabra-review-host')?.remove();
 
   const MIN_FIELDS = 3;
-  let sawAgreement = false;
+  let sawAgreement = false, agreementPage = '';
   // A form the night filled, opened in the morning (ready-handoff.js marks the page): the panel says so instead of a new reading (owner, 18 Oct 2026: "Last night's fill is back").
   const night = () => document.documentElement.getAttribute('data-jobadabra-night') === '1';
   const MARK_WORDS = {get reading() { return night() ? 'Putting back last night\u2019s fill…' : 'Reading this page…'; }, other: 'This page shows no application', 'signing-in': 'Logging in…', 'signing-up': 'Creating your account…'};   // page-mark.js; a posting: the owner's own words
@@ -95,8 +95,9 @@
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
     requestPassword(account);
     // A sign-in page is too small for a panel, unless the AI says it needs the person, or the extension works on it: then the panel shows what it does (and Stop), centred over the dim.
-    // Why (#4896): a small form that showed an agreement keeps reporting until it clears (ticking may remove the control); a page with no fields left (a route change) lets the panel go.
-    sawAgreement = list.length > 0 && (sawAgreement || manual.length > 0);
+    // Why (#4896): a small form that showed an agreement keeps reporting until it clears (ticking may remove the control); another address or a page with no fields left (a route change) lets the panel go.
+    sawAgreement = list.length > 0 && (manual.length > 0 || (sawAgreement && agreementPage === location.href));
+    if (manual.length) agreementPage = location.href;
     const keepForAgreement = sawAgreement && !account;
     if (list.length < MIN_FIELDS && !keepForAgreement && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
     if (!host.isConnected) document.documentElement.append(host);

@@ -100,8 +100,9 @@ test('the panel reports a manual agreement before the last answer and never clai
     assert.equal(reports.at(-1).needs, '');
     assert.match(root.querySelector('.pill b').textContent, /Ready to submit/);
 
-    // A route change to a page with no form lets the panel go: the agreement it once showed does not keep it up.
-    w.document.querySelector('form').remove();
+    // A route change to another small page (a new address, one field, no agreement) lets the panel go: the agreement it once showed does not keep it up.
+    w.history.pushState({}, '', '/next-page');
+    w.document.querySelector('form').innerHTML = '<label for="city">City</label><input id="city">';
     for (let i = 0; i < 40 && w.document.getElementById('jobadabra-review-host'); i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(w.document.getElementById('jobadabra-review-host'), null);
   } finally { w.close(); }
