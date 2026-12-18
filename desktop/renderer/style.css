@@ -304,8 +304,8 @@ table.runs tr.run:hover, table.runs tr.run.open { background: var(--surface-2); 
 .toasts.toasts-waiting { visibility: hidden; }   /* a side panel fills the window: they wait until it closes (renderer/toast-place.js) */   /* many that stay: they scroll, never past the window */
 /* Row main button: one colour per step, so the next action stands out. */
 .row-actions .row-main { border-radius: var(--r-md); font-weight: 700; border: 1.5px solid transparent; }
-.row-actions .state-prepare { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
-.row-actions .state-prepare:hover { background: var(--bg); }
+.row-actions .state-prepare, .row-actions .row-main.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }   /* .secondary: a row's quiet main action (Save, Dismiss) keeps its outline (QA report item 14, 18 Dec 2026) */
+.row-actions .state-prepare:hover, .row-actions .row-main.secondary:hover { background: var(--bg); }
 .row-actions .state-busy { background: var(--signal-soft); color: var(--signal-ink); border-color: var(--signal-line); }
 .row-actions .row-main.state-busy::before { border-color: color-mix(in srgb, var(--signal-ink) 30%, transparent); border-top-color: var(--signal-ink); }
 .row-actions .state-apply { background: var(--signal-solid); color: var(--on-signal); }

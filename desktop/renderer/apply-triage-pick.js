@@ -64,6 +64,12 @@ export function chipOf(read) {
   return {...CHIPS[mode], detail: reasonKey ? t(`helperTail.${reasonKey}`) : reason};
 }
 
+/**
+ * The readiness chip a job row shows: its session's word when it has one (`live`, the job's session or null), else chipOf(read). Pure.
+ * Why (owner's QA report, 18 Dec 2026, item 13): "nothing needed from you" from an earlier check sat beside the session's "Needs you"; the session is the newer evidence.
+ */
+export const rowChipOf = (read, live) => (live ? {label: t('pagesJobsHelp.inSession'), tone: 'neutral', short: t('pagesJobsHelp.inSessionShort'), detail: t('pagesJobsHelp.inSessionHelp')} : chipOf(read));
+
 // Why (30 Oct 2026, owner's "go" on the measured read): one real form-judge call on the Claude plan took 49 s wall; a first check has no timings yet, so the guess is a minute a job and says so.
 const FIRST_GUESS_SECONDS = 60;
 /** How many of the latest real read timings are kept and counted (one source for the stored window and the median). */

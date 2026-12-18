@@ -70,6 +70,18 @@ export function rowApply(settings, job = null) {
   const [label, tip] = ROW_APPLY_WORDS[rowMode(settings, job)];
   return {label: t(`pagesJobsHelp.${label}`), tip: t(`pagesJobsHelp.${tip}`)};
 }
+/**
+ * One job row's main action when it is not filled, opened or being prepared: {kind: 'apply'|'save', label, tip}. The label and the tip come from the job's one mode, with or
+ * without a kit and while its kit is drafted ({preparing: true}), so both name the same final actor; a dismissed job's main action is Save (its way back), never Apply. Call after the pages catalog is loaded.
+ * Why (owner's QA report, 18 Dec 2026, items 11 and 14): a kit-less row said "Apply automatically" with the tip "you review and submit"; a dismissed row kept an enabled Apply.
+ */
+export function rowMain(settings, job = null, {preparing = false} = {}) {
+  if (job?.status === 'dismissed') return {kind: 'save', label: t('pagesCommon.save'), tip: t('pagesJobsHelp.keepList')};
+  const words = rowApply(settings, job);
+  return {kind: 'apply', ...words, ...(preparing ? {tip: t(`pagesJobsHelp.${PREPARING_TIPS[rowMode(settings, job)]}`)} : {})};
+}
+// The tip while a kit is drafted, by the same mode (coordinator 27, 18 Dec 2026: "then the form opens in Chrome" was said in every mode).
+const PREPARING_TIPS = Object.freeze({check: 'preparingHelp', fill: 'preparingFillHelp', auto: 'preparingAutoHelp'});
 export const applyChosen = settings => !!settings?.apply?.chosenAt;
 /** True once the person confirmed Full automation for the mode it is saved in; a change to another mode clears it. */
 export const autoConfirmed = settings => !!applyOf(settings).autoConfirmedAt;

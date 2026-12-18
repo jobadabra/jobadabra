@@ -27,7 +27,7 @@ import {openSession} from './session-log.js';
 import {formGone, formReady, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
 import {rowSession} from '../job-row-session.js';
 import {sayRefused, toastMessage} from './startup.js';
-import {rowApply} from '../apply-settings-model.js';
+import {rowApply, rowMain} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
 import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
@@ -169,8 +169,8 @@ export function renderJobs() {
     titleLine.append(link);
     for (const also of alsoOnTags(job)) titleLine.append(tag(also.text, {title: also.title}));   // the same posting on another site: one row (src/desktop_job_copies.py)
     role.append(titleLine);
-    // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: the mode of the job's last read, or "Not checked" (spec 2026-10-30-apply-triage)
-    role.append(parts.triage ? triageChip(job) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
+    // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: while the job has a session, "In a session" (newer evidence than any check: QA report item 13, 18 Dec 2026); else the mode of its last read, or "Not checked" (spec 2026-10-30-apply-triage)
+    role.append(parts.triage ? triageChip(job, {live}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
     // Always: no reason keeps its line, so every row is the same height; Why (2 Nov 2026, owner: "for the content we're missing, we should add N/A"): an empty line read as a hole.
     role.append(Object.assign(el('div', 'reason', job.reason || NA), job.reason ? {title: job.reason} : {className: 'reason is-na'}));
     const chips = el('div', 'tags');
@@ -253,6 +253,12 @@ export function renderJobs() {
       const dismiss = el('button', 'row-main secondary', t('pagesCommon.dismiss'));
       dismiss.addEventListener('click', setStatus('dismissed'));
       box.append(dismiss);
+    } else if (job.status === 'dismissed' && job.url && !job.ready) {
+      // Why (owner's QA report, 18 Dec 2026, item 14): a dismissed job kept an enabled Apply; its main action is Save, its way back (apply-settings-model.js rowMain).
+      const main = rowMain(shared.state?.settings, job);
+      const save = Object.assign(el('button', 'row-main secondary', main.label), {title: main.tip});
+      save.addEventListener('click', setStatus('saved'));
+      box.append(save);
     } else if (job.status !== 'applied' && job.url && (job.kit || job.ready)) {
       // Stays "Opened" for the session (until marked applied); a click opens it again.
       const opened = shared.openedInChrome.has(pageKey(job.url));
@@ -291,8 +297,7 @@ export function renderJobs() {
       const state = prepareState(job);
       const busy = state === 'local';
       const prepare = Object.assign(el('button', busy ? 'row-main state-prepare' : 'row-main state-apply', state === 'failed' ? t('pagesJobs.retryApply') : state ? t('pagesJobs.preparing') : rowApply(shared.state?.settings, job).label), {
-        title: state === 'local' ? t('pagesJobsHelp.preparingHelp')
-          : t('pagesJobsHelp.prepareFillHelp')});
+        title: rowMain(shared.state?.settings, job, {preparing: state === 'local'}).tip});   // Why (QA report item 11, 18 Dec 2026): the tip follows the same mode as the label, so it never says "you submit" under "Apply automatically"
       prepare.dataset.feature = 'apply';
       if (busy) { prepare.disabled = true; prepare.classList.add('busy', 'state-busy'); }  // spinner only; the fixed width keeps the row still
       // The press takes the job's one lock (applier.start): a ⋯ pick still drafting the kit makes this press start nothing (#3638). The row rebuilds from `preparing` while the draft runs.
@@ -355,7 +360,7 @@ export function renderJobs() {
     }
     // Actions read as verbs (the Status column shows where a job stands).
     menu.push('-');
-    if (job.status !== 'saved') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
+    if (job.status !== 'saved' && job.status !== 'dismissed') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
     if (job.stage === 'Applying') {  // the session is over or was closed: say what happened, instead of staying Applying
       menu.push({icon: 'tick', label: t('pagesSession.iSubmitted'), run: setStatus('applied'), title: t('pagesDynamicJobs.m234', {"storeName": storeName()})});
       menu.push({icon: 'undo', label: t('pagesJobs.notSubmitted'), title: t('pagesJobsHelp.markNotSubmitted'), run: notSent});
