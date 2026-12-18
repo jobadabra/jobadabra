@@ -188,7 +188,7 @@ test('Use keeps phone handling on a text phone control with a numeric keyboard',
 
 // Why (18 Dec 2026, Claude review on #4907): a digit keyboard does not make a text field a salary field; an answer that is no amount keeps the old text path.
 test('a text field with a digit keyboard keeps an answer that is not an amount as written', {skip}, async () => {
-  for (const [label, answer] of [['Mobile', '+49 170 1234567'], ['Reference number', '123-456']]) {
+  for (const [label, answer] of [['Mobile', '+49 170 1234567'], ['Mobile', '+491701234567'], ['Reference number', '123-456']]) {
     const window = openPage(JSDOM, `<form><label for="f">${label} *</label><input id="f" type="text" inputmode="numeric" required></form>`, {url: 'https://careers.example.test/apply'});
     const field = window.document.getElementById('f');
     assert.equal((await window.__jobadabraFillOne(label, answer)).ok, true, answer);

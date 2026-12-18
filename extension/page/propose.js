@@ -58,12 +58,12 @@
     // A lone dot with three trailing digits can be decimal or thousands punctuation in formatted pay.
     return /^[+-]?\d{1,3}\.\d{3}$/.test(amount) ? '' : plainAmount(amount);
   }
-  // An answer written as one amount, with or without its currency and period.
-  const amountShaped = text => PREFIX.test(text) || SUFFIX.test(text) || NUMBER.test(text) || GROUPED.test(text);
+  // A text field needs converting only for a formatted amount (a currency, or thousands grouping); a bare number is written as typed, as on main (Codex on #4907: +491701234567).
+  const formattedAmount = text => PREFIX.test(text) || SUFFIX.test(text) || GROUPED.test(text);
   function valueFor(el, value) {
     if (!numeric(el)) return String(value);
     // Why (18 Dec 2026, Claude review on #4907): a digit keyboard does not make a text field an amount field; any other answer is written as before.
-    if (el.type === 'text' && !amountShaped(String(value).trim())) return String(value);
+    if (el.type === 'text' && !formattedAmount(String(value).trim())) return String(value);
     const amount = amountFor(value);
     if (!amount || (el.type === 'text' && el.inputMode === 'numeric' && !/^\d+$/.test(amount))) return '';
     // Why (18 Dec 2026, QA N09): a refusal must leave the user's field available for a valid answer.
