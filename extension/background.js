@@ -1,7 +1,7 @@
 // The background worker owns app-opened fill tabs, their next pages/popups, Claude hand-off, panel messages and connection checks.
 // Fill results appear in the page panel and toolbar badge.
 import {displayText} from './display-cache.js'; import {stepBox} from './step-box.js';
-import {NO_APP, api, fillTab, settings} from './flow.js';
+import {NO_APP, api, apiFor, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
 import {plainWhy,plainWhyDisplay} from './ai-reply.js';
 import {oneFillPerTab, retireFill} from './one-fill.js';
@@ -345,11 +345,13 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
     const config = await settings();
     const ready = prefetch(config, url);
     // No kit (404: not tracked) fills without one; no app or no connection stops with the reason.
-    const kit = await ready.kit.catch(error => {
+    const kitOf = error => {
       if (error.status === 401) throw error;
       if (!error.status) throw new Error(NO_APP);
       return {};
-    });
+    };
+    // The prefetch asked with no tab: an app away (an update's restart, Sentry JOBADABRA-APP-40) is asked again with this tab, which waits for it to come back (flow.js api).
+    const kit = await ready.kit.catch(error => (error?.status ? kitOf(error) : apiFor(tab.id, config, `/extension/kit?url=${encodeURIComponent(url)}`).catch(kitOf)));
     // Your details and CV are read again when the prefetch is more than a few seconds old: a CV tailored (or a detail edited) since the form
     // was first seen must be the one attached, not the copy kept for 10 minutes (found by the e2e apply suite, 3 Oct 2026).
     if (Date.now() - ready.meAt > ME_FRESH_MS) { ready.me = api(config, `/extension/me?url=${encodeURIComponent(url)}`); ready.meAt = Date.now(); }

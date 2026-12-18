@@ -158,7 +158,27 @@ export async function api(config, path, init = {}, retry = true, tabId = null) {
   const ask = askStarted(tabId);
   // Why (30 Oct 2026, ap): trace only the page-kind transport and guarded browser reads; other routes keep their existing path.
   const trace = (name, run) => path === '/extension/page-kind' ? span(`page-kind ${tabId} ${name}`, run) : run();
-  try { return await guarded(tabId, path, init, () => apiCall(config, path, init, retry, trace), (what, fields) => decide('fill', what, fields), trace); } finally { askEnded(ask); }
+  const once = () => guarded(tabId, path, init, () => apiCall(config, path, init, retry, trace), (what, fields) => decide('fill', what, fields), trace);
+  try {
+    return await once();
+  } catch (error) {
+    // Why (Sentry JOBADABRA-APP-40, 18 Dec 2026): an update quits the app and opens the new version ~20 s later; a fill's ask in that gap was a fill error (Sentry, Telegram).
+    // A fill's ask (one with its tab) waits for the app to answer again and goes on; only an app that stays away past APP_BACK is the error it was.
+    if (tabId === null || error?.status || !usesApp(config) || !(await appBack())) throw error;
+    decide('fill', 'the app was away (a restart): it answers again, the fill goes on', {tab: tabId, path});
+    return await once();
+  } finally { askEnded(ask); }
+}
+/** How long a fill waits for the app to answer again after it went away (an update's restart took ~20 s), and how often it looks. A test shortens both. */
+export const APP_BACK = {waitMs: 60 * 1000, every: 2000};
+/** -> whether the app answers again within APP_BACK.waitMs: any HTTP answer means it is up (no route is needed, nothing is paired). */
+export async function appBack() {
+  const until = Date.now() + APP_BACK.waitMs;
+  while (Date.now() < until) {
+    await new Promise(resolve => { setTimeout(resolve, APP_BACK.every); });
+    if (await fetch(`${APP}/extension/pair`).then(() => true, () => false)) return true;
+  }
+  return false;
 }
 export const apiFor = (tabId, config, path, init = {}) => api(config, path, init, true, tabId);
 async function apiCall(config, path, init, retry, trace) {
