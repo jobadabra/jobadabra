@@ -8,6 +8,14 @@ export default {
   "atCompany": "{title} at {company}",
   "open": "Open in Jobadabra",
   "finish": "Open Jobadabra to finish it.",
+  "waitUnsure": "Check whether it was sent ({shown})",
+  "waitCaptcha": "Solve the CAPTCHA, then Submit ({shown})",
+  "waitReview": "Check the form, then Submit ({shown})",
+  "waitRestarted": "Closed by a restart: fill it again ({shown})",
+  "waitLinkedin": "Apply on LinkedIn yourself ({shown})",
+  "waitOnSite": "Apply on the site yourself ({shown})",
+  "waitGone": "Posting gone, nothing was sent ({shown})",
+  "waitNoForm": "No form found:",
   "applied": {
     "one": "Applied for you: {shown} application sent",
     "other": "Applied for you: {shown} applications sent"
