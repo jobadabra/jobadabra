@@ -28,6 +28,33 @@ test('a held tab is read into its kept form; no tab, a hang or a failure keeps n
   assert.equal(await keeper.snapAll(sessions), 1, 'at a quit only forms a tab holds, of jobs still open');
 });
 
+test('live changes and clears are available to a cold reader without the quit snapshot', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-live-edits-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  let now = 100, edit = handoff;
+  const kept = createKeptForms(dir, {...lock, now: () => now});
+  const item = {id: 's1', url: JOB, background: {state: 'needs_user_handoff', reason: 'incomplete_or_uncertain'}};
+  const keeper = createFormKeeper({kept, page: async () => 'ws://held', read: async () => handoff, readEdit: async () => edit, send: async () => {}, editMs: 0});
+  await keeper.snap(item);
+  async function editAt(value, url = handoff.url) {
+    now += 10;
+    edit = {url, snapshot: {fields: [{...handoff.snapshot.fields[0], value}]}};
+    await keeper.keepEdit(item.id, () => item);
+    return createKeptForms(dir, {...lock, now: () => now}).read('s1');
+  }
+  let saved = await editAt('Edited');
+  assert.deepEqual([saved.answers[0].answer.value, saved.at], ['Edited', 110]);
+  assert.deepEqual(saved.cookies, handoff.storage.cookies.map(({expires, ...cookie}) => cookie));
+  saved = await editAt('Wrong page', handoff.url + '?role=other');
+  assert.deepEqual([saved.answers[0].answer.value, saved.at], ['Edited', 110]);
+  saved = await editAt('Edited');
+  assert.equal(saved.at, 110, 'unchanged values do not imply a new recoverable edit');
+  saved = await editAt('');
+  assert.deepEqual([saved.answers, saved.at], [[], 140]);
+  item.background = {state: 'submitting'};
+  assert.deepEqual((await editAt('Too late')).answers, [], 'a press cannot create a checkpoint');
+});
+
 test('an ended job drops its form; a closed app, a check or "Open in my browser" keep it for Fill it again; the cookies go back before the page loads', async () => {
   const kept = keptIn(), sent = [];
   const keeper = createFormKeeper({kept, page: async () => 'ws://x', read: async () => handoff, send: async (...args) => sent.push(args)});

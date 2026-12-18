@@ -10,7 +10,7 @@ import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
-import {keyMessage, liveButtons, liveCard, toPage} from '../live-card.js';
+import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
@@ -110,7 +110,11 @@ function checkPage(v, kind) {
   if (v.checked === kind) return;
   v.checked = kind;
   if (kind === 'filling') { dispatch(v, {type: 'filling'}); return; }
-  window.pilot.livePage(v.id).then(result => { if (view === v) dispatch(v, {type: 'page', open: result ? result.open : null, error: result?.error || '', filling: v.card?.kind === 'filling'}); },
+  window.pilot.livePage(v.id).then(result => {
+    if (view !== v) return;
+    updateSaved(v, result?.savedAt);
+    dispatch(v, {type: 'page', open: result?.open ?? null, error: result?.error || '', filling: v.card?.kind === 'filling'});
+  },
     error => window.pilot.uiLog('live view: the page check failed', {error: String(error?.message || error)}).catch(() => {}));   // Watch live is still offered; its own answer says why
 }
 function setZoom(step) {
@@ -155,12 +159,20 @@ function showAsk(v, message) {
   }
   v.ask.hidden = false;
 }
+function updateSaved(v, at) {
+  if (!Number.isFinite(at) || (v.savedAt !== undefined && at <= v.savedAt)) return;
+  v.savedAt = at;
+  const state = $('ss-next-state');
+  state.textContent = savedMeta(v);
+}
+const savedMeta = v => [v.card?.meta, recoveryLabel(v.savedAt)].filter(Boolean).join(' · ');
 // One event from main for the open view: a picture, the page's facts, or an ask.
 export function liveEvent({session, message} = {}) {
   if (!view || session !== view.id || !message) return;
   if ((message.kind === 'first' || message.kind === 'frame') && !streaming(view.state)) return;
   if (message.kind === 'first') view.pictures.first(message);
   else if (message.kind === 'frame') view.pictures.frame(message);
+  else if (message.kind === 'saved') updateSaved(view, message.savedAt);
   else if (message.kind === 'needs') {
     view.facts = message;
     renderLive(view.item, view.on);   // Submit turns on, a count changes: the actions follow the page
@@ -187,8 +199,8 @@ function drawCard(item, on = view?.on) {
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
-  // Why (coordinator 27, 18 Dec 2026, render): the ticker of a session drawn before (sessions.js ticking: data-since) went on rewriting this line, so a closed form read "working for 1934h".
-  const state = $('ss-next-state'); delete state.dataset.since; delete state.dataset.prefix; state.textContent = card.meta;
+  // Why (18 Dec 2026, coordinator 27 and QA N17): clear the previous session ticker so it cannot overwrite the current session status or its last recovery time.
+  const state = $('ss-next-state'); delete state.dataset.since; delete state.dataset.prefix; state.textContent = savedMeta(v);
   $('ss-stage').replaceChildren(...(card.pill ? [pill(card.pill[0], card.pill[1], {dot: true})] : []));   // none: its title says the state already
   $('ss-form-state').replaceChildren();
   v.root.dataset.frame = card.frame;

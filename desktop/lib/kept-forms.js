@@ -55,7 +55,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
-  const signedIn = kept => now() - kept.at < COOKIE_MS;
+  const signedIn = kept => now() - (kept.cookiesAt ?? kept.at) < COOKIE_MS;
   const opened = kept => { try { return kept.sealed && unseal && signedIn(kept) ? JSON.parse(unseal(kept.sealed)) : []; } catch { return []; } };
   // A sign-in older than a day leaves the file as soon as it is read, not only at the next sweep (review of #4853).
   const stale = (session, kept) => { if (fresh(kept) && kept.sealed && !signedIn(kept)) write(session, {...kept, sealed: ''}); return kept; };
@@ -67,10 +67,21 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     write(session, {...next, cookies: undefined, sealed: next.cookies.length && seal ? seal(JSON.stringify(next.cookies)) : ''});
     return seal ? next : {...next, cookies: []};
   }
+  const savedAt = session => { const kept = load(session); return fresh(kept) ? kept.at : null; };
+  /** Apply a manual read to the same known form and checkpoint. Preserves the original cookie capture time. */
+  function saveEdit(session, handoff, previousAt) {
+    const kept = load(session), key = restoreKey(handoff?.url);
+    if (!fresh(kept) || kept.session !== session || kept.at !== previousAt || !Array.isArray(kept.answers) || !key) return null;
+    const marked = markedSession(handoff.url);
+    if ((marked && marked !== session) || ![kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key)) return null;
+    const next = merged(kept, {session, jobUrl: kept.jobUrl, handoff}, now());
+    const before = new Map(kept.answers.map(answer => [keyOf(answer), answer.answer.value]));
+    if (before.size === next.answers.length && next.answers.every(answer => before.get(keyOf(answer)) === answer.answer.value)) return null;
+    return write(session, {...kept, at: next.at, answers: next.answers, cookiesAt: kept.cookiesAt ?? kept.at}) === 'saved' ? next.at : null;
+  }
   function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
-    writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
-    return next;
+    return writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
@@ -101,7 +112,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const kept = read(sessionOrUrl) || byJob(restoreKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
-  return {save, read, forget, sweep, answersFor, keptAnswers};
+  return {save, read, savedAt, saveEdit, forget, sweep, answersFor, keptAnswers};
 }
 
 const instances = new WeakMap();

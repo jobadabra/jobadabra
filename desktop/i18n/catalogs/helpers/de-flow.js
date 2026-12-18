@@ -326,6 +326,7 @@ export const messages = {
   "livePictureOnRequest": "{lead} Das Bild erscheint nur auf Wunsch, damit Ihr Mac schnell bleibt.",
   "watchLive": "Live ansehen",
   "command": "Befehl",
+  "recoverySavedAt": "Wiederherstellung gesichert {time}",
   "liveBrowserHidden": "· in Jobadabras Browser, verborgen",
   "liveBrowserUnheard": "Jobadabra hört seinen Browser nicht",
   "liveHiddenBrowser": "Jobadabras verborgener Browser",

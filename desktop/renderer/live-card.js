@@ -17,6 +17,11 @@ const pillOf = (background, cancelling, facts = {}) => (cancelling || background
 const dayTime = ms => date(ms, {weekday: 'short', hour: '2-digit', minute: '2-digit'});   // the server deletes its copy at this time
 const clock = ms => (ms ? date(ms, {hour: '2-digit', minute: '2-digit'}) : '');
 
+/** The last recovery checkpoint on disk, in local time. Omit the label until a checkpoint is available. */
+export function recoveryLabel(at) {
+  return Number.isFinite(at) ? t('helperFlow.recoverySavedAt', {time: date(at, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'})}) : '';
+}
+
 /** "9:41" for the time left until `dueAt` (a started second counts); '' when there is no due time or it has passed. */
 export function countdownLabel(dueAt, now) {
   const left = Math.ceil((dueAt - now) / 1000);
