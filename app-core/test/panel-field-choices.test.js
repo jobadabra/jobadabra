@@ -16,6 +16,8 @@ const FORM = `<form>
   <label for="m">Current country *</label><select id="m" required><option value="">Select…</option><option>Switzerland</option><option>France</option></select>
   <label for="c">City *</label><input id="c" required>
   <label for="n">Nationality *</label><select id="n" required><option value="">Select…</option>${Array.from({length: 70}, (_, at) => `<option>Land ${at}</option>`).join('')}</select>
+  <fieldset><legend>Which statement fits you? *</legend>
+    <label><input type="radio" name="fit" value="a" required> I have read the whole policy and I agree with every part of it as it is written today, first</label><label><input type="radio" name="fit" value="b"> I have read the whole policy and I agree with every part of it as it is written today, second</label></fieldset>
 </form>`;
 
 test('a radio group and a menu carry their option names; a text field carries none', { skip: !JSDOM }, async () => {
@@ -31,5 +33,6 @@ test('a radio group and a menu carry their option names; a text field carries no
   assert.deepEqual(byLabel[office], ['Yes', 'No']);
   assert.deepEqual(byLabel[Object.keys(byLabel).find((label) => /country/i.test(label))], ['Switzerland', 'France'], 'a menu\'s placeholder is not a choice');
   assert.equal(byLabel[Object.keys(byLabel).find((label) => /^City/.test(label))], null);
+  assert.equal(byLabel[Object.keys(byLabel).find((label) => /statement/.test(label))], null, 'names longer than the length sent report no choices: two would read the same');
   assert.equal(byLabel[Object.keys(byLabel).find((label) => /^Nationality/.test(label))], null, 'a menu longer than the list sent reports no choices, so no proposal is refused for being past a cut');
 });
