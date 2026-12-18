@@ -5,7 +5,7 @@
 import {t} from '../../i18n/index.js';
 import {kitThroughStep} from '../apply-readiness-read.js';
 import {applyDialogOutcome, applyDialogPick} from '../apply-dialog-model.js';
-import {applyOf, MODES, modeBuilt} from '../apply-settings-model.js';
+import {applyChosen, applyOf, MODES, modeBuilt, modeRunner} from '../apply-settings-model.js';
 import {jobPlace} from '../targets.js';
 import {openPopup} from '../own-popup.js';
 import {offerAfter, offerFor, offerOn} from '../tailor-offer.js';
@@ -24,6 +24,8 @@ const STARTING = new Set();   // job links whose Apply (the row's button, a ⋯ 
 const QUEUING = new Set();   // job links past their readiness whose start (a hidden-browser queue writes the store first, ~30 s in the owner's log of 18 Dec 2026) has no session yet
 /** True while this job link's start is being made and its session is not in the list yet: its Jobs row reads Filling and its Open waits, busy (renderer/job-row-session.js). */
 export const applyStarting = url => QUEUING.has(url);
+/** True when a start in this `pick` (or the saved mode) goes straight to the hidden browser's queue: a hidden-browser mode, already chosen (a ⋯ pick, or saved in Settings). */
+export const queuesNow = (pick, settings = shared.state?.settings) => (!!pick?.mode || applyChosen(settings)) && modeRunner(pick?.mode || applyOf(settings).mode) === 'background';
 
 const rowButton = job => [...document.querySelectorAll('.job-row')].find(row => row.dataset.url === job.url)?.querySelector('.row-main') || null;   // the list was drawn again while the CV was tailored
 
@@ -98,6 +100,8 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
     if (!ready && !(await getReady(button, track))) return;
     // Why (18 Dec 2026, owner's screenshot): after a ⋯ Full automation pick the row still read "Saved" with "Apply automatically" while the queue was made: from here it reads Filling, its Open busy,
     // until the session is in the list (refresh), so it never flips back to Apply in between.
+    // Only a start that goes straight to the hidden browser's queue (#4855 review): with no mode chosen yet the first-Apply question opens first, and Chrome's mode may offer the extension.
+    if (!queuesNow(pick)) { await launch(button, pick); return; }
     QUEUING.add(job.url); rerender();
     try { await launch(button, pick); } finally { await refresh(); QUEUING.delete(job.url); rerender(); }
   };
