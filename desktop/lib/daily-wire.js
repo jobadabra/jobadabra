@@ -13,6 +13,7 @@ import * as pipeline from './pipeline.js';
 import {readyGroups} from '../renderer/ready-groups.js';
 import * as terminals from './terminals.js';
 import {sendBot} from './waiting-message.js';
+import {applyOf} from '../renderer/apply-settings-model.js';
 
 const DAY = 24 * 3600 * 1000, WIDE_READ = 5000, FIRST_MS = 2 * 60 * 1000, LOOK_MS = 5 * 60 * 1000;
 
@@ -25,7 +26,7 @@ export async function gatherParts(storage, {since, sent, few}, {jobs = pipeline.
   const read = tracking(storage) ? await focus(storage) : {ok: true, focus: {items: []}};
   if (!read.ok) throw new Error('Focus was not read');
   // Tailored CVs get their line when the app tailors by itself: one the person just made is no news to them.
-  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url))), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few});
+  return dailyParts({locale: notificationLanguage(storage), groups: readyGroups(rows, sessions.list(), url => rowCheck(by.get(url)), {allowIneligible: applyOf(storage.settings?.()).allowIneligible}), focus: read.focus.items || [], mail: (read.focus.mail || []).filter(each => Date.parse(each.at) > (since || now() - DAY)), matches: matchesSince(rows, since || now() - DAY), sent, few});
 }
 
 /** Starts the looks (main's, once). `app`: Electron's, for "the person used the window". */

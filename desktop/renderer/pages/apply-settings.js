@@ -16,6 +16,8 @@ import {openSetting} from './settings.js';
 import {prepareChannel} from './auto-confirm-channel.js';
 
 let current = {};   // the saved settings, as the app last answered them
+/** The saved apply settings (apply-settings-model.js applyOf), as the app last answered them: Ready to send reads its "Apply to jobs marked not eligible". */
+export const savedApply = () => applyOf(current);
 let ready = Promise.resolve();
 export const settingsNow = () => current;
 

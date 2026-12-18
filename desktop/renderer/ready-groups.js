@@ -2,7 +2,7 @@
 // The verdict is modeOfRead (apply-triage-mode.js), the same one the Jobs chip, the Full automation split and the schedule (lib/scheduled-apply.js) read; nothing is judged here.
 // Guard: test/unit/renderer/ready-groups.test.js.
 import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
-import {openToApply} from './open-to-apply.js';
+import {startable} from './open-to-apply.js';
 
 /** unsure: Submit was pressed and no confirmation came back. submit: filled, only Submit is left. auto: the check found nothing for the person to do. needs: the person has to answer, sign in or pass a check first. waiting: only the app's own comparison with the saved answers is left, so it asks for nothing (13 Dec 2026). */
 export const READY_GROUPS = Object.freeze(['unsure', 'submit', 'auto', 'needs', 'waiting']);
@@ -18,11 +18,6 @@ const filledAway = held => HANDED.has(held.state) && held.reason === 'filled_on_
  */
 export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 'submission_outcome_unknown';
 
-/**
- * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
- * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
- * `readOf(url)` gives a job's check or null; `sessions` is the Applying list.
- */
 /** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
  * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */
 const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
@@ -36,7 +31,13 @@ export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state 
 /** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
  * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
-export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
+/**
+ * -> {unsure: [{session}], submit: [{session}], auto: [{job, read}], needs: [{session} | {job, read}], waiting: [{job, read}]}, best score first; in `needs` the forms already filled come before the jobs only checked.
+ * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
+ * `readOf(url)` gives a job's check or null; `sessions` is the Applying list; `allowIneligible` is the saved "Apply to jobs marked not eligible" (apply-settings-model.js applyOf).
+ * Why (19 Dec 2026, owner's 0.9.71 retest A04): a job marked not eligible stood under "Needs you first" because its form was readable; a readable form is not eligibility.
+ */
+export function readyGroups(jobs = [], sessions = [], readOf = () => null, {allowIneligible = false} = {}) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
   // The groups say each form's real state (the scheduled report and the daily message read them; Codex review on #4917); only the screens place one from Ready to send there (readyHeld).
@@ -44,7 +45,7 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
   Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
   for (const job of jobs) {
-    const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
+    const read = startable(job, {allowIneligible}) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
     if (awaitsMatch(read)) { groups.waiting.push({job, read}); continue; }
     const {mode} = modeOfRead(read);

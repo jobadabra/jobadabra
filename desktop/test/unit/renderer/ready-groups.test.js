@@ -122,3 +122,29 @@ test('a Ready form reopening its saved copy stays on Ready to send', () => {
     assert.deepEqual([readyHeld(groups).map(({session}) => session.id), readyCount(groups)], [['s1'], 1], state);
   }
 });
+
+// Why (19 Dec 2026, owner's 0.9.71 retest A04): 7 jobs marked not eligible stood under "Needs you first" with "Apply to jobs marked not eligible" off, because each had a
+// readable form. A readable form is not eligibility: the groups use startable (open-to-apply.js), the one rule the Apply picker and the schedule read.
+test('a job marked not eligible is in no group unless the person allowed those, whatever its form check says', () => {
+  const jobs = [job(1, {ineligible: 'Needs a Swiss work permit'}), job(2, {ineligible: 'Requires 10 years of Go'}), job(3)];
+  const reads = {[url(1)]: READY, [url(2)]: MISSING, [url(3)]: READY};
+  assert.deepEqual(groupsOf(jobs, [], reads), {unsure: [], submit: [], auto: [url(3)], needs: [], waiting: []});
+  const allowed = readyGroups(jobs, [], at => reads[at] || null, {allowIneligible: true});
+  assert.deepEqual(allowed.auto.map(entry => entry.job.url), [url(1), url(3)]);
+  assert.deepEqual(allowed.needs.map(entry => entry.job.url), [url(2)]);
+});
+
+test('a posting its check found closed is in no group', () => {
+  const jobs = [job(1, {check: {unreadable: true, why: 'posting_gone'}})];
+  assert.deepEqual(groupsOf(jobs, [], {[url(1)]: READY}), {unsure: [], submit: [], auto: [], needs: [], waiting: []});
+});
+
+test('every caller passes the saved "Apply to jobs marked not eligible"', async () => {
+  const {readFileSync} = await import('node:fs');
+  const here = new URL('../../../', import.meta.url);
+  for (const file of ['renderer/pages/ready-tab.js', 'lib/scheduled-report.js', 'lib/daily-wire.js']) {
+    const calls = readFileSync(new URL(file, here), 'utf8').match(/readyGroups\([^\n]*/g) || [];
+    assert.ok(calls.length, `${file} calls readyGroups`);
+    for (const call of calls) assert.match(call, /allowIneligible: [\w.?()]+\.allowIneligible\}/, `${file}: ${call}`);
+  }
+});

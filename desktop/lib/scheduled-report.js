@@ -17,6 +17,7 @@ import * as pipeline from './pipeline.js';
 import {began, bookOf, expect, writeBook} from './scheduled-sessions.js';
 import * as terminals from './terminals.js';
 import {sendBot} from './waiting-message.js';
+import {applyOf} from '../renderer/apply-settings-model.js';
 
 const ENDED = new Set(['needs_user_handoff', 'manual_submit_required', 'receipt_confirmed']);
 const WIDE_READ = 5000, TRIES = 3, HOUR_MS = 3600 * 1000;
@@ -89,7 +90,7 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     }
     const strike = patch => writeBook(storage, {runs: bookOf(storage).runs.filter(each => !ids.includes(each.id)), ...patch});
     const held = sessions.list().filter(session => !(session.background?.state === 'ready_for_review' && stale(session, started)));
-    const groups = readyGroups(jobs, held, url => rowCheck(jobs.find(job => job.url === url)));
+    const groups = readyGroups(jobs, held, url => rowCheck(jobs.find(job => job.url === url)), {allowIneligible: applyOf(storage.settings?.()).allowIneligible});
     const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sent = items.filter(item => item.sent).length;
     // Why (13 Dec 2026, the first run on our servers): its row said "this Mac". Read from the run's own record: a sent application has left the list by now.
     const ours = items.length > 0 && items.every(item => item.server);
