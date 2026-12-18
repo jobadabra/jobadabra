@@ -2,7 +2,8 @@
 // the page's cookies and the answers of every step it passed. Why (owner, 18 Dec 2026, via coordinator 27: "Can't we keep the session somehow on the disk so that we
 // don't need to open a new browser tab from scratch, but it's easily restorable in the final state... also after a long time"; design (a) approved): a restart closed
 // 8 filled forms and every answer was lost. Kept in the app's own folder (as the hidden browser's profile keeps its cookies), never in the store or Notion; a LinkedIn
-// page's cookies are never kept (that session lives in the Keychain only). Guard: test/unit/main/kept-forms.test.js.
+// page's cookies are never kept (that session lives in the Keychain only). The cookies are a sign-in, so they follow form-window.js's rule: kept a day at most, then
+// removed from the file (review of #4853); the answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
@@ -10,7 +11,7 @@ import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
-const DAY_MS = 24 * 60 * 60 * 1000, MAX_ANSWERS = 200;
+const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
 const SESSION = /^[\w-]{1,64}$/;
 const keyOf = answer => `${answer.field}\n${answer.label}`;
 
@@ -32,12 +33,15 @@ export function createKeptForms(folder, {now = Date.now} = {}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
-  const read = session => { const kept = load(session); return fresh(kept) ? kept : null; };
+  const signedIn = kept => now() - kept.at < COOKIE_MS;
+  const read = session => { const kept = load(session); return !fresh(kept) ? null : signedIn(kept) ? kept : {...kept, cookies: []}; };
   const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
   const all = () => sessions().map(read).filter(Boolean);
   function save(session, jobUrl, handoff) {
     if (!file(session) || !handoff?.url) return null;
-    const next = merged(read(session), {session, jobUrl, handoff}, now());
+    return write(session, merged(read(session), {session, jobUrl, handoff}, now()));
+  }
+  function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     const temporary = `${file(session)}.${process.pid}.tmp`;   // a quit mid-write never leaves half a file
     fs.writeFileSync(temporary, JSON.stringify(next), {mode: 0o600});
@@ -45,8 +49,11 @@ export function createKeptForms(folder, {now = Date.now} = {}) {
     return next;
   }
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
-  /** Drops every kept form older than KEEP_DAYS, or unreadable. -> how many were dropped. */
-  const sweep = () => sessions().filter(session => !fresh(load(session))).map(forget).length;
+  /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
+  function sweep() {
+    for (const session of sessions()) { const kept = load(session); if (fresh(kept) && kept.cookies?.length && !signedIn(kept)) write(session, {...kept, cookies: []}); }
+    return sessions().filter(session => !fresh(load(session))).map(forget).length;
+  }
   const byJob = url => all().find(kept => pageKey(kept.jobUrl) === pageKey(url)) || null;
   /** The fill's questions on a page a kept form passed (its addresses or its job's own), answered as the night's are; null when none holds it. */
   function answersFor(url, fields) {

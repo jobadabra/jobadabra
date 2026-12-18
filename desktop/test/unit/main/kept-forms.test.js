@@ -45,6 +45,20 @@ test('a LinkedIn form keeps its answers but never its cookies', () => {
   assert.equal(kept.read('s1').answers.length, 1);
 });
 
+// Review of #4853: a page's cookies are a sign-in (form-window.js keeps them a day), so a kept form keeps them a day at most; its answers stay.
+test('a kept form keeps its cookies a day at most, then they leave the file and the answers stay', () => {
+  let time = 0;
+  const where = folder(), kept = createKeptForms(where, {now: () => time});
+  kept.save('s1', JOB, read('https://jobs.example.test/apply/1', [text('first', 'First name', 'Ada')]));
+  assert.equal(kept.read('s1').cookies.length, 1, 'positive control: a fresh form keeps its sign-in');
+  time += 24 * 60 * 60 * 1000;
+  assert.deepEqual(kept.read('s1').cookies, [], 'a day later it is not handed out');
+  assert.equal(kept.sweep(), 0);
+  const file = fs.readFileSync(path.join(where, 's1.json'), 'utf8');
+  assert.equal(file.includes('fictional'), false, 'and the sweep removed it from the disk');
+  assert.equal(kept.read('s1').answers.length, 1, 'the answers stay');
+});
+
 test('a form is dropped when its job ends, after the keeping days, and the file is the owner\'s only', () => {
   let time = 0;
   const where = folder(), kept = createKeptForms(where, {now: () => time});
