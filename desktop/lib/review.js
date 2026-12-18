@@ -282,7 +282,6 @@ function takeCommands(id, payload, tab, boot, now) {
   if (due.length) { for (const done of waiting.get(id) || []) done(); waiting.delete(id); }
   return due;
 }
-const manualLabels = labels => (Array.isArray(labels) ? labels : []).slice(0, 30).map(label => String(label || '').slice(0, 120)).filter(Boolean);
 export function report(sessions, payload, now = Date.now()) {
   const page = {url: String(payload?.url || ''), title: String(payload?.title || ''), job: String(payload?.job || ''), session: String(payload?.session || '')};
   const tab = Number(payload?.tab), boot = String(payload?.boot || bootId || '');   // the run that tab id belongs to
@@ -304,10 +303,10 @@ export function report(sessions, payload, now = Date.now()) {
   const states = {};
   for (const item of Array.isArray(payload.watch) ? payload.watch : []) if (typeof item?.filled === 'boolean') states[String(item.id)] = item.filled;
   const state = {letterFailed: payload.letterFailed === true, letterAsked: payload.letterAsked === true, letterGiven: payload.letterGiven === true, id: session.id, url: page.url.split(/[?#]/)[0].slice(0, 300), tab: tabId, boot: Number.isInteger(tab) ? boot : before?.boot || '', tabAt, left: Math.max(0, Number(payload.left) || 0), total: Math.max(0, Number(payload.total) || 0), needs: String(payload.needs || '').replace(/\s+/g, ' ').trim().slice(0, 80), states,
-    manual: manualLabels(payload.manual), missing: (Array.isArray(payload.missing) ? payload.missing : []).slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean)};
+    missing: (Array.isArray(payload.missing) ? payload.missing : []).slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean)};
   // Pending tracks the ring, including fields filled and then emptied. Optional items stay outside that count.
   // The AI's knockouts and personal choices drive the session card's emphasis and manual action.
-  for (const key of ['pending', 'optional', 'knockouts', 'personalChoices']) {
+  for (const key of ['pending', 'optional', 'knockouts', 'personalChoices', 'manual']) {
     if (Array.isArray(payload[key])) state[key] = payload[key].slice(0, 30).map(label => String(label).slice(0, 120)).filter(Boolean);
   }
   // Text we drafted that the person has not read yet (extension/panel-written.js): counted as left, said as drafted, never as a failure (owner, 16 Oct 2026).
@@ -322,7 +321,7 @@ export function report(sessions, payload, now = Date.now()) {
   // A sign-in or sign-up page (the extension's page rule, or the panel saw a password box): its fields are the account's, never the
   // application's progress: no "ready to submit", no Form completion, no empty-field rows (the session page reads `account`).
   if (payload.role ? payload.role === 'account' : payload.account) state.account = true;   // the rule's word wins: a combined page (CV + password) is the form
-  state.ready = !state.account && state.total > 0 && state.left === 0 && !state.needs && !state.manual.length;   // the AI's "needs you" (extension/form-ready.js) vetoes it: the card then says what is needed
+  state.ready = !state.account && state.total > 0 && state.left === 0 && !state.needs && !state.manual?.length;   // the AI's "needs you" (extension/form-ready.js) vetoes it: the card then says what is needed
   // Each field ticked off with the time it was first seen filled: the Applying page's "In the form" list.
   // Fields already filled when the app first hears of the form have no time (it didn't see them being filled); a field
   // filled after a fill is over was filled by you. A restarted app keeps what it had (persist).

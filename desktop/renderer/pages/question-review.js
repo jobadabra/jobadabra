@@ -314,7 +314,8 @@ export async function openQuestionReview({force = false, start = '', queue = 'de
   Promise.resolve().then(() => window.pilot.state?.()).then(result => {
     if (!state.open || settingsRequest !== requested) return;
     state.settings = result?.settings || null;
-    if (state.consent) draw();
+    const note = $('review-panel')?.querySelector('.qr-consent');
+    if (note) note.textContent = consentHelp(state.settings);
   }).catch(() => {});   // The form's manual instruction is safe while the preference is unknown.
   state.onClose = onClose;
   state.scope = jobKeys?.length ? {keys: new Set(jobKeys), job} : null;

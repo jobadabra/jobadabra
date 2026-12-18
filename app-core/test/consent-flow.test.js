@@ -91,5 +91,13 @@ test('the panel reports a manual agreement before the last answer and never clai
     assert.match(root.querySelector('.progress-line b').textContent, /Needs you: I agree/);
     assert.doesNotMatch(root.querySelector('.progress-line').textContent, /every required field is filled/i);
     assert.equal(agree.checked, false);
+
+    const cleared = afterReport();
+    w.document.documentElement.removeAttribute('data-jobadabra-needs');
+    pay.dispatchEvent(new w.Event('input', {bubbles: true}));
+    await cleared;
+    assert.equal(reports.at(-1).left, 0);
+    assert.equal(reports.at(-1).needs, '');
+    assert.match(root.querySelector('.pill b').textContent, /Ready to submit/);
   } finally { w.close(); }
 });
