@@ -114,7 +114,8 @@ export function updateNeedsCount() {
   const open = [...document.querySelectorAll('#ss-needs .ss-need:not(.is-done)')];
   const check = open.filter(li => li.classList.contains('is-confirm')).length, form = open.length - check;
   const detail = [form && t('pagesDynamicSessionReports.m347', {"form": form}), check && t('pagesDynamicSessionReports.m348', {"check": check})].filter(Boolean).join(' · ');
-  const words = listWords({open: open.length, kind: card.dataset.kind});
+  const {manual = [], needs = ''} = reviewStates.get(shared.openSessionId) || {};
+  const words = listWords({open: Math.max(open.length, manual.length), manual: manual.length, needs, kind: card.dataset.kind});
   $('ss-needs-title').textContent = card.dataset.kind === 'progress' ? t('pagesSessionSimple.progress') : words.title;
   $('ss-needs-title').title = detail;
   if (card.dataset.status === 'list') $('ss-next-title').textContent = words.status;
@@ -206,16 +207,17 @@ export function emptyFields(item, needs) {
 const draftNote = (state, label) => { const draft = (state?.drafts || []).find(one => sameQuestion(one.label, label)); return draft ? (draft.outline ? t('pagesAuditThird.a184') : t('pagesAuditThird.a185')) : ''; };
 export function emptyRow(label, item) {
   const state = reviewStates.get(item.id);
-  // Why (QA N13, 18 Dec 2026): the form already identified a personal commitment, so a late contact lookup must not suggest the person's address.
+  // Why (QA N13, 18 Dec 2026): manual agreements and personal commitments are answered in the employer form. The contact lookup has no answer for either.
   const choice = state?.personalChoices?.some(asked => sameQuestion(asked, label));
-  const proposal = choice ? null : proposalFor(item, label);
+  const manual = state?.manual?.some(asked => sameQuestion(asked, label));
+  const proposal = choice || manual ? null : proposalFor(item, label);
   if (proposal) return markKnockout(proposedRow(item, label, proposal), item, label);   // its answer, back (need-proposal.js)
   const li = el('li', 'ss-need is-empty'), body = el('div', 'ss-need-body'), actions = el('div', 'ss-need-actions');
   li.dataset.empty = label;
   const more = /^\d+ more fields?$/.test(label), name = label.replace(/^\s*\*\s*|\s*\*\s*$/g, '');
   body.append(titleLine(more ? t('pagesDynamicSessionReports.m350', {unnamed: Number.parseInt(label, 10), count: Number.parseInt(label, 10)}) : name), el('span', 'ss-need-desc small', more
     ? t('pagesDynamicSessionReports.stillEmpty')
-    : draftNote(state, label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
+    : manual ? '' : draftNote(state, label) || reasonFor(reviewStates.get(item.id), label, sameQuestion) || t('pagesSession.sectionEmpty')));   // why the fill left it (reason-words.js)
   actions.append(more ? smallButton(t('pagesSession.openForm'), 'secondary is-review', event => openForm(item, event.currentTarget))
     : smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
   li.append(badge(), body, actions);
@@ -451,7 +453,7 @@ export async function init() {
   }).catch(() => {});
   window.pilot.onReview(state => {
     const before = reviewStates.get(state.id);
-    const changed = JSON.stringify(before?.missing || []) !== JSON.stringify(state.missing || []) || before?.url !== state.url   // the header shows the tab's address
+    const changed = JSON.stringify(before?.missing || []) !== JSON.stringify(state.missing || []) || before?.url !== state.url || before?.needs !== state.needs || JSON.stringify(before?.manual || []) !== JSON.stringify(state.manual || [])   // the header shows the tab's address
       || JSON.stringify(before?.proposals || []) !== JSON.stringify(state.proposals || []);   // answers proposed after the rows were drawn (the AI step is slower than the fill)
     reviewStates.set(state.id, state);
     const item = sessionList.find(entry => entry.id === state.id);

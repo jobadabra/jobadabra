@@ -80,7 +80,7 @@ const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js
 
 /** Pure: the named questions a form state (session-needs.js reviewStates: pending, else missing labels) still left, each once, in its order. */
 export function closedQuestions(state) {
-  const seen = new Set(), personOnly = new Set((state?.personalChoices || []).map(keyOf));
+  const seen = new Set((state?.manual || []).map(label => label.toLowerCase())), personOnly = new Set((state?.personalChoices || []).map(keyOf));
   return (state?.pending || state?.missing || []).map(label => String(label || '').replace(/^\s*\*\s*|\s*\*\s*$/g, '').trim())
     .filter(label => label && !unnamed(label) && !isFileQuestion(label) && !isSecretQuestion(label) && !personOnly.has(keyOf(label)))
     .filter(label => !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase()));

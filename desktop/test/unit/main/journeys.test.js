@@ -7,7 +7,7 @@ import './journeys-letter-fallback.test.js';
 import './journeys-apply-batch.test.js'; import '../../journeys-apply-destination.js';
 import './journeys-fill-twice.test.js';
 import './journeys-email-buttons.test.js';
-import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js';
+import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js'; import '../../journeys-manual-consent.js';
 import '../../journeys-cover-letter-notice.js';
 import '../../journeys-eligibility.js';
 import '../../journeys-popup.js'; import '../../journeys-form-counts.js';

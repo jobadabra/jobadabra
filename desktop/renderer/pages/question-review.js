@@ -23,6 +23,7 @@ import {fromDetailsLine} from '../answered-from-details.js';
 import {alsoKeys} from '../question-wordings.js';
 import {askWords, questionNav, shortTitle, sourceOf} from '../question-nav.js';
 import {plainError} from '../run-warnings.js';
+import {consentHelp} from './consent-setting.js';
 
 export {shortTitle};
 
@@ -34,7 +35,8 @@ export const DRAWERS = {
   learned: {title: t('pagesCommon.learned'), lead: t('pagesAuditThird.a148'), skip: t('pagesStatus.later'), save: t('pagesCommon.save'), confirm: t('pagesStatus.confirm'), change: t('pagesExtraLabels.saveChange'),
     done: t('pagesExtraLabels.nothingCheck'), doneText: t('pagesAuditThird.a149')},
 };
-const state = {open: false, scope: null, readFailed: false, counting: false, saves: 0, onClose: null, kind: 'details', queue: [], setAside: [], consent: 0, fromDetails: 0, at: 0, aside: null, saved: '', error: '', busy: false, loading: false, failed: ''};
+let settingsRequest = null;
+const state = {open: false, settings: null, scope: null, readFailed: false, counting: false, saves: 0, onClose: null, kind: 'details', queue: [], setAside: [], consent: 0, fromDetails: 0, at: 0, aside: null, saved: '', error: '', busy: false, loading: false, failed: ''};
 const drafts = new Map();
 try { for (const [key, value] of Object.entries(JSON.parse(localStorage.getItem(DRAFTS) || '{}'))) drafts.set(key, String(value)); } catch {}
 const draftKeyOf = q => q.answerKey || (q.format?.requireSalaryUnits && state.scope?.job ? `salary:${shortHash(`${state.scope.job.url}|${q.key}`)}` : q.key);
@@ -140,7 +142,7 @@ function question(q) {
   }
   if (state.saved) body.append(el('p', 'muted small qr-saved', state.saved));
   if (state.error) body.append(el('p', 'message error', plainError(state.error)));
-  if (state.consent) body.append(el('p', 'muted small qr-consent', t('pagesProfileMore.consentHelp')));
+  if (state.consent) body.append(el('p', 'muted small qr-consent', consentHelp(state.settings)));
   const word = el('span', '', saveWord(q, drafts.get(draftKey) ?? q.proposal ?? q.value ?? ''));
   const confirm = Object.assign(el('button', 'primary'), {type: 'button', id: 'qr-confirm'});
   confirm.append(word, icon('chevron'));
@@ -307,6 +309,13 @@ const drawerOf = (now, key, kind) => (key && (now.learned || []).some(q => q.key
 export async function openQuestionReview({force = false, start = '', queue = 'details', jobKeys = null, job = null, onClose = null} = {}) {
   claimOverlay('review');
   state.open = true;
+  state.settings = null;
+  const requested = settingsRequest = Symbol();
+  Promise.resolve().then(() => window.pilot.state?.()).then(result => {
+    if (!state.open || settingsRequest !== requested) return;
+    state.settings = result?.settings || null;
+    if (state.consent) draw();
+  }).catch(() => {});   // The form's manual instruction is safe while the preference is unknown.
   state.onClose = onClose;
   state.scope = jobKeys?.length ? {keys: new Set(jobKeys), job} : null;
   state.readFailed = false;

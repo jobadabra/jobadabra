@@ -91,13 +91,14 @@
   function render(list = fields()) {
     const needsNow = document.documentElement.getAttribute('data-jobadabra-needs');
     const account = !!document.querySelector('input[type=password]');
+    const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
     requestPassword(account);
     // A sign-in page is too small for a panel, unless the AI says it needs the person, or the extension works on it: then the panel shows what it does (and Stop), centred over the dim.
-    if (list.length < MIN_FIELDS && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
+    if (list.length < MIN_FIELDS && !manual.length && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
     if (!host.isConnected) document.documentElement.append(host);
     const handed = handoff(needsNow);
     renderMark(handed);
-    const progress = renderSummary(list, account);
+    const progress = renderSummary(list, account, manual, needsNow);
     if (!open) return progress.state;
     const heading = view.renderHeader({...progress, job, session, moved, movedTab, filling});
     view.renderProgress({...progress, moved, markStepWords, shown}, heading);
@@ -161,15 +162,15 @@
   }
 
   // Count the needed fields, draw the collapsed summary and return the facts for the open card.
-  function renderSummary(list, account) {
+  function renderSummary(list, account, manual, needsNow) {
     // An answer Claude wrote that is now empty (marked amber) still needs you, required or not.
     written.update(list);
     const needed = list.filter(f => f.required || f.ai || f.changed || f.draft);
     shown = needed.filter(f => !f.filled);
     const letterMissing = renderLetter(list, account);
-    // Why (14 Nov 2026): one count (required-count.js) owns the pill's total and left, so the pill, ring and bar agree with Ready: `ready` waits for exactly the entries it counts, an empty required upload slot included.
+    // Why (14 Nov 2026; QA N11): the ring and bar share required-count.js. A known agreement or page veto can still require the person even when every counted answer is full.
     const tally = window.__jobadabraRequiredCount(list.map(f => ({required: f.required, filled: f.filled, type: f.el?.type, blocks: !!(f.ai || f.changed || f.draft)})));
-    const total = needed.length, left = shown.length, pageMark = (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !letterMissing, needsYou = document.documentElement.getAttribute('data-jobadabra-needs');
+    const total = needed.length, left = shown.length, pageMark = (m => (['form', 'account', 'sign-up'].includes(m) ? '' : m || 'reading'))(document.documentElement.getAttribute('data-jobadabra-page') || ''), ready = !moved && !pageMark && total > 0 && left === 0 && !letterMissing, needsYou = needsNow || manual[0]?.label || '';
     counts = {total: tally.total, left: tally.left};   // Why: the stopped note reads total − left as the answers held, which the filled required ones still are
     const done = tally.total ? Math.round(100 * (tally.total - tally.left) / tally.total) : 0;
     const readyWords = view.drawPill({moved, pageMark, ready, needsYou, total: tally.total, left: tally.left, done, account, job, session, letterMissing});
@@ -177,7 +178,7 @@
     const busy = filling || (session?.live && session.status === 'running') || $('.fill').classList.contains('is-busy');
     jp.classList.toggle('busy', busy);   // the Stop beside the minimised pill shows while a fill runs
     const over = filledOnce || ['done', 'input'].includes(session?.status);
-    return {state: {list, left, total, busy, over, account}, tally, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
+    return {state: {list, left, total, busy, over, account, manual, needsYou}, tally, total: tally.total, left: tally.left, pageMark,   // `state` is the app's report (review-payload.js), unchanged; total/left beside it are what the panel draws
        ready, needsYou, done, readyWords};
   }
 
@@ -238,7 +239,7 @@
   }
   $('.recheck').onclick = () => { stoppedCard(false); fill(); };
   // 04 Your action needed: the page waits for the person (the AI's word in data-jobadabra-needs): a warm card, Show on form (scrolls to the first thing left), Check again (reads the form now).
-  $('.verify .v-show').onclick = () => shown[0] && flash(shown[0].el);
+  $('.verify .v-show').onclick = () => { const field = shown.find(each => each.label === $('.verify .v-title').textContent) || shown[0]; if (field) flash(field.el); };
   // Check again reads the form again like Check form again: the fill runs (what the person did is kept, what is left is filled) and, at its end, the AI judges the page anew (messages-panel.js
   // panelFill). It only redrew the panel before, and the AI's "needs you" stayed until the page claimed every field filled (owner, 27 Oct 2026: "clicking "check again" does nothing").
   $('.verify .v-again').onclick = () => fill();
