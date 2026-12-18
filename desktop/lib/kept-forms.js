@@ -7,7 +7,7 @@
 // removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
+import {answersFromSnapshot, matchAnswers, pageKey, words} from './ready-handoff.js';
 import {formUrl} from './form-address.js';
 import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
@@ -36,6 +36,9 @@ export function merged(old, {session, jobUrl, handoff}, at) {
   const page = String(handoff?.url || '');
   const answers = new Map((old?.answers || []).map(each => [keyOf(each), each]));
   for (const each of answersFromSnapshot(handoff?.snapshot?.fields, {includeClears: true})) {
+    // A checked question left for the person reads blank on the page: the blank keeps the verdict, so the next restore asks no AI (markChecked).
+    const before = answers.get(keyOf(each));
+    if (each.answer.value === '' && before?.checked && before.answer.value === '') continue;
     answers.delete(keyOf(each));
     if (each.answer.value !== '') answers.set(keyOf(each), each);
   }
@@ -48,7 +51,8 @@ export function merged(old, {session, jobUrl, handoff}, at) {
 }
 
 /**
- * The kept forms in `folder`: save(session, jobUrl, handoff), read(session), forget(session), sweep(), answersFor(url, fields) for the fill's ask, keptAnswers(sessionOrUrl).
+ * The kept forms in `folder`: save(session, jobUrl, handoff), read(session), forget(session), sweep(), answersFor(url, fields) for the fill's ask, keptAnswers(sessionOrUrl),
+ * markChecked(url, checked) for the verdicts of the restored dates and numbers (app-core/src/kept-recheck.js).
  * `seal`/`unseal` (lib/storage.js): the cookies go to disk only sealed; without them no cookie is kept.
  */
 export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null} = {}) {
@@ -98,21 +102,42 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     return fresh(newest) && Number.isFinite(newest.since) && (!previous || newest.since > previous.since) ? newest : null;
   }
   /** Match from the named session on its own page, or the newest session for an exact role URL. Return null when the identity or answer is missing. */
-  function answersFor(url, fields) {
+  function keptOf(url) {
     const key = restoreKey(url), session = markedSession(url);
     if (!key) return null;
     const kept = session ? load(session) : byJob(key);
     if (!fresh(kept)) return null;
     // Legacy path-only addresses cannot prove page identity. The full start and job URL on those files still can.
     if (session && (kept.session !== session || ![kept.jobUrl, formUrl(kept.jobUrl), kept.start, ...(kept.pages || [])].some(page => restoreKey(page) === key))) return null;
-    return Array.isArray(kept.answers) && kept.answers.length ? matchAnswers(kept.answers, fields) : null;
+    return Array.isArray(kept.answers) && kept.answers.length ? kept : null;
+  }
+  // Why (owner, 19 Dec 2026, 0.9.71 retest A06: "Re-check dates/numbers" + "Check once, then trust"): an answer read off the page was never judged for what its
+  // field means; it goes out marked `recheck` until the answer call has checked it once (markChecked), so a date kept under "notice period" is asked again, once.
+  function answersFor(url, fields) {
+    const kept = keptOf(url);
+    return kept ? matchAnswers(kept.answers.map(each => (each.checked ? each : {...each, answer: {...each.answer, recheck: true}})), fields) : null;
+  }
+  /** Keeps the answer call's verdicts [{field, label, answer}] on the kept form's answers of the same field and question, marked checked. -> how many were kept. */
+  function markChecked(url, checked) {
+    const kept = keptOf(url);
+    if (!kept) return 0;
+    let count = 0;
+    const answers = kept.answers.map(each => {
+      const verdict = (checked || []).find(item => item.field === each.field && words(item.label) === words(each.label))
+        || (checked || []).find(item => words(item.label) && words(item.label) === words(each.label));
+      if (!verdict?.answer) return each;
+      count += 1;
+      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true};
+    });
+    if (count) write(kept.session, {...kept, answers});
+    return count;
   }
   /** One job's kept form, by its session id or its job address: {session, start, answers}, or null. Also "Fill it again" on a closed page reads it. */
   function keptAnswers(sessionOrUrl) {
     const kept = read(sessionOrUrl) || byJob(restoreKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
-  return {save, read, savedAt, saveEdit, forget, sweep, answersFor, keptAnswers};
+  return {save, read, savedAt, saveEdit, forget, sweep, answersFor, markChecked, keptAnswers};
 }
 
 const instances = new WeakMap();

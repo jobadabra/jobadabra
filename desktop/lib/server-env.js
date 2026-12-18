@@ -176,6 +176,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     ownerValues: OWNER_VALUES,   // the e2e harness's list of the owner's own values (answers matching it are never typed); null outside the harness
     onAnswerCall: call => { captureAnswer(call); },
     nightAnswers: (url, fields) => nightAnswers(url, fields) || keptFormsFor(storage).answersFor(url, fields),   // Ready to send's Open in Chrome: the night's answers for the page it filled (lib/ready-handoff.js); else a form a restart closed, from its kept answers (lib/kept-forms.js)
+    onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
     onNightAnswers: counts => { appLog('fill', `answered ${counts.fromNight} of ${counts.fields} question(s) from last night's fill`, counts); },   // written only under the e2e harness (lib/live-capture.js): the asked fields and answer kinds, no values
     onAnswer: trace => {
       appLog('fill', `${NAMES[trace.engine] || 'The AI'} answered ${trace.kept} of ${trace.fields} question(s)`, trace);

@@ -12,7 +12,7 @@ const pending = new Map();        // key -> {handoff, keys, at}
 const NIGHT_MS = 2 * 60 * 60 * 1000;
 const nights = new Map();          // key -> {role, answers, at}
 const MAX_ANSWERS = 200;
-const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
 export function nightOf(given) {

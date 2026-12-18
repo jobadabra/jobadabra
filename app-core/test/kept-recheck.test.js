@@ -1,0 +1,70 @@
+// A restored form's answers (desktop/lib/kept-forms.js) come back with no AI, except a date or a number the meaning read never saw: it is asked once with the
+// form's other questions (so start-date.js applyStart reads it), its verdict goes back to the kept form (onKeptChecked), and the next restore trusts it.
+// Owner, 19 Dec 2026 (0.9.71 retest A06: a restored form brought back 2027-02-01 under "notice period"): "Re-check dates/numbers" + "Check once, then trust".
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import worker from '../src/index.js';
+
+const URL_ = 'https://jobs.example.test/apply/7';
+const FIELDS = [{ field: 'notice', label: 'Notice period', type: 'text' }, { field: 'first', label: 'First name', type: 'text' }, { field: 'years', label: 'Years of Python', type: 'text' }];
+
+// The kept form as desktop/lib/kept-forms.js gives it: answers its fill never asked the meaning of carry `recheck`; markChecked stores the verdict and drops it.
+function keptStore() {
+  const kept = {
+    notice: { field: 'notice', value: '2027-02-01', use: 'fill', confidence: 'high', recheck: true },
+    first: { field: 'first', value: 'Ada', use: 'fill', confidence: 'high', recheck: true },
+    years: { field: 'years', value: '6', use: 'fill', confidence: 'high', recheck: true },
+  };
+  return {
+    kept,
+    answersFor: (url, fields) => ({ answers: fields.filter((f) => kept[f.field]).map((f) => ({ ...kept[f.field], field: f.field })), rest: fields.filter((f) => !kept[f.field]) }),
+    markChecked: (url, checked) => { for (const each of checked) kept[each.field] = { ...each.answer, field: each.field }; },
+  };
+}
+function envWith(store, { ai = true } = {}) {
+  const seen = [];
+  const aiClient = { messages: { create: async (request) => {
+    seen.push(request);
+    return { stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5, billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({
+      eligible: true, eligibility_note: '', pay_asks: [],
+      answers: [{ field: 'notice', value: '2027-02-01', confidence: 'high', note: '', use: 'fill' }, { field: 'years', value: '6', confidence: 'high', note: '', use: 'fill' }],
+      start_asks: [{ field: 'notice', kind: 'duration', notice: true, amount: 3, unit: 'month', month_end: false, date: '2027-02-01' }] }) }] };
+  } } };
+  return { seen, env: { EXTENSION_TOKEN: 'ext-secret', ...(ai ? { aiClient } : {}), PROFILE_TEXT: 'SRE', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: { findJob: async () => null },
+    nightAnswers: store.answersFor, onKeptChecked: store.markChecked } };
+}
+const ask = (env) => worker.fetch(new Request('https://bot.test/extension/answer', { method: 'POST',
+  headers: { Authorization: 'Bearer ext-secret', 'content-type': 'application/json' }, body: JSON.stringify({ url: URL_, fields: FIELDS }) }), env, {});
+
+test('a restored date under "notice period" is checked once and becomes a question; the next restore makes no AI call', async () => {
+  const store = keptStore();
+  const first = envWith(store);
+  const body = await (await ask(first.env)).json();
+  assert.equal(first.seen.length, 1, 'one AI call for the restored dates and numbers');
+  const asked = JSON.stringify(first.seen[0].messages);
+  assert.ok(asked.includes('notice') && asked.includes('years'), 'the date and the number are asked');
+  assert.ok(!asked.includes('"first"'), 'a restored name is not asked again');
+  const notice = body.answers.find((a) => a.field === 'notice');
+  assert.equal(notice.value, '', 'a start date is no notice period: it is asked of the person');
+  assert.notEqual(notice.use, 'fill', 'never typed: a question for the person in Needs you');
+  assert.equal(body.answers.find((a) => a.field === 'first').value, 'Ada');
+  assert.equal(store.kept.notice.recheck, undefined, 'the verdict went back to the kept form');
+  assert.equal(store.kept.notice.value, '');
+
+  const second = envWith(store);
+  const again = await (await ask(second.env)).json();
+  assert.equal(second.seen.length, 0, 'checked once, then trusted: no AI call');
+  const noticeAgain = again.answers.find((a) => a.field === 'notice');
+  assert.equal(noticeAgain.value, '', 'still a question for the person');
+  assert.notEqual(noticeAgain.use, 'fill');
+  assert.equal(again.answers.find((a) => a.field === 'years').value, '6');
+});
+
+test('with no AI the restored answers come back as kept, as before', async () => {
+  const store = keptStore();
+  const { seen, env } = envWith(store, { ai: false });
+  const body = await (await ask(env)).json();
+  assert.equal(seen.length, 0);
+  assert.deepEqual(body.answers.map((a) => [a.field, a.value]), [['notice', '2027-02-01'], ['first', 'Ada'], ['years', '6']]);
+  assert.equal(body.answers.some((a) => 'recheck' in a), false, 'the mark never reaches the page');
+});

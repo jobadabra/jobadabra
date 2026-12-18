@@ -1,0 +1,25 @@
+// A restored form's dates and numbers get the meaning read they never had, once: a kept answer (desktop/lib/kept-forms.js) marked `recheck` whose value is a
+// date or a number is asked again with the form's other questions, so the answer call's own checks (start-date.js applyStart: a start date is no notice period)
+// read it; its verdict goes back to the kept form (env.onKeptChecked), which then trusts it. Owner, 19 Dec 2026 (0.9.71 retest A06: a restored form brought back
+// 2027-02-01 under "notice period"): "Re-check dates/numbers" + "Check once, then trust". The value's shape only picks what is asked; the AI judges what it means.
+// Guarded by app-core/test/kept-recheck.test.js.
+
+// A date (2027-02-01, 1.2.2027, 01/02/27) or a number (6, 120 000, 3.5): the kinds of value a field's meaning decides; a name or a sentence is never asked again.
+const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
+const plain = ({ recheck, ...answer }) => answer;   // the mark never reaches the page
+
+/**
+ * The kept answers ({answers, rest}, env.nightAnswers) with the restored dates and numbers moved to the questions asked, when an AI can be asked (`canAsk`).
+ * `all`: the form's questions -> {answers, rest, rechecked: [{field, label}]}; null stays null; without an AI every answer comes back as kept.
+ */
+export function recheckKept(kept, all, canAsk) {
+  if (!kept) return null;
+  const again = canAsk ? kept.answers.filter((a) => a.recheck && DATE_OR_NUMBER.test(String(a.value ?? '').trim())) : [];
+  const fields = again.map((a) => all.find((f) => f.field === a.field)).filter(Boolean);
+  const asked = new Set(fields.map((f) => f.field));
+  return { answers: kept.answers.filter((a) => !asked.has(a.field)).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label })) };
+}
+
+/** The verdicts for the rechecked questions, for env.onKeptChecked: [{field, label, answer}]; a question the AI left out is the person's to answer. */
+export const checkedOf = (kept, answers) => (kept?.rechecked || []).map(({ field, label }) => ({ field, label,
+  answer: (answers || []).find((a) => a.field === field) || { field, value: '', use: 'propose', confidence: 'low', note: '' } }));
