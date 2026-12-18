@@ -15,7 +15,8 @@ export function searchBoxWatch({now, log}) {
     focus(value) { state = {at: now(), start: value.length, pressed: 0, missed: 0, missedOn: '', done: false}; },
     boxKey(event, selected = false) {   // selected: text is selected, so this key replaces it and the length can shrink with nothing lost
       if (!state || state.done) return;
-      if (typing(event) && !selected) state.pressed++; else if (event.key !== 'Shift') state.done = true;
+      if (selected) { state.done = true; return; }   // a key over selected text ends the count: nothing it removes was lost
+      if (typing(event)) state.pressed++; else if (event.key !== 'Shift') state.done = true;
     },
     otherKey(event, where) {
       if (!state || state.done || !typing(event) || now() - state.at > EARLY_MS) return;
