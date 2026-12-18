@@ -563,6 +563,40 @@
     ],
     "application": null
    }
+  },
+  {
+   "id": "unknown_sender_audit_of_own_app",
+   "strict": true,
+   "email": {
+    "from": "Studio Lumen <studio.lumen@mail.example>",
+    "subject": "Invitation from an unknown sender: UI/UX Audit Jobadabra @ Tue 6 Oct 2026 15:00 - 16:00 (CEST) (alex.doe@mail.example)",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "This event isn't in your calendar yet. You haven't interacted with studio.lumen@mail.example before. Do you want to automatically add this and future invitations from them to your calendar?\n\nUI/UX Audit Jobadabra\nTuesday 6 Oct 2026 15:00 - 16:00\n\nJoin with Google Meet\n\nApel pentru analiza și soluții de îmbunătățire app Jobadabra\n\nOrganiser: Studio Lumen\nGuests: Studio Lumen - organiser, alex.doe@mail.example\nYour attendance is optional.",
+    "invite_at": "2026-10-06T15:00:00+02:00"
+   },
+   "expect": {
+    "relevant": false,
+    "not_hiring": true,
+    "kinds": [],
+    "application": null
+   }
+  },
+  {
+   "id": "unknown_sender_daily_tech_meet",
+   "strict": true,
+   "email": {
+    "from": "Dan Lupu <dan.lupu@mail.example>",
+    "subject": "Invitation from an unknown sender: Daily CodeHive tech meet @ Wed 7 Oct 2026 17:30 - 18:15 (CEST) (alex.doe@mail.example)",
+    "date": "2026-10-01T09:00:00+02:00",
+    "body": "This event isn't in your calendar yet. You haven't interacted with dan.lupu@mail.example before.\n\nDaily CodeHive tech meet\nWednesday 7 Oct 2026 17:30 - 18:15\nEvery weekday\n\nJoin with Google Meet\n\nOrganiser: Dan Lupu\nGuests: Dan Lupu - organiser, alex.doe@mail.example and 14 others",
+    "invite_at": "2026-10-07T17:30:00+02:00"
+   },
+   "expect": {
+    "relevant": false,
+    "not_hiring": true,
+    "kinds": [],
+    "application": null
+   }
   }
  ]
 }
