@@ -43,7 +43,7 @@ export const clearAnswers = id => batch.delete(id);
 // with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}.
 export async function sendAnswer(item, key, label, value, line) {
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
-  if (filled?.ok) return {ok: true, outcome: `Filled in the form: ${value}`};
+  if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
   if (resumeOffered()) { queue(item, key, line); return {ok: true, outcome: `To send: ${value}`}; }
   return {ok: false, error: filled?.error || t('pagesStrategy.reachFailed')};
 }

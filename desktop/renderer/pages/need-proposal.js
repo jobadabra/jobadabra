@@ -2,7 +2,7 @@
 // overwritten": the 30 Sep rows proposed Claude's answer, but only from Claude's message, so once Apply went through the extension the
 // rows were bare). The answer comes from what the fill proposed for that field (extension/page/propose.js, reported with what is left),
 // else, for a contact detail you have not given, from your CV (lib/contact-from-cv.js). "Use" fills it in the form through the
-// extension and keeps it for future forms (a contact detail in Your details, any other answer in your Answers). Guarded by
+// extension, then can keep a reusable answer after the form verifies it. Guarded by
 // test/unit/renderer/need-proposal.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -10,7 +10,6 @@ import {el} from '../components.js';
 import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
-import {storeName} from '../store-words.js';
 import {plainError} from '../run-warnings.js';
 
 // What the row needs besides the form's report, asked once per window and kept: your details, the CV's proposals, and which detail a
@@ -42,16 +41,15 @@ export function proposalFor(item, label) {
 }
 const choices = new Map();   // `${answer}|${choices}` -> the form's choice that means the same ('' none, undefined asking)
 
-// What "Use" did, per session and field, so a redraw (the page redraws often) keeps saying it. A field the form did not take after a few
-// seconds (a menu that needs your click) gets its answer copied and an Open in form.
-const used = new Map();   // `${id}|${label}` -> {at, kept}
+// What "Use" did, per session and field. The editor can redraw while the employer is still validating the value.
+const used = new Map();
 // Counted once per session and field (lib/proposal-use.js): shown when first drawn, then used or edited on Use. Fixed words only.
 const counted = new Set();
 const noteUse = (id, source, act) => { if (source) window.pilot.sessionProposalUse?.(id, source, act)?.catch?.(() => {}); };
-const TAKES_MS = 5000;
 const picks = rowPicks();   // a redraw builds a new box: what the person chose lives here, not in the box
 
-export function proposedRow(item, label, proposal, now = Date.now()) {
+/** Render a proposed answer and reflect the current readback after Use. */
+export function proposedRow(item, label, proposal) {
   const li = el('li', 'ss-need is-ask'), body = el('div', 'ss-need-body'), actions = el('span', 'ss-need-actions'), line = el('div', 'ss-ask-line');   // askRow's layout
   li.dataset.empty = label;
   const key = `${item.id}|${label}`, tried = used.get(key);
@@ -66,36 +64,46 @@ export function proposedRow(item, label, proposal, now = Date.now()) {
   line.append(input, actions);
   body.append(titleLine(label.replace(/^\s*\*\s*|\s*\*\s*$/g, '')), note, line);
   li.append(badge(), body);
-  if (tried && now - tried.at >= TAKES_MS) {   // still empty in the form after Use
-    note.textContent = t('pagesStrategy.formDidNotTake');
-    actions.append(smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
-    return li;
-  }
-  if (tried) {
+  if (tried?.state === 'waiting' || tried?.state === 'filled') {
     input.disabled = true;
-    note.textContent = tried.kept ? t('pagesStrategy.filledRemembered') : t('pagesFinalCopy.filledUnremembered', {store: storeName()});
-    li.classList.add('is-done');
+    note.textContent = tried.state === 'waiting' ? t('pagesCommon.checking')
+      : tried.kept ? t('pagesStrategy.filledRemembered') : t('pagesSession.onlyApplication');
+    if (tried.state === 'filled') li.classList.add('is-done');
     return li;
   }
+  if (tried?.state === 'failed') note.textContent = tried.error;
   const use = smallButton(t('pagesStrategy.use'), 'secondary is-answer', async () => {
     const value = input.value.trim();
     if (!value) { note.textContent = t('pagesSession.writeFirst'); input.focus(); return; }
+    if (used.get(key)?.state === 'waiting') return;
     use.disabled = input.disabled = true;
-    const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
-    if (!filled?.ok) { use.disabled = input.disabled = false; note.textContent = plainError(filled?.error || t('pagesStrategy.reachFailed')); return; }
+    note.textContent = t('pagesCommon.checking');
+    used.set(key, {state: 'waiting', value});
+    const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
+    if (!filled?.ok) {
+      const error = plainError(filled?.error || t('pagesSession.fillFailed'));
+      used.set(key, {state: 'failed', value, error});
+      renderSessionPage();
+      return;
+    }
     noteUse(item.id, proposal.source, proposal.value && value === String(proposal.value).trim() ? 'used' : 'edited');
-    // Kept for every later form: a contact detail in Your details, any other answer in your Answers (Notion).
-    // Your saved detail, unchanged (or only put in this form's words, "Monsieur" as "Sir"): nothing to write.
-    const already = proposal.key && [value, proposal.original].includes(String(contact?.[proposal.key] || '')) && (value === proposal.value);   // your saved detail, unchanged: nothing to write
-    const kept = already ? {ok: true} : await (proposal.key ? window.pilot.saveContactField(proposal.key, value) : window.pilot.rememberAnswer(label, value)).catch(() => ({ok: false}));
-    if (proposal.key && kept?.ok) contact = {...contact, [proposal.key]: value};
-    used.set(key, {at: Date.now(), value, kept: !!kept?.ok});
+    let kept = filled.remembered === true;
+    if (proposal.key) {
+      const already = [value, proposal.original].includes(String(contact?.[proposal.key] || '')) && value === proposal.value;
+      if (already) kept = true;
+      else {
+        const saved = await window.pilot.saveContactField(proposal.key, value).catch(() => ({ok: false}));
+        kept = !!saved?.ok;
+        if (kept) contact = {...contact, [proposal.key]: value};
+      }
+    }
+    used.set(key, {state: 'filled', value, kept});
     picks.forget(key);
-    setTimeout(() => { if ((reviewStates.get(item.id)?.pending || []).includes(label)) { navigator.clipboard?.writeText(value).catch(() => {}); renderSessionPage(); } }, TAKES_MS);
     renderSessionPage();
   });
   submitOnEnter(input, use);
   actions.append(use);
+  if (tried?.state === 'failed') actions.append(smallButton(t('pagesSession.openInForm'), 'secondary is-review', event => showInForm(item, label, event.currentTarget)));
   return li;
 }
 export const _used = used, _counted = counted;   // tests

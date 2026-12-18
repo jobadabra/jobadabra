@@ -57,7 +57,7 @@ export const sessionContracts = Object.freeze({
   sessionReopen: {args: [id, boolean], response: result},
   sessionsCancelAll: {args: [], response: result},   // the header's Cancel all applications: every unfinished session, after one question (lib/session-handlers.js)
   sessionsStopExtension: {args: [], response: result},   // the Stop button (sessions page, ⌘K): the extension is asked to stop everything; live forms say Stopped (lib/stop-all.js)
-  sessionFillField: {args: [id, string, string], response: result},
+  sessionFillField: {args: [id, string, string, optional(boolean)], response: value => result(value) && optional(boolean)(value.remembered)},
   sessionProposalUse: {args: [id, string, string], response: result},   // lib/proposal-use.js: what was done with a proposed answer (fixed words)
   sessionFinish: {args: [id, optional(oneOf(['notSent']))], response: result},   // 'notSent': the button "It was not sent" is the answer, so nothing is asked
   sessionsLeftOpen: {args: [array(id)], response: leftOpen},

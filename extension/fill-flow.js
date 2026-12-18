@@ -56,24 +56,30 @@ export function initFillFlow(shared) {
 function onFillOne(message, sender, reply) {
   if (message?.type !== 'panelFillOne' || !sender.tab) return false;
   const tabId = sender.tab.id, label = String(message.label || '').slice(0, 120), value = String(message.value || '').slice(0, 200);
-  const run = () => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', args: [label, value],
+  const expires = Number(message.expiresAt) || Infinity;
+  const target = {tabId, frameIds: [sender.frameId ?? 0]};
+  const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
     func: (l, v) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
   // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
-  const fillDone = async () => { for (let waited = 0; fillsNow.has(tabId) && waited < 90000; waited += 300) await new Promise(resolve => setTimeout(resolve, 300)); };
+  const fillDone = async () => { for (let waited = 0; fillsNow.has(tabId) && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300)); };
   fillDone().then(run).then(async result => {
-    if (result.missing) {
-      await chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func: () => { window.__jobadabraNoGuard = true; }});
-      await chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', files: PAGE_FILES});
+    if (result.missing && Date.now() < expires) {
+      await chrome.scripting.executeScript({target, world: 'MAIN', func: () => { window.__jobadabraNoGuard = true; }});
+      await chrome.scripting.executeScript({target, world: 'MAIN', files: PAGE_FILES});
       result = await run();
     }
     // A menu armed with the app's choice (the one that means the same: "Suisse" for "+41") is picked at once when "Fill drop-down menus too" is
     // on, as during the fill; it used to wait for your click every time (owner, 8 Oct 2026: "why are we always stopped at this field?").
-    if (!result.ok && result.armed && (await withFillSettings(await settings(), tabId)).clickDropdowns !== false) {
+    if (!result.ok && result.armed && !sender.frameId && Date.now() < expires && (await withFillSettings(await settings(), tabId)).clickDropdowns !== false) {
       const combos = await clickCombos(tabId).catch(() => []);
       const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
       const mine = combos.find(combo => combo.picked && same(combo.label) === same(label));
-      if (mine) result = {...result, ok: mine.matched !== false, armed: false, picked: true, matched: mine.matched};
+      if (mine) {
+        const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
+          func: (l, v) => window.__jobadabraOneKept?.(l, v)});
+        result = {...result, ok: mine.matched === true && read?.result === true, armed: false, picked: true, matched: mine.matched};
+      }
     }
     decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
       {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {})});

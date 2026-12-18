@@ -319,6 +319,7 @@
 
   // ---- in step with the app ----
   let watch = [], timer = null, busy = false, jobAsked = '';
+  const fillResults = [];
   async function sync() {
     if (!chrome.runtime?.id) { host.remove(); clearInterval(tick); return; }  // this copy was replaced by a reload
     await stepFirst;   // the worker's answer about the step on this page comes before the first draw (above)
@@ -329,7 +330,10 @@
     busy = true;
     try {
       const payload = window.__jobadabraReviewPayload(state, watch, {agree: AGREE, find});
+      const sentResults = fillResults.slice(0, 30);
+      if (sentResults.length) payload.fillResults = sentResults;
       const reply = await send({type: 'review', payload});
+      if (reply?.matched) fillResults.splice(0, sentResults.length);
       moved = !!reply?.moved; movedTab = Number.isInteger(reply?.tab) ? reply.tab : null;
       session = reply?.session || null; claudeAsk = {takeover: reply?.claudeTakeover !== false, help: !!reply?.claudeHelp, always: !!reply?.claudeAlways, auto: !!reply?.claudeAuto, consent: !!reply?.claudeConsent}; claudeAsk.aiStopped = reply?.aiStopped || null;   // the app's Claude readiness and choices (lib/claude-ready.js)
       cv = reply?.cv || null;
@@ -342,7 +346,16 @@
         // The app asked this page to reload itself: the repair for a page whose panel died with an older extension
         // instance (an uninstall/reinstall leaves it unable to answer). This panel is alive, so it can do it.
         if (command.reload) { Promise.resolve(send({type: 'panelReloading'})).catch(() => {}).then(() => location.reload()); return; }
-        if (command.close) { send({type: 'panelCloseTab'}).catch(() => {}); return; } if (command.fill) { send({type: 'panelFillOne', ...command.fill}).catch(() => {}); continue; }   // cancelled in the app; "Use" there: the worker fills it (fill-flow.js)
+        if (command.close) { send({type: 'panelCloseTab'}).catch(() => {}); return; }
+        if (command.fill) {
+          const {request} = command.fill;
+          send({type: 'panelFillOne', ...command.fill}).catch(() => null).then(result => {
+            if (!request) return;
+            fillResults.push({request, ok: result?.ok === true});
+            setTimeout(sync, 50);
+          });
+          continue;
+        }
         send({type: 'panelShowTab'}).catch(() => {});
         if (!open) { setOpen(true); openedInModal = inModal(); }   // the person's own "Show it in the form" in the app
         if (command.focus) {

@@ -62,3 +62,16 @@ test('Remember starts on, and off for a question the AI says belongs to this one
   assert.deepEqual(result, {'Notice period': true, 'Why do you want to join Acme?': false, Unjudged: true});
   assert.deepEqual(await rememberDefaults(storage, ['Notice period'], {client: null}), {'Notice period': true}, 'no AI: on, as the default says');
 });
+
+test('Use cannot teach another market its salary, or reuse an unclassified answer', async () => {
+  const {rememberDefaults} = await import('../../../lib/learned.js');
+  const {keyOf} = await import('../../../renderer/question-filter.js');
+  const market = 'Welche Vergütung erwarten Sie?', notice = 'Notice period';
+  const storage = {settings: () => ({questionVerdicts: {
+    [keyOf(market)]: {reuse: 'reusable', topic: 'salary expectation'},
+    [keyOf(notice)]: {reuse: 'reusable', topic: 'notice period'},
+  }})};
+  const result = await rememberDefaults(storage, [market, notice, 'Other field'], {client: null, confirmedUse: true});
+  assert.deepEqual(result, {[market]: false, [notice]: true, 'Other field': false});
+  assert.equal(plan([{label: market, value: 'EUR 92000 per year', remember: result[market]}]).answers.length, 0);
+});

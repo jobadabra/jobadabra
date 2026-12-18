@@ -9,7 +9,7 @@ const body = install();
 for (const id of ['job-drawer-backdrop', 'ss-loading', 'ss-empty', 'ss-grid', 'ss-refreshing', 'ss-title', 'ss-role', 'ss-status', 'ss-more', 'ss-stop', 'ss-cancel-all', 'ss-actions', 'ss-next-title', 'ss-next-state', 'ss-stage']) { const node = globalThis.document.createElement('div'); node.id = id; body.append(node); }   // elements the page's modules look up when imported
 for (const name of ['setInterval', 'setTimeout']) { const real = globalThis[name]; globalThis[name] = (...args) => real(...args).unref(); }   // timers the page starts (usage-signals.js on import, Use's 5 s check) must not hold the test open
 const filled = [];
-globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value) => { filled.push([id, label, value]); return {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
+globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value, contact) => { filled.push([id, label, value, contact]); return {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
 const {proposedRow} = await import('../../../renderer/pages/need-proposal.js');
 
 const item = {id: 's1'}, label = 'Notice period';
@@ -25,7 +25,7 @@ test('a redraw between the pick and Use keeps the pick: Use fills "2 months", no
   assert.equal(redrawn.querySelector('select').value, '2 months');
   useOf(redrawn).click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(filled, [['s1', label, '2 months']]);
+  assert.deepEqual(filled, [['s1', label, '2 months', false]]);
   assert.equal(proposedRow(item, label, {...proposal}).querySelector('select').value, '2 months');   // Use done: the form's value now comes from the `used` record
 });
 

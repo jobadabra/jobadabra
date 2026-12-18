@@ -65,7 +65,7 @@ test('a missing fact has no Remember tick: Fill it in keeps the answer, Forget m
   assert.doesNotMatch(source, /type = 'checkbox'/, 'the Remember tick is back');
   assert.doesNotMatch(source, /'ss-answer-select'|el\('select'/, 'the Proposed answer dropdown is back');
   const ask = source.slice(source.indexOf('export function askRow'));
-  assert.match(ask, /window\.pilot\.rememberAnswer\(need\.question, value\)/, 'Fill it in no longer keeps the answer');
+  assert.match(ask, /sent\.confirmed.*sent\.remembered/, 'the saved marker requires verified readback and a remembered answer');
   assert.match(source, /window\.pilot\.jobQuestionOnly\(question\)/, 'Forget is gone');
 });
 
