@@ -14,8 +14,10 @@ let DETAILS = [];   // Your details items (the job-wide scope test sets one)
 let failRead = false;   // the store's read rejects (the IPC failed)
 let storeDown = false;   // the store answers {error} (unreachable): the read resolves, it does not reject
 let reads = 0;   // the store's reads, failed ones included
+let hold = null;   // the store's read held open, as on a slow store (18 Dec 2026, over a minute live): {promise, release}
+const holdReads = () => { let release; hold = {promise: new Promise(resolve => { release = resolve; })}; hold.release = () => { const was = hold; hold = null; release(); return was; }; };
 globalThis.window.pilot = new Proxy({
-  openQuestions: async () => { reads += 1; if (failRead) throw new Error('ipc down'); if (storeDown) return {error: 'store unreachable'}; return {details: DETAILS.filter(q => !answered.has(q.key)).map(q => ({...q})), learned: LIST.filter(q => !answered.has(q.key)).map(q => ({...q})), hidden: [], consent: 0, dismissed: {details: [], learned: []}}; },
+  openQuestions: async () => { reads += 1; if (hold) await hold.promise; if (failRead) throw new Error('ipc down'); if (storeDown) return {error: 'store unreachable'}; return {details: DETAILS.filter(q => !answered.has(q.key)).map(q => ({...q})), learned: LIST.filter(q => !answered.has(q.key)).map(q => ({...q})), hidden: [], consent: 0, dismissed: {details: [], learned: []}}; },
   answerQuestion: async key => { answered.add(key); return {ok: true, homeName: 'What we learned'}; },
 }, {get: (all, key) => all[key] || (() => null)});
 const {loadQuestions} = await import('../../../renderer/pages/jobs-questions.js');
@@ -142,4 +144,47 @@ test('a job scoped to its details only, with other questions open in the other d
   assert.equal(asked(), 'Question a?', 'the general questions, never an empty queue');
   review.closeQuestionReview();
   DETAILS = [];
+});
+
+// 18 Dec 2026, seen live on a slow store: Save on a job's last question kept the drawer on that question for over a minute, while the store's whole list was read again to count the others.
+test('Save on a job\'s last question shows the finish card at once; Continue joins it when the slow count arrives', async () => {
+  answered.clear();
+  await loadQuestions({force: true});
+  await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b']});
+  holdReads();
+  await answerShown();
+  assert.match(panel().textContent, /This job's questions are done/, 'the finish card does not wait for the store');
+  assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness'], 'Continue waits for the count: the list read before the answer still names it');
+  hold.release();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(labels().filter(l => /Back to|Continue/.test(l)), ['Back to Apply readiness', 'Continue with the other questions']);
+  review.closeQuestionReview();
+});
+
+// The drawer opened from the list already read (18 Dec 2026, the slow Answer press): the fresh list sets its scope, but never after a Save, whose list may predate it.
+test('a job\'s queue opened early takes the fresh scope; after a Save it keeps its own', async () => {
+  answered.clear();
+  await loadQuestions({force: true});
+  await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b']});
+  assert.match(panel().textContent, /Question 1 of 1/);
+  review.rescopeQuestions(['b', 'c']);
+  assert.match(panel().textContent, /Question 1 of 2/, 'the fresh list named a second question of this job');
+  assert.equal(asked(), 'Question b?', 'still on the question being read');
+  await answerShown();
+  review.rescopeQuestions(['b', 'c', 'd']);
+  assert.equal(asked(), 'Question c?');
+  assert.doesNotMatch(panel().textContent, /of 2|of 3/, 'a Save happened: the older list cannot bring the answered question back');
+  review.closeQuestionReview();
+});
+
+// #4865 review: the fresh list holds none of the job's items (answered or set aside elsewhere): the early drawer must not stay on a question no longer queued.
+test('a job\'s queue opened early closes, without its onClose, when the fresh list holds none of its items', async () => {
+  answered.clear();
+  await loadQuestions({force: true});
+  let closes = 0;
+  await review.openQuestionReview({queue: 'learned', start: 'b', jobKeys: ['b'], onClose: () => { closes += 1; }});
+  assert.equal(review.rescopeQuestions([]), 'empty');
+  assert.equal($('review-drawer-layer').hidden, true, 'closed: the caller names what is still missing');
+  assert.equal(closes, 0, 'not the job drawer\'s way back: the caller routes');
+  assert.equal(review.rescopeQuestions(['b']), 'kept', 'closed: nothing to rescope');
 });

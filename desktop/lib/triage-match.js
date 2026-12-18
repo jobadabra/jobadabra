@@ -34,7 +34,8 @@ function settled(verdict, label, picked, saved) {
 
 /**
  * What stops a form from being applied automatically, from its required questions' verdicts. Pure.
- * A question only the person can answer (sensitive, or person_only: a consent in their own words, an in-person question) always blocks, whatever its verdict (owner, 14 Nov 2026: such a consent is never ticked for them).
+ * A question only the person can answer (sensitive, or person_only: a consent in their own words, an in-person question) blocks whatever its verdict (owner, 14 Nov 2026: such a consent is never ticked for them),
+ * except a sensitive one whose answer the person saved in these very words (`saved`; owner, 18 Dec 2026).
  * Otherwise a question never blocks when it is a consent or belongs to this one job (why this company, a cover letter: the apply step writes those), or when a saved answer covers it, or its Your details fact has a value.
  * A question of Your details with no value blocks as {kind: 'detail', label: <the fact>}; a reusable question nothing saved covers blocks as {kind: 'answer', label: <the question>}; one asking a private trait
  * (sensitive) only the person answers, so it blocks as {kind: 'answer'}. A question with no verdict (the AI is busy or off) is counted in `unjudged`, never guessed; a required box with no question text (only a field id) is counted in `unnamed`.
@@ -57,7 +58,9 @@ export function missingOf(labels, judged, facts, contactOf = () => '', saved = n
     if (looksLikeFieldId(label)) { unnamed += 1; continue; }   // a required box the page gave no question text (only its field id): it is never judged, so it has its own lasting state, not "busy AI"
     const verdict = judged[keyOf(label)];
     if (!verdict || !verdict.reuse) { unjudged += 1; continue; }
-    if (verdict.sensitive === true || verdict.person_only === true) { add({kind: 'answer', label, asked: label}); continue; }
+    // Why (owner, 18 Dec 2026: "Yes, your saved answer counts"): a sensitive question is never answered FOR the person, but the answer they saved themselves covers it, as the fill uses it;
+    // an own-words consent or an in-person question (person_only) stays theirs on each form (owner, 14 Nov 2026).
+    if (verdict.person_only === true || (verdict.sensitive === true && !saved.has(keyOf(label)))) { add({kind: 'answer', label, asked: label}); continue; }
     if (settled(verdict, label, picks.includes(at), saved)) continue;
     if (verdict.reuse === 'details') { if (!has.has(verdict.fact)) add({kind: 'detail', label: verdict.fact || label, asked: label}); continue; }
     const detail = contactOf(label);

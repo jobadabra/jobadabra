@@ -4,23 +4,17 @@
 // no-circular), so renderer/app.js (which nothing imports) hands this to job-drawer/drawer-actions.js. Guard: integration/app/screen-apply-readiness-actions.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {keyOf} from '../question-filter.js';
 import {jobPlace} from '../targets.js';
-import {queueRoute} from '../apply-readiness-view.js';
+import {keyFor, queueRoute, queueScope} from '../apply-readiness-view.js';
 import {nextPart} from '../job-drawer/drawer-actions.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
-import {openDetailsTab, openQuestionReview} from './question-review.js';
+import {openDetailsTab, openQuestionReview, rescopeQuestions} from './question-review.js';
 import {openJobPanel} from './job-panel.js';
 import {setRead} from './jobs-triage.js';
 import {shared} from './shared.js';
 import {toastMessage} from './startup.js';
 
-/** The queue row (of drawer `queue`) that holds `label`: a Your details item by its fact, a question by its words or one of its other wordings. -> its key or ''. */
-export function keyFor(now, queue, label) {
-  const same = text => keyOf(text) === keyOf(label);
-  const row = (now[queue] || []).find(each => (queue === 'details' ? same(each.details?.fact || '') : same(each.question) || (each.also || []).some(other => same(other.question))));
-  return row?.key || '';
-}
+export {keyFor};   // its home is apply-readiness-view.js (pure, unit-tested); kept here for this page's callers
 
 let latest = '';   // the job whose queue was opened last: only it may bring its drawer back (Gitar on #4394: an earlier job's close must not open its drawer over a newer job's)
 
@@ -57,22 +51,32 @@ async function elsewhere(job, queue, labels, asked, fallback) {
  */
 export async function openReadinessQueue(job, {queue, labels, asked = labels, others = [], otherAsked = others}, {fallback} = {}) {
   latest = job.url;
+  const began = Date.now(), steps = {}, step = name => { steps[name] = Date.now() - began; };
+  const want = {queue, labels, asked, others, otherAsked};
+  // Why (18 Dec 2026, owner: "it's loading way too much… way too slow"): the queue write and a whole new read of the questions (tens of seconds on Notion) came before the drawer.
+  // The list already read names the job's question in the usual case: the drawer opens on it at once, and those reads follow behind it (the scope is set again from the fresh list).
+  const early = questionsNow().read ? queueScope(questionsNow(), want) : {keys: []};   // only a list read from the store: a cached one would wait for that read inside the open (#4865 review)
+  if (early.keys.length) { await openQuestionReview({queue: early.drawer, start: early.keys[0], jobKeys: early.keys, onClose: closed => back(job, closed)}); step('shown'); }
   const queued = await Promise.resolve().then(() => window.pilot.queueJobMissing(job)).catch(error => ({ok: false, reason: String(error?.message || error)}));   // written before the queue is read
   if (queued?.skipped?.length) window.pilot?.uiLog?.('readiness: questions with no stored verdict were not queued', String(queued.skipped.length));   // counts only, never the questions
   if (queued?.unavailable?.length) window.pilot?.uiLog?.('readiness: questions hidden from the answer queue stay on the form', String(queued.unavailable.length));   // counts only, never the questions
   if (!queued?.ok) window.pilot?.uiLog?.('readiness: the job\'s questions were not added to the queue', String(queued?.reason || queued?.error || 'refused').slice(0, 200));   // the queue still opens as it is, never claiming the items are in it
+  step('queued');
   await loadQuestions({force: true});
+  step('read');
+  window.pilot?.uiLog?.('readiness: answer press', JSON.stringify({...steps, early: early.keys.length > 0}));   // ms from the press to each step; no question words
   const wanted = [...labels, ...asked, ...others, ...otherAsked];
   const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
-  const other = queue === 'details' ? 'learned' : 'details';
-  const mine = labels.map((label, at) => keyFor(questionsNow(), queue, label) || keyFor(questionsNow(), queue, asked[at] || label)).filter(Boolean);
-  const keys = [...mine, ...others.map((label, at) => keyFor(questionsNow(), other, label) || keyFor(questionsNow(), other, otherAsked[at] || label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
+  const {drawer, keys} = queueScope(questionsNow(), want);   // Fix all: the other drawer's items of this job follow in the same scope
+  // Already open on this job from the list read before: the fresh list sets its scope, never a second drawer over it; when it holds none of the job's items (and nothing was saved),
+  // the drawer has closed and the routes below say what is still missing.
+  if (early.keys.length && (latest !== job.url || rescopeQuestions(keys) === 'kept')) { if (hidden) toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn'); return; }
   // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
   const route = queueRoute({hidden, keys, fallback});
   if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
   if (route === 'form' || route === 'elsewhere') { await elsewhere(job, queue, labels, asked, fallback); return; }
   if (route === 'queue-and-name') toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn');
-  await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
+  await openQuestionReview({queue: drawer, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }
 
 /** The hint's "Add it" (pages/feature-hints.js): Fill your details opened on this one fact. `url`: a job whose form lacked it, so it is in the queue first; not there after all (set aside meanwhile): the Profile's own tab. */

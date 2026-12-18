@@ -3,7 +3,7 @@
 // two new parts read the same check. renderer/apply-readiness-view.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accountOf, fixAllOf, menuItemOf, queueRoute, readinessOf} from '../../../renderer/apply-readiness-view.js';
+import {accountOf, fixAllOf, menuItemOf, queueRoute, queueScope, readinessOf} from '../../../renderer/apply-readiness-view.js';
 
 const clean = {eligible: true, captcha: false, login: false, accountCreation: false};
 const READS = {
@@ -95,4 +95,14 @@ test('a job mixing a form-only question with a queueable one still opens the que
   assert.equal(queueRoute({hidden, keys: [], fallback}), 'form');
   assert.equal(queueRoute({hidden: undefined, keys: ['q-hobbies'], fallback}), 'queue');
   assert.equal(queueRoute({hidden, keys: [], fallback: undefined}), 'elsewhere', 'the Jobs drawer without a fallback keeps its own way');
+});
+
+// 18 Dec 2026, the owner: "it's loading way too much… way too slow": Answer waited for the queue write and a whole new read of the questions (tens of seconds on Notion) before the drawer
+// opened. The list already read names the job's question, so its keys are known at once: the drawer opens on them, the slow reads follow.
+test('the job\'s queue keys come from any list already read: the asked words, another wording, a Your details fact; none when the list does not hold them', () => {
+  const now = {learned: [{key: 'q-travel', question: 'Are you willing to travel?', also: [{question: 'Willing to travel up to 20%?'}]}, {key: 'q-other', question: 'Another form asked this'}],
+    details: [{key: 'd-nat', question: 'What is your nationality?', details: {fact: 'Nationality'}}]};
+  assert.deepEqual(queueScope(now, {queue: 'learned', labels: ['Travel'], asked: ['Willing to travel up to 20%?']}), {drawer: 'learned', keys: ['q-travel']});
+  assert.deepEqual(queueScope(now, {queue: 'learned', labels: ['Tell us about you'], others: ['Nationality']}), {drawer: 'details', keys: ['d-nat']}, 'Fix all: only the other drawer holds one');
+  assert.deepEqual(queueScope({}, {queue: 'learned', labels: ['Are you willing to travel?']}), {drawer: 'details', keys: []}, 'nothing read yet: no keys, so the press waits for the read');
 });
