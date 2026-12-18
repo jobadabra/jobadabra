@@ -86,13 +86,20 @@ export function closedQuestions(state) {
 
 /**
  * Pure: what the card says for a session's background state and the page's latest facts (null until read).
+ * `asks`: how many named questions the form still asks (closedQuestions): a closed card or one with fields left then offers Continue filling.
  * `linkOff`: `formsOpen.linkOff` ({port, code}) when the app's own connection for the extension is closed; `inWindow`: the session moved into a form window; `closed`: the page check found no page.
  * -> {kind: waiting|unsure|filling|countdown|check|review|ready|served|window|closed, live (the page exists: draw its picture), title, meta, pill: [text, tone], tone, frame: ''|'warn'|'good', note, input, filling, submit: {on, hint}|null, marks; was: the kind a closed card replaced}
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, options = {}) {
-  const card = openCard(background, facts, options);
-  return GONE_KINDS.has(card.kind) && (options.closed || formGone(background)) ? closedCard(card, background, !!options.cancelling) : card;
+  const card = openCard(background, facts, options), asks = options.asks || 0;
+  if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
+    const closed = closedCard(card, background, !!options.cancelling);
+    return asks ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
+  }
+  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
+  // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
+  return asks && card.kind === 'review' ? {...card, asks, note: t('pagesReadyTab.reviewNoteAsks')} : card;
 }
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
@@ -124,15 +131,23 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
+/** A card with named questions to answer (liveCard `asks`): Continue filling and Later; Show it (a held page) and Open in my browser wait in the ⋯. */
+const askButtons = (card, window) => {
+  const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
+  return {row: ['continueFilling', 'later'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
+};
+
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, continueFilling, later, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'waiting') return {row: ['stop'], menu: []};
   if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
+  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): questions to answer lead with Continue filling and Later; Show it stays in the ⋯ for a field no question can take.
+  if (card.asks) return askButtons(card, window);
   if (card.kind === 'closed') return {row: ['fillAgain', 'openBrowser'], menu: ['skip']};
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   if (card.show) row.unshift('showIt');

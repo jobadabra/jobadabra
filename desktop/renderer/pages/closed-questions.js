@@ -12,10 +12,10 @@ import {closedQuestions} from '../live-card.js';
  * The block under a closed card: its lead and one row per question (label, answer control, Save). `remember(question, answer)`: window.pilot.rememberAnswer ({ok, error});
  * `toast(title, text, place, tone)`: the window's toast (pages/startup.js toastMessage, passed in: importing it here closes an import cycle). Each result is a toast (owner rule). -> the block, or null with no question left.
  */
-export function closedQuestionsBlock(state, {toast, remember = (question, answer) => window.pilot.rememberAnswer(question, answer), place = null} = {}) {
+export function closedQuestionsBlock(state, {toast, remember = (question, answer) => window.pilot.rememberAnswer(question, answer), place = null, together = false, closed = false} = {}) {
   const questions = closedQuestions(state);
   if (!questions.length) return null;
-  const list = el('ol', 'live-closed-asks');
+  const list = el('ol', 'live-closed-asks'), typed = [];
   for (const question of questions) {
     let answer = '';
     // The page's own kind of value is not kept with a closed form's labels, so it is a text answer; formatFor draws the typed control once a kind is known.
@@ -32,12 +32,16 @@ export function closedQuestionsBlock(state, {toast, remember = (question, answer
     });
     input.addEventListener('keydown', event => { if (event.key === 'Enter') save.click(); });
     const line = el('div', 'ss-ask-line');
-    line.append(input, save);
+    line.append(input, ...(together ? [] : [save]));
+    typed.push({question, value: () => String(answer || input.value || '').trim(), input});
     const row = el('li', 'live-closed-ask');
     row.append(el('b', 'small', question), line);
     list.append(row);
   }
   const block = el('div', 'live-closed-questions');
-  block.append(el('p', 'small', t('pagesReadyTab.closedAsk')), list);
+  // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): together, the questions are one card with one way on, Continue filling (session-live.js), not a Save each.
+  if (together) block.append(el('h3', 'live-asks-title', t('pagesReadyTab.asksTitle')), el('p', 'small muted', t('pagesReadyTab.asksLead')), list, el('p', 'small muted', t(closed ? 'pagesReadyTab.asksFallbackClosed' : 'pagesReadyTab.asksFallback')));
+  else block.append(el('p', 'small', t('pagesReadyTab.closedAsk')), list);
+  block.answers = () => typed.map(row => ({question: row.question, value: row.value(), input: row.input}));
   return block;
 }

@@ -6,6 +6,7 @@ import {dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './se
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
 import {filledAhead, pressedUnsure} from './ready-groups.js';
+import {closedQuestions} from './live-card.js';
 
 /** The stages in their order: the app at work, the person's turn, filled ahead and waiting to go, sent. Each has its own name, icon and tone (owner via 27, 17 Dec 2026). */
 export const STAGES = [
@@ -33,6 +34,10 @@ export function pipelineStage(item, gone = () => false, formReady = false) {
   if (bucket === 'active' && sessionState(item, formReady)[1] !== 'good') return 'filling';   // green = ready to submit: the person's press
   return 'needs';
 }
+/** "Answer N questions" when there are any, else `otherwise`'s line. */
+const answerOr = (count, otherwise) => (count ? ['Answer', {count}] : [otherwise, {}]);
+/** How many questions a Claude session's own message asks (0 without one). */
+const askedCount = item => (item.question ? readSessionMessage(item.question).needs.length : 0);
 /**
  * What the person does next on a Needs you row, as an action (owner, 17 Dec 2026: "use action verbs … 'Your turn: answer 1 question', 'Your turn: review and submit'"): [key, values]
  * of pagesPipeline.do<Key>, read from the session's facts in one order, the first that holds wins. `facts` = {gone: its Chrome tab was closed, ready: its form judged ready to
@@ -42,7 +47,9 @@ export function pipelineStage(item, gone = () => false, formReady = false) {
 export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
-  if (appClosedForm(held)) return ['FillAgain', {}];   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
+  // Why (owner, 18 Dec 2026, "Yes, ship it" on the Continue filling render): the questions a background form still names are counted, as the drawer asks each one.
+  const named = closedQuestions(held).length;
+  if (appClosedForm(held)) return answerOr(named, 'FillAgain');   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (gone) return ['ReopenForm', {}];
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];
@@ -50,8 +57,8 @@ export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
   if (item.stuck === 'told') return ['ReadPage', {}];
   if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
   if (left > 0) return ['Answer', {count: left}];
-  if (item.status === 'input') { const needs = item.question ? readSessionMessage(item.question).needs.length : 0; return needs ? ['Answer', {count: needs}] : ['AnswerIt', {}]; }
-  return ['FinishForm', {}];
+  if (item.status === 'input') return answerOr(askedCount(item) || named, 'AnswerIt');
+  return answerOr(named, 'FinishForm');   // a held form still running its session names its questions too (screen-live-preview.test.js)
 }
 /** The row's one line that says who acts next (owner via 27: "Working on it — nothing to do", "Your turn: <action>"); `label` is the row's state words (sessionLabel), `facts` as turnAction. */
 export function nextLine(stage, label, item = {}, facts = {}) {

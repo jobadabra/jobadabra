@@ -10,7 +10,7 @@ import {icon} from '../icons.js';
 import {$} from './core.js';
 import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
-import {keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
+import {closedQuestions, keyMessage, liveButtons, liveCard, recoveryLabel, toPage} from '../live-card.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
@@ -193,9 +193,17 @@ export function closeLive() {
 }
 onLeaveView('sessions', closeLive);   // Why (2026-10-28, B follow-up 1): going to another page closes the stream too, not only drawing another session
 const button = actionButton;
+// Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new block would empty what the person typed; the same questions keep the same block.
+function asksBlock(v, item, card, on) {
+  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, ...closedQuestions(state)].join('\n');
+  if (v.asks && v.asksKey === key) return v.asks;
+  v.asksKey = key;
+  return closedQuestionsBlock(state, {place: sessionPlace(item), toast: on?.toast, together: true, closed: card.kind === 'closed'});
+}
 // The header, picture marks, note and actions for the current state; `actions` are the session's own (Open in my browser, Skip, Stop).
 function drawCard(item, on = view?.on) {
-  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
+  const named = closedQuestions(on?.formState?.(item.id) || item.background).length;   // the named questions the drawer asks (Continue filling)
+  const v = viewFor(item), card = liveCard(item.background || {}, v.facts, {asks: named, note: item.note || '', linkOff: shared.formsOpen?.linkOff, cancelling: !!item.cancelling, inWindow: item.stage === 'window', closed: v.state.kind === 'closed'});
   v.card = card; v.item = item;
   $('ss-decision').className = `ss-next tone-${card.tone}`;
   $('ss-next-title').textContent = card.title;
@@ -222,7 +230,8 @@ function drawCard(item, on = view?.on) {
   const busy = opening === item.id ? [el('p', 'muted small live-busy')] : [];
   busy[0]?.append(el('span', 'spinner'), el('span', '', t('helperFlow.windowBusy')));
   // A closed form keeps what it still asked the person, with a box to answer each (closed-questions.js): the row's "answer 1 question" has its answer here.
-  const asks = card.kind === 'closed' ? closedQuestionsBlock(on?.formState?.(item.id), {place: sessionPlace(item), toast: on?.toast}) : null;
+  const asks = card.asks ? asksBlock(v, item, card, on) : null;
+  v.asks = asks;
   $('ss-question').replaceChildren(...busy, ...(card.live ? [v.root] : []), el('p', 'rich-p muted small', card.note), ...(asks ? [asks] : []));
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') $('ss-next-title').textContent = liveCard(item.background, v.facts).title; }, 1000);
@@ -238,6 +247,7 @@ export function renderLive(item, on) {
   const card = drawCard(item, on);
   view.on = on;
   // Why (owner, 17 Dec 2026, via coordinator 27: "only the most relevant shows, the rest is hidden"): one primary button; the rest go into the drawer's ⋯ (live-card.js liveButtons says which).
+  const asks = viewFor(item).asks;
   const {row, menu} = liveButtons(card, {window: !!on.window});
   const stop = () => button(t('pagesCommon.stop'), 'secondary', async event => { event.currentTarget.disabled = true; await window.pilot.liveStop(item.id); });
   const submit = () => button(t('pagesSession.submit'), 'primary', async event => {
@@ -255,10 +265,23 @@ export function renderLive(item, on) {
   const hint = () => el('span', 'muted small live-hint', card.submit.hint);
   // In the row, Open in my browser is the one way on of a form our servers filled (primary), and the second way of a closed one (secondary).
   const open = () => button(t('pagesSession.openBrowser'), card.kind === 'served' ? 'primary' : 'secondary', on.open, 'external');
-  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure()};
+  // Continue filling: every answer typed is kept like a Needs-you answer, then the form is filled again in the background (lib/fill-again.js: it stops at Ready, nothing is pressed).
+  const carryOn = () => button(t('pagesReadyTab.continueFilling'), 'primary', async event => {
+    const pressed = event.currentTarget, given = asks.answers().filter(one => one.value);
+    if (!given.length) { asks.answers()[0]?.input.focus(); on.toast?.(t('pagesReadyTab.continueFilling'), t('pagesReadyTab.asksEmpty'), sessionPlace(item), 'warn'); return; }
+    pressed.disabled = true;
+    for (const one of given) {
+      const kept = await Promise.resolve(window.pilot.rememberAnswer(one.question, one.value)).catch(error => ({ok: false, error: String(error?.message || error)}));
+      if (!kept?.ok) { pressed.disabled = false; on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return; }
+    }
+    await on.again?.();
+  });
+  const later = () => button(t('pagesReadyTab.later'), 'secondary', () => document.getElementById('ss-drawer-close')?.click());
+  const draw = {stop, submit, fillAgain: again, showIt, hint, openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, later};
   const actions = row.flatMap(name => [].concat(draw[name]()));
   const items = {
     openBrowser: {label: t('pagesSession.openBrowser'), icon: 'external', run: on.open},
+    showIt: {label: t('helperFlow.showIt'), icon: 'maximize', run: () => { setExpanded(view, true); view.screen.focus(); }},
     skip: {label: t('pagesCommon.skipRole'), run: on.skip},
     // Show in a window (owner, 17 Dec 2026: "Ship it" on the render): first in the ⋯, only on a held form with fields left; while it opens it reads "Opening the window…" and is off.
     showWindow: {label: t(opening === item.id ? 'helperFlow.windowOpening' : 'helperFlow.showWindow'), icon: 'maximize', disabled: opening === item.id, run: async () => {
