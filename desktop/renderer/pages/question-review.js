@@ -13,7 +13,7 @@ import {icon} from '../icons.js';
 import {answerControl} from '../question-control.js';
 import {markFor} from '../question-kind.js';
 import {needsCheck} from '../question-values.js';
-import {marketAsk, salaryForJob} from '../salary-market.js';
+import {marketAsk, salaryForJob, settledMarket} from '../salary-market.js';
 import {KEEP_AS_IS} from '../question-filter.js';
 import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
@@ -274,7 +274,11 @@ function marketOf(q, job, facts) {
   if (!markets.has(key)) {
     markets.set(key, '');
     // A failed read leaves the market unknown: the control asks for the currency (never the Profile's), as before the answer.
-    window.pilot.salaryMarketFor?.(ask.place, ask.labels).then(label => { if (label) { markets.set(key, label); draw(); } }, () => markets.delete(key));
+    // An answer typed meanwhile (its draft under the job's own salary key) stays: the market is then not applied (settledMarket).
+    window.pilot.salaryMarketFor?.(ask.place, ask.labels).then(label => {
+      const use = settledMarket(label, drafts.has(draftKeyOf(salaryForJob(q, job, facts))));
+      if (use) { markets.set(key, use); draw(); }
+    }, () => markets.delete(key));
   }
   return markets.get(key);
 }

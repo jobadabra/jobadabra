@@ -34,3 +34,6 @@ export function marketAsk(question, job, facts = []) {
   if (marketsOf(job).some(place => facts.some(fact => applies(words(fact.label), place)))) return null;
   return {place: String(job.location).trim(), labels: facts.map(fact => fact.label)};
 }
+
+/** The market a late AI answer may apply: none once the person has typed an answer into the control, so a slow lookup never replaces it (Codex review on #4930). */
+export const settledMarket = (label, typed) => (typed ? '' : String(label || ''));

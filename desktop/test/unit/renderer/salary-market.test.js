@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
-import {marketAsk, salaryForJob} from '../../../renderer/salary-market.js';
+import {marketAsk, salaryForJob, settledMarket} from '../../../renderer/salary-market.js';
 
 install();
 const {answerControl} = await import('../../../renderer/question-control.js');
@@ -53,4 +53,10 @@ test('a London job asks which fact is its market, then uses the one the AI named
   assert.equal(salaryForJob(question, london, [generic, uk], 'Salary expectation, Mars').proposal, '', 'a label that is no fact is no market');
   assert.equal(marketAsk(question, job, [berlin]), null, 'the words already decide: nothing is asked');
   assert.equal(marketAsk(question, {...london, work_mode: 'remote'}, [uk]), null);
+});
+
+test('a market answer that comes after the person typed is not applied (Codex review on #4930)', () => {
+  assert.equal(settledMarket('Salary expectation, United Kingdom', false), 'Salary expectation, United Kingdom');
+  assert.equal(settledMarket('Salary expectation, United Kingdom', true), '');
+  assert.equal(settledMarket('', false), '');
 });
