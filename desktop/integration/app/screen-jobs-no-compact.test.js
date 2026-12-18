@@ -20,7 +20,7 @@ test('no Compact switch, and a stored "compact" choice draws the columned list',
     await kit.until(() => document.querySelectorAll('article.job-row').length === 2, 'the two job rows');
     const shown = selector => { const node = document.querySelector(selector); return !!node && node.getClientRects().length > 0; };
     return {
-      switches: [...document.querySelectorAll('.list-right button')].map(button => button.textContent.trim()),
+      switches: [...document.querySelectorAll('.list-right button')].filter(button => !button.hidden).map(button => button.textContent.trim()),
       compactClass: document.getElementById('jobs-body').classList.contains('compact'),
       headShown: shown('#jobs-head'), companyShown: shown('.job-row .company'), placeShown: shown('.job-row .place'),
     };

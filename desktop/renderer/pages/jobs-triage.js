@@ -84,8 +84,17 @@ function resultRow(job, read) {
   return li;
 }
 
+// Why (18 Dec 2026, QA #18): the dialog can close while a check is still running, so its controls show a way back with the completed count.
+function paintResume() {
+  const text = state.running ? t('pagesCheckBrowser.progress', {seen: state.seen, total: state.total}) : '';
+  const button = $('triage-resume'), ready = $('ready-check')?.querySelector('span');
+  if (button) { button.hidden = !text; button.textContent = text; }
+  if (ready) ready.textContent = text || t('pagesReadyTab.checkJobs');
+}
+
 /** Draws the dialog from `state`: the only function that shows or hides its parts. Takes nothing; safe to call at any time. */
 function paint() {
+  paintResume();
   const on = busy(), set = (id, fn) => { const el = $(id); if (el) fn(el); }, alone = state.getting || state.running;
   set('triage-progress', el => { el.hidden = !state.running; });
   set('triage-lead', el => { el.hidden = alone || !!state.ended; });
@@ -236,6 +245,7 @@ export function wireTriage({read = notYetRead, match = null, cancel = () => {}, 
   wired = {read, match, rerender, toast, browser, browserPress};
   onStep(heardStep);
   $('triage-open').addEventListener('click', () => { if (!busy()) state.ended = ''; paint(); dialog.showModal(); });
+  $('triage-resume')?.addEventListener('click', () => $('triage-open').click());
   $('triage-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { leaveBrowser(); state.ended = ''; paint(); });
   $('triage-n').addEventListener('input', paint);

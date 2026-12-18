@@ -3,9 +3,9 @@
 // chose "Plain steps + seconds (Recommended)"; asked via AskUserQuestion). Timed here, kept for this window's session; keeping it across a restart ("Yes, store it") is the next PR.
 import {t} from '../i18n/index.js';
 
-/** Each step the app or the dialog names -> its words' key (helperTail). The read's later steps (judging, planning) read as "Reading the form", so they join that line. */
-export const STEP_KEYS = {ready: 'triageStepReady', drafting: 'triageStepDrafting', opening: 'triageStepOpening', looking: 'triageStepLooking', pressing: 'triageStepPressing',
-  landed: 'triageStepLanded', judging: 'triageStepLooking', planning: 'triageStepLooking', matching: 'triageStepMatching'};
+/** Each step the app or the dialog names -> its words' key (helperTail). The read's later steps (judging, planning) share the assessment line. */
+export const STEP_KEYS = {ready: 'triageStepReady', drafting: 'triageStepDrafting', browser: 'triageStepBrowser', queued: 'triageStepQueued', opening: 'triageStepOpening', looking: 'triageStepLooking', pressing: 'triageStepPressing',
+  landed: 'triageStepLanded', judging: 'triageStepAssessing', planning: 'triageStepAssessing', matching: 'triageStepMatching'};
 const kept = new Map();   // job url -> [{step, ms}] of its last check
 const written = new Set();   // the urls whose kept log THIS check wrote: only these take the match's step (Gitar on #4370)
 

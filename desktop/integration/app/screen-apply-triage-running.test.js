@@ -47,13 +47,22 @@ before(() => {
     // The owner's case: the first read is still held and the dialog must still change by itself (the seconds), not only when a read ends.
     const ticked = await kit.until(() => { const now = look(); return now.elapsed !== first.elapsed ? now : ''; }, 'the seconds to move while the first read is held', 15000);
     // The read's steps as the app sends them (lib/triage-reader.js onStep): each one changes the line at once and restarts its seconds; another job's step changes nothing.
+    heardStep({url: jobs[0].url, step: 'browser'});
+    const startup = look();
+    heardStep({url: jobs[0].url, step: 'queued'});
+    const queued = look();
+    document.getElementById('triage-close').click();
+    const resume = document.getElementById('triage-resume');
+    const resumeLabel = shown(resume) ? resume.textContent.trim() : '';
+    resume.click();
+    const resumed = document.getElementById('triage-dialog').open && look().elapsed.startsWith('Waiting for the browser');
     const opened = heardStep({url: jobs[0].url, step: 'opening'});
     const opening = await kit.until(() => { const now = look(); return now.elapsed.startsWith('Opening the page') ? now : ''; }, 'the opening step on the line', 5000);
     const foreign = heardStep({url: jobs[1].url, step: 'looking'}), unknown = heardStep({url: jobs[0].url, step: 'dancing'});
     const otherQuery = heardStep({url: `${jobs[0].url}?id=2`, step: 'pressing'});   // another address is another job, even on the same path
     heardStep({url: jobs[0].url, step: 'pressing'});
     const pressing = await kit.until(() => { const now = look(); return now.elapsed.startsWith('Pressing Apply') ? now : ''; }, 'the Apply press on the line', 5000);
-    const steps = {opened, opening, foreign, unknown, otherQuery, pressing};
+    const steps = {startup, queued, resumeLabel, resumed, opened, opening, foreign, unknown, otherQuery, pressing};
     gates.get(jobs[0].url)({eligible: true, captcha: false, login: false, accountCreation: false, allFactsSaved: true});
     const second = await kit.until(() => { const now = look(); return now.seen === '2 of 3' ? now : ''; }, 'the second job to be named while its read is held', 15000);
     document.getElementById('triage-cancel').click();
@@ -117,6 +126,14 @@ test('while the first read is still held the dialog keeps changing by itself: th
   assert.notEqual(ticked.elapsed, first.elapsed);
   assert.equal(ticked.words, first.words);
   assert.deepEqual(first.results, [], 'nothing finished yet');
+});
+
+test('closing the readiness popup leaves a counted button back to the same running check', live, () => {
+  const {startup, queued, resumeLabel, resumed} = screen.result.steps;
+  assert.match(startup.elapsed, /^Starting Jobadabra’s browser · 0:0\d$/);
+  assert.match(queued.elapsed, /^Waiting for the browser to open this job · 0:0\d$/);
+  assert.equal(resumeLabel, 'View check (0/3)');
+  assert.equal(resumed, true);
 });
 
 test('the read\'s steps change the line at once, each with its own seconds; another job\'s or an unknown step changes nothing', live, () => {
