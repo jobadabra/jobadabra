@@ -45,8 +45,13 @@
   const widgetState = el => [...['aria-valuenow', 'aria-checked', 'aria-pressed', 'aria-selected'].map(name => el.getAttribute(name)), clean(el.textContent),
     el.querySelector('[aria-selected=true], [aria-checked=true]') ? 1 : 0].join('|');
   // A choice field's own option names, as the person sees them (a menu's placeholder, an empty value, is none): the app holds a detail it proposes to them
-  // (review-payload.js `choices`; owner's 0.9.71 retest A07: Geneva offered for a yes/no question).
-  const choiceNames = options => [...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))].slice(0, 60);
+  // (review-payload.js `choices`; owner's 0.9.71 retest A07: Geneva offered for a yes/no question). Only a complete list: a longer menu (countries) reports none,
+  // so a proposal past a cut is never refused (review of #4928).
+  const MAX_CHOICES = 60;
+  const choiceNames = options => {
+    const names = [...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))];
+    return names.length <= MAX_CHOICES ? names : null;
+  };
   const choicesOf = (el, group) => (group ? choiceNames(group.options) : el.tagName === 'SELECT' ? choiceNames([...el.options].filter(option => option.value !== '')) : null);
   function fields() {
     const groups = new Map();
