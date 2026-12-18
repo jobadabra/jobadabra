@@ -9,7 +9,9 @@ const body = install();
 for (const id of ['job-drawer-backdrop', 'ss-loading', 'ss-empty', 'ss-grid', 'ss-refreshing', 'ss-title', 'ss-role', 'ss-status', 'ss-more', 'ss-stop', 'ss-cancel-all', 'ss-actions', 'ss-next-title', 'ss-next-state', 'ss-stage']) { const node = globalThis.document.createElement('div'); node.id = id; body.append(node); }   // elements the page's modules look up when imported
 for (const name of ['setInterval', 'setTimeout']) { const real = globalThis[name]; globalThis[name] = (...args) => real(...args).unref(); }   // timers the page starts (usage-signals.js on import, Use's 5 s check) must not hold the test open
 const filled = [];
-globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value) => { filled.push([id, label, value]); return {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
+let nextFill;
+globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value, contact) => { filled.push([id, label, value, contact]); return nextFill || {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
+const {reviewStates} = await import('../../../renderer/pages/session-needs.js');
 const {proposedRow} = await import('../../../renderer/pages/need-proposal.js');
 
 const item = {id: 's1'}, label = 'Notice period';
@@ -25,7 +27,7 @@ test('a redraw between the pick and Use keeps the pick: Use fills "2 months", no
   assert.equal(redrawn.querySelector('select').value, '2 months');
   useOf(redrawn).click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(filled, [['s1', label, '2 months']]);
+  assert.deepEqual(filled, [['s1', label, '2 months', false]]);
   assert.equal(proposedRow(item, label, {...proposal}).querySelector('select').value, '2 months');   // Use done: the form's value now comes from the `used` record
 });
 
@@ -40,4 +42,31 @@ test('rowPicks: start from the fallback until the person picks; forget returns t
   assert.equal(picks.start('k', 'a'), 'a');
   picks.note('k', 'b'); assert.equal(picks.start('k', 'a'), 'b');
   picks.forget('k'); assert.equal(picks.start('k', 'a'), 'a');
+});
+
+test('Use and Open in form return when a later report says the answer disappeared', async () => {
+  const job = {id: 'cleared'};
+  const row = proposedRow(job, label, {...proposal, value: '2 months'});
+  useOf(row).click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(proposedRow(job, label, proposal).classList.contains('is-done'), true);
+  reviewStates.set(job.id, {pending: [label]});
+  const reopened = proposedRow(job, label, proposal);
+  assert.equal(reopened.querySelector('select').disabled, false);
+  assert.equal(useOf(reopened)?.disabled, false);
+  assert.ok(reopened.querySelectorAll('button').some(button => button.textContent === 'Open in form'));
+});
+
+test('a clearing report that arrives while Use is being saved still reopens the row', async () => {
+  const job = {id: 'cleared-during-save'};
+  let resolve;
+  nextFill = new Promise(done => { resolve = done; });
+  try {
+    const row = proposedRow(job, label, {...proposal, value: '2 months'});
+    useOf(row).click();
+    reviewStates.set(job.id, {pending: [label]});
+    resolve({ok: true});
+    await new Promise(done => setImmediate(done));
+    assert.equal(useOf(proposedRow(job, label, proposal))?.disabled, false);
+  } finally { nextFill = null; }
 });

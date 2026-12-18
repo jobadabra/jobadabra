@@ -41,9 +41,16 @@ export function showSendBar(item) {
 export const clearAnswers = id => batch.delete(id);
 // An answer you typed or picked: the extension puts it in the form's field `label` (owner, 27 Oct 2026: "How the user can change the value?":
 // with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}.
-export async function sendAnswer(item, key, label, value, line) {
+export async function sendAnswer(item, key, label, value, line, rememberQueued = false) {
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
-  if (filled?.ok) return {ok: true, outcome: `Filled in the form: ${value}`};
-  if (resumeOffered()) { queue(item, key, line); return {ok: true, outcome: `To send: ${value}`}; }
-  return {ok: false, error: filled?.error || t('pagesStrategy.reachFailed')};
+  if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
+  const unavailable = filled?.unavailable === true;
+  // Why (#4891): the fallback must not repeat a delivered edit that was rejected or could still be applying.
+  if (resumeOffered() && unavailable) {
+    queue(item, key, line);
+    const saved = rememberQueued
+      ? await window.pilot.sessionRememberQueuedAnswer(item.id, label, value).catch(() => null) : null;
+    return {ok: true, queued: true, remembered: saved?.remembered === true, outcome: `To send: ${value}`};
+  }
+  return {ok: false, error: filled?.error || t(unavailable ? 'pagesStrategy.reachFailed' : 'pagesSession.fillFailed')};
 }

@@ -33,16 +33,65 @@
     }
     if (el && shown.length) el.dataset.jobadabraOptions = JSON.stringify(shown.slice(0, 60));
   };
-  // One field by its label, through the extension's fill (the worker calls this for "Use" in the app: extension/fill-flow.js). → {ok}
+  const find = async label => {
+    const rows = ((await window.__jobadabraDescribeForm?.()) || []).filter(item => clean(item.label) === clean(label));
+    return rows.length === 1 && !rows[0].legal ? rows[0] : null;
+  };
+  const normalized = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // A phone mask may insert separators. Preserve digit order, country prefixes, and all other characters.
+  const compactPhone = text => /^\+?[\d\s().-]+$/.test(text) ? text.replace(/[\s().-]/g, '') : '';
+  const samePhone = (el, expected) => {
+    if (el.type !== 'tel' && !el.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'))) return false;
+    const kept = compactPhone(el.value);
+    return /\d/.test(kept) && kept === compactPhone(expected);
+  };
+  const ariaOps = () => window.__jobadabraFillKit?.radioOps;
+  const fieldElement = ({field, type}) => {
+    if (type === 'checkbox') return window.__jobadabraFillKit?.boxOf(field);
+    if (String(field).startsWith('radio:')) return D.one(`input[type=radio][name="${CSS.escape(String(field).slice(6))}"]:checked`);
+    if (String(field).startsWith('aria:')) return ariaOps()?.groupOf(String(field).slice(5));
+    return elOf(field);
+  };
+  const checkboxKept = (el, answer) => {
+    const {wantsChecked, wantsUnchecked} = window.__jobadabraFillKit;
+    return !el.indeterminate && (el.checked ? wantsChecked(answer) : wantsUnchecked(answer));
+  };
+  const accepts = (row, el, value) => {
+    if (!el?.isConnected || el.validity?.valid === false || el.getAttribute('aria-invalid') === 'true') return false;
+    // The group element carries no value. Use the same named option and selection reader as the fill operator.
+    if (String(row.field).startsWith('aria:')) {
+      const radios = ariaOps(), option = radios?.optionOf(el, value);
+      return !!option && radios.isOn(option);
+    }
+    // Why (#4891): a checkbox's value is unchanged by clicking it, and an explicit no is answered while unchecked.
+    if (el.type === 'checkbox') return checkboxKept(el, value);
+    const read = window.__jobadabraReadBack;
+    if (!read?.answered(el)) return false;
+    const expected = normalized(value);
+    if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
+    if (el.type === 'radio') return ariaOps()?.nativeOptionOf(String(row.field).slice(6), value) === el;
+    if (el.hasAttribute('data-jobadabra-picked') && read.ownPick(el)) {
+      return el.getAttribute('data-jobadabra-picked') === expected.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160);
+    }
+    return normalized(el.value) === expected || samePhone(el, expected);
+  };
+  // A dropdown clicked by the worker is checked on the page again before its answer can be learned.
+  window.__jobadabraOneKept = async (label, value) => {
+    const row = await find(label);
+    return !!row && accepts(row, fieldElement(row), value);
+  };
+  // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value) => {
     try {
-      const row = ((await window.__jobadabraDescribeForm?.()) || []).find(item => clean(item.label) === clean(label));
+      const row = await find(label);
       if (!row || !value || !window.__jobadabraExtensionFill) return {ok: false};
       const result = await window.__jobadabraExtensionFill([{field: row.field, value: String(value), source: 'you, from Jobadabra'}], {}, null, '', false);
-      const ok = !result?.error && (result?.filled || 0) > 0;
-      if (ok) delete elOf(row.field)?.dataset.jobadabraSuggested;
-      // Chrome's page translation rewrites the form's words (labels, a menu's choices) but not the answers: said in the log.
-      return {ok, armed: !!elOf(row.field)?.closest('[data-jobadabra-armed]') || !!D.one('[data-jobadabra-armed]'),
+      const el = fieldElement(row);
+      const current = await find(label);
+      const ok = !result?.error && !result?.held && current?.field === row.field && accepts(row, el, value);
+      if (ok) delete el.dataset.jobadabraSuggested;
+      // Chrome's page translation rewrites the form's words, but not the answers.
+      return {ok, armed: !!el?.closest('[data-jobadabra-armed]'),
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false}; }
   };

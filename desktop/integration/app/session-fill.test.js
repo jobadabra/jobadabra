@@ -1,6 +1,6 @@
 // "Needs your attention" from the extension's fill, the app's half, layer 3 (the real extension server and the app's wiring, a fake browser; integration/app/session-kit.js): moved from the applyflows
 // e2e step of that name (R3, 1 Nov 2026). The fill's report carries a left menu with the kit's proposal and the form's choices; the app keeps them for the session page; the person's Use on that row
-// reaches the form as ONE command in the next reply to that form's report, and only once. The page's half is the recorded cases notice-period-proposed-not-typed-1 and
+// reaches the form as ONE command in the next reply, and finishes only when the form supplies its readback. The page's half is the recorded cases notice-period-proposed-not-typed-1 and
 // notice-period-set-by-app-command-1; the row itself is screen-apply-needs.test.js.
 // Job: serve stored answers
 import assert from 'node:assert/strict';
@@ -24,10 +24,15 @@ test('the left menu reaches the session with its proposal and the form\'s choice
   const state = kit.review.allStates().find(item => item.id === 'fill-one');
   assert.deepEqual(state.proposals.map(item => [item.label, item.value, item.options]), [['Notice period', '3 months', CHOICES]], 'the session lost the proposal or the form\'s choices');
   assert.deepEqual(first.commands, [], 'a command before anyone pressed Use');
-  assert.deepEqual(await kit.handlers.get('sessionFillField')({}, 'fill-one', 'Notice period', ' 2 months '), {ok: true});
+  const fill = kit.handlers.get('sessionFillField')({}, 'fill-one', 'Notice period', ' 2 months ');
   const next = await chrome.reviewReport(report());
-  assert.deepEqual(next.commands, [{fill: {label: 'Notice period', value: '2 months'}}], 'the form\'s next reply does not carry the picked choice');
+  assert.equal(next.commands.length, 1, 'the form gets just the one requested edit');
+  const {label, value, request} = next.commands[0].fill;
+  assert.deepEqual({label, value}, {label: 'Notice period', value: '2 months'});
+  assert.ok(request, 'the form can identify the edit in its reply');
   assert.deepEqual((await chrome.reviewReport(report())).commands, [], 'the command is delivered once');
+  await chrome.reviewReport(report({left: 0, missing: [], pending: [], proposals: [], filled: ['Notice period'], fillResults: [{request, ok: true}]}));
+  assert.equal((await fill).ok, true);
 });
 
 test('Use with nothing written, or for a session that is gone, fills nothing', async () => {

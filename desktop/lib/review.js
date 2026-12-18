@@ -8,6 +8,7 @@
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
 import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {markedSession} from './session-tab.js';
 import {isFormOf} from './form-address.js';
 import {LABELS} from './contact.js';
@@ -17,7 +18,8 @@ const CONTACT_KEYS = Object.keys(LABELS);
 
 const COMMAND_SECONDS = 120;   // a "show me this field" waits this long for the page to pick it up
 const watches = new Map();     // session id -> [{id, label}] the app wants tracked in the form
-const commands = new Map();    // session id -> [{focus, at}]
+const commands = new Map();    // session id -> queued panel commands
+const fills = new Map();       // request id -> its session, recipient and resolver, held in memory only
 const last = new Map();        // session id -> the last state passed on
 const waiting = new Map();     // session id -> resolvers waiting for a page to take a "show me this field"
 const focusAnswers = new Map(); // session id -> whether the page found the field the app asked to show
@@ -84,6 +86,28 @@ export function cancelFocus(id) {
 export function queueFill(id, label, value, now = Date.now()) {
   commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {fill: {label: String(label).slice(0, 120), value: String(value).slice(0, 200)}, at: now}]);
 }
+/**
+ * Queue a person-triggered edit and resolve only when its recipient reports readback.
+ * Returns 'filled' only on verified readback. 'unavailable' means the form never received it.
+ * A rejection, a timeout after delivery or a cancelled command is 'failed'.
+ */
+export function waitForFill(id, label, value, ms = 20000) {
+  const request = randomUUID(), at = Date.now();
+  return new Promise(resolve => {
+    const finish = outcome => {
+      clearTimeout(timer);
+      fills.delete(request);
+      const rest = (commands.get(id) || []).filter(command => command.fill?.request !== request);
+      if (rest.length) commands.set(id, rest); else commands.delete(id);
+      resolve(outcome);
+    };
+    const ask = {id, finish, expiresAt: at + ms};
+    const timer = setTimeout(() => finish(ask.recipient ? 'failed' : 'unavailable'), ms);
+    fills.set(request, ask);
+    commands.set(id, [...(commands.get(id) || []), {fill: {label: String(label).slice(0, 120), value, request, expiresAt: at + ms}, at}]);
+  });
+}
+
 export function queueFocus(id, label, now = Date.now()) {
   focusAnswers.delete(id);
   commands.set(id, [...(commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000), {focus: String(label), at: now}]);
@@ -242,6 +266,22 @@ export function notePage(id, page, now = Date.now()) {
   last.set(id, state); save(); reporter({...state, at: now});
   return true;
 }
+// A receipt and the command only meet on the session and the recipient frame recorded at delivery.
+function takeCommands(id, payload, tab, boot, now) {
+  const recipient = JSON.stringify([tab, boot, payload.frame ?? 0]);
+  for (const result of Array.isArray(payload.fillResults) ? payload.fillResults.slice(0, 30) : []) {
+    const ask = fills.get(result?.request);
+    if (ask?.id === id && ask.recipient === recipient) ask.finish(now < ask.expiresAt && result.ok === true ? 'filled' : 'failed');
+  }
+  const due = (commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000 && (!c.fill?.request || now < c.fill.expiresAt));
+  commands.delete(id);
+  for (const {fill} of due) {
+    const ask = fills.get(fill?.request);
+    if (ask) ask.recipient = recipient;
+  }
+  if (due.length) { for (const done of waiting.get(id) || []) done(); waiting.delete(id); }
+  return due;
+}
 export function report(sessions, payload, now = Date.now()) {
   const page = {url: String(payload?.url || ''), title: String(payload?.title || ''), job: String(payload?.job || ''), session: String(payload?.session || '')};
   const tab = Number(payload?.tab), boot = String(payload?.boot || bootId || '');   // the run that tab id belongs to
@@ -291,9 +331,7 @@ export function report(sessions, payload, now = Date.now()) {
   // A page the AI judged to have no form (posting; its Apply was pressed): no counts, no ready, no attention items: the card says what is happening (owner, 15 Oct 2026).
   if (LINE_PAGES.includes(payload.page)) Object.assign(state, {...EMPTY, page: payload.page});
   if (JSON.stringify(last.get(session.id)) !== JSON.stringify(state)) { last.set(session.id, state); save(); reporter({...state, at: now}); for (const fn of stateListeners) { try { fn(state); } catch {} } }
-  const due = (commands.get(session.id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000);
-  commands.delete(session.id);
-  if (due.length) { for (const done of waiting.get(session.id) || []) done(); waiting.delete(session.id); }
+  const due = takeCommands(session.id, payload, tab, boot, now);
   // The panel's header: which job this is and what Claude is doing on it (no answers, no personal data).
   const about = {id: session.id, url: session.url, title: session.title || '', company: session.company || '', status: session.status,
     note: session.note || '', live: session.live ?? !session.endedAt, kind: session.kind || 'claude', stuck: session.stuck || ''};   // kind + stuck: the panel's Take over shows only when stuck (claude-help.js)
@@ -302,11 +340,11 @@ export function report(sessions, payload, now = Date.now()) {
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.
-export function forget(id) { last.delete(id); bound.delete(id); runOf.delete(id); save(); }
+export function forget(id) { for (const ask of fills.values()) if (ask.id === id) ask.finish('failed'); last.delete(id); bound.delete(id); runOf.delete(id); save(); }
 // Every form's last state, for a window that just loaded (⌘R) and missed them: they're passed on only when they change.
 export const allStates = () => [...last.values()];
 const reportAt = new Map();   // session id -> when its panel last reported (ms)
 /** When the session's panel last reported, changed or not (ms; 0 when never since the app started). */
 export const reportedAt = id => reportAt.get(id) || 0;
 export const _clock = fn => { clock = fn; };   // tests
-export const _reset = () => { keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests
+export const _reset = () => { for (const ask of fills.values()) ask.finish('failed'); keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests

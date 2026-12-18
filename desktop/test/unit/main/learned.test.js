@@ -62,3 +62,46 @@ test('Remember starts on, and off for a question the AI says belongs to this one
   assert.deepEqual(result, {'Notice period': true, 'Why do you want to join Acme?': false, Unjudged: true});
   assert.deepEqual(await rememberDefaults(storage, ['Notice period'], {client: null}), {'Notice period': true}, 'no AI: on, as the default says');
 });
+
+test('Use cannot teach another market its salary, or reuse an unclassified answer', async () => {
+  const {rememberDefaults} = await import('../../../lib/learned.js');
+  const {keyOf} = await import('../../../renderer/question-filter.js');
+  const market = 'Welche Vergütung erwarten Sie?', notice = 'Notice period';
+  const storage = {settings: () => ({questionVerdicts: {
+    [keyOf(market)]: {reuse: 'reusable', topic: 'salary expectation'},
+    [keyOf(notice)]: {reuse: 'reusable', topic: 'notice period', marketPay: false},
+  }})};
+  const result = await rememberDefaults(storage, [market, notice, 'Other field'], {client: null, confirmedUse: true});
+  assert.deepEqual(result, {[market]: false, [notice]: true, 'Other field': false});
+  assert.equal(plan([{label: market, value: 'EUR 92000 per year', remember: result[market]}]).answers.length, 0);
+});
+
+test('Use checks structured market scope and honors the saved Only this job choice', async () => {
+  const {rememberDefaults} = await import('../../../lib/learned.js');
+  const {onlyThisJob} = await import('../../../lib/question-verdicts.js');
+  const labels = ['Quel montant souhaitez-vous ?', 'Notice period', 'Driving licence'];
+  let settings = {};
+  const storage = {settings: () => settings, saveSettings: next => { settings = {...settings, ...next}; }};
+  const response = {verdicts: labels.map((label, i) => ({label, verdict: 'reusable', topic: ['target amount', 'notice period', 'driving licence'][i],
+    covered_by: '', sensitive: false, person_only: false, market_pay: i === 0}))};
+  const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify(response)}]})}};
+  await rememberDefaults(storage, labels, {client});
+  onlyThisJob(storage, labels[2]);
+  assert.deepEqual(await rememberDefaults(storage, labels, {client: null, confirmedUse: true}),
+    {[labels[0]]: false, [labels[1]]: true, [labels[2]]: false});
+  assert.deepEqual(await rememberDefaults(storage, [labels[2]], {client: null}), {[labels[2]]: false});
+});
+
+test('Use refreshes cached verdicts missing market scope and requires an explicit non-market verdict', async () => {
+  const {rememberDefaults} = await import('../../../lib/learned.js');
+  const {keyOf} = await import('../../../renderer/question-filter.js');
+  const label = 'Notice period', key = keyOf(label);
+  let settings = {questionVerdicts: {[key]: {v: 8, reuse: 'reusable', topic: 'notice period'}}};
+  const storage = {settings: () => settings, saveSettings: next => { settings = {...settings, ...next}; }};
+  assert.deepEqual(await rememberDefaults(storage, [label], {client: null, confirmedUse: true}), {[label]: false});
+  const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
+    {label, verdict: 'reusable', topic: 'notice period', covered_by: '', sensitive: false, person_only: false, market_pay: false},
+  ]})}]})}};
+  assert.deepEqual(await rememberDefaults(storage, [label], {client, confirmedUse: true}), {[label]: true});
+  assert.deepEqual(await rememberDefaults(storage, [label], {client: null, confirmedUse: true}), {[label]: true});
+});

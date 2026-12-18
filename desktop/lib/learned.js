@@ -90,8 +90,18 @@ export async function save(storage, payload, {notify = () => {}, contactSaved = 
  * The panel's Remember switch before the person decides (PR C, owner 28 Oct 2026: on by default, off when the question names the company). The AI's verdict
  * says it (lib/question-reuse.js: one_job, consent), no company-name match here; a question not judged stays on. -> {label: boolean}.
  */
-export async function rememberDefaults(storage, labels, {client = engineClient(storage), company = '', host = ''} = {}) {
+export async function rememberDefaults(storage, labels, {client = engineClient(storage), company = '', host = '', confirmedUse = false} = {}) {
   const asked = (Array.isArray(labels) ? labels : []).map(clean).filter(Boolean).slice(0, 40);
-  const {verdicts: known} = await verdicts.ensure(storage, asked, {company, host, ai: {client}}).catch(() => ({verdicts: {}}));
-  return Object.fromEntries(asked.map(label => [label, !['one_job', 'consent'].includes(known[keyOf(label)]?.reuse)]));
+  const {verdicts: known} = await verdicts.ensure(storage, asked, {company, host, ai: {client}, marketScope: confirmedUse})
+    .catch(() => ({verdicts: verdicts.cached(storage)}));
+  return Object.fromEntries(asked.map(label => {
+    const entry = known[keyOf(label)];
+    if (verdicts.isJobOnly(entry)) return [label, false];
+    // A confirmed Use can teach other employers only after the classifier establishes scope for this question.
+    const reusable = confirmedUse
+      ? !!entry?.topic && ['reusable', 'details'].includes(entry.reuse) && entry.marketPay === false && !entry.person_only && !entry.sensitive
+      : !['one_job', 'consent'].includes(entry?.reuse);
+    const marketPay = entry?.marketPay || entry?.topic === 'salary expectation' || entry?.fact === 'salary';
+    return [label, reusable && !marketPay];
+  }));
 }

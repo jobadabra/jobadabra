@@ -46,8 +46,84 @@ test('propose.js is loaded with the page scripts, before fill.js, as the extensi
   assert.deepEqual(PAGE_SCRIPTS, PAGE_FILES.map(file => `extension/${file}`), 'the tests load the page scripts the extension injects');
   const panel = readPanel();
   assert.match(fs.readFileSync(new URL('../../extension/page/review-payload.js', import.meta.url), 'utf8'), /proposals: state\.list\.filter/);   // the report moved out of review.js
-  assert.match(panel, /if \(command\.fill\) \{ send\(\{type: 'panelFillOne', \.\.\.command\.fill\}\)/);
+  assert.match(panel, /if \(command\.fill\) \{ sendFill\(command\.fill\)/);
+  assert.match(panel, /send\(\{type: 'panelFillOne', \.\.\.fill\}\)/);
+  assert.match(panel, /payload\.fillResults = sentResults/);
   const worker = fs.readFileSync(new URL('../../extension/fill-flow.js', import.meta.url), 'utf8');
   assert.match(worker, /message\?\.type !== 'panelFillOne'/);
   assert.match(worker, /files: PAGE_FILES/);
+});
+
+test('Use verifies the selected accessible option in a radio or pressable choice group', { skip }, async () => {
+  const groups = [
+    '<div id="term" role="radiogroup" aria-label="Notice period"><div role="radio" aria-label="1 month" aria-checked="false">A</div><div role="radio" aria-label="2 months" aria-checked="false">B</div></div>',
+    '<label>Notice period</label><div id="term"><button type="button" aria-label="1 month" aria-pressed="false">A</button><button type="button" aria-label="2 months" aria-pressed="false">B</button></div>',
+  ];
+  for (const html of groups) {
+    const window = openPage(JSDOM, `<form>${html}</form>`);
+    const [first, second] = window.document.getElementById('term').children;
+    const attr = first.getAttribute('role') ? 'aria-checked' : 'aria-pressed';
+    second.addEventListener('click', () => { first.setAttribute(attr, 'false'); second.setAttribute(attr, 'true'); });
+    assert.equal((await window.__jobadabraFillOne('Notice period', '2 months')).ok, true);
+    assert.equal(second.getAttribute(attr), 'true');
+    second.setAttribute(attr, 'false'); first.setAttribute(attr, 'true');
+    assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
+  }
+});
+
+test('Use accepts a phone mask only when the control keeps the same number', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="phone">Phone</label><input id="phone" type="tel" required></form>');
+  const phone = window.document.getElementById('phone');
+  phone.addEventListener('input', () => { phone.value = '(079) 555-01 23'; });
+  assert.equal((await window.__jobadabraFillOne('Phone', '0795550123')).ok, true);
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), true);
+
+  phone.value = '079 555 01 32';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'digit order matters');
+  phone.value = '+44 79 555 01 23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '+41 79 555 01 23'), false, 'country code matters');
+  phone.value = '079 555 01 23 ext 4';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'an added extension changes the number');
+
+  phone.type = 'text';
+  phone.value = '079 555 01 23';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), false, 'ordinary text still uses text comparison');
+  phone.autocomplete = 'tel-national';
+  assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), true, 'autocomplete identifies a plain text phone input');
+});
+
+test('Use verifies explicit checkbox answers against checked state', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="travel">Available for travel</label><input id="travel" type="checkbox"><label for="privacy">I agree to the privacy notice</label><input id="privacy" type="checkbox"></form>');
+  const checkbox = window.document.getElementById('travel');
+  for (const answer of ['checked', 'yes', 'true']) {
+    checkbox.checked = false;
+    assert.equal((await window.__jobadabraFillOne('Available for travel', answer)).ok, true);
+    assert.equal(checkbox.checked, true);
+    assert.equal(await window.__jobadabraOneKept('Available for travel', 'no'), false);
+  }
+  checkbox.checked = false;
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'checked'), false);
+  for (const answer of ['unchecked', 'no', 'false']) {
+    assert.equal((await window.__jobadabraFillOne('Available for travel', answer)).ok, true);
+  }
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'on'), false, 'a submission value does not answer the toggle');
+  checkbox.indeterminate = true;
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'no'), false, 'a mixed state is not an unchecked answer');
+  checkbox.addEventListener('click', event => event.preventDefault());
+  assert.equal((await window.__jobadabraFillOne('Available for travel', 'yes')).ok, false, 'the employer rejected the change');
+  assert.equal((await window.__jobadabraFillOne('I agree to the privacy notice', 'yes')).ok, false);
+  assert.equal(window.document.getElementById('privacy').checked, false);
+});
+
+test('Use verifies native radio options by the same accessible names as the fill', { skip }, async () => {
+  const window = openPage(JSDOM, `<form><fieldset><legend>Notice period</legend>
+    <input id="one" type="radio" name="notice" value="1"><label for="one">1 month</label>
+    <input id="two" type="radio" name="notice" value="2" aria-label="2 months">
+  </fieldset></form>`);
+  const one = window.document.getElementById('one'), two = window.document.getElementById('two');
+  assert.equal((await window.__jobadabraFillOne('Notice period', '2 months')).ok, true);
+  assert.equal(two.checked, true);
+  one.checked = true;
+  assert.equal(await window.__jobadabraOneKept('Notice period', '2 months'), false);
+  assert.equal(await window.__jobadabraOneKept('Notice period', '1 month'), true);
 });

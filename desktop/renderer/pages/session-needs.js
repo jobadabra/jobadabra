@@ -18,10 +18,8 @@ import {firstLine, refreshSessions, renderDock, sessionCompany, sessionList} fro
 import {toastMessage} from './startup.js';
 import {showFormCard} from './session-form-card.js';
 import {listWords} from '../session-summary.js';
-import {storeName} from '../store-words.js';
 import {reasonFor} from '../reason-words.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
-import {plainError} from '../run-warnings.js';
 
 // Something only you can do, with its most likely action one click away: a judgement call (Claude's proposed
 // answer, or another you saved for the same question) or an agreement (open the form to tick it).
@@ -393,15 +391,13 @@ export function askRow(need, item) {
     const value = input.value.trim();
     if (!value) { input.placeholder = t('pagesSession.writeFirst'); input.focus(); return; }
     fill.disabled = true;
-    const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`);
+    const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`, value !== saved);
     if (!sent.ok) { fill.disabled = false; toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad'); return; }
     handled.set(key, sent.outcome);
     keep();
     done(sent.outcome);
     updateNeedsCount();
-    if (value === saved && !forgotten.has(need.question)) { savedAnswers.set(need.question, value); keep(); body.append(savedLine(need.question)); return; }
-    const result = await window.pilot.rememberAnswer(need.question, value);
-    if (!result?.ok) { body.append(el('div', 'small ss-saved is-error', plainError(result?.error || t('pagesDynamicSessionReports.m362', {"storeName": storeName()})))); return; }
+    if (!sent.remembered && (!sent.confirmed || value !== saved || forgotten.has(need.question))) return;
     savedAnswers.set(need.question, value); forgotten.delete(need.question); keep();
     body.append(savedLine(need.question));
   }, offline(item));

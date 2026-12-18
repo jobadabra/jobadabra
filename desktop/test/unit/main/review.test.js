@@ -385,3 +385,39 @@ test('a page the extension has not judged yet reports "reading": no counts, neve
   review.report([job], {url: 'https://careers.example.test/job/1#jobpilotto-fill=q1', title: 'Job', tab: 3, session: 'q1', total: 1, left: 0, page: 'form', filled: ['7']});
   assert.equal(review.allStates().find(entry => entry.id === 'q1').ready, true, 'a page judged to be a form counts');
 });
+
+test('a used answer needs a receipt from the exact reporting frame that got its request', async () => {
+  review._reset();
+  const payload = form({tab: 38, boot: 'review-test', frame: 2});
+  const receipts = [];
+  const response = review.waitForFill('s1', 'Expected pay', '68000').then(value => receipts.push(value));
+  const [{fill}] = review.report(sessions, payload).commands;
+  const fillResults = [{request: fill.request, ok: true}];
+  assert.equal(fill.value, '68000');
+  review.report(sessions, {...payload, frame: 0, fillResults, left: 0});
+  review.report(sessions, {...payload, session: 's2', tab: 39, fillResults});
+  await Promise.resolve();
+  assert.deepEqual(receipts, []);
+  review.report(sessions, {...payload, fillResults});
+  await response;
+  assert.deepEqual(receipts, ['filled']);
+  assert.ok(!('fillResults' in review.allStates().find(state => state.id === 's1')));
+});
+
+test('an unclaimed or closed command cannot complete a used answer', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: 1000});
+  review._reset();
+  const response = review.waitForFill('s1', 'Expected pay', '68000', 10);
+  assert.deepEqual(review.report(sessions, form(), 1100).commands, []);
+  t.mock.timers.tick(10);
+  assert.equal(await response, 'unavailable');
+  const unconfirmed = review.waitForFill('s1', 'Expected pay', '68000', 10);
+  assert.equal(review.report(sessions, form()).commands.length, 1);
+  t.mock.timers.tick(10);
+  assert.equal(await unconfirmed, 'failed', 'the form received it but never confirmed');
+  const closing = review.waitForFill('s1', 'Expected pay', '68000');
+  const [{fill}] = review.report(sessions, form()).commands;
+  review.forget('s1');
+  review.report(sessions, form({fillResults: [{request: fill.request, ok: true}]}));
+  assert.equal(await closing, 'failed');
+});

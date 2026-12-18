@@ -13,6 +13,9 @@ const VERSION = 8;   // 2: covered_by also by deduction (a saved permit settles 
 // 8: Why (14 Nov 2026, owner): person_only (an own-words consent or in-person question only the person can answer), so readiness lists it; judged again once
 export const cached = storage => storage.settings().questionVerdicts || {};
 
+/** The person's saved Only this job preference on a cache entry, independent of the classifier's verdict. */
+export const isJobOnly = entry => entry?.onlyJob === true;
+
 // Why (13 Dec 2026): the panel's Remember switch asks with neither, and a failed read gave an empty list: every kept verdict then looked outdated, was asked again WITHOUT the details, and the next check asked them all once more.
 // So a caller that cannot say (null) judges new labels only, and never makes a kept verdict old. Invariant: pass [] only when there really are none.
 const sigOf = facts => facts.map(fact => fact.label).sort().join('|');
@@ -22,9 +25,10 @@ const AGAIN_FOR_ANSWERS = 20;   // open questions asked again in one call becaus
 /**
  * Classifies the labels with no verdict yet, or one that may have changed (small calls), keeps the verdicts in the settings and returns {verdicts: the whole map, usage, failed}. ai: {client, apiKey} (none: nothing new).
  * facts: [{label, value}] of Your details (lib/base-facts.js); a label that means one is answered from there (verdict "details"), never asked. answered: the saved answers (answeredOf). null for either: not read.
+ * marketScope: refresh older reusable verdicts for the labels being confirmed in the app.
  * A group the AI could not answer leaves its labels unjudged and comes back as `failed`; it throws only when no group was answered.
  */
-export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}} = {}) {
+export async function ensure(storage, labels, {answered: answersNow = null, facts: factsNow = null, company = '', host = '', ai = {}, marketScope = false} = {}) {
   const answered = answersNow || [], facts = factsNow || [], answersAt = answersNow ? answersSig(answersNow) : undefined;
   const known = cached(storage), now = new Map(answered.map(a => [a.question, a.answer])), sig = sigOf(facts), have = new Set(facts.map(fact => fact.label));
   const values = new Map(facts.map(fact => [fact.label, String(fact.value ?? '')]));
@@ -32,17 +36,18 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   const moved = entry => { const on = entry.row || entry.fact; return Boolean(entry.asks) && values.get(on) !== (entry.from || values.get(on)); };
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
-  const stale = entry => entry && (entry.v !== VERSION || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
+  const stale = entry => entry && (entry.v !== VERSION || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.
-  const mayBeAnswered = entry => answersNow && entry.answers !== answersAt && entry.reuse === 'reusable' && !entry.covered_by && !entry.onlyJob;
+  const mayBeAnswered = entry => answersNow && entry.answers !== answersAt && entry.reuse === 'reusable' && !entry.covered_by && !isJobOnly(entry);
   const real = [...new Set(labels.filter(label => label && !looksLikeFieldId(label)))], isNew = label => !known[keyOf(label)] || stale(known[keyOf(label)]);
   const fresh = [...real.filter(isNew), ...real.filter(label => !isNew(label) && mayBeAnswered(known[keyOf(label)])).slice(0, AGAIN_FOR_ANSWERS)];
   if (!fresh.length || !(ai.client || ai.apiKey)) return {verdicts: known, usage: null};
   const found = await classify({labels: fresh, answered, facts, company, host, apiKey: ai.apiKey, client: ai.client});
-  const next = {...known};
-  for (const [label, verdict] of found) next[keyOf(label)] = {...known[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: known[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)};
+  const next = {...cached(storage)};
+  for (const [label, verdict] of found) next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)};
   const keys = Object.keys(next);
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[key];
   storage.saveSettings({questionVerdicts: next});
@@ -69,7 +74,7 @@ export async function judge(storage, labels, options = {}) {
   const keep = new Set(), from = new Map(), next = {...verdicts};
   for (const label of labels) {
     const v = verdicts[keyOf(label)];
-    if (v?.reuse !== 'reusable' || v.covered_by || v.onlyJob) continue;
+    if (v?.reuse !== 'reusable' || v.covered_by || isJobOnly(v)) continue;
     const before = askedBefore(verdicts, label, options);
     if (!before.length) continue;
     keep.add(label);

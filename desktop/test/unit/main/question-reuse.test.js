@@ -99,7 +99,7 @@ test('many labels are judged in chunks; a reply cut at max_tokens leaves its lab
 test('a group fits the reply at the size a real verdict has now; a refused group loses only its own questions', async () => {
   const labels = Array.from({length: 45}, (_, i) => `How many years of professional experience do you have with the tools of area ${i + 1}, and where did you use them last?`);
   const asked = request => JSON.parse(request.messages[0].content.split('<questions>\n')[1].split('\n</questions>')[0]);
-  const verdict = label => ({label, verdict: 'reusable', covered_by: 'Years of professional experience in infrastructure', value: '10 years', topic: 'years of experience', fact: '', asks: '', country: '', sensitive: false, person_only: false});
+  const verdict = label => ({label, verdict: 'reusable', covered_by: 'Years of professional experience in infrastructure', value: '10 years', topic: 'years of experience', fact: '', asks: '', country: '', sensitive: false, person_only: false, market_pay: false});
   let atOnce = 0, most = 0;
   const client = refuse => ({messages: {create: async request => {
     atOnce += 1; most = Math.max(most, atOnce); await new Promise(resolve => setImmediate(resolve)); atOnce -= 1;
