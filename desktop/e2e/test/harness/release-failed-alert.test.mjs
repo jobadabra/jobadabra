@@ -163,3 +163,39 @@ test('repeated runs of one release carry the same state; another version or kind
   assert.deepEqual(n.site().map(call => call.body.state), ['beta:0.9.46', 'beta:0.9.46', 'beta:0.9.47', 'stable:0.9.46']);
   assert.equal(n.bot().length, 0);
 });
+
+// Coordinator 27, 18 Dec 2026: beta 0.9.69 (run 50326669295) was cancelled at 15:38 by the next beta, AFTER "Anything new?" and both builds were green, so cancelledRun (which reads
+// only `changes`) missed it, and every cancelled job read as red: "Red: Main's CI on b970cf3 · …, E2E · Mac + Linux · apply-4of8, Unit tests · Mac and 15 more". Main's own CI on
+// b970cf3 (run 50325102305) had been cancelled by a newer merge. Recorded from that run: nothing failed, so nothing is red.
+const CANCELLED_LATE = {changes: ok, build: ok, windows: ok, 'test-mac': {result: 'cancelled'}, 'test-windows': {result: 'cancelled'}, 'main-ci': {result: 'cancelled'},
+  'release-mac': {result: 'cancelled'}, 'release-windows': {result: 'cancelled'}, 'release-mac-offer': {result: 'cancelled'}, 'release-windows-offer': {result: 'cancelled'}};
+const RUN_50326669295 = {jobs: [
+  {name: 'Anything new?', conclusion: 'success'}, {name: 'Build · Mac', conclusion: 'success'}, {name: 'Build · Windows', conclusion: 'success'},
+  {name: 'Main\'s CI on b970cf3 · main\'s head · 9 minutes ago', conclusion: 'cancelled'}, {name: 'E2E · Mac + Linux · apply-4of8', conclusion: 'cancelled'},
+  {name: 'Unit tests · Mac', conclusion: 'cancelled'}, {name: 'E2E · Windows · apply-4of8', conclusion: 'cancelled'}, {name: 'E2E · Mac + Linux · jobs', conclusion: 'success'},
+  {name: 'Release · Mac beta', conclusion: 'cancelled'}, {name: 'Release · Windows beta', conclusion: 'cancelled'}, {name: 'Beta 0.9.69 · clean up old builds', conclusion: 'in_progress'},
+].map((job, at) => ({...job, html_url: `u${at}`}))};
+const alertOn = async (needs, jobs) => {
+  const calls = [];
+  await alertReleaseFailed({kind: 'beta', version: '0.9.69', needs, env: RUN, fetcher: async (url, init = {}) => {
+    calls.push({url: String(url), body: init.body ? JSON.parse(init.body) : null});
+    return String(url).includes('/jobs') ? new Response(JSON.stringify(jobs), {status: 200}) : new Response(JSON.stringify({ok: true, sent: true, id: 9}), {status: 200});
+  }});
+  return calls.find(call => call.url.includes('/ops/notify')).body.text;
+};
+
+test('beta 0.9.69: a run cancelled after its builds names no job red, and says main\'s CI was cancelled by a newer merge', async () => {
+  const text = await alertOn(CANCELLED_LATE, RUN_50326669295);
+  assert.match(text, /Beta 0\.9\.69 was cancelled/);
+  assert.doesNotMatch(text, /Red:|🔴|did not ship/, text);
+  assert.ok(text.includes('Main\'s CI on b970cf3: cancelled (a newer merge replaced it)'), text);
+});
+
+test('a real failure among cancelled jobs: Red names only the failed job, never a cancelled one', async () => {
+  const jobs = {jobs: RUN_50326669295.jobs.map(job => job.name === 'Unit tests · Mac' ? {...job, conclusion: 'failure'} : job)};
+  const text = await alertOn({...CANCELLED_LATE, 'test-mac': failure}, jobs);
+  assert.match(text, /did not ship/);
+  assert.ok(text.includes('Red: Unit tests · Mac'), text);
+  assert.ok(!/Red:[^\n]*(apply-4of8|Main's CI)/.test(text), `a cancelled job is not red: ${text}`);
+  assert.ok(text.includes('Main\'s CI on b970cf3: cancelled (a newer merge replaced it)'), text);
+});
