@@ -41,7 +41,8 @@ export function createAppMessages(ctx) {
         // The session this tab belongs to travels with it (next pages, tabs it opens): the app uses it instead of guessing.
         const carried = await sessionOf(sender.tab.id) || parseMark(sender.tab.url);
         if (await isRead(carried)) return {matched: null};   // a check's tab is no application: its boxes would be counted as the progress of the one that job already has (tab-identity.js bindSession)
-        const answer = await api(config, '/extension/review', {method: 'POST', body: JSON.stringify({...(message.payload || {}), tab: sender.tab.id, frame: sender.frameId, boot: await bootId(), job: await jobOf(sender.tab), session: carried,
+        const {fillResults, ...report} = message.payload || {};
+        const answer = await api(config, '/extension/review', {method: 'POST', body: JSON.stringify({...report, fillResults, tab: sender.tab.id, frame: sender.frameId, boot: await bootId(), job: await jobOf(sender.tab), session: carried,
           role: await roleOf(sender.tab.id, sender.tab.url)})});   // the page type by the one rule (an account page never counts as the form's progress)
         await bindSession(sender.tab.id, answer?.matched, carried);
         await stopFromApp(answer);   // the app's Stop button: its answer to any report carries the request (stop.js)

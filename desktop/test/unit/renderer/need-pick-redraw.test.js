@@ -9,7 +9,8 @@ const body = install();
 for (const id of ['job-drawer-backdrop', 'ss-loading', 'ss-empty', 'ss-grid', 'ss-refreshing', 'ss-title', 'ss-role', 'ss-status', 'ss-more', 'ss-stop', 'ss-cancel-all', 'ss-actions', 'ss-next-title', 'ss-next-state', 'ss-stage']) { const node = globalThis.document.createElement('div'); node.id = id; body.append(node); }   // elements the page's modules look up when imported
 for (const name of ['setInterval', 'setTimeout']) { const real = globalThis[name]; globalThis[name] = (...args) => real(...args).unref(); }   // timers the page starts (usage-signals.js on import, Use's 5 s check) must not hold the test open
 const filled = [];
-globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value, contact) => { filled.push([id, label, value, contact]); return {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
+let nextFill;
+globalThis.window.pilot = new Proxy({sessionFillField: async (id, label, value, contact) => { filled.push([id, label, value, contact]); return nextFill || {ok: true}; }}, {get: (all, key) => all[key] || (async () => ({ok: true}))});
 const {reviewStates} = await import('../../../renderer/pages/session-needs.js');
 const {proposedRow} = await import('../../../renderer/pages/need-proposal.js');
 
@@ -54,4 +55,18 @@ test('Use and Open in form return when a later report says the answer disappeare
   assert.equal(reopened.querySelector('select').disabled, false);
   assert.equal(useOf(reopened)?.disabled, false);
   assert.ok(reopened.querySelectorAll('button').some(button => button.textContent === 'Open in form'));
+});
+
+test('a clearing report that arrives while Use is being saved still reopens the row', async () => {
+  const job = {id: 'cleared-during-save'};
+  let resolve;
+  nextFill = new Promise(done => { resolve = done; });
+  try {
+    const row = proposedRow(job, label, {...proposal, value: '2 months'});
+    useOf(row).click();
+    reviewStates.set(job.id, {pending: [label]});
+    resolve({ok: true});
+    await new Promise(done => setImmediate(done));
+    assert.equal(useOf(proposedRow(job, label, proposal))?.disabled, false);
+  } finally { nextFill = null; }
 });

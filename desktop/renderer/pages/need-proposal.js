@@ -83,22 +83,22 @@ export function proposedRow(item, label, proposal) {
     if (tried.state === 'filled') li.classList.add('is-done');
     return li;
   }
-  if (tried?.state === 'failed') note.textContent = tried.error;
+  if (tried?.state === 'failed') note.textContent = plainError(tried.error);
   const use = smallButton(t('pagesStrategy.use'), 'secondary is-answer', async () => {
     const value = input.value.trim();
     if (!value) { note.textContent = t('pagesSession.writeFirst'); input.focus(); return; }
     if (used.get(key)?.state === 'waiting') return;
     use.disabled = input.disabled = true;
     note.textContent = t('pagesCommon.checking');
+    const report = reviewStates.get(item.id);
     used.set(key, {state: 'waiting', value});
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!filled?.ok) {
-      const error = plainError(filled?.error || t('pagesSession.fillFailed'));
+      const error = filled?.error || t('pagesSession.fillFailed');
       used.set(key, {state: 'failed', value, error});
       renderSessionPage();
       return;
     }
-    const report = reviewStates.get(item.id);
     noteUse(item.id, proposal.source, proposal.value && value === String(proposal.value).trim() ? 'used' : 'edited');
     let kept = filled.remembered === true;
     if (proposal.key) {
