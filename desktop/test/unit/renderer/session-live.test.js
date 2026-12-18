@@ -148,6 +148,10 @@ test('a form that still asks named questions offers Continue filling and Later; 
   assert.deepEqual([held.kind, held.show, held.asks], ['review', true, 2]);
   assert.deepEqual(liveButtons(held, {window: true}), {row: ['continueFilling', 'later'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
   assert.deepEqual(liveButtons(held, {window: false}).menu, ['showIt', 'openBrowser', 'skip']);
+  // Codex review on #4903: before the live preview opens the page's facts are not read yet; the named questions are asked all the same.
+  const early = liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, null, {at, asks: 2});
+  assert.deepEqual([early.kind, early.asks], ['review', 2]);
+  assert.deepEqual(liveButtons(early, {window: true}), {row: ['continueFilling', 'later'], menu: ['showIt', 'showWindow', 'openBrowser', 'skip']});
   // Nothing named: today's cards stay as they were.
   assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'app_closed', readyAt: 1}, facts(1), {at, asks: 0})).row, ['fillAgain', 'openBrowser']);
   assert.deepEqual(liveButtons(liveCard({state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyAt: 1}, facts(2), {at})).row, ['showIt']);

@@ -98,7 +98,8 @@ export function liveCard(background = {}, facts = null, options = {}) {
     return asks ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
-  return asks && card.show ? {...card, asks, note: t('pagesReadyTab.reviewNoteAsks')} : card;
+  // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
+  return asks && card.kind === 'review' ? {...card, asks, note: t('pagesReadyTab.reviewNoteAsks')} : card;
 }
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false} = {}) {
   const left = facts ? facts.left.length : null, filled = at(background.readyAt);
@@ -131,7 +132,10 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
 }
 
 /** A card with named questions to answer (liveCard `asks`): Continue filling and Later; Show it (a held page) and Open in my browser wait in the ⋯. */
-const askButtons = (card, window) => ({row: ['continueFilling', 'later'], menu: [...(card.show ? ['showIt'] : []), ...(card.show && window ? ['showWindow'] : []), 'openBrowser', 'skip']});
+const askButtons = (card, window) => {
+  const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
+  return {row: ['continueFilling', 'later'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
+};
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
