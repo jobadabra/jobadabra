@@ -95,9 +95,10 @@
     const manual = account ? [] : list.filter(field => field.required && !field.filled && (field.category === 'legal' || field.el?.type === 'checkbox' && AGREE.test(field.label)));
     requestPassword(account);
     // A sign-in page is too small for a panel, unless the AI says it needs the person, or the extension works on it: then the panel shows what it does (and Stop), centred over the dim.
-    // Why (#4896): a small form has to clear the previous agreement report even when ticking it removes the control.
-    sawAgreement ||= manual.length > 0;
-    if (list.length < MIN_FIELDS && !(sawAgreement && !account) && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
+    // Why (#4896): a small form that showed an agreement keeps reporting until it clears (ticking may remove the control); a page with no fields left (a route change) lets the panel go.
+    sawAgreement = list.length > 0 && (sawAgreement || manual.length > 0);
+    const keepForAgreement = sawAgreement && !account;
+    if (list.length < MIN_FIELDS && !keepForAgreement && !needsNow && !stepShowing() && !markWorking()) { look(false); host.remove(); return null; }
     if (!host.isConnected) document.documentElement.append(host);
     const handed = handoff(needsNow);
     renderMark(handed);
