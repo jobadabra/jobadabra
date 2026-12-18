@@ -21,7 +21,7 @@ test('the answers of every step add up, the first address is where the form reop
   kept.save('s1', JOB, read('https://jobs.example.test/apply/2', [text('why', 'Why us?', 'Because'), text('email', 'Email', 'ada.l@example.test')]));
   const form = kept.read('s1');
   assert.equal(form.start, 'https://jobs.example.test/apply/1?x=1#step');
-  assert.deepEqual(form.addresses, ['https://jobs.example.test/apply/1', 'https://jobs.example.test/apply/2']);
+  assert.deepEqual(form.pages, ['https://jobs.example.test/apply/1?x=1#step', 'https://jobs.example.test/apply/2']);
   assert.deepEqual(form.answers.map(each => [each.field, each.answer.value]), [['first', 'Ada'], ['why', 'Because'], ['email', 'ada.l@example.test']]);
   assert.deepEqual(form.cookies, [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}], 'a session cookie is kept, in the shape setCookies takes');
   assert.equal(form.since, 1000);
@@ -37,6 +37,81 @@ test('a reopened page is answered from what was kept, and only a new question is
   assert.equal(kept.answersFor('https://elsewhere.example.test/apply/1', asked), null, 'another page gets nothing');
   assert.deepEqual(kept.keptAnswers('s1').answers.length, 1, 'by session');
   assert.equal(kept.keptAnswers(JOB).session, 's1', 'by the job\'s address ("Fill it again")');
+});
+
+const form = 'https://jobs.example.test/apply';
+const role = id => `${form}?job=${id}`;
+const salary = [{field: 'salary', label: 'Expected pay'}];
+const answerAt = (kept, url) => kept.answersFor(url, salary)?.answers[0]?.value ?? null;
+const savePay = (kept, session, job, page, value) => kept.save(session, job, read(page, [text('salary', 'Expected pay', value)], []));
+
+test('query-distinct role answers survive either session-file order; an unseen role gets none', () => {
+  for (const first of ['aaa', 'zzz']) {
+    const dir = folder(), kept = createKeptForms(dir);
+    savePay(kept, first, role(1), role(1), '111');
+    savePay(kept, 'bbb', role(2), role(2), '222');
+    const loaded = createKeptForms(dir);
+    assert.deepEqual([1, 2, 3].map(id => answerAt(loaded, role(id))), ['111', '222', null], first);
+    assert.equal(loaded.keptAnswers(role(2))?.session, 'bbb');
+    assert.equal(loaded.keptAnswers(role(3)), null);
+  }
+});
+
+test('an exact session disambiguates a shared form; an unmarked or wrong role page cannot borrow those answers', () => {
+  const kept = createKeptForms(folder());
+  savePay(kept, 'aaa', role(1), form, '111');
+  savePay(kept, 'bbb', role(2), form, '222');
+  assert.equal(answerAt(kept, form), null);
+  assert.equal(answerAt(kept, `${form}#jobpilotto-fill=bbb`), '222');
+  assert.equal(answerAt(kept, `${role(1)}#jobpilotto-fill=bbb`), null);
+  assert.equal(answerAt(kept, `${role(1)}#jobpilotto-fill=missing`), null);
+});
+
+test('old records keep exact job and start evidence but their lossy page aliases are never used', () => {
+  const dir = folder(), kept = createKeptForms(dir);
+  savePay(kept, 'legacy', role(1), form, '111');
+  const file = path.join(dir, 'legacy.json');
+  const {pages: _pages, ...legacy} = JSON.parse(fs.readFileSync(file, 'utf8'));
+  legacy.addresses.push(`${form}/later`);
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  assert.equal(answerAt(kept, role(1)), '111');
+  assert.equal(answerAt(kept, `${form}#jobpilotto-fill=legacy`), '111');
+  assert.equal(answerAt(kept, `${form}/later#jobpilotto-fill=legacy`), null);
+  savePay(kept, 'legacy', role(1), `${form}/later?job=1`, '111');
+  assert.equal(answerAt(kept, `${form}/later?job=1#jobpilotto-fill=legacy`), '111');
+  assert.equal(answerAt(kept, `${form}/later?job=2#jobpilotto-fill=legacy`), null);
+});
+
+test('a repeat role falls back to its newest session even if the older session saved later', () => {
+  let now = 1000;
+  const kept = createKeptForms(folder(), {now: () => now});
+  savePay(kept, 'aaa', role(1), role(1), '111');
+  now += 1000;
+  savePay(kept, 'bbb', role(1), role(1), '222');
+  now += 1000;
+  savePay(kept, 'aaa', role(1), role(1), '333');
+  assert.equal(answerAt(kept, role(1)), '222');
+  assert.equal(kept.keptAnswers(role(1))?.session, 'bbb');
+  assert.equal(answerAt(kept, `${role(1)}#jobpilotto-fill=aaa`), '333');
+  now += 1000;
+  savePay(kept, 'bbb', role(1), role(1), '');
+  assert.equal(answerAt(kept, role(1)), null, 'an empty new session never falls back to an older answer');
+});
+
+test('a captured empty field clears its saved value while a field absent from this step is retained', () => {
+  const dir = folder(), kept = createKeptForms(dir);
+  kept.save('clear', role(1), read(role(1), [text('earlier', 'Earlier step', 'keep'), text('salary', 'Expected pay', '111')], []));
+  savePay(kept, 'clear', role(1), role(1), '');
+  const loaded = createKeptForms(dir);
+  assert.deepEqual(loaded.read('clear').answers.map(row => [row.field, row.answer.value]), [['earlier', 'keep']]);
+});
+
+test('resetting a dropdown to an empty placeholder removes the old choice without storing the placeholder', () => {
+  const kept = createKeptForms(folder()), page = role(1);
+  const pick = (value, shown, picked) => ({id: 'select', type: 'select-one', label: 'Select one', value, shown, picked});
+  kept.save('clear', page, read(page, [pick('one', 'One', true)], []));
+  kept.save('clear', page, read(page, [pick('', 'Pick one', false)], []));
+  assert.deepEqual(kept.read('clear').answers, []);
 });
 
 test('a LinkedIn form keeps its answers but never its cookies', () => {
