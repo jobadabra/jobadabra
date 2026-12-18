@@ -36,3 +36,17 @@ test('questions saved last time: the drawer shows Question 1 before the store an
   assert.match($('review-panel').textContent, /Question 2 of 2/, 'the store\'s list arrived; the question being read stays');
   assert.match($('review-panel').textContent, /salary expectation/);
 });
+
+test('the active employer survives a scoped drawer refresh while the global drawer keeps the pooled source', async () => {
+  const job = {url: 'https://jobs.example.test/roles/4', company: 'Cedar Labs'};
+  review.closeQuestionReview();
+  await review.openQuestionReview({queue: 'learned', start: 'salary', jobKeys: ['salary'], job});
+  const source = () => $('review-panel').querySelector('.qr-asked').textContent;
+  assert.equal(source(), 'Cedar Labs · Application form');
+  review.rescopeQuestions(['salary']);
+  assert.equal(source(), 'Cedar Labs · Application form');
+  review.closeQuestionReview();
+  await review.openQuestionReview({queue: 'learned', start: 'salary'});
+  assert.equal(source(), 'Colonist · Application form');
+  review.closeQuestionReview();
+});
