@@ -245,8 +245,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!givenOwner || givenOwner !== owner) return {ok: false, jobs: [], checks: []};
     await handOverAll(heldOpen, {quit: true});   // a poll before the start-up sweep checks the persisted restart state before it can issue a command
     const open = terminals.list().filter(item => item.background && !item.outcome && !unsaved.has(item.id));   // a held job whose hand-over write threw is never continued (Gitar on #2598); the next poll tries again
-    const found = [];
-    for (const item of open) found.push([item, await alone(item, () => stateForPoll(item))]);
+    const found = await Promise.all(open.map(async item => [item, await alone(item, () => stateForPoll(item))]));   // read side by side, in list order: each touches only its own job (its store chain, its cache entry); 7 in a row took ~21 s a poll
     await linkedin.settle(found, markManual);   // Why (13 Nov 2026, owner: "Today's browser (Recommended)"): before any launch, so a LinkedIn job never opens signed out or while paused
     // Why (5 Nov 2026, owner: "We want to be able to run 10 sessions in parallel, headless, and being very performant"; plan decision 3, "all of a batch, up to 10";
     // replaces #2646's one job at a time): every queued job fills at once, each in its own hidden window (extension/background-session.mjs). A job already claimed
