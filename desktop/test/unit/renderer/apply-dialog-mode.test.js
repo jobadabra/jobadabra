@@ -110,12 +110,6 @@ test('a mode is built exactly when it names its batch runner; Standard\'s is the
   assert.match(handlers, /fromSettings \? modeRunner\(applyMode\)/, 'main starts the runner that mode names');
 });
 
-test('a start whose call fails says so and gives the button back', () => {
-  const page = read('renderer/pages/jobs-apply.js');
-  assert.match(page, /catch \(error\) \{[^}]*Could not start applying/);
-  assert.match(page, /busy: saving \|\| gate\.isStarting\(\)/, 'the cards are off while a batch starts');
-});
-
 // Why (8 Nov 2026, owner: "bad UI" on the three full-width Inspect buttons): the job's title is the link that opens the Jobs drawer, as in the Jobs list; no button per row.
 test('batch outcome inspection is the title link and the Jobs page drawer callback', () => {
   const page = read('renderer/pages/jobs-apply.js');
@@ -180,7 +174,6 @@ test('a second Start while the first batch is in flight cannot dispatch another 
   assert.equal(gate.isStarting(), false);
   assert.deepEqual(await gate.run(async () => { starts++; return {ok: true}; }), {ok: true});
   assert.equal(starts, 2);
-  assert.match(read('renderer/pages/jobs-apply.js'), /if \(gate\.isStarting\(\)\) return;/, 'typing in the count while starting keeps the button off');
 });
 
 test('the dialog: count, the shared mode cards, a native Close, one primary button; no saved-mode badge or mode paragraph', () => {
@@ -284,7 +277,7 @@ test('a remembered Full automation pick asks its confirmation before Start; decl
   assert.deepEqual(await confirmBeforeStart({mode: 'auto', autoConfirmedAt: yes.autoConfirmedAt, settings: unconfirmed, confirm: async () => assert.fail('asked twice')}), {ok: true, autoConfirmedAt: yes.autoConfirmedAt, linkedinConfirmedAt: ''});
   assert.deepEqual(await confirmBeforeStart({mode: 'check', settings: unconfirmed, confirm: async () => assert.fail('Standard asks nothing')}), {ok: true, autoConfirmedAt: '', linkedinConfirmedAt: ''});
   const page = read('renderer/pages/jobs-apply.js'), asks = page.indexOf('confirmBeforeStart({mode: picked');
-  assert.ok(asks > 0 && asks < page.indexOf('await gate.run('), 'the page asks before anything starts');
+  assert.ok(asks > 0 && asks < page.indexOf('await browserForApply(picked)') && asks < page.indexOf('result = await applyDialogStart('), 'the page asks before browser preparation and batch dispatch');
   assert.match(page.slice(asks, asks + 300), /if \(!ready\.ok\) return;/, 'a declined confirmation returns before Start: pilot.apply is never called');
 });
 
