@@ -72,6 +72,27 @@ test('with repair switched off the climb asks nothing new; a late retype makes t
   } finally { Object.assign(globalThis, keep); }
 });
 
+// Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): boxes the page emptied were handed to real typing after rung 0's pass
+// had run; the climb's late retype then set them by script again. Real typing runs first, in the same debugger turn, and again after a late retype handed more boxes over.
+test('the climb types the handed-over boxes for real before its late retype, and again after it, in the shared turn', async () => {
+  const {climbFill} = await import('../../extension/ladder/fill-climb.js');
+  const order = [], keep = {chrome: globalThis.chrome, fetch: globalThis.fetch};
+  let turns = 0;
+  globalThis.chrome = {
+    storage: {local: {get: async () => ({}), set: async () => {}}, session: {get: async () => ({}), set: async () => {}}},
+    scripting: {executeScript: async ({func}) => { const source = String(func); if (source.includes('RetypeWiped')) { order.push('late retype'); return [{result: 1}]; } return [{result: source.includes('pass()') ? [] : null}]; }},
+    runtime: {getManifest: () => ({version: '0'})}};
+  globalThis.fetch = async () => ({ok: true, status: 200, json: async () => ({}), text: async () => '{}'});
+  try {
+    const typeReal = async tabId => { order.push(`real typing on ${tabId}`); return {tried: 1, taken: 1}; };
+    const result = await climbFill({id: 7, url: 'https://apply.example/a'}, {workerUrl: 'http://127.0.0.1:47111', token: 't', repairAct: false}, {turn: work => { turns += 1; return work(); }, typeReal});
+    assert.deepEqual(order, ['real typing on 7', 'late retype', 'real typing on 7']);
+    assert.equal(turns, 2, 'each real-typing pass in the one debugger turn the menus share');
+    assert.ok(result?.readBack, 'the page is read again for the record');
+    await new Promise(resolve => setTimeout(resolve, 50));   // the climb's log lines are not awaited: let them finish on the stubs
+  } finally { Object.assign(globalThis, keep); }
+});
+
 test('repair acts for every user by default: no storage key at all means on, only repairAct false means off, the harness switch changes nothing', async () => {
   const {repairActs} = await import('../../extension/ladder/acts.js');
   assert.equal(repairActs({}), true, 'the product default is on');

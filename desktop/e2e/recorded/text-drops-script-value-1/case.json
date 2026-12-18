@@ -1,0 +1,52 @@
+{
+ "origin": "hand-cut",
+ "shape": "a text box that keeps its state from real key presses only and writes it back a moment after it is left: a value a script set is thrown away",
+ "why": "the owner's Grafana and GitLab forms on job-boards.greenhouse.io, 17 Dec 2026: Current company, How did you hear, Anything else and an accessibility question ended \"The site did not keep the answer after 3 tries\"; every try was a script set that held until the page emptied the box, and real typing never ran",
+ "control": {
+  "guard": "new case 18 Dec 2026: on origin/main (b0ea5c48) the box is given up after 3 tries and left empty; the fix types it for real once and it is kept"
+ },
+ "sample": "hand-made (the shape of a React-controlled text box), no real site",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/apply/text-drops-script-value",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "hear",
+     "question": "How did you hear about this role?",
+     "value": "LinkedIn",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "filled": [
+   "#hear"
+  ],
+  "valueIs": [
+   "#hear|LinkedIn"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 60
+ }
+}

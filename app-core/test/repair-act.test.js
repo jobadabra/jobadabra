@@ -68,6 +68,17 @@ test('every repair is a try in the control\'s attempt log: a few in all, then re
   window.close();
 });
 
+// Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): the repair's script retype spent the tries of a box handed to real typing.
+test('retype leaves a box handed to real typing alone and spends none of its tries', {skip: !JSDOM}, async () => {
+  const {window, doc, act} = page();
+  const city = doc.getElementById('city');
+  window.__jobadabraNoteNotTaken('city', 'Zurich');   // the retype watch handed it over (page/browser-form-fastpath.js)
+  assert.deepEqual(JSON.parse(JSON.stringify(await act.retype(3))), {ok: false, why: 'typed for real instead'});
+  assert.equal(city.value, '');
+  assert.equal(window.__jobadabraAttempts.count(city), 0);
+  window.close();
+});
+
 test('floors: a native radio or checkbox and a knockout question are never repaired, in any verb or by a real click (a click there can only flip the answer)', {skip: !JSDOM}, async () => {
   const {window, doc, act} = page();
   const number = id => Number(doc.getElementById(id).getAttribute('data-jobadabra-n'));

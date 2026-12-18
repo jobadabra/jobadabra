@@ -102,6 +102,8 @@
   // counts as kept only when the box shows it: an empty box beside a key proves nothing (cc, 14 Oct 2026). Since ad30229 the key itself was compared with the picked option,
   // so every correct pick read as another one (Breitling: Country and language left). Guard: app-core/test/picklist-hidden-key.test.js.
   const comboShown = (el, value) => (value.type === 'hidden' ? el.value : value.textContent || value.value);
+  // What the fill's own marks say of a control: gaveUp, its attempt log is spent (page/attempts.js); real, rung 0 typed it for real, kept or lost (page/fill-verify.js).
+  const marksOf = el => ({...(el.hasAttribute('data-jobadabra-gaveup') ? {gaveUp: true} : {}), ...(el.getAttribute('data-jobadabra-real') ? {real: el.getAttribute('data-jobadabra-real')} : {})});
   const stateOf = el => {
     if (!el) return 'empty';
     if (el.type === 'file') return fileState(el);
@@ -176,7 +178,7 @@
       if (state !== 'committed' && el.type !== 'file' && covered(el)) state = 'unreachable';
       el.setAttribute('data-jobadabra-r0', state);
       rows.push({field: el.id || el.name || '', type: el.type === 'file' ? 'file' : el.getAttribute('role') === 'combobox' ? 'combobox' : el.tagName === 'SELECT' ? 'select' : el.type || 'text', state,
-        ...(el.type === 'file' && ours(el) ? {file: ours(el)} : {}), ...(el.hasAttribute('data-jobadabra-gaveup') ? {gaveUp: true} : {})});   // gaveUp: its attempt log is spent (page/attempts.js)
+        ...(el.type === 'file' && ours(el) ? {file: ours(el)} : {}), ...marksOf(el)});
     }
     return rows;
   };

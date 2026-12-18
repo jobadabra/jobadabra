@@ -29,6 +29,8 @@
   };
   // Every noted control with the fill's answer, whatever its kind: the presses for real read it (page/press-real.js). -> [[field, answer]]
   window.__jobadabraNotTakenAll = () => [...notTaken];
+  // Whether this box waits for real typing (noted, not taken yet): the retype watch and the repair leave it to rung 0 (page/browser-form-fastpath.js, page/repair-act.js).
+  window.__jobadabraWaitsRealTyping = el => !!el && [...notTaken.keys()].some(field => byField(field) === el);
   // -> [{field, x, y, text}] for each noted box that is typable and still does not hold its answer (at most 8), scrolled into view first.
   window.__jobadabraNotTakenSpots = () => {
     const spots = [];
@@ -50,6 +52,7 @@
     el.blur();
     const taken = holds(el, text);
     window.__jobadabraAttempts?.note(el, 'type_real', before.get(field), taken);
+    el.setAttribute('data-jobadabra-real', taken ? 'kept' : 'lost');   // the fill's record says it (page/read-back.js -> extension/trace-settle.js), kept or not
     if (taken) { el.removeAttribute('data-jobadabra-nottaken'); el.setAttribute('data-jobadabra-filled', ''); el.setAttribute('data-jobadabra-typed', alnum(text).slice(0, 160)); notTaken.delete(field); }
     return taken;
   };
