@@ -147,3 +147,24 @@ test('the wait for real typing ends when real typing ran and the page still empt
   assert.equal(window.__jobadabraRetypeWiped(), 1, 'after a minute the second is typed by script again');
   assert.equal(boxes[1].value, 'typed-last');
 });
+
+// Why (18 Dec 2026, page-cases shard 1/3 red at random on phone-widget-reverts-typed-1 and upload-autofill-clears-typed-1, runs 50280572146 and #4870's): the page emptied the box after the
+// climb's last real-typing pass (ladder/fill-climb.js); the watch handed it to real typing that never came again (a second fill's pass came only when the panel's second ask did not join
+// the running fill), and the box stayed empty. After the last pass the watch types it by script, as before #4862.
+test('after the fill\'s last real-typing pass, a box the page empties is typed again by script, not handed to real typing that never comes', () => {
+  const {window, boxes} = page({now: 0}, {realTyping: true});
+  window.__jobadabraRealTypingOver();   // the climb's last pass ran (ladder/fill-climb.js)
+  boxes[0]._value = '+972';
+  assert.equal(window.__jobadabraRetypeWiped(), 1);
+  assert.equal(boxes[0].value, 'typed-first', 'typed by script at once');
+  assert.deepEqual(JSON.parse(JSON.stringify(window.__jobadabraNotTakenAll())), [], 'not handed to a real-typing pass that will not run');
+});
+
+test('a new fill on the same page hands a wiped box to its own real-typing passes again', () => {
+  const {window, boxes} = page({now: 0}, {realTyping: true});
+  window.__jobadabraRealTypingOver();
+  window.__jobadabraRealTypingNew();   // the page scripts injected again at the next fill's start (page/fill-verify.js)
+  boxes[0]._value = '';
+  assert.equal(window.__jobadabraRetypeWiped(), 1);
+  assert.equal(boxes[0].value, '', 'left to the new fill\'s real typing');
+});

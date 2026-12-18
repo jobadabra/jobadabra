@@ -1,0 +1,43 @@
+{
+ "origin": "hand-cut",
+ "shape": "a form that empties two name boxes once, a while after the fill typed them, when the fill has ended (a page's own late re-render or reset): what the fill typed is gone",
+ "why": "Page cases shard 1/3, 18 Dec 2026 (runs 50280572146 and #4870's): a box the page emptied after the fill's last real-typing pass was handed to real typing that never came, so it stayed empty.",
+ "control": {
+  "build": "0.9.817",
+  "failed": "kept: #first_name (and #last_name): empty after the page settled"
+ },
+ "sample": "structure of a hosted job board's application form, rebuilt small (names and values removed)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/00000000-0000-0000-0000-000000000000/application",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  }
+ },
+ "expect": {
+  "kept": [
+   "#first_name",
+   "#last_name",
+   "#email"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40,
+  "keptAfter": 9000
+ },
+ "start": "panel"
+}

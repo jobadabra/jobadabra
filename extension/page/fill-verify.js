@@ -3,7 +3,7 @@
 // and each is read back after. Only plain text boxes: never a password, a read-only or disabled box, a menu's search box (combo-click.js owns those) or a select.
 // Values stay in the page: the worker gets the text to type for the box it clicks, never a list of values to report. Guard: app-core/test/unit/main/fill-verify.test.js.
 (() => {
-  if (window.__jobadabraFillVerifyLoaded) return;
+  if (window.__jobadabraFillVerifyLoaded) { window.__jobadabraRealTypingNew?.(); return; }   // injected again: a new fill starts (extension/fill-tab-inputs.js), its own passes are to come
   window.__jobadabraFillVerifyLoaded = true;
   const notTaken = new Map();   // field (id or name) -> the answer the fill gave it
   const notedAt = new Map();    // field -> when it was noted (the wait for real typing ends, see __jobadabraWaitsRealTyping)
@@ -34,7 +34,14 @@
   // Whether this box waits for real typing: noted, real typing has not run on it yet (no data-jobadabra-real, kept or lost) and it was noted less than WAIT_MS ago. The retype watch
   // and the repair leave such a box to rung 0 (page/browser-form-fastpath.js, page/repair-act.js); once real typing ran, or never came in time (a debugger turn that failed, a wipe
   // after the last pass), they type it by script again as before (Claude review on #4862: without an end, a box real typing never reached was left empty for good).
-  window.__jobadabraWaitsRealTyping = el => !!el && !el.hasAttribute('data-jobadabra-real')
+  // Why (18 Dec 2026, page-cases shard 1/3 red at random on phone-widget-reverts-typed-1 and upload-autofill-clears-typed-1): a box the page emptied AFTER the fill's last real-typing pass
+  // waited for a pass that never came, and the retype watch left it empty; which side of that pass the page's wipe fell on was the runner's timing. The climb says when its last pass ran
+  // (ladder/fill-climb.js): from then on nothing waits for real typing, and the watch types such a box by script, as it did before #4862.
+  let passesOver = false;
+  window.__jobadabraRealTypingOver = () => { passesOver = true; };
+  window.__jobadabraRealTypingNew = () => { passesOver = false; };
+  window.__jobadabraRealTypingOpen = () => !passesOver;
+  window.__jobadabraWaitsRealTyping = el => !passesOver && !!el && !el.hasAttribute('data-jobadabra-real')
     && [...notTaken.keys()].some(field => byField(field) === el && Date.now() - (notedAt.get(field) || 0) < WAIT_MS);
   // -> [{field, x, y, text}] for each noted box that is typable and still does not hold its answer (at most 8), scrolled into view first.
   window.__jobadabraNotTakenSpots = () => {

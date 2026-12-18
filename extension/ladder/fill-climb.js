@@ -67,6 +67,7 @@ export async function climbFill(tab, config, {turn = work => work(), typeReal = 
   const repaired = repairActs(config) ? await repairPage(tab, config, turn).catch(() => null) : null;
   const late = await inPage(tab.id, () => window.__jobadabraRetypeWiped?.(0) || 0).catch(() => 0);   // a box the page emptied after rung 0's read: typed again now, or handed to real typing (page/browser-form-fastpath.js)
   const again = late ? await typeForReal(tab, turn, typeReal) : {tried: 0};
+  await inPage(tab.id, () => window.__jobadabraRealTypingOver?.()).catch(() => null);   // the last real-typing pass: a later wipe is typed by script (page/fill-verify.js)
   if (!late && !real.tried && !again.tried && !repaired?.results?.some(row => row.ok !== undefined)) return null;
   const readBack = await inPage(tab.id, () => window.__jobadabraReadBack?.pass() || []).catch(() => null);
   if (Array.isArray(readBack)) decide('fill', 'read back again after the last action', {retyped: late, repaired: repaired?.results?.filter(row => row.ok).length || 0}).catch(() => {});
