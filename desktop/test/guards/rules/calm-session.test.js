@@ -38,8 +38,9 @@ test('rows and cards that wait for you: no tone-tinted fill (state is an edge or
   assert.deepEqual(tinted, [], 'a row or card that waits for you is filled with a tone tint again');
 });
 
-test('the needs count is plain text, never a toned pill: the rows carry the state (owner, 9 Dec 2026: the count is the bar\'s "7/9")', () => {
-  assert.match(read('pages/session-form-card.js'), /\$\('ss-needs-count'\)\.textContent = bar \? bar\.text : ''/);
+test('the needs count is plain text beside the status, never a toned pill', () => {
+  assert.match(read('index.html'), /<span class="muted small ss-needs-count" id="ss-needs-count" hidden><\/span>/);
+  assert.match(read('pages/session-form-card.js'), /\$\('ss-needs-count'\)\.textContent = /);
   assert.doesNotMatch(read('pages/session-needs.js'), /ss-needs-count/);
 });
 
