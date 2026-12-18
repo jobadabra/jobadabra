@@ -10,7 +10,7 @@ import {openStore} from './store/index.js';
 import {aliasKey, fileKind} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
 import {asksQuestion} from './label-shape.js';
-import {looksLikeFieldId} from '../renderer/question-filter.js';
+import {isFileQuestion, isSecretQuestion, looksLikeFieldId} from '../renderer/question-filter.js';
 import {noteFields} from './question-formats.js';
 import {formatOfField, splitMark, withMark} from '../renderer/question-kind.js';
 import {HOME_NAMES, factHomeOf, homeOf, writeHome} from './answer-home.js';
@@ -77,13 +77,7 @@ export async function list(storage, fetcher) {
 // "Last Name: ❓" and "Email: ❓" to the answers page.
 export const CONTACT = /first\s*name|given\s*name|vorname|prénom|last\s*name|family\s*name|surname|nachname|nom de famille|^\s*(full\s*)?name\s*\*?\s*$|full\s*name|e-?mail|phone|mobile|telefon|téléphone|linked\s*in|github|website|portfolio|personal\s*(site|page)|^\s*(current\s*)?(location|city)\b/i;
 
-// The CV is a file, uploaded from your Profile on every form, never an answer to remember: a "CV file" row (the old Notion template
-// had one), or a fill that found "Resume/CV" unanswered, must not become a question (2 Oct 2026: a user was asked to type one).
-export const isFileQuestion = text => /^\s*(cv|c\.v\.|resume|r[ée]sum[ée]|curriculum vitae|lebenslauf)(\s*[/&,]\s*(cv|resume|r[ée]sum[ée]|cover letter))?(\s+(file|document|upload|attachment|pdf))?\s*[*:]*\s*$/i.test(unmarked(text));
-
-// A password, a captcha or a one-time code is never an answer to keep (owner, 13 Oct 2026: "Captcha", "Your password" and
-// "Repeat Password" were listed): a safety floor, for the labels as forms write them in any language.
-export const isSecretQuestion = text => /pass\s*-?\s*(word|wort|phrase|code)|kennwort|mot de passe|contrase[ñn]a|senha|palavra-passe|password|passwort|passwd|\bpin\b|captcha|not a robot|kein roboter|security (code|question)|verification code|one[- ]time (code|password)|\botp\b|2fa|two[- ]factor|sms code|bot check/i.test(unmarked(text));   // words-ok: a safety floor that only removes a question from the Answer once list (never decides a page, never fills a field); a missed label is just listed
+export {isFileQuestion, isSecretQuestion};
 // Never listed in Answer once, from the page or from a fill.
 const unanswerable = text => isFileQuestion(text) || isSecretQuestion(text);
 
@@ -166,6 +160,7 @@ export async function answer(storage, questionKey, value, fetcher, mark = null, 
   const block = open ? null : (await page.blocks()).find(b => b.id === questionKey);
   if (!open && (!block || !block.text.includes('❓'))) return {ok: false, error: 'Already answered'};
   const question = open ? unmarked(splitMark(open.cells[0]).text.replace(/❓/g, '')) : parseLine(block).question;
+  if (value && unanswerable(question)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
   const home = value ? (chosen || await homeOf(question, value, ai, mark)) : '';   // chosen: a place the caller decided (lib/question-answer.js), no AI call
   if (home && await writeHome(storage, home, question, value, fetcher, undefined, factHomeOf(question, mark) ? mark.kind : '')) {   // a fact's own control keeps its kind mark on the line (Notice period [duration])
     await page.remove(open ? {id: open.row.id, text: open.cells[0]} : block);
@@ -293,6 +288,7 @@ export async function remember(storage, ...given) {
 async function rememberOne(storage, question, value, fetcher, {ai = {}} = {}) {
   const text = unmarked(question), answerText = String(value || '').trim();
   if (!text || !answerText) return {ok: false, error: 'Write an answer first'};
+  if (unanswerable(text)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
   const page = answersPage(storage, fetcher), wanted = key(text);
   const open = (await list(storage, fetcher)).find(q => key(q.question) === wanted);
   if (open) return answer(storage, open.key, answerText, fetcher, null, {ai});

@@ -105,3 +105,8 @@ test('Use refreshes cached verdicts missing market scope and requires an explici
   assert.deepEqual(await rememberDefaults(storage, [label], {client, confirmedUse: true}), {[label]: true});
   assert.deepEqual(await rememberDefaults(storage, [label], {client: null, confirmedUse: true}), {[label]: true});
 });
+
+test('a verification challenge submitted as a typed answer is excluded from learning', () => {
+  const result = plan([{label: 'Confirm you are not a robot', value: 'Yes'}, {label: 'Notice period', value: '30 days'}]);
+  assert.deepEqual(result.answers, [{label: 'Notice period', value: '30 days'}]);
+});

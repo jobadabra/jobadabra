@@ -154,3 +154,10 @@ test('Remember off keeps an answer and a personal detail out of What we learned 
   assert.equal(marks.street?.jobOnly?.[0]?.url, 'https://x.test/j/1');
   assert.equal((await contactDetails.read(s)).street || '', '', 'the street is not saved to Your details');
 });
+
+test('a challenge in a fill trace reaches neither the classifier nor the answer store', async () => {
+  const rejected = () => assert.fail('challenge entered reusable learning');
+  const result = await learnings.learn({settings: rejected},
+    {answers: [{label: 'Confirm you are not a robot', value: 'Yes', state: 'new'}], client: {messages: {create: rejected}}, fetcher: rejected});
+  assert.equal(result, null);
+});

@@ -158,3 +158,16 @@ test('a form that still asks named questions offers Continue filling and Later; 
   // A card with nothing left to answer never asks, even with a stale count.
   assert.equal(liveCard({state: 'filling'}, facts(3), {at, asks: 2}).asks, undefined);
 });
+
+test('a held human check stays interactive and a closed check hides stale question editors', () => {
+  const background = {state: 'manual_submit_required', reason: 'captcha_runtime'};
+  const held = liveCard(background, facts(2), {at, asks: 2});
+  assert.equal(held.kind, 'check');
+  assert.equal(held.input, true);
+  assert.equal(held.asks, undefined);
+  const closed = liveCard(background, facts(2), {at, asks: 2, closed: true});
+  assert.equal(closed.kind, 'closed');
+  assert.equal(closed.input, false);
+  assert.equal(closed.asks, undefined);
+  assert.equal(liveButtons(closed).row.includes('continueFilling'), false);
+});

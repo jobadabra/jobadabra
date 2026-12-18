@@ -9,6 +9,7 @@ import {backgroundStatus} from './background-status.js';
 import {pressedUnsure} from './ready-groups.js';
 import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
+import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 const FILLING = new Set(['preflight', 'filling']);
 const HANDOFF = new Set(['needs_user_handoff', 'manual_submit_required']);
@@ -79,9 +80,10 @@ const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js
 
 /** Pure: the named questions a form state (session-needs.js reviewStates: pending, else missing labels) still left, each once, in its order. */
 export function closedQuestions(state) {
-  const seen = new Set();
+  const seen = new Set(), personOnly = new Set((state?.personalChoices || []).map(keyOf));
   return (state?.pending || state?.missing || []).map(label => String(label || '').replace(/^\s*\*\s*|\s*\*\s*$/g, '').trim())
-    .filter(label => label && !unnamed(label) && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase()));
+    .filter(label => label && !unnamed(label) && !isFileQuestion(label) && !isSecretQuestion(label) && !personOnly.has(keyOf(label)))
+    .filter(label => !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase()));
 }
 
 /**
@@ -95,7 +97,7 @@ export function liveCard(background = {}, facts = null, options = {}) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
-    return asks ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
+    return asks && card.kind !== 'check' ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
   // Codex review on #4903: the page's facts come only once the live preview opens, so a held form asks its named questions before them (card.show waits on the facts).
