@@ -13,6 +13,7 @@ import {log as appLog} from './log.js';
 import {registerHostedHandlers} from './hosted-handlers.js';
 import * as mail from './mail-choices.js';
 import {settle} from './quit-always-on.js';
+import {openOutside} from './open-outside.js';
 
 export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
@@ -30,7 +31,7 @@ export function registerCloudHandlers(ctx) {
       if (!token) {
         const start = await github.startSignIn();
         toWindow('cloudStep', {code: start.userCode, url: start.url});
-        shell.openExternal(start.url);
+        openOutside(shell, start.url);
         token = await github.finishSignIn(start);
         storage.setSecret('GITHUB_TOKEN', token);
       }

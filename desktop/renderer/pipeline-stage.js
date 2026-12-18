@@ -4,6 +4,7 @@ import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
+import {formGone as appClosedForm} from './handed-words.js';
 import {filledAhead, pressedUnsure} from './ready-groups.js';
 
 /** The stages in their order: the app at work, the person's turn, filled ahead and waiting to go, sent. Each has its own name, icon and tone (owner via 27, 17 Dec 2026). */
@@ -25,6 +26,7 @@ export const STAGES = [
 export function pipelineStage(item, gone = () => false, formReady = false) {
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
+  if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
   const bucket = dockBucket(item, gone);
@@ -40,6 +42,7 @@ export function pipelineStage(item, gone = () => false, formReady = false) {
 export function turnAction(item, {gone = false, ready = false, left = 0} = {}) {
   const held = item?.background || {};
   if (pressedUnsure(held)) return ['ConfirmSent', {}];
+  if (appClosedForm(held)) return ['FillAgain', {}];   // sa's closed form (owner, 18 Dec 2026): no page is left to review or submit
   if (gone) return ['ReopenForm', {}];
   if (['stopped', 'ai_stopped'].includes(item.stuck) || (!isLive(item) && !['done', 'input'].includes(item.status))) return ['StartAgain', {}];
   if (item.stuck === 'account' || item.accountState === 'refused') return [item.accountStep === 'sign_in' || item.accountState === 'refused' ? 'SignIn' : item.accountNeeds ? 'FinishForm' : 'MakeAccount', {}];

@@ -16,9 +16,9 @@ import {pageKey} from './jobs.js';
 import {attachTerminal, fitTerminal, openSession, renderSessionPage} from './session-log.js';
 import {formGone, formReady, tabStatus} from './session-needs.js';
 import {stageCounts} from '../pipeline-stage.js';
-import {cancelSession, closeSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
+import {cancelSession, closeSession, fillAgainSession, pauseSession, removeSession, restartSession, resumeSession, skipSession} from './session-actions.js';
 export {renderNextStep} from './session-next-step.js';   // the next-step card, moved out as a pure move (13 Oct 2026)
-export {cancelSession, removeSession, restartSession, resumeSession, skipSession};
+export {cancelSession, fillAgainSession, removeSession, restartSession, resumeSession, skipSession};
 
 // Other pages import these from here.
 // The state other pages show uses the form page's state too: ready to submit once the form says so.

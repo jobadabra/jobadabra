@@ -23,6 +23,7 @@ const DEMO_VIEW = {main: {name: 'Ada Example', roles: 2, skills: 'AWS, Terraform
     {text: 'Cut monitoring costs by **50%** with Datadog.', from: 'Main CV'}, {text: 'Built Spark pipelines for 2 TB of logs a day.', from: 'Data and ML CV'}]},
     {company: 'Beta', title: 'Developer', period: '2020 – 2023', place: 'Remote', bullets: [{text: 'Built APIs in Node.js.', from: 'Main CV'}]}],
   extraSkills: 'CI/CD, Spark', added: [{id: 'demo1', kind: 'skill', text: 'Kafka'}, {id: 'demo2', kind: 'correction', text: 'Python: 3 years'}]};
+import {openOrThrow} from './open-outside.js';
 
 const DEMO_ASKED = {total: 60, items: [{name: 'Go', jobs: 14}, {name: 'PostgreSQL', jobs: 11}, {name: 'Azure', jobs: 9}, {name: 'Ansible', jobs: 6}, {name: 'Redis', jobs: 5}]};
 const DEMO_TOLD = [{kind: 'bullet', text: 'Ran on-call for 40 services', job: 0, role: 0, where: 'Site Reliability Engineer · Acme'}, {kind: 'skill', text: 'Go', job: -1, role: -1, where: ''},
@@ -139,7 +140,7 @@ export function registerExperienceHandlers({DEMO, dialog, getWindow, ipcMain, sh
   ipcMain.handle('linkedinStatus', () => (DEMO ? null : storage.settings().linkedin || null));
   ipcMain.handle('linkedinConnect', async () => {
     if (DEMO) return {ok: false, error: 'Not available in the demo.'};
-    const signedIn = await linkedinOAuth.connect(url => shell.openExternal(url));
+    const signedIn = await linkedinOAuth.connect(url => openOrThrow(shell, url));
     if (!signedIn.ok) return signedIn;
     const connection = linkedinOAuth.kept(signedIn);
     storage.saveSettings({linkedin: connection});

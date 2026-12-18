@@ -14,6 +14,7 @@ import path from 'node:path';
 import {SECRET_NAMES} from './storage.js';
 import {log as appLog} from './log.js';
 import {titlesOf} from './target-roles.js';
+import {openOutside} from './open-outside.js';
 
 export function registerSystemHandlers(ctx) {
   const {DEMO, about, app, backupNow, dataJob, dialog, handleImportant, ipcMain, mediaAccess, getResetDone, restartApp, shell, storage, getWindow} = ctx;
@@ -24,7 +25,7 @@ export function registerSystemHandlers(ctx) {
   // In development (npm start) macOS may list the terminal that started the app instead of Electron.
   ipcMain.handle('mediaAccess', () => (DEMO ? {microphone: 'granted', screen: 'granted', dev: false} : {microphone: mediaAccess('microphone'),
     screen: mediaAccess('screen'), dev: !app.isPackaged}));
-  ipcMain.handle('openPrivacy', (_, kind) => shell.openExternal(process.platform === 'win32' ? 'ms-settings:privacy-microphone'
+  ipcMain.handle('openPrivacy', (_, kind) => openOutside(shell, process.platform === 'win32' ? 'ms-settings:privacy-microphone'
     : `x-apple.systempreferences:com.apple.preference.security?Privacy_${kind === 'screen' ? 'ScreenCapture' : 'Microphone'}`));
   ipcMain.handle('relaunch', () => restartApp('asked by the window (permission or update toast)'));
   // Danger zone: a last native confirmation, then restart; the folder goes at the next start (lib/reset.js).

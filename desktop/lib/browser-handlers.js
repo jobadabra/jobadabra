@@ -18,6 +18,7 @@ import {createExtensionUpdate} from './extension-update.js';
 import {registerFillSettings} from './fill-settings.js';
 import {registerEasyApplyHandlers} from './easy-apply-handlers.js';
 import {createSignIn} from './linkedin-signin-window.js';
+import {openOutside} from './open-outside.js';
 
 export function registerBrowserHandlers(ctx) {
   const {app, BrowserWindow, clipboard, DEMO, HIDDEN, ipcMain, openNotion, shell, showForm, storage} = ctx;
@@ -52,8 +53,8 @@ export function registerBrowserHandlers(ctx) {
   // browser. ⌘-click opens the app's own Notion window instead (its own sign-in, kept between restarts).
   ipcMain.handle('openNotion', (_, url, inWindow) => {
     if (inWindow) return openNotion(url);
-    if (app.getApplicationNameForProtocol('notion://')) return shell.openExternal(url.replace(/^https:\/\//, 'notion://'));
-    return shell.openExternal(url);
+    if (app.getApplicationNameForProtocol('notion://')) return openOutside(shell, url.replace(/^https:\/\//, 'notion://'));
+    return openOutside(shell, url);
   });
   ipcMain.handle('showFolder', (_, name) => shell.openPath(name === 'extension' ? path.join(pipeline.REPO, 'extension') : storage.dir));
   ipcMain.handle('extensionInfo', () => ({url: `http://127.0.0.1:${server.PORT}`, token: server.extensionToken(storage)}));

@@ -18,6 +18,7 @@ import {registerDesktopAi} from './desktop-ai-handlers.js';
 import {log as appLog} from './log.js';
 import {joinProWaitlist} from './pro-waitlist.js';
 import {caughtFor, practiceLedger} from './practice-mode.js';
+import {openOutside} from './open-outside.js';
 
 export function registerAppMetaHandlers(ctx) {
   const {DEMO, FROM_SOURCE, FROM_STORE = false, restartAfterQuitGuard, app, betaOn, checkForUpdate, cloud, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track, getLicense, getPlan, aiCaps = null, shell, getTelemetry, getUpdateOffer, getUpdateCheckedAt, channels} = ctx;
@@ -38,7 +39,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('planCheckout', async (_, kind) => {
     if (!['pro', 'topup5', 'topup10', 'topup20'].includes(kind)) return {ok: false, error: 'Unknown purchase.'};
     const made = await getPlan().checkout(kind);
-    if (made.ok) shell.openExternal(made.url);
+    if (made.ok) openOutside(shell, made.url);
     return made.ok ? {ok: true} : made;
   });
   ipcMain.handle('proWaitlistJoin', (_, email) => DEMO ? {ok: false, error: 'Demo mode: nobody is added to the waitlist.'} : joinProWaitlist(storage, email));   // Pro is not open yet: the address goes on the website's waitlist

@@ -21,6 +21,7 @@ import * as site from './ready-site.js';
 import * as handoffs from './ready-handoff.js';
 import {setVisitRoute} from './server-hooks.js';
 import {readyToSubmit, waitingOf} from '../renderer/pages/ready-rows.js';
+import {openOrThrow} from './open-outside.js';
 import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is sent by itself before the first-Apply choice (lib/apply-choice-gate.js)
 
 // What the AI may answer a form from: the same texts the normal Apply gives it (Profile, standard answers, search settings, the CV's facts).
@@ -123,7 +124,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   ipcMain.handle('readyLive', async (_, code) => {
     const made = await site.link(storage, String(code || ''));
     if (!made.ok) return made;
-    await shell.openExternal(made.url);
+    await openOrThrow(shell, made.url);
     return {ok: true};
   });
   // Open in my browser (PR 5b): the night's hand-off for this job, then the normal Apply (a form session and its marked tab in the extension's browser).

@@ -3,6 +3,7 @@
 // own honest user agent), solves no check (a checkpoint page is the person's to finish, or to close), and keeps nothing: the window's storage is its own in-memory partition, cleared when it
 // ends. A sign-in provider's popup (Google, Apple: it needs window.opener) opens as a child of this window with the same limits (owner, 5 Nov 2026: "Allow popup, you try once"); the person types there too. The cookies go back to the caller (lib/linkedin-handlers.js -> linkedin-session.js -> Keychain); they are never logged. Guard: test/unit/main/linkedin-signin-window.test.js.
 import {getLocale} from '../i18n/index.js';
+import {openOutside} from './open-outside.js';
 export const PARTITION = 'linkedin-signin';   // no "persist:" prefix = in memory only
 export const COOKIE_URL = 'https://www.linkedin.com/';   // the cookies are read by this address, never by a domain filter (see look)
 export const TIMEOUT_MS = 10 * 60 * 1000;
@@ -72,7 +73,7 @@ export function createSignIn({BrowserWindow, shell, hidden = false, timeoutMs = 
     const onCookie = (_event, cookie, _cause, removed) => { if (!removed && cookie?.name === 'li_at') look(); };
     jar.cookies.on('changed', onCookie);
     // Only LinkedIn's own pages load in this window; a link (a help page, a terms page) opens in the person's browser.
-    const outside = url => { if (/^https:/.test(url)) shell.openExternal(url); };
+    const outside = url => { if (/^https:/.test(url)) openOutside(shell, url); };
     // Why (owner, 5 Nov 2026: "Allow popup, you try once"): a provider's sign-in popup talks back to the page through window.opener, which a page opened in Chrome does not have (it stayed blank). A popup is told from
     // a link by how it opens (Electron's 'new-window'), never by a host name; it gets the parent's webPreferences and permissions (it may go to any https page, its provider's), and a page cannot open more than MAX_POPUPS at once.
     const popupOptions = () => ({parent: win, width: 480, height: 680, show: !hidden, autoHideMenuBar: true,
