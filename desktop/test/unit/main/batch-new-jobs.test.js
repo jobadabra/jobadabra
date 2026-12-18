@@ -80,7 +80,7 @@ test('the owner\'s case: jobs whose form waits in Needs you are not picked; the 
   const terminals = await import('../../../lib/terminals.js');
   const jobs = Array.from({length: 10}, (_, i) => job(500 + i));
   for (const each of jobs.slice(0, 3)) { terminals.startForm({id: `held-${each.code}`, url: each.url, company: 'Acme'}); terminals.record(`held-${each.code}`).background = {mode: 'fill', state: 'needs_user_handoff', manualOverride: true}; }
-  terminals.startForm({id: 'filling-n530', url: job(530).url, company: 'Acme'});   // a form still filling in the person's Chrome
+  terminals.startForm({id: 'filling-n530', url: job(530).url, company: 'Acme'}); terminals.record('filling-n530').background = {mode: 'fill', state: 'filling', manualOverride: false};   // still filling in the hidden browser
   try {
     const {queued, result} = await press(jobs, 7);
     assert.deepEqual(queued, jobs.slice(3, 10).map(each => each.code), 'the 7 next best, none of the 3 held');
@@ -90,6 +90,14 @@ test('the owner\'s case: jobs whose form waits in Needs you are not picked; the 
     assert.deepEqual([few.result.waitingForYou, few.result.alreadyApplying], [3, 1], 'a form waiting for the person is told apart from one still filling');
     assert.match(few.result.message, /5 new; 3 waiting for you in Applying; 1 already applying/);
   } finally { for (const each of jobs.slice(0, 3)) terminals.remove(`held-${each.code}`); terminals.remove('filling-n530'); }
+});
+
+test('a form open in the person\'s Chrome is not skipped: the batch refocuses its one tab (the one-tab rule)', () => {
+  return import('../../../lib/terminals.js').then(terminals => {
+    const open = job(550);
+    terminals.startForm({id: 'chrome-n550', url: open.url, company: 'Acme'});
+    try { assert.deepEqual(pick([open], 1).map(each => each.code), ['n550']); } finally { terminals.remove('chrome-n550'); }
+  });
 });
 
 test('positive control: a job whose session ended (an outcome) is picked again', () => {

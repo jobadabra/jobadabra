@@ -34,9 +34,10 @@ const open = job => ['unreviewed', 'saved'].includes(job.status) && job.url && !
 export {startable};   // the schedule asks the same question before it prepares a job (lib/scheduled-apply.js)
 
 // Why (17 Dec 2026, owner: three "Apply to 10" presses left Applying at 12, not 30; 18 Dec 2026, via coordinator 27: asked for 7, got 4, nothing said): a batch takes jobs with no session yet.
-// A job Applying, or with an open session in any mode (no outcome yet; a background form waiting for the person keeps its earlier stage), keeps it for its own Apply (applyOne), and the batch
-// says how many it left: waiting for the person, or still applying (withEndedRuns). Test: test/unit/main/batch-new-jobs.test.js.
-const sessionOf = job => terminals.list().find(item => item.url === String(job.url || '').split('#')[0] && !item.outcome) || null;
+// A job Applying, or held by the hidden browser (no outcome yet; a background form waiting for the person keeps its earlier stage), keeps its session for its own Apply (applyOne), and
+// the batch says how many it left: waiting for the person, or still applying (withEndedRuns). A form open in the person's Chrome is not skipped: the batch refocuses and refills that one
+// tab (22 Oct 2026, one-tab rule, test/unit/main/one-tab-per-job.test.js). Test: test/unit/main/batch-new-jobs.test.js.
+const sessionOf = job => terminals.list().find(item => item.url === String(job.url || '').split('#')[0] && item.background && !item.outcome) || null;
 const fresh = job => job.stage !== 'Applying' && !sessionOf(job);
 const waitsForYou = job => sessionOf(job)?.background?.manualOverride === true;
 // A job whose preparation failed, by code -> when: the next press drafts the next job instead of failing on the same one again, for an hour (the same wait as lib/ready-auto.js).
