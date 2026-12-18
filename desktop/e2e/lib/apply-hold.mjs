@@ -33,9 +33,13 @@ export async function startJob(ctx, {form, seed, mode, waitMin, canned = withFor
 }
 
 /** The main-process clock bridge: Node's inspector cannot use dynamic import, so require the app's already loaded synchronous ESM module. */
-export function moveAppWaitClock(_electron, {module, dueAt}) {
-  const require = process.getBuiltinModule('module').createRequire(module);
-  const clock = require(process.getBuiltinModule('url').fileURLToPath(module));
+// Why (Codex on #4956): the module is the running app's own copy (Electron's app path: app.asar in a packaged app, desktop/ in dev), never the harness checkout's, which a
+// packaged app never loads; `module` is only the fallback when no app path is known.
+export function moveAppWaitClock(electron, {module, dueAt}) {
+  const {join} = process.getBuiltinModule('path'), {pathToFileURL, fileURLToPath} = process.getBuiltinModule('url');
+  const own = electron?.app?.getAppPath?.() ? pathToFileURL(join(electron.app.getAppPath(), 'lib', 'background-apply-clock.js')).href : module;
+  const require = process.getBuiltinModule('module').createRequire(own);
+  const clock = require(fileURLToPath(own));
   return clock.moveBackgroundWaitClock(Math.max(clock.backgroundWaitNow(), dueAt) + 1);
 }
 
