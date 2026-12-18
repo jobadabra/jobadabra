@@ -97,13 +97,13 @@ export function proposedRow(item, label, proposal) {
     armCheck(timers, key, at, renderSessionPage);   // the limit runs even when nothing redraws while the fill is awaited
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
-    if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
-    if (!filled?.ok) {
+    if (!filled?.ok) {   // the fill's own failure wins, even over a row a report already settled (Claude review on #4926)
       const error = filled?.error || t('pagesSession.fillFailed');
       used.set(key, {state: 'failed', value, error, at});
       renderSessionPage();
       return;
     }
+    if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
     noteUse(item.id, proposal.source, proposal.value && value === String(proposal.value).trim() ? 'used' : 'edited');
     let kept = filled.remembered === true;
     if (proposal.key) {

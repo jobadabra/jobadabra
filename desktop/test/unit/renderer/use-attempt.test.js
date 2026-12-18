@@ -62,3 +62,20 @@ test('an answer from a superseded Use never overwrites the newer attempt (Codex 
     assert.ok(after.indexOf('isCurrent(used.get(key), at)') < after.indexOf('used.set(key'), `checked after ${awaited}, before any write`);
   }
 });
+
+test('a new Use re-arms the limit for its own attempt, even while the old attempt\'s timer is still pending (Claude review on #4926)', () => {
+  const timers = new Map(), armed = [], cleared = [];
+  const later = (fn, ms) => { armed.push({fn, ms}); return armed.length; };
+  const clear = id => cleared.push(id);
+  armCheck(timers, 'job|salary', 1000, () => 'first', {now: 1000, later, clear});
+  armCheck(timers, 'job|salary', 9000, () => 'second', {now: 9000, later, clear});
+  assert.equal(armed.length, 2, 'the second attempt gets its own timer');
+  assert.deepEqual(cleared, [1], 'the old attempt\'s timer is cleared');
+  assert.equal(armed[1].ms, CHECK_LIMIT_MS);
+});
+
+test('the fill\'s own failure wins over a row a report already settled as filled (Claude review on #4926)', () => {
+  const source = fs.readFileSync(new URL('../../../renderer/pages/need-proposal.js', import.meta.url), 'utf8');
+  const press = source.slice(source.indexOf('await window.pilot.sessionFillField'));
+  assert.ok(press.indexOf('if (!filled?.ok)') < press.indexOf("used.get(key)?.state === 'filled'"), 'a failed fill is shown before the settled row is kept');
+});

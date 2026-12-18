@@ -27,12 +27,15 @@ export function settleAttempt(tried, reported, label, now = Date.now()) {
 }
 
 /**
- * Arms one redraw for a field's time limit (per `key`, at most one at a time): when it fires, settleAttempt turns a still-waiting row into the recoverable error. Armed at the Use press,
+ * Arms one redraw for a field's time limit (per `key` and attempt: a newer press time replaces the timer): when it fires, settleAttempt turns a still-waiting row into the recoverable error. Armed at the Use press,
  * not only on a redraw: a fill that never answers and never redraws must still end (Codex review on #4926). `at`: when Use was pressed; `later`: setTimeout (a test passes its own).
  */
-export function armCheck(timers, key, at, redraw, {now = Date.now(), later = setTimeout} = {}) {
-  if (timers.has(key)) return;
-  timers.set(key, later(() => { timers.delete(key); return redraw(); }, Math.max(0, at + CHECK_LIMIT_MS - now)));
+export function armCheck(timers, key, at, redraw, {now = Date.now(), later = setTimeout, clear = clearTimeout} = {}) {
+  const armed = timers.get(key);
+  if (armed?.at === at) return;
+  if (armed) clear(armed.id);   // a newer Use: the old attempt's timer would fire at the old time and arm nothing for this one (Claude review on #4926)
+  const id = later(() => { if (timers.get(key)?.id === id) timers.delete(key); return redraw(); }, Math.max(0, at + CHECK_LIMIT_MS - now));
+  timers.set(key, {at, id});
 }
 
 /** Pure: whether a Use answer still belongs to the attempt drawn now (its press time `at`); an answer from a superseded attempt is ignored (Codex review on #4926). */
