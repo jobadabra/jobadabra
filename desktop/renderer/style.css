@@ -277,9 +277,7 @@ table.runs tr.run:hover, table.runs tr.run.open { background: var(--surface-2); 
 .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; }
 .contact-grid label { display: grid; gap: 4px; font-size: var(--fs-md); font-weight: 600; }
 .contact-grid input { padding: 7px 9px; border: 1px solid var(--field-line); border-radius: var(--r-md); font: inherit; font-weight: 400; }
-/* The row's main button (Prepare / Preparing… / Apply / Opened): one fixed width, so a ticking
-   counter or a state change never shifts the buttons next to it, and rows line up. */
-.row-actions .row-main { width: 11.5em; flex: none; justify-content: center; text-align: center; font-variant-numeric: tabular-nums;
+.row-actions .row-main { flex: 0 1 auto; justify-content: center; text-align: center; font-variant-numeric: tabular-nums;
   white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .row-actions .row-main.busy::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--on-accent) 50%, transparent);
   border-top-color: var(--surface); animation: spin .8s linear infinite; flex: none; }
@@ -449,7 +447,7 @@ button.with-icon .icon { width: 15px; height: 15px; }
 .density button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / .12); }
 
 /* The list: a header row, then one card per job, on one shared grid */
-/* Status is wide enough for its longest pill ("Confirmation received"), Actions for the main button (17em, the narrow-row rule below) + the menu.
+/* Status is wide enough for its longest pill ("Confirmation received"), Actions for the longest translated button and its menu.
    Fit is wide enough for the ring and, beside it, the caret that opens the score's breakdown. */
 /* Jobs while the app is older than its engine (pages/jobs-outdated.js): the Restart card replaces the list, whoever shows it and in whatever order. */
 /* A re-score runs (pages/rescore-run.js, <body data-rescoring>): its own card stands in for the Find jobs card; the old scores stay on the rows, muted (.is-stale). */
@@ -558,11 +556,9 @@ body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, 
 .place-line .ui-pill { flex: none; }
 .status-cell { padding-top: 4px; display: grid; justify-items: start; gap: 5px; }
 .row-actions { flex-wrap: nowrap; gap: 6px; padding-top: 2px; justify-content: flex-end; align-items: center; }
-/* Wide enough for the longest label ("Apply with Claude"); every row shares it so the rows line up. */
-/* Why (7 Nov 2026, owner: the Apply button names its mode): 10em clipped "Apply in background" and "Apply automatically" with an ellipsis; the column is 12.5em.
-   Why-changed (16 Dec 2026, owner: "fix ui (text overflow)"): at 12.5em 20 of 84 labels in the 7 languages were cut ("Checking apply readines…", "Откликнуться автоматически");
-   17em holds the longest, and the Actions column grew to 266px with it. Guard: test/unit/renderer/row-button-labels.test.js. */
-.row-actions .row-main { width: 17em; padding: 7px 6px; font-size: var(--fs-sm); border-radius: var(--r-sm); overflow: hidden; text-overflow: ellipsis; }
+/* Why (17 Dec 2026, owner): short labels hug their text while the shared Actions column keeps every menu aligned.
+   Keep the 17em text budget for long translations, with the normal button padding outside it. */
+.row-actions .row-main { width: 17em; max-width: max-content; box-sizing: content-box; padding: 7px 14px; font-size: var(--fs-sm); border-radius: var(--r-sm); overflow: hidden; text-overflow: ellipsis; }
 /* Apply is always the filled orange button; Prepare is a neutral outline, so a ready kit and a missing one read apart. */
 .icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--ink); border-radius: var(--r-sm); flex: none; }
 .icon-btn:hover { background: var(--bg); }
@@ -602,7 +598,6 @@ body[data-jobs-outdated] :is(#jobs-split, #jobs-head, #jobs-board, #jobs-empty, 
   .job-row .place { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .job-row .status-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .job-row .row-actions { grid-column: 5; grid-row: 1 / span 2; align-self: center; justify-content: flex-end; }
-  .job-row .row-actions .row-main { width: auto; min-width: 12.5em; }   /* the card restacks here: the button as wide as its label (the fixed 17em scrolled a 640 px window sideways) */
   .last-search { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .last-search[data-state="busy"] .dot { animation: none; } }

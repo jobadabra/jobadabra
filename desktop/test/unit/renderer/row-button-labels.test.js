@@ -1,7 +1,6 @@
-// Every label a job row's main button can show fits its fixed width in all 7 languages (16 Dec 2026, owner: "fix ui (text overflow)": "Checking apply readines" was cut).
-// Measured in the app (npm run shot, jobs page: each label's text width, a Range, against the button's room inside its padding): at 17em the room is ~197 px; the widest,
-// "Откликнуться автоматически" (26 characters), needs 194, and the longest, "Postularse en segundo plano" (27), 180; so a label stays within 27 characters, and a busy one
-// (ending "…", with the 16 px spinner beside it) within 22. A longer word for a row button needs a shorter one, or this width measured again.
+// Jobs row actions fit their labels, with room for all seven translations and the busy spinner.
+// The widest measured label, "Откликнуться автоматически", needs 194 px. Keep the 27-character limit
+// and the 22-character limit for busy labels with a spinner (owner, 16 Dec 2026).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,10 +11,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '../../..');
 const read = file => fs.readFileSync(path.join(desktop, file), 'utf8');
 // The labels .row-main buttons are given (pages/jobs-render.js, pages/jobs-apply-row.js, apply-settings-model.js ROW_APPLY_WORDS).
-const LABELS = {'pages/jobs': ['viewSession', 'reviewSubmit', 'opened', 'checkingShort', 'retryApply', 'preparing'], 'pages/common': ['continue', 'preparing'],
+const LABELS = {'pages/jobs': ['viewSession', 'reviewSubmit', 'opened', 'checkingShort', 'retryApply', 'preparing'], 'pages/common': ['continue', 'preparing', 'dismiss'],
   'pages/jobs-help': ['applyInChrome', 'applyInBackground', 'applyAutomatically']};
 
-test('every row button label fits its fixed width in every language', () => {
+test('every row button label fits its available width in every language', () => {
   assert.match(read('renderer/style.css'), /\.row-actions \.row-main \{ width: 17em;/, 'the width this was measured at');
   const long = [];
   for (const [file, keys] of Object.entries(LABELS)) {
@@ -33,4 +32,11 @@ test('a busy row button says a short word; the toast says the sentence', () => {
   const js = read('renderer/pages/jobs-apply-row.js');
   assert.match(js, /button\.textContent = t\('pagesJobs\.checkingShort'\)/);
   assert.match(js, /toastMessage\(t\('pagesJobs\.checkingReadiness'\)/);
+});
+
+test('Jobs actions fit their labels beside the right-aligned menu, including stacked rows', () => {
+  const css = read('renderer/style.css');
+  assert.match(css, /\.row-actions \{[^}]*flex-wrap: nowrap;[^}]*justify-content: flex-end;/);
+  assert.match(css, /\.row-actions \.row-main \{ width: 17em;[^}]*max-width: max-content;/);
+  assert.doesNotMatch(css, /\.row-actions \.row-main \{[^}]*min-width: [1-9]/);
 });
