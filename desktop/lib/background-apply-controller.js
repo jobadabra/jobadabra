@@ -11,6 +11,8 @@ import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
 import {createBrowserHealth, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
+import {keptFormsFor} from './kept-forms.js';
+import {createFormKeeper} from './kept-forms-keeper.js';
 import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, stopAsked, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
@@ -20,35 +22,16 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
+import {batchSettings, decisionForPoll} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 
 
+export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap();
 const READ_NEWS = new Set(['triage-step', 'triage-read']);
 const WITH_PERSON = new Set([...HANDOFF, 'ready_for_review']);   // the app does nothing more to these: the form waits for the person
 export const MAX_BACKGROUND_SESSIONS = 10;
 
-/**
- * The mode and confirmation a batch is queued under, or the refusal. With `batch` ({autoConfirmedAt, linkedinConfirmedAt}) they are the call's own; without it, the saved Apply mode and its saved confirmation.
- * Why (2026-10-29, owner: "go ahead" with the switch; 7 Nov 2026, #3363): Full automation runs only after the person confirmed it, in Settings → Apply or in this very call; the window's pick alone is not enough.
- * The choice stamp (`chosenAt`) is the batch's own when its window picked the mode (lib/apply-handlers.js 'apply', owner 3 Dec 2026), else the one saved in Settings (a job's ⋯ pick, behind the
- * first-Apply gate).
- */
-function batchSettings(saved, mode, batch) {
-  const chosen = batch ? {...saved, mode, chosenAt: batch.chosenAt || saved.chosenAt, autoConfirmedAt: mode === 'auto' ? batch.autoConfirmedAt || '' : '', linkedinConfirmedAt: mode === 'auto' ? batch.linkedinConfirmedAt || '' : ''} : saved;
-  if (mode === 'auto' && !chosen.autoConfirmedAt) return {error: batch ? 'Full automation is off until you confirm it: pick it again in Apply to jobs.' : 'Full automation is off until you confirm it in Settings → Apply.'};
-  if (chosen.mode !== mode || !chosen.chosenAt) return {error: 'Confirm the saved Apply mode first.'};
-  return {chosen};
-}
-
-/**
- * Runs `sweep` every `every` ms (default 30 s) and logs a failure instead of throwing; returns the function that stops it. `set` and `clear` are injectable so a test never waits for a clock.
- * Why (2026-10-29, owner): the stall sweep is the app's own timer; with the extension closed nothing else asks.
- */
-export function watchStalled(sweep, {every = 30000, set = setInterval, clear = clearInterval, onError = () => {}} = {}) {
-  const timer = set(() => { Promise.resolve().then(sweep).catch(onError); }, every);
-  return () => clear(timer);
-}
 /** Return this app profile's single serialized controller; settings and store are rechecked for each proposed submit. */
 const APP_STARTED = Date.now() - process.uptime() * 1000;   // when this run of the app began
 const STALL_MS = 3 * 60000;   // a press with no receipt this long after it was sent is handed to the person (sweepStalled)
@@ -64,14 +47,15 @@ export function createBackgroundApplyController(storage, {store = null, browser 
  log = appLog, started = APP_STARTED,   // `started`: when this run of the app began; a job held before it was cut off by a quit
   // Why (#3519, owner 7 Nov 2026: "it's very slow and doesn't give you live updates"; 8 Nov 2026, "almost no live updates"): each read's step goes to its own app.log line as it starts, and to the Jobs window unless it is the tab that came or the second try (13 Dec 2026: the window has no words for them); where its time went is one line at its end, so the next real run names the step it stopped at, at an address that keeps its query's names, never their values (17 Dec 2026: a job at "/?gh_jid=…" read as the careers home page).
   reader = createTriageReader({answering: answeringNow, onStep: step => { if (!['opened', 'again'].includes(step.step)) tellWindow('triageStep', step); log('apply', 'triage: read step', {url: logAddress(step.url), step: step.step}); }, onDone: summary => log('apply', 'triage: read finished', summary)}),
-  port = Number(process.env.JOBADABRA_PORT || 47111), token = () => extensionToken(storage), readSession = undefined} = {}) {   // readSession: a test's LinkedIn sign-in reader, never the Keychain
+  port = Number(process.env.JOBADABRA_PORT || 47111), token = () => extensionToken(storage), readSession = undefined, keeper = null} = {}) {   // keeper: a test's kept forms (lib/kept-forms-keeper.js)   // readSession: a test's LinkedIn sign-in reader, never the Keychain
   store ||= createBackgroundApplyStore(storage, {stopped: stop, now});
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
+  keeper ||= createFormKeeper({kept: keptFormsFor(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log});
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
   // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
   // in a row stop the hung browser and start a verified one (lib/browser-unanswered.js); a job it held is retried once there, then handed back.
-  const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: () => serial(async () => ((await browserOf().kill?.()) || !(await browserOf().running?.())) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner)), busy: () => held.busy(), now, log});   // a dead one is only started
+  const health = createBrowserHealth({wake: () => browserOf().wake?.(), restart: async () => (await serial(async () => ((await browserOf().kill?.()) || !(await browserOf().running?.())) && Boolean(({owner} = await browserOf().start({port, token: token()})).owner))) && restoreOpen(), busy: () => held.busy(), now, log});   // a dead one is only started
   const wakeBrowser = what => { health.wake(what); };
   reader.onReady?.(() => wakeBrowser('triage'));   // a read that can be handed out (lib/triage-reader.js onReady)
   const judgments = new Map();
@@ -86,11 +70,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const record = terminals.record(item.id);
     if (!record || !state || state.ok === false) return;   // a store refusal is not a state: the next poll reads the store again (review of [ap] 6/7)
     latest.set(item.id, state);
+    keeper.settle(item.id, state);   // an ended job's kept form goes with it
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, mode: state.mode, state: state.state, reason: state.reason || '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride};
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, restored: !!state.restoredAt};
     const words = stateWords(state);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -229,19 +214,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const current = config();
     return state.ok === false ? null : {state, current};
   }
-  // Only an extension request can supply the e2e proof that it looked at this due job; app clock wakes are not evidence.
-  function decisionForPoll(state, dueAt, via) {
-    if (process.env.JOBADABRA_E2E !== '1' || via !== 'extension' || state.mode !== 'auto' || !dueAt) return null;
-    if (state.state !== 'waiting_to_submit' && !HANDOFF.has(state.state)) return null;
-    const reason = HANDOFF.has(state.state) ? state.reason : now() >= dueAt ? 'due' : 'waiting';
-    return {via, at: now(), dueAt, state: state.state, reason};
-  }
   // Collect launches (every queued job, up to MAX_BACKGROUND_SESSIONS filling at once), due rechecks and permanent handoffs without ever reissuing a reserved press.
   async function commandsForPoll(item, found, commands, via) {
     if (!found) return;
     let {state} = found;
     const dueAt = state.readyAt ? state.readyAt + (found.current.auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0;
-    const decision = decisionForPoll(state, dueAt, via);
+    const decision = decisionForPoll(state, dueAt, via, now());
     if (HANDOFF.has(state.state)) { commands.handoffs.push({session: item.id, reason: state.reason, reveal: state.reason !== 'captcha_preflight'}); cache(item, state, decision); return; }   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     if (state.state === 'submitting') return;
     if (state.state === 'waiting_to_submit' && now() >= dueAt) commands.checks.push({session: item.id});
@@ -250,6 +228,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const claim = await store.claim(item.url, item.id, owner);
       if (claim.ok) {
         if (state.state === 'queued') commands.active++;
+        if (claim.state.restoredAt && state.state === 'queued') await keeper.reseed(item.id);   // a restored form's cookies, before its tab loads
         commands.filling = true; state = claim.state; commands.jobs.push({session: item.id, url: sessionTabUrl(item.url, item.id), mode: state.mode});
       }
     }
@@ -313,8 +292,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Hands one background job to the person through the store's interrupted check (`options`: afterMs, quit) with its own words; -> the saved state, or null when it was not handed over.
   async function handOverInterrupted(item, options) {
     let threw = false;
-    const state = await store.interrupted(item.url, item.id, options).catch(() => { threw = true; return null; });
+    const state = await store.interrupted(item.url, item.id, options.quit && keeper.has(item.id) ? {...options, kept: true} : options).catch(() => { threw = true; return null; });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
+    if (state?.state === 'queued') return restored(item, state);   // a kept filled form: refilled, not handed over
     if (!state) return null;
     cache(item, state);
     const note = NOTICES[state.reason] || NOTICES.submission_outcome_unknown;
@@ -323,6 +303,23 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application cut off handed to the person', {session: item.id, mode: state.mode, reason: state.reason, afterMs: options.afterMs || 0});
     return state;
   }
+  // A filled form a restart closed, queued again (store.restore, lib/kept-forms.js): this run refills it from its kept answers and never hands it over as closed.
+  const reopened = new Set();
+  function restored(item, state) {
+    reopened.add(item.id); cache(item, state);
+    log('apply', 'filled background form reopened from its kept answers', {session: item.id, mode: state.mode});
+    return null;
+  }
+  // After the hidden browser restarted under them (lib/browser-unanswered.js): every filled form it held is queued again (Full automation as Background: it waits at Ready). -> true, for the health check.
+  async function restoreOpen() {
+    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id))) {
+      const state = await store.restore(item.url, item.id).catch(() => null);
+      if (state) restored(item, state);
+    }
+    return true;
+  }
+  /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
+  const keepForms = () => keeper.snapAll(terminals.list());
   // Hands to the person every background job of `fits` the interrupted check accepts; returns their session ids.
   async function handOverAll(fits, options) {
     const handed = [], told = options.quit && updatedStart ? {...options, updated: true} : options;   // Why (7 Nov 2026, review): a poll can reach a held job before the start-up sweep; both say "updated"
@@ -333,7 +330,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   /** Marks this start as the first of a new version: every hand-over of a job an earlier run held then says `app_updated`, whichever (poll or sweep) reaches it first. */
   const markUpdatedStart = () => { updatedStart = true; };
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off
-  const heldOpen = item => heldBefore(item) && !item.background?.manualOverride;   // one not handed over yet (the cached state, so a poll asks the store only for those)
+  const heldOpen = item => heldBefore(item) && !item.background?.manualOverride && !reopened.has(item.id);   // one not handed over yet (the cached state, so a poll asks the store only for those)
   /**
    * At start: every background job an earlier run held is handed to the person and never pressed: mid-press as "check whether it went through", before the press as `app_closed`.
    * Why (2026-10-29, owner: "Yes, go" to the crash rule): the hidden browser dies with the app (lib/browser-reaper.js), so no watcher will ever read the site's reply; without this the card said
@@ -343,7 +340,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Returns the session ids it handed over.
    */
   async function sweepInterrupted(startedBefore = started) {
-    return handOverAll(entry => heldBefore(entry, startedBefore), {quit: true});
+    keeper.sweep();   // kept forms past their days
+    const handed = await handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});
+    if (reopened.size) { ({owner} = await browserOf().start({port, token: token()})); wakeBrowser('reopened forms'); }   // the reopened forms fill now, not at the next Apply
+    return handed;
   }
   /**
    * While the app runs: a press with no receipt `afterMs` after it was sent is handed to the person too, because a reply that never arrives (the extension closed, the tab gone) has no other reader.
@@ -393,7 +393,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (stop() || item.stuck === 'stopped') return {ok: true, manual: true, state: await markManual(item, 'stopped')};
       const proof = {...judgment.answer, signature: judgment.signature, page: judgment.page, requiredComplete: payload.requiredComplete === true,
         factsOnly: payload.factsOnly === true, safe: payload.safe === true && judgment.answer.confidence >= 0.9};
-      if (proof.botCheck) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      if (proof.botCheck) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};
+      await keeper.snap(item);   // each judged step (a middle one before the next, the last at Ready) is kept on disk: a restart reopens it filled (lib/kept-forms.js)   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       if (proof.step === 'middle') {
         const state = await store.checkpoint(item.url, item.id, owner, proof); cache(item, state);
         return {ok: state.ok !== false, continue: state.state === 'filling', manual: HANDOFF.has(state.state), reason: state.reason};
@@ -494,5 +495,5 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // cs 4/4 (lib/background-apply-cloud.js): which items the cloud may hold, the move of one, the site's outcome written back.
   const cloud = createCloudSide({store, terminals, serial, cache, itemFor, closeSession: id => browserOf().closeSession(id), notify, tellAway, applied: () => (applied ||= appliedMessageFor(storage)), log, now});
-  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
+  return {cloud, enqueue, canQueue, releaseEnded, markUpdatedStart, handle, judgment, reveal, outcome, moved: id => { progress.sign(id); held.sign(id); }, keepForms, cancel, notSent, stopOne, deadEnd, page, submitControl, handOver, sweepInterrupted, sweepStalled, canRead, cannotRead, triageRead, cancelTriage: () => { triageCancels += 1; return reader.cancelAll(); }};
 }

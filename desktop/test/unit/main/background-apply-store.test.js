@@ -342,6 +342,34 @@ test('a job a quit caught before its press (waiting, ready for review, filling) 
 });
 
 
+// Owner, 18 Dec 2026 (via coordinator 27): a filled form a restart closed comes back filled (lib/kept-forms.js), checked again before it is ready.
+test('a kept form a quit or a browser restart closed is queued again to be refilled; a press and a form with nothing kept are not', async () => {
+  const r = rig(), waiting = await prepared(r, r.add('w'), 'auto'), held = await prepared(r, r.add('f', 'Other employer'), 'fill');
+  const restarted = r.make();
+  const back = await restarted.interrupted(held.job.url, held.session, {quit: true, kept: true});
+  assert.deepEqual([back.state, back.owner, back.signature, back.readyAt, back.manualOverride, back.mode], ['queued', '', '', 0, false, 'fill']);
+  assert.equal(typeof back.restoredAt, 'number');
+  assert.equal((await restarted.claim(held.job.url, held.session, 'new-browser')).ok, true, 'the new browser claims it');
+  assert.equal((await restarted.ready(held.job.url, held.session, 'new-browser', {...ready, signature: 'page-2'})).state, 'ready_for_review', 'only a fresh judgment makes it ready');
+  // Owner, 18 Dec 2026: "Wait at Ready": a restored Full automation job is refilled, then waits for the person's Submit; it never reaches the countdown or the press.
+  const auto = await restarted.interrupted(waiting.job.url, waiting.session, {quit: true, kept: true});
+  assert.deepEqual([auto.state, auto.mode, auto.restoredFrom, auto.autoConfirmedAt], ['queued', 'fill', 'auto', ''], 'Full automation comes back as Background');
+  assert.equal((await restarted.claim(waiting.job.url, waiting.session, 'new-browser')).ok, true);
+  const again = await restarted.ready(waiting.job.url, waiting.session, 'new-browser', {...ready, signature: 'page-2'});
+  assert.equal(again.state, 'ready_for_review', 'it waits at Ready: no waiting_to_submit, so no countdown');
+  assert.equal((await restarted.reserve(waiting.job.url, waiting.session, 'new-browser', {...ready, signature: 'page-2'}, {...config, auto: {waitMin: 0}})).submit, false, 'and the press is refused, even with no wait');
+  const now = {...config, auto: {...config.auto, waitMin: 0}}, pressed = await prepared(r, r.add('p', 'Pressed employer'), 'auto', now);
+  assert.equal((await r.make().reserve(pressed.job.url, pressed.session, 'owned-browser', ready, now)).submit, true, 'positive control: an untouched Full automation job still presses');
+  const other = await prepared(r, r.add('n', 'Third employer'), 'fill');
+  assert.equal((await r.make().interrupted(other.job.url, other.session, {quit: true})).reason, 'app_closed', 'nothing kept: handed over as before');
+  const live = await prepared(r, r.add('b', 'Fourth employer'), 'fill');
+  assert.equal((await r.make().restore(live.job.url, live.session)).state, 'queued', 'a browser restart under a ready form');
+  const gone = await prepared(r, r.add('g', 'Fifth employer'), 'auto');
+  await r.make().interrupted(gone.job.url, gone.session, {quit: true});
+  assert.equal(await r.make().restore(gone.job.url, gone.session), null, 'a handed-over job is never restored');
+  assert.equal(await r.make().restore(live.job.url, 'someone-else'), null);
+});
+
 test('the Full automation clock refuses an offset outside JOBADABRA_E2E', async () => {
   const {createBackgroundWaitClock} = await import('../../../lib/background-apply-clock.js');
   for (const env of [{}, {JOBADABRA_E2E: '0'}, {JOBADABRA_E2E: 'true'}]) {

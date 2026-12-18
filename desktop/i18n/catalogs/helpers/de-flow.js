@@ -331,6 +331,8 @@ export const messages = {
   "liveHiddenBrowser": "Jobadabras verborgener Browser",
   "waitingTurn": "Wartet, bis es an der Reihe ist",
   "waitingTen": "Jobadabra füllt bis zu 10 Bewerbungen gleichzeitig aus. Diese startet, sobald eine fertig ist.",
+  "reopeningTitle": "Ihr ausgefülltes Formular wird wieder geöffnet",
+  "reopeningNote": "Jobadabra wurde neu gestartet. Es öffnet dieses Formular erneut und setzt dieselben Antworten ein, ohne KI. Nichts wird gesendet.",
   "submittingIn": "Absenden in {left}",
   "submittingNow": "Wird jetzt gesendet…",
   "everyCheckPassed": "· alle Prüfungen bestanden",

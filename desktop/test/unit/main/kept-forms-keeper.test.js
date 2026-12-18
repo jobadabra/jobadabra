@@ -1,0 +1,80 @@
+// Guard: data — a filled Background form an app restart closed is reopened and refilled, never handed over as closed; each judged step is kept; an ended job drops its form.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
+import {createKeptForms} from '../../../lib/kept-forms.js';
+import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
+
+const JOB = 'https://jobs.example.test/role-1';
+const handoff = {url: 'https://jobs.example.test/apply/1', storage: {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true, expires: -1}], origins: []},
+  snapshot: {fields: [{id: 'first', name: 'first', type: 'text', label: 'First name', value: 'Ada'}], files: []}};
+const keptIn = () => createKeptForms(fs.mkdtempSync(path.join(os.tmpdir(), 'kept-keeper-')));
+
+test('a held tab is read into its kept form; no tab, a hang or a failure keeps nothing and never throws', async () => {
+  const kept = keptIn(), logged = [];
+  const keeper = createFormKeeper({kept, page: async id => (id === 's1' ? 'ws://127.0.0.1/s1' : null), read: async () => handoff, send: async () => {}, log: (...args) => logged.push(args)});
+  assert.equal((await keeper.snap({id: 's1', url: JOB})).answers.length, 1);
+  assert.equal(await keeper.snap({id: 's2', url: JOB}), null, 'no tab');
+  const hung = createFormKeeper({kept, page: async () => 'ws://x', read: () => new Promise(() => {}), send: async () => {}, readMs: 20});
+  assert.equal(await hung.snap({id: 's3', url: JOB}), null, 'a page that does not answer is skipped');
+  const broken = createFormKeeper({kept, page: async () => { throw new Error('browser gone'); }, read: async () => handoff, send: async () => {}, log: (...args) => logged.push(args)});
+  assert.equal(await broken.snap({id: 's4', url: JOB}), null);
+  assert.equal(logged.at(-1)[1], 'filled form not kept');
+  const sessions = [{id: 's1', url: JOB, background: {state: 'ready_for_review'}, outcome: ''}, {id: 's5', url: JOB, background: {state: 'queued'}, outcome: ''}, {id: 's6', url: JOB, background: {state: 'filling'}, outcome: 'Applied'}];
+  assert.equal(await keeper.snapAll(sessions), 1, 'at a quit only forms a tab holds, of jobs still open');
+});
+
+test('an ended job drops its form; a closed app, a check or "Open in my browser" keep it for Fill it again; the cookies go back before the page loads', async () => {
+  const kept = keptIn(), sent = [];
+  const keeper = createFormKeeper({kept, page: async () => 'ws://x', read: async () => handoff, send: async (...args) => sent.push(args)});
+  await keeper.snap({id: 's1', url: JOB});
+  for (const reason of ['app_closed', 'captcha_runtime', 'opened_in_browser']) { keeper.settle('s1', {state: 'needs_user_handoff', reason, manualOverride: true}); assert.equal(keeper.has('s1'), true, reason); }
+  await keeper.reseed('s1');
+  assert.deepEqual(sent, [['Storage.setCookies', {cookies: [{name: 'sid', value: 'fictional', domain: 'jobs.example.test', path: '/', secure: true, httpOnly: true}]}]]);
+  keeper.settle('s1', {state: 'needs_user_handoff', reason: 'stopped', manualOverride: true});
+  assert.equal(keeper.has('s1'), false);
+  await keeper.snap({id: 's2', url: JOB});
+  keeper.settle('s2', {state: 'receipt_confirmed'});
+  assert.equal(keeper.has('s2'), false, 'sent: nothing to reopen');
+});
+
+// The owner's scenario (18 Dec 2026, via coordinator 27): the app restarted to load an update and 8 filled forms were closed, every answer lost.
+test('after a restart a kept Background form is queued again and refilled: not handed over, no notice, its cookies back, its tab opened; each judged step is kept', async () => {
+  const now = Date.parse('2026-12-18T10:00:00Z'), started = now - 5000, asked = [], notices = [], reseeded = [], snapped = [], woke = [];
+  let state = {session: 's1', mode: 'fill', chosenAt: 'c1', state: 'ready_for_review', owner: 'old-browser', manualOverride: false};
+  const records = {s1: {id: 's1', url: JOB}};
+  const controller = createBackgroundApplyController({}, {
+    store: {read: async () => state,
+      interrupted: async (_url, session, options) => { asked.push([session, options]); return options.kept ? (state = {...state, state: 'queued', owner: '', restoredAt: now}) : (state = {...state, state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true}); },
+      claim: async (_url, _session, owner) => (state.state === 'queued' ? {ok: true, state: (state = {...state, state: 'preflight', owner})} : {ok: false}),
+      checkpoint: async () => (state = {...state, state: 'filling'})},
+    browser: {start: async () => ({owner: 'o1'}), wake: async () => { woke.push(1); }, ready: () => true},
+    terminals: {list: () => [{id: 's1', url: JOB, background: records.s1.background || {}, outcome: '', startedAt: new Date(started - 60000).toISOString()}], record: id => records[id] || null, report: () => {}},
+    keeper: {has: id => id === 's1', reseed: async id => { reseeded.push(id); }, snap: async item => { snapped.push(item.id); }, settle: () => {}, sweep: () => 0, snapAll: async () => 0},
+    config: () => ({mode: 'fill', chosenAt: 'c1'}), now: () => now, started, token: () => 't', notify: (...args) => notices.push(args), stop: () => false, log: () => {}});
+  assert.deepEqual(await controller.sweepInterrupted(), [], 'nothing handed over');
+  assert.deepEqual(asked, [['s1', {quit: true, kept: true}]]);
+  assert.deepEqual([notices, records.s1.background.state, records.s1.background.restored], [[], 'queued', true], 'the card says it is coming back, no "app was closed"');
+  assert.equal(woke.length, 1, 'the browser is asked to fill it now');
+  const polled = await controller.handle({action: 'poll', owner: 'o1'});
+  assert.deepEqual(polled.jobs.map(job => job.session), ['s1'], 'its tab opens again');
+  assert.deepEqual(reseeded, ['s1'], 'with its cookies put back first');
+  assert.equal(asked.length, 1, 'a poll never hands a reopened form over as closed');
+  const {proof} = await controller.judgment({background: {session: 's1', owner: 'o1'}, sketch: {url: 'https://jobs.example.test/apply/1'}}, {answer: 'ready', step: 'middle', confidence: 1});
+  await controller.handle({action: 'ready', owner: 'o1', session: 's1', proof, requiredComplete: true, safe: true});
+  assert.deepEqual(snapped, ['s1'], 'the judged step is kept before the fill goes on');
+});
+
+test('positive control: with nothing kept the same restart hands the form over as before', async () => {
+  const asked = [], now = Date.parse('2026-12-18T10:00:00Z');
+  let state = {session: 's1', mode: 'fill', chosenAt: 'c1', state: 'ready_for_review', manualOverride: false};
+  const controller = createBackgroundApplyController({}, {
+    store: {read: async () => state, interrupted: async (_url, session, options) => { asked.push(options); return (state = {...state, state: 'needs_user_handoff', reason: 'app_closed', manualOverride: true}); }},
+    browser: {start: async () => ({owner: 'o1'})}, terminals: {list: () => [{id: 's1', url: JOB, background: {}, outcome: '', startedAt: new Date(now - 60000).toISOString()}], record: () => ({}), report: () => {}},
+    keeper: {has: () => false, settle: () => {}, sweep: () => 0}, now: () => now, started: now - 5000, token: () => 't', notify: () => {}, stop: () => false, log: () => {}});
+  assert.deepEqual(await controller.sweepInterrupted(), ['s1']);
+  assert.deepEqual(asked, [{quit: true}]);
+});
