@@ -48,6 +48,15 @@ function cardOf(batch, now) {
   return {title, pill: {label: w('pill'), tone: 'info', dot: true}, note, more, share, action: 'stop'};
 }
 
+/**
+ * The batch held for the person's check (Full automation's form check): the card's state from the batch as it was (`batch`, or null when the app already cleared it) and the app's
+ * answer `result` ({check: {jobs}}). Its count is the check's own jobs. Why (QA report 18 Dec 2026, #04): the app ends the batch before the check reaches the card, so it read "(0)".
+ */
+export function heldForCheck(batch, result) {
+  const count = Array.isArray(result?.check?.jobs) ? result.check.jobs.length : batch?.kept || batch?.count || 0;
+  return {...(batch || {}), state: 'check', kept: count, count, asked: batch?.asked || count};
+}
+
 /** Actions and disclosure for a stopped batch, independent of the sessions list. */
 export function batchControls(batch) {
   const view = batchView(batch);

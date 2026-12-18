@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Prêt à envoyer ✓",
   "needsYou": "Cette candidature a besoin de vous",
   "readyTitle": "Candidature prête à vérifier",
-  "readyBody": "Ouvrez le formulaire rempli dans Sessions, vérifiez-le et cliquez vous-même sur Submit (Envoyer).",
+  "readyBody": "Ouvrez le formulaire rempli dans Candidatures, vérifiez-le et cliquez vous-même sur Submit (Envoyer).",
   "captchaPreflight": "Cette candidature nécessite une vérification CAPTCHA. Ouvrez-la, résolvez la vérification et cliquez vous-même sur Submit (Envoyer).",
   "captchaRuntime": "Cette candidature s’est arrêtée à un CAPTCHA. Le même formulaire est ouvert pour vous. Résolvez la vérification et cliquez vous-même sur Submit (Envoyer).",
   "stopped": "La candidature en arrière-plan a été arrêtée. Vérifiez ce formulaire et envoyez-le vous-même.",

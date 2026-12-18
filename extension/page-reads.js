@@ -6,7 +6,10 @@
  */
 export function shapeOfPage() {
   const shown = el => el.getClientRects().length > 0 && el.type !== 'hidden';
-  const controls = [...document.querySelectorAll('input, textarea, select')].filter(shown);
+  // Also inside open shadow roots, as the sketch and the fill read them (never our own panel's): a form built of web components keeps every field there.
+  // Why (18 Dec 2026, owner's app, a one-click application page): the count saw 0 fields where the AI saw a form, and "a form with no fields" (fill-flow-read.js) forgot the right answer.
+  const all = selector => { const found = []; const walk = root => { found.push(...root.querySelectorAll(selector)); for (const el of root.querySelectorAll('*')) if (el.shadowRoot && !/^jobadabra/.test(el.id)) walk(el.shadowRoot); }; walk(document); return found; };
+  const controls = all('input, textarea, select').filter(shown);
   const skip = new Set(['submit', 'button', 'reset', 'search', 'image', 'password', 'file', 'hidden']);
   const seen = [...document.querySelectorAll('iframe')].filter(el => { const box = el.getBoundingClientRect(); return box.width > 40 && box.height > 40 && getComputedStyle(el).visibility !== 'hidden'; });   // a check drawn in a frame, often seconds after the load
   const pinned = el => { for (let up = el; up && up !== document.documentElement; up = up.parentElement) if (getComputedStyle(up).position === 'fixed') return true; return false; };
@@ -14,7 +17,7 @@ export function shapeOfPage() {
     fields: controls.filter(el => el.tagName !== 'TEXTAREA' && !skip.has(el.type)).length,
     passwords: controls.filter(el => el.type === 'password').length,
     files: controls.filter(el => el.type === 'file').length,
-    anyFiles: document.querySelectorAll('input[type=file]').length,   // an upload behind a button ("Upload a CV"): its input is hidden
+    anyFiles: all('input[type=file]').length,   // an upload behind a button ("Upload a CV"): its input is hidden
     textareas: controls.filter(el => el.tagName === 'TEXTAREA').length,
     nodes: document.getElementsByTagName('*').length,   // still growing: a page that renders its form after the load
     frames: seen.length,

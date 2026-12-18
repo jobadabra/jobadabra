@@ -9,7 +9,7 @@ export default {
   "overnightTitle": "Pronto per l’invio ✓",
   "needsYou": "La candidatura richiede il tuo intervento",
   "readyTitle": "Candidatura pronta da controllare",
-  "readyBody": "Apri il modulo compilato in Sessioni, controllalo e premi Submit (Invia) personalmente.",
+  "readyBody": "Apri il modulo compilato in Candidature, controllalo e premi Submit (Invia) personalmente.",
   "captchaPreflight": "Questa candidatura richiede una verifica CAPTCHA. Aprila, risolvi la verifica e premi Submit (Invia) personalmente.",
   "captchaRuntime": "Questa candidatura si è fermata a un CAPTCHA. Lo stesso modulo è aperto per te. Risolvi la verifica e premi Submit (Invia) personalmente.",
   "stopped": "La candidatura in background è stata interrotta. Controlla e invia questo modulo personalmente.",
