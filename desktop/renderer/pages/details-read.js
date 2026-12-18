@@ -64,7 +64,8 @@ function drawFacts(key) {
   if (!into || into.dataset.loading) return;
   const lines = linesOf(key).filter(line => line.label);
   const eligibility = key === 'eligibility' ? eligibilityView(lines, chipLine) : null;
-  into.replaceChildren(eligibility ? eligibility.node : !lines.length ? el('p', 'muted', t('pagesProfile.nothingYet')) : key === 'languages' ? languagesView(lines, chipLine) : summaryView(lines));
+  const summary = key === 'availability' ? {shown: lines.length} : undefined;
+  into.replaceChildren(eligibility ? eligibility.node : !lines.length ? el('p', 'muted', t('pagesProfile.nothingYet')) : key === 'languages' ? languagesView(lines, chipLine) : summaryView(lines, summary));
   // One count in the card's title, not a mark on every line.
   const heading = into.closest('.panel')?.querySelector('.card-words h3');
   heading?.querySelector('.fact-check')?.remove();

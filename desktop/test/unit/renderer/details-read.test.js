@@ -10,8 +10,9 @@ import {install} from '../../tiny-dom.js';
 const body = install();
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 const html = read('index.html');
-const {CONTACT_LINES, contactView, linksView, initDetailsRead, closeDetailsEditors} = await import('../../../renderer/pages/details-read.js');
+const {CONTACT_LINES, contactView, linksView, initDetailsRead, closeDetailsEditors, refreshDetailsRead} = await import('../../../renderer/pages/details-read.js');
 const {el} = await import('../../../renderer/components.js');
+const {factRow} = await import('../../../renderer/fact-line.js');
 
 // Each Your details card's markup, from its opening line to the next card.
 const cards = () => html.split(/(?=<div class="setting[ "])/).filter(part => /data-profile-panel="details"/.test(part.split('\n')[0]));
@@ -99,6 +100,31 @@ test('Edit opens the editor in place; Done closes it only while nothing changed;
 
 test('a proposal from the CV opens its card\'s editor (it is checked there, never hidden behind the read view)', () => {
   assert.match(read('pages/contact-proposals.js'), /editDetailsCard\(input\.closest\('\.setting'\)\?\.id\)/);
+});
+
+test('the collapsed compensation card shows every saved market without opening the editor', t => {
+  const card = el('div', 'panel'), readBox = el('div', 'card-read'), editor = el('div', 'card-editor');
+  card.id = 'setting-availability';
+  readBox.dataset.factsRead = 'availability';
+  editor.dataset.facts = 'availability';
+  const rows = [
+    ['Notice period', '2 months', 'duration'],
+    ['Salary expectation, Switzerland', '140000 CHF/year gross', 'salary'],
+    ['Salary expectation, UK', '105000 GBP/year gross', 'salary'],
+    ['Salary expectation, US', '165000 USD/year gross', 'salary'],
+    ['Salary expectation, Berlin', '95000 EUR/year gross', 'salary'],
+    ['Salary expectation, Dubai', '380000 AED/year gross', 'salary'],
+  ];
+  editor.append(...rows.map(([label, value, kind]) => factRow('availability', {label, value, kind}, {}, () => {})));
+  card.append(readBox, editor);
+  body.append(card);
+  t.after(() => card.remove());
+
+  refreshDetailsRead();
+
+  const visibleValues = readBox.querySelector('.fact-sum-grid').querySelectorAll('.fact-sum-value');
+  assert.deepEqual(visibleValues.map(cell => cell.textContent), rows.map(([, value]) => value));
+  assert.equal(card.classList.contains('is-editing'), false);
 });
 
 test('the facts\' skeleton also stands in the read views while they are read, so "Nothing yet" never shows for unread lines', () => {
