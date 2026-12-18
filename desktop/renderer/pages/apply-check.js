@@ -56,9 +56,10 @@ function paint() {
   $('apply-tailor-row').hidden = on;
   $('apply-form')?.classList.toggle('is-checking', on);
   if (!on) return;
-  const view = checkView(state.check, state.reads), matching = state.phase === 'matching', split = state.phase === 'split' || state.phase === 'sending';
+  const view = checkView(state.check, state.reads), matching = state.phase === 'matching';
+  const sending = state.phase === 'sending', split = state.phase === 'split' || sending;
   $('apply-check-title').textContent = split ? view.title : t('pagesApplyCheck.checkingTitle');
-  $('apply-check-lead').textContent = split ? view.lines.join(' ') : t('pagesApplyCheck.checkingLead');
+  $('apply-check-lead').textContent = sending ? t('pagesApplyCheck.startingLead') : split ? view.lines.join(' ') : t('pagesApplyCheck.checkingLead');
   $('apply-check-progress').hidden = split;
   $('apply-check-now').textContent = matching ? t('pagesApplyCheck.matching') : [t('pagesApplyCheck.checkingNow', {seen: Math.min(view.seen + 1, view.total), total: view.total}), state.current?.company].filter(Boolean).join(' · ');
   $('apply-check-track').classList.toggle('is-sliding', matching || view.seen === 0);
@@ -70,8 +71,8 @@ function paint() {
   $('apply-check-list').replaceChildren(...(split ? view.groups.filter(group => group.rows.length).map(groupBlock) : [live]));
   paintClock();
   const go = $('apply-check-go'), cancel = $('apply-check-cancel');
-  Object.assign(go, {hidden: !split || !view.startable, disabled: state.phase === 'sending', textContent: view.confirmLabel});
-  Object.assign(cancel, {disabled: state.phase === 'sending', textContent: t('pagesApplyCheck.cancel')});
+  Object.assign(go, {hidden: !split || !view.startable, disabled: sending, textContent: sending ? t('pagesCommon.starting') : view.confirmLabel});
+  Object.assign(cancel, {disabled: sending, textContent: t('pagesApplyCheck.cancel')});
 }
 
 // The batch ends here: the panel hides and runCheck resolves with `result`.

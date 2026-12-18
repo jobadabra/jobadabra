@@ -6,6 +6,9 @@ import {setImmediate as turn} from 'node:timers/promises';
 import {install} from '../../tiny-dom.js';
 
 install();
+const windowEvents = new EventTarget();
+globalThis.window.addEventListener = windowEvents.addEventListener.bind(windowEvents);
+globalThis.window.dispatchEvent = windowEvents.dispatchEvent.bind(windowEvents);
 const realInterval = globalThis.setInterval;
 globalThis.setInterval = (...args) => realInterval(...args).unref();   // the pages' own clocks never keep this process open
 const doc = globalThis.document, found = doc.getElementById.bind(doc);
@@ -22,6 +25,8 @@ globalThis.localStorage = {getItem: key => kept.get(key) ?? null, setItem: (key,
 const $ = id => doc.getElementById(id);
 const calls = [];
 let browser = {step: 'none'};
+const defaultApply = async () => ({ok: true, message: '2 queued'});
+let applyReply = defaultApply;
 globalThis.window.pilot = new Proxy({
   platform: 'darwin',
   backgroundBrowserState: async () => browser,
@@ -29,7 +34,7 @@ globalThis.window.pilot = new Proxy({
   backgroundBrowserCancel: async () => { calls.push('cancel'); told({step: 'cancelled'}); return true; },
   applyReadiness: async () => { calls.push('readiness'); return {kit: {ok: true}, check: null}; },
   applyOne: async () => { calls.push('applyOne'); return {background: true, ok: true, message: '1 application queued in the background.'}; },
-  apply: async () => { calls.push('apply'); return {ok: true, message: '2 queued'}; },
+  apply: async () => { calls.push('apply'); return applyReply(); },
   jobs: async () => null,
 }, {get: (all, key) => all[key] || (async () => null)});
 const {shared} = await import('../../../renderer/pages/shared.js');
@@ -54,7 +59,8 @@ const press = () => Promise.resolve($('jobs-body').querySelector('button.row-mai
 const click = id => $(id).listeners.click[0]({preventDefault() {}});
 
 beforeEach(() => {
-  calls.length = 0; dialog.open = false; told({step: 'none'});
+  calls.length = 0; dialog.open = false; $('apply-dialog').open = false; told({step: 'none'});
+  applyReply = defaultApply;
   shared.state = saved('auto'); shared.allJobs = [job]; shared.openedInChrome.clear();
   jobsState.filters = ['saved']; jobsState.statFilter = null;
   $('sort-by').value = 'best'; $('filter-text').value = ''; $('toasts').replaceChildren();
@@ -134,9 +140,12 @@ test('Apply to jobs: the batch waits for the browser and then starts by itself; 
   let done = click('apply-go');
   await settle();
   assert.deepEqual([dialog.open, calls.join()], [true, 'download']);
+  assert.equal($('apply-go').disabled, true);
+  assert.equal($('apply-n').disabled, true);
   click('apply-needs-no');
   await done;
   assert.deepEqual([calls.join(), $('apply-dialog').open], ['download,cancel', true]);
+  assert.equal($('apply-go').disabled, false);
   calls.length = 0; told({step: 'none'});
   done = click('apply-go');
   await settle();
@@ -164,4 +173,80 @@ test('a download that a quit had cut off brings its pop-up back at the next star
   assert.deepEqual([dialog.open, $('apply-needs-hide').hidden, $('apply-needs-again').hidden], [true, true, false]);
   click('apply-needs-no'); assert.equal(dialog.open, false);
   await start(); told({step: 'ready'}); assert.equal(dialog.open, false);
+});
+
+test('an initial start owns the picker until its delayed acknowledgement', async () => {
+  rememberPick('check');
+  let accept;
+  applyReply = () => new Promise(resolve => { accept = resolve; });
+  await click('apply-open');
+  const first = click('apply-go');
+  await settle();
+  try {
+    assert.deepEqual(calls, ['apply']);
+    await click('apply-open');
+    assert.equal($('apply-dialog').open, false, 'a new picker cannot reopen while dispatch is in flight');
+    await click('apply-go');
+    assert.deepEqual(calls, ['apply'], 'a stale click cannot dispatch another batch');
+  } finally { accept({ok: true, message: '2 queued'}); await first; }
+  assert.equal($('apply-dialog').open, false);
+  await click('apply-open');
+  assert.equal($('apply-dialog').open, true, 'a deliberate new batch still opens');
+  $('apply-dialog').close();
+});
+
+test('a held batch reports dispatch, ignores duplicate confirmation and closes when accepted', async () => {
+  rememberPick('check');
+  const read = {eligible: true, simple: true, questions: [], match: {missing: [], unjudged: 0}};
+  const held = {plan: 'fixture-batch', jobs: [{...job, read}]};
+  applyReply = async () => ({ok: true, check: held});
+  const pilot = globalThis.window.pilot;
+  pilot.applyCheckMatch = async () => ({reads: {[job.url]: read}});
+  let accept;
+  pilot.applyCheckConfirm = async () => {
+    calls.push('confirm');
+    return new Promise(resolve => { accept = resolve; });
+  };
+  await click('apply-open');
+  await click('apply-go');
+  globalThis.window.dispatchEvent(new Event('apply-batch-open'));
+  await settle();
+  assert.equal($('apply-check-go').hidden, false, 'the fixture reached the held batch confirmation');
+  const first = click('apply-check-go');
+  try {
+    await click('apply-check-go');
+    assert.deepEqual(calls, ['apply', 'confirm']);
+    assert.equal($('apply-check-go').disabled, true);
+    assert.match($('apply-check-lead').textContent, /Starting your applications/);
+    assert.doesNotMatch($('apply-check-lead').textContent, /until you confirm/i);
+  } finally {
+    accept?.({ok: true, outcomes: [{url: job.url, status: 'started'}], message: '1 queued'});
+    await first;
+    await settle();
+  }
+  assert.equal($('apply-dialog').open, false, 'the accepted batch cannot expose its old selection again');
+});
+
+test('a refusal shows the reason and gives the picker back', async () => {
+  rememberPick('check');
+  applyReply = async () => ({ok: false, error: 'No jobs could start.'});
+  await click('apply-open');
+  await click('apply-go');
+  assert.deepEqual(calls, ['apply']);
+  assert.equal($('apply-dialog').open, true);
+  assert.equal($('apply-go').disabled, false);
+  assert.match($('apply-message').textContent, /No jobs could start/);
+});
+
+test('a partially accepted batch shows its result without another launch action', async () => {
+  rememberPick('check');
+  applyReply = async () => ({ok: true, outcomes: [{...job, status: 'started'}, {url: 'https://jobs.example.test/two', title: 'Cloud Engineer', status: 'skipped'}]});
+  await click('apply-open');
+  await click('apply-go');
+  assert.equal($('apply-dialog').open, true);
+  assert.equal($('apply-dialog').classList.contains('apply-result'), true);
+  assert.equal($('apply-go').hidden, true);
+  assert.equal($('apply-again').hidden, true);
+  await click('apply-go');
+  assert.deepEqual(calls, ['apply']);
 });
