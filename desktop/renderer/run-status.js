@@ -243,11 +243,18 @@ export function phaseStatus(run, i, at) {
   return i < at || (i === at && !live) ? 'done' : i === at ? 'now' : 'todo';
 }
 
+// The queue can finish without a summary. Its final engine line survives in older local history.
+function savedQueueScores(run) {
+  if (!run.scoreQueue) return false;
+  if (Number.isInteger(run.scored)) return run.scored > 0;
+  return Array.isArray(run.log) && run.log.some(line => /^Scored [1-9]\d* of \d+ job\(s\)$/.test(line));
+}
+
 // A run's status pill: running, queued, failed, completed with warnings, completed. [label, tone, options]
 // A finished run that saved nothing (no result, summary, count, update or message): its pill says No result, its line that the result was not saved, and its
 // run panel offers Read again (pages/activity-render.js), the same in the Actions banner, the drawer, Recent runs and Actions → Runs.
 export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok && !run.off && !run.interrupted && !run.stopped && !run.result && !run.summary && !run.message
-  && run.new == null && !run.updates?.length && !run.tally;   // tally: a scheduled Apply run's numbers (lib/scheduled-report.js)
+  && run.new == null && !run.updates?.length && !run.tally && !savedQueueScores(run);   // tally: a scheduled Apply run's numbers (lib/scheduled-report.js)
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];

@@ -130,3 +130,15 @@ test('the queue\'s command scores and nothing else, and its end sends no second 
   assert.ok(!scoreQueueArgs(storage, 52).includes('--send'), 'a person pressing Score keeps the local-only behavior');
   assert.equal(notice({id: 1, kind: 'today', ok: true, scoreQueue: true}), null);
 });
+
+test('a saved queue score is a result even without a summary, and separate warnings survive', async () => {
+  const {unsavedRun, runWarned} = await import('../../../renderer/run-status.js');
+  const queue = {kind: 'today', scoreQueue: true, ok: true};
+  assert.equal(unsavedRun({...queue, scored: 32}), false);
+  const partial = {...queue, warned: true, log: ['Scored 32 of 60 job(s)', SCORE_QUEUE_END]};
+  assert.equal(unsavedRun(partial), false);
+  assert.equal(runWarned(partial), true);
+  assert.equal(unsavedRun({...queue, scored: 0, log: ['Scored 0 of 60 job(s)']}), true);
+  assert.equal(unsavedRun({...queue, log: ['Scoring now: a,b']}), true);
+  assert.equal(unsavedRun({...queue, scoreQueue: false, scored: 32}), true);
+});
