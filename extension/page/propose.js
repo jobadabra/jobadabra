@@ -39,7 +39,10 @@
   };
   // A phone field by its type or autocomplete token; inputmode only picks the keyboard, so a phone field may ask for digits too (Codex on #4907).
   const phoneControl = el => el?.type === 'tel' || !!el?.autocomplete?.split(/\s+/).some(token => token === 'tel' || token.startsWith('tel-'));
-  const numeric = el => el?.type === 'number' || (el?.type === 'text' && ['numeric', 'decimal'].includes(el.inputMode) && !phoneControl(el));
+  // Why (19 Dec 2026, owner on #4907: "Field declares it"): a field takes the plain amount only when it says it holds a number: a number control, or a text
+  // control whose pattern accepts digits only. A digit keyboard (inputmode) alone declares nothing: phones, postal codes and ids use it, so guessing from the answer's text kept breaking.
+  const digitsPattern = el => /^(?:\\d|\[0-9\])(?:[+*]|\{\d+(?:,\d*)?\})$/.test(el?.getAttribute?.('pattern') || '');   // words-ok: an HTML pattern's shape, not page words
+  const numeric = el => el?.type === 'number' || (el?.type === 'text' && digitsPattern(el) && !phoneControl(el));
   const NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
   const GROUPED = /^([+-]?\d{1,3})([, '’\u00a0\u202f])\d{3}(?:\2\d{3})*(?:\.\d+)?$/;
   const AMOUNT = String.raw`([+-]?(?:\d[\d,.'’ \u00a0\u202f]*|\.\d+))`;
@@ -58,14 +61,10 @@
     // A lone dot with three trailing digits can be decimal or thousands punctuation in formatted pay.
     return /^[+-]?\d{1,3}\.\d{3}$/.test(amount) ? '' : plainAmount(amount);
   }
-  // A text field needs converting only for a formatted amount (a currency, or thousands grouping); a bare number is written as typed, as on main (Codex on #4907: +491701234567).
-  const formattedAmount = text => PREFIX.test(text) || SUFFIX.test(text) || GROUPED.test(text);
   function valueFor(el, value) {
     if (!numeric(el)) return String(value);
-    // Why (18 Dec 2026, Claude review on #4907): a digit keyboard does not make a text field an amount field; any other answer is written as before.
-    if (el.type === 'text' && !formattedAmount(String(value).trim())) return String(value);
     const amount = amountFor(value);
-    if (!amount || (el.type === 'text' && el.inputMode === 'numeric' && !/^\d+$/.test(amount))) return '';
+    if (!amount || (el.type === 'text' && !/^\d+$/.test(amount))) return '';
     // Why (18 Dec 2026, QA N09): a refusal must leave the user's field available for a valid answer.
     const probe = el.cloneNode?.();
     if (probe) { probe.value = amount; if (probe.value !== amount || !probe.validity.valid) return ''; }
@@ -108,7 +107,8 @@
     if (el.type === 'checkbox') return checkboxKept(el, value);
     const read = window.__jobadabraReadBack;
     if (!read?.answered(el)) return false;
-    if (numeric(el) && NUMBER.test(value)) return NUMBER.test(el.value) && canonicalAmount(el.value) === canonicalAmount(value);
+    // A number control normalises what it holds (0100 reads 100); a text control is compared as written, so leading zeros count (#4907 review).
+    if (el.type === 'number' && NUMBER.test(value)) return NUMBER.test(el.value) && canonicalAmount(el.value) === canonicalAmount(value);
     const expected = normalized(value);
     if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
     if (el.type === 'radio') return ariaOps()?.nativeOptionOf(String(row.field).slice(6), value) === el;

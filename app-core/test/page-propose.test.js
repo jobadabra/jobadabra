@@ -186,13 +186,24 @@ test('Use keeps phone handling on a text phone control with a numeric keyboard',
   assert.equal(await window.__jobadabraOneKept('Phone', '+41 79 555 01 23'), true, 'a mask on the same number is still acknowledged');
 });
 
-// Why (18 Dec 2026, Claude review on #4907): a digit keyboard does not make a text field a salary field; an answer that is no amount keeps the old text path.
-test('a text field with a digit keyboard keeps an answer that is not an amount as written', {skip}, async () => {
-  for (const [label, answer] of [['Mobile', '+49 170 1234567'], ['Mobile', '+491701234567'], ['Reference number', '123-456']]) {
+// Why (19 Dec 2026, owner on #4907: "Field declares it"): only a number control or a digits-only pattern makes a field take the plain amount; a digit keyboard alone
+// declares nothing, so phones, postal codes and ids on it are written and read back as text, leading zeros included (Claude review and Codex on #4907).
+test('a text field with only a digit keyboard keeps every answer as written', {skip}, async () => {
+  for (const [label, answer] of [['Mobile', '+49 170 1234567'], ['Mobile', '+491701234567'], ['Mobile', '+49 170 123 456'], ['Phone', '030 123 456'],
+    ['Reference number', '123-456'], ['Postal code', '01234'], ['Expected pay', 'CHF 99,000 per year']]) {
     const window = openPage(JSDOM, `<form><label for="f">${label} *</label><input id="f" type="text" inputmode="numeric" required></form>`, {url: 'https://careers.example.test/apply'});
     const field = window.document.getElementById('f');
     assert.equal((await window.__jobadabraFillOne(label, answer)).ok, true, answer);
     assert.equal(field.value, answer);
     assert.equal(await window.__jobadabraOneKept(label, answer), true, `${answer} is read back as text`);
+  }
+});
+
+test('a text field reads back leading zeros as written, with or without a digits pattern', {skip}, async () => {
+  for (const attrs of ['inputmode="numeric"', 'inputmode="numeric" pattern="[0-9]+"', 'pattern="\\d+"']) {
+    const window = openPage(JSDOM, `<form><label for="f">Postal code *</label><input id="f" type="text" ${attrs} required></form>`, {url: 'https://careers.example.test/apply'});
+    const field = window.document.getElementById('f');
+    field.addEventListener('input', () => { field.value = field.value.replace(/^0+/, ''); });   // a mask that drops the leading zero
+    assert.equal((await window.__jobadabraFillOne('Postal code', '01234')).ok, false, `${attrs}: a form that dropped the zero did not keep the answer`);
   }
 });
