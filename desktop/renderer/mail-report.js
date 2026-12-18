@@ -29,8 +29,9 @@ const PEOPLE = /^With:\s*(.+)$/i;
 const HEAD = /^(📧|📬|❓|🗓|🎤|📝|🔔|📥|🎯|⚠️|🏋️)\s*/u;
 
 // The "Job emails & calendar" message's own blocks (src/ai/mail.py, tgcard.card): its title and "N updates" subtitle
-// (the status strip already says both), then per update "Company · Role · Kind" (mail._head) with its summary under it,
-// and a rejection's review line (src/ai/rejection.py line()):
+// (the status strip already says both), then (since 19 Dec 2026) the grouped lines GROUP and ITEM below read, or (stored
+// messages from before) per update "Company · Role · Kind" with its summary under it (OUTCOME), and a rejection's review
+// line (src/ai/rejection.py line()):
 // "🛠 Why rejected · Anthropic — Staff+ SWE: Hard skills (medium). <summary>".
 // "📧 Gmail checked / No new job emails / Nothing that changes your applications." say what the strip already says.
 const UPDATES_TITLE = /^(?:Job emails (?:&|and) calendar|\d+ updates?|Gmail checked(?::\s*no new job emails\.?)?|No new job emails|\d+ new emails?|Nothing that changes your applications\.?)$/i;
