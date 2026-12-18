@@ -30,6 +30,13 @@ test('a batch that ended says how it ended: started of asked, and the jobs it le
   assert.deepEqual(batchRowView(null, doneOf({ok: false, error: 'x', outcomes: []}, 3, NOW), NOW).pill, ['Done', 'warn'], 'nothing started: a warning');
 });
 
+// Claude review on #4870: a batch opened in Chrome tabs answers {ok, jobs, message} with no outcomes (lib/apply.js openBatchInChrome); its tabs are the jobs started.
+test('a batch opened in Chrome tabs counts its tabs as started, not "0 of N"', () => {
+  const row = batchRowView(null, doneOf({ok: true, jobs: [{url: 'a'}, {url: 'b'}, {url: 'c'}, {url: 'd'}, {url: 'e'}], message: 'Opened 5 forms'}, 5, NOW), NOW);
+  assert.equal(row.what, '5 applications started');
+  assert.deepEqual(row.pill, ['Done', 'good']);
+});
+
 test('a stopped batch keeps its card\'s words; positive control: no batch and nothing done, no row', () => {
   assert.deepEqual(batchRowView({...preparing, state: 'stopped', byYou: true, stoppedAt: NOW}, null, NOW).pill, ['Preparing stopped', 'neutral']);
   assert.equal(batchRowView(null, null, NOW), null);

@@ -9,9 +9,13 @@ import {resultView} from './apply-result-model.js';
 const w = (key, values) => t(`pagesApplyBatch.${key}`, values);
 const DAY_MS = 24 * 3600_000;   // an ended batch's row stays this long, then it is history
 
-/** How a batch ended, from the app's answer to Apply (`result`) for `asked` jobs at `at`: {asked, started, leftOut, at}. */
+/**
+ * How a batch ended, from the app's answer to Apply (`result`) for `asked` jobs at `at`: {asked, started, leftOut, at}. A batch opened in Chrome tabs answers its `jobs` (one tab each)
+ * and no outcomes when nothing was drafted (lib/apply.js openBatchInChrome; Claude review on #4870): its tabs are what started.
+ */
 export function doneOf(result, asked, at = Date.now()) {
-  const started = (result?.outcomes || []).filter(item => item.status === 'started').length;
+  const outcomes = result?.outcomes || [], tabs = result?.ok && Array.isArray(result.jobs) && !outcomes.length ? result.jobs.length : 0;
+  const started = tabs || outcomes.filter(item => item.status === 'started').length;
   return {asked: Number(asked) || started, started, leftOut: resultView(result).leftOut || '', at};
 }
 
