@@ -27,6 +27,7 @@ const closedForm = item => formGone(item);  // its Chrome tab was closed (a form
 const tabSays = item => tabStatus(item) || (closedForm(item) ? [t('pagesFinalLabels.formClosed'), 'neutral'] : null);
 const sessionStatus = item => sessionLabel(item, {linkOff: !!shared.formsOpen?.linkOff, tab: tabSays(item), formReady: formReady(item)});
 export {firstLine, isLive, sessionDuration, sessionReview, sessionStatus as sessionState};
+export {formGone, formReady};   // the Jobs row reads its session's stage with them (job-row-session.js): through here, no new import of session-needs.js (arch check)
 export const SESSION_PILL = {running: {label: t('pagesFinalLabels.applying'), tone: 'info'}, input: {label: t('pagesSessionStates.needsInput'), tone: 'warn'}, done: {label: t('pagesSessionStates.formFilled'), tone: 'good'}};
 export let sessionList = [], logChoice = {};
 // Set once the app has answered with its sessions: until then "no open session" can't be told from "not loaded yet".

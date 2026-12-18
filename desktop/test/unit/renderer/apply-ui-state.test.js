@@ -49,9 +49,11 @@ test('Jobs uses each background state, opens the existing session, and labels it
   assert.equal(run.status, 0, run.stderr);
   const result = JSON.parse(JSON.parse(run.stdout.trim().split('\n').pop()));
   assert.equal(result.error, undefined, result.error);
-  for (const [index, label] of ['Queued', 'Filling', 'Ready for review'].entries()) {
+  // The pipeline's own stage words (#4849) and one button, Open, never Apply (owner's screenshot, 18 Dec 2026: a queued job read "Saved" with "Apply automatically").
+  for (const [index, label] of ['Filling', 'Filling', 'Needs you'].entries()) {
     assert.ok(result.jobs[index].text.includes(label), result.jobs[index].text);
-    assert.equal(result.jobs[index].action, 'View session');
+    assert.equal(result.jobs[index].action, 'Open');
+    assert.doesNotMatch(result.jobs[index].text, /Saved|Apply automatically|Apply in Chrome|Apply in the background/);
     assert.doesNotMatch(result.jobs[index].text, /📝 Kit|Kit ready|Application kit/);
   }
   assert.deepEqual(result.progress, {fits: true, barHeight: 8, barBelowButtons: true, buttonsInside: true});

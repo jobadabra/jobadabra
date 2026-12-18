@@ -181,6 +181,43 @@ test("a kitless row's Apply shows Preparing while it drafts, then starts", async
   assert.equal(job.kit, true);
 });
 
+// Owner's screenshot, 18 Dec 2026: right after a ⋯ Full automation pick the row still read "Saved" with "Apply automatically" while the queue was made (no session yet: the
+// store's writes first, ~30 s in the log). From the start on, the row reads the pipeline's Filling and its one button is Open, busy; once the session is in the list, Open opens it.
+test('while a start is being queued the row reads Filling with a busy Open, never Apply; then Open opens the session', async () => {
+  let answer;
+  const queued = new Promise(done => { answer = done; });
+  const was = shared.state;
+  shared.state = {settings: {apply: {mode: 'auto', chosenAt: '2026-12-18T08:00:00Z', autoConfirmedAt: '2026-12-18T08:00:00Z'}}};   // a hidden-browser mode, already chosen
+  const {job, button} = draw(queued);
+  const press = button.listeners.click[0]({});
+  for (let turn = 0; turn < 50 && calls.length < 2; turn++) await Promise.resolve();
+  const row = () => $('jobs-body').querySelector('article.job-row'), main = () => row().querySelector('button.row-main');
+  assert.equal(main().textContent, 'Open');
+  assert.equal(main().disabled, true);
+  assert.equal(main().getAttribute('aria-busy'), 'true', 'the shared spinner');
+  assert.match(row().querySelector('.status-cell').textContent, /Filling/);
+  assert.doesNotMatch(row().textContent, /Saved|Apply automatically|Apply in the background|Apply in Chrome/);
+  const {sessionList} = await import('../../../renderer/pages/sessions.js');
+  sessionList.push({id: 'fc5ce03b', kind: 'form', url: job.url, status: 'done', background: {state: 'queued', mode: 'auto'}});
+  answer({background: true, ok: true, message: '1 application queued in the background.'});
+  await press;
+  assert.equal(main().textContent, 'Open');
+  assert.equal(main().disabled, false, 'the session is in the list: Open opens it');
+  assert.match(row().querySelector('.status-cell').textContent, /Filling/);
+  sessionList.length = 0;
+  shared.state = was;
+});
+
+// #4855 review: with no mode chosen yet the first-Apply question opens before anything is queued, and Chrome's mode may offer the extension: the row is not marked Filling then.
+test('a start that does not go straight to the hidden browser is not marked Filling', async () => {
+  const {queuesNow} = await import('../../../renderer/pages/jobs-apply-row.js');
+  const chosen = mode => ({apply: {mode, chosenAt: '2026-12-18T08:00:00Z'}});
+  assert.equal(queuesNow(null, {}), false, 'no mode chosen: the first-Apply question comes first');
+  assert.equal(queuesNow(null, chosen('check')), false, 'Chrome: the extension may be offered first');
+  assert.equal(queuesNow(null, chosen('fill')), true);
+  assert.equal(queuesNow({mode: 'auto'}, {}), true, 'a ⋯ pick carries its mode');
+});
+
 // Code review of R2 (8 Nov 2026): a form filled on the server opens its hand-off (Review and submit); the ⋯ menu's per-job modes would start it afresh and skip those answers.
 test("a job filled on the server offers no per-job Apply modes; a job with a kit does", async () => {
   const menuOf = more => {

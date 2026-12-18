@@ -3,7 +3,7 @@ import {counted as countedLabel} from './page-counts.js';
 import '../../i18n/screens-pages.js';
 import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
-import {createRowApply} from './jobs-apply-row.js';
+import {applyStarting, createRowApply} from './jobs-apply-row.js';
 import '../../i18n/focus-cards.js';
 import {ai} from '../ai-name.js';
 import {chip, el, holdMenu, isInteractiveTarget, moreButton, pill, tag} from '../components.js';
@@ -24,7 +24,8 @@ import {band, byStat, isStuck, fitTooltip, jobCounts, lastSearchStart, matchSpli
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {openSession} from './session-log.js';
-import {sessionState, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
+import {formGone, formReady, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
+import {rowSession} from '../job-row-session.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {rowApply} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
@@ -157,8 +158,8 @@ export function renderJobs() {
     const inQueue = parts.fit && job.fit == null && !scoring && !job.place_unclear && drawQueueRing(fit, ring, job, shared.scoreFound || null);   // queued, scoring, or the Score press (pages/score-queue-draw.js)
     if (press?.busy) fit.title = press.label;
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
-    const live = sessionFor(job.url);
-    const [statusLabel, statusTone] = live && !live.endedAt ? sessionState(live) : [statusPill(job).label, statusPill(job).tone];
+    const live = sessionFor(job.url), atWork = rowSession(live, {starting: applyStarting(job.url), gone: formGone, formReady: live ? formReady(live) : false});   // job-row-session.js
+    const [statusLabel, statusTone] = atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 
     const role = el('div', 'role');
     const titleLine = el('div', 'title-line');
@@ -223,12 +224,14 @@ export function renderJobs() {
       if (next === 'dismissed') askWhy(job);   // one optional tap: why (counted with the score band only)
     };
     // The row's Apply and the ⋯ menu's per-job modes, through Apply readiness (pages/jobs-apply-row.js); `modes` are listed after the job's own pages.
-    const applier = createRowApply(job, {rerender: renderJobs}), modes = [];
-    // Why (2026-11-05, owner screenshots): queued and filling sessions must open their existing work, never offer another Apply, regardless of AI provider.
-    if (job.status !== 'applied' && job.url && live) {
-      const open = el('button', `row-main ${live.status === 'input' ? 'state-apply' : 'state-opened'}`, live.status === 'input' ? t('pagesCommon.continue') : t('pagesJobs.viewSession'));
-      open.title = live.note || t('pagesJobs.openSession');
-      open.addEventListener('click', () => openSession(live.id));
+    const applier = createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), modes = [];
+    // Why (2026-11-05, owner screenshots; 18 Dec 2026, owner's screenshot: a ⋯ Full automation pick still offered "Apply automatically" while it was queued): an application at work, from
+    // the press on, opens its session and never offers another Apply. One word, Open; the status says the stage. While no session exists yet, Open waits, busy.
+    if (job.status !== 'applied' && job.url && atWork) {
+      const open = el('button', `row-main ${atWork.stage === 'needs' ? 'state-apply' : 'state-opened'}`, t('pagesCommon.open'));
+      open.title = live?.note || t('pagesJobs.openSession');
+      if (atWork.ready) open.addEventListener('click', () => openSession(live.id));
+      else { open.disabled = true; open.setAttribute('aria-busy', 'true'); }   // the shared spinner (components.css button[aria-busy="true"])
       box.append(open);
     } else if (job.status !== 'applied' && job.url && !job.ready && job.status !== 'dismissed' && postingGone(readOf(job.url))) {
       // Why (17 Dec 2026, owner's batch): a posting its check found closed offered Apply and was prepared; its chip says "Not open any more", and no Apply is offered.

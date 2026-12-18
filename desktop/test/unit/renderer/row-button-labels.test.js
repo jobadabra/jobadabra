@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '../../..');
 const read = file => fs.readFileSync(path.join(desktop, file), 'utf8');
 // The labels .row-main buttons are given (pages/jobs-render.js, pages/jobs-apply-row.js, apply-settings-model.js ROW_APPLY_WORDS).
-const LABELS = {'pages/jobs': ['viewSession', 'reviewSubmit', 'opened', 'checkingShort', 'retryApply', 'preparing'], 'pages/common': ['continue', 'preparing', 'dismiss'],
+const LABELS = {'pages/jobs': ['reviewSubmit', 'opened', 'checkingShort', 'retryApply', 'preparing'], 'pages/common': ['open', 'preparing', 'dismiss'],
   'pages/jobs-help': ['applyInChrome', 'applyInBackground', 'applyAutomatically']};
 
 test('every row button label fits its available width in every language', () => {
