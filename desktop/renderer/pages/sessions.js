@@ -2,7 +2,6 @@
 import '../../i18n/screens-pages.js';
 import {batchView} from '../batch-card.js';
 import {t} from '../../i18n/index.js';
-import {number} from '../../i18n/format.js';
 import {badgeLabel} from '../badge-label.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
@@ -93,10 +92,11 @@ function renderNavBadge() {
   const ready = open.filter(item => urgency(item) === 3).length;
   // The menu's number is what needs the person (owner via 27, 17 Dec 2026: "The 'Needs you' count shows in the sidebar badge, not the total"), amber; with none, it is hidden.
   const count = stageCounts(sessionList, closedForm, formReady).needs + (shared.readyNeeds || 0), countTone = 'warn';
+  const shown = badgeLabel(count);
   // The foot says the badge's number (owner via 27, 17 Dec 2026: "one number everywhere ('6 need you')"); with nothing waiting, what runs, is filled, or how many there are.
-  const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown: number(count)}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);
-  const shown = badgeLabel(count), applyingLabel = count ? `${t('screenCommon.applying')} ${shown}` : t('screenCommon.applying');
-  Object.assign($('nav-applying-badge'), {hidden: !count, textContent: shown, className: `nav-badge tone-${countTone}`});
+  const {text, tone} = count ? {text: t('pagesPipeline.footNeeds', {count, shown}), tone: 'warn'} : sessionsFoot(0, working, ready, sessionList.length);
+  const applyingLabel = count ? `${t('screenCommon.applying')} ${shown}` : t('screenCommon.applying');
+  Object.assign($('nav-applying-badge'), {hidden: !count, textContent: shown, className: `nav-badge tone-${countTone}`, title: text});
   const applying = $('nav-applying');
   applying.setAttribute('aria-label', applyingLabel);
   applying.title = applyingLabel;

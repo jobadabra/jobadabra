@@ -1,4 +1,5 @@
 // Setup sidebar foot: the privacy note and the version are one line each; the privacy detail sits in the .tip tooltip (hover and keyboard focus).
+import fs from 'node:fs';
 import {readScreenSource} from '../../static-screen-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,9 +51,12 @@ test('the main sidebar foot lines (build, plan chip, search hint, update, sessio
 
 test('the Applying badge and its accessible label use the same count', () => {
   const sessions = readScreenSource(path.join(root, 'pages', 'sessions.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'pages', 'sessions.js'), 'utf8');
   const html = readScreenSource(path.join(root, 'index.html'), 'utf8');
   assert.match(sessions, /const shown = badgeLabel\(count\)/, 'one formatted count feeds both views');
   assert.match(sessions, /textContent: shown/, 'the visible badge shows that count');
+  assert.match(source, /footNeeds', \{count, shown\}\)/, 'the badge help uses the same formatted count');
+  assert.match(source, /textContent: shown,[\s\S]*?title: text\}\);/, 'the badge help and number update together');
   assert.match(sessions, /applyingLabel = count \? `\$\{t\('screenCommon\.applying'\)\} \$\{shown\}` : t\('screenCommon\.applying'\)/, 'the accessible label includes the same visible count');
   assert.match(sessions, /setAttribute\('aria-label', applyingLabel\)[\s\S]*?applying\.title = applyingLabel/, 'the accessible name and help are updated together');
   assert.match(html, /<button class="nav" data-view="sessions" id="nav-applying">/, 'the Applying button is the accessible-label target');
