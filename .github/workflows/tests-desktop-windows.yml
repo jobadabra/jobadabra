@@ -54,6 +54,7 @@ on:
       - 'tools/lib/rename-scan.mjs'   # the scanner it imports
       - 'tools/store-zip.mjs'   # desktop/test/tooling/release/store-zip.test.js builds the Web Store package with it
       - 'tools/webstore-publish.mjs'   # desktop/test/tooling/release/webstore-publish.test.js
+      - 'tools/webstore-watch.mjs'   # desktop/test/tooling/release/webstore-watch.test.js
       - 'tools/pr-assets.mjs'   # desktop/test/pr-assets-args.test.js
       - 'tools/web-tests-reached.mjs'   # desktop/test/tooling/ci/web-tests-reached.test.js, and its -run.test.js with the .sh
       - 'tools/web-tests-reached.sh'

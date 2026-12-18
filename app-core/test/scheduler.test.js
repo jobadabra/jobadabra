@@ -1,7 +1,7 @@
 // The Worker's cron triggers start the nightly build and the three-a-day e2e runs on time (src/scheduler.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {AGENT_SLOT, CODE_REVIEW_SLOTS, CRONS, SEARCH_WEEKLY, STORE_WEEKLY, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
+import {AGENT_SLOT, CHROME_STORE_WATCH, CODE_REVIEW_SLOTS, CRONS, SEARCH_WEEKLY, STORE_WEEKLY, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
 
 const at = iso => new Date(iso);
 
@@ -154,6 +154,17 @@ test('the Microsoft Store submission starts once a week, Monday 07:00 UTC, on th
   assert.deepEqual(started, ['2026-11-02T07:00:00.000Z', '2026-11-09T07:00:00.000Z']);
   assert.equal(STORE_WEEKLY.day, 1);
   assert.deepEqual(jobsFor('*/10 * * * *', new Date('2026-11-09T07:00:00Z')).map(job => job.workflow), ['pr-verdict.yml', 'pr-labels.yml', 'msix-store-weekly.yml'], 'alone on its tick but for the two PR sweeps');
+});
+
+// Guard: release — the daily Chrome Web Store check (owner, 18 Dec 2026, via coordinator 27): without its start, a store behind the stable is never resubmitted or said.
+test('the Chrome Web Store check starts once a day at its slot, in watch mode, on the ten-minute trigger', () => {
+  const started = [];
+  for (let minutes = 0; minutes < 2 * 24 * 60; minutes += 10) {
+    const now = new Date(Date.UTC(2026, 11, 18) + minutes * 60000);
+    for (const job of jobsFor('*/10 * * * *', now)) if (job.workflow === 'extension-store-publish.yml') started.push([now.toISOString(), job.inputs]);
+  }
+  assert.equal(CHROME_STORE_WATCH, '09:30');
+  assert.deepEqual(started, [['2026-12-18T09:30:00.000Z', {watch: 'true'}], ['2026-12-19T09:30:00.000Z', {watch: 'true'}]], 'watch only: it never names a tag, so it never publishes a beta');
 });
 
 // Why (4 Dec 2026, triage; owner via AskUserQuestion: "Yes, Worker trigger (Recommended)"): GitHub's schedule started no code review from 2 Dec 13:49 to 3 Dec 17:30 while 24 product commits landed.

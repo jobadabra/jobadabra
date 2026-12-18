@@ -35,6 +35,9 @@ export const CODE_REVIEW_SLOTS = ['00:10', '08:10', '16:10'];
 // The weekly Microsoft Store submission (msix-store-weekly.yml), Monday, UTC HH:MM. Why (7 Nov 2026, owner: "Weekly, a fixed day"; "To release less often on Microsoft store"): Microsoft took 5 days to certify
 // one version while a stable came out every day. It rides the ten-minute trigger (a 4th trigger cannot be registered), after the night's passes (the last starts 05:30) and the AI agent (04:40).
 export const STORE_WEEKLY = {day: 1, time: '07:00'};
+// The daily Chrome Web Store check (extension-store-publish.yml, watch: tools/webstore-watch.mjs), UTC HH:MM. Why (owner, 18 Dec 2026, via coordinator 27, "All three"): the store can stay behind the
+// latest stable (a version held back by another in review) with nothing to say so; once a day it resubmits once or tells the owner. It rides the ten-minute trigger, at a minute no other job uses.
+export const CHROME_STORE_WATCH = '09:30';
 // The Search check's week (search-personas.yml, 5 runs a person), UTC day + HH:MM. Why (11 Nov 2026, owner via AskUserQuestion in session sa: "2 runs nightly, 5 runs weekly
 // (Recommended)"; "each of the runs should provide new jobs"): about 7 h of the one-at-a-time group, so it starts after the night (00:00, ends about 02:30) and ends long before the
 // next; Thursday, the day after the Codex subscription's weekly reset (Wednesday morning), when it has the most room for the week's ~3,000 calls.
@@ -65,6 +68,7 @@ export function jobsFor(cron, now = new Date()) {
     // it rides this trigger (no 4th trigger can be registered) and costs one Ubuntu minute unless a submitted version waits (msix-store-watch.yml).
     if (now.getUTCMinutes() === STORE_WATCH_MINUTE) jobs.push({workflow: 'msix-store-watch.yml'});
     if (now.getUTCDay() === STORE_WEEKLY.day && hhmm(now) === STORE_WEEKLY.time) jobs.push({workflow: 'msix-store-weekly.yml'});
+    if (hhmm(now) === CHROME_STORE_WATCH) jobs.push({workflow: 'extension-store-publish.yml', inputs: {watch: 'true'}});
     return jobs;
   }
   if (cron === '40 */3 * * *') return [{workflow: 'self-heal-stats.yml', inputs: {scheduled: 'true'}}];
