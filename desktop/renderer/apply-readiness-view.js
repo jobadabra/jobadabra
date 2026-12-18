@@ -103,20 +103,28 @@ export function queueRoute({hidden, keys, fallback}) {
   return fallback && hidden ? 'form' : 'elsewhere';
 }
 
-/** The queue row (of drawer `queue`) that holds `label`: a Your details item by its fact, a question by its words or one of its other wordings. -> its key or ''. Pure. */
-export function keyFor(now, queue, label) {
-  const same = text => keyOf(text) === keyOf(label);
-  const row = (now[queue] || []).find(each => (queue === 'details' ? same(each.details?.fact || '') : same(each.question) || (each.also || []).some(other => same(other.question))));
-  return row?.key || '';
+/** Match a fact or the question's wording. Prefer the active employer among duplicate form rows, including pooled wordings. */
+export function keyFor(now, queue, label, company = '') {
+  const wanted = keyOf(label);
+  if (!wanted) return '';
+  const rows = now[queue] || [];
+  if (queue === 'details') return rows.find(row => keyOf(row.details?.fact) === wanted)?.key || '';
+  const wording = row => keyOf(row.question) === wanted;
+  const matches = rows.filter(row => wording(row) || (row.also || []).some(wording));
+  if (!company) return matches[0]?.key || '';
+  const employer = row => lower(row.company) === lower(company) && wording(row);
+  // A sole pooled row can serve this job via its own stored question. With several other employers' rows there is no single key to open.
+  const own = matches.find(employer) || matches.find(row => (row.also || []).some(employer));
+  return own?.key || (matches.length === 1 ? matches[0].key : '');
 }
 
 /**
  * The keys a job's queue opens on, from a list of questions (`now`, as jobs-questions.js questionsNow): `labels`/`asked` in drawer `queue`, then Fix all's `others`/`otherAsked` in the other one.
  * -> {drawer: the drawer to open (the asked one when it holds any), keys}. Pure.
  */
-export function queueScope(now, {queue, labels, asked = labels, others = [], otherAsked = others}) {
+export function queueScope(now, {queue, labels, asked = labels, others = [], otherAsked = others, company = ''}) {
   const other = queue === 'details' ? 'learned' : 'details';
-  const mine = labels.map((label, at) => keyFor(now, queue, label) || keyFor(now, queue, asked[at] || label)).filter(Boolean);
-  const keys = [...mine, ...others.map((label, at) => keyFor(now, other, label) || keyFor(now, other, otherAsked[at] || label)).filter(Boolean)];
-  return {drawer: mine.length ? queue : other, keys};
+  const keysFor = (drawer, names, original) => names.map((label, at) => keyFor(now, drawer, label, company) || keyFor(now, drawer, original[at] || label, company)).filter(Boolean);
+  const mine = keysFor(queue, labels, asked);
+  return {drawer: mine.length ? queue : other, keys: [...new Set([...mine, ...keysFor(other, others, otherAsked)])]};
 }

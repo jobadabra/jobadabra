@@ -18,7 +18,7 @@ const READ = {...readFromJudge({botCheck: false, loginWall: false, accountCreati
 const MATCH = {[URL]: {missing: [{kind: 'detail', label: 'Nationality', asked: 'What is your citizenship?'}, {kind: 'answer', label: 'Tell us about your hobbies', asked: 'Tell us about your hobbies'}, {kind: 'answer', label: 'Describe a project you led', asked: 'Describe a project you led'}], unjudged: 0}};
 const row = (key, question, fact) => ({key, question, hint: '', format: {kind: 'text', options: [], list: ''}, details: {kind: 'missing', where: 'Work eligibility', fact}});
 const DETAILS = [row('details:missing:{"id":"notice"}', 'How long is your notice period?', 'Notice period'), row('details:missing:{"id":"nationality"}', 'What is your nationality?', 'Nationality')];
-const LEARNED = [{key: 'q-other', question: 'Another form asked this', company: 'Beta'}, {key: 'q-hobbies', question: 'Tell us about your hobbies', company: 'Acme'}];
+const LEARNED = [{key: 'q-other', question: 'Another form asked this', company: 'Beta'}, {key: 'q-hobbies-other', question: 'Tell us about your hobbies', company: 'Beta'}, {key: 'q-hobbies', question: 'Tell us about your hobbies', company: 'Acme'}];
 let screen;
 
 before(() => {
@@ -79,6 +79,8 @@ test('"Add it" / "Answer it" open the queue focused on that exact question, not 
   assert.equal(screen.result.addIt.jobDrawerHidden, true, 'one overlay at a time: the queue replaces the job drawer, which comes back on close');
   assert.match(screen.result.answerIt, /Tell us about your hobbies/);
   assert.doesNotMatch(screen.result.answerIt, /Another form asked this/);
+  assert.match(screen.result.answerIt, /Acme · Application form/);
+  assert.doesNotMatch(screen.result.answerIt, /Beta · Application form/);
 });
 
 test('a to-do whose question the queue does not hold opens nothing: never the whole queue (Gitar on #4401)', live, () => {

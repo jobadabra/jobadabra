@@ -3,6 +3,9 @@
 // two new parts read the same check. renderer/apply-readiness-view.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {install} from '../../tiny-dom.js';
+install();
+const {sourceOf} = await import('../../../renderer/question-nav.js');
 import {accountOf, fixAllOf, menuItemOf, queueRoute, queueScope, readinessOf} from '../../../renderer/apply-readiness-view.js';
 
 const clean = {eligible: true, captcha: false, login: false, accountCreation: false};
@@ -105,4 +108,19 @@ test('the job\'s queue keys come from any list already read: the asked words, an
   assert.deepEqual(queueScope(now, {queue: 'learned', labels: ['Travel'], asked: ['Willing to travel up to 20%?']}), {drawer: 'learned', keys: ['q-travel']});
   assert.deepEqual(queueScope(now, {queue: 'learned', labels: ['Tell us about you'], others: ['Nationality']}), {drawer: 'details', keys: ['d-nat']}, 'Fix all: only the other drawer holds one');
   assert.deepEqual(queueScope({}, {queue: 'learned', labels: ['Are you willing to travel?']}), {drawer: 'details', keys: []}, 'nothing read yet: no keys, so the press waits for the read');
+});
+
+test('a job-specific Answer picks that employer in either ordering of identical questions', () => {
+  const question = 'What are your salary expectations?';
+  const rows = ['Bramble Systems', 'Cedar Labs'].map(company => ({company, key: company, question}));
+  for (const learned of [rows, [...rows].reverse()]) {
+    const {keys} = queueScope({learned}, {queue: 'learned', labels: [question], company: 'Cedar Labs'});
+    assert.equal(sourceOf(learned.find(row => row.key === keys[0])), 'Cedar Labs · Application form');
+  }
+});
+
+test('the active job and the source of a pooled question remain distinct', () => {
+  const pooled = {key: 'q', question: 'Notice period', company: 'Bramble Systems'};
+  assert.equal(sourceOf(pooled, {company: 'Cedar Labs'}), 'Cedar Labs · Application form');
+  assert.equal(sourceOf(pooled), 'Bramble Systems · Application form');
 });

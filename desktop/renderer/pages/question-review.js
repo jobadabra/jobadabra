@@ -94,7 +94,7 @@ function dismissAction(q, mine) {
 function question(q) {
   const body = el('div', 'jd-body qr-body');
   const mine = q.details;   // a Your details item: no form asked it, it is a fact about you
-  const asked = el('p', 'muted small qr-asked', sourceOf(q));
+  const asked = el('p', 'muted small qr-asked', sourceOf(q, state.aside ? null : state.scope?.job));
   if (mine) asked.append(' ', pill(sourceWords(mine), 'warn'));
   if (state.aside) asked.append(' ', pill(t('pagesProfileMore.setAside'), 'neutral'));
   body.append(asked, el('h3', 'qr-question', q.question));
@@ -234,7 +234,7 @@ function readFailed(error) {
 // Why (15 Nov 2026, #4421 Gitar: "Fix all N" counted both drawers, the queue covered the first): the finish card shows only when the whole job is done.
 function otherDrawer() {
   const other = state.kind === 'details' ? 'learned' : 'details';
-  if (!(questionsNow()[other] || []).some(q => state.scope.has(q.key))) return false;
+  if (!(questionsNow()[other] || []).some(q => state.scope.keys.has(q.key))) return false;
   state.kind = other;
   Object.assign(state, listOf(questionsNow(), other));
   state.at = 0;
@@ -267,7 +267,7 @@ export function draw() {
   if (state.loading) { const body = el('div', 'jd-body qr-body'); body.append(...skeleton()); panel.replaceChildren(header(), body); return; }
   if (state.failed) {
     panel.replaceChildren(header(), el('div', 'jd-body qr-body', stateCard({icon: 'alert', tone: 'bad', title: t('pagesProfileMore.questionsFailed'), text: state.failed,
-      actions: [button(t('pagesCommon.retry'), () => openQuestionReview({force: true, queue: state.kind}))]})));   // the drawer that was open (Gitar on #2325)
+      actions: [button(t('pagesCommon.retry'), () => openQuestionReview({force: true, queue: state.kind, jobKeys: state.scope ? [...state.scope.keys] : null, job: state.scope?.job, onClose: state.onClose}))]})));   // the drawer that was open (Gitar on #2325)
     return;
   }
   const q = current();
@@ -293,17 +293,18 @@ export function draw() {
 }
 
 // The drawer's list and its set-aside ones (What we learned only); start: a key that names the drawer it is in.
-const listOf = (now, kind) => ({queue: (now[kind] || []).filter(q => !state.scope || state.scope.has(q.key)), setAside: [...new Map([...(kind === 'learned' ? now.hidden : []), ...(now.dismissed?.[kind] || [])].map(q => [q.key, q])).values()]});
+const listOf = (now, kind) => ({queue: (now[kind] || []).filter(q => !state.scope || state.scope.keys.has(q.key)), setAside: [...new Map([...(kind === 'learned' ? now.hidden : []), ...(now.dismissed?.[kind] || [])].map(q => [q.key, q])).values()]});
 const drawerOf = (now, key, kind) => (key && (now.learned || []).some(q => q.key === key) ? 'learned' : key && (now.details || []).some(q => q.key === key) ? 'details' : kind);
 
 // Opens a drawer (queue: 'details' | 'learned') on its questions (read once if Jobs has not read them yet). start: a question's key to show first.
+// job: the active posting, when this drawer was opened by Apply readiness.
 // jobKeys: the keys of the questions the opener asked for (one row's, or a job's missing items): the drawer shows only them, and a finish card (Back / Continue with the other questions) follows the last; onClose({away}): called once when it closes (away: another screen took over, so the opener does not bring its own drawer back).
-// Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues"): the job drawer opens this at what that job lacks and reads its stored check again when it closes.
-export async function openQuestionReview({force = false, start = '', queue = 'details', jobKeys = null, onClose = null} = {}) {
+// Why (14 Nov 2026, #4325, owner: "make it easy for him to fix all the issues"): the job drawer opens with the posting that asked the questions, and reads its stored check again when it closes.
+export async function openQuestionReview({force = false, start = '', queue = 'details', jobKeys = null, job = null, onClose = null} = {}) {
   claimOverlay('review');
   state.open = true;
   state.onClose = onClose;
-  state.scope = jobKeys?.length ? new Set(jobKeys) : null;
+  state.scope = jobKeys?.length ? {keys: new Set(jobKeys), job} : null;
   state.readFailed = false;
   state.saves = 0;
   $('review-drawer-layer').hidden = false;
@@ -356,7 +357,7 @@ function syncQueue() {
 export function rescopeQuestions(jobKeys) {
   if (!state.open || !state.scope || state.saves) return 'kept';
   if (!jobKeys?.length) { state.onClose = null; closeQuestionReview(); return 'empty'; }
-  state.scope = new Set(jobKeys);
+  state.scope.keys = new Set(jobKeys);
   syncQueue();
   return 'kept';
 }
@@ -368,8 +369,8 @@ export function closeQuestionReview(options) {
   releaseOverlay('review');
   $('review-drawer-layer').hidden = true;
   const done = state.onClose;
-  // Why (15 Nov 2026, #4421 Gitar): another overlay that takes the slot may give it back (its Back); a job's queue then returns as that job's queue, never the global one.
-  parked = options?.away === true && state.scope ? {jobKeys: [...state.scope], onClose: done} : null;
+  // Why (15 Nov 2026, #4421 Gitar): another overlay that takes the slot may give it back (its Back); restore the active job with its scoped keys when that overlay gives the queue back.
+  parked = options?.away === true && state.scope ? {jobKeys: [...state.scope.keys], job: state.scope.job, onClose: done} : null;
   state.onClose = null;
   state.scope = null;
   done?.({away: options?.away === true});

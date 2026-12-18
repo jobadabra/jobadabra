@@ -31,8 +31,9 @@ export function shortTitle(text, most = 56) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), most - 12)).replace(/[\s,.;:–—-]+$/, '')}…`;
 }
 
-// Where a question comes from: its Your details section, or the form that asked it.
-export const sourceOf = q => (q.setup ? t('helperFlow.applicationSetup') : q.details ? q.details.where || t('helperFlow.yourDetails') : [q.company, t('helperFlow.applicationForm')].filter(Boolean).join(' · '));
+/** Show the current employer for a job's question, or the stored source in the global queue. */
+export const sourceOf = (q, job = null) => (q.setup ? t('helperFlow.applicationSetup') : q.details ? q.details.where || t('helperFlow.yourDetails')
+  : [job ? job.company : q.company, t('helperFlow.applicationForm')].filter(Boolean).join(' · '));
 
 // Its state in the list: [words, tone] for pill(). Answered questions leave the queue, so these are the ones still open.
 export function stateOf(q, {aside = false, drafted = false} = {}) {
@@ -44,7 +45,7 @@ export function stateOf(q, {aside = false, drafted = false} = {}) {
 }
 
 // The header's "where am I" block. state: {queue, setAside, at, aside}; drafts: a Map of typed answers by key; go(kind, index): 'q' or 's'.
-export function questionNav({queue, setAside, at, aside}, drafts, go) {
+export function questionNav({queue, setAside, at, aside, scope}, drafts, go) {
   const where = el('div', 'qr-where');
   const top = el('div', 'qr-where-top');
   top.append(el('b', '', aside ? (aside.dismissed ? t('helperFlow.dismissedQuestion') : t('helperFlow.asideQuestion')) : t('helperFlow.questionPosition', {at: at + 1, count: queue.length})), progress(queue, at, aside, drafts, go));
@@ -54,7 +55,7 @@ export function questionNav({queue, setAside, at, aside}, drafts, go) {
   nav.setAttribute('aria-expanded', 'false');
   nav.append(el('span', 'qr-nav-tile', icon(KIND_TILE[current?.format?.kind] || 'help')), el('span', 'qr-nav-title', shortTitle(current?.question)),
     el('span', 'qr-nav-count', aside ? t('helperFlow.asideCount', {count: setAside.length}) : `${at + 1} / ${queue.length}`), icon('chevron'));
-  nav.addEventListener('click', () => openMenu(nav, listItems({queue, setAside, at, aside}, drafts, go), {search: SEARCH_FROM, width: 'anchor'}));
+  nav.addEventListener('click', () => openMenu(nav, listItems({queue, setAside, at, aside, scope}, drafts, go), {search: SEARCH_FROM, width: 'anchor'}));
   const row = el('div', 'qr-where-row');
   row.append(nav, arrow('qr-prev', t('helperFlow.previousQuestion'), 'chevron', () => go('step', -1)), arrow('qr-next', t('helperFlow.nextQuestion'), 'chevron', () => go('step', 1)));
   where.append(top, row);
@@ -91,8 +92,8 @@ function progress(queue, at, aside, drafts, go) {
 }
 
 // The queue as list rows, then the set-aside ones under their heading.
-function listItems({queue, setAside, at, aside}, drafts, go) {
-  const item = (q, kind, index) => ({label: shortTitle(q.question, 80), detail: sourceOf(q), tile: KIND_TILE[q.format?.kind] || 'help',
+function listItems({queue, setAside, at, aside, scope}, drafts, go) {
+  const item = (q, kind, index) => ({label: shortTitle(q.question, 80), detail: sourceOf(q, kind === 'q' ? scope?.job : null), tile: KIND_TILE[q.format?.kind] || 'help',
     badge: stateOf(q, {aside: kind === 's', drafted: drafts.has(q.key)}), current: kind === 's' ? aside === q : !aside && index === at, run: () => go(kind, index)});
   const items = queue.map((q, index) => item(q, 'q', index));
   if (setAside.length) items.push({heading: t('helperFlow.asideHeading', {count: setAside.length})}, ...setAside.map((q, index) => item(q, 's', index)));
