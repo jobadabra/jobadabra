@@ -45,7 +45,7 @@ const GROUP_KIND = {Offers: 'Offer', Interviews: 'Interview', Replies: 'Reply re
 // "• Acme: <what it said>" has no role (a recruiter lead's role named the sender again): the role is '', so the line still finds its
 // e-mail's row, "Acme — Reply from Acme", by the company (review, 19 Dec 2026).
 const ITEM = /^•\s+(.+?)(?:\s+·\s+|:\s+)(.+)$/;
-const ROLELESS = /^•\s+[^·:]+?:\s/;
+const ROLELESS = /^•\s+[^·:]+?:\s/;   // the producer writes a company's own ": " as " - " (src/ai/mail_lines.py item), so this colon is the mark
 function groupItem(kind, line) {
   const [, company, rest] = ITEM.exec(line) || [];
   if (!company) return null;

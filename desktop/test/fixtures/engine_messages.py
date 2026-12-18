@@ -63,6 +63,8 @@ scheduled = mail.item(job, 'Interview scheduled', when='Tue 06 Oct, 08:30')
 asked = mail.question('Contoso', 'Application received for a role it could not name')
 # A recruiter lead whose role only names the sender ("Reply from Acme"): its line has no role, "• Acme: <what it said>".
 lead = prep_store.applications.create({'url': 'https://example.test/leads/acme', 'title': 'Reply from Acme', 'company': 'Acme'}, 'Lead')
+colon = prep_store.applications.create({'url': 'https://example.test/jobs/colon', 'title': 'Site Reliability Engineer', 'company': 'Acme: Labs'}, 'Applied')
+out['mail_colon'] = plain(mail.cards.card('Job emails & calendar', '1 update', mail.blocks([mail.item(colon, 'Reply received', 'Thanks for your interest')]), emoji='📧'))
 out['mail_lead'] = plain(mail.cards.card('Job emails & calendar', '1 update', mail.blocks([mail.item(lead, 'Reply received', 'Can you share your availability?')]), emoji='📧'))
 out['mail_updates'] = plain(mail.cards.card('Job emails & calendar', '2 updates', mail.blocks([scheduled, asked]), emoji='📧'))
 from src.ai import rejection

@@ -88,7 +88,9 @@ def item(row, kind, summary='', when=''):
     role = '' if who.lower() in role.lower() else escape(role)
     said = '' if group in QUIET else escape(_brief(summary))
     tail = f'{role}: {said}' if role and said else role
-    head = f'• <b>{escape(who)}</b>' + (f': {said}' if said and not role else '')   # no role: "• Acme: what it said" (the app's parser reads it as no role)
+    # No role: "• Acme: what it said". A company's own ": " is written " - ", so the first ": " before any " · " is always that mark
+    # (renderer/mail-report.js ROLELESS; review, 19 Dec 2026).
+    head = f"• <b>{escape(who.replace(': ', ' - '))}</b>" + (f': {said}' if said and not role else '')
     return Item(group, cards.raw(' · '.join(part for part in (head, tail, escape(when)) if part)))
 
 

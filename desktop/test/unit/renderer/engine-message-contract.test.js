@@ -97,6 +97,9 @@ test('Gmail check: a reminder with a place and a call keeps both; a lead\'s line
   const {results} = mailResults({...lead, emails: [{subject: 'Hi', sender: 'Acme', time: '', action: 'recorded', by: 'Acme — Reply from Acme', changes: ''}]});
   assert.equal(results.length, 1, lookAt('mail_lead'));
   assert.equal(results[0].outcome?.summary, 'Can you share your availability?', lookAt('mail_lead'));
+  // A company with its own colon keeps its role: the line is not read as role-less.
+  const colon = parseMailReport(said.mail_colon, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
+  assert.deepEqual(colon.outcomes.map(o => [o.company, o.role, o.summary]), [['Acme - Labs', 'Site Reliability Engineer', 'Thanks for your interest']], lookAt('mail_colon'));
 });
 
 test('Gmail check: the updates message and the "no new emails" message give no raw headings as notes', () => {
