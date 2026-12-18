@@ -23,7 +23,7 @@ import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as journal from './session-journal.js';
 import {easyApplyBatch} from './easy-apply-batch.js';
-import {batchSettings, decisionForPoll, dueAtOf} from './background-apply-batch.js';
+import {batchSettings, decisionForPoll, dueAtOf, chosenWith} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, HELD, NOTICES, OUTCOME_STATUS, OWN_STEPS, SKIPS, nothingStarted, refusedFor, skippedWords, stateWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap();
@@ -145,7 +145,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const configured = batchSettings(config(), mode, batch);
       const {error} = configured;
       if (error) return refused(error);
-      const chosen = eligibility ? {...configured.chosen, allowIneligible: eligibility.allowIneligible === true, ...(eligibility.readyToSendAt ? {readyToSendAt: eligibility.readyToSendAt} : {})} : configured.chosen;   // a Ready to send form filled again keeps its stamp (lib/fill-again.js)
+      const chosen = chosenWith(configured.chosen, eligibility);
       if (!browserOf().ready()) return refused(BROWSER_MISSING, {code: 'BACKGROUND_BROWSER_MISSING'});   // before any store write, so nothing waits on a browser that is not there
       const full = await fullFor(jobs); if (full) return refused(full);
       const enrolled = [], outcomes = [];
