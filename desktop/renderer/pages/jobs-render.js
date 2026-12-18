@@ -27,7 +27,7 @@ import {openSession} from './session-log.js';
 import {formGone, formReady, refreshSessions, sessionFor, sessionList, sessionsLoaded} from './sessions.js';
 import {rowSession} from '../job-row-session.js';
 import {sayRefused, toastMessage} from './startup.js';
-import {rowApply, rowMain} from '../apply-settings-model.js';
+import {rowApply, rowMain, savePlacement} from '../apply-settings-model.js';
 import {postingGone} from '../open-to-apply.js';
 import {jobPlace} from '../targets.js';
 import {outcomeChoices, reopenable} from '../outcome-tap.js';
@@ -231,6 +231,7 @@ export function renderJobs() {
       renderJobs();
     };
     // The row's Apply and the ⋯ menu's per-job modes, through Apply readiness (pages/jobs-apply-row.js); `modes` are listed after the job's own pages.
+    const saveAt = savePlacement(job, atWork);
     const applier = createRowApply(job, {rerender: renderJobs, refresh: refreshSessions}), modes = [];
     // Why (2026-11-05, owner screenshots; 18 Dec 2026, owner's screenshot: a ⋯ Full automation pick still offered "Apply automatically" while it was queued): an application at work, from
     // the press on, opens its session and never offers another Apply. One word, Open; the status says the stage. While no session exists yet, Open waits, busy.
@@ -253,7 +254,7 @@ export function renderJobs() {
       const dismiss = el('button', 'row-main secondary', t('pagesCommon.dismiss'));
       dismiss.addEventListener('click', setStatus('dismissed'));
       box.append(dismiss);
-    } else if (job.status === 'dismissed' && job.url && !job.ready) {
+    } else if (saveAt === 'main') {
       // Why (owner's QA report, 18 Dec 2026, item 14): a dismissed job kept an enabled Apply; its main action is Save, its way back (apply-settings-model.js rowMain).
       const main = rowMain(shared.state?.settings, job);
       const save = Object.assign(el('button', 'row-main secondary', main.label), {title: main.tip});
@@ -360,7 +361,7 @@ export function renderJobs() {
     }
     // Actions read as verbs (the Status column shows where a job stands).
     menu.push('-');
-    if (job.status !== 'saved' && job.status !== 'dismissed') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
+    if (saveAt === 'menu') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
     if (job.stage === 'Applying') {  // the session is over or was closed: say what happened, instead of staying Applying
       menu.push({icon: 'tick', label: t('pagesSession.iSubmitted'), run: setStatus('applied'), title: t('pagesDynamicJobs.m234', {"storeName": storeName()})});
       menu.push({icon: 'undo', label: t('pagesJobs.notSubmitted'), title: t('pagesJobsHelp.markNotSubmitted'), run: notSent});

@@ -141,3 +141,9 @@ export function batchConfirmation(stamp, settings, now = Date.now(), key = 'auto
  */
 export const batchOf = (picked, call, settings, now = Date.now()) => (picked !== 'auto' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''}
   : {autoConfirmedAt: batchConfirmation(call?.autoConfirmedAt, settings, now), linkedinConfirmedAt: batchConfirmation(call?.linkedinConfirmedAt, settings, now, 'linkedinConfirmedAt')});
+
+/** Offer Save once, keeping it in the menu whenever a session or handoff owns the main button. */
+export function savePlacement(job, atWork) {
+  if (job.status === 'saved') return null;
+  return job.status === 'dismissed' && job.url && !job.ready && !atWork && job.stage !== 'Applying' ? 'main' : 'menu';
+}

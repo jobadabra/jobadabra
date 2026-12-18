@@ -55,3 +55,13 @@ test('while preparing, the tip names the same mode as the label', async () => {
     assert.match(tip, next[mode], mode);
   }
 });
+
+test('dismissed rows keep Save in the menu when a handoff or session takes the main button', async () => {
+  const {savePlacement} = await import('../../../renderer/apply-settings-model.js');
+  const job = {status: 'dismissed', url: 'https://example.test/job'};
+  assert.equal(savePlacement(job, null), 'main');
+  assert.equal(savePlacement({...job, ready: true}, null), 'menu');
+  assert.equal(savePlacement(job, {ready: true}), 'menu');
+  assert.equal(savePlacement({...job, stage: 'Applying'}, null), 'menu');
+  assert.equal(savePlacement({...job, status: 'saved'}, null), null);
+});
