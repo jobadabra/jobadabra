@@ -9,12 +9,13 @@ const storageOf = (ready = {}) => {
   let saved = {ready};
   return {settings: () => saved, saveSettings: patch => { saved = {...saved, ...patch}; }};
 };
-const setup = ({codes = ['a', 'b'], eligible = true, now = evening, ready, sendNow} = {}) => {
-  const storage = storageOf(ready), sends = [];
+const setup = ({codes = ['a', 'b'], eligible = true, now = evening, ready, sendNow, isOwner = async () => true, version = '0.9.65', storage = storageOf(ready), logs = []} = {}) => {
+  const sends = [];
   let list = codes;
-  const auto = createAutoSend({storage, eligible: () => eligible, tonight: () => list.map(code => ({code})), now,
+  const auto = createAutoSend({storage, eligible: () => eligible, tonight: () => list.map(code => ({code})), now, isOwner, version: () => version,
+    log: (message, extra) => logs.push([message, extra]),
     sendNow: sendNow || (async () => { sends.push([...list]); return {ok: true, queued: list.length}; })});
-  return {storage, sends, auto, setList: next => { list = next; }};
+  return {storage, sends, auto, logs, setList: next => { list = next; }};
 };
 
 test('sends when tonight\'s list changes, and only then', async () => {
@@ -126,17 +127,72 @@ test('a refused list waits an hour on the timer; a changed list, a later hour or
 });
 
 // Coordinator 27, 17 Dec 2026, on the owner's app.log: "sent by itself (every few minutes)" refused 52 times in 4.5 hours with the site's 404 "Full automation from the cloud
-// is not available yet" (its switch off). An answer for good stops the timer; the Mac going away still tries once.
-test('a refusal for good (the site\'s 404) stops the timer for this run, whatever the list; the Mac leaving still tries', async () => {
+// is not available yet" (its switch off). Why (QA #19, 18 Dec 2026: the same 9-job refusal at every app start of each build): an answer for good now holds for this app version,
+// across restarts, on every check (the Mac leaving too); a new version asks again.
+const NOT_YET = {ok: false, status: 404, error: 'Full automation from the cloud is not available yet.'};
+test('a refusal for good (the site\'s 404) holds for this app version, across restarts and every check; a new version asks again', async () => {
   let clock = evening().getTime(), tries = 0;
-  const {auto, setList} = setup({now: () => new Date(clock), sendNow: async () => { tries += 1; return {ok: false, status: 404, error: 'Full automation from the cloud is not available yet.'}; }});
-  await auto.check('every few minutes');
-  for (let i = 0; i < 52; i++) { clock += 5 * 60_000; await auto.check('every few minutes'); }
-  setList(['a', 'b', 'c']);
-  await auto.check('every few minutes');
-  assert.equal(tries, 1, 'one try, not 52, and not again for a changed list');
-  await auto.check('screen locked');
-  assert.equal(tries, 2, 'the Mac going away still tries once');
+  const sendNow = async () => { tries += 1; return NOT_YET; };
+  const first = setup({now: () => new Date(clock), sendNow});
+  await first.auto.check('app start');
+  for (let i = 0; i < 52; i++) { clock += 5 * 60_000; await first.auto.check('every few minutes'); }
+  first.setList(['a', 'b', 'c']);
+  await first.auto.check('screen locked');
+  assert.equal(tries, 1, 'one try, not 52, and not again for a changed list or the Mac leaving');
+  const restarted = setup({now: () => new Date(clock), sendNow, storage: first.storage});
+  await restarted.auto.check('app start');
+  assert.equal(tries, 1, 'a restart of the same version does not try again');
+  const updated = setup({now: () => new Date(clock), sendNow, storage: first.storage, version: '0.9.66'});
+  await updated.auto.check('app start');
+  assert.equal(tries, 2, 'a new version asks once more');
+});
+
+// Review of #4878: a refusal kept with the version must not outlive the cause (the site's switch turned on, the owner's secrets re-set): after a day the site is asked
+// again (no CV); a yes sends once, a no keeps it another day.
+test('a kept refusal holds a day at most: then the site is asked again, and a yes sends', async () => {
+  let clock = evening().getTime(), owner = false, asked = 0;
+  const isOwner = async () => { asked += 1; return owner; };
+  const first = setup({now: () => new Date(clock), isOwner});
+  await first.auto.check('app start');
+  assert.equal(asked, 1);
+  clock += 23 * 3600_000;
+  const later = setup({now: () => new Date(clock), isOwner, storage: first.storage});
+  await later.auto.check('app start');
+  assert.equal(asked, 1, 'within the day: not asked again');
+  clock += 2 * 3600_000; owner = true;
+  const nextDay = setup({now: () => new Date(clock), isOwner, storage: first.storage});
+  await nextDay.auto.check('app start');
+  assert.equal(asked, 2, 'a day later: asked again');
+  assert.equal(nextDay.sends.length, 1, 'the site knows the install now: it sends');
+});
+
+test('the site is asked first: an install it does not know as the owner\'s sends nothing, and that holds for this version', async () => {
+  let asked = 0;
+  const {auto, sends, logs} = setup({isOwner: async () => { asked += 1; return false; }});
+  await auto.check('app start');
+  await auto.check('the app quits');
+  assert.deepEqual(sends, [], 'no CV leaves the Mac');
+  assert.equal(asked, 1, 'asked once for this version');
+  assert.match(logs[0][0], /^refused before sending \(app start\)/);
+});
+
+test('a site that does not answer the owner question is no verdict: nothing is sent, and the next check asks again', async () => {
+  let asked = 0;
+  const {auto, sends} = setup({isOwner: async () => { asked += 1; return null; }});
+  await auto.check('app start');
+  await auto.check('the app quits');
+  assert.deepEqual(sends, []);
+  assert.equal(asked, 2);
+});
+
+test('attempted, refused and accepted are told apart in the log', async () => {
+  const ok = setup();
+  await ok.auto.check('app start');
+  assert.deepEqual(ok.logs.map(([message]) => message), ['sending by itself (app start)', 'accepted (app start)']);
+  const no = setup({sendNow: async () => NOT_YET});
+  await no.auto.check('app start');
+  assert.deepEqual(no.logs.map(([message]) => message), ['sending by itself (app start)', 'refused (app start)']);
+  assert.equal(no.logs[1][1].error, NOT_YET.error);
 });
 
 test('a 402 (Pro only, or a credit used up) is not for good: the timer tries again after the hour', async () => {

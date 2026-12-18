@@ -39,6 +39,8 @@ const refusedOwner = result => result.status === 401 || (result.status === 404 &
 const words = result => (result.ok ? result : {ok: false, status: result.status, error: isGone(result) ? GONE_LINE : refusedOwner(result) ? NOT_ON : REASONS[reasonOf(result)] || result.error});
 
 export const owner = async (storage, options) => (await call(storage, '/api/ready/state', options)).ok === true;
+/** Whether our site knows this install as the owner's: true, false (it refused: 401, or a 404 with no reason), or null when it did not answer (never kept as a verdict). */
+export const ownerKnown = async (storage, options) => { const result = await call(storage, '/api/ready/state', options); return result.ok ? true : refusedOwner(result) ? false : null; };
 const clock = at => new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 // The morning's rows, or why the card cannot work right now, in plain words (the card is always shown and says this; owner, 18 Oct 2026: "show the card always... an error message/status and disabled buttons").
 // -> {ok: true, batch, jobs} or {ok: false, why}.
