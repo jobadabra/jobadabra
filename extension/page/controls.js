@@ -3,7 +3,6 @@
 // would (a click, typing), re-reads it, and says whether it worked. They only touch the control an answer was matched to,
 // never a Submit button and never a consent box. Loaded in the page before fill.js; also loaded by the tests (module.exports).
 (() => {
-  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const clean = text => String(text || '').replace(/\s+/g, ' ').replace(/\s*\*+\s*$/, '').trim();
   const norm = text => (window.__jobadabraFold ? window.__jobadabraFold(clean(text)) : clean(text).toLowerCase()).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();   // accents ignored (page/fold-text.js)

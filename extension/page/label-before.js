@@ -7,7 +7,6 @@
 // reader that names a group: page/radios.js, page/controls.js, page/fill-labels.js, review.js. Guarded by app-core/test/label-before.test.js and the widget zoo.
 (() => {
   if (window.__jobadabraLabelBefore) return;
-  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const CONTROL = 'input:not([type=hidden]), select, textarea, button';
   const text = el => String(el.textContent || '').replace(/\s+/g, ' ').trim();
   const labelBefore = el => {

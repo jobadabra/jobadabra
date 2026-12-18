@@ -5,7 +5,6 @@
 (() => {
   if (window.__jobadabraFillLabelsLoaded) return;
   window.__jobadabraFillLabelsLoaded = true;
-  const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
 
   const LEGAL = /\b(i agree|i accept|terms|privacy|consent\w*|acknowledg\w*|certif\w*|affirm\w*|i confirm i have read|i have read and understood)\b/i;
   const R = window.__jobadabraRequired;
