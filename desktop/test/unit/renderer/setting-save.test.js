@@ -9,7 +9,7 @@ import {DESKTOP, callArgs, jsFiles} from '../../toast-scan.js';
 
 const body = install();
 const make = (tag, props = {}) => { const node = Object.assign(globalThis.document.createElement(tag), props); body.append(node); return node; };
-const {bindSettingToast, saveSetting, settingDone, settingRefused, settingSaved} = await import('../../../renderer/setting-save.js');
+const {bindSettingToast, bindSwitch, saveSetting, settingDone, settingRefused, settingSaved} = await import('../../../renderer/setting-save.js');
 let toasts = [], gone = 0;
 beforeEach(() => { toasts = []; gone = 0; bindSettingToast(toast => { toasts.push(toast); return {remove: () => { gone++; }}; }); });
 const PLACE = {card: 'apply-mode'};
@@ -56,6 +56,38 @@ test('a switch that is refused goes back on screen (Consent boxes, Filling)', as
   box.checked = false; box.dispatch('change');
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual([box.checked, toasts.at(-1).title], [false, 'Saved ✓']);
+});
+
+test('two rapid refused changes leave the switch at its original saved value', async () => {
+  const box = make('input', {type: 'checkbox', checked: false}), writes = [];
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  bindSwitch(box, on => { writes.push(on); return on ? first.promise : second.promise; }, {target: PLACE});
+  box.checked = true; box.dispatch('change');
+  box.checked = false; box.dispatch('change');
+  first.reject(new Error('first write failed'));
+  await new Promise(resolve => setImmediate(resolve));
+  second.reject(new Error('second write failed'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [true, false]);
+  assert.equal(box.checked, false);
+  assert.deepEqual(toasts.map(toast => toast.body), ['first write failed', 'second write failed']);
+});
+
+test('rapid changes save in order and a refusal restores the last accepted change', async () => {
+  const box = make('input', {type: 'checkbox', checked: false}), writes = [], completed = [];
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  bindSwitch(box, on => { writes.push(on); return on ? first.promise : second.promise; }, {target: PLACE, done: answer => completed.push(answer)});
+  box.checked = true; box.dispatch('change');
+  box.checked = false; box.dispatch('change');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [true], 'the second bridge write waits for the first');
+  first.resolve({on: true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [true, false]);
+  assert.equal(box.checked, false, 'the pending choice remains visible');
+  second.resolve({ok: false, error: 'refused'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([box.checked, completed], [true, [{on: true}]]);
 });
 
 // A new Settings switch that saves without a word is the bug the owner saw; the pages that save a setting go through the one path.
