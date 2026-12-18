@@ -16,6 +16,7 @@ const windowsShell = opened => ({openExternal: async url => {
 test('an address with no scheme is never handed to the shell as a file: a host gets https://, the rest are refused', () => {
   assert.equal(outsideAddress('www.example.test/jobs/1?ref=x'), 'https://www.example.test/jobs/1?ref=x');
   assert.equal(outsideAddress('jobs.example.test'), 'https://jobs.example.test');
+  assert.equal(outsideAddress('jobs.example.test:8080/apply'), 'https://jobs.example.test:8080/apply', 'a host with a port is not a scheme');
   for (const kept of ['https://jobs.example.test/a', 'mailto:hr@example.test', 'ms-settings:appsfeatures', 'notion://www.notion.so/x']) assert.equal(outsideAddress(kept), kept);
   for (const refused of ['', '   ', null, undefined, 'about:blank', 'file:///C:/x.pdf', 'javascript:alert(1)', 'jobs/1', 'C:\\Users\\x\\cv.pdf']) assert.equal(outsideAddress(refused), '', String(refused));
 });
