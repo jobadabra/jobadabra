@@ -370,6 +370,37 @@ test('a kept form a quit or a browser restart closed is queued again to be refil
   assert.equal(await r.make().restore(live.job.url, 'someone-else'), null);
 });
 
+// Coordinator 27, 18 Dec 2026 (live, Doctolib): a filled form handed to the person (one question left) read "This form was closed" after a restart, though its form was kept.
+test('a kept hand-off before the press comes back queued to be refilled; a bot check, a press or nothing kept stays as it was', async () => {
+  const r = rig(), unsure = {...ready, answer: 'not_ready', requiredComplete: false};
+  const handed = async (suffix, mode, proof = unsure) => { const one = await prepared(r, r.add(suffix, `Employer ${suffix}`), mode, mode === 'fill' ? {...config, mode} : config); return {...one, state: await one.store.ready(one.job.url, one.session, 'owned-browser', proof)}; };
+  const fill = await handed('h', 'fill');
+  assert.deepEqual([fill.state.state, fill.state.reason], ['needs_user_handoff', 'incomplete_or_uncertain']);
+  const back = await r.make().interrupted(fill.job.url, fill.session, {quit: true, kept: true});
+  assert.deepEqual([back?.state, back?.manualOverride, back?.reason, back?.mode], ['queued', false, '', 'fill'], 'refilled from its kept answers, to stop at the same question');
+  assert.equal((await r.make().claim(fill.job.url, fill.session, 'new-browser')).ok, true, 'the new browser takes it');
+  const auto = await handed('a', 'auto');
+  assert.deepEqual((({state, mode, restoredFrom}) => [state, mode, restoredFrom])(await r.make().interrupted(auto.job.url, auto.session, {quit: true, kept: true})), ['queued', 'fill', 'auto'], 'Full automation comes back as Background');
+  const bot = await handed('c', 'fill', {...unsure, botCheck: true});
+  assert.equal(bot.state.reason, 'captcha_runtime');
+  assert.equal(await r.make().interrupted(bot.job.url, bot.session, {quit: true, kept: true}), null, 'a bot check stays the person\'s');
+  const bare = await handed('n', 'fill');
+  assert.equal(await r.make().interrupted(bare.job.url, bare.session, {quit: true}), null, 'nothing kept: it stays handed over');
+});
+// Same card, 09:40:21Z: "Fill it again" said nothing and started nothing, because a held hand-off kept its run (queue answered the old one).
+test('"Fill it again" ends a held hand-off before the press, so a new run starts; a bot check is never ended', async () => {
+  const r = rig(), unsure = {...ready, answer: 'not_ready', requiredComplete: false}, fill = {...config, mode: 'fill'};
+  const one = await prepared(r, r.add('fa', 'Employer fa'), 'fill', fill);
+  await one.store.ready(one.job.url, one.session, 'owned-browser', unsure);
+  assert.equal((await one.store.queue(one.job.url, 'session-new', 'fill', fill)).session, one.session, 'before: the held run answers, nothing new starts');
+  assert.equal((await one.store.endHandoff(one.job.url, one.session)).reason, 'stopped');
+  assert.equal((await one.store.queue(one.job.url, 'session-new', 'fill', fill)).session, 'session-new', 'a new run starts');
+  const bot = await prepared(r, r.add('fb', 'Employer fb'), 'fill', fill);
+  await bot.store.ready(bot.job.url, bot.session, 'owned-browser', {...unsure, botCheck: true});
+  assert.equal(await bot.store.endHandoff(bot.job.url, bot.session), null, 'a bot check stays the person\'s');
+  assert.equal(await one.store.endHandoff(one.job.url, 'someone-else'), null);
+});
+
 test('the Full automation clock refuses an offset outside JOBADABRA_E2E', async () => {
   const {createBackgroundWaitClock} = await import('../../../lib/background-apply-clock.js');
   for (const env of [{}, {JOBADABRA_E2E: '0'}, {JOBADABRA_E2E: 'true'}]) {
