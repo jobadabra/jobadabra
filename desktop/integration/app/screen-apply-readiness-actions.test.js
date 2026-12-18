@@ -51,7 +51,11 @@ before(() => {
     const answerIt = reviewText();
     await closeReview();
     press('Answer it', 1);   // Gitar on #4401: a label the queue does not hold opens nothing (never the whole queue)
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Why (owner's 0.9.71 retest A05, 19 Dec 2026: "Yes, plus the job line (Recommended)"): such a question is asked in a pop-up before anything opens in Chrome.
+    const ask = await kit.until(() => document.getElementById('answer-here-dialog'), 'the pop-up that asks the question the queue does not hold');
+    const asked = {title: text('#answer-here-dialog h2'), job: text('#answer-here-dialog p'), buttons: [...ask.querySelectorAll('.dialog-foot button')].map(node => node.textContent.trim())};
+    ask.querySelector('.dialog-head button').click();
+    await kit.until(() => !document.getElementById('answer-here-dialog'), 'the pop-up closed by its Close button');
     const unresolvedOpened = reviewOpen(), said = [...document.querySelectorAll('#toasts .toast')].map(node => node.textContent.trim());
     await kit.until(() => !document.getElementById('job-drawer-layer').hidden && text('#job-drawer-layer').includes("What's missing"), "the job's drawer still on Apply readiness");
     press('Fix all 3 in the queue');
@@ -64,7 +68,7 @@ before(() => {
     await openReadinessQueue({...shared.allJobs.find(each => each.url.includes('readiness-actions')), url: 'https://jobs.readiness-actions.example/roles/2'}, {queue: 'details', labels: ['Phone']});
     await kit.until(() => [...document.querySelectorAll('#toasts .toast')].some(node => node.textContent.includes('“Phone”')), 'the pop-up that names the phone');
     const phone = {opened: document.querySelector('.view:not([hidden])')?.dataset.view, reviewOpen: reviewOpen(), contact: !!document.querySelector('#view-settings input, .view[data-view=settings] input')};
-    return {buttons, addIt, answerIt, fixAll, unresolvedOpened, said, phone};
+    return {buttons, addIt, answerIt, fixAll, unresolvedOpened, asked, said, phone};
   }});
 });
 
@@ -94,6 +98,9 @@ test('"Fix all" is the same press for this job\'s first item: the queue focused 
 });
 
 test('what the queue does not hold is never a silent return: a question is named in a pop-up, a detail opens Your details', live, () => {
-  assert.equal(screen.result.said.filter(text => /is not in your questions/.test(text)).length, 1);
+  assert.equal(screen.result.asked.title, 'Describe a project you led');
+  assert.equal(screen.result.asked.job, 'Acme · Readiness Actions Engineer');
+  assert.deepEqual(screen.result.asked.buttons, ['Open and fill in Chrome', 'Save answer'], 'the button says what it does before the press (A05)');
+  assert.equal(screen.result.said.filter(text => /form is open for you/.test(text)).length, 0, 'Close opened nothing in Chrome');
   assert.deepEqual(screen.result.phone, {opened: 'settings', reviewOpen: false, contact: true});
 });
