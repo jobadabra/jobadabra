@@ -31,3 +31,10 @@ class CodexLabel(unittest.TestCase):
         actual = subprocess.check_output(['node', '--input-type=module', '-e', js,
                                           json.dumps([c for c, _ in cases])], cwd=ROOT)
         self.assertEqual(json.loads(actual), ['Codex: ' + name for _, name in cases])
+
+    def test_summary_edits_reach_the_shared_label_job(self):
+        caller = (ROOT / '.github/workflows/pr-labels.yml').read_text()
+        shared = (ROOT / '.github/workflows/pr-labels-shared.yml').read_text()
+        self.assertIn('issue_comment:\n    types: [created, edited]', caller)
+        self.assertIn("github.event.comment.user.login == 'chatgpt-codex-connector[bot]'", shared)
+        self.assertIn('node tools/codex-label.mjs "$PR"', shared)
