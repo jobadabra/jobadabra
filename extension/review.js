@@ -103,7 +103,8 @@
     renderMark(handed);
     const progress = renderSummary(list, account, manual, needsNow);
     if (!open) return progress.state;
-    const heading = view.renderHeader({...progress, job, session, moved, movedTab, filling});
+    // Why (#4896, page case next-step-consent): a manual agreement is named in the pill and progress line; only the AI's word (data-jobadabra-needs) opens the needs-you card, which hides Fill again.
+    const heading = view.renderHeader({...progress, needsYou: needsNow || '', job, session, moved, movedTab, filling});
     view.renderProgress({...progress, moved, markStepWords, shown}, heading);
     const canTailor = view.renderFill({...progress, session, connection, cv, moved, filling});
     const knockouts = view.renderRemaining({...progress, moved, shown});
