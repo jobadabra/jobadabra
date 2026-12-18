@@ -8,6 +8,7 @@ cache's source_yield table: src/sources/board_yield.py dead). The outcome of eac
 ('boards'), a cache. Wired as one aggregator, "Job boards found" (src/sources/aggregators.py). The boards that gave other installs like
 this one their jobs are read first, the top 2 in the first-jobs slice (src/first_jobs.py; their jobs are handed to the full read, not
 fetched twice: the full read reuses the slice's pages). Tests: tests/unit/sources/test_found_boards.py, tests/unit/sources/test_proven_boards.py."""
+import http.client
 import json
 import threading
 import time
@@ -118,7 +119,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
                     return jobs, board_yield.refused(error), None
                 board_round_log.said(board, term, place, started, jobs, error=f'HTTP {error.code}', parts=parts, link=url)
                 continue
-            except (urllib.error.URLError, OSError, ValueError) as error:
+            except (urllib.error.URLError, OSError, ValueError, http.client.IncompleteRead) as error:   # Why (JOBADABRA-APP-6T): a cut body is a failed page; raising from its future skips other boards
                 if type(error).__name__ == 'Refused':
                     return jobs, board_yield.refused(error), None
                 board_round_log.said(board, term, place, started, jobs, error='the name does not resolve' if isinstance(error, careers.NameNotResolved) else board_round_log.why(error), parts=parts, link=url)
@@ -360,13 +361,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     def one(read_item):   # one board's pages; what is kept of it is decided below, in the list's order, in this thread
         board, entry, pages, fetched, _ = read_item
 
-        def through(url):   # a page this search's first-jobs slice fetched is served from it, not asked again
-            if url in pages:
-                return pages[url]
-            page = fetch(url)
-            if early:
-                fetched[url] = page
-            return page
+        through = board_pages.once(fetch, fetched if early else pages, remember_new=early, errors=(http.client.IncompleteRead,))
         if board['host'] in late_pages:   # read after the last search's cut, or its ladder was cut: that page, not a second read
             return tuple(late_pages.pop(board['host']))
         via = rounds.listen(through, read_item) if rounds else through
@@ -404,7 +399,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
         board, entry, _, fetched, proposed = read_item
         turn = by_turn[order.get(id(after or read_item), -1)]
         found, state, route = result
-        if early:   # the full read asks every query and the next pages, reusing these
+        if early:   # the full read shares this cache with the lane's read-on, including pages added after the slice
             _early[board['host']] = (time.monotonic(), fetched)
         entry.pop('route', None)
         entry.pop('route_kind', None)
