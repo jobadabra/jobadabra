@@ -51,8 +51,8 @@ export async function run(ctx) {
     if (unlinked) throw new Error(unlinked);
   }, {needs: [...ctx.needs, HIDDEN_NEED], critical: true});
 
-  for (const {mode, label, relaunch} of MODES) await journeyOf(ctx, report, {mode, label, relaunch});
-  report.write(ctx.ARTIFACTS);
+  // Why (Codex on #4956): the report is written however the steps end, a quiet stop included, so the measurements taken before it are kept.
+  try { for (const {mode, label, relaunch} of MODES) await journeyOf(ctx, report, {mode, label, relaunch}); } finally { report.write(ctx.ARTIFACTS); }
 }
 
 /** One mode's journey: yesterday's application (the first job), the second job at the same employer, then the job whose Submit gets no receipt. */
@@ -62,9 +62,11 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
   const written = {name: 'the salary written into the form by the step before', get value() { return !!state.written; }};   // read when each later step starts
   const step = async (title, body, options = {}) => {
     const row = {mode: label, step: title, ms: {}, clicks: 0};
-    await ctx.run(`journey ${label}: ${title}`, () => body(row), options);
-    const result = ctx.runner.results.at(-1);
-    report.add({...row, outcome: result?.status || 'not run', ...(result?.finding ? {finding: result.finding, pr: result.pr} : {})});
+    // Why (Codex on #4956): a step that stops the suite (a quiet stop: lib/runner.mjs suspendedStop) throws out of ctx.run; its row is added before the stop goes on.
+    try { await ctx.run(`journey ${label}: ${title}`, () => body(row), options); } finally {
+      const result = ctx.runner.results.at(-1);
+      report.add({...row, outcome: result?.name === `journey ${label}: ${title}` ? result.status : 'not run', ...(result?.finding ? {finding: result.finding, pr: result.pr} : {})});
+    }
   };
 
   await step('Start fills the CV and the five answers and leaves only the salary', async row => {
