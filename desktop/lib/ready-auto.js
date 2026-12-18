@@ -13,9 +13,10 @@ export const FAILED_WAIT_MS = 60 * 60 * 1000;
 // still tries once each, and a restart tries again.
 export const LASTING = new Set([404]);
 
-// deps: {storage, eligible() -> bool, tonightCodes() -> [code], sendNow() -> {ok, queued}, now() -> Date, log(message, extra)}.
+// deps: {storage, eligible() -> bool, tonight() -> [job] (the cached list: never a fresh read), sendNow(list) -> {ok, queued}, now() -> Date, log(message, extra)}.
+// Why (coordinator 27, 18 Dec 2026, app.log): sendNow() with no list read every job afresh through the engine (56 s) and a quit cut it off ("Could not read the job list"): it now gets the list checked.
 // -> {check(why): sends when tonight's list differs from the one last sent, one at a time, never throws; record(codes, result): a send made by hand}.
-export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = () => new Date(), log = () => {}}) {
+export function createAutoSend({storage, eligible, tonight, sendNow, now = () => new Date(), log = () => {}}) {
   let running = null;
   let failed = null;   // the list last refused, when, and whether for good: the timer waits FAILED_WAIT_MS (or for good) before sending again (a lock, sleep or quit still tries)
   const ready = () => storage.settings().ready || {};
@@ -29,12 +30,12 @@ export function createAutoSend({storage, eligible, tonightCodes, sendNow, now = 
     if (at >= new Date(fillAt)) return {skipped: 'tonight\'s fill time has passed'};
     if (ready().ranNight === night) return {skipped: 'tonight\'s night already started'};
     if (why === 'every few minutes' && failed?.lasting) return {skipped: 'refused for good'};   // any list: the site's switch says no to all of them
-    const codes = [...(await tonightCodes())].sort();
+    const list = [...(await tonight())], codes = list.map(job => job.code).sort();
     if (!codes.length) return {skipped: 'no finished job'};
     const sig = `${night}:${codes.join(',')}`;
     if (ready().sent?.sig === sig) return {skipped: 'up to date'};
     if (failed?.sig === sig && at - failed.at < FAILED_WAIT_MS && why === 'every few minutes') return {skipped: 'refused a moment ago'};
-    const result = await sendNow();
+    const result = await sendNow(list);
     record(codes, result, at);
     failed = result?.ok ? null : {sig, at, lasting: LASTING.has(result?.status)};
     log(`sent by itself (${why})`, {ok: !!result?.ok, jobs: codes.length, error: result?.ok ? undefined : result?.error});

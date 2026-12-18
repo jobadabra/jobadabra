@@ -12,7 +12,7 @@ const storageOf = (ready = {}) => {
 const setup = ({codes = ['a', 'b'], eligible = true, now = evening, ready, sendNow} = {}) => {
   const storage = storageOf(ready), sends = [];
   let list = codes;
-  const auto = createAutoSend({storage, eligible: () => eligible, tonightCodes: () => list, now,
+  const auto = createAutoSend({storage, eligible: () => eligible, tonight: () => list.map(code => ({code})), now,
     sendNow: sendNow || (async () => { sends.push([...list]); return {ok: true, queued: list.length}; })});
   return {storage, sends, auto, setList: next => { list = next; }};
 };
@@ -149,3 +149,12 @@ test('a 402 (Pro only, or a credit used up) is not for good: the timer tries aga
   assert.equal(tries, 2, 'an hour later, as for any passing refusal');
 });
 
+
+// Coordinator 27, 18 Dec 2026 (app.log 10:25:36Z): at a quit, Ready's last send read every job afresh through the engine (56 s), was cut off at the quit's cap and said
+// "Could not read the job list". The send gets the very list it checked (the cached one): nothing waits on the engine.
+test('the send gets the list it checked, so a quit never waits on a fresh job read', async () => {
+  const given = [];
+  const {auto} = setup({sendNow: async list => { given.push(list); return {ok: true, queued: list?.length || 0}; }});
+  await auto.check('the app quits', true);
+  assert.deepEqual(given, [[{code: 'a'}, {code: 'b'}]]);
+});

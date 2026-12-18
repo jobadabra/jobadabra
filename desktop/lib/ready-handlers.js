@@ -96,7 +96,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   // Sent by itself when tonight's list changes and before the laptop goes off (lib/ready-auto.js); only on the owner's install (its owner key).
   // Not before the person chose how Jobadabra applies (the first-Apply dialog). The twin shares the owner's install: it never sends by itself (it would replace his night); nor do demo, test, CI and smoke runs.
   const ownApp = () => applyChosen(storage.settings()) && !isTwin() && !['JOBADABRA_DEMO', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'CI'].some(name => process.env[name]) && !!site.ownerSecret(storage);
-  const autoSend = createAutoSend({storage, eligible: ownApp, tonightCodes: () => pickToSend(cached(), settings()).map(job => job.code),
+  const autoSend = createAutoSend({storage, eligible: ownApp, tonight: () => pickToSend(cached(), settings()),   // the cached list: a quit never waits on the engine
     sendNow: sendTonight, log: (message, extra) => appLog('ready', message, extra)});
   // Full automation in the cloud (cs 4/4, lib/cloud-auto.js): when the Mac is about to go away, its confirmed items that have not pressed go to the cloud browser; only Always on. The same departure hooks, never the timer.
   const cloudAuto = wireCloudAuto({storage, app, build, jobs: cached, log: (message, extra) => appLog('ready', message, extra)});
