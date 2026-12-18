@@ -54,7 +54,7 @@ test('class: every fact card of Your details draws through the shared summary (a
   const source = read('pages/details-read.js');
   const facts = [...source.matchAll(/draw: \(\) => drawFacts\('(\w+)'\)/g)].map(match => match[1]);
   assert.deepEqual(facts, ['eligibility', 'availability', 'languages']);
-  assert.match(source, /languagesView\(lines, chipLine\) : summaryView\(lines\)/);
+  assert.match(source, /languagesView\(lines, chipLine\) : summaryView\(lines, summary\)/);
   assert.doesNotMatch(source, /factColumns\(factRows/, 'no per-cell grid of saved questions');
   assert.match(source, /checkBadge\(eligibility \? eligibility\.check : checkCount\(lines\)\)/);
   assert.match(source, /eligibilityView\(lines, chipLine\)/, 'Work eligibility reads as Nationality + where you may work (#2322)');
