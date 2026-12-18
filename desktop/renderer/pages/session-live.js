@@ -16,7 +16,7 @@ import {START, step, streaming} from '../live-view-state.js';
 import {createLagMeter, createPictureSink, stageState} from '../live-frames.js';
 import {plainError} from '../run-warnings.js';
 import {closedQuestionsBlock} from './closed-questions.js';
-import {sessionPlace} from '../targets.js';
+import {NO_PLACE, sessionPlace} from '../targets.js';
 
 const ZOOMS = [50, 75, 100, 125, 150];
 
@@ -154,6 +154,8 @@ function setZoom(step) {
   view.zoomText.textContent = `${view.zoom}%`;
 }
 // The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
+const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
+  || (event.shiftKey && event.key === 'Insert'));
 function wireInput(v) {
   const send = message => { if (v.card?.input) window.pilot.liveInput(v.id, message); };
   const mouse = type => event => {
@@ -171,8 +173,15 @@ function wireInput(v) {
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
     send({t: 'mouse', type: 'mouseWheel', ...at, deltaX: event.deltaX, deltaY: event.deltaY});
   }, {passive: false});
-  v.screen.addEventListener('keydown', event => { if (v.card?.input && !event.metaKey) { event.preventDefault(); send(keyMessage(event)); } });
-  v.screen.addEventListener('keyup', event => { if (v.card?.input && !event.metaKey) { event.preventDefault(); send(keyMessage(event, true)); } });
+  v.screen.addEventListener('keydown', event => { if (v.card?.input && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event)); } });
+  v.screen.addEventListener('keyup', event => { if (v.card?.input && !event.metaKey && !nativePasteKey(event)) { event.preventDefault(); send(keyMessage(event, true)); } });
+  v.screen.addEventListener('paste', event => {
+    if (!v.card?.input || !streaming(v.state) || event.target !== v.screen) return;
+    const text = event.clipboardData?.getData('text/plain');
+    if (!text) return;
+    event.preventDefault();
+    send({t: 'paste', text});
+  });
 }
 // The page asked for a choice the hidden browser cannot draw: a dropdown's list, or a file. The person answers here; nothing is picked for them.
 function showAsk(v, message) {
@@ -202,7 +211,10 @@ export function liveEvent({session, message} = {}) {
   if ((message.kind === 'first' || message.kind === 'frame') && !streaming(view.state)) return;
   if (message.kind === 'first') view.pictures.first(message);
   else if (message.kind === 'frame') view.pictures.frame(message);
-  else if (message.kind === 'saved') updateSaved(view, message.savedAt);
+  else if (message.kind === 'paste-rejected' && streaming(view.state)) {
+    const hint = message.reason === 'number' ? 'pagesReadyTab.pastePlainNumber' : 'pagesReadyTab.pasteFocusField';
+    view.on?.toast?.(t('pagesReadyTab.pasteRejected'), t(hint), NO_PLACE.itself, 'warn');
+  } else if (message.kind === 'saved') updateSaved(view, message.savedAt);
   else if (message.kind === 'needs') {
     view.facts = message;
     renderLive(view.item, view.on);   // Submit turns on, a count changes: the actions follow the page
