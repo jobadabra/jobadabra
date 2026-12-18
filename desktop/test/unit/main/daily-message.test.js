@@ -160,7 +160,7 @@ test('Telegram reads in seconds: a title and the counts, one line an item, match
   const {text, reply_markup: {inline_keyboard: rows}} = botMessage(parts);
   const link = (to, words) => `<a href="${to.replace(/&/g, '&amp;')}">${words}</a>`;
   assert.equal(text.split('\n\n')[0], '📋 <b>Your day</b>\n1 reply waiting · 8 questions · 5 form questions');
-  assert.ok(text.includes(`<b>To do today</b>\n• <b>${link(see.url, 'Birch &lt;Bank&gt;')}</b> · Platform Engineer · Reply received\n• 8 e-mails to match to a job\n• 5 form questions\n\n`), text);
+  assert.ok(text.includes(`<b>To do today</b>\n• <b>${link(see.url, 'Birch &lt;Bank&gt;')}</b> · Platform Engineer · Reply received\n• ${link(url, '8 e-mails to match to a job')}\n• ${link(url, '5 form questions')}\n\n`), text);   // a count is the way to its page (one button)
   assert.ok(text.includes(`<b>New matches (141)</b>\n• <b>Maple</b> · ${link(see.url, 'Member of Technical Staff')} · 79\n• ${link(see.url, 'Member of Technical Staff')} · 78\n`), 'company first and capitalised; a system id is no company; the title cut at its comma');
   assert.ok(text.includes(`${link(url, '+ 138 more')}\n\n`) && !text.includes('See all'), text);
   assert.ok(text.includes(`<b>Job emails (1)</b>\n• <b>${link(see.url, 'Oak')}</b> · Rejected`), text);
@@ -181,6 +181,6 @@ test('more people waiting: three lines, "+ 2 more" and one "See the N replies" b
 test('a part of plain lines under its own heading says its title once ("Few new jobs")', () => {
   const few = {id: 'few', n: 0, short: '', title: 'Few new jobs', lines: ['The last check found 2 new jobs.'], button: {text: 'Open Jobadabra', url: 'https://www.jobadabra.top/open?view=jobs'}, keys: ['f:1']};
   const {text, reply_markup} = botMessage([few]);
-  assert.equal(text, '📋 <b>Your day</b>\n\n<b>Few new jobs</b>\nThe last check found 2 new jobs.');
+  assert.equal(text, '📋 <b>Your day</b>\n\n<b><a href="https://www.jobadabra.top/open?view=jobs">Few new jobs</a></b>\nThe last check found 2 new jobs.');   // its heading opens it
   assert.deepEqual(reply_markup.inline_keyboard, [[few.button]]);
 });

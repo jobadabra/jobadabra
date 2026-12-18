@@ -84,17 +84,19 @@ export function botMessage(parts, locale = 'en') {
     return left > 0 && part.lines.length ? (to ? link(to, say('plusMore', left)) : esc(say('plusMore', left))) : '';
   };
   const objects = part => part.lines.some(line => typeof line === 'object');
+  // A part said only as its count still opens its own page: the message keeps one button, so the count is the way there (review, 19 Dec 2026).
+  const opens = (part, words) => link(button(part)?.url, words);
   const todo = ordered.filter(part => TODO.includes(part.id)).flatMap(part => {
-    if (part.id === 'which') return [`• ${esc(say('whichLine', part.n))}`];
+    if (part.id === 'which') return [`• ${opens(part, say('whichLine', part.n))}`];
     if (!objects(part)) {   // a part of names: its count, then the jobs; a form's question labels stay in the app (cut mid-sentence they read as noise)
       const names = part.id === 'questions' ? '' : part.lines.map(line => esc(line.text ?? line)).join(', ');
-      return [`• ${esc(part.short || part.title)}${names ? `: ${names}` : ''}`];
+      return [`• ${opens(part, part.short || part.title)}${names ? `: ${names}` : ''}`];
     }
     return part.lines.slice(0, SHOWN).map(line => `• ${item(line)}`).concat(moreOf(part) ? [moreOf(part)] : []);
   });
   const rest = ordered.filter(part => !TODO.includes(part.id)).map(part => {
     if (part.quiet) return esc(part.title);
-    if (!objects(part)) return [`<b>${esc(part.title)}</b>`, ...part.lines.slice(0, SHOWN).map(line => esc(line.text ?? line))].join('\n');   // under its own heading: the lines only ("Few new jobs")
+    if (!objects(part)) return [`<b>${opens(part, part.title)}</b>`, ...part.lines.slice(0, SHOWN).map(line => esc(line.text ?? line))].join('\n');   // under its own heading: the lines only ("Few new jobs")
     return [`<b>${esc(part.title)}${part.n ? ` (${part.n})` : ''}</b>`, ...part.lines.slice(0, SHOWN).map(line => `• ${item(line)}`), moreOf(part)].filter(Boolean).join('\n');
   });
   const counts = ordered.filter(part => part.short).slice(0, 3).map(part => part.short).join(' · ');
