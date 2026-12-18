@@ -93,4 +93,6 @@ test('the selection bar floats at the bottom with the dock look, and Esc leaves 
   const css = read('jobs-pick.css'), page = read('pages/jobs-pick.js');
   assert.match(css, /\.jobs-pick-bar \{ bottom: calc\(-20px - var\(--sessions-height, 0px\)\); background: var\(--signal-soft\);[^}]*box-shadow: var\(--shadow-up\);/, 'on the scroll edge above the sessions dock, in Select mode\'s tint');
   assert.match(page, /event\.key !== 'Escape' \|\| !selecting[\s\S]{0,260}leave\(redraw\);/, 'Esc leaves the mode, not inside a dialog or a field');
+  // Why (19 Dec 2026, Codex on #4919): Esc that closes an open job's drawer (job-panel.js) must keep the jobs being picked.
+  assert.match(page, /event\.key !== 'Escape'[^\n]*job-drawer-layer'\)\?\.hidden === false/, 'Esc closing the job drawer keeps the selection');
 });
