@@ -168,13 +168,43 @@
 
   window.__jobadabraPageText = () => clean(document.body?.innerText || '').slice(0, 12000);
 
-  window.__jobadabraCheckboxQuestions = () => {
-    const groups = {};
-    for (const b of D.all('input[type=checkbox]')) {
-      const q = questionOf(b);
-      if (q && visible(b)) (groups[q] ||= []).push(labelOf(b));
+  // Identify the question by its controls' container or shared name, never by its displayed words.
+  const groupIds = new WeakMap(), usedGroupIds = new Set();
+  const checkboxVisible = box => visible(box) && !box.disabled && !window.__jobadabraReadBack.hiddenAway(box);
+  const checkboxGroups = () => {
+    const grouped = new Map();
+    for (const box of D.all('input[type=checkbox]').filter(checkboxVisible)) {
+      const root = box.getRootNode(), group = window.__jobadabraOptionGroups.groupOf(box, root);
+      if (!group || group.options.some(option => option.type !== 'checkbox')) continue;
+      const anchor = group.options.find(option => option.form === box.form && option.getRootNode() === root);
+      if (!anchor) continue;
+      if (!grouped.has(anchor)) grouped.set(anchor, {box: group.box, boxes: []});
+      grouped.get(anchor).boxes.push(box);
     }
-    return Object.entries(groups).filter(([, options]) => options.length > 1).map(([question, options]) => ({question, options}));
+    return grouped;
+  };
+  const checkboxGroupField = (anchor, question) => {
+    if (!groupIds.has(anchor)) {
+      const base = `group:${question}`;
+      let field = base, suffix = 1;
+      while (usedGroupIds.has(field)) field = `${base}:${++suffix}`;
+      groupIds.set(anchor, field);
+      usedGroupIds.add(field);
+    }
+    return groupIds.get(anchor);
+  };
+  window.__jobadabraCheckboxQuestions = () => {
+    const fields = [], required = window.__jobadabraRequired;
+    for (const [anchor, {box, boxes}] of checkboxGroups()) {
+      const question = questionOf(boxes[0]);
+      if (!question || boxes.length < 2 || boxes.some(option => option.dataset.jobadabraCategory === 'legal' || LEGAL.test(`${question} ${labelOf(option)}`))) continue;
+      fields.push({field: checkboxGroupField(anchor, question), question, label: question, type: 'checkbox-group',
+        options: [...new Set(boxes.map(labelOf))], multiple: true, boxes, members: boxes.map(option => option.id || option.name),
+        filled: boxes.some(option => option.checked), legal: false,
+        required: box?.getAttribute('aria-required') === 'true' || titleRequired(fieldsetTitle(box)) ||
+          titleRequired(box && window.__jobadabraOwnName(box)?.el) || titleRequired(required.rowTitle(boxes[0])) || boxes.some(required.marked)});
+    }
+    return fields;
   };
   Object.assign(window.__jobadabraFillKit, {PROFILE_LABELS, TEXT_TYPES, aliasFor, phoneParts});
 })();

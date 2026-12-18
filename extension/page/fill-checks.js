@@ -7,16 +7,27 @@
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, visible, labelOf, questionOf} = window.__jobadabraFillKit;
 
-  // A group of checkboxes that is one question ("How did you hear about us?": LinkedIn / Careers website / …): tick the option whose label best matches the answer (exact, then contained either way, then shared words).
-  const pickCheckboxOption = (question, answer) => {
-    const boxes = Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === question);
-    if (!boxes.length || LEGAL.test(question)) return null;
+  // Match one requested choice against the group's visible options, then read back the result.
+  const checkGroupOption = (boxes, answer) => {
     const want = norm(answer), words = want.split(/\W+/).filter(w => w.length > 3);
+    if (!want) return false;
     const score = b => { const l = norm(labelOf(b)); return l === want ? 3 : (l.includes(want) || want.includes(l)) ? 2 : words.some(w => l.includes(w)) ? 1 : 0; };
     const best = boxes.reduce((a, b) => (score(b) > score(a) ? b : a), boxes[0]);
-    if (!score(best)) return false;
+    if (!best.isConnected || best.disabled || !score(best)) return false;
     if (!best.checked) (globalThis.__jobadabraPress?.(best) || best.click());
     return best.checked;
+  };
+
+  // Multiple choices use the answer protocol's same separator as a multi-select menu.
+  const pickCheckboxOption = (field, answer) => {
+    const group = window.__jobadabraCheckboxQuestions().find(each => each.field === field);
+    if (!group) return null;
+    const choices = String(answer).split(' && ').map(choice => choice.trim()).filter(Boolean);
+    let allChecked = choices.length > 0;
+    for (const choice of choices) {
+      if (!checkGroupOption(group.boxes, choice)) allChecked = false;
+    }
+    return allChecked;
   };
 
   // The fixed answer of a two-state control is "checked" or "unchecked" (app-core/src/extension.js); yes/true and no/false are the same two, spelled the other way.

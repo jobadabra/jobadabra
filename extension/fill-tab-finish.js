@@ -1,6 +1,6 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
-import {apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
+import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
 import {decide} from './log.js';
@@ -71,25 +71,75 @@ export async function chooseFillMenus({tab, config, summary, debug, onStep, step
   }
 }
 
+// The meter names the open questions separately from eligibility or other form checks.
+function questionStep(fields, {withKit, known}) {
+  const required = fields.filter(field => field.required).length, optional = fields.length - required;
+  const counts = [required && `${required} required`, optional && `${optional} optional`].filter(Boolean).join(' and ');
+  if (!known) return 'AI is checking the form…';
+  if (!counts) return withKit ? 'AI is checking the remaining fields…' : "AI is checking you're eligible…";
+  const questions = fields.length === 1 ? 'question' : 'questions';
+  return `AI is answering ${counts} ${questions}${withKit ? '…' : " and checking you're eligible…"}`;
+}
+
+// Pair the earlier ask with the current form. A regenerated id needs one matching question on each read.
+function pendingQuestions(before, form) {
+  const current = new Map(form.map(field => [field.field, field]));
+  return new Map(before.flatMap(field => {
+    const read = current.get(field.field);
+    if (read) return [[field.field, read]];
+    const sameQuestion = row => row.label === field.label && answerFieldType(row) === field.type;
+    if (!field.label || before.filter(sameQuestion).length !== 1) return [];
+    const matches = form.filter(sameQuestion);
+    return matches.length === 1 && !before.some(row => row.field === matches[0].field) ? [[field.field, matches[0]]] : [];
+  }));
+}
+
+// Send contact corrections to the page planner, which owns the check for user edits.
+function applicableAnswers(answers, questions, contactFields) {
+  return answers.flatMap(answer => {
+    const field = questions.get(answer.field);
+    if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
+    return [{...answer, field: field.field, question: answer.question || field.label, source: 'Claude (on the page)'}];
+  });
+}
+
+// Store answers only after a readable form confirms where they belong, and keep the first fill on an eligibility stop.
+async function finishEligibility({tab, config, cacheKey, summary, force, later}, ai, form) {
+  if (form) await chrome.storage.session.set({[cacheKey(tab)]: {url: tab.url.split('#')[0], ai, test: !!config.testMode, asked: later.map(field => field.field)}});
+  // Settings → "Check eligibility before filling" off (for testing): fill regardless. Not eligible: what is filled stays (owner, 11 Oct 2026), the rest waits;
+  // the first pass's rows go with the stop, so its fields are logged as on every other end (the smoke counted them as none, 11 Oct 2026).
+  if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
+}
+
 // Awaits the later answer and applies it; errors leave the first pass in place.
 export async function fillLaterAnswers(run) {
-  const {tab, config, later, useAI, withKit, pendingAI, force, summary, onStep, step, debug, askAnswers, cacheKey, useRemembered} = run;
+  const {tab, config, useAI, withKit, pendingAI, onStep, step, debug, askAnswers, useRemembered,
+    readForm, openQuestions, kitAnswers, me} = run;
   let {ai, aiError} = run;
-  // With a kit: the questions it doesn't cover, answered by Claude now that the rest is already on the page.
-  if (!(later.length && useAI)) return;
-  onStep(withKit ? `AI is answering ${later.length} more question${later.length === 1 ? '' : 's'}…`
-    : `AI is answering ${later.length} question${later.length === 1 ? '' : 's'} and checking you're eligible (usually 10–30 s)…`);
+  const before = run.later;
+  if (!(before.length && useAI)) return;
   try {
-  ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later));
-  step('AI answered (after the fill)');
-  if (!withKit) {
-    await chrome.storage.session.set({[cacheKey(tab)]: {url: tab.url.split('#')[0], ai, test: !!config.testMode, asked: later.map(f => f.field)}});
-    // Settings → "Check eligibility before filling" off (for testing): fill regardless. Not eligible: what is filled stays (owner, 11 Oct 2026), the rest waits;
-    // the first pass's rows go with the stop, so its fields are logged as on every other end (the smoke counted them as none, 11 Oct 2026).
-    if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
-  }
-  const extra = useRemembered(ai.answers.filter(a => later.some(f => f.field === a.field)).map(a => ({...a, question: a.question || later.find(f => f.field === a.field)?.label, source: 'Claude (on the page)'})));
-  if (extra.length) return await fillExtraAnswers(run, ai, extra);
+    const form = await readForm(tab).catch(() => null);
+    if (!form) {
+      aiError = 'the form could not be read after the first fill';
+      debug.errors.push(aiError);
+      // Kit requests start from a fresh form; only the no-kit path has an early request to await.
+      if (withKit || !pendingAI) return;
+    }
+    const byField = new Map((form || []).map(field => [field.field, field]));
+    // The kit has had its go. An in-flight ask uses the current fields to count and apply its answers.
+    const later = withKit ? (await openQuestions(tab, form, kitAnswers, me, config)).open : [];
+    if (withKit && !later.length) return;
+    if (withKit) debug.sentToClaude = later.map(field => field.field);
+    const questions = withKit ? new Map(later.map(field => [field.field, byField.get(field.field)])) : pendingQuestions(before, form || []);
+    const counted = [...questions.values()].filter(field => field && !field.filled && !field.legal);
+    onStep(questionStep(counted, {withKit, known: !!form}));
+    ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later));
+    step('AI answered (after the fill)');
+    const stopped = withKit ? null : await finishEligibility(run, ai, form);
+    if (stopped) return stopped;
+    const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields));
+    if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
     if (error.dropped) debug.errors.push(`Claude (after the fill): ${error.message}`);   // not an AI failure: nothing to tell the person
     else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); }
@@ -159,11 +209,11 @@ async function logFillAttempts(tab, inPage) {
 }
 
 // Marks and records the settled fill, then arms the same late-retype record update.
-export async function reportFill({tab, config, summary, debug, later, ai, aiError, useAI, withKit, startedAt, me, inPage, event, job, snapshots}) {
+export async function reportFill({tab, config, summary, debug, ai, aiError, useAI, withKit, startedAt, me, inPage, event, job, snapshots}) {
   // One anonymous record of this fill for the learning digest (fill-card.js: counts and fixed words), and its id on the page so
   // the panel can add, at Submit, what you answered yourself.
   summary.card = fillCard({id: crypto.randomUUID(), trace: summary.trace || [], form: debug.form || [],
-    sent: [...(debug.sentToClaude || []), ...later.map(f => f.field)], ai, aiError, useAI, kit: withKit, version: debug.version, startedAt});
+    sent: debug.sentToClaude || [], ai, aiError, useAI, kit: withKit, version: debug.version, startedAt});
   await markCauses(inPage, tab.id, summary.card);   // each left control carries its cause for the panel (ladder/control-marks.js)
   // Only into the page this fill filled: a tab that moved on (the sign-up's form) shows another page, whose own fill writes its own mark (extension/one-fill.js).
   if (stillOnPage(tab.url, await addressNow(tab.id))) await inPage(tab.id, markCardId, [summary.card.id]).catch(() => {});

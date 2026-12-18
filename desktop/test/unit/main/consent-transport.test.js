@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {pickChoice} from '../../../lib/server-pages.js';
+import {answerFieldType} from '../../../../extension/flow.js';
 
 const flow = fs.readFileSync(new URL('../../../../extension/flow.js', import.meta.url), 'utf8');
 const body = flow.slice(flow.indexOf('async function openQuestions('), flow.indexOf('// Claude\'s answers for a fill'));
-const openQuestions = new Function('inPage', `${body}; return openQuestions;`)(async () => []);
+const openQuestions = new Function('inPage', 'answerFieldType', `${body}; return openQuestions;`)(async () => [], answerFieldType);
 
 test('AI reads native and custom legal controls with a kit; completed and file controls stay out', async () => {
   const rows = [

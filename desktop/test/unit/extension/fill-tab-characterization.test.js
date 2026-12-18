@@ -23,9 +23,12 @@ async function run(options = {}, scenario = {}) {
   let fillCount = 0;
   const record = (name, value) => { calls.push(name); return value; };
   const page = {
-    __jobadabraDescribeForm: settled => record(settled ? 'settled form' : 'form', structuredClone(settled ? scenario.finalForm ?? [] : form)),
+    __jobadabraDescribeForm: settled => {
+      if (!settled && fillCount && scenario.rereadError) throw new Error('fixture form disappeared');
+      return record(settled ? 'settled form' : 'form', structuredClone(settled ? scenario.finalForm ?? [] : fillCount ? scenario.afterFirst ?? form : form));
+    },
     __jobadabraCheckboxQuestions: () => [],
-    __jobadabraProfileEntries: () => record('profile fields', []),
+    __jobadabraProfileEntries: () => record('profile fields', scenario.profileEntries || []),
     __jobadabraPageText: () => record('page text', 'Fictional posting'),
     __jobadabraControls: {fingerprints: () => record('fingerprints', scenario.prints || [])},
     __jobadabraUpload: {cvCandidates: () => record('upload titles', scenario.titles || [])},
@@ -115,7 +118,7 @@ test('no kit: ask before the first fill, await afterwards, then fill only the AI
   assert.ifError(got.error);
   assert.deepEqual(got.calls.filter(item => ['fill', '/extension/answer', 'cache', 'page text'].includes(item)), ['cache', 'page text', 'fill', '/extension/answer', 'fill']);
   assert.deepEqual(got.fills, [[[], PROFILE, RESUME, '', true], [[{...AI.answers[0], question: 'Availability', source: 'Claude (on the page)'}], {}, null, 'AI letter', true]]);
-  assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…', "AI is answering 1 question and checking you're eligible (usually 10–30 s)…"]);
+  assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…', "AI is answering 1 required question and checking you're eligible…"]);
   assert.deepEqual(got.session['fill:719'], {url: 'https://forms.example.test/apply', ai: AI, test: false, asked: ['q']});
   assert.equal(got.result.filled, 3); assert.equal(got.result.usd, 0.02); assert.equal(got.result.coverLetter, 'AI letter');
   assert.deepEqual(got.run.debug.steps.map(item => item.step), ['read the form', 'filled the page', 'AI answered (after the fill)', "filled the AI's answers"]);
@@ -136,7 +139,7 @@ test('hasKit with no matching answers fills first and asks later without the eli
   assert.deepEqual(got.calls.filter(item => ['fill', '/extension/answer'].includes(item)), ['fill', '/extension/answer', 'fill']);
   assert.equal(got.fills[1][3], ''); assert.equal(got.result.ineligible, undefined);
   assert.equal(got.session['fill:719'], undefined);
-  assert.equal(got.steps[2], 'AI is answering 1 more question…');
+  assert.equal(got.steps[2], 'AI is answering 1 required question…');
 });
 
 const cached = ai => ({'fill:719': {url: 'https://forms.example.test/apply', ai, test: false, asked: ['q']}});
@@ -226,4 +229,66 @@ test('dropdowns on uses the shared debugger turn even when no menu is armed', as
   const got = await run({useAI: false}, {filling: {clickDropdowns: true}});
   assert.ifError(got.error); assert.deepEqual(got.steps, ['Reading the form…', 'Filling the form…', 'Choosing the drop-down answers…']);
   assert.deepEqual(got.run.debug.steps.map(item => item.step), ['filled the page', 'clicked dropdowns']);
+});
+
+test('an early ask keeps its eligibility result but skips fields filled on the first pass', async () => {
+  const optional = {field: 'opt', label: 'Extra details', type: 'text', required: false};
+  const got = await run({}, {form: [QUESTION, optional], afterFirst: [{...QUESTION, filled: true}, optional]});
+  assert.ifError(got.error);
+  assert.deepEqual(got.requests.filter(item => item.path === '/extension/answer').map(item => item.body.fields.map(row => row.field)), [['q', 'opt']]);
+  assert.equal(got.steps[2], "AI is answering 1 optional question and checking you're eligible…");
+  assert.equal(got.fills.length, 1, 'the result for a newly filled field must not overwrite it');
+  assert.equal(got.result.aiEligible, true);
+});
+
+
+test('a failed post-fill read reports why no answers were applied and preserves the eligibility result', async () => {
+  const got = await run({}, {rereadError: true});
+  assert.ifError(got.error);
+  assert.equal(got.result.aiEligible, true);
+  assert.equal(got.result.aiError, 'the form could not be read after the first fill');
+  assert.equal(got.fills.length, 1);
+  assert.equal(got.requests.filter(item => item.path === '/extension/answer').length, 1);
+  assert.equal(got.session[`fill:${TAB.id}`], undefined);
+});
+
+test('a pending answer follows one regenerated field ID and leaves duplicate labels alone', async () => {
+  const other = {field: 'u', label: 'Project code', type: 'text'};
+  const got = await run({}, {form: [QUESTION, other], afterFirst: [
+    {...QUESTION, field: 'q-new'}, {...other, field: 'u-new'}, {...other, field: 'u-other'},
+  ], ai: {...AI, answers: [...AI.answers, {field: 'u', value: 'Fabricated code'}]}});
+  assert.ifError(got.error);
+  assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
+  assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q-new', 'Soon']]);
+  assert.equal(got.requests.filter(item => item.path === '/extension/answer').length, 1);
+});
+
+test('a pending contact correction reaches the page ownership check without raising the open count', async () => {
+  const contact = {field: 'contact-name', label: 'Preferred First & Last Name', type: 'text'};
+  const correction = {field: contact.field, value: 'Ada Tester', use: 'fill', category: 'contact'};
+  const got = await run({}, {form: [QUESTION, contact], afterFirst: [QUESTION, {...contact, filled: true}],
+    profileEntries: [{field: contact.field}], ai: {...AI, answers: [...AI.answers, correction]}});
+  assert.ifError(got.error);
+  assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
+  assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q', 'Soon'], ['contact-name', 'Ada Tester']]);
+});
+
+test('a pending custom dropdown answer follows the regenerated custom control', async () => {
+  const custom = {...QUESTION, type: 'select', custom: true, options: ['Soon', 'Later']};
+  const native = {...custom, field: 'q-native', custom: false};
+  const got = await run({}, {form: [custom], afterFirst: [{...custom, field: 'q-custom'}, native]});
+  assert.ifError(got.error);
+  const asks = got.requests.filter(item => item.path === '/extension/answer');
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].body.fields[0].type, 'combobox');
+  assert.equal(got.steps[2], "AI is answering 1 required question and checking you're eligible…");
+  assert.deepEqual(got.fills[1][0].map(({field, value}) => [field, value]), [['q-custom', 'Soon']]);
+});
+
+test('a failed kit reread reports the form error without starting an answer request', async () => {
+  const got = await run({hasKit: true}, {rereadError: true});
+  assert.ifError(got.error);
+  assert.equal(got.result.aiError, 'the form could not be read after the first fill');
+  assert.equal(got.fills.length, 1);
+  assert.equal(got.requests.filter(item => item.path === '/extension/answer').length, 0);
 });
