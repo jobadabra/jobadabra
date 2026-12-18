@@ -250,7 +250,7 @@ export async function openForm(item, button) {
   return result?.went === 'none' ? reopenClosedTab(item, button) : result;
 }
 
-// Why (18 Dec 2026, QA N04): an owned session uses its live preview and never falls through to the Chrome reopen path.
+// Why (18 Dec 2026, QA N04 and #4894 review): reveal the owned preview, and report an unavailable tab without reopening the posting.
 function showHeldResult(item, result, label = '') {
   if (result?.went === 'window') {
     toastMessage(t('helperFlow.inWindowTitle'), '', sessionPlace(item), 'info');
@@ -260,7 +260,7 @@ function showHeldResult(item, result, label = '') {
   if (result.taken) {
     shared.revealHeldPreview?.(item.id);
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
-  } else toastMessage(t('pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+  } else toastMessage(t(result.unavailable ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
   return true;
 }
 // What this page holds from the session's form tab: rows you handled, the form's progress, the stuck flag, Claude's question.

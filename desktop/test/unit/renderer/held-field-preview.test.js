@@ -20,9 +20,10 @@ doc.getElementById = id => {
   return node;
 };
 const calls = [];
+let focusResult = {taken: true, went: 'live', found: true};
 globalThis.window.pilot = new Proxy({
   state: async () => ({settings: {}}),
-  reviewFocus: async (id, label) => { calls.push(['focus', id, label]); return {taken: true, went: 'live', found: true}; },
+  reviewFocus: async (id, label) => { calls.push(['focus', id, label]); return focusResult; },
   liveOpen: async id => { calls.push(['open', id]); return {ok: true}; },
   livePage: async () => ({open: true}),
   sessionReopen: async () => assert.fail('a held form must never be reopened in Chrome'),
@@ -57,4 +58,13 @@ test('Show it opens and expands the preview without a second Watch live press', 
   assert.equal(preview.classList.contains('is-watching'), true);
   assert.equal(preview.classList.contains('is-expanded'), true);
   assert.deepEqual(calls, [['open', 'held']]);
+});
+
+test('an unavailable held tab gives a specific message without opening another form', async t => {
+  calls.length = 0;
+  focusResult = {taken: false, went: 'live', unavailable: true};
+  t.after(() => { focusResult = {taken: true, went: 'live', found: true}; });
+  await showInForm(item, 'Work location');
+  assert.deepEqual(calls, [['focus', 'held', 'Work location']]);
+  assert.match(doc.getElementById('toasts').textContent, /Form tab not found/);
 });

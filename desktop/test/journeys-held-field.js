@@ -51,3 +51,14 @@ test('scenario: a held form reconnects to its existing browser before the app ha
     ['reveal', held.id, 'Notice period'],
   ]);
 });
+
+test('scenario: a cold reveal reports when its held browser is unavailable and leaves the handoff alone', async () => {
+  const item = {id: 'closed', url: 'https://jobs.example.test/closed', background: {state: 'ready_for_review'}};
+  const controller = createBackgroundApplyController({}, {
+    terminals: {record: id => id === item.id ? item : null},
+    store: {handoff: () => assert.fail('there is no page to hand over')},
+    browser: {start: async () => null, reveal: () => assert.fail('there is no attached browser')},
+    port: 4242, token: () => 'fictional',
+  });
+  assert.deepEqual(await controller.reveal(item.id, 'Location'), {ok: false, unavailable: true});
+});
