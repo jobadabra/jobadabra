@@ -34,13 +34,30 @@ const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_upd
 export const finishedHandoff = state => state?.state === 'needs_user_handoff' && !state.attempt && FINISHED_REASONS.has(state.reason);
 const readState = text => { try { const state = JSON.parse(text || '{}'); return state?.version === 1 ? state : null; } catch { return null; } };
 
+const CALLS = 3;   // store calls in flight at once (see `ask`)
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
 export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false} = {}) {
-  let tail = Promise.resolve();
-  const serial = work => { const result = tail.then(work); tail = result.catch(() => {}); return result; };
-  const ask = (entity, method, args = {}) => call(storage, entity, method, args);
+  // At most CALLS store calls at once across jobs: each starts the engine, and a Notion store paces ~3 requests a second for every process (src/notion/pace.py); more in flight only queue there (coordinator 27).
+  let running = 0; const waiting = [];
+  const slot = () => (running < CALLS ? (running++, Promise.resolve()) : new Promise(go => waiting.push(go)));
+  const free = () => { const next = waiting.shift(); if (next) next(); else running--; };
+  const ask = async (entity, method, args = {}) => { await slot(); try { return await call(storage, entity, method, args); } finally { free(); } };
   const appOf = async url => { const app = await ask('applications', 'get', {url}); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); return app; };
+  // One chain per Application record: each step reads a job's state and writes it back with no other step of that job between, while other jobs go on.
+  // Why (owner's app.log, 18 Dec 2026, via coordinator 27): one chain for every job reopened the 7 kept forms one at a time (~8 s each, 56 s) and held the browser's poll 78 s behind them.
+  // The record is looked up before the chain (a read; its id never changes); the state is read inside it. `reserve` also takes PRESS: the LinkedIn turn counts presses across jobs.
+  const tails = new Map(), PRESS = Symbol('press');
+  const chain = (keys, work) => {
+    const before = Promise.all(keys.map(key => tails.get(key)));
+    const result = before.then(work), done = result.catch(() => {});
+    for (const key of keys) tails.set(key, done);
+    done.then(() => { for (const key of keys) if (tails.get(key) === done) tails.delete(key); });
+    return result;
+  };
+  /** The job's own chain (and `PRESS` when `press`): `work(app)` runs after every earlier step of that job, never beside one. */
+  const serial = async (url, work, press = false) => { const app = await appOf(url); return chain(press ? [app.id, PRESS] : [app.id], () => work(app)); };
+  const pressing = (url, work) => serial(url, work, true);   // a press permit: one at a time across jobs (the LinkedIn turn and its count)
   const load = async app => readState(await ask('applications', 'section', {app_id: app.id, name: BACKGROUND_SECTION}));
   const save = async (app, state) => { await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
@@ -57,13 +74,12 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** -> whether the run held for this job's address ended without an answer, so a new application starts afresh (never a CAPTCHA or an unknown-submit hand-off, which stay with the person). */
   async function ended(url) {
-    return serial(async () => { const app = await appOf(url); return endedRun(app, await load(app)); });
+    return serial(url, async app => endedRun(app, await load(app)));
   }
   /** `held(session)`: whether this app still has that session's card; without it (the cloud's path) a stored run is always taken as live. */
   async function queue(url, session, mode, config, held = null) {
-    return serial(async () => {
-      if (!['fill', 'auto'].includes(mode)) throw new Error('Unknown background Apply mode');
-      const app = await appOf(url);
+    if (!['fill', 'auto'].includes(mode)) throw new Error('Unknown background Apply mode');
+    return serial(url, async app => {
       let old = await load(app);
       // Why (13 Dec 2026, live test): a form filled in an earlier run of the app, whose session is gone (a new install, another computer, a cleared list), still read "ready for review" here. The start-up sweep hands over only
       // the sessions it has, so Apply said "Started", filled nothing and showed a closed page. Nothing was pressed: that run ended with its browser, as after a quit, and the job starts afresh below.
@@ -84,8 +100,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function claim(url, session, owner) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!owner || !state || state.session !== session || state.manualOverride || state.state === 'cloud' || (state.owner && state.owner !== owner)) return {ok: false};
       if (state.state !== 'queued') return {ok: own(state, session, owner), state};
       const next = await save(app, {...state, owner, state: 'preflight', launchedAt: now()});
@@ -93,8 +109,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function handoff(url, session, owner, reason = 'needs_user') {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session || state.state === 'receipt_confirmed') return {ok: false};
       // Why (14 Dec 2026, live check): a job already handed over (a bot check, an unsure fill) kept that reason when the person cancelled it, and after a restart the Cancel was refused for another browser's id, so it could never
       // be applied to again. Their Cancel ends it, whichever browser ran it; a press that may have arrived does not end.
@@ -105,8 +121,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function ready(url, session, owner, proof) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
       if (!proofOk(proof, state.mode === 'auto')) return manual(app, state, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
@@ -119,8 +135,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function checkpoint(url, session, owner, proof) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
       if (proof?.answer !== 'ready' || proof.step !== 'middle' || proof.requiredComplete !== true || proof.safe !== true || (state.mode === 'auto' && proof.pageCurrent !== true)) return manual(app, state, 'incomplete_or_uncertain');
@@ -128,8 +144,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function reserve(url, session, owner, proof, config) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return pressing(url, async app => {
+      const state = await load(app);
       const deny = reason => ({submit: false, reason, state: state?.state || ''});
       if (!own(state, session, owner) || state.mode !== 'auto' || state.manualOverride || HELD.has(state.state)) return deny('manual_or_already_attempted');
       const stop = async reason => { const next = await manual(app, state, reason); return {submit: false, reason, state: next.state}; };
@@ -164,8 +180,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function receipt(url, session, attempt, confirmed) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session || !attempt || state.attempt !== attempt || !state.submittedAt) return {ok: false};
       if (confirmed !== true) return manual(app, state, 'submission_outcome_unknown');
       return save(app, {...state, state: 'receipt_confirmed', receiptAt: now()});
@@ -192,8 +208,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
   async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false} = {}) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session) return null;
       if (quit) {
         const recovered = await recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate});
@@ -218,8 +234,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     manualOverride: false, reason: '', handoffAt: 0});
   /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again to be refilled from its kept form. -> the saved state, or null (not restorable, another session's). */
   async function restore(url, session) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       return state?.session === session && restorable(state) ? requeue(app, state) : null;
     });
   }
@@ -228,14 +244,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * Why (coordinator 27, 18 Dec 2026, live): the button said nothing and started nothing, because the held hand-off still answered `queue` as live. -> the saved state, or null (another session's, a bot check, a press).
    */
   async function endHandoff(url, session) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       return state?.session === session && keptHandoff(state) ? save(app, {...state, reason: 'stopped', handoffAt: now()}) : null;
     });
   }
   async function notSent(url) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown') return null;
       if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
         await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
@@ -244,8 +260,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     });
   }
   async function humanReceipt(url, session, owner, pressedAt) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!own(state, session, owner) || !Number.isFinite(pressedAt) || pressedAt < state.queuedAt || realNow() - pressedAt > 15 * 60000) return {ok: false};
       return save(app, {...state, state: 'receipt_confirmed', humanSubmittedAt: pressedAt, receiptAt: realNow()});
     });
@@ -255,16 +271,16 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * The item keeps its own stamp (mode, chosenAt, autoConfirmedAt); the Mac then never claims, readies or reserves it again, and the next start's quit sweep leaves it (state is not BEFORE_PRESS).
    */
   async function sendToCloud(url, session) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state)) return null;
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }
   /** cs 4/4: a send that failed puts the item back where it was (the Mac stays on at a lock or sleep and goes on, a quit hands it over at the next start as before). -> the restored state, or null (not a cloud item). */
   async function unsend(url, session) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session || state.state !== 'cloud' || !BEFORE_PRESS.has(state.was)) return null;
       const {was, cloudAt: _sentAt, ...rest} = state;
       return save(app, {...rest, state: was});
@@ -276,8 +292,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * (the Stop and the press crossed): never hidden; a refusal after a Stop changes nothing.
    */
   async function fromCloud(url, session, outcome) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       if (!state || state.session !== session || state.receiptAt) return null;
       const pressed = ['submitted', 'unknown'].includes(outcome?.state);
       if (state.state !== 'cloud' && !(pressed && state.state === 'needs_user_handoff' && !state.attempt && state.cloudAt > 0)) return null;

@@ -245,8 +245,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!givenOwner || givenOwner !== owner) return {ok: false, jobs: [], checks: []};
     await handOverAll(heldOpen, {quit: true});   // a poll before the start-up sweep checks the persisted restart state before it can issue a command
     const open = terminals.list().filter(item => item.background && !item.outcome && !unsaved.has(item.id));   // a held job whose hand-over write threw is never continued (Gitar on #2598); the next poll tries again
-    const found = [];
-    for (const item of open) found.push([item, await alone(item, () => stateForPoll(item))]);
+    const found = await Promise.all(open.map(async item => [item, await alone(item, () => stateForPoll(item))]));   // read side by side, in list order: each touches only its own job (its store chain, its cache entry); 7 in a row took ~21 s a poll
     await linkedin.settle(found, markManual);   // Why (13 Nov 2026, owner: "Today's browser (Recommended)"): before any launch, so a LinkedIn job never opens signed out or while paused
     // Why (5 Nov 2026, owner: "We want to be able to run 10 sessions in parallel, headless, and being very performant"; plan decision 3, "all of a batch, up to 10";
     // replaces #2646's one job at a time): every queued job fills at once, each in its own hidden window (extension/background-session.mjs). A job already claimed
@@ -312,10 +311,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every filled form it held is queued again (Full automation as Background: it waits at Ready). -> true, for the health check.
   async function restoreOpen() {
-    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url))) {
-      const state = await store.restore(item.url, item.id).catch(() => null);
-      if (state) restored(item, state);
-    }
+    // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
+    await Promise.all(terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url)).map(async item => { const state = await store.restore(item.url, item.id).catch(() => null); if (state) restored(item, state); }));
     return true;
   }
   /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
@@ -323,7 +320,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Hands to the person every background job of `fits` the interrupted check accepts; returns their session ids.
   async function handOverAll(fits, options) {
     const handed = [], told = options.quit && updatedStart ? {...options, updated: true} : options;   // Why (7 Nov 2026, review): a poll can reach a held job before the start-up sweep; both say "updated"
-    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry))) if (await handOverInterrupted(item, told)) handed.push(item.id);
+    const items = terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry));   // side by side, as restoreOpen
+    (await Promise.all(items.map(item => handOverInterrupted(item, told)))).forEach((state, i) => { if (state) handed.push(items[i].id); });
     return handed;
   }
   let updatedStart = false, updateInterrupted = new Set();
