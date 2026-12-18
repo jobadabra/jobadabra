@@ -286,7 +286,9 @@ export function renderJobsSuggestions() {
   const entries = barEntries(!lastArgs && focusUnavailable ? found.filter(entry => LOCAL.has(entry.kind)) : found);
   const view = barView({focusRead: Boolean(lastArgs) || (focusUnavailable && entries.length > 0), unavailable: focusUnavailable, kept: keptBlock('jobs-suggestions'), entries});
   const open = barOpen && view.rest > 0;
-  const shorts = view.rows ? entries.map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
+  // QA #21: optional suggestions are folded into their own counter; the line names them only when nothing else is there.
+  const named = entries.some(entry => entry.kind !== 'suggestions') ? entries.filter(entry => entry.kind !== 'suggestions') : entries;
+  const shorts = view.rows ? named.map(entry => entry.short || copyField(entry, 'title')) : view.shorts;
   const dots = view.rows ? groupDots(entries) : view.dots;
   show(bar, view.shown);
   // Owner, 8 Dec 2026: "clicking anywhere on this bar it should expand/collapse" and "make `show less` better": the row stays as the bar's header in both
@@ -324,10 +326,11 @@ function fitSummary(shorts) {
   line.title = shorts.join(' · ');
 }
 
-// A group's count dot; its words are the tooltip ("2 block applying"); a click opens the bar at that group.
+// A group's counter: its number, the short word of what it counts, the full words as tooltip ("2 block applying"); a click opens the bar at that group.
 let openAt = '';
-function groupDot({group, tone, count, text}) {
-  const dot = el('button', `attention-dot nav-badge tone-${tone}`, String(count));
+function groupDot({group, tone, count, text, word}) {
+  const dot = el('button', 'attention-dot');
+  dot.append(el('span', `nav-badge tone-${tone}`, String(count)), ...(word ? [el('span', 'attention-word', word)] : []));   // QA #21: the number says what it counts, not only by its colour
   dot.type = 'button';
   dot.title = text;
   dot.setAttribute('aria-label', text);

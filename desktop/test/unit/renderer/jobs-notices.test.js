@@ -64,6 +64,11 @@ test('the folded row: one line of short words, most urgent first, cut with "+N m
   assert.deepEqual(groupDots(entries).map(dot => [dot.group, dot.tone, dot.count, dot.text]),
     [['blocks', 'bad', 2, '2 block applying'], ['improves', 'warn', 3, '3 improve results'], ['suggestions', 'info', 2, '2 suggestions']]);
   assert.deepEqual(groupDots(barEntries([row('details')])).map(dot => dot.group), ['improves'], 'a group with nothing has no dot');
+  // QA #21: each counter says what it counts beside its number, not only by its colour.
+  assert.deepEqual(groupDots(entries).map(dot => dot.word), ['blocking', 'to improve', 'suggestions']);
+  assert.deepEqual(groupDots(barEntries([row('details')])).map(dot => dot.word), ['to improve']);
+  assert.match(read('renderer/pages/focus-suggestions.js'), /el\('span', 'attention-word', word\)/, 'the word is drawn in the counter');
+  assert.match(read('renderer/pages/focus-suggestions.js'), /entries\.some\(entry => entry\.kind !== 'suggestions'\) \? entries\.filter\(entry => entry\.kind !== 'suggestions'\)/, 'the summary leaves the optional suggestions to their counter');
   assert.deepEqual([toggleWords(false), toggleWords(true)], ['Show all ▾', 'Show less ▴']);
 });
 
