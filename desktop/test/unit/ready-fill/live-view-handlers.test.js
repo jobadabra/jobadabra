@@ -122,13 +122,14 @@ test('a file comes only from the person\'s CV or the app\'s own Open dialog, nev
 });
 
 // The app's Submit (owner's live view design, 28 Oct 2026): the person's press on the page's own sending button, off while a required field is empty.
-function submitRig({control = 'Envoyer', facts = {fields: 3, filled: 3, left: [], active: ''}, pressed = {ok: true}} = {}) {
-  const handles = new Map(), presses = [], detached = [], logs = [];
+// `hold(press)`: the controller's held press (store.personPress); by default it presses.
+function submitRig({control = 'Envoyer', facts = {fields: 3, filled: 3, left: [], active: ''}, pressed = {ok: true}, hold = press => press()} = {}) {
+  const handles = new Map(), presses = [], detached = [], logs = [], held = [];
   registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: () => {}, dialog: {}, log: (...args) => logs.push(args),
-    page: async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), submitControl: async id => (id === 's1' ? control : ''),
+    page: async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), submitControl: async (id, press) => (press ? (held.push(id), hold(press)) : id === 's1' ? control : ''),
     openCdp: async url => ({url, detach: async () => detached.push(url)}),
     core: {pageFacts: async () => facts, pressText: async (_cdp, text) => { presses.push(text); return pressed; }}});
-  return {presses, detached, logs, submit: id => handles.get('liveSubmit')(null, id)};
+  return {presses, detached, logs, held, submit: id => handles.get('liveSubmit')(null, id)};
 }
 test('Submit presses the button the form judge named, only when the page has no required field left, and lets the page go', async () => {
   const s = submitRig();
@@ -152,6 +153,15 @@ test('Submit presses nothing without the judge\'s ready, without a held tab, on 
   const handles = new Map();
   registerLiveViewHandlers({DEMO: true, storage: {path: n => n}, ipcMain: {handle: (n, fn) => handles.set(n, fn)}, toWindow: () => {}, dialog: {}, page: async () => 'ws://x', submitControl: async () => 'Envoyer'});
   assert.equal((await handles.get('liveSubmit')(null, 's1')).ok, false);
+});
+test('the Send goes through the held press (A13): a form already pressed or handed over presses nothing and says so', async () => {
+  const s = submitRig();
+  await s.submit('s1');
+  assert.deepEqual([s.held, s.presses], [['s1'], ['Envoyer']], 'the click happens inside the held press');
+  const again = submitRig({hold: async () => ({ok: false, why: 'not_ready'})});
+  const refused = await again.submit('s1');
+  assert.equal(refused.ok, false); assert.match(refused.error, /already sent/);
+  assert.deepEqual(again.presses, [], 'never pressed twice');
 });
 test('a covered or vanished button is said in words the person can act on', async () => {
   assert.match((await submitRig({pressed: {ok: false, why: 'covered'}}).submit('s1')).error, /covers/);
