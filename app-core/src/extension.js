@@ -477,9 +477,8 @@ export async function handleExtension(request, env) {
     if (request.method === 'POST' && url.pathname === '/extension/applied') {
       const { url: job, why, evidence } = await request.json().catch(() => ({}));
       if (!job || !/^https?:\/\//.test(job)) return json({ error: 'url is required' }, 400);
-      // What decided this, and on what evidence. The extension sends it (background.js checkSubmitted); it goes to
-      // the app's log with markApplied, or to this Worker's log when it dispatches the run instead (1 Oct 2026: a
-      // job was marked Applied while its form sat open, unsubmitted, and nothing recorded why).
+      // The app or Worker's log keeps the extension's decision and evidence (background.js checkSubmitted).
+      // On 1 Oct 2026 a job was marked Applied with its form still open, and nothing recorded why.
       const decision = `applied ${why || 'no reason given'} (${evidence?.path || 'unknown'}${evidence?.host ? ` on ${evidence.host}` : ''}, extension ${evidence?.version || '?'})`;
       if (env.markApplied) return json(await env.markApplied(job, decision)); // desktop app: recorded locally
       console.log(`extension ${decision} -> ${job}`);
