@@ -44,12 +44,13 @@ export const clearAnswers = id => batch.delete(id);
 export async function sendAnswer(item, key, label, value, line, typed = false) {
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
   if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
-  if (resumeOffered()) {
+  const unavailable = filled?.unavailable === true;
+  // Why (#4891): the fallback must not repeat a delivered edit that was rejected or could still be applying.
+  if (resumeOffered() && unavailable) {
     queue(item, key, line);
-    // Why (#4891): a typed answer in the manual queue can be saved only if the form never received a fill command.
-    const saved = typed && filled?.unavailable === true
+    const saved = typed
       ? await window.pilot.sessionRememberQueuedAnswer(item.id, label, value).catch(() => null) : null;
     return {ok: true, queued: true, remembered: saved?.remembered === true, outcome: `To send: ${value}`};
   }
-  return {ok: false, error: filled?.error || t('pagesStrategy.reachFailed')};
+  return {ok: false, error: filled?.error || t(unavailable ? 'pagesStrategy.reachFailed' : 'pagesSession.fillFailed')};
 }

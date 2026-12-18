@@ -55,7 +55,7 @@ test('an answer you give reaches the form through the extension; Claude\'s batch
   assert.ok(at >= 0, 'sendAnswer found');
   const body = send.slice(at, at + 700);
   assert.match(body, /window\.pilot\.sessionFillField\(item\.id, label, value\)/);
-  assert.match(body, /if \(resumeOffered\(\)\) \{\s+queue\(/);
+  assert.match(body, /if \(resumeOffered\(\) && unavailable\) \{\s+queue\(/);
   const needs = read('pages/session-needs.js');
   assert.equal((needs.match(/sendAnswer\(item, key, /g) || []).length, 2, 'Fill it in and Change… both send through sendAnswer');
 });
@@ -99,9 +99,9 @@ test('only a typed answer queued without reaching the form uses the scoped manua
   assert.equal((await send(false)).remembered, false, 'suggestion was not edited');
   assert.equal((await send(true, false)).ok, false, 'nothing entered the queue');
   filled = {ok: false};
-  assert.equal((await send(true)).remembered, false, 'rejected after reaching the form');
+  assert.deepEqual(await send(true), {ok: false, error: 'pagesSession.fillFailed'}, 'a rejected edit stays open for correction');
   filled = {ok: true, remembered: true};
   assert.equal((await send(true)).remembered, true, 'already saved by verified Use');
   assert.deepEqual(calls, [[item.id, label, value]]);
-  assert.equal(queued.length, 3);
+  assert.equal(queued.length, 2, 'a rejected edit cannot be replayed through the queue');
 });
