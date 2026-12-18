@@ -21,7 +21,9 @@ for (const [index, locale] of locales.entries()) test(`actual waiting producer $
     const item = {id: 'raw {id}', title: 'Raw <Role> this Mac', company: 'Raw & Company', note: 'Raw Keychain ⌘K {note}'};
     sender.add(item); t.mock.timers.tick(WINDOW_MS); await new Promise(resolve => setImmediate(resolve));
     assert.ok(sent.email[0].subject.startsWith(prefixes[index]), sent.email[0].subject);
-    assert.ok(sent.email[0].text.includes(item.title)); assert.ok(sent.email[0].text.includes(item.company)); assert.ok(sent.email[0].text.includes(item.note));
+    // Why (owner, 18 Dec 2026, via coordinator 27: "Grouped by what to do"; "Ship it (Recommended)" on the render): the action is said once per group in the person's language,
+    // so a job's own note is no longer in the message; its title and company still come through unchanged (lib/waiting-groups.js).
+    assert.ok(sent.email[0].text.includes(item.title)); assert.ok(sent.email[0].text.includes(item.company)); assert.ok(!sent.email[0].text.includes(item.note));
     assert.equal(sent.email[0].buttons[0].url, 'https://www.jobadabra.top/open?view=sessions');
     assert.equal(sent.telegram.length, 1); assert.equal(settings.waitingMessageAt, '2026-11-07T12:01:00.000Z');
     assert.deepEqual(Object.keys(settings).sort(), ['displayLanguage', 'waitingMessageAt']);
@@ -131,7 +133,9 @@ function assertWaitingBatch(locale, count, {settings, sent}) {
   assert.equal(sent.length, count ? 1 : 0);
   if (!count) {assert.equal(settings.waitingMessageAt, undefined); return;}
   assert.ok(sent[0].subject.includes(new Intl.NumberFormat(locale).format(count)), `${locale}/${count}: ${sent[0].subject}`);
-  assert.equal(sent[0].text.split('\n').length, count); assert.doesNotMatch(sent[0].subject, /\{/);
+  // Grouped by what to do (owner, 18 Dec 2026, lib/waiting-groups.js): one line per job under one heading, as these jobs share one action.
+  const lines = sent[0].text.split('\n');
+  assert.equal(lines.filter(line => line.startsWith('• ')).length, count); assert.equal(lines.length, count + 1); assert.doesNotMatch(sent[0].subject, /\{/);
   if (locale === 'ru') assert.match(sent[0].subject, [1, 21].includes(count) ? /заявка ждёт/ : [2, 1234].includes(count) ? /заявки ждут/ : /заявок ждут/);
 }
 

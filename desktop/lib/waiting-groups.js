@@ -7,13 +7,13 @@
 // What the person does, by the reason the run was handed over (lib/background-apply-words.js NOTICES), most pressing first. An unlisted reason is "check the form, then Submit".
 const GROUP_OF = {
   submission_outcome_unknown: 'unsure',
-  captcha_preflight: 'captcha', captcha_runtime: 'captcha',
+  captcha_preflight: 'captcha', captcha_runtime: 'captcha',   // words-ok: our own hand-off reason ids
   app_closed: 'restarted', app_updated: 'restarted',
-  linkedin_paused: 'linkedin', linkedin_off: 'linkedin', linkedin_signin: 'linkedin',
+  linkedin_paused: 'linkedin', linkedin_off: 'linkedin', linkedin_signin: 'linkedin',   // words-ok: our own hand-off reason ids
   no_form: 'onSite',
   posting_gone: 'gone',
 };   // words-ok: our own hand-off reason ids
-const ORDER = ['unsure', 'captcha', 'review', 'restarted', 'linkedin', 'onSite', 'gone'];
+const ORDER = ['unsure', 'captcha', 'review', 'restarted', 'linkedin', 'onSite', 'gone'];   // words-ok: our own group keys
 /** The catalog key of a group's heading (desktop/i18n/catalogs/user-notifications: "{shown}" is its count). */
 export const headingKey = group => `wait${group[0].toUpperCase()}${group.slice(1)}`;
 
