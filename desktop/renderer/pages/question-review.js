@@ -33,7 +33,7 @@ export const DRAWERS = {
   learned: {title: t('pagesCommon.learned'), lead: t('pagesAuditThird.a148'), skip: t('pagesStatus.later'), save: t('pagesCommon.save'), confirm: t('pagesStatus.confirm'), change: t('pagesExtraLabels.saveChange'),
     done: t('pagesExtraLabels.nothingCheck'), doneText: t('pagesAuditThird.a149')},
 };
-const state = {open: false, scope: null, readFailed: false, onClose: null, kind: 'details', queue: [], setAside: [], consent: 0, fromDetails: 0, at: 0, aside: null, saved: '', error: '', busy: false, loading: false, failed: ''};
+const state = {open: false, scope: null, readFailed: false, counting: false, saves: 0, onClose: null, kind: 'details', queue: [], setAside: [], consent: 0, fromDetails: 0, at: 0, aside: null, saved: '', error: '', busy: false, loading: false, failed: ''};
 const drafts = new Map();
 try { for (const [key, value] of Object.entries(JSON.parse(localStorage.getItem(DRAFTS) || '{}'))) drafts.set(key, String(value)); } catch {}
 const keepDrafts = () => { try { localStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries(drafts))); } catch {} };
@@ -196,9 +196,13 @@ async function answer(q, value) {
   state.error = '';
   state.readFailed = false;   // each answer reads again: an earlier failed read does not skip this one (#4426 Gitar)
   draw();
+  const began = Date.now();
   const result = await window.pilot.answerQuestion(q.key, value, markFor(q.format), ...(q.also?.length ? [{also: alsoKeys(q)}] : [])).catch(error => ({ok: false, error: error.message}));
   state.busy = false;
+  // Each Save's outcome in app.log (18 Dec 2026: a Save that seemed to do nothing left no line): the drawer, a job's queue or not, how long; the question only as a short hash, never its words or the answer.
+  window.pilot?.uiLog?.('questions: an answer was saved', JSON.stringify({ok: !!result?.ok, drawer: state.kind, job: !!state.scope, key: shortHash(q.key), ms: Date.now() - began}));
   if (!result?.ok) { state.error = result?.error || t('pagesAuditThird.a151'); draw(); return; }
+  state.saves += 1;
   drafts.delete(q.key);
   keepDrafts();
   document.dispatchEvent(new Event('question-answered'));   // the answer may have gone to a Your details line: that page reads its lines again (details-facts.js)
@@ -208,10 +212,19 @@ async function answer(q, value) {
   // The finish card counts the other open questions: read them without this answer. Why (15 Nov 2026, #4424/#4425 Gitar): a failed read is logged and named on the card,
   // which then offers only Back (it reads the job's check again), never Continue from a list that still holds the answered question.
   // The store unreachable does not reject: the read resolves with questionsNow().error set (jobs-questions.js readQuestions), so that is a failed read too (#4426 Gitar).
-  if (state.scope && !state.queue.length) state.readFailed = !(await loadQuestions({force: true}).then(() => !questionsNow().error || readFailed(questionsNow().error), readFailed));
+  // Why (18 Dec 2026, seen live on a slow store): that read took over a minute and the drawer stayed on the answered question meanwhile. The next step draws at once; the finish card offers
+  // Continue only once the count is in (state.counting).
+  const last = !!state.scope && !state.queue.length;
+  state.counting = last;
   draw();
-  if (!state.readFailed) loadQuestions({force: true}).catch(readFailed);   // Jobs' card counts again
+  const read = loadQuestions({force: true});   // Jobs' card counts again
+  if (!last) { read.catch(readFailed); return; }
+  state.readFailed = !(await read.then(() => !questionsNow().error || readFailed(questionsNow().error), readFailed));
+  state.counting = false;
+  if (state.open && state.scope && !current()) draw();
 }
+/** A short, stable stand-in for a question's key in a log line (never the question's words). */
+const shortHash = text => { let hash = 0; for (const char of String(text || '')) hash = (hash * 31 + char.codePointAt(0)) >>> 0; return hash.toString(36); };
 function readFailed(error) {
   window.pilot?.uiLog?.('questions: the re-read after an answer failed', String(error?.message || error).slice(0, 200));
   return false;
@@ -235,7 +248,7 @@ function finishCard() {
   const actions = [button(t('pagesReadinessTab.backToJob'), () => closeQuestionReview(), 'primary')];
   // Why (#4427): the other questions may all be in the other drawer (a job scoped to its details, general questions still open): Continue opens the drawer that holds some, this one first.
   const next = [state.kind, state.kind === 'details' ? 'learned' : 'details'].find(kind => (questionsNow()[kind] || []).length);
-  if (!state.readFailed && next) {
+  if (!state.readFailed && !state.counting && next) {
     actions.push(button(t('pagesReadinessTab.continueOthers'), () => {
       state.scope = null;
       state.kind = next;
@@ -292,6 +305,7 @@ export async function openQuestionReview({force = false, start = '', queue = 'de
   state.onClose = onClose;
   state.scope = jobKeys?.length ? new Set(jobKeys) : null;
   state.readFailed = false;
+  state.saves = 0;
   $('review-drawer-layer').hidden = false;
   let now = questionsNow();
   // The questions saved last time (Jobs' card shows them from this computer) open the drawer at once; the store's answer replaces them when it arrives.
@@ -332,6 +346,13 @@ function syncQueue() {
   if (state.aside) state.aside = state.setAside.find(q => q.key === keep) || null;
   if (!state.aside) { const at = state.queue.findIndex(q => q.key === keep); state.at = at < 0 ? Math.min(state.at, Math.max(state.queue.length - 1, 0)) : at; }
   draw();
+}
+
+/** A job's queue opened from the list already read gets its keys again once the store's fresh list is in (pages/jobs-readiness-queue.js): the same drawer, on the question being read. */
+export function rescopeQuestions(jobKeys) {
+  if (!state.open || !state.scope || !jobKeys?.length || state.saves) return;   // a Save since: that list may predate it and name the answered question again
+  state.scope = new Set(jobKeys);
+  syncQueue();
 }
 
 /** Closes the drawer. `{away: true}`: another screen took over (the overlay slot, Profile), so the opener's onClose does not bring its own drawer back. A click or Esc passes no `away`. */

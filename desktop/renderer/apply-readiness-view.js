@@ -7,6 +7,7 @@ import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {chipOf} from './apply-triage-pick.js';
 import {accountNeed, modeOfRead} from './apply-triage-mode.js';
+import {keyOf} from './question-filter.js';
 
 const hostOf = url => { try { return new URL(String(url)).hostname.toLowerCase(); } catch { return ''; } };
 const lower = text => String(text || '').trim().toLowerCase();
@@ -100,4 +101,22 @@ export function accountOf(job, read, rows = []) {
 export function queueRoute({hidden, keys, fallback}) {
   if (keys.length) return fallback && hidden ? 'queue-and-name' : 'queue';
   return fallback && hidden ? 'form' : 'elsewhere';
+}
+
+/** The queue row (of drawer `queue`) that holds `label`: a Your details item by its fact, a question by its words or one of its other wordings. -> its key or ''. Pure. */
+export function keyFor(now, queue, label) {
+  const same = text => keyOf(text) === keyOf(label);
+  const row = (now[queue] || []).find(each => (queue === 'details' ? same(each.details?.fact || '') : same(each.question) || (each.also || []).some(other => same(other.question))));
+  return row?.key || '';
+}
+
+/**
+ * The keys a job's queue opens on, from a list of questions (`now`, as jobs-questions.js questionsNow): `labels`/`asked` in drawer `queue`, then Fix all's `others`/`otherAsked` in the other one.
+ * -> {drawer: the drawer to open (the asked one when it holds any), keys}. Pure.
+ */
+export function queueScope(now, {queue, labels, asked = labels, others = [], otherAsked = others}) {
+  const other = queue === 'details' ? 'learned' : 'details';
+  const mine = labels.map((label, at) => keyFor(now, queue, label) || keyFor(now, queue, asked[at] || label)).filter(Boolean);
+  const keys = [...mine, ...others.map((label, at) => keyFor(now, other, label) || keyFor(now, other, otherAsked[at] || label)).filter(Boolean)];
+  return {drawer: mine.length ? queue : other, keys};
 }
