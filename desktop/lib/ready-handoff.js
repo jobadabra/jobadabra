@@ -109,11 +109,14 @@ export function forgetNightKind(url) { const night = nights.get(pageKey(url)); i
 // -> null when the night holds nothing for this page; else {answers (under today's field ids), rest (the questions the night did not see: the normal AI asks them)}.
 export function nightAnswers(url, fields, now = Date.now()) {
   const night = nightFor(url, now);
-  if (!night?.answers.length) return null;
+  return night?.answers.length ? matchAnswers(night.answers, fields) : null;
+}
+/** Pure: `fields` answered from kept answers ({field, label, answer}), as the night's are matched -> {answers, rest}. Also a restored form's (lib/kept-forms.js). */
+export function matchAnswers(kept, fields) {
   const answers = [], rest = [];
   for (const field of fields || []) {
-    const same = night.answers.find(each => each.field === field.field && (!words(each.label) || words(each.label) === words(field.label)));   // a hand-over's field without a label: its own id
-    const byQuestion = night.answers.filter(each => words(each.label) && words(each.label) === words(field.label));
+    const same = kept.find(each => each.field === field.field && (!words(each.label) || words(each.label) === words(field.label)));   // a hand-over's field without a label: its own id
+    const byQuestion = kept.filter(each => words(each.label) && words(each.label) === words(field.label));
     const found = same || (byQuestion.length === 1 ? byQuestion[0] : null);
     if (found) answers.push({...found.answer, field: field.field}); else rest.push(field);
   }

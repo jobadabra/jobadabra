@@ -14,6 +14,11 @@ const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'recei
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
 const HELD = new Set([...TERMINAL, 'cloud']);
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);   // a job still on its way to a press: a quit hands it over (interrupted)
+// A filled form a restart closed comes back filled (lib/kept-forms.js, owner 18 Dec 2026: "easily restorable in the final state"): queued again in the same run, refilled from its kept answers, and checked by the
+// same form judge before it is ready again. Full automation comes back too, but waits at Ready for the person's Submit and never sends by itself (owner, 18 Dec 2026: "Wait at Ready"; the 30 Oct 2026
+// "A quit is a Stop" still holds for its press): requeue makes it a Background job, so ready() stops at ready_for_review and reserve() refuses it (mode is not 'auto').
+const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
+const restorable = state => !!state && !state.manualOverride && RESTORE_MODES.has(state.mode) && RESTORE_STATES.has(state.state);
 // The hand-offs that end a run with nothing left to settle: the person's Stop or Cancel, a quit before the press, a mode change, a page with no form to reach (8 Nov 2026), a posting that is gone, a fill that stood still. Applying again starts a new run.
 // Every other reason stays with the person (a bot check, an unknown or reserved press, a form taken to their own browser, where they may have submitted it).
 const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_updated', 'mode_changed', 'no_form', 'posting_gone', 'no_progress', 'filled_on_server', 'server_needs_you']);   // the last two: a form our server filled and never sent (lib/cloud-runs.js)   // words-ok: our own hand-off reason ids, not page knowledge
@@ -161,12 +166,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * `afterMs` (default 0): only a press older than that is handed over, for a reply that never came with the app still open (the extension closed); a younger press may still be answered.
    * `quit`: the job was held by an earlier run of the app; any state before the press (queued, filling, ready for review, waiting) is handed over too, as `app_closed`, or `app_updated` when `updated` (this start is the first of a new version).
    * Why (30 Oct 2026, owner: "A quit is a Stop"): #2598's restart step saw Full automation press 80 s after a restart on the wait the quit cut off, through the reused hidden browser.
+   * `kept`: a filled form of it is kept on disk (lib/kept-forms.js): one before the press is queued again (`restoredAt`) instead, to be refilled from it; Full automation then waits at Ready.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
-  async function interrupted(url, session, {afterMs = 0, quit = false, updated = false} = {}) {
+  async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false} = {}) {
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
       if (!state || state.session !== session) return null;
+      if (quit && kept && restorable(state)) return requeue(app, state);
       if (quit && !state.manualOverride && BEFORE_PRESS.has(state.state)) return manual(app, state, updated ? 'app_updated' : 'app_closed');   // Why (7 Nov 2026, owner: his update restarted the app, he closed nothing): an update restart says so   // words-ok: our own hand-off reason id, not page knowledge
       if (state.state !== 'submitting' || state.receiptAt) return null;
       if (afterMs && now() - (state.submittedAt || 0) < afterMs) return null;
@@ -178,6 +185,17 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * The attempt stays used: a press made on our servers has no reservation here, so one is written and `reserve` refuses this job too. `notSentAt` goes with every later run of the job.
    * Invariant: called only from a press in the app's window (lib/session-handlers.js, lib/apply-handlers.js), never for the extension, a page, the AI or a server. Guard: test/guards/safety/pressed-unsure.test.js.
    */
+  // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
+  // A Full automation one comes back as Background (`restoredFrom: 'auto'`), its confirmation dropped: only the person's own Submit sends it.
+  const requeue = (app, state) => save(app, {...state, ...(state.mode === 'auto' ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
+    state: 'queued', owner: '', signature: '', submitControl: '', readyAt: 0, restoredAt: realNow()});
+  /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again to be refilled from its kept form. -> the saved state, or null (not restorable, another session's). */
+  async function restore(url, session) {
+    return serial(async () => {
+      const app = await appOf(url), state = await load(app);
+      return state?.session === session && restorable(state) ? requeue(app, state) : null;
+    });
+  }
   async function notSent(url) {
     return serial(async () => {
       const app = await appOf(url), state = await load(app);
@@ -232,5 +250,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

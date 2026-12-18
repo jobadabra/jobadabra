@@ -1,0 +1,86 @@
+// A filled background form kept on disk, one file per session, so an app or browser restart reopens it with the same answers and no AI: the form's first address,
+// the page's cookies and the answers of every step it passed. Why (owner, 18 Dec 2026, via coordinator 27: "Can't we keep the session somehow on the disk so that we
+// don't need to open a new browser tab from scratch, but it's easily restorable in the final state... also after a long time"; design (a) approved): a restart closed
+// 8 filled forms and every answer was lost. Kept in the app's own folder (as the hidden browser's profile keeps its cookies), never in the store or Notion; a LinkedIn
+// page's cookies are never kept (that session lives in the Keychain only). The cookies are a sign-in (review of #4853): sealed with the Keychain-held key the app's
+// saved tokens use (lib/storage.js seal), never written in the clear, none kept where nothing can seal them; and, as form-window.js does, kept a day at most, then
+// removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
+import fs from 'node:fs';
+import path from 'node:path';
+import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
+import {linkedinAddress} from './submit-proof.js';
+import {settable} from './form-window.js';
+import {writePrivate} from './private-file.js';
+
+export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
+const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
+const SESSION = /^[\w-]{1,64}$/;
+const keyOf = answer => `${answer.field}\n${answer.label}`;
+
+/**
+ * Pure: the next kept form from the last one (or null) and a fresh read of its tab (live.mjs handoffOf). The answers add up across a form's steps, a newer value for
+ * the same field and question replacing the older; the first address read is where a reopened form starts. A LinkedIn page keeps no cookies.
+ */
+export function merged(old, {session, jobUrl, handoff}, at) {
+  const page = String(handoff?.url || '');
+  const answers = new Map((old?.answers || []).map(each => [keyOf(each), each]));
+  for (const each of answersFromSnapshot(handoff?.snapshot?.fields)) { answers.delete(keyOf(each)); answers.set(keyOf(each), each); }
+  const linkedin = linkedinAddress(jobUrl) || linkedinAddress(page) || linkedinAddress(old?.start);
+  return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since || at, at, addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: [...answers.values()].slice(-MAX_ANSWERS)};
+}
+
+/**
+ * The kept forms in `folder`: save(session, jobUrl, handoff), read(session), forget(session), sweep(), answersFor(url, fields) for the fill's ask, keptAnswers(sessionOrUrl).
+ * `seal`/`unseal` (lib/storage.js): the cookies go to disk only sealed; without them no cookie is kept.
+ */
+export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null} = {}) {
+  const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
+  const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
+  const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
+  const signedIn = kept => now() - kept.at < COOKIE_MS;
+  const opened = kept => { try { return kept.sealed && unseal && signedIn(kept) ? JSON.parse(unseal(kept.sealed)) : []; } catch { return []; } };
+  // A sign-in older than a day leaves the file as soon as it is read, not only at the next sweep (review of #4853).
+  const stale = (session, kept) => { if (fresh(kept) && kept.sealed && !signedIn(kept)) write(session, {...kept, sealed: ''}); return kept; };
+  const read = session => { const kept = stale(session, load(session)); return fresh(kept) ? {...kept, sealed: undefined, cookies: opened(kept)} : null; };
+  const sessions = () => { try { return fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { return []; } };
+  const all = () => sessions().map(read).filter(Boolean);
+  function save(session, jobUrl, handoff) {
+    if (!file(session) || !handoff?.url) return null;
+    const next = merged(read(session), {session, jobUrl, handoff}, now());
+    write(session, {...next, cookies: undefined, sealed: next.cookies.length && seal ? seal(JSON.stringify(next.cookies)) : ''});
+    return seal ? next : {...next, cookies: []};
+  }
+  function write(session, next) {
+    fs.mkdirSync(folder, {recursive: true, mode: 0o700});
+    writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
+    return next;
+  }
+  const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
+  /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
+  function sweep() {
+    for (const session of sessions()) stale(session, load(session));
+    return sessions().filter(session => !fresh(load(session))).map(forget).length;
+  }
+  const byJob = url => all().find(kept => pageKey(kept.jobUrl) === pageKey(url)) || null;
+  /** The fill's questions on a page a kept form passed (its addresses or its job's own), answered as the night's are; null when none holds it. */
+  function answersFor(url, fields) {
+    const key = pageKey(url);
+    const kept = key ? all().find(each => each.addresses.includes(key) || pageKey(each.jobUrl) === key) : null;
+    return kept?.answers.length ? matchAnswers(kept.answers, fields) : null;
+  }
+  /** One job's kept form, by its session id or its job address: {session, start, answers}, or null. Also "Fill it again" on a closed page reads it. */
+  function keptAnswers(sessionOrUrl) {
+    const kept = read(sessionOrUrl) || byJob(sessionOrUrl);
+    return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
+  }
+  return {save, read, forget, sweep, answersFor, keptAnswers};
+}
+
+const instances = new WeakMap();
+/** This app profile's kept forms (its folder `kept-forms`); an inert one for a storage with no folder (tests that pass `{}`). */
+export function keptFormsFor(storage) {
+  if (typeof storage?.path !== 'function') return createKeptForms('');
+  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal}));
+  return instances.get(storage);
+}

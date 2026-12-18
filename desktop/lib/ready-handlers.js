@@ -23,6 +23,7 @@ import {setVisitRoute} from './server-hooks.js';
 import {readyToSubmit, waitingOf} from '../renderer/pages/ready-rows.js';
 import {openOrThrow} from './open-outside.js';
 import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is sent by itself before the first-Apply choice (lib/apply-choice-gate.js)
+import {backgroundApplyFor} from './background-apply-controller.js';   // its filled forms are kept on disk when the computer goes away
 
 // What the AI may answer a form from: the same texts the normal Apply gives it (Profile, standard answers, search settings, the CV's facts).
 async function facts(storage) {
@@ -101,7 +102,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   const cloudAuto = wireCloudAuto({storage, app, build, jobs: cached, log: (message, extra) => appLog('ready', message, extra)});
   // The next run of each schedule (sa 10/10, lib/cloud-runs.js) goes at the same moments, with a yes only.
   const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
-  startAutoSend((why, leaving) => Promise.all([autoSend.check(why), leaving ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null]), {app, powerMonitor});
+  startAutoSend((why, leaving) => Promise.all([autoSend.check(why), leaving ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
   // What a press would do (lib/ready-fill-now.js): send at once, ask first (forms of this night still wait for you; or only opened jobs are left), or nothing to fill.
   const planFor = async ({again = false, confirmed = false, refill = true} = {}) => {
     const all = await jobs(), mine = settings(), rows = await site.rows(storage).catch(() => ({}));
