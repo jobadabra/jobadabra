@@ -15,14 +15,15 @@ export function pickProposal(ask = {}) {
   return proposal && options.length ? {...proposal, options} : proposal;
 }
 // A menu's row proposes one of the form's own choices (owner, 8 Oct 2026: "Monsieur" was typed into a Madam/Sir menu): the same text is
-// taken as it is; `choice` is what lib/option-pick.js found means the same (undefined: not asked yet; '': none does).
+// taken as it is; `choice` is what lib/option-pick.js found means the same (undefined: not asked yet; '': none does). When none does, the row
+// is no longer that detail (key ''): what the person picks answers the question only, never saved as the detail (review of #4928: "Yes" as the town).
 export function onChoices(proposal, choice) {
   if (!proposal?.options?.length || !proposal.value) return proposal;
   const same = proposal.options.find(option => option.trim().toLowerCase() === proposal.value.trim().toLowerCase());
   if (same) return {...proposal, value: same};
   if (choice === undefined) return {...proposal, value: '', waiting: true, original: proposal.value};
   return choice ? {...proposal, value: choice, original: proposal.value, from: t('helperRest.proposalFormValue', {from: proposal.from, value: proposal.value})}
-    : {...proposal, value: '', original: proposal.value, from: t('helperRest.proposalNoChoice', {value: proposal.value})};
+    : {...proposal, value: '', key: '', original: proposal.value, from: t('helperRest.proposalNoChoice', {value: proposal.value})};
 }
 function proposalOf({proposals = [], label, key = '', contact = {}, cv = []} = {}) {
   const found = proposals.find(proposal => proposal.label === label);

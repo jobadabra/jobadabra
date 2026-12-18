@@ -40,6 +40,7 @@ test('a detail proposed for a Yes/No question meets the field\'s choices: Geneva
   const none = onChoices(proposal, '');
   assert.equal(none.value, '', 'no choice means "Geneva": no proposal');
   assert.equal(none.original, 'Geneva');
+  assert.equal(none.key, '', 'a pick on this row answers the question only: Use never saves "Yes" as the town (review of #4928)');
   assert.equal(pickProposal({proposals: [], choices: state.choices, label: 'City', key: 'location', contact: {location: 'Geneva'}}).value, 'Geneva', 'a field with no choices keeps the detail');
 });
 
