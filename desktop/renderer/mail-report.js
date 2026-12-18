@@ -11,10 +11,13 @@ import {t} from '../i18n/index.js';
 //   📧 Gmail checked: no new job emails.                                      → the status line alone
 import {notChecked} from './run-status.js';
 const SCHEDULED = /^🗓\s+(.+?)\s+—\s+(.+?)\s+—\s+(.+)$/;
-const WEAK = /^(?:🏋️\s*)?Answered weakly in past interviews/i;
+const WEAK = /^(?:🏋️\s*)?(?:Answered weakly in past interviews|Prepare\s*$)/i;   // "Prepare" since 19 Dec 2026
 // Since the plain layout (src/tgcard.py; mail.prep_message()): "🗓 Interview tomorrow", then "Huxley · Principal SRE · Interview",
 // "Tomorrow · 08:30", the event, the link, "With: …", the weak topics, "Next step" and its text on the next line.
-const PREP_TITLE = /^🗓\s+Interview (?:today|tomorrow)\s*$/i;
+// Since 19 Dec 2026 the title holds the time ("🗓 Interview tomorrow, 08:30") and the job is one line, "Huxley · Principal SRE[ · Geneva]".
+const PREP_TITLE = /^🗓\s+Interview (today|tomorrow)(?:,\s*(\d{1,2}:\d{2}))?\s*$/i;
+const PREP_JOB = /^(.+?)\s+·\s+(.+?)(?:\s+·\s+(.+))?$/;
+const JOIN = /^Join the call\s*\((\S+)\)\s*$/i;
 const PREP_HEAD = /^(.+?)\s+·\s+(.+?)\s+·\s+Interview\s*$/;
 const PREP_WHEN = /^(Today|Tomorrow)\s+·\s+(\d{1,2}:\d{2})\s*$/;
 const NEXT_HEAD = /^Next step\s*$/;
@@ -32,6 +35,20 @@ const HEAD = /^(📧|📬|❓|🗓|🎤|📝|🔔|📥|🎯|⚠️|🏋️)\s*/u
 // "📧 Gmail checked / No new job emails / Nothing that changes your applications." say what the strip already says.
 const UPDATES_TITLE = /^(?:Job emails (?:&|and) calendar|\d+ updates?|Gmail checked(?::\s*no new job emails\.?)?|No new job emails|\d+ new emails?|Nothing that changes your applications\.?)$/i;
 const OUTCOME = /^([^·]+?)\s+·\s+(.+?)\s+·\s+([^·]+)$/;
+// Since 19 Dec 2026 (src/ai/mail_lines.py blocks): one heading a kind with its count, then one line an e-mail,
+// "• Huxley · Principal SRE: <what it said> · Tue 06 Oct, 08:30". "Which job is this for? (n)" lists e-mails Focus asks about
+// (each e-mail's row asks already), so its lines and its "Next step:" are not notes.
+const GROUP = /^(Offers|Interviews|Replies|Rejections|Applications received|Marked applied|Transcripts|Other|Which job is this for\?)\s+\(\d+\)$/;
+const GROUP_KIND = {Offers: 'Offer', Interviews: 'Interview', Replies: 'Reply received', Rejections: 'Rejected', 'Applications received': 'Application received',
+  'Marked applied': 'Applied', Transcripts: 'Transcript', Other: 'Other'};
+const ITEM = /^•\s+(.+?)\s+·\s+(.+)$/;
+function groupItem(kind, line) {
+  const [, company, rest] = ITEM.exec(line) || [];
+  if (!company) return null;
+  const parts = rest.split(/\s+·\s+/), when = WHEN_PART.test(parts.at(-1)) && parts.length > 1 ? parts.pop() : '';
+  const [role, ...said] = parts.join(' · ').split(/:\s+/);
+  return {company: company.trim(), role: role.trim(), kind, summary: said.join(': ').trim() || when, details: []};
+}
 const WHY = /Why rejected\s+·\s+(.+?):\s+([^():]+?)\s+\((low|medium|high)\)\.\s*(.*)$/u;
 // "…role needing X; your experience is SRE/platform." reads as what the role wanted and what you bring.
 const GAP = /^(.*?);\s*(?:but\s+)?your (?:experience|background|profile) (?:is|was|lies in|is in|centres on|centers on)\s+(.+)$/i;
@@ -215,6 +232,39 @@ export function parseMailLines(fromRow = []) {
 // Telegram has no message, and then these are the only account of what it did: the update it recorded, with what it
 // changed ("📬 … · Stage Applied → Confirmation received"). Its first line is the summary the status already shows,
 // and the run's other report lines (the "Stages" cost line, warnings) are not about the emails.
+// The reminder's own lines: its title (since 19 Dec 2026 with the time: "prepTitle:Tomorrow 08:30"), the job under it and,
+// in the older layout, "Tomorrow · 08:30" on a line of its own. -> what the parser reads next, or '' when the line is none of them.
+// "Huxley · Principal SRE · Interview" heads the reminder only under "🗓 Interview tomorrow"; anywhere else it is an
+// update the check recorded (a new interview, with its date, event and source under it), not the reminder.
+function readPrep(line, reading, report) {
+  const title = PREP_TITLE.exec(line);
+  if (title) return title[2] ? `prepTitle:${title[1][0].toUpperCase()}${title[1].slice(1).toLowerCase()} ${title[2]}` : 'prepTitle';
+  const when = reading.startsWith('prepTitle:') ? reading.slice(10) : '';
+  const job = reading.startsWith('prepTitle') && !report.interview && (PREP_HEAD.exec(line) || (when && PREP_JOB.exec(line)));
+  if (job) {
+    report.interview = {when, company: job[1], title: job[2], summary: '', where: job[3] || '', people: []};
+    return when ? 'meeting' : 'prep';
+  }
+  const at = reading === 'prep' && report.interview && !report.interview.when && PREP_WHEN.exec(line);
+  if (!at) return '';
+  report.interview.when = `${at[1]} ${at[2]}`;
+  return 'meeting';
+}
+
+// A line of the grouped updates card: a group's heading, one of its e-mails, or its next step. -> what the parser reads next,
+// or '' when the line is none of them. The "which job?" group is skipped whole: each e-mail's own row asks it.
+const ENDS_AT_BLANK = /^(?:outcome|asked|group:.*)$/;
+function readGroupLine(line, reading, report) {
+  const group = GROUP.exec(line);
+  if (group) return GROUP_KIND[group[1]] ? `group:${GROUP_KIND[group[1]]}` : 'asked';
+  if (reading === 'asked') return reading;
+  if (!reading.startsWith('group:')) return '';
+  if (/^Next step:/.test(line)) return reading;   // the group's own step (a transcript: send it for a review)
+  const listed = groupItem(reading.slice(6), line);
+  if (listed) report.outcomes.push(listed);
+  return listed ? reading : '';
+}
+
 export function parseMailReport(message, result = '', fromRow = []) {
   const said = String(message || '').split('\n');
   const parsed = parseMailLines(fromRow);
@@ -230,17 +280,12 @@ export function parseMailReport(message, result = '', fromRow = []) {
                   url: '', updates: parsed.updates, emails: parsed.emails, outcomes: [], assessments: parsed.assessments};
   let reading = '';  // what the last line put us inside: the meeting's own lines, its topics, or the next step
   for (const [line, fromRow_] of lines) {
-    if (!line) { if (reading === 'outcome') reading = ''; continue; }
+    if (!line) { if (ENDS_AT_BLANK.test(reading)) reading = ''; continue; }
     const link = NOTION_LINK.exec(line);
     if (link) { report.url = link[1]; reading = ''; continue; }
     if (CONSENT.test(line)) { report.consent = line; reading = ''; continue; }
-    if (PREP_TITLE.test(line)) { reading = 'prepTitle'; continue; }   // the card's own title says it
-    // "Huxley · Principal SRE · Interview" heads the reminder only under "🗓 Interview tomorrow"; anywhere else it is an
-    // update the check recorded (a new interview, with its date, event and source under it), not the reminder.
-    const prep = reading === 'prepTitle' && PREP_HEAD.exec(line);
-    if (prep && !report.interview) { report.interview = {when: '', company: prep[1], title: prep[2], summary: '', where: '', people: []}; reading = 'prep'; continue; }
-    const prepWhen = reading === 'prep' && report.interview && !report.interview.when && PREP_WHEN.exec(line);
-    if (prepWhen) { report.interview.when = `${prepWhen[1]} ${prepWhen[2]}`; reading = 'meeting'; continue; }
+    const prepared = readPrep(line, reading, report);
+    if (prepared) { reading = prepared; continue; }
     if (NEXT_HEAD.test(line)) { reading = 'nextHead'; continue; }
     if (reading === 'nextHead') { report.nextSteps.push(...paragraphs(line)); reading = 'next'; continue; }
     const at = SCHEDULED.exec(line);
@@ -251,6 +296,8 @@ export function parseMailReport(message, result = '', fromRow = []) {
     const step = NEXT_STEP.exec(line);
     if (step) { report.nextSteps.push(...paragraphs(step[1])); reading = 'next'; continue; }
     if (reading === 'meeting' && report.interview) {
+      const call = JOIN.exec(line);
+      if (call) { report.interview.where ||= call[1]; continue; }
       const people = PEOPLE.exec(line);
       if (people) {
         report.interview.people = people[1].split(/\s*[,;]\s*/).map(name => name.trim()).filter(Boolean);
@@ -263,6 +310,8 @@ export function parseMailReport(message, result = '', fromRow = []) {
       const review = assessment(line);
       if (review) { if (!report.assessments.some(seen => seen.job === review.job)) report.assessments.push(review); reading = ''; continue; }
       if (UPDATES_TITLE.test(line.replace(HEAD, ''))) { reading = ''; continue; }
+      const grouped = readGroupLine(line, reading, report);
+      if (grouped) { reading = grouped; continue; }
       const outcome = OUTCOME.exec(line);
       if (outcome && !HEAD.test(line)) {
         report.outcomes.push({company: outcome[1].trim(), role: outcome[2].trim(), kind: outcome[3].trim(), summary: '', details: []});

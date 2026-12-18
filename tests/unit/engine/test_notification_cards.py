@@ -110,13 +110,13 @@ class NotificationCardsTests(unittest.TestCase):
         self.assertEqual(stores.events.add.call_args.kwargs['note'], 'Raw <AI> summary (email: "Raw <Subject> {count}")')
         self.assertEqual(index, [{'fictional-message'}])
         for locale in notification_language.LOCALES:
-            shown, _ = notification_language.projection(lines[0], locale=locale)
-            self.assertIn(notification_language.render('mail.whichJob', locale=locale), shown)
+            shown, _ = notification_language.projection(mail_lines.blocks(lines)[0], locale=locale)   # the card says the group once
+            self.assertIn(notification_language.render('mail.group.which', locale=locale), shown)
             self.assertIn('A&amp;B &lt;Labs&gt;', shown)
             self.assertIn('Raw &lt;AI&gt; summary', shown)
 
 
-    def test_actual_calendar_prep_keeps_raw_event_and_explicit_recording_consent(self):
+    def test_actual_calendar_prep_says_the_time_and_keeps_explicit_recording_consent(self):
         stores = SimpleNamespace(link=lambda page: 'https://fictional.test/?a=1&b=2')
         row = {'id': 'fictional-app', 'company': 'A&B <Labs>', 'title': 'Raw role', 'next_step': 'Raw next step'}
         event = {'summary': 'Raw <Interview> {count}', 'attendees': [{'displayName': 'Raw <Person>'}], 'hangoutLink': 'https://fictional.test/call'}
@@ -126,7 +126,9 @@ class NotificationCardsTests(unittest.TestCase):
         for locale in notification_language.LOCALES:
             shown, _ = notification_language.projection(message, locale=locale)
             self.assertIn(notification_language.render('calendar.consent', locale=locale), shown)
-            self.assertIn('Raw &lt;Interview&gt; {count}', shown)
+            self.assertIn(notification_language.render('calendar.titleTomorrowAt', {'time': f'{datetime(2026, 11, 8, 12, tzinfo=timezone.utc).astimezone(mail_calendar.TZ):%H:%M}'}, locale=locale), shown)
+            self.assertNotIn('Raw &lt;Interview&gt;', shown)   # the raw calendar subject is not the message's heading (19 Dec 2026)
+            self.assertIn('<a href="https://fictional.test/call">', shown)
             self.assertIn('Raw &lt;Person&gt;', shown)
             self.assertIn('Raw &lt;Topic&gt;', shown)
             self.assertIn('https://fictional.test/?a=1&amp;b=2', shown)

@@ -84,6 +84,8 @@ test('Gmail check: the interview prep message reads as the interview card, not l
   assert.deepEqual(mail.topics, ['Salary expectations']);
   assert.match(mail.nextSteps.join(' '), /updated CV/);
   assert.equal(mail.url, 'https://app.notion.com/p/app');
+  assert.match(mail.interview.when, /^Tomorrow \d{1,2}:\d{2}$/, lookAt('mail_prep'));   // from the title, "Interview tomorrow, 08:30" (19 Dec 2026)
+  assert.equal(mail.interview.where, 'https://meet.example.com/x', lookAt('mail_prep'));
 });
 
 test('Gmail check: the updates message and the "no new emails" message give no raw headings as notes', () => {
@@ -110,7 +112,7 @@ test('Gmail check: a newly recorded interview is an update on its job, not the i
   const mail = parseMailReport(said.mail_updates, 'Gmail check: 1 new email(s) read, 1 update(s) recorded', []);
   assert.equal(mail.interview, null, lookAt('mail_updates'));
   assert.deepEqual(mail.outcomes.map(o => [o.company, o.role, o.kind]), [['Huxley', 'Principal SRE', 'Interview']], lookAt('mail_updates'));
-  assert.deepEqual(mail.notes, [], lookAt('mail_updates'));
+  assert.deepEqual(mail.notes, [], lookAt('mail_updates'));   // the "Which job is this for?" group is asked on the e-mail's own row, never a note
 });
 
 // 7 Oct 2026: "N new to the search" was added to the scout card's second line (3c45aa3) and the app's own summary pattern (lib/pipeline.js TASKS.scout)

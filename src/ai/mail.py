@@ -51,7 +51,7 @@ from .mail_record import (  # noqa: F401 — re-exported: callers and tests use 
     changes_of, changes_readable, gmail_link, record,
 )
 from .mail_lines import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
-    EMOJI, EVENT_KIND, SHORT_KIND, _head, _label, _short, _who, ask,
+    EMOJI, EVENT_KIND, SHORT_KIND, _label, _short, _who, ask, blocks, item, question,
 )
 from .mail_match import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
     ENDED, PLATFORMS, STOP, _about_tracked, _ambiguous, _by_mention, _contact_names, _event_text, _matches, _nameless, _names_it,
@@ -111,7 +111,7 @@ def _send_updates(lines, stats, send_items, send):
     apart = [line for line in lines if any(line is each for each in (stats or {}).get('loose', []))] if send_items else []   # one sender: one card
     for some, out in (([line for line in lines if not any(line is each for each in apart)], send_items or send), (apart, send)):
         if some:
-            out(cards.card(cards.words('mail.title'), cards.words('mail.updates', count=len(some)), some, emoji='📧'))
+            out(cards.card(cards.words('mail.title'), cards.words('mail.updates', count=len(some)), blocks(some), emoji='📧'))
 
 
 def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None, calendar=True, dry_run=False,

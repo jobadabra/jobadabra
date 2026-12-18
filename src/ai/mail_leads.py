@@ -8,7 +8,7 @@ from .. import notification_cards as cards
 from ..notion.ledger import REPLY
 from ..stores import rules
 from . import opportunity
-from .mail_lines import _head, _job_name
+from .mail_lines import _job_name, item
 from .mail_match import PLATFORMS, _matches, _same_person, _sender_org, person_name
 from .mail_read import _field, _role
 from .mail_record import changes_of
@@ -51,7 +51,6 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
         earlier = []
     if earlier:
         row = earlier[0]
-        before = _field(row, 'stage') or 'on your list'
         changes = {'stage': 'Applied', 'date_approximate': True}
         if applied and not _field(row, 'applied_on'):
             changes['applied_on'] = applied
@@ -60,7 +59,7 @@ def _from_email(stores, apps, result, email, stats, lines, on_new=None):
         rules.add_event(stores, row, 'Applied', email.get('source', 'Gmail'), at=applied or None,
                         note=f'Applied without marking it; found in the email "{email["subject"][:120]}" (date is an upper bound)')
         apps.append(row)
-        lines.append(cards.block(_head(row, 'Applied'), cards.words('mail.markedApplied', {'before': escape(before)})))
+        lines.append(item(row, 'Applied'))
         if stats is not None:
             stats.setdefault('updates', []).append(f"➕ Marked applied · {company} — {role[:70]}")
         return row

@@ -35,7 +35,7 @@ class MailTests(MailCase):
         self.assertEqual((event['Kind']['select']['name'], event['Source']['select']['name']), ('Rejected', 'Gmail'))
         self.assertEqual(event['At']['date']['start'], '2026-09-26T09:00:00+02:00')  # the email's own time
         self.assertIn(('p1', {'Stage': {'select': {'name': 'Rejected'}}}), tracker.updates)
-        self.assertIn('<b>Scale AI · Infrastructure Software Engineer · Rejected</b>', sent[0])
+        self.assertIn('<b>Rejections (1)</b>\n• <b>Scale AI</b> · Infrastructure Software Engineer: Not moving forward', sent[0])   # one heading a kind, one line an e-mail (19 Dec 2026)
         # Next run: the email is in the state file, so it isn't fetched or classified again.
         summary, sent = self.run_mail(tracker, google, [])
         self.assertIn('0 new email(s)', summary)

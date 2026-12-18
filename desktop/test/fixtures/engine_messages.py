@@ -57,12 +57,14 @@ job = prep_store.applications.create({'url': 'https://example.test/jobs/huxley',
 prep_store.link = lambda record_id: PAGE
 with mock.patch.object(mail_calendar, 'interview_stats', return_value={'topics_answered_weakly': ['Salary expectations']}):
     out['mail_prep'] = plain(mail.prep_message(prep_store, job, event, start, 'Tomorrow'))
-scheduled = mail.tgcard.block(mail._head(job, 'Interview'), 'Tue 06 Oct · 08:30', mail.tgcard.fact('Event', 'Interview with Huxley'), mail.tgcard.fact('Source', 'Google Calendar'))
-out['mail_updates'] = plain(mail.tgcard.card('Job emails & calendar', '1 update', [scheduled], emoji='📧'))
+# The updates card as src/ai/mail.py _send_updates builds it: one heading a kind (mail.blocks), one line an e-mail (mail.item, mail.question).
+scheduled = mail.item(job, 'Interview scheduled', when='Tue 06 Oct, 08:30')
+asked = mail.question('Contoso', 'Application received for a role it could not name')
+out['mail_updates'] = plain(mail.cards.card('Job emails & calendar', '2 updates', mail.blocks([scheduled, asked]), emoji='📧'))
 from src.ai import rejection
-outcome = mail.tgcard.block(mail._head(job, 'Rejected'), 'Application rejected after consideration')
+outcome = mail.item(job, 'Rejected', 'Application rejected after consideration')
 why = rejection.line(job, {'verdict': 'Hard skills', 'confidence': 'medium', 'summary': 'Staff-level role needing a deep data background (BigQuery, Spark); your experience is SRE/platform.'})
-out['mail_rejected'] = plain(mail.tgcard.card('Job emails & calendar', '2 updates', [outcome, why], emoji='📧'))
+out['mail_rejected'] = plain(mail.cards.card('Job emails & calendar', '2 updates', mail.blocks([outcome, why]), emoji='📧'))
 out['mail_none'] = plain(mail.tgcard.card('Gmail checked', 'No new job emails', [], emoji='📧'))
 # An interview's review as the store keeps it (src/stores/notion_interviews.py: to_markdown of the page's analysis blocks): what the app's
 # review dialog reads (renderer/interview-review-view.js reviewParts): each question's verdict and the call's facts with their job marks.

@@ -1,16 +1,15 @@
 """The Gmail pass: search, classify, and decide for each new email (record, ask, lead or skip).
 Guarded by tests/test_mail_run.py and tests/unit/ai/test_mail_shapes.py."""
-from html import escape
 import re
 import sys
 
-from .. import notification_cards as cards, tz
+from .. import tz
 from ..notion import ledger
 from ..notion.ledger import REPLY
 from . import cost, linkedin_ledger, mail_triage, not_a_job
 from .mail_config import OUTREACH, TZ
 from .mail_leads import TRACKABLE, _from_email, interview_lead, new_lead
-from .mail_lines import _head, _job_name, _label, _short, _who, ask
+from .mail_lines import _job_name, _label, _short, _who, ask, item, question
 from .mail_match import ENDED, _about_tracked, _ambiguous, _by_mention, _nameless, _names_it, _names_person, _sender_org, may_be_about, of_company, only_job
 from .mail_read import _field, _people, _unread_invitation, _when, classify, extra_query, query, verified_feedback
 from .mail_record import changes_readable, gmail_link, record
@@ -111,8 +110,7 @@ def handle(stores, client, model, apps, index, state, emails, stats, dry_run=Fal
         if row:
             note(email, 'reviewed', _job_name(row), link='')  # an outcome below replaces this: it says what was done
         if row and result.get('relevant') and re.search(r'transcript|recording', email['subject'], re.I):
-            lines.append(cards.block(_head(row, 'Transcript'), escape(email['subject'][:90]),
-                                      cards.fact(cards.words('notice.nextStep'), cards.words('mail.downloadTranscript'))))
+            lines.append(item(row, 'Transcript', email['subject']))
             if stats is not None:
                 stats.setdefault('loose', []).append(lines[-1])   # no event keeps it (src/ai/mail.py run)
         if result.get('kind') == 'Other':
@@ -166,8 +164,7 @@ def handle(stores, client, model, apps, index, state, emails, stats, dry_run=Fal
         when = _when(result['interview_at'] or '')
         extra = f" · {when.astimezone(TZ):%a %d %b %H:%M}" if when else ''
         # One e-mail, one line. Why (14 Dec 2026, owner's screenshot): an invitation for a new job was said twice, as a question and as an interview.
-        lines.append(cards.block(cards.words('mail.whichJob'), f"{_label(row)}: {escape(result['summary'])}{escape(extra)}", cards.fact(cards.words('notice.nextStep'), cards.words('mail.addDetails')))
-                     if unplaced else cards.block(_head(row, result['kind']), escape(result['summary']) + escape(extra)))
+        lines.append(question(_who(row), result['summary'] + extra, step='mail.addDetails') if unplaced else item(row, result['kind'], result['summary'], extra.removeprefix(' · ')))
         _short(stats, result['kind'], row, extra, changes=changes_readable(fields))
         note(email, 'recorded', _job_name(row), changes_readable(fields))
         if changed == 'Rejected' and rejected is not None:
