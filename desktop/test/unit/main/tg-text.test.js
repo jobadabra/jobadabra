@@ -31,13 +31,16 @@ export function lookProblems(text, {html = true} = {}) {
     if (EMOJI.test(plain.trim())) problems.push(`a line starts with an emoji: ${line}`);
     if (plain.length > 160) problems.push(`a line is ${plain.length} characters: ${plain.slice(0, 60)}…`);
   }
-  if (html) {
-    const tags = [...String(text).matchAll(/<\/?([a-z]+)[^>]*>/g)];
-    for (const [, name] of tags) if (!['b', 'a'].includes(name)) problems.push(`markup <${name}>`);
-    for (const name of ['b', 'a']) if (tags.filter(([tag, n]) => n === name && !tag.startsWith('</')).length !== tags.filter(([tag, n]) => n === name && tag.startsWith('</')).length) problems.push(`unbalanced <${name}>`);
-  }
+  if (html) problems.push(...markupProblems(text));
   if (/[\w-]+\.[\w.-]*_\d|\(extension \d/.test(text)) problems.push('a system id or a version');
   return problems;
+}
+
+// Only <b> and <a>, each opened as often as closed.
+function markupProblems(text) {
+  const tags = [...String(text).matchAll(/<\/?([a-z]+)[^>]*>/g)], count = (name, closing) => tags.filter(([tag, n]) => n === name && tag.startsWith('</') === closing).length;
+  return [...tags.filter(([, name]) => !['b', 'a'].includes(name)).map(([, name]) => `markup <${name}>`),
+    ...['b', 'a'].filter(name => count(name, false) !== count(name, true)).map(name => `unbalanced <${name}>`)];
 }
 
 const OPEN = 'https://www.jobadabra.top/open?view=jobs';

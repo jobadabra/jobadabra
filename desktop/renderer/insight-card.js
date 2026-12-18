@@ -35,17 +35,7 @@ export function parseInsight(text, structured = {}) {
   for (const line of lines.slice(1)) {
     if (NEXT_HEAD.test(line)) { expectAction = true; continue; }
     if (expectAction) { insight.action = line; expectAction = false; continue; }
-    const next = line.match(NEXT_LINE);
-    if (next) { insight.action = next[1].trim(); continue; }
-    const level = line.match(LEVEL);
-    if (level) insight.confidence = level[1].toLowerCase();
-    const based = (level ? level[2] || '' : line).match(BASED);
-    if (level && !based) continue;
-    if (based) {
-      const unit = /^app/i.test(based[3]) ? 'applications' : 'jobs';
-      Object.assign(insight, {basis: based[1].toLowerCase(), sample: Number(based[2]), sampleUnit: unit});
-      continue;
-    }
+    if (readFooter(line, insight)) continue;
     if (!insight.category) { insight.category = line; continue; }   // plain layout: the line under the title
     const confidence = line.match(CONFIDENCE);
     if (confidence) {
@@ -60,6 +50,21 @@ export function parseInsight(text, structured = {}) {
     if (!insight.headline) insight.headline = line;  // the first plain line under the head is the headline
   }
   return insight.headline ? insight : null;  // a head with nothing under it is not a card
+}
+
+// "Next step: …", "Confidence: high" and "Based on jobs data, 12 jobs." (alone or after " · "): fills the insight and
+// says whether the line was one of them.
+function readFooter(line, insight) {
+  const next = line.match(NEXT_LINE);
+  if (next) { insight.action = next[1].trim(); return true; }
+  const level = line.match(LEVEL);
+  if (level) insight.confidence = level[1].toLowerCase();
+  const based = (level ? level[2] || '' : line).match(BASED);
+  if (based) {
+    const unit = /^app/i.test(based[3]) ? 'applications' : 'jobs';
+    Object.assign(insight, {basis: based[1].toLowerCase(), sample: Number(based[2]), sampleUnit: unit});
+  }
+  return Boolean(level || based);
 }
 
 // The optional parts, only ever as given: a subtitle, the numbers behind the finding ({label, value} each) and
