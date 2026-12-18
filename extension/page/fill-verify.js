@@ -14,7 +14,11 @@
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const holds = (el, value) => { const want = alnum(value), now = alnum(el?.value); return !!want && (now === want || now.includes(want)); };
   const byField = field => {
-    const matches = D.all('input, textarea, select').filter(el => el.id === field || el.name === field);
+    // The same registry feeds press-real.js. ARIA groups use a prefixed key and menu triggers use their id.
+    const group = field.startsWith('aria:');
+    const key = group ? field.slice(5) : field;
+    const matches = D.all(group ? '[id], [data-jobadabra-group]' : '[id], input, textarea, select').filter(el =>
+      el.id === key || (group ? el.getAttribute('data-jobadabra-group') === key : el.name === key));
     // Why (#4879): typing recovery must never choose between components that reuse an answer key.
     if (matches.length !== 1) {
       notTaken.delete(field);
@@ -40,7 +44,7 @@
     el?.removeAttribute('data-jobadabra-nottaken');
   };
   // Every noted control with the fill's answer, whatever its kind: the presses for real read it (page/press-real.js). -> [[field, answer]]
-  window.__jobadabraNotTakenAll = () => [...notTaken];
+  window.__jobadabraNotTakenAll = () => [...notTaken].filter(([field]) => byField(field));
   // Whether this box waits for real typing: noted, real typing has not run on it yet (no data-jobadabra-real, kept or lost) and it was noted less than WAIT_MS ago. The retype watch
   // and the repair leave such a box to rung 0 (page/browser-form-fastpath.js, page/repair-act.js); once real typing ran, or never came in time (a debugger turn that failed, a wipe
   // after the last pass), they type it by script again as before (Claude review on #4862: without an end, a box real typing never reached was left empty for good).
