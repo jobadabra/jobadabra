@@ -234,3 +234,15 @@ test('the reason "a newer merge replaced it" needs main\'s own run cancelled and
     assert.ok(text.includes('Main\'s CI on b970cf3: cancelled') && !text.includes('a newer merge'), text);
   }
 });
+
+// Claude review on #4908: an unreadable jobs list proves no job failed, so a run whose lanes all read cancelled stays "did not ship" (with no Red list), never the grey card.
+test('an unreadable jobs list never turns the alert into "was cancelled"', async () => {
+  const calls = [];
+  await alertReleaseFailed({kind: 'beta', version: '0.9.71', needs: CANCELLED_LATE, env: RUN, fetcher: async (url, init = {}) => {
+    calls.push({url: String(url), body: init.body ? JSON.parse(init.body) : null});
+    return String(url).includes('/jobs') ? new Response('{}', {status: 502}) : new Response(JSON.stringify({ok: true, sent: true, id: 11}), {status: 200});
+  }});
+  const text = calls.find(call => call.url.includes('/ops/notify')).body.text;
+  assert.match(text, /did not ship/);
+  assert.doesNotMatch(text, /Red:|Beta 0\.9\.71 was cancelled/, text);
+});
