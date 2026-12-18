@@ -10,7 +10,7 @@
   window.__jobadabraProposeLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const clean = text => window.__jobadabraRequired.clean(text).toLowerCase();   // the required star before or after the words (SuccessFactors: "* Titre de civilité")
-  const elOf = field => (String(field).startsWith('radio:') ? D.one(`[name="${CSS.escape(String(field).slice(6))}"]`)
+  const elOf = field => (String(field).startsWith('radio:') ? ariaOps()?.nativeOptions(String(field).slice(6))[0] || null
     : String(field).startsWith('aria:') ? D.byId(String(field).slice(5)) || D.one(`[data-jobadabra-group="${CSS.escape(String(field).slice(5))}"]`)   // page/radios.js
     : D.byId(field) || D.one(`[name="${CSS.escape(String(field))}"]`));
 
@@ -88,7 +88,7 @@
   const ariaOps = () => window.__jobadabraFillKit?.radioOps;
   const fieldElement = ({field, type}) => {
     if (type === 'checkbox') return window.__jobadabraFillKit?.boxOf(field);
-    if (String(field).startsWith('radio:')) return D.one(`input[type=radio][name="${CSS.escape(String(field).slice(6))}"]:checked`);
+    if (String(field).startsWith('radio:')) return ariaOps()?.nativeOptions(String(field).slice(6)).find(option => option.checked) || null;
     if (String(field).startsWith('aria:')) return ariaOps()?.groupOf(String(field).slice(5));
     return elOf(field);
   };

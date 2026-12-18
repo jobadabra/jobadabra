@@ -115,7 +115,10 @@
   };
   const findField = ({field, label}) => {
     const name = String(field || '');
-    if (name.startsWith('radio:')) return D.one(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`);
+    if (name.startsWith('radio:')) {
+      const ops = window.__jobadabraFillKit?.radioOps;
+      return ops ? ops.nativeOptions(name.slice(6))[0] : D.one(`input[type=radio][name="${CSS.escape(name.slice(6))}"]`);
+    }
     const byName = name && (D.byId(name) || D.one(`[name="${CSS.escape(name)}"]`));
     if (byName) return byName;
     const armed = label && Array.from(D.all('[data-jobadabra-armed]')).find(el => el.dataset.jobadabraArmed === label);

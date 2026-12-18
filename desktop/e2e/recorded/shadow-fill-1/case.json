@@ -1,6 +1,6 @@
 {
  "origin": "hand-cut",
- "shape": "an application form drawn by web components: every field, its label and the Submit button live in open shadow roots (one nested); the fill reads, asks and types them like any form, and never presses Submit",
+ "shape": "an application form drawn by web components: every field, its label and the Submit button live in open shadow roots (one nested); the fill reads, asks and types them like any form, and never presses Submit. The two shadow roots reuse a radio name while asking separate questions.",
  "why": "18 Dec 2026, owner's QA report #01 (SmartRecruiters' one-click page): after the count saw shadow-root fields (shadow-dom-form-count-1), the fill itself still read none of them: its page scripts looked fields up in the light DOM only",
  "sample": "invented page (host and text); the shape (fields only in open shadow roots) from the owner's run",
  "rung": 2,
@@ -40,6 +40,15 @@
      "note": "",
      "category": "normal",
      "use": "fill"
+    },
+    {
+     "field": "radio:scope-2:choice",
+     "question": "Available in January?",
+     "value": "No",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
     }
    ]
   }
@@ -47,13 +56,16 @@
  "expect": {
   "asked": [
    "Why do you want this role?",
-   "Do you have the right to work in Switzerland?"
+   "Do you have the right to work in Switzerland?",
+   "Available in January?"
   ],
   "filled": [
    "#first",
    "#email",
    "#why",
-   "#permit"
+   "#permit",
+   "#experience-yes:checked",
+   "#january-no:checked"
   ],
   "notTold": [
    "a form with no fields",

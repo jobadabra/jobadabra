@@ -1,5 +1,5 @@
 // Radio questions, read as one choice field each and answered by the option whose name is the answer. Two shapes:
-//   - native: <input type=radio>, grouped by name (the field "radio:<name>"; read by page/fill.js describeForm);
+//   - native: <input type=radio>, grouped by tree, form owner and name (read by page/fill-read.js);
 //   - ARIA: role=radiogroup > role=radio that are not inputs (SuccessFactors, Workday, React kits; the field "aria:<id>"). The question and
 //     each option go by their accessible name: aria-label, else the elements aria-labelledby names, else the text (the words often live in
 //     another element). 9 Oct 2026, live: 9 required questions of a SuccessFactors form were only "question on the page not read".
@@ -26,11 +26,39 @@
       const one = list => (list.length === 1 ? list[0].option : null);
       return named.find(item => item.n === want)?.option || one(named.filter(item => item.n.startsWith(want))) || one(named.filter(item => item.n.includes(want)));
     };
-    const nativeOptionOf = (name, answer) => {
-      const options = Array.from(D.all(`input[type=radio][name="${CSS.escape(name)}"]`));
-      // Why (#4879): the writer and reader both need a radio group in one form and one tree.
-      if (options.some(el => el.form !== options[0].form || el.getRootNode?.() !== options[0].getRootNode?.())) return null;
-      const match = optionFor(options, answer, labelOf);
+    // Why (#4879, #4904): a checked option can prove only its own radio group. The reader and setter share the same tree and form scope.
+    // Unique names keep their old field keys. Once a name collides, each owner gets its own key for this document.
+    const scoped = new WeakMap();
+    let nextKey = 0;
+    const nativeKey = (name, owner, collision, names) => {
+      if (!scoped.has(owner)) scoped.set(owner, new Map());
+      const keys = scoped.get(owner);
+      if (!collision && !keys.has(name)) return name;
+      if (!keys.has(name) || names.has(keys.get(name))) {
+        let key;
+        do { key = `scope-${++nextKey}:${name}`; } while (names.has(key));
+        keys.set(name, key);
+      }
+      return keys.get(name);
+    };
+    const nativeGroups = () => {
+      const names = new Map(), groups = new Map();
+      for (const option of D.all('input[type=radio][name]')) {
+        if (!option.name) continue;
+        if (!names.has(option.name)) names.set(option.name, new Map());
+        const owners = names.get(option.name), owner = option.form || option.getRootNode();
+        if (!owners.has(owner)) owners.set(owner, []);
+        owners.get(owner).push(option);
+      }
+      for (const [name, owners] of names) for (const [owner, options] of owners) {
+        groups.set(nativeKey(name, owner, owners.size > 1, names), options);
+      }
+      return groups;
+    };
+    const nativeKeys = groups => new Map([...groups].flatMap(([key, options]) => options.map(option => [option, `radio:${key}`])));
+    const nativeOptions = key => nativeGroups().get(key) || [];
+    const nativeOptionOf = (key, answer) => {
+      const match = optionFor(nativeOptions(key).filter(option => visible(option) && !option.disabled), answer, labelOf);
       return match && !LEGAL.test(`${questionOf(match)} ${labelOf(match)}`) ? match : null;
     };
     const pickRadio = (name, answer) => {
@@ -139,6 +167,6 @@
       .map(row => ({...row, filled: checked(radiosOf(groupOf(row.field.slice(5))))}));
     // The option of a group (its element) whose name is the answer, for a press for real (page/press-real.js); null for a legal question or no such option.
     const optionOf = (group, answer) => { const match = group && optionFor(radiosOf(group), answer, nameOf); return match && !LEGAL.test(`${groupName(group, radiosOf(group))} ${nameOf(match)}`) ? match : null; };
-    return {nameOf, groupOf, nativeOptionOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
+    return {nameOf, groupOf, nativeGroups, nativeKeys, nativeOptions, nativeOptionOf, pickRadio, pickAriaRadio, ariaFields, ariaRows, optionOf, isOn};
   };
 })();
