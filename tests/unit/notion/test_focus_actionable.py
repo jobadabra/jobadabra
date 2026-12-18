@@ -1,6 +1,6 @@
 """Focus (and so the daily message's "To do today") lists only what the person can act on now: never an acknowledgement, never a past interview. Made-up rows.
 
-Owner, 19 Dec 2026: "Demo Klinik · Application received — what here can be done that you put in to do?" and "Interview scheduled · Thu, Nov 5, 00:30 …
+Owner's notifications, Dec 2026: "Demo Klinik · Application received — what here can be done that you put in to do?" and "Interview scheduled · Thu, Nov 5, 00:30 …
 What can be done for an interview that is in the past? this doesn't make any sense." """
 import sys
 import unittest

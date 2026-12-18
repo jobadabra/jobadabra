@@ -119,7 +119,7 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
             missing = [m for m in missing if m != 'company']
         # Only once an interview is booked: an agency keeping the employer hidden while you're only talking is normal.
         coming_at = _when(_field(row, 'next_interview'))
-        # Why (owner, 19 Dec 2026: "What can be done for an interview that is in the past?"): details help only before the call; after it, "Did the interview happen?" asks.
+        # Why (owner's notifications, Dec 2026: "What can be done for an interview that is in the past?"): details help only before the call; after it, "Did the interview happen?" asks.
         if stage in ('Interview scheduled', 'Interviewing') and missing and not (coming_at and coming_at <= now):
             # Skip means "I don't know yet" for this interview. A later date asks again; the same one stays quiet.
             if _skipped_details(history, coming_at, stage):

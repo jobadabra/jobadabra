@@ -168,7 +168,7 @@ def questions(rows, events, now=None):
     for event in events:
         if not event.get('needs_you') or event.get('app_id'):
             continue
-        # Why (owner, 19 Dec 2026: "Demo Klinik · Application received — what here can be done that you put in to do?", "What can be
+        # Why (owner's notifications, Dec 2026: "Demo Klinik · Application received — what here can be done that you put in to do?", "What can be
         # done for an interview that is in the past?"): the kind is the mail check's AI answer, the time test is plain code.
         held = _when(event.get('interview_at') or '')
         if event.get('kind') == ACKNOWLEDGED or (held and held <= now):
