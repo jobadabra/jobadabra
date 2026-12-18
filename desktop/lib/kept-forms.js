@@ -23,7 +23,7 @@ const keyOf = answer => `${answer.field}\n${answer.label}`;
 function restoreKey(url) {
   try {
     const parsed = new URL(String(url || ''));
-    if (markedSession(url) || parsed.hash === '#jobpilotto-fill') parsed.hash = '';
+    if (markedSession(url)) parsed.hash = '';
     return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
   } catch { return ''; }
 }
