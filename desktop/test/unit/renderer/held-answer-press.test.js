@@ -29,3 +29,13 @@ test('a page that is gone goes back to Fill it again; a page that took nothing s
   assert.deepEqual(calls.map(([name]) => name), ['inPage', 'inPage'], 'nothing saved');
   assert.match(toasts.at(-1)[1], /did not take this answer/);
 });
+
+test('one of two answers refused: one notice names that field, nothing is saved, the drawer keeps what was typed (refused, no redraw)', async () => {
+  calls.length = 0; toasts.length = 0;
+  reply = {ok: false, written: [{label: 'Notice period', found: true, ok: true}, {label: 'Salary', found: true, ok: false}]};
+  assert.equal(await answerInPage(item, [...given, {question: 'Salary', value: '90000'}], on, async () => true), 'refused');
+  assert.deepEqual(calls.map(([name]) => name), ['inPage'], 'nothing saved');
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0][1], /Salary/);
+  assert.doesNotMatch(toasts[0][1], /Notice period/);
+});

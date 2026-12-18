@@ -12,7 +12,7 @@ const url = 'https://jobs.example.test/lakeside', NOW = Date.parse('2026-12-18T1
 const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'Send', signature: 'page-1', botCheck: false};
 const ANSWER = [{label: 'Notice period', value: 'One month'}];
 
-function world({held = true, takes = true, goesOn = true, answers = true} = {}) {
+function world({held = true, takes = true, goesOn = true, answers = true, refuses = ''} = {}) {
   const app = {id: 'app', url, stage: 'Kit ready'}, sections = new Map();
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -29,7 +29,7 @@ function world({held = true, takes = true, goesOn = true, answers = true} = {}) 
   // The hidden browser, faked at its boundary (lib/background-browser.js): which sessions still have a tab, the extension writing each answer into its one field, then judging the page again.
   const browser = {ready: () => true, start: async () => ({owner: 'o1'}), closeSession: async () => true, wake: () => {},
     sessionsWithPage: async ids => { if (!answers) throw new Error('timed out'); return new Set(held ? ids : []); },
-    answer: async (session, answers) => { calls.push(['answer', session, answers]); return answers.map(each => ({label: each.label, found: takes, ok: takes, armed: false})); },
+    answer: async (session, answers) => { calls.push(['answer', session, answers]); return answers.map(each => ({label: each.label, found: takes, ok: takes && each.label !== refuses, armed: false})); },
     goOn: async session => { calls.push(['goOn', session]); return goesOn; }};
   let ids = 0;
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
@@ -102,4 +102,15 @@ test('a hidden browser that did not answer is busy, never gone; an answer past t
   assert.deepEqual(w.calls, [], 'nothing written');
   assert.equal((await answerHeld(held, [{label: 'Why us', value: long}], w.controller.heldParts)).ok, true);
   assert.equal(w.calls[0][2][0].value.length, 4000, 'the whole answer, as typed');
+});
+
+// Coordinator 27 / Codex on #4935: an answer one field refused is never dropped while the run goes on without it.
+test('two answers, one refused: the run does not go on, the form stays with the person, and the result names the field that did not take it', async () => {
+  const w = world({refuses: 'Salary'}), item = await askedOne(w);
+  const result = await answerHeld(item, [...ANSWER, {label: 'Salary', value: '90000'}], w.controller.heldParts);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.written.filter(each => !each.ok).map(each => each.label), ['Salary']);
+  assert.deepEqual(w.calls.map(([name]) => name), ['answer'], 'not judged again');
+  const kept = await w.store.read(url);
+  assert.deepEqual([kept.state, kept.reason], ['needs_user_handoff', 'incomplete_or_uncertain']);
 });

@@ -12,7 +12,7 @@ export {answersInPage};
 /**
  * `item`: the Applying list's session. `answers`: [{label, value}] the person typed in the drawer (at most 10). `parts`: the controller's {store, owner(), browser(), cache, serial}.
  * -> {ok: true, written: [{label, found, ok, armed}], judged} when at least one answer went in and the run goes on; {ok: false, gone: true} when the page is not held (the caller fills it
- * again from its kept copy); {ok: false, written} when no field took its answer (the form stays with the person as it was); {ok: false, tooLong: true} for an answer past ANSWER_MAX
+ * again from its kept copy); {ok: false, written} when any field did not take its answer (the form stays with the person; `written` says which went in); {ok: false, tooLong: true} for an answer past ANSWER_MAX
  * (refused whole, never cut); {ok: false, busy: true} when the hidden browser did not answer (the page may still be open: never a refill, the person tries again).
  */
 export async function answerHeld(item, answers, {store, owner, browser, cache, serial}) {
@@ -25,7 +25,9 @@ export async function answerHeld(item, answers, {store, owner, browser, cache, s
   if (!pages.has(item.id)) return {ok: false, gone: true};
   const written = await browser().answer(item.id, given).catch(() => null);
   if (!Array.isArray(written)) return {ok: false, busy: true};
-  if (!written.some(each => each.ok)) return {ok: false, written};
+  // Codex/27 on #4935: an answer a field refused is never dropped. The run goes on only when every answer went in; otherwise the form stays with the person and the drawer keeps what
+  // they typed and names the fields that did not take it (the ones that did are already in the page).
+  if (!written.length || written.some(each => !each.ok)) return {ok: false, written};
   const state = await serial(async () => {
     const resumed = await store.resume(item.url, item.id, owner());
     if (resumed) cache(item, resumed);

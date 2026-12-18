@@ -255,8 +255,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * hand-over (incomplete_or_uncertain), never a bot check, a press (attempt) or Full automation. -> the saved state, or null.
    */
   async function resume(url, session, owner) {
-    return serial(async () => {
-      const app = await appOf(url), state = await load(app);
+    return serial(url, async app => {
+      const state = await load(app);
       const asked = state?.session === session && state.owner === owner && state.mode === 'fill' && state.state === 'needs_user_handoff' && state.reason === 'incomplete_or_uncertain' && !state.attempt;   // words-ok: our own hand-off reason id, not page knowledge
       return asked ? save(app, {...state, state: 'filling', manualOverride: false, reason: '', handoffAt: 0, resumedAt: now()}) : null;
     });
