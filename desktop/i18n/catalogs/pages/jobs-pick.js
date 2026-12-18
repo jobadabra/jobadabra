@@ -5,7 +5,7 @@ const rows = {
   atMost: ["Up to {count} jobs at once","Bis zu {count} Jobs auf einmal","Jusqu'à {count} offres à la fois","Fino a {count} offerte alla volta","Hasta {count} empleos a la vez","Până la {count} joburi odată","До {count} вакансий за раз"],
   selected: ["Selected: {count}","Ausgewählt: {count}","Sélectionnées : {count}","Selezionate: {count}","Seleccionados: {count}","Selectate: {count}","Выбрано: {count}"],
   tailor: ["Tailor CV + cover letter","CV + Anschreiben anpassen","Adapter CV + lettre","Adatta CV + lettera","Adaptar CV + carta","Adaptează CV + scrisoare","Адаптировать CV + письмо"],
-  apply: ["Apply to jobs…","Auf Jobs bewerben…","Postuler aux offres…","Candidati alle offerte…","Postular a empleos…","Aplică la joburi…","Откликнуться на вакансии…"],
+  apply: ["Apply to selected jobs…","Auf ausgewählte Jobs bewerben…","Postuler aux offres sélectionnées…","Candidati alle offerte selezionate…","Postular a los empleos seleccionados…","Aplică la joburile selectate…","Откликнуться на выбранные вакансии…"],
   cancel: ["Cancel","Abbrechen","Annuler","Annulla","Cancelar","Anulează","Отмена"],
   tickSome: ["Tick the jobs you want","Hake die gewünschten Jobs an","Cochez les offres voulues","Spunta le offerte che vuoi","Marca los empleos que quieras","Bifează joburile dorite","Отметьте нужные вакансии"],
   applyIntro: ["Applies to the {count} jobs you picked.","Bewirbt sich auf die {count} ausgewählten Jobs.","Postule aux {count} offres choisies.","Candida alle {count} offerte scelte.","Postula a los {count} empleos elegidos.","Aplică la cele {count} joburi alese.","Отклик на выбранные вакансии: {count}."],
