@@ -58,8 +58,12 @@
     // A lone dot with three trailing digits can be decimal or thousands punctuation in formatted pay.
     return /^[+-]?\d{1,3}\.\d{3}$/.test(amount) ? '' : plainAmount(amount);
   }
+  // An answer written as one amount, with or without its currency and period.
+  const amountShaped = text => PREFIX.test(text) || SUFFIX.test(text) || NUMBER.test(text) || GROUPED.test(text);
   function valueFor(el, value) {
     if (!numeric(el)) return String(value);
+    // Why (18 Dec 2026, Claude review on #4907): a digit keyboard does not make a text field an amount field; any other answer is written as before.
+    if (el.type === 'text' && !amountShaped(String(value).trim())) return String(value);
     const amount = amountFor(value);
     if (!amount || (el.type === 'text' && el.inputMode === 'numeric' && !/^\d+$/.test(amount))) return '';
     // Why (18 Dec 2026, QA N09): a refusal must leave the user's field available for a valid answer.
@@ -104,7 +108,7 @@
     if (el.type === 'checkbox') return checkboxKept(el, value);
     const read = window.__jobadabraReadBack;
     if (!read?.answered(el)) return false;
-    if (numeric(el)) return NUMBER.test(el.value) && canonicalAmount(el.value) === canonicalAmount(value);
+    if (numeric(el) && NUMBER.test(value)) return NUMBER.test(el.value) && canonicalAmount(el.value) === canonicalAmount(value);
     const expected = normalized(value);
     if (el.tagName === 'SELECT') return [el.value, el.options[el.selectedIndex]?.text].some(item => normalized(item) === expected);
     if (el.type === 'radio') return ariaOps()?.nativeOptionOf(String(row.field).slice(6), value) === el;
