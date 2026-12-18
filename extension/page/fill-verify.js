@@ -6,6 +6,8 @@
   if (window.__jobadabraFillVerifyLoaded) return;
   window.__jobadabraFillVerifyLoaded = true;
   const notTaken = new Map();   // field (id or name) -> the answer the fill gave it
+  const notedAt = new Map();    // field -> when it was noted (the wait for real typing ends, see __jobadabraWaitsRealTyping)
+  const WAIT_MS = 60000;        // the fill's real-typing passes (extension/fill-tab-finish.js retryFill, ladder/fill-climb.js) come well within a minute of a note
   const before = new Map();     // field -> its state before the real typing (the attempt log's key)
   const TEXT = 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input[type=search], textarea';
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -18,7 +20,7 @@
   window.__jobadabraNoteNotTaken = (field, value) => {
     const el = byField(String(field));
     if (el && !el.hasAttribute('data-jobadabra-typed')) el.setAttribute('data-jobadabra-nottaken', '');
-    if (field && typeof value === 'string' && value.trim()) notTaken.set(String(field), value);
+    if (field && typeof value === 'string' && value.trim()) { notTaken.set(String(field), value); notedAt.set(String(field), Date.now()); }
   };
   // A box a suggest-only widget was handled in (page/fill-menus.js suggestPick: a suggestion chosen, or the box left empty on purpose) is no longer one that "did not take its answer": typing the first text
   // over a chosen place, or into a box the page empties again, would undo or repeat what was just decided.
@@ -29,6 +31,11 @@
   };
   // Every noted control with the fill's answer, whatever its kind: the presses for real read it (page/press-real.js). -> [[field, answer]]
   window.__jobadabraNotTakenAll = () => [...notTaken];
+  // Whether this box waits for real typing: noted, real typing has not run on it yet (no data-jobadabra-real, kept or lost) and it was noted less than WAIT_MS ago. The retype watch
+  // and the repair leave such a box to rung 0 (page/browser-form-fastpath.js, page/repair-act.js); once real typing ran, or never came in time (a debugger turn that failed, a wipe
+  // after the last pass), they type it by script again as before (Claude review on #4862: without an end, a box real typing never reached was left empty for good).
+  window.__jobadabraWaitsRealTyping = el => !!el && !el.hasAttribute('data-jobadabra-real')
+    && [...notTaken.keys()].some(field => byField(field) === el && Date.now() - (notedAt.get(field) || 0) < WAIT_MS);
   // -> [{field, x, y, text}] for each noted box that is typable and still does not hold its answer (at most 8), scrolled into view first.
   window.__jobadabraNotTakenSpots = () => {
     const spots = [];
@@ -50,6 +57,7 @@
     el.blur();
     const taken = holds(el, text);
     window.__jobadabraAttempts?.note(el, 'type_real', before.get(field), taken);
+    el.setAttribute('data-jobadabra-real', taken ? 'kept' : 'lost');   // the fill's record says it (page/read-back.js -> extension/trace-settle.js), kept or not
     if (taken) { el.removeAttribute('data-jobadabra-nottaken'); el.setAttribute('data-jobadabra-filled', ''); el.setAttribute('data-jobadabra-typed', alnum(text).slice(0, 160)); notTaken.delete(field); }
     return taken;
   };

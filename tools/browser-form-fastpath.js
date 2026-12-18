@@ -131,12 +131,28 @@
   // the watch by watchMs (a page that empties again is still watched), never past WATCH_CAP_MS in all.
   // -> how many boxes were typed again by this call (a count only, never a value).
   let watching = 0, watchUntil = 0, watchEnd = 0;
+  // Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): a page that empties the very box a script set keeps real key presses.
+  // The first time it empties a box we typed, in place, the box goes to real typing (rung 0, page/fill-verify.js; extension/fill-verify.js types it) instead of another script set,
+  // and while it waits for it (page/fill-verify.js __jobadabraWaitsRealTyping: until real typing ran on it, at most a minute) no script set spends its tries. After that, kept or
+  // not, or when real typing never came, a wipe is typed here as before.
+  // A box the page drew anew (a re-render) is typed here at once, as is any box when rung 0 is not on the page or the box has no id or name to be found by.
+  // -> true when the box is left to real typing (handed(): it was handed over just now).
+  const leftToRealTyping = (element, was, record, handed) => {
+    if (window.__jobadabraWaitsRealTyping?.(element)) return true;
+    const name = element === was ? element.id || element.name || '' : '';
+    if (record.real || !name || !window.__jobadabraNoteNotTaken) return false;
+    record.real = true;
+    window.__jobadabraNoteNotTaken(name, record.value);
+    handed();
+    return true;
+  };
   const retypeNow = () => {
     const back = [];
-    let repicked = 0;
+    let repicked = 0, handed = 0;
     for (const [was, record] of [...typedHere]) {
       const element = record.edited ? was : stillThere(was, record);
       if (!element || record.edited || !/^(\+\d{1,4})?$/.test(String(element.value || '').trim()) || !writable(element) || !attempts().mayTry(element, 'retype')) continue;   // emptied, or back on a bare country code (a phone widget's own "+972"); a value the page wrote itself is never typed over (the panel still reports it: review.js)
+      if (leftToRealTyping(element, was, record, () => { handed += 1; })) continue;
       record.retypes++;
       const before = attempts().stateOf(element);
       const prototype = element.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -158,7 +174,7 @@
     }
     for (const [element] of back) try { element.focus({preventScroll: true}); element.blur(); } catch { /* not focusable */ }
     for (const [element, before, record] of back) attempts().note(element, 'retype', before, typedSame(record.value, element.value));   // written once the page had its say on blur: it holds what we typed, or not
-    return back.length + repicked;
+    return back.length + repicked + handed;
   };
   window.__jobadabraRetypeWiped = (watchMs = 0) => {
     const now = retypeNow();

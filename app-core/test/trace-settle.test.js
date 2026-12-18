@@ -32,3 +32,17 @@ test('a box the page kept emptying says so in its reason', () => {
   assert.match(settled[0].reason, /^empty again at the end of the fill: the page emptied it after we typed it 5 times/);
   assert.equal(settled[1].reason, 'empty again at the end of the fill');
 });
+
+// Why (17 Dec 2026, coordinator 27, after the owner's Grafana and GitLab forms): a box given real typing says so in the fill's record, kept or not.
+test('a box typed for real says so: kept when it holds its answer, still refused when it does not', () => {
+  const trace = [{label: 'How did you hear?', type: 'text', outcome: 'left', source: 'kit', reason: 'answer given, but the field did not take it'},
+    {label: 'Current company', type: 'text', outcome: 'left', source: 'kit', reason: 'answer given, but the field did not take it'},
+    {label: 'Email', type: 'text', outcome: 'filled', source: 'your details', reason: ''}];
+  const finalFields = [{label: 'How did you hear?', field: 'hear', filled: true}, {label: 'Current company', field: 'company', filled: false}, {label: 'Email', field: 'mail', filled: true}];
+  const readBack = [{field: 'hear', type: 'text', state: 'committed', real: 'kept'}, {field: 'company', type: 'text', state: 'empty', real: 'lost'}, {field: 'mail', type: 'text', state: 'committed'}];
+  const rows = settleTrace(trace, finalFields, [], readBack);
+  assert.deepEqual(rows.map(row => [row.label, row.outcome, row.reason]), [
+    ['How did you hear?', 'filled', 'typed for real: the site kept it'],
+    ['Current company', 'left', 'typed for real, and the site still did not keep it: left for you'],
+    ['Email', 'filled', '']]);
+});

@@ -146,7 +146,7 @@ export async function settleFill({tab, config, summary, me, inPage}) {
   const settleStart = Date.now(), readBack = (await inPage(tab.id, () => window.__jobadabraReadBack?.pass() || []).catch(() => [])) || [];   // null: the page went away (a press during the fill)
   if (readBack.length) decide('fill', 'read back after the page settled', {...readBackCounts(readBack), ms: Date.now() - settleStart}).catch(() => {});   // ms: what the settle wait costs (spec budget: <= +1 s on a clean page)
   await logFillAttempts(tab, inPage);
-  const lastRead = (await climbFill(tab, config, {turn: debuggerTurn}).catch(() => null))?.readBack || readBack;   // the fill ladder's repair (test switch only) and the read after a late retype (ladder/fill-climb.js)
+  const lastRead = (await climbFill(tab, config, {turn: debuggerTurn, typeReal: typeNotTakenOnTab}).catch(() => null))?.readBack || readBack;   // the fill ladder's repair (test switch only) and the read after a late retype (ladder/fill-climb.js)
   summary.trace = settleTrace(summary.trace || [], Array.isArray(finalForm) ? finalForm : [], gaveUp, Array.isArray(lastRead) ? lastRead : [], (me?.resume || config.resume)?.name || '');
   if (Array.isArray(finalForm)) summary.unfilledRequired = finalForm.filter(row => row.required && !row.filled && !(row.field === 'resume' && summary.resumeAttached)).length;   // after trusted picks: the same settled form as the trace
 }

@@ -3,10 +3,15 @@
 // left rows saying "left" for fields that were filled (8 Oct 2026, the live twin: Coop's "Formule d'appel"). Used by flow.js; guarded by
 // app-core/test/trace-settle.test.js. finalFields: the form as described at the end ([{label, field, filled}]); missing → the rows decide.
 // gaveUp: boxes the page kept emptying after we typed them again, up to the limit ([{field, times}], page/browser-form-fastpath.js): the reason says so.
-// readBack: rung 0's read of every control once the page settled (page/read-back.js pass: [{field, type, state, file?}]), the one truth the panel reads too
+// readBack: rung 0's read of every control once the page settled (page/read-back.js pass: [{field, type, state, file?, gaveUp?, real?}]), the one truth the panel reads too
 // (spec docs/superpowers/specs/2026-10-12-fill-ladder.md, amendment 4): it names why a box is left, and the CV row is what its slot shows (cvName: the CV's file name), not what the operator hoped.
 const LEFT_WHY = {mismatch: 'the page changed what was typed, by the end of the fill', unreachable: 'something lies over it at the end of the fill'};
 const GAVE_UP = 'the site did not keep it after its tries: left for you';   // its one attempt log is spent (page/attempts.js), told once
+// Why (17 Dec 2026, coordinator 27, after the owner's Grafana and GitLab forms): a box given real typing (rung 0, extension/fill-verify.js) says so in its row, kept or not, so the fill's
+// record counts how often real typing saved a box the page emptied, and a box it could not save still reads as the site's refusal.
+const REAL_WHY = {kept: 'typed for real: the site kept it', lost: 'typed for real, and the site still did not keep it: left for you'};
+const typedForReal = (row, real) => (!REAL_WHY[real] || row.type === 'file' ? row : real === 'kept' && row.outcome === 'filled' ? {...row, reason: REAL_WHY.kept}
+  : real === 'lost' && row.outcome !== 'filled' ? {...row, reason: REAL_WHY.lost} : row);
 const FILE_WHY = {unknown: 'the file was attached, but the slot shows no file: check it', empty: 'the page did not keep the file'};
 
 // Counts per state, for the log line (no label, no value).
@@ -25,6 +30,7 @@ export function settleTrace(trace = [], finalFields = [], gaveUp = [], readBack 
   const filledAtEnd = new Map((finalFields || []).filter(field => field && field.label).map(field => [field.label, !!field.filled]));
   const stateOf = new Map((readBack || []).filter(row => row && row.field).map(row => [row.field, row.state]));
   const spent = new Set((readBack || []).filter(row => row && row.field && row.gaveUp).map(row => row.field));
+  const realOf = new Map((readBack || []).filter(row => row && row.field && row.real).map(row => [row.field, row.real]));
   const file = fileEnd(readBack, cvName);
   const rows = new Map();
   for (const row of trace || []) {
@@ -42,5 +48,5 @@ export function settleTrace(trace = [], finalFields = [], gaveUp = [], readBack 
     if (end === false && row.outcome === 'filled' && row.type !== 'file' && row.type !== 'password') return {...row, outcome: 'left', reason: gaveUpTimes.has(fieldOf.get(row.label)) ? `empty again at the end of the fill: the page emptied it after we typed it ${gaveUpTimes.get(fieldOf.get(row.label))} times, so we stopped` : spent.has(fieldOf.get(row.label)) ? GAVE_UP : LEFT_WHY[state] || 'empty again at the end of the fill'};
     if (row.outcome !== 'filled' && spent.has(fieldOf.get(row.label)) && end !== true) return {...row, outcome: 'left', reason: GAVE_UP};
     return row;
-  });
+  }).map(row => typedForReal(row, realOf.get(fieldOf.get(row.label))));
 }

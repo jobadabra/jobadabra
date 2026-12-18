@@ -43,13 +43,14 @@
       el.setAttribute('data-jobadabra-picked', option.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160));   // the fill's own pick (page/read-back.js mismatch)
       return '';
     }),
-    // The fill's own answer put back into a box that lost it.
-    retype: n => tried(n, 'retype', el => {
+    // The fill's own answer put back into a box that lost it. A box waiting for real typing (the page threw away what a script set, page/fill-verify.js __jobadabraWaitsRealTyping) is
+    // left to it, before the try is counted (17 Dec 2026, the owner's Grafana and GitLab forms: a script retype here spent the tries real typing needed).
+    retype: n => (window.__jobadabraWaitsRealTyping?.(target(n)) ? {ok: false, why: 'typed for real instead'} : tried(n, 'retype', el => {
       const answer = window.__jobadabraValueClass?.answer(el);
       if (!answer || el.tagName === 'SELECT' || el.getAttribute('role') === 'combobox') return 'no answer of the fill to type here';
       el.focus(); setValue(el, answer); fire(el, 'input', 'change'); el.blur();
       return '';
-    }),
+    })),
     // Leave the control the way a person does, so the page keeps what is in it.
     commit: n => tried(n, 'commit', el => { el.focus(); fire(el, 'change'); el.blur(); fire(el, 'focusout'); return ''; }),
   };

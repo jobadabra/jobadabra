@@ -56,6 +56,11 @@ test('a group the one reader cannot read: the operator says whether the press wo
 test('the fastpath types a wiped box again only as its attempt log allows, then lists it as given up', {skip}, () => {
   const window = openPage(JSDOM, FORM), box = window.document.getElementById('city');
   window.__jobPilottoFillKnownFields([{field: 'city', value: 'Zurich'}]);
+  // Why (18 Dec 2026, #4862; the owner's Grafana and GitLab forms): the first wipe hands the box to real typing; once real typing ran and the page still emptied it, the script
+  // retypes come back, within the attempt log.
+  box.value = '';
+  assert.equal(window.__jobadabraRetypeWiped(0), 1, 'handed to real typing');
+  box.setAttribute('data-jobadabra-real', 'lost');
   let typedAgain = 0;
   for (let wipe = 0; wipe < 6; wipe++) { box.value = ''; typedAgain += window.__jobadabraRetypeWiped(0); }
   assert.equal(typedAgain, 3, 'three times, not the old five');

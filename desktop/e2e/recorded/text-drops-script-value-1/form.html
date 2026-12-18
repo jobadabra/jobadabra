@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply: Example role</title></head>
+<body>
+<!-- Recorded case (desktop/e2e/recorded, hand-cut): a text box that keeps its own state from real key presses only and writes that state back a moment after it is left, so a value a script
+     set is thrown away (the shape of the owner's Greenhouse forms on 17 Dec 2026: "The site did not keep the answer after 3 tries"). Hand-made, no real site, no personal data. -->
+<h1>Apply for Example role</h1>
+<form id="apply" onsubmit="return false">
+<label for="first">First name</label> <input id="first" name="first_name" type="text" required>
+<label for="last">Last name</label> <input id="last" name="last_name" type="text" required>
+<label for="mail">Email</label> <input id="mail" name="email" type="email" required>
+<label for="hear">How did you hear about this role?</label>
+<input id="hear" name="hear" type="text" required>
+</form>
+<script>
+// A controlled box: its state follows real typing (isTrusted input events) only; leaving it writes the state back, a little later, as a re-render does.
+const box = document.getElementById('hear');
+let state = '';
+box.addEventListener('input', event => { if (event.isTrusted) state = box.value; });
+box.addEventListener('blur', () => setTimeout(() => { box.value = state; }, 400));
+</script>
+</body></html>

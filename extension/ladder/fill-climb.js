@@ -49,12 +49,25 @@ async function repairPage(tab, config, turn) {
   return {repairs: found.repairs, results};
 }
 
+// The boxes handed to real typing, typed (extension/fill-verify.js, rung 0's worker side), counted in the fill's log whether they held or not. -> {tried, taken}
+async function typeForReal(tab, turn, typeReal) {
+  const typed = await turn(() => typeReal(tab.id)).catch(() => ({tried: 0, taken: 0}));
+  if (typed?.tried) decide('fill', 'typed for real a box the page emptied', {tab: tab.id, tried: typed.tried, taken: typed.taken}).catch(() => {});
+  return typed || {tried: 0, taken: 0};
+}
+
 // tab, config (flow.js settings(): repairAct false switches repair off), turn: the worker's one-debugger-at-a-time queue (flow.js debuggerTurn).
 // -> {readBack} when the page was read again (a repair or a late retype changed something), else null: the caller keeps its first read.
-export async function climbFill(tab, config, {turn = work => work()} = {}) {
+// typeReal(tabId) -> {tried, taken}: rung 0's real typing (extension/fill-verify.js typeNotTakenOnTab), handed in by the caller (extension/fill-tab-finish.js), so this file imports no worker page.
+export async function climbFill(tab, config, {turn = work => work(), typeReal = async () => ({tried: 0, taken: 0})} = {}) {
+  // Why (17 Dec 2026, the owner's Grafana and GitLab forms: "The site did not keep the answer after 3 tries"): a box the page emptied after a script set held was handed to real typing
+  // by the retype watch (page/browser-form-fastpath.js), often after rung 0's own pass had run (extension/fill-tab-finish.js retryFill). It is typed for real here, in the same debugger
+  // turn and limits, before the repair or the late retype could set it by script again and spend its tries.
+  const real = await typeForReal(tab, turn, typeReal);
   const repaired = repairActs(config) ? await repairPage(tab, config, turn).catch(() => null) : null;
-  const late = await inPage(tab.id, () => window.__jobadabraRetypeWiped?.(0) || 0).catch(() => 0);   // a box the page emptied after rung 0's read: typed again now (page/browser-form-fastpath.js)
-  if (!late && !repaired?.results?.some(row => row.ok !== undefined)) return null;
+  const late = await inPage(tab.id, () => window.__jobadabraRetypeWiped?.(0) || 0).catch(() => 0);   // a box the page emptied after rung 0's read: typed again now, or handed to real typing (page/browser-form-fastpath.js)
+  const again = late ? await typeForReal(tab, turn, typeReal) : {tried: 0};
+  if (!late && !real.tried && !again.tried && !repaired?.results?.some(row => row.ok !== undefined)) return null;
   const readBack = await inPage(tab.id, () => window.__jobadabraReadBack?.pass() || []).catch(() => null);
   if (Array.isArray(readBack)) decide('fill', 'read back again after the last action', {retyped: late, repaired: repaired?.results?.filter(row => row.ok).length || 0}).catch(() => {});
   return Array.isArray(readBack) ? {readBack} : null;
