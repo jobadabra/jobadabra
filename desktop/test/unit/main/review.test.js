@@ -400,7 +400,7 @@ test('a used answer needs a receipt from the exact reporting frame that got its 
   assert.deepEqual(receipts, []);
   review.report(sessions, {...payload, fillResults});
   await response;
-  assert.deepEqual(receipts, [true]);
+  assert.deepEqual(receipts, ['filled']);
   assert.ok(!('fillResults' in review.allStates().find(state => state.id === 's1')));
 });
 
@@ -410,10 +410,14 @@ test('an unclaimed or closed command cannot complete a used answer', async t => 
   const response = review.waitForFill('s1', 'Expected pay', '68000', 10);
   assert.deepEqual(review.report(sessions, form(), 1100).commands, []);
   t.mock.timers.tick(10);
-  assert.equal(await response, false);
+  assert.equal(await response, 'unavailable');
+  const unconfirmed = review.waitForFill('s1', 'Expected pay', '68000', 10);
+  assert.equal(review.report(sessions, form()).commands.length, 1);
+  t.mock.timers.tick(10);
+  assert.equal(await unconfirmed, 'failed', 'the form received it but never confirmed');
   const closing = review.waitForFill('s1', 'Expected pay', '68000');
   const [{fill}] = review.report(sessions, form()).commands;
   review.forget('s1');
   review.report(sessions, form({fillResults: [{request: fill.request, ok: true}]}));
-  assert.equal(await closing, false);
+  assert.equal(await closing, 'failed');
 });

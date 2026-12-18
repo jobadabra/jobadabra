@@ -88,20 +88,22 @@ export function queueFill(id, label, value, now = Date.now()) {
 }
 /**
  * Queue a person-triggered edit and resolve only when its recipient reports readback.
- * Expiry discards an unsent command and cannot be turned into success by a late reply.
+ * Returns 'filled' only on verified readback. 'unavailable' means the form never received it.
+ * A rejection, a timeout after delivery or a cancelled command is 'failed'.
  */
 export function waitForFill(id, label, value, ms = 20000) {
   const request = randomUUID(), at = Date.now();
   return new Promise(resolve => {
-    const finish = ok => {
+    const finish = outcome => {
       clearTimeout(timer);
       fills.delete(request);
       const rest = (commands.get(id) || []).filter(command => command.fill?.request !== request);
       if (rest.length) commands.set(id, rest); else commands.delete(id);
-      resolve(ok);
+      resolve(outcome);
     };
-    const timer = setTimeout(() => finish(false), ms);
-    fills.set(request, {id, finish, expiresAt: at + ms});
+    const ask = {id, finish, expiresAt: at + ms};
+    const timer = setTimeout(() => finish(ask.recipient ? 'failed' : 'unavailable'), ms);
+    fills.set(request, ask);
     commands.set(id, [...(commands.get(id) || []), {fill: {label: String(label).slice(0, 120), value, request, expiresAt: at + ms}, at}]);
   });
 }
@@ -269,7 +271,7 @@ function takeCommands(id, payload, tab, boot, now) {
   const recipient = JSON.stringify([tab, boot, payload.frame ?? 0]);
   for (const result of Array.isArray(payload.fillResults) ? payload.fillResults.slice(0, 30) : []) {
     const ask = fills.get(result?.request);
-    if (ask?.id === id && ask.recipient === recipient) ask.finish(now < ask.expiresAt && result.ok === true);
+    if (ask?.id === id && ask.recipient === recipient) ask.finish(now < ask.expiresAt && result.ok === true ? 'filled' : 'failed');
   }
   const due = (commands.get(id) || []).filter(c => now - c.at < COMMAND_SECONDS * 1000 && (!c.fill?.request || now < c.fill.expiresAt));
   commands.delete(id);
@@ -338,11 +340,11 @@ export function report(sessions, payload, now = Date.now()) {
 }
 // The form's tab is gone and the page can't report (the extension can't reach the app): its cached "18 of 18, ready"
 // describes a form that no longer exists. Forget it, here and on disk.
-export function forget(id) { for (const ask of fills.values()) if (ask.id === id) ask.finish(false); last.delete(id); bound.delete(id); runOf.delete(id); save(); }
+export function forget(id) { for (const ask of fills.values()) if (ask.id === id) ask.finish('failed'); last.delete(id); bound.delete(id); runOf.delete(id); save(); }
 // Every form's last state, for a window that just loaded (⌘R) and missed them: they're passed on only when they change.
 export const allStates = () => [...last.values()];
 const reportAt = new Map();   // session id -> when its panel last reported (ms)
 /** When the session's panel last reported, changed or not (ms; 0 when never since the app started). */
 export const reportedAt = id => reportAt.get(id) || 0;
 export const _clock = fn => { clock = fn; };   // tests
-export const _reset = () => { for (const ask of fills.values()) ask.finish(false); keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests
+export const _reset = () => { for (const ask of fills.values()) ask.finish('failed'); keptFile = ''; watches.clear(); commands.clear(); bound.clear(); pageAt.clear(); boundAt.clear(); byReport.clear(); runOf.clear(); runs.clear(); bootId = ''; clock = () => Date.now(); last.clear(); reportAt.clear(); waiting.clear(); focusAnswers.clear(); focusWaiters.clear(); reporter = () => {}; bindLog = () => {}; };  // tests

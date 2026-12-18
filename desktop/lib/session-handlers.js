@@ -196,9 +196,15 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     // form; where it can't finish, the card and the panel offer Claude as they already do.
     return old.background ? openInChrome(old) : restartAs(old, 'chrome');
   });
-  // The session's form tab was closed (a button looked for it and Chrome has none): the form opens again in a new tab with
-  // the fill mark, so the extension's panel follows it. What the page held from the closed tab (`stale`: answers, form
-  // progress, the stuck flag) is cleared.
+  async function keepEditedAnswer(row, label, value) {
+    const job = String(row.url || ''), host = hostOf(job), item = {label: label.slice(0, 120), value, kind: 'text'};
+    // One label is asked, so use its sole verdict even when punctuation changed the returned key (#4860).
+    const defaults = await learnUse.remember([item.label], {confirmedUse: true, company: String(row.company || ''), host}).catch(() => ({}));
+    const remember = Object.values(defaults || {})[0] === true;
+    const saved = await learnUse.save({host, job, items: [{...item, remember}]}).catch(() => ({ok: false}));
+    if (!saved?.ok) appLog('review', 'an answer could not be kept', {id: row.id});
+    return {ok: saved?.ok === true, remembered: saved?.ok === true && remember && Number(saved?.count) > 0};
+  }
   // Why (#4860, owner, 18 Dec 2026, "ask once and reuse"; QA N12): a used answer can teach future forms after the employer field keeps it.
   // The session's contact editor has its own save action after readback; all other fields use the scoped learner.
   checkedSessions.handle('sessionFillField', async (_, id, label, raw, contactEdit = false) => {
@@ -209,15 +215,19 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const row = terminals.get(id);
     if (!row) return {ok: false, error: 'This session is no longer in the list.'};
     appLog('review', 'fill one field asked from the session page', {id, field: label.slice(0, 60)});
-    if (!await review.waitForFill(id, label, value)) return {ok: false};
+    const outcome = await review.waitForFill(id, label, value);
+    if (outcome === 'unavailable') return {ok: false, unavailable: true};
+    if (outcome !== 'filled') return {ok: false};
     if (contactEdit) return {ok: true};
-    const job = String(row.url || ''), host = hostOf(job), item = {label: label.slice(0, 120), value, kind: 'text'};
-    // One label is asked, so use its sole verdict even when punctuation changed the returned key (#4860).
-    const defaults = await learnUse.remember([item.label], {confirmedUse: true, company: String(row.company || ''), host}).catch(() => ({}));
-    const remember = Object.values(defaults || {})[0] === true;
-    const saved = await learnUse.save({host, job, items: [{...item, remember}]}).catch(() => ({ok: false}));
-    if (!saved?.ok) appLog('review', 'a used answer was not kept', {id});
-    return {ok: true, remembered: remember && Number(saved?.count) > 0};
+    const {remembered} = await keepEditedAnswer(row, label, value);
+    return {ok: true, remembered};
+  });
+  // A manually typed answer put in the takeover queue has its own explicit save path and uses the same scope policy.
+  checkedSessions.handle('sessionRememberQueuedAnswer', async (_, id, label, raw) => {
+    const value = raw.trim(), row = terminals.get(id);
+    if (!row || !label.trim() || !value || value.length > 300) return {ok: false};
+    if (DEMO) return {ok: true, remembered: true};
+    return keepEditedAnswer(row, label, value);
   });
   // What the person did with a proposed answer (lib/proposal-use.js): fixed words, counted by the form's board and this app's version.
   checkedSessions.handle('sessionProposalUse', (_, id, source, act) => {

@@ -376,6 +376,8 @@ export function askRow(need, item) {
   loadAnswers();
   const saved = savedAnswers.get(need.question) ?? savedFor(need.question);
   input.value = saved || need.suggested;
+  let typed = false;
+  input.addEventListener('input', () => { typed = true; });
   // The one click that unblocks it: Claude types the answer into the form.
   const key = `${item.id}|${need.text}`;
   li.dataset.key = key;
@@ -391,13 +393,13 @@ export function askRow(need, item) {
     const value = input.value.trim();
     if (!value) { input.placeholder = t('pagesSession.writeFirst'); input.focus(); return; }
     fill.disabled = true;
-    const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`);
+    const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`, typed && value !== saved);
     if (!sent.ok) { fill.disabled = false; toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad'); return; }
     handled.set(key, sent.outcome);
     keep();
     done(sent.outcome);
     updateNeedsCount();
-    if (!sent.confirmed || (!sent.remembered && (value !== saved || forgotten.has(need.question)))) return;
+    if (!sent.remembered && (!sent.confirmed || value !== saved || forgotten.has(need.question))) return;
     savedAnswers.set(need.question, value); forgotten.delete(need.question); keep();
     body.append(savedLine(need.question));
   }, offline(item));

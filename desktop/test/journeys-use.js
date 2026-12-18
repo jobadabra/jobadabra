@@ -20,7 +20,7 @@ test('scenario: Use on rejected pay does not teach Profile, and confirmed pay st
   const [{fill: first}] = review.report([terminals.get(id)], form).commands;
   assert.deepEqual(kept, []);
   review.report([terminals.get(id)], {...form, fillResults: [{request: first.request, ok: false}]});
-  assert.equal((await rejected).ok, false);
+  assert.deepEqual(await rejected, {ok: false}, 'a rejection cannot become a manual-queue save');
   assert.deepEqual(kept, []);
 
   const accepted = use('92000');

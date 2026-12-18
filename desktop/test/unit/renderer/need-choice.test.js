@@ -55,7 +55,7 @@ test('an answer you give reaches the form through the extension; Claude\'s batch
   assert.ok(at >= 0, 'sendAnswer found');
   const body = send.slice(at, at + 700);
   assert.match(body, /window\.pilot\.sessionFillField\(item\.id, label, value\)/);
-  assert.match(body, /if \(resumeOffered\(\)\) \{ queue\(/);
+  assert.match(body, /if \(resumeOffered\(\)\) \{\s+queue\(/);
   const needs = read('pages/session-needs.js');
   assert.equal((needs.match(/sendAnswer\(item, key, /g) || []).length, 2, 'Fill it in and Change… both send through sendAnswer');
 });
@@ -65,7 +65,7 @@ test('a missing fact has no Remember tick: Fill it in keeps the answer, Forget m
   assert.doesNotMatch(source, /type = 'checkbox'/, 'the Remember tick is back');
   assert.doesNotMatch(source, /'ss-answer-select'|el\('select'/, 'the Proposed answer dropdown is back');
   const ask = source.slice(source.indexOf('export function askRow'));
-  assert.match(ask, /sent\.confirmed.*sent\.remembered/, 'the saved marker requires verified readback and a remembered answer');
+  assert.match(ask, /if \(!sent\.remembered && \(!sent\.confirmed/, 'the saved marker needs a successful save or an existing verified answer');
   assert.match(source, /window\.pilot\.jobQuestionOnly\(question\)/, 'Forget is gone');
 });
 
@@ -83,4 +83,25 @@ test('every need row ends with its quiet Review/Open in form button (one column,
   assert.equal(new Set(borders).size, 3, `two roles share a border colour: ${borders}`);
   // The row's main button is solid (owner: "a solid/distinctive background for the main button"): the primary's amber, AA text on it.
   assert.match(css, /\.ss-need-button\.is-answer \{[^}]*background: var\(--signal-solid\);[^}]*color: var\(--on-signal\)/);   // amber, as primary (owner: "revert here to amber")
+});
+
+test('only a typed answer queued without reaching the form uses the scoped manual save', async () => {
+  const source = read('pages/need-send.js').match(/export (async function sendAnswer[\s\S]+?\n\})/)[1];
+  const sendFor = new Function('window', 'resumeOffered', 'queue', 't', source + '; return sendAnswer;');
+  const item = {id: 'job-one'}, label = 'Notice period', value = '2 months';
+  const calls = [], queued = [];
+  let filled = {ok: false, unavailable: true};
+  const window = {pilot: {sessionFillField: async () => filled, sessionRememberQueuedAnswer: async (...args) => {
+    calls.push(args); return {ok: true, remembered: true};
+  }}};
+  const send = (typed, takeover = true) => sendFor(window, () => takeover, (...args) => queued.push(args), x => x)(item, 'row', label, value, 'Notice: 2 months', typed);
+  assert.deepEqual(await send(true), {ok: true, queued: true, remembered: true, outcome: 'To send: 2 months'});
+  assert.equal((await send(false)).remembered, false, 'suggestion was not edited');
+  assert.equal((await send(true, false)).ok, false, 'nothing entered the queue');
+  filled = {ok: false};
+  assert.equal((await send(true)).remembered, false, 'rejected after reaching the form');
+  filled = {ok: true, remembered: true};
+  assert.equal((await send(true)).remembered, true, 'already saved by verified Use');
+  assert.deepEqual(calls, [[item.id, label, value]]);
+  assert.equal(queued.length, 3);
 });
