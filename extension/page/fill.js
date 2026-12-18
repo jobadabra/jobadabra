@@ -170,10 +170,14 @@
 
   // Prepend missing or failed letter messages in their original priority order.
   const letterProblems = (resume, coverLetter, uploads, coverLetterStatus, manualLetter, letterGiven, todo) => {
-    if ((manualLetter || letterBoxes().length || uploads.some(item => item.meaning === 'cover_letter')) && coverLetterStatus && !coverLetterStatus.ready && !letterGiven) todo.unshift(`Important: cover letter — ${coverLetterStatus.reason} ${coverLetterStatus.action} in Jobadabra → Profile → Cover letter, then Fill again.`);
+    const needsSetup = (manualLetter || letterBoxes().length || uploads.some(item => item.meaning === 'cover_letter')) && coverLetterStatus && !coverLetterStatus.ready && !letterGiven;
+    if (needsSetup) todo.unshift(`Important: cover letter — ${coverLetterStatus.reason} ${coverLetterStatus.action} in Jobadabra → Profile → Cover letter, then Fill again.`);
     const letterUploadFailed = resume?.coverLetterFile && uploads.some(item => item.meaning === 'cover_letter' && !item.ok);
     if (letterUploadFailed) todo.unshift('Important: cover letter upload did not keep the file. Attach the letter manually from Jobadabra, then check the form again.');
-    if (coverLetter && (manualLetter && !letterGiven || letterBoxes().some(el => !String(el.value || '').trim()))) todo.unshift('Important: cover letter was available but the text box did not keep it. Paste it from Jobadabra → Profile → Cover letter, then check the form again.');
+    const textMissing = coverLetter && (manualLetter && !letterGiven || letterBoxes().some(el => !String(el.value || '').trim()));
+    if (textMissing) todo.unshift('Important: cover letter was available but the text box did not keep it. Paste it from Jobadabra → Profile → Cover letter, then check the form again.');
+    // Why (18 Dec 2026, QA N01): a requested letter's setup or delivery warning was visible while Full automation could authorize a send.
+    document.documentElement.toggleAttribute('data-jobadabra-letter-pending', Boolean(needsSetup || letterUploadFailed || textMissing));
   };
 
   // Mark letter surfaces and report optional letter readiness after consents.

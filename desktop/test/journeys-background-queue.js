@@ -31,12 +31,12 @@ function rig(config = {mode: 'fill', chosenAt: 'chosen'}) {
     browser: {ready: () => true, start: async () => ({owner: 'owner'})}, stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []},
     port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
   const poll = async () => (await controller.handle({action: 'poll', owner: 'owner'})).jobs.map(job => job.session);
-  const report = async (session, step, page, seen = {}) => {
+  const report = async (session, step, page, seen = {}, judged = {}) => {
     time += 1000;
-    const proof = await controller.judgment({background: {owner: 'owner', session}, sketch: {page}}, {answer: 'ready', step, submitControl: step === 'final' ? 'Send' : '', confidence: 1, botCheck: false});
-    return controller.handle({action: 'ready', owner: 'owner', session, ...proof, requiredComplete: true, safe: true, factsOnly: true, ...seen});
+    const proof = await controller.judgment({background: {owner: 'owner', session}, sketch: {page}}, {answer: 'ready', step, submitControl: step === 'final' ? 'Send' : '', confidence: 1, botCheck: false, ...judged});
+    return controller.handle({action: 'ready', owner: 'owner', session, ...proof, requiredComplete: true, pageCurrent: true, safe: true, factsOnly: true, ...seen});
   };
-  return {apps: [...apps.values()], controller, poll, report, forget: () => records.clear()};
+  return {apps: [...apps.values()], controller, poll, report, events, forget: () => records.clear()};
 }
 
 test('journey: Background fills two queued jobs at once; the multi-step one goes on past its middle step while the other is filled', async () => {
@@ -83,5 +83,18 @@ test('journey: Full automation sends a form whose open question the AI answered;
     await poll();
     const answer = await report('session1', 'final', 'the only step', await look(mode, kind));
     assert.deepEqual([answer.submit === true, answer.manual === true], [sent, !sent], `${mode} ${kind}`);
+  }
+});
+
+test('journey: contradictory or stale readiness hands off before reserving', async () => {
+  const browserReports = [{requiredComplete: false}, {pageCurrent: false}, {pageCurrent: undefined}, {safe: false}];
+  const judgments = [{needs: 'Citizenship'}, {needsKind: 'upload'}, {loginWall: true}, {accountCreation: true},
+    {blockedKind: 'error'}, {nextControl: 'Continue'}];
+  for (const [seen, judged] of [...browserReports.map(seen => [seen, {}]), ...judgments.map(judged => [{}, judged])]) {
+    const {apps: [job], controller, events, poll, report} = rig({mode: 'auto', chosenAt: 'chosen', autoConfirmedAt: 'confirmed', auto: {waitMin: 0}});
+    await controller.enqueue([job], 'auto');
+    assert.deepEqual(await poll(), ['session1']);
+    const answer = await report('session1', 'final', 'the only step', seen, judged);
+    assert.deepEqual([answer.manual, answer.reason, events.length], [true, 'incomplete_or_uncertain', 0], JSON.stringify([seen, judged]));
   }
 });

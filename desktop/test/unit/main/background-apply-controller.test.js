@@ -267,7 +267,7 @@ test('one moved clock drives the store reservation and poll; Stop and quit still
     await controller.handle({action: 'poll', owner: 'owner'});
     const body = {background: {owner: 'owner', session: 'session1'}, sketch: {page: 'same'}};
     const answer = {answer: 'ready', step: 'final', submitControl: 'Send', confidence: 1, botCheck: false};
-    const readyPayload = async () => ({action: 'ready', owner: 'owner', session: 'session1', ...(await controller.judgment(body, answer)), requiredComplete: true, safe: true, factsOnly: true});
+    const readyPayload = async () => ({action: 'ready', owner: 'owner', session: 'session1', ...(await controller.judgment(body, answer)), requiredComplete: true, pageCurrent: true, safe: true, factsOnly: true});
     assert.equal((await controller.handle(await readyPayload())).reason, 'waiting');
     const held = records.get('session1').background;
     assert.equal(held.dueAt, 61000);
@@ -329,7 +329,7 @@ function reservationProof(t) {
       if (state.state === 'submitting') return {submit: false, reason: 'manual_or_already_attempted', state: state.state};
       attempts++; state = {...state, state: 'submitting'}; return {submit: true, state: state.state, attempt: 'one'};
     }}, browser: {start: async () => ({owner: 'o1'})}, terminals: {record: () => record, report: () => {}}, token: () => 'fictional', port: 1, log: () => {}});
-  const payload = async () => ({action: 'ready', owner: 'o1', session: 'bg', requiredComplete: true, factsOnly: true, safe: true,
+  const payload = async () => ({action: 'ready', owner: 'o1', session: 'bg', requiredComplete: true, pageCurrent: true, factsOnly: true, safe: true,
     ...(await controller.judgment({background: {owner: 'o1', session: 'bg'}, sketch: {}}, {answer: 'ready', step: 'final', confidence: 1, botCheck: false}))});
   return {controller, record, payload, disappear: () => { missing = true; }, attempts: () => attempts};
 }

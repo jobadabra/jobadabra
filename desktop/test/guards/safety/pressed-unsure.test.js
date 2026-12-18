@@ -15,7 +15,7 @@ import {cancellable} from '../../../renderer/session-state.js';
 
 const URL1 = 'https://jobs.example.test/1', here = path.resolve(import.meta.dirname, '../../..');
 const AUTO = {mode: 'auto', chosenAt: '2026-12-01T10:00:00Z', autoConfirmedAt: '2026-12-01T10:00:01Z', auto: {waitMin: 0}}, FILL = {mode: 'fill', chosenAt: '2026-12-01T10:00:00Z'};
-const PROOF = {answer: 'ready', requiredComplete: true, botCheck: false, safe: true, step: 'final', signature: 'form-1', submitControl: 'send'};
+const PROOF = {answer: 'ready', requiredComplete: true, pageCurrent: true, botCheck: false, safe: true, step: 'final', signature: 'form-1', submitControl: 'send'};
 const SECTION = 'app-1:Background Apply';
 
 // One job in the real store; `restart()` is the same data in a new run of the app.

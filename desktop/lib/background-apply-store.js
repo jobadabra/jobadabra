@@ -104,7 +104,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const app = await appOf(url), state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
-      if (!proofOk(proof)) return manual(app, state, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      if (!proofOk(proof, state.mode === 'auto')) return manual(app, state, proof?.botCheck ? 'captcha_runtime' : 'incomplete_or_uncertain');   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       const changed = state.signature !== proof.signature;
       return save(app, {...state, state: state.mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit', signature: proof.signature, submitControl: proof.submitControl,
         readyAt: changed || !state.readyAt ? now() : state.readyAt, factsOnly: proof.factsOnly === true && state.factsUnknown !== true});
@@ -115,7 +115,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const app = await appOf(url), state = await load(app);
       if (!own(state, session, owner)) return {ok: false};
       if (HELD.has(state.state)) return state;
-      if (proof?.answer !== 'ready' || proof.step !== 'middle' || proof.requiredComplete !== true || proof.safe !== true) return manual(app, state, 'incomplete_or_uncertain');
+      if (proof?.answer !== 'ready' || proof.step !== 'middle' || proof.requiredComplete !== true || proof.safe !== true || (state.mode === 'auto' && proof.pageCurrent !== true)) return manual(app, state, 'incomplete_or_uncertain');
       return save(app, {...state, state: 'filling', factsUnknown: state.factsUnknown === true || proof.factsOnly !== true});
     });
   }

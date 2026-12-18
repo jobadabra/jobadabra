@@ -138,7 +138,7 @@ async function pressRefusal(tab, session, generation) {
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
-export async function backgroundFormReady(tab, frameId, answer) {
+export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);
   if (!context) return false;
   if (context.mode === 'read') {
@@ -161,10 +161,11 @@ export async function backgroundFormReady(tab, frameId, answer) {
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode}]).catch(() => null);
   if (!inspected) { await backgroundChallenge(tab.id, 'page_unavailable'); return true; }
   await owned().patch(context.session, {frameId: frameId || 0});
-  const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe});
+  const pageCurrent = !!seal && seal === inspected.seal;
+  const permit = await request(context, {action: 'ready', proof: answer.background.proof, requiredComplete: inspected.requiredComplete, factsOnly: inspected.factsOnly, safe: inspected.safe, pageCurrent});
   if (permit.manual) {
     // The evidence of a hand-back: which check held, and the judge's own number against the app's 0.9. No page word, answer or address.
-    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe});
+    decide('fill', 'form handed back after the check', {reason: permit.reason || 'needs_user', answer: answer.answer, step: answer.step || '', confidence: answer.confidence ?? null, requiredComplete: inspected.requiredComplete, safe: inspected.safe, pageCurrent});
     await backgroundChallenge(tab.id, permit.reason || 'needs_user'); return true;
   }
   if (permit.continue) return false; // the existing vetted Next flow runs only after persisting this step's evidence
@@ -177,7 +178,7 @@ async function pressOnce(tab, frameId, context, inspected, permit, generation) {
   // Persist locally before the click too: a worker restart/lost reply can never consume this permit a second time.
   await owned().patch(context.session, {attempt: permit.attempt});
   // Why (2026-10-28, owner chose "compare what the click depends on" after the Full automation e2e: the AI sketch's field labels and required marks drift after a fill, and refused every press): the page must still
-  // be the tab's own address and nobody asked to stop; the press itself (background-submit.js) then re-checks the value seal, the visible enabled Submit on top, the required fields and Stop. The sketch is no longer compared.
+  // be the tab's own address and nobody asked to stop; the press itself (background-submit.js) then re-checks the value seal, the visible enabled Submit on top, the required fields and Stop. The same seal also binds the original judgment to this form.
   const refusal = await pressRefusal(tab, context.session, generation);
   if (refusal) { await backgroundChallenge(tab.id, refusal); return true; }
   const at = Date.now();

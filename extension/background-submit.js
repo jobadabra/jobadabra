@@ -6,20 +6,39 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
   // Also inside open shadow roots (a form built of web components; QA report 18 Dec 2026, #01): its fields and its one Submit button live there. A closed script: no page helper here.
   const all = selector => { const found = []; const walk = root => { found.push(...root.querySelectorAll(selector)); for (const el of root.querySelectorAll('*')) if (el.shadowRoot && !/^jobadabra/.test(el.id || '')) walk(el.shadowRoot); }; walk(document); return found; };
-  const fields = [...all('input, textarea, select, [role=combobox], [aria-required=true]')].filter(el => visible(el) && !el.disabled && el.type !== 'hidden');
+  const auto = mode === 'auto', readBack = globalThis.__jobadabraReadBack;
+  const fields = all('input, textarea, select, [role=combobox], [aria-required=true]')
+    .filter(el => !el.disabled && el.type !== 'hidden' && (visible(el) || (auto && el.type === 'file' && readBack?.shownSlot(el))));
   // Why (13 Dec 2026, owner: "Yes, in the same PR"): an unanswered Yes/No pair and an unticked "… *" consent passed this check, so the AI judge was the only thing between them and a send. The
   // starred questions known to be empty (page/asked-fields.js, loaded with the judge's sketch) stop it, and so do required menus with no input of their own that do not show our own pick; no reader, no proof. It only ever stops more.
   const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;
-  const requiredComplete = nothingOpen && fields.length > 0 && fields.every(el => typeof el.checkValidity !== 'function' || el.checkValidity()) &&
+  // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
+  const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
+  const uploads = asked?.uploads?.() || [];
+  const fileGiven = el => !!el.files?.length || (auto ? readBack?.fileState(el) === 'committed' : el.hasAttribute?.('data-jobadabra-filled'));
+  // Why (18 Dec 2026, Codex review on #4887): a required upload group has no checked state. Its own input or file chip proves the attachment.
+  const uploadGroupGiven = group => {
+    const own = fields.filter(el => el !== group && el.closest?.('[role=group]') === group);
+    if (own.length) return own.length === 1 && own[0].type === 'file' && fileGiven(own[0]);
+    const slots = uploads.filter(slot => slot.box.closest('[role=group]') === group);
+    return slots.length === 1 && slots[0].given;
+  };
+  const requiredComplete = nothingOpen && !unreadRequired && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
+    fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
     fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true').every(el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
-      if (el.type === 'file') return !!el.files?.length || el.hasAttribute?.('data-jobadabra-filled');
+      if (el.type === 'file') return fileGiven(el);
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.
       if (globalThis.__jobadabraReadBack && el.matches?.(globalThis.__jobadabraReadBack.MENU)) return asked.menus().some(menu => menu.el === el && menu.proven);
+      if (auto && el.matches?.('input, textarea, select')) return readBack?.stateOf(el) === 'committed';
+      if (auto && el.getAttribute('role') === 'radiogroup') return [...el.querySelectorAll('[role=radio][aria-checked=true], input[type=radio]:checked')]
+        .some(radio => visible(radio) && radio.closest('[role=radiogroup]') === el);
+      if (auto && el.getAttribute('role') === 'group') return uploadGroupGiven(el);
+      if (auto) return el.getAttribute('aria-checked') === 'true';
       // A menu that shows its choice beside an empty search box is answered only by our own fill's choice, still shown (page/read-back.js ownPick); no reader, no answer.
       return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || globalThis.__jobadabraReadBack?.ownPick(el) === true;
     });
-  const named = [...all('button, a, [role=button], input[type=submit], input[type=button]')].filter(el => visible(el) && clean(el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label')).toLowerCase() === clean(control).toLowerCase());
+  const named = clean(control) ? all('button, a, [role=button], input[type=submit], input[type=button]').filter(el => visible(el) && clean(el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label')).toLowerCase() === clean(control).toLowerCase()) : [];
   const button = named.length === 1 ? named[0] : null;
   // Why (2026-10-28, e2e proof of Background automation, measured): a Submit button below the fold has no element at its point, so every filled form read as not safe and went to the person;
   // in view first, then asked what is on top (the live view's own press does the same: desktop/ready-fill/live.mjs BUTTON_AT).
@@ -30,7 +49,10 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
   // sent none over an optional open question. An unfinished one (page/fill-marks.js "outline") still waits for the person, and so does any draft in every other mode.
   const unread = mode === 'auto' ? '[data-jobadabra-draft=outline]' : '[data-jobadabra-draft]';
-  const blocked = fields.some(el => el.type === 'password') || [...all(unread)].some(visible);
+  const letterPending = auto && !!document.documentElement?.hasAttribute?.('data-jobadabra-letter-pending');
+  const lostUpload = auto && (uploads.some(slot => !slot.given) || fields.some(el =>
+    el.type === 'file' && el.dataset?.jobadabraInputFile && readBack?.fileState(el) !== 'committed'));
+  const blocked = letterPending || lostUpload || fields.some(el => el.type === 'password') || all(unread).some(visible);
   const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
@@ -42,13 +64,18 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   // The values never leave the page: their digest detects edits/site replacement during the server round-trip.
   // A menu's shown choice is part of it: its own box stays empty whatever is chosen.
   const shownChoice = el => (el.getAttribute?.('role') === 'combobox' && clean(globalThis.__jobadabraReadBack?.comboValue(el)?.textContent)) || '';
-  const bytes = new TextEncoder().encode(JSON.stringify([location?.href || '', fields.map(el => [el.id, el.name, el.type, el.value, !!el.checked, shownChoice(el), [...(el.files || [])].map(file => [file.name, file.size, file.lastModified])]), named.map(el => clean(el.innerText || el.textContent || el.value))]));
-  const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
+  // Why (18 Dec 2026, QA N01): the judge can take a few seconds. Seal the same evidence before asking it and before tagging the submit control.
+  // The seal stays in the extension and does not depend on the control's name, which the judge has yet to supply.
+  const evidence = JSON.stringify([location?.href || '', requiredComplete, letterPending, lostUpload, fields.map(el => [
+    el.id, el.name, el.type, !!el.required, el.getAttribute?.('aria-required'), el.getAttribute?.('aria-label'), [...(el.labels || [])].map(label => clean(label.textContent)),
+    el.value, !!el.checked, el.getAttribute?.('aria-checked'), shownChoice(el), [...(el.files || [])].map(file => [file.name, file.size, file.lastModified]),
+  ]), uploads.map(slot => [slot.label, slot.required, slot.given, readBack?.namesIn(slot.box.innerText ?? slot.box.textContent)])]);
+  const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
-    const headings = [...all('h1, h2')].map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
+    const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
     return {requiredComplete, safe, factsOnly, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
-  if (!safe || !requiredComplete || !seal || seal !== current) return {ready: false};
+  if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare
   // one the panel took for the person's. The button is only tagged here, once; automaticPress below presses it in the extension's world, through the floor.
   all('[data-jobadabra-press]').forEach(el => el.removeAttribute('data-jobadabra-press'));   // a tag an earlier press left behind (Stop between the two steps) never makes two

@@ -16,8 +16,14 @@ export function fakeFillPage(rows, {audit = null, checkboxes = false} = {}) {
   const elements = Object.fromEntries(rows.map(row => [row.field, {id: row.field, type: row.type, checked: false, dataset: {}, clicks: 0,
     getClientRects() { return [1]; }, click() { this.clicks++; this.checked = !this.checked; }, getAttribute: name => (checkboxes && name === 'aria-label' ? row.label : null), setAttribute() {}, removeAttribute() {}, addEventListener() {}, removeEventListener() {}, classList: {add() {}, remove() {}}, parentElement: null, tagName: row.type === 'textarea' ? 'TEXTAREA' : 'INPUT', closest: () => null, labels: [], value: row.value || ''}]));
   const window = {__jobPilottoGuardActive: true};
+  const attributes = new Set();
   const document = {head: {append() {}}, createElement: () => ({}), getElementById: id => elements[id] || null, querySelector: () => null, querySelectorAll: selector => (checkboxes && /type=checkbox/.test(selector) ? Object.values(elements).filter(el => el.type === 'checkbox') : []), body: {innerText: ''},
-    documentElement: {className: ''}};
+    documentElement: {className: '', hasAttribute: name => attributes.has(name),
+      toggleAttribute(name, force = !attributes.has(name)) {
+        if (force) attributes.add(name); else attributes.delete(name);
+        return force;
+      }}};
+
   const context = vm.createContext({window, document, getComputedStyle: () => ({}), setTimeout, clearTimeout, CSS: {escape: s => s}, console,
     Event: class {}, HTMLInputElement: class {}, HTMLTextAreaElement: class {}});
   for (const file of PAGE_SCRIPTS) vm.runInContext(fs.readFileSync(new URL(`../../extension/${file}`, import.meta.url), 'utf8'), context);

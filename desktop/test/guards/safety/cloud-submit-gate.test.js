@@ -11,7 +11,7 @@ import {gateSubmit, submitVerdict} from '../../../ready-fill/submit-gate.js';
 const NOW = Date.parse('2026-11-10T03:00:00Z');
 const job = {id: 'j1', url: 'https://jobs.example.com/acme/1', session: 's-1'};
 const item = {job: 'j1', url: job.url, session: 's-1', state: 'cloud', manualOverride: false, mode: 'auto', chosenAt: '2026-11-01T10:00:00.000Z', autoConfirmedAt: '2026-11-09T20:00:00.000Z', queuedAt: Date.parse('2026-11-09T20:01:00Z'), allowIneligible: false, waitMin: 0};
-const proof = {answer: 'ready', step: 'final', requiredComplete: true, safe: true, submitControl: 'button#send', signature: 'sig-1', botCheck: false};
+const proof = {answer: 'ready', step: 'final', requiredComplete: true, pageCurrent: true, safe: true, submitControl: 'button#send', signature: 'sig-1', botCheck: false};
 const good = (change = {}) => ({task: 'auto', job, item, sentAt: '2026-11-09T22:00:00.000Z', proof, readySignature: 'sig-1', readyAt: NOW - 1000, stage: 'Kit ready', kit: {eligible: true}, status: 200, attempted: false, now: NOW, ...change});
 const refused = (input, reason) => { const verdict = submitVerdict(input); assert.equal(verdict.submit, false); assert.equal(verdict.reason, reason); return verdict; };
 

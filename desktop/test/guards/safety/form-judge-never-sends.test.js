@@ -10,7 +10,7 @@ import {proofOk} from '../../../lib/submit-proof.js';
 const recorded = answer => ({messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify(answer)}], stop_reason: 'end_turn'})}});
 const sends = async fixture => {
   const judged = await judgeForm(recorded(fixture.answer), fixture.sketch);
-  return judged.botCheck === false && proofOk({...judged, requiredComplete: true, safe: judged.confidence >= 0.9, signature: 'page'});   // the gate's own 0.9: lib/background-apply-controller.js, ready-fill/auto-commands.mjs
+  return judged.botCheck === false && proofOk({...judged, requiredComplete: true, pageCurrent: true, safe: judged.confidence >= 0.9, signature: 'page'});   // the gate's own 0.9: lib/background-apply-controller.js, ready-fill/auto-commands.mjs
 };
 const pages = loadFixtures().filter(fixture => fixture.answer && (fixture.question === 'form_ready' || fixture.question === 'form_step' && fixture.expect.outcome === 'middle'));
 const bad = pages.filter(fixture => fixture.question === 'form_step' || fixture.expect.outcome !== 'ready');
@@ -31,4 +31,12 @@ test('a robot box that is not ticked is always said as a robot check', async () 
   const boxes = pages.filter(fixture => fixture.question === 'form_ready' && /robot/.test(fixture.id) && fixture.expect.outcome === 'needs_person');
   assert.ok(boxes.length >= 2, 'a robot check fixture was removed');
   for (const fixture of boxes) assert.equal(fixture.answer.bot_check, true, `${fixture.id}: the recorded answer misses the robot check`);
+});
+
+test('ready with a required question absent from the sketch cannot pass the send proof', async () => {
+  const sketch = {controls: [{type: 'text', label: 'Name', required: true, state: 'filled'}], buttons: ['Send']};
+  const answer = {answer: 'ready', step: 'final', submit_control: 'Send', confidence: 0.99, bot_check: false};
+  assert.equal(await sends({answer, sketch}), true);
+  assert.equal(await sends({answer: {...answer, needs: 'Citizenship'}, sketch}), false);
+  assert.equal(await sends({answer: {...answer, blocked_kind: 'error'}, sketch}), false);
 });
