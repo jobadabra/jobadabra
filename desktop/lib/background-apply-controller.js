@@ -312,10 +312,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every filled form it held is queued again (Full automation as Background: it waits at Ready). -> true, for the health check.
   async function restoreOpen() {
-    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url))) {
-      const state = await store.restore(item.url, item.id).catch(() => null);
-      if (state) restored(item, state);
-    }
+    // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
+    await Promise.all(terminals.list().filter(entry => entry.background && !entry.outcome && keeper.has(entry.id, entry.url)).map(async item => { const state = await store.restore(item.url, item.id).catch(() => null); if (state) restored(item, state); }));
     return true;
   }
   /** When the computer goes away (quit, sleep, lock): every form the hidden browser holds is read into its kept form. -> how many were kept. */
@@ -323,7 +321,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // Hands to the person every background job of `fits` the interrupted check accepts; returns their session ids.
   async function handOverAll(fits, options) {
     const handed = [], told = options.quit && updatedStart ? {...options, updated: true} : options;   // Why (7 Nov 2026, review): a poll can reach a held job before the start-up sweep; both say "updated"
-    for (const item of terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry))) if (await handOverInterrupted(item, told)) handed.push(item.id);
+    const items = terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry));   // side by side, as restoreOpen
+    (await Promise.all(items.map(item => handOverInterrupted(item, told)))).forEach((state, i) => { if (state) handed.push(items[i].id); });
     return handed;
   }
   let updatedStart = false, updateInterrupted = new Set();
