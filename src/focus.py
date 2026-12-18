@@ -118,8 +118,9 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
         if 'company' in missing and _field(row, 'via') and interviewed.get(key, {}).get('reviewed'):
             missing = [m for m in missing if m != 'company']
         # Only once an interview is booked: an agency keeping the employer hidden while you're only talking is normal.
-        if stage in ('Interview scheduled', 'Interviewing') and missing:
-            coming_at = _when(_field(row, 'next_interview'))
+        coming_at = _when(_field(row, 'next_interview'))
+        # Why (owner, 19 Dec 2026: "What can be done for an interview that is in the past?"): details help only before the call; after it, "Did the interview happen?" asks.
+        if stage in ('Interview scheduled', 'Interviewing') and missing and not (coming_at and coming_at <= now):
             # Skip means "I don't know yet" for this interview. A later date asks again; the same one stays quiet.
             if _skipped_details(history, coming_at, stage):
                 missing = []
@@ -189,7 +190,7 @@ def build(rows, events, interviews=(), *, target=DEFAULT_TARGET, now=None, insig
             if quiet >= QUIET_DAYS or stage == 'Interview scheduled':
                 items.append(_item(2, 'nudge', '🤝', text('focusCards.build.m038', 'Move it forward: {label}', {'label': label}),
                                    text('focusCards.build.m041', '{stage}, nothing booked{value}. Propose times for the next call, or ask where things stand.', {'stage': enum_words(stage), 'value': text('focusCards.build.m040', ' and no news for {quiet} days', {'quiet': quiet, 'count': quiet}) if quiet >= QUIET_DAYS else ''}), row, quiet=quiet))
-    items += questions(rows, events)
+    items += questions(rows, events, now)
     done_today = _applied_today(rows, by_app, today)
     left = max(target - done_today, 0)
     if left:

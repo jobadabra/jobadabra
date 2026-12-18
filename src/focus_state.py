@@ -149,19 +149,29 @@ def thin(row):
     return missing
 
 
+ACKNOWLEDGED = 'Confirmation received'   # the mail check's kind for an automatic "we got your application" (src/ai/mail_config.py KINDS)
+
+
 def _asker(event):
     """Who an unplaced e-mail is from, in a few words: the company the check read in it, else the sender's name."""
     changes = event.get('changes') or {}
     return str(changes.get('company') or '') or re.sub(r'\s*<.*', '', str(changes.get('from') or '')).strip('" ')
 
 
-def questions(rows, events):
+def questions(rows, events, now=None):
     """Emails the Gmail check wasn't sure about (events on no job with needs_you, src/ai/mail.py ask): "Is this
-    about …?" with the likeliest job, or "Which job is this email about?". src/ai/reassign.py applies the answer."""
+    about …?" with the likeliest job, or "Which job is this email about?". src/ai/reassign.py applies the answer.
+    Only what the person can still act on: never an acknowledgement, never an invitation whose time has passed."""
     by_url = {_field(r, 'url'): r for r in rows if _field(r, 'url')}
+    now = now or datetime.now(timezone.utc)
     asked = []
     for event in events:
         if not event.get('needs_you') or event.get('app_id'):
+            continue
+        # Why (owner, 19 Dec 2026: "Demo Klinik · Application received — what here can be done that you put in to do?", "What can be
+        # done for an interview that is in the past?"): the kind is the mail check's AI answer, the time test is plain code.
+        held = _when(event.get('interview_at') or '')
+        if event.get('kind') == ACKNOWLEDGED or (held and held <= now):
             continue
         link = event.get('suggested_job')
         if link and not isinstance(link, str):  # not text (Sentry APP-23: a dict): ask "which job?" instead of failing Focus, and report its shape once a day

@@ -185,9 +185,10 @@ class FocusTests(Case):
                          ('Interview scheduled', app['id'], 'Acme', 'SRE, Observability', 'First call', '2026-10-06T15:00:00+02:00', 'https://x.test/1'))
 
     def test_a_question_names_who_wrote_and_when_the_call_is(self):
-        self.check([email('q1', 'Thanks for applying to Zeta')], [[result(0, -1, 'Confirmation received', 'Confirmed', company='Zeta')]])
-        [item] = focus.questions([], self.s.events.list())
-        self.assertEqual((item['who'], item['subject'], item['interview_at'], item['said']), ('Zeta', 'Thanks for applying to Zeta', '', 'Confirmed'))
+        # A reply that waits for the person (an acknowledgement is never asked: tests/unit/notion/test_focus_actionable.py)
+        self.check([email('q1', 'Your application to Zeta')], [[result(0, -1, 'Reply received', 'Asks for your CV', company='Zeta')]])
+        [item] = focus.questions([], self.s.events.list(), NOW)
+        self.assertEqual((item['who'], item['subject'], item['interview_at'], item['said']), ('Zeta', 'Your application to Zeta', '', 'Asks for your CV'))
 
 
 if __name__ == '__main__':
