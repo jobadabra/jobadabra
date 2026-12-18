@@ -134,3 +134,22 @@ test('every ending the background run can have is named in Flow health: never "o
   const unnamed = [...ids('background-apply-store.js', 'FINISHED_REASONS'), ...ids('apply-flow-watch.js', 'FAILED')].filter(id => !byPerson.has(id) && !named.has(id.replace(/_/g, '-')));
   assert.deepEqual(unnamed, []);
 });
+
+// Why (18 Dec 2026, Flow health "Apply in the background is broken in 0.9.63", one Windows install, "fill: incomplete-or-uncertain ×2"): both forms were filled and handed back with
+// fields only the person could answer (a yes/no question with no answer in the profile, a date the field did not keep), the same hand-off the owner's Mac shows; and the form report
+// ("5/12 left") came 4 s after the hand-off. A filled form with fields left is the person's turn; one where nothing was filled is still a failure (#4619: "a fill that puts nothing in").
+test('Background: a form handed back with fields left is the person\'s turn; nothing filled after a minute is a failure', async () => {
+  await queued('a1'); state('a1', 'filling');
+  watch.form({id: 'a1', total: 12, left: 5});
+  state('a1', 'needs_user_handoff', 'incomplete_or_uncertain');
+  await queued('b2'); state('b2', 'filling');
+  state('b2', 'needs_user_handoff', 'incomplete_or_uncertain');
+  watch.form({id: 'b2', total: 12, left: 5});   // the form report after the hand-off, as on the owner's Mac
+  await queued('c3'); state('c3', 'filling');
+  watch.form({id: 'c3', total: 6, left: 6});
+  state('c3', 'needs_user_handoff', 'incomplete_or_uncertain');
+  assert.deepEqual(ended(), [['handoff', 'fill', 'incomplete-or-uncertain'], ['handoff', 'fill', 'incomplete-or-uncertain']], 'c3 waits for a report that shows something filled');
+  pass(60_000);
+  assert.deepEqual(ended().at(-1), ['failed', 'fill', 'incomplete-or-uncertain'], 'nothing was filled in c3');
+  assert.equal(ended().length, 3);
+});
