@@ -145,7 +145,12 @@ export function renderSessionPage() {
     words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), el('span', `small ss-row-next is-${stage}`, nextLine(stage, label, entry, rowFacts(entry))));
     const chips = el('div', 'ss-row-state');
     // A form the app closed under (sa's card, owner 18 Dec 2026) has its one action on the row: Fill it again, the drawer's own primary (session-actions.js).
-    const again = appClosedForm(entry.background) && actionButton(t('pagesReadyTab.fillAgain'), 'primary', async event => { event.stopPropagation(); event.currentTarget.disabled = true; await fillAgainSession(entry); });
+    const again = appClosedForm(entry.background) && actionButton(t('pagesReadyTab.fillAgain'), 'primary', async event => {   // disabled while it runs; back on after, since a cancelled press (the extension dialog closed) redraws nothing
+      event.stopPropagation();
+      const node = event.currentTarget;
+      node.disabled = true;
+      try { await fillAgainSession(entry); } finally { node.disabled = false; }
+    });
     chips.append(modeChip(entry));
     li.append(...[sessionLogo(entry), words, again, chips, icon('chevron')].filter(Boolean));
     li.addEventListener('click', () => openSession(entry.id));
