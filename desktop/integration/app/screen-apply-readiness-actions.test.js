@@ -51,7 +51,7 @@ before(() => {
     const answerIt = reviewText();
     await closeReview();
     press('Answer it', 1);   // Gitar on #4401: a label the queue does not hold opens nothing (never the whole queue)
-    // Why (owner's 0.9.71 retest A05, 19 Dec 2026: "Yes, plus the job line (Recommended)"): such a question is asked in a pop-up before anything opens in Chrome.
+    // Why (owner's 0.9.71 retest A05, 18 Dec 2026: "Yes, plus the job line (Recommended)"): such a question is asked in a pop-up before anything opens in Chrome.
     const ask = await kit.until(() => document.getElementById('answer-here-dialog'), 'the pop-up that asks the question the queue does not hold');
     const asked = {title: text('#answer-here-dialog h2'), job: text('#answer-here-dialog p'), buttons: [...ask.querySelectorAll('.dialog-foot button')].map(node => node.textContent.trim())};
     ask.querySelector('.dialog-head button').click();

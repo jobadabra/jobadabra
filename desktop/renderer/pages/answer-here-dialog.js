@@ -8,7 +8,7 @@ import {icon} from '../icons.js';
 import {$} from './core.js';
 import {choiceOf} from '../answer-here-choice.js';
 
-/** Asks about one question of `job` ({company, title}: one grey line under the question, owner 19 Dec 2026). -> a promise of choiceOf's answer. */
+/** Asks about one question of `job` ({company, title}: one grey line under the question, owner 18 Dec 2026). -> a promise of choiceOf's answer. */
 export function askAnswerHere(question, job = {}) {
   $('answer-here-dialog')?.remove();
   const box = el('dialog', 'save-dialog panel-dialog'), head = el('div', 'dialog-head'), close = el('button', 'secondary icon-btn'), title = el('h2', '', question);

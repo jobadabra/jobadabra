@@ -52,6 +52,11 @@ export function askFor(pull, comments, pushedAt) {
 const retry = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
 const gh = (...args) => execFileSync('python3', [retry, ...args], {encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
 
+// A label already gone is removed: a parallel label run took it first (#4926, #4927: "Label does not exist (HTTP 404)" failed the job). Any other error still fails.
+const unlabel = (run, path) => {
+  try { run('api', '-X', 'DELETE', path); } catch (error) { if (!/HTTP 404|Label does not exist/.test(String(error?.message || '') + String(error?.stderr || ''))) throw error; }
+};
+
 /** Re-read after writes so overlapping push and comment events converge on the latest commit. */
 export function sync(repo, pr, run = gh) {
   const base = 'repos/' + repo;
@@ -68,7 +73,7 @@ export function sync(repo, pr, run = gh) {
       run('label', 'create', wanted, '--color', colors[wanted.slice(7)], '--force', '-R', repo);
       run('api', issue + '/labels', '-f', 'labels[]=' + wanted);
     }
-    for (const label of have) if (label !== wanted) run('api', '-X', 'DELETE', issue + '/labels/' + encodeURIComponent(label));
+    for (const label of have) if (label !== wanted) unlabel(run, issue + '/labels/' + encodeURIComponent(label));
   }
   throw new Error('Codex labels still changing on #' + pr);
 }
