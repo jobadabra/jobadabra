@@ -259,6 +259,27 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return save(app, {...state, reason: 'not_sent', notSentAt: realNow()});
     });
   }
+  /**
+   * The person's own Send in the app (live view, lib/live-view-handlers.js liveSubmit) on this session's Background form at Ready: held as a press like Full automation's (reserve),
+   * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
+   * Why (19 Dec 2026, ae's journey, A13 via coordinator 27): the press was never recorded; the judge's read of the unchanged form handed it over as incomplete, swallowing the
+   * unknown outcome, and after a relaunch the form came back Ready to send again.
+   * `press()` -> {ok, why?} clicks. Saved as `submitting` before the click; the attempt is reserved once it was pressed (or may have been: a throw); a press that never
+   * happened ({ok: false}: covered, not found) puts the form back at Ready. -> the press's answer, or {ok: false, why: 'not_ready'} (not this session's Ready form: pressed already, handed over).
+   */
+  async function personPress(url, session, press) {
+    return serial(url, async app => {
+      const state = await load(app);
+      if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
+      const attempt = uuid(), reserve = () => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Your Send', source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
+      await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow()});
+      let pressed;
+      try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed
+      if (pressed?.ok) { await reserve(); return pressed; }
+      await save(app, state);   // not pressed: back at Ready, no attempt used
+      return pressed || {ok: false};
+    });
+  }
   async function humanReceipt(url, session, owner, pressedAt) {
     return serial(url, async app => {
       const state = await load(app);
@@ -303,5 +324,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, receipt, interrupted, restore, endHandoff, personPress, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication};
 }

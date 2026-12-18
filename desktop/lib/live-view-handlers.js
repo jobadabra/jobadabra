@@ -24,7 +24,7 @@ export const readFormEdit = address => readHandoff(address, undefined, {edits: t
 // Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and points to the way out.
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Open in my browser opens the job in your own browser.';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const PRESS_FAILED = {covered: 'Something on the page covers its Submit button. Close it in the live page, then press Submit again.',
+const PRESS_FAILED = {not_ready: 'This application was already sent, or it was handed to you. Check it in Applying.', covered: 'Something on the page covers its Submit button. Close it in the live page, then press Submit again.',
   not_found: 'The page\'s Submit button is not where it was. Use the page\'s own button in the live view.'};
 
 function reportEdits(id, keepEdit, channel, stale, log) {
@@ -120,7 +120,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       const facts = await pageFacts(cdp, {targets: frames.list});
       if (!facts) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (facts.left.length) return {ok: false, left: facts.left.length, error: `${plural(facts.left.length, 'required field')} left. Fill ${facts.left.length === 1 ? 'it' : 'them'} in the live page first.`};
-      const pressed = await pressText(cdp, control);
+      // Held as a press before the click, like Full automation's (A13, 19 Dec 2026): no receipt is "check whether it went through", never Ready to send again.
+      const pressed = await submitControl(id, () => pressText(cdp, control));
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});
       return pressed.ok ? {ok: true} : {ok: false, error: PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
     } finally { await frames.close(); await cdp.detach().catch(() => {}); }
