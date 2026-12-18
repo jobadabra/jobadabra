@@ -79,9 +79,13 @@ export function pushTimeOf(suites, commitDate) {
   return first || commitDate;
 }
 
-/** After a push to PR `pr`: one "@codex review" for its head when askFor says so. -> true when it asked. */
-export function ask(repo, pr, run = gh) {
+/**
+ * After a push to PR `pr` whose head is `pushed` (the event's own head): one "@codex review" for it when askFor says so. -> true when it asked.
+ * Only while `pushed` is still the PR's head (Codex review on #4906): two quick pushes start two runs at once, and only the newer one asks, so they never both ask for one head.
+ */
+export function ask(repo, pr, run = gh, pushed = '') {
   const base = 'repos/' + repo, pull = JSON.parse(run('api', base + '/pulls/' + pr));
+  if (pushed && pull.head?.sha !== pushed) { console.log('#' + pr, 'no Codex ask: a newer push is the head'); return false; }
   const comments = JSON.parse(run('api', base + '/issues/' + pr + '/comments?per_page=100', '--paginate', '--slurp')).flat();
   const sha = pull.head?.sha, suites = JSON.parse(run('api', base + '/commits/' + sha + '/check-suites?per_page=100')).check_suites;
   const pushedAt = pushTimeOf(suites, JSON.parse(run('api', base + '/commits/' + sha)).commit?.committer?.date);
@@ -93,7 +97,7 @@ export function ask(repo, pr, run = gh) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY, target = process.argv[2];
-  if (target === 'ask') { if (!/^\d+$/.test(process.argv[3] || '')) throw new Error('Expected: ask <PR number>'); ask(repo, process.argv[3]); process.exit(0); }
+  if (target === 'ask') { if (!/^\d+$/.test(process.argv[3] || '')) throw new Error('Expected: ask <PR number> [head sha]'); ask(repo, process.argv[3], gh, process.argv[4] || ''); process.exit(0); }
   const numbers = target === 'all' ? JSON.parse(gh('api', 'repos/' + repo + '/pulls?state=open&per_page=100', '--paginate', '--slurp')).flat().map(p => p.number) : [target];
   for (const n of numbers) {
     if (!/^\d+$/.test(n)) throw new Error('Expected PR number or all');

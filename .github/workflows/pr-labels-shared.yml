@@ -105,7 +105,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: node tools/codex-label.mjs ask "$PR"
+          SHA: ${{ github.event.pull_request.head.sha }}   # this push's head: a run whose head is no longer the PR's never asks (two quick pushes ask once)
+        run: node tools/codex-label.mjs ask "$PR" "$SHA"
       - name: Show Codex review status for the current commit
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || github.event.comment.user.login == 'chatgpt-codex-connector[bot]') }}
         env:

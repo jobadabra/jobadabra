@@ -39,3 +39,22 @@ test('the push time is the head\'s first check suite, not the commit\'s own time
   const early = {user: {login: 'GarryOne'}, created_at: '2026-12-18T09:30:00Z', body: '@codex review'};   // after the commit (09:00), before the push (10:00:30)
   assert.equal(askFor(pull(), [summary(OLD), early], pushTimeOf([{created_at: '2026-12-18T10:00:30Z'}], '2026-12-18T09:00:00Z')), true);
 });
+
+// Codex review on #4906: two quick pushes start two runs at once; each read the PR's live head, so both could ask for the same head. A run asks only for its own push's head, and only
+// while that is still the PR's head: of two pushes, only the newer run asks.
+test('two runs from two quick pushes ask once: only the run whose push is still the head', async () => {
+  const {ask} = await import('../../../../tools/codex-label.mjs');
+  const posts = [];
+  const live = pull(), comments = [summary(OLD)];
+  const run = (...args) => {
+    if (args.includes('-f')) { posts.push(args.at(-1)); return '{}'; }
+    const path = args[1];
+    if (/\/pulls\/\d+$/.test(path)) return JSON.stringify(live);
+    if (path.includes('/comments')) return JSON.stringify([comments]);
+    if (path.includes('/check-suites')) return JSON.stringify({check_suites: [{created_at: PUSHED}]});
+    return JSON.stringify({commit: {committer: {date: PUSHED}}});
+  };
+  assert.equal(ask('o/r', '1', run, OLD), false, 'the older push\'s run: its head is no longer the PR\'s');
+  assert.equal(ask('o/r', '1', run, HEAD), true, 'the newer push\'s run asks');
+  assert.equal(posts.length, 1);
+});
