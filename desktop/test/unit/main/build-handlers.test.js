@@ -31,3 +31,9 @@ test('restart goes through the one shared restart (lib/restart.js): quit guards 
   assert.deepEqual(await handlers.restartApp(), {ok: true});
   assert.deepEqual(calls, ['restart: restart to get fixes']);
 });
+
+// Owner's screenshot, 18 Dec 2026 (via coordinator 27): Keep working at the quit guard left the sidebar on "Restarting…" for good; the window is told the restart was declined.
+test('a restart declined at the quit guard answers cancelled, so the button comes back', async () => {
+  const {handlers} = make({restartApp: async () => ({declined: true})});
+  assert.deepEqual(await handlers.restartApp(), {ok: false, cancelled: true});
+});

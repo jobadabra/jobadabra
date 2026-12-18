@@ -7,10 +7,10 @@ const REOPEN_MS = 60 * 1000;   // a reopen asked during a quit holds this long: 
 
 /**
  * The app's one restart path. `app`: Electron's app; `log(text)`: the app log; `beforeExit()`: what an exit restart awaits first (a failure is logged, the exit goes on); `now()`: the clock of a reopen's lapse.
- * -> {restart(reason, options, {how}), reopenAfterQuit(reason), cancel()}: each relaunch is scheduled once, at will-quit for a quit, so a quit that is cancelled starts nothing.
+ * -> {restart(reason, options, {how}), askRestart(reason), reopenAfterQuit(reason), cancel()}: each relaunch is scheduled once, at will-quit for a quit, so a quit that is cancelled starts nothing.
  */
 export function createRestarter({app, log = () => {}, beforeExit = () => {}, now = Date.now}) {
-  let pending = null, reopenAt = 0;   // reopenAt: when a copy opened during a quit asked for the app again (reopenAfterQuit); apart from `pending`, so a restart is never refused for it
+  let pending = null, reopenAt = 0, declined = [];   // declined: the answers waiting on a restart the person may decline at the quit guard (askRestart)   // reopenAt: when a copy opened during a quit asked for the app again (reopenAfterQuit); apart from `pending`, so a restart is never refused for it
   app.on('will-quit', () => {
     const reopen = reopenAt && now() - reopenAt < REOPEN_MS;
     reopenAt = 0;
@@ -37,6 +37,12 @@ export function createRestarter({app, log = () => {}, beforeExit = () => {}, now
       } else { askedBy('restart'); app.quit(); }
       return true;
     },
+    // The window's own Restart (lib/build-handlers.js): a restart through the quit guards. -> a promise of {declined: true} when the person keeps working at the quit guard (cancel),
+    // or {already: true} when a restart is under way; it never settles when the app quits. Why (owner's screenshot, 18 Dec 2026, via coordinator 27): the button stayed on "Restarting…" after Keep working.
+    askRestart(reason) {
+      if (!this.restart(reason)) return Promise.resolve({already: true});
+      return new Promise(resolve => { declined.push(resolve); });
+    },
     // A copy opened while the app quits (lib/lifecycle.js claimInstance): one new copy once the quit is certain (will-quit), so the person who opened the app gets one;
     // nothing when that quit is cancelled at the quit guard (cancel) or another guard (it lapses after REOPEN_MS), and nothing more when a restart is under way. -> whether it was scheduled.
     reopenAfterQuit(reason) {
@@ -46,6 +52,10 @@ export function createRestarter({app, log = () => {}, beforeExit = () => {}, now
       return true;
     },
     // The user said Cancel at the quit guard: forget the restart so a later quit is just a quit.
-    cancel() { if (pending?.how === 'quit') pending = null; reopenAt = 0; },
+    cancel() {
+      if (pending?.how === 'quit') pending = null;
+      reopenAt = 0;
+      for (const answer of declined.splice(0)) answer({declined: true});
+    },
   };
 }
