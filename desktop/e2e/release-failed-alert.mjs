@@ -33,24 +33,42 @@ export const gateOf = value => String(value ?? '').trim() === 'true';
 const said = result => (result === 'failure' ? 'failed' : result === 'cancelled' ? 'was cancelled' : 'did not run');
 
 // Why (10 Dec 2026, ea; Engineering channel, betas 0.9.46-0.9.50): a lane names the STAGE it stopped at, so one red Mac + Linux suite read "Windows: Lane check failed" and a red unit test
-// read "Mac: E2E gate failed"; the owner could not tell what was red. The run's own red jobs are named too. A lane job ("Release · …") is a consequence, named only when nothing else is red.
-/** The run's red jobs, the cause first: [name]; unreadable = none (the lanes still say where it stopped). */
-export async function redJobs(env = process.env, fetcher = fetch) {
-  if (!env.GITHUB_RUN_ID || !env.GITHUB_REPOSITORY) return [];
+// read "Mac: E2E gate failed"; the owner could not tell what was red. The run's own failed jobs are named too. A lane job ("Release · …") is a consequence, named only when nothing else is red.
+// Only a job that FAILED is red (coordinator 27, 18 Dec 2026, beta 0.9.69, run 50326669295: a run cancelled after its builds listed 18 cancelled jobs as "Red"). A cancelled main's-CI
+// job is only the beta's WAITER: "a newer merge replaced it" is said only when main's own build.yml run on that commit was cancelled and a newer one started (Codex review on #4908).
+const MAIN_CI = /^Main's CI on (\S+)/;
+/** Whether main's own CI on `sha` was cancelled because a newer merge started its CI: true | false (unreadable = false, the reason is then left out). */
+export async function replacedOnMain(sha, env = process.env, fetcher = fetch) {
   try {
-    const names = [...new Set((await failedJobLinks(env.GITHUB_RUN_ID, env, fetcher)).map(job => job.name))];
-    const causes = names.filter(name => !/^Release · /.test(name));
-    return causes.length ? causes : names;
-  } catch { return []; }
+    const answer = await fetcher(`${env.GITHUB_API_URL || 'https://api.github.com'}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/build.yml/runs?branch=main&per_page=30`,
+      {headers: {Authorization: `Bearer ${env.GH_TOKEN || ''}`, Accept: 'application/vnd.github+json'}, signal: AbortSignal.timeout(15000)});
+    const runs = (await answer.json())?.workflow_runs;
+    if (!answer.ok || !Array.isArray(runs)) return false;
+    const own = runs.find(run => String(run.head_sha || '').startsWith(sha));
+    return own?.conclusion === 'cancelled' && runs.some(run => run !== own && run.created_at > own.created_at);
+  } catch { return false; }
 }
+/** The run's red jobs, the cause first, its cancelled main's-CI job, and whether the jobs were read: {red: [name], mainCi: {sha, replaced} | null, read}; unreadable = none, read false. */
+export async function redJobs(env = process.env, fetcher = fetch) {
+  if (!env.GITHUB_RUN_ID || !env.GITHUB_REPOSITORY) return {red: [], mainCi: null, read: false};
+  try {
+    const jobs = await failedJobLinks(env.GITHUB_RUN_ID, env, fetcher);
+    const names = [...new Set(jobs.filter(job => job.conclusion !== 'cancelled').map(job => job.name))];
+    const causes = names.filter(name => !/^Release · /.test(name));
+    const waiter = jobs.find(job => job.conclusion === 'cancelled' && MAIN_CI.test(job.name));
+    const sha = waiter ? waiter.name.match(MAIN_CI)[1] : '';
+    return {red: causes.length ? causes : names, mainCi: sha ? {sha, replaced: await replacedOnMain(sha, env, fetcher)} : null, read: true};
+  } catch { return {red: [], mainCi: null, read: false}; }
+}
+const mainCiLine = mainCi => (mainCi ? [`Main's CI on ${mainCi.sha}: cancelled${mainCi.replaced ? ' (a newer merge replaced it)' : ''}`] : []);
 
 /** The Telegram message: what did not ship, where each lane stopped, which jobs were red, the run. */
-export function failedMessage({kind, version, lanes, red = [], env = process.env}) {
+export function failedMessage({kind, version, lanes, red = [], mainCi = null, env = process.env}) {
   const server = env.GITHUB_SERVER_URL || 'https://github.com', repo = env.GITHUB_REPOSITORY || '';
   const run = env.GITHUB_RUN_ID && repo ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : '';
   const word = kind === 'stable' ? 'Stable' : 'Beta';
   return card({level: 'red', headline: `${word} ${version} did not ship`, why: lanes.map(({lane, step, result}) => ({icon: '✗', text: `${lane}: ${step} ${said(result)}`})), whyTitle: 'Where it stopped',
-    facts: red.length ? [`🔴 Red: ${red.slice(0, 3).join(', ')}${red.length > 3 ? ` and ${red.length - 3} more` : ''}`] : [], verdict: {ok: false, text: kind === 'stable' ? 'It was not promoted to stable.' : 'No lane was offered to beta testers.'}, link: run ? {text: 'Open the run', url: run} : null});
+    facts: [...(red.length ? [`🔴 Red: ${red.slice(0, 3).join(', ')}${red.length > 3 ? ` and ${red.length - 3} more` : ''}`] : []), ...mainCiLine(mainCi)], verdict: {ok: false, text: kind === 'stable' ? 'It was not promoted to stable.' : 'No lane was offered to beta testers.'}, link: run ? {text: 'Open the run', url: run} : null});
 }
 
 /**
@@ -61,10 +79,10 @@ export function failedMessage({kind, version, lanes, red = [], env = process.env
 export const cancelledRun = needs => resultOf(needs, 'changes') === 'cancelled' && !Object.values(needs || {}).some(job => job?.result === 'failure');
 
 /** The plain message of a cancelled run: no red, no list; the run link. */
-export function cancelledMessage({kind, version, env = process.env}) {
+export function cancelledMessage({kind, version, mainCi = null, env = process.env}) {
   const server = env.GITHUB_SERVER_URL || 'https://github.com', repo = env.GITHUB_REPOSITORY || '';
   const run = env.GITHUB_RUN_ID && repo ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : '';
-  return card({level: 'grey', headline: `${kind === 'stable' ? 'Stable' : 'Beta'} ${version} was cancelled`, verdict: {ok: true, text: 'Cancelled before it finished: nothing failed, nothing was offered.'},
+  return card({level: 'grey', headline: `${kind === 'stable' ? 'Stable' : 'Beta'} ${version} was cancelled`, facts: mainCiLine(mainCi), verdict: {ok: true, text: 'Cancelled before it finished: nothing failed, nothing was offered.'},
     link: run ? {text: 'Open the run', url: run} : null});
 }
 
@@ -76,8 +94,12 @@ export async function alertReleaseFailed({kind = 'beta', version, needs = {}, la
     // A cancelled RUN can still get here (its clean-up job runs this step): it is said plainly (cancelledRun). A job that timed out may read `cancelled` and is told as "was cancelled" where it stopped (code review of 3/4b: a hang must not be silent).
     if (!version || !stopped.length || offered) return 'release-failed-alert: nothing to tell (a lane was offered, or nothing failed)';
     if (!lanes && cancelledRun(needs)) return await send(cancelledMessage({kind, version, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
-    const red = lanes ? [] : await redJobs(env, fetcher);
-    return await send(failedMessage({kind, version, lanes: stopped, red, env}), env, fetcher, {event: EVENT, state: `${kind}:${version}`});
+    const {red, mainCi, read} = lanes ? {red: [], mainCi: null, read: false} : await redJobs(env, fetcher);
+    // A run cancelled after its first job (the next beta replaced it): every unfinished job reads cancelled, none failed. Said plainly, as cancelledRun is; only when the jobs were READ
+    // (Claude review on #4908: an unreadable list proves no job failed, so it stays "did not ship").
+    const quiet = !lanes && read && !red.length && !Object.values(needs || {}).some(job => job?.result === 'failure') && stopped.every(({result}) => result === 'cancelled');
+    const message = quiet ? cancelledMessage({kind, version, mainCi, env}) : failedMessage({kind, version, lanes: stopped, red, mainCi, env});
+    return await send(message, env, fetcher, {event: EVENT, state: `${kind}:${version}`});
   } catch (error) { return `release-failed-alert: not sent (${String(error?.name || 'error')})`; }
 }
 

@@ -39,9 +39,9 @@ export async function failedJobs(runId, env = process.env, fetcher = fetch, lane
   return (await unsuccessfulJobs(runId, env, fetcher)).filter(job => backbone(job.name, lanes)).map(job => job.name).sort();
 }
 
-/** Unsuccessful jobs with their links, for the alert's job list. */
+/** Unsuccessful jobs with their links and how each ended (failure, cancelled, timed_out), for the alert's job list. */
 export async function failedJobLinks(runId, env = process.env, fetcher = fetch) {
-  return (await unsuccessfulJobs(runId, env, fetcher)).map(job => ({name: job.name, url: job.html_url}));
+  return (await unsuccessfulJobs(runId, env, fetcher)).map(job => ({name: job.name, url: job.html_url, conclusion: job.conclusion}));
 }
 
 /**
