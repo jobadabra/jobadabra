@@ -9,7 +9,6 @@ import html
 import http.client
 import re
 import time
-import urllib.error
 import urllib.parse
 
 from .careers_parse import page_links
@@ -67,17 +66,20 @@ def more(url, markup, found, fetch, read, relevant, sleep=time.sleep, why=None):
     return jobs
 
 
-def once(fetch):
+def once(fetch, pages=None, *, remember_new=True, errors=(OSError, ValueError, http.client.HTTPException)):
     """`fetch` that fetches each address once in one board's read and gives the same page (or error) again from memory: the read that goes on
-    after the first-jobs slice (found_boards.read_board) asks the slice's first pages and job pages again. The round listener on `fetch`
-    (board_rounds.ended) stays on it."""
-    pages = {}
+    after the first-jobs slice (found_boards.read_board) asks the slice's first pages and job pages again. A supplied `pages` cache can
+    be shared with the full read, which uses `remember_new=False` to read any other addresses as usual. `errors` limits which failures are
+    remembered. The round listener on `fetch` stays on it."""
+    pages = {} if pages is None else pages
 
     def again(url, *args, **kwargs):
         if url not in pages:
+            if not remember_new:
+                return fetch(url, *args, **kwargs)
             try:
                 pages[url] = fetch(url, *args, **kwargs)
-            except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:   # refused, missing, timed out or cut short: not asked twice in one read (Gitar, #4208: a read cut short is no OSError)
+            except errors as error:   # Why (#4208): a response cut short is an HTTPException, so catching OSError alone let the read-on ask it again
                 pages[url] = error
         if isinstance(pages[url], BaseException):
             raise pages[url]
