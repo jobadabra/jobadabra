@@ -170,7 +170,7 @@ export function renderJobs() {
     for (const also of alsoOnTags(job)) titleLine.append(tag(also.text, {title: also.title}));   // the same posting on another site: one row (src/desktop_job_copies.py)
     role.append(titleLine);
     // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: while the job has a session, "In a session" (newer evidence than any check: QA report item 13, 18 Dec 2026); else the mode of its last read, or "Not checked" (spec 2026-10-30-apply-triage)
-    role.append(parts.triage ? triageChip(job, {live}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
+    role.append(parts.triage ? triageChip(job, {live: atWork ? live : null}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
     // Always: no reason keeps its line, so every row is the same height; Why (2 Nov 2026, owner: "for the content we're missing, we should add N/A"): an empty line read as a hole.
     role.append(Object.assign(el('div', 'reason', job.reason || NA), job.reason ? {title: job.reason} : {className: 'reason is-na'}));
     const chips = el('div', 'tags');
