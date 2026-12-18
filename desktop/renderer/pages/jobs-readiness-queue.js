@@ -13,6 +13,8 @@ import {openJobPanel} from './job-panel.js';
 import {setRead} from './jobs-triage.js';
 import {shared} from './shared.js';
 import {toastMessage} from './startup.js';
+import {askAnswerHere} from './answer-here-dialog.js';
+import {plainError} from '../run-warnings.js';
 
 export {keyFor};   // its home is apply-readiness-view.js (pure, unit-tested); kept here for this page's callers
 
@@ -38,7 +40,18 @@ async function elsewhere(job, queue, labels, asked, fallback) {
   if (read === undefined) return;   // another job took over
   const left = [...labels, ...asked].find(label => !read || (read.match?.missing || []).some(item => item.label === label || item.asked === label));
   if (!left) return;
-  if (fallback) { const opened = await fallback(); if (opened?.ok === false) return; toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesReadinessTab.formOpened'), null, 'warn'); return; }
+  // Why (owner's 0.9.71 retest, 18 Dec 2026, A05): the fallback opens a Chrome application and fills it, so the person chooses first: answer here, or "Open and fill in Chrome".
+  if (fallback) {
+    const choice = await askAnswerHere(left, job);
+    if (choice?.answer) {
+      const saved = await Promise.resolve().then(() => window.pilot.rememberAnswer(left, choice.answer)).catch(error => ({ok: false, error: String(error?.message || error)}));
+      toastMessage(t(saved?.ok ? 'pagesReadyTab.answerSaved' : 'pagesReadyTab.answerNotSaved'), saved?.ok ? '' : plainError(saved?.error || ''), null, saved?.ok ? 'good' : 'bad');
+      if (saved?.ok) await back(job, {away: false});
+      return;
+    }
+    if (choice?.chrome) await fallback();
+    return;
+  }
   if (queue === 'details') await openDetailsTab();
   toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t(queue === 'details' ? 'pagesReadinessTab.typeInDetails' : 'pagesReadinessTab.answerOnForm'), queue === 'details' ? {view: 'settings', section: 'profile'} : jobPlace(job), 'warn');
 }

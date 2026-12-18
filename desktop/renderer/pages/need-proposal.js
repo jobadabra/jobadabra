@@ -11,6 +11,7 @@ import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
+import {CHECK_LIMIT_MS, settleAttempt} from '../use-attempt.js';
 
 // What the row needs besides the form's report, asked once per window and kept: your details, the CV's proposals, and which detail a
 // label asks for (Claude reads the labels the extension doesn't know: lib/contact-keys.js).
@@ -48,16 +49,16 @@ const counted = new Set();
 const noteUse = (id, source, act) => { if (source) window.pilot.sessionProposalUse?.(id, source, act)?.catch?.(() => {}); };
 const picks = rowPicks();   // a redraw builds a new box: what the person chose lives here, not in the box
 
+// The form's own report settles a row: a newer report without the field ends "Checking…" in place; one that lists it again after a receipt is a failure; a check past its limit is a
+// recoverable error (use-attempt.js; owner's 0.9.71 retest A02: 9fin's answer took 18.2 s while the form already had the value).
+const timers = new Map();
 function lastAttempt(item, label, key) {
-  const tried = used.get(key);
-  if (tried?.state !== 'filled') return tried;
-  const reported = reviewStates.get(item.id);
-  const empty = [...(reported?.pending || reported?.missing || []), ...(reported?.optional || [])];
-  // A fresh report that the field is empty wins over an earlier receipt.
-  if (reported === tried.report || !empty.includes(label)) return tried;
-  const failed = {...tried, state: 'failed', error: t('pagesSession.fillFailed')};
-  used.set(key, failed);
-  return failed;
+  const tried = used.get(key), next = settleAttempt(tried, reviewStates.get(item.id), label);
+  if (next?.state === 'waiting' && !timers.has(key)) timers.set(key, setTimeout(() => { timers.delete(key); renderSessionPage(); }, Math.max(0, (next.at || Date.now()) + CHECK_LIMIT_MS - Date.now())));
+  if (next === tried) return tried;
+  const settled = next.state === 'failed' ? {...next, error: t(next.timedOut ? 'pagesSession.checkTookLong' : 'pagesSession.fillFailed')} : next;
+  used.set(key, settled);
+  return settled;
 }
 
 /** Render a proposed answer and reflect the current readback after Use. */
@@ -91,8 +92,9 @@ export function proposedRow(item, label, proposal) {
     use.disabled = input.disabled = true;
     note.textContent = t('pagesCommon.checking');
     const report = reviewStates.get(item.id);
-    used.set(key, {state: 'waiting', value});
+    used.set(key, {state: 'waiting', value, at: Date.now(), report});
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
+    if (used.get(key)?.state === 'filled') { picks.forget(key); renderSessionPage(); return; }   // the form's report already showed it filled (lastAttempt)
     if (!filled?.ok) {
       const error = filled?.error || t('pagesSession.fillFailed');
       used.set(key, {state: 'failed', value, error});

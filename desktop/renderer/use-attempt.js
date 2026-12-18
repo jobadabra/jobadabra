@@ -1,0 +1,25 @@
+// What "Use" on a proposed answer shows while the employer's form checks the value: settled by the form's own report, or by a time limit, never stuck on "Checking…".
+// Why (owner's 0.9.71 retest, 18 Dec 2026, A02): on 9fin the fill's answer took 18.2 s; the form already had the value and 0 left, yet the editor stayed disabled on "Checking…"
+// until the drawer was closed and opened again. Drawn by pages/need-proposal.js; guard test/unit/renderer/use-attempt.test.js.
+
+/** How long a value may stay "Checking…" before the row says so and lets the person try again. */
+export const CHECK_LIMIT_MS = 20000;
+
+const emptyIn = report => [...(report?.pending || report?.missing || []), ...(report?.optional || [])];
+
+/**
+ * Pure: the attempt to draw for one field. `tried`: {state: 'waiting'|'filled'|'failed', value, at?, report} (report: the form's report when Use was pressed); `reported`: the latest
+ * report. A report newer than the press that no longer lists the field settles a waiting row as filled; a waiting row past CHECK_LIMIT_MS fails with `timedOut` (its value kept for
+ * Use again); a filled row that a newer report lists as empty again fails. -> the attempt (the same object when nothing changes).
+ */
+export function settleAttempt(tried, reported, label, now = Date.now()) {
+  if (!tried) return tried;
+  const fresh = !!reported && reported !== tried.report;
+  if (tried.state === 'waiting') {
+    if (fresh && !emptyIn(reported).includes(label)) return {...tried, state: 'filled', kept: false, report: reported};
+    if (now - (tried.at || now) >= CHECK_LIMIT_MS) return {...tried, state: 'failed', timedOut: true};
+    return tried;
+  }
+  if (tried.state === 'filled' && fresh && emptyIn(reported).includes(label)) return {...tried, state: 'failed'};
+  return tried;
+}
