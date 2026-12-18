@@ -28,3 +28,15 @@ test('the app and the Worker compare builds the same way', () => {
   const pairs = [['0.9.460', '0.9.448'], ['0.10.0', '0.9.999'], ['0.9.448', '0.9.448'], ['0.9', '0.9.448'], ['0.9.461-dev', '0.9.460'], ['0.9.1', ''], ['', '0.9.1'], ['1.0', '0.9.9']];
   for (const [a, b] of pairs) assert.equal(newer(a, b), workerNewer(a, b), `${a} vs ${b}`);
 });
+
+// Why (18 Dec 2026, coordinator 27 after the owner's Grafana and GitLab forms): the fields a site did not keep after their tries never reached the fill reports (their reason was not
+// listed), and the reports that did arrive said nothing of the control, so no real case could name it. The control shape is fixed words only (extension/page/fill-report.js).
+test('a field the site did not keep after its tries is reported, with the shape of its control; a shape that is not fixed words is dropped', () => {
+  const run = {url: 'https://boards.example.com/jobs/1', debug: {version: '0.9.500', form: [{label: 'Current company', type: 'text'}, {label: 'Start date', type: 'text'}]},
+    trace: [{label: 'Current company', required: false, reason: 'the site did not keep it after its tries: left for you', control: 'input:shown:0opts:-:empty'},
+      {label: 'Start date', required: true, reason: 'answer given, but the field did not take it', control: 'Ada <ada@example.test>'}]};
+  const report = build(run, {});
+  assert.deepEqual(report.fields.map(field => [field.label, field.reason, field.control]), [
+    ['Current company', 'the site did not keep it after its tries: left for you', 'input:shown:0opts:-:empty'],
+    ['Start date', 'answer given, but the field did not take it', undefined]]);
+});
