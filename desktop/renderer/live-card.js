@@ -130,6 +130,9 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling});
 }
 
+/** A card with named questions to answer (liveCard `asks`): Continue filling and Later; Show it (a held page) and Open in my browser wait in the ⋯. */
+const askButtons = (card, window) => ({row: ['continueFilling', 'later'], menu: [...(card.show ? ['showIt'] : []), ...(card.show && window ? ['showWindow'] : []), 'openBrowser', 'skip']});
+
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
  * Names: stop, submit, hint, showIt, sent, unsure, fillAgain, continueFilling, later, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
@@ -140,7 +143,7 @@ export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'unsure') return {row: ['unsure'], menu: []};
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): questions to answer lead with Continue filling and Later; Show it stays in the ⋯ for a field no question can take.
-  if (card.asks) return {row: ['continueFilling', 'later'], menu: [...(card.show ? ['showIt'] : []), ...(card.show && window ? ['showWindow'] : []), 'openBrowser', 'skip']};
+  if (card.asks) return askButtons(card, window);
   if (card.kind === 'closed') return {row: ['fillAgain', 'openBrowser'], menu: ['skip']};
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   if (card.show) row.unshift('showIt');
