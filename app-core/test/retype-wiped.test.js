@@ -132,3 +132,18 @@ test('without real typing on the page (an older page script), a wiped box is typ
   assert.equal(window.__jobadabraRetypeWiped(), 1);
   assert.equal(boxes[0].value, 'typed-first');
 });
+
+// Why (Claude review on #4862): a box handed to real typing must not wait for good: once real typing ran and lost it, or never came within a minute, the watch types it by script again.
+test('the wait for real typing ends when real typing ran and the page still emptied it, or after a minute without it', () => {
+  const clock = {now: 1000};
+  const {window, boxes} = page(clock, {realTyping: true});
+  boxes[0]._value = ''; boxes[1]._value = '';
+  assert.equal(window.__jobadabraRetypeWiped(), 2, 'both handed to real typing');
+  assert.equal(window.__jobadabraRetypeWiped(), 0, 'both wait');
+  boxes[0].setAttribute('data-jobadabra-real', 'lost');   // real typing ran on the first; the page emptied it again
+  assert.equal(window.__jobadabraRetypeWiped(), 1, 'the first is typed by script again; the second still waits');
+  assert.deepEqual([boxes[0].value, boxes[1].value], ['typed-first', '']);
+  clock.now += 61000;   // real typing never reached the second (a debugger turn that failed)
+  assert.equal(window.__jobadabraRetypeWiped(), 1, 'after a minute the second is typed by script again');
+  assert.equal(boxes[1].value, 'typed-last');
+});
