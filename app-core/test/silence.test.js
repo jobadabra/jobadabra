@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import {SILENT_AFTER_MS, askEnded, askStarted, askTime, checkSilence, endSilence, forgetSilence, handedToPerson, isSilent, restartSilence, silenceOf, silenceTab, useSilence} from '../../extension/ladder/silence.js';
+import {SILENT_AFTER_MS, askEnded, askStarted, askTime, checkSilence, endSilence, fillStalled, forgetSilence, handedToPerson, isSilent, restartSilence, silenceOf, silenceTab, useSilence} from '../../extension/ladder/silence.js';
 
 const T = SILENT_AFTER_MS, fired = [], timers = [];
 useSilence({notice: (host, evidence) => fired.push({host, evidence}), timer: (fn, ms) => timers.push({fn, ms, cancelled: false}), cancel: id => { timers[id - 1].cancelled = true; }});
@@ -159,4 +159,21 @@ test('the run ending is said once per clock (the door and the form judge may bot
 test('progress.js logs the run ending as one fixed line, never page text', () => {
   const source = fs.readFileSync(new URL('../../extension/ladder/progress.js', import.meta.url), 'utf8');
   assert.match(source, /ended: \(\) => log\('fill', 'run ended', \{\}\)/);
+});
+
+// Why (19 Dec 2026, owner's retest of 0.9.71 via 27): "Use" on 9fin, asked at 16:31:59.39, waited 18.4 s for a fill whose last progress was at 16:29:47.9, until the fill's own
+// 150-s no-progress limit ended it at 16:32:17.8. "Use" waits for a fill that moves (8 Oct 2026: its last pass overrode the app's pick), never for one that stopped.
+test('a fill with no progress for T is stalled, so Use does not wait for it; a fill that moved lately, or waits on its AI, is not', () => {
+  const at = time => Date.parse(`2026-12-18T${time}Z`);
+  silenceTab(91, 'https://jobs.example/9fin');
+  restartSilence(91, 'required_down', {now: at('16:29:47.900')});
+  assert.equal(fillStalled(91, at('16:31:59.390')), true, 'the retest: 131 s with no progress');
+  assert.equal(fillStalled(91, at('16:29:57.900')), false, 'a fill that filled a field 10 s ago still runs');
+  silenceTab(92, 'https://jobs.example/other');
+  restartSilence(92, 'navigated', {now: at('16:30:00.000')});
+  askStarted(92, at('16:30:05.000'));
+  assert.equal(fillStalled(92, at('16:31:00.000')), false, 'an ask to the app out for 55 s is a wait, not a stall');
+  askEnded('https://jobs.example/other', at('16:31:00.000'));
+  assert.equal(fillStalled(92, at('16:31:30.000')), true, '5 s before the ask and 30 s after it: T quiet');
+  assert.equal(fillStalled(93, at('16:31:30.000')), false, 'a tab with no clock: unknown, so Use waits as before');
 });

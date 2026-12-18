@@ -72,7 +72,8 @@ export function jobKey(url) {
   const greenhouse = /greenhouse\.io$/.test(parsed.hostname) &&
     (/\/jobs\/(\d+)/.exec(parsed.pathname)?.[1] || parsed.searchParams.get('gh_jid') || parsed.searchParams.get('token'));
   if (greenhouse) return greenhouse;
-  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(parsed.pathname)?.[0] || null;
+  // Why (19 Dec 2026, owner's retest via 27: a reopened form on the employer's own page missed its row, and its kit waited for whole job-list reads): an id-shaped query value, on any host.
+  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(parsed.pathname)?.[0] || [...parsed.searchParams.values()].find(value => /^(\d{6,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value)) || null;
 }
 
 // The desktop app with the data on its Mac (desktop/lib/server-env.js) hands a store instead of Notion: env.store {findJob(url) -> job

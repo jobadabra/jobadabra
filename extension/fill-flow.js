@@ -36,6 +36,7 @@ import {mailsOf} from './ladder/outcomes.js';
 import {brokenOf, onBrokenPage} from './ladder/site-broken.js';
 import {deadEnd, useFallback, useReporter} from './ladder/dead-end.js';
 import {notePage, noteProgress, useProgressLog} from './ladder/progress.js';
+import {fillStalled} from './ladder/silence.js';
 import {onTop} from './on-top.js';
 import {pageSignature, useNextStepRead} from './form-ready.js';
 import {readAfterNextStep} from './next-step-read.js';
@@ -61,8 +62,8 @@ function onFillOne(message, sender, reply) {
   const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value],
     func: (l, v) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
-  // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
-  const fillDone = async () => { for (let waited = 0; fillsNow.has(tabId) && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300)); };
+  // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s, and not for a fill that stopped moving (fillStalled).
+  const fillDone = async () => { for (let waited = 0; fillsNow.has(tabId) && !fillStalled(tabId) && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300)); };
   fillDone().then(run).then(async result => {
     if (result.missing && Date.now() < expires) {
       await chrome.scripting.executeScript({target, world: 'MAIN', func: () => { window.__jobadabraNoGuard = true; }});

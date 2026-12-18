@@ -131,6 +131,9 @@ export function forgetSilence(tabId) {
   stop(clocks.get(app));
   clocks.delete(app);
 }
+// Why (19 Dec 2026, owner's retest via 27: "Use" waited 18.4 s for a fill whose last progress was 2 min 12 s old): whether this tab's fill stopped moving, by the rule's own measure
+// (no progress for T, asks and own waits excluded). fill-flow.js onFillOne: "Use" waits for a fill that moves, never for one that stopped. No clock: unknown (false).
+export const fillStalled = (tabId, now = Date.now(), T = SILENT_AFTER_MS) => { const clock = clocks.get(appOf(tabId)); return !!clock && quietFor(clock, now) >= T; };
 export const silenceOf = tabId => {
   const clock = clocks.get(appOf(tabId));
   return clock ? {at: clock.at, kind: clock.kind, host: clock.host, ended: clock.ended, noticed: clock.noticed} : null;
