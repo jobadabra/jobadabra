@@ -46,9 +46,16 @@
     return /\d/.test(kept) && kept === compactPhone(expected);
   };
   const ariaOps = () => window.__jobadabraFillKit?.radioOps;
-  const fieldElement = ({field}) => String(field).startsWith('radio:')
-    ? D.one(`input[name="${CSS.escape(String(field).slice(6))}"]:checked`)
-    : String(field).startsWith('aria:') ? ariaOps()?.groupOf(String(field).slice(5)) : elOf(field);
+  const fieldElement = ({field, type}) => {
+    if (type === 'checkbox') return window.__jobadabraFillKit?.boxOf(field);
+    if (String(field).startsWith('radio:')) return D.one(`input[name="${CSS.escape(String(field).slice(6))}"]:checked`);
+    if (String(field).startsWith('aria:')) return ariaOps()?.groupOf(String(field).slice(5));
+    return elOf(field);
+  };
+  const checkboxKept = (el, answer) => {
+    const {wantsChecked, wantsUnchecked} = window.__jobadabraFillKit;
+    return !el.indeterminate && (el.checked ? wantsChecked(answer) : wantsUnchecked(answer));
+  };
   const accepts = (row, el, value) => {
     if (!el?.isConnected || el.validity?.valid === false || el.getAttribute('aria-invalid') === 'true') return false;
     // The group element carries no value. Use the same named option and selection reader as the fill operator.
@@ -56,6 +63,8 @@
       const radios = ariaOps(), option = radios?.optionOf(el, value);
       return !!option && radios.isOn(option);
     }
+    // Why (#4891): a checkbox's value is unchanged by clicking it, and an explicit no is answered while unchecked.
+    if (el.type === 'checkbox') return checkboxKept(el, value);
     const read = window.__jobadabraReadBack;
     if (!read?.answered(el)) return false;
     const expected = normalized(value);

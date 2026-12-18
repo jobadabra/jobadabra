@@ -91,3 +91,26 @@ test('Use accepts a phone mask only when the control keeps the same number', { s
   phone.autocomplete = 'tel-national';
   assert.equal(await window.__jobadabraOneKept('Phone', '0795550123'), true, 'autocomplete identifies a plain text phone input');
 });
+
+test('Use verifies explicit checkbox answers against checked state', { skip }, async () => {
+  const window = openPage(JSDOM, '<form><label for="travel">Available for travel</label><input id="travel" type="checkbox"><label for="privacy">I agree to the privacy notice</label><input id="privacy" type="checkbox"></form>');
+  const checkbox = window.document.getElementById('travel');
+  for (const answer of ['checked', 'yes', 'true']) {
+    checkbox.checked = false;
+    assert.equal((await window.__jobadabraFillOne('Available for travel', answer)).ok, true);
+    assert.equal(checkbox.checked, true);
+    assert.equal(await window.__jobadabraOneKept('Available for travel', 'no'), false);
+  }
+  checkbox.checked = false;
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'checked'), false);
+  for (const answer of ['unchecked', 'no', 'false']) {
+    assert.equal((await window.__jobadabraFillOne('Available for travel', answer)).ok, true);
+  }
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'on'), false, 'a submission value does not answer the toggle');
+  checkbox.indeterminate = true;
+  assert.equal(await window.__jobadabraOneKept('Available for travel', 'no'), false, 'a mixed state is not an unchecked answer');
+  checkbox.addEventListener('click', event => event.preventDefault());
+  assert.equal((await window.__jobadabraFillOne('Available for travel', 'yes')).ok, false, 'the employer rejected the change');
+  assert.equal((await window.__jobadabraFillOne('I agree to the privacy notice', 'yes')).ok, false);
+  assert.equal(window.document.getElementById('privacy').checked, false);
+});
