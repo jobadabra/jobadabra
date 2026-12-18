@@ -393,7 +393,7 @@ async function withEndedRuns(chosen, jobs, n, release, eligibility, signal) {
 
 // `prepare` gets a missing kit ready through Apply readiness (the app's step, one job at a time): with it, a batch with fewer than N ready jobs drafts the rest first.
 // mode 'background' (Background or Full automation, applyMode 'fill'/'auto'): the chosen jobs go to `enqueue` (the hidden browser's queue, lib/background-apply-controller.js).
-export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
+export async function start(storage, {n, mode, applyMode, jobCodes}, open = openBrowser, list = pipeline.jobs, launch = session.launch, next = nextWithKits, prepare = null, report = () => {}, {signal = null, focus = openFormTab, enqueue = null, tailor = null, admit = null, release = job => backgroundApplyFor(storage).releaseEnded(job)} = {}) {
   n = Math.max(1, Math.min(10, Number(n) || 1));
   list = onlyThese(list, jobCodes);   // Apply to jobs… from the Jobs list's selection: only the ticked jobs (every read of the list, the redraft loop's too)
   // Why (2026-11-07, owner): one batch uses one saved eligibility choice across selection, drafting, and the reread after drafting.
@@ -401,6 +401,9 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   if (mode === 'agents') return startAgents(storage, n, {list, launch, next, prepare, report, eligibility});
   let {jobs} = await list(storage);
   let chosen = pick(jobs, n, eligibility);
+  // Why (18 Dec 2026, QA #03): check real candidates for room before drafting kits or tailoring CVs; enqueue checks again with those actually going to the browser.
+  const admission = await admit?.([...chosen, ...(prepare ? pickMissing(jobs, n - chosen.length, eligibility) : [])]);
+  if (admission?.ok === false) return admission;
   let drafted = 0, why = '', outcomes = [];
   const codes = new Map(jobs.map(job => [job.url, job.code]));
   const tried = new Set(), refused = new Set();   // refused: jobs whose kit the engine marked not eligible; the re-read may not show it yet, so it never decides the pick (Gitar, #3595)
@@ -445,7 +448,6 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   return outcomes.length ? {...result, outcomes} : result;
 }
 
-
 /**
  * Opens the "In Chrome · you submit" jobs of a checked Full automation batch (spec 2026-11-07-full-automation-check-first) through the same opener as a Standard batch: a form session and a tab per job, the person submits.
  * Takes the store and the jobs ({url, title, company, ...}); returns the Chrome answer with one outcome per job ('started', or 'not-started' with the reason). Nothing opens for an empty list.
@@ -474,7 +476,6 @@ function openBatchInChrome(chosen, drafted, {open, focus}) {
     message: `${drafted ? `Prepared ${drafted} application${drafted === 1 ? '' : 's'} first. ` : ''}Opened ${chosen.length} job(s) in Chrome; each fills itself in a few seconds. Review every tab and submit yourself. ` +
       '(If a form sits behind an "Apply" button, open it and click ✈️ → Fill with AI.)'};
 }
-
 
 /** The Apply-to-N batch with Claude sessions: drafts missing kits first, then starts one session per job in the app or a window. -> the start() answer. */
 async function startAgents(storage, n, {list, launch, next, prepare, report, eligibility}) {

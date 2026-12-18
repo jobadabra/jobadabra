@@ -12,8 +12,13 @@ export const MAX_BACKGROUND_SESSIONS = 10;
  * `pagesOf(ids)`: the ids holding a page (a Set); when it is missing or throws, every row counts, as before. `isOpen(job)`: the job already has a row (it takes no new slot).
  */
 export async function roomRefusal({open, stateOf, pagesOf, jobs, isOpen, withPerson = WITH_PERSON, max = MAX_BACKGROUND_SESSIONS}) {
+  const requested = jobs.filter(job => !isOpen(job)).length;
+  if (!requested) return '';
   const waiting = open.filter(item => withPerson.has(stateOf(item))).map(item => item.id);
   const pages = waiting.length && pagesOf ? await pagesOf(waiting).catch(() => null) : new Set();
   const held = open.filter(item => !withPerson.has(stateOf(item)) || !pages || pages.has(item.id)).length;
-  return held + jobs.filter(job => !isOpen(job)).length > max ? `At most ${max} background forms can stay open. Finish or cancel one first.` : '';
+  const available = Math.max(0, max - held);
+  if (requested <= available) return '';
+  if (available) return `Available background slots: ${available}. Selected jobs that need a slot: ${requested}. Choose fewer jobs or use Standard automation in Chrome.`;
+  return `At most ${max} background forms can stay open. Finish or cancel one first.`;
 }
