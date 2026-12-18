@@ -13,8 +13,8 @@ import {startAttempt} from './flow-health.js';
 
 const FRESH_MS = 60_000;       // a session older than this came back from an earlier run: no attempt of this one
 const QUEUE_MS = 10 * 60_000;  // a job waits in the queue only while another one starts: none started in this time = Jobadabra's browser takes nothing
-const SETTLE_MS = 3 * 60_000;
-const REPORT_MS = 60_000;      // a filled form's report may come a few seconds after its hand-off (4 s on the owner's Mac, 18 Dec 2026): it is waited for this long  // "can't reach the form" is often said of the posting just before its form opens: it counts when nothing better came in this time
+const SETTLE_MS = 3 * 60_000;  // "can't reach the form" is often said of the posting just before its form opens: it counts when nothing better came in this time
+const REPORT_MS = 60_000;      // a filled form's report may come a few seconds after its hand-off (4 s on the owner's Mac, 18 Dec 2026): it is waited for this long
 // The session's stuck reasons (lib/application-journey.js STUCK), as this flow's codes.
 const TURN = {account: 'account', email: 'by-email', told: 'told'};
 const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', other: 'unclear', site_broken: 'site-broken'};
