@@ -11,6 +11,7 @@ import {formGone} from './handed-words.js';
 import {servedForm, serverReason} from './server-form.js';
 import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
+import {wasReady} from './ready-groups.js';
 const FILLING = new Set(['preflight', 'filling']);
 const HANDOFF = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The card's pill is the session's one label (session-state.js sessionLabel) with the card's own page facts; a hand-off with no word of its own says Needs you.
@@ -94,9 +95,17 @@ export function closedQuestions(state) {
  * Invariant: Submit is on only in Ready to submit: the form judge's ready stands AND the page has no required field empty (main checks both again at the press).
  */
 export function liveCard(background = {}, facts = null, options = {}) {
+  const card = cardOf(background, facts, options);
+  // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
+  return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
+}
+/** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
+function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
+    // Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": a form from Ready to send "never falls back to Needs you or a re-fill"): its page and kept copy gone, Open in my browser is the way on.
+    if (wasReady(background)) return {...closed, keep: true, note: t('pagesReadyTab.closedNoteReady')};
     return asks && card.kind !== 'check' ? {...closed, asks, note: t('pagesReadyTab.closedNoteAsks')} : closed;
   }
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): a held page with fields left and named questions asks them in the drawer; Show it waits in the ⋯.
@@ -150,7 +159,7 @@ export function liveButtons(card, {window = false} = {}) {
   if (card.kind === 'window') return {row: ['sent'], menu: ['skip']};
   // Why (owner, 18 Dec 2026, AskUserQuestion "Build Continue filling"; mockup board 4): questions to answer lead with Continue filling and Later; Show it stays in the ⋯ for a field no question can take.
   if (card.asks) return askButtons(card, window);
-  if (card.kind === 'closed') return {row: ['fillAgain', 'openBrowser'], menu: ['skip']};
+  if (card.kind === 'closed') return {row: card.keep ? ['openBrowser'] : ['fillAgain', 'openBrowser'], menu: ['skip']};   // keep: a form from Ready to send is never filled again
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   if (card.show) row.unshift('showIt');
   const menu = [];

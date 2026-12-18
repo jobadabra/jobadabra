@@ -1,5 +1,6 @@
 /* global document, window */
-// Applying → Ready to send in the app's demo window, layer 2: a finished check lands on the tab, each job stands in the group its own check says, and opening an application goes back to the Applications tab.
+// Applying → Ready to send in the app's demo window, layer 2: a finished check ends on Jobs; Ready to send holds saved, filled forms only, so no job the check only read is drawn there
+// (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"); the jobs that need the person first stay under Needs you; opening an application goes back to the Applications tab.
 // Safety: the tab has no Submit of its own, and showing it asks the app for nothing (the demo logs every blocked action).
 // Job: serve stored answers
 import assert from 'node:assert/strict';
@@ -27,8 +28,12 @@ before(() => {
     await kit.until(() => document.getElementById('triage-dialog').open && !document.getElementById('triage-start').disabled, 'the check to be offered');
     const offered = document.getElementById('triage-start').textContent.trim();
     document.getElementById('triage-start').click();
-    await kit.until(() => document.querySelector('.view[data-view=sessions]:not([hidden]) #ss-ready:not([hidden]) .ready-group'), 'the finished check to land on Ready to send');
-    const seen = {offered, toast: document.getElementById('toasts').textContent, dialog: document.getElementById('triage-dialog').open, severe: kit.severe('sessions'),
+    await kit.until(() => !document.getElementById('triage-dialog').open && document.querySelector('#ap-needs-jobs .ready-group'), 'the finished check to close its dialog');
+    const landed = document.querySelector('.view[data-view=jobs]:not([hidden])') !== null;
+    await kit.go('sessions');
+    document.querySelector('[data-applying-tab="ready"]').click();
+    await kit.until(() => !document.getElementById('ss-ready').hidden, 'Ready to send');
+    const seen = {offered, landed, toast: document.getElementById('toasts').textContent, dialog: document.getElementById('triage-dialog').open, severe: kit.severe('sessions'),
       groups: Object.fromEntries([...document.querySelectorAll('.ready-group')].map(group => [group.dataset.group, [...group.querySelectorAll('.review-item')].map(row => [row.querySelector('b').textContent, row.querySelector('.review-actions button')?.textContent || ''])])),
       words: document.getElementById('ss-ready').innerText};
     const {heardStored} = await import('./pages/jobs-triage.js');
@@ -37,40 +42,44 @@ before(() => {
     document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
     seen.wide = await kit.until(() => { const row = document.querySelector('.ready-group[data-group=needs] .review-item[data-key$="/roles/2"]'), label = row?.querySelector('.ui-pill');
       return label?.title.includes('rationale') && {window: document.documentElement.clientWidth, cards: Math.max(...[...document.querySelectorAll('.ready-group')].map(card => card.getBoundingClientRect().right)), button: row.querySelector('.review-actions button').getBoundingClientRect().right, cut: label.scrollWidth > label.clientWidth}; }, 'the long questions on the row');
-    document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send, where the waiting form moves up
+    document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send: a check that now finds nothing to do still lists nothing there
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
-    seen.moved = await kit.until(() => document.querySelector(`.ready-group[data-group=auto] .review-item[data-key="${later.url}"]`) && !document.querySelector('.ready-group[data-group=waiting]'), 'the waiting form to move up alone');
+    await new Promise(done => setTimeout(done, 300));
+    seen.moved = !document.querySelector(`#ready-groups .review-item[data-key="${later.url}"]`);
     await kit.go('sessions');
     const opened = await kit.until(() => !document.getElementById('ss-apps').hidden && document.getElementById('ss-ready').hidden, 'an application opened from the menu to show on Applications');
     document.dispatchEvent(new window.Event('open-ready-tab'));
     const again = await kit.until(() => !document.getElementById('ss-ready').hidden, 'the palette entry to show the tab');
     // A check the schedule stored while the tab is open, as main tells it (preload onReadinessStored -> pages/jobs-triage.js heardStored).
-    const rowsNow = () => [...document.querySelectorAll('.ready-group[data-group=auto] .review-item b')].map(node => node.textContent);
+    const rowsNow = () => [...document.querySelectorAll('#ap-needs-jobs .ready-group[data-group=needs] .review-item b')].map(node => node.textContent);
     const before = rowsNow();
-    heardStored({url: 'https://jobs.ready-tab.example/roles/4', read: {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: [], match: {missing: [], unjudged: 0, unnamed: 0}}});   // words-ok: our own read's fields
+    heardStored({url: 'https://jobs.ready-tab.example/roles/4', read: {eligible: true, captcha: false, login: false, accountCreation: false, simple: true, why: '', questions: ['Why us?'], match: {missing: [{kind: 'answer', label: 'Why us?'}], unjudged: 0, unnamed: 0}}});   // words-ok: our own read's fields
     const live = await kit.until(() => rowsNow().includes('Tab Engineer 4'), 'the stored check to show on the open tab');
     return {...seen, opened, again, before, live};
   }});
 });
 
-test('a finished check closes its dialog and lands on Ready to send, each job in the group of its own check', live, () => {
-  assert.equal(screen.result.dialog, false);
+// Why-changed: a finished check landed on Ready to send with its "Can be applied automatically" group — owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)": Ready to send holds saved, filled forms only; the check ends on Jobs.
+test('a finished check closes its dialog and ends on Jobs; Ready to send lists no job it only read; the jobs that need the person first stay under Needs you', live, () => {
+  assert.deepEqual([screen.result.dialog, screen.result.landed], [false, true]);
   const mine = Object.fromEntries(Object.entries(screen.result.groups).map(([name, rows]) => [name, rows.filter(([title]) => title.startsWith('Tab Engineer'))]));
-  assert.deepEqual(mine.auto, [['Tab Engineer 1', 'Apply']]);
+  assert.equal(mine.auto, undefined, 'no "Can be applied automatically" group');
+  assert.equal(mine.waiting, undefined);
+  assert.doesNotMatch(screen.result.words, /Tab Engineer/, 'Ready to send lists none of the checked jobs');
   assert.deepEqual(mine.needs, [['Tab Engineer 2', 'Answer'], ['Tab Engineer 3', 'Open form']]);
   assert.doesNotMatch(screen.result.words, /Tab Engineer 4/, 'a form that could not be read is promised nowhere');
   assert.deepEqual(screen.result.severe, []);
 });
 
 // 13 Dec 2026, the live check of 10 real jobs: three were applied to already, and the AI was busy at the last step with nothing said.
-test('a job already applied to is not offered, and a form the AI could not compare waits by itself, is said, and moves up alone', live, () => {
+test('a job already applied to is not offered, and a form the AI could not compare is said in the toast, never listed in Ready to send', live, () => {
   const {offered, groups, words, toast, moved} = screen.result;
   assert.equal(offered, 'Check 5 jobs');
   assert.doesNotMatch(words, /Tab Engineer 6/);
-  assert.deepEqual(groups.waiting, [['Tab Engineer 5', '']], 'nothing to press');
-  assert.match(words, /Answers still to compare[\s\S]*Nothing to do: we check your answers again soon/);
+  assert.equal(groups.waiting, undefined, 'a form waiting for its comparison is not in Ready to send either');
+  assert.doesNotMatch(words, /Tab Engineer 5/);
   assert.match(toast, /your saved answers are compared again soon/);
-  assert.equal(moved, true);
+  assert.equal(moved, true, 'its comparison done, it still is not listed in Ready to send');
 });
 
 test('long questions of a form stay inside the window: the label is cut, its whole text is on hover, the button is in view', live, () => {
@@ -88,8 +97,8 @@ test('the tab submits nothing: no Submit button on it, and the app was asked for
   assert.deepEqual(screen.log.filter(line => line.includes('a blocked action was called')), []);
 });
 
-// Why (13 Dec 2026, the end-to-end run): the report said 8 jobs and the tab showed 6, because nothing told the window about the checks the schedule stored.
-test('a check the schedule stores while the tab is open shows at once, without a new list read', live, () => {
+// Why (13 Dec 2026, the end-to-end run; 18 Dec 2026, only forward): the report said 8 jobs and the tab showed 6, because nothing told the window about the checks the schedule stored; a stored check now shows where it lives, under Needs you (Ready to send holds saved forms only).
+test('a check the schedule stores while Applying is open shows at once under Needs you, without a new list read', live, () => {
   assert.ok(!screen.result.before.includes('Tab Engineer 4'));
   assert.equal(screen.result.live, true);
 });

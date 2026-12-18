@@ -87,3 +87,15 @@ test('a run that cannot be started shows its reason', async () => {
   const result = await fillAgain(item(), {controller, read: async () => ({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'app_closed'})});
   assert.deepEqual(result, {ok: false, error: 'Confirm this Apply mode in Settings first.'});
 });
+
+// Owner, 18 Dec 2026 (via coordinator 27, "Only forward"): a form from Ready to send answered in its drawer (Continue filling) is filled again in a run that stays in Ready to send:
+// the new run carries the old run's readyToSendAt, so its row never moves back to Filling or Needs you (renderer/ready-groups.js wasReady).
+test('a form from Ready to send filled again keeps its Ready stamp in the new run; one never in Ready gets none', async () => {
+  const w = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', readyToSendAt: NOW - 5000});
+  assert.equal((await fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)})).ok, true);
+  const queued = JSON.parse(w.sections.get('Background Apply'));
+  assert.deepEqual([queued.state, queued.readyToSendAt], ['queued', NOW - 5000]);
+  const plain = world({mode: 'fill', chosenAt: 'c1', state: 'needs_user_handoff', reason: 'app_closed'});
+  assert.equal((await fillAgain(plain.records.get('old'), {controller: plain.controller, read: next => plain.store.read(next)})).ok, true);
+  assert.equal(JSON.parse(plain.sections.get('Background Apply')).readyToSendAt, undefined);
+});

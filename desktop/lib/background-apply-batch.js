@@ -17,6 +17,15 @@ export function batchSettings(saved, mode, batch) {
 }
 
 /**
+ * The item's own choices for one queued job: `eligibility` ({allowIneligible, readyToSendAt}) is the call's, else the batch's `chosen` as it is.
+ * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward"): a Ready to send form filled again (lib/fill-again.js) keeps its Ready stamp, so it stays in Ready to send.
+ */
+export function chosenWith(chosen, eligibility) {
+  if (!eligibility) return chosen;
+  return {...chosen, allowIneligible: eligibility.allowIneligible === true, ...(eligibility.readyToSendAt ? {readyToSendAt: eligibility.readyToSendAt} : {})};
+}
+
+/**
  * Runs `sweep` every `every` ms (default 30 s) and logs a failure instead of throwing; returns the function that stops it. `set` and `clear` are injectable so a test never waits for a clock.
  * Why (2026-10-29, owner): the stall sweep is the app's own timer; with the extension closed nothing else asks.
  */

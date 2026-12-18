@@ -23,12 +23,26 @@ export const pressedUnsure = held => HANDED.has(held?.state) && held.reason === 
  * A job with an application going on is only its session; a job never checked, not eligible or not readable is in none.
  * `readOf(url)` gives a job's check or null; `sessions` is the Applying list.
  */
-/** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, and the pipeline's Ready to send stage. */
+/** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
+ * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */
+const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
+/**
+ * Whether a form reached Ready to send in this run (the store's readyToSendAt stamp, lib/background-apply-store.js ready).
+ * Why (owner, 18 Dec 2026, via coordinator 27, "Only forward": "something from 'Ready to send' can move only forward"): its later states (the check after its Submit press handing it back,
+ * a restart's restore, a page found closed, a press with no confirmation) keep it in Ready to send, said on its row, until it is sent.
+ * held: a session's background (null-safe) -> true while its run keeps the stamp and has not ended for good (LET_GO).
+ */
+export const wasReady = held => Number(held?.readyToSendAt) > 0 && !(held.state === 'needs_user_handoff' && LET_GO.has(held.reason));   // the renderer's background has no `attempt`: a Stop after a Submit press lets go too (review on #4917)
+/** A form filled ahead with only Submit left (our server's, or the hidden browser's review): Ready to send's "submit" group, as the reports read it. One that reached Ready and was handed back
+ * keeps its real group (needs, unsure) for the reports; the screens place it on Ready to send (readyHeld; Codex review on #4917). */
 export const filledAhead = held => !!held && (filledAway(held) || (held.mode === 'fill' && held.state === 'ready_for_review'));
 export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   const open = sessions.filter(item => !item.outcome), going = new Set(open.map(item => item.url));
   const inState = fits => open.filter(item => item.background && fits(item.background)).map(session => ({session}));
-  const groups = {unsure: inState(pressedUnsure), submit: inState(filledAhead), auto: [], needs: [], waiting: []};
+  // The groups say each form's real state (the scheduled report and the daily message read them; Codex review on #4917); only the screens place one from Ready to send there (readyHeld).
+  const groups = {unsure: inState(pressedUnsure), submit: inState(held => filledAhead(held) && !pressedUnsure(held)), auto: [], needs: [], waiting: []};
+  // Screens only (readyHeld): every other state of a Ready form, reopening included; not enumerable, so the reports' groups keep their shape.
+  Object.defineProperty(groups, 'held', {value: inState(held => wasReady(held) && !(filledAhead(held) && !pressedUnsure(held)))});
   for (const job of jobs) {
     const read = openToApply(job) && !going.has(job.url) ? readOf(job.url) : null;
     if (!read || read.unreadable === true) continue;
@@ -42,4 +56,8 @@ export function readyGroups(jobs = [], sessions = [], readOf = () => null) {
   return groups;
 }
 /** Count jobs with a send or start action. The comparison and verification groups have their own totals. */
-export const readyCount = groups => groups.submit.length + groups.auto.length;
+// Why (owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)"): Ready to send holds saved, filled forms only; a job the check only read waits on Jobs, not here.
+export const readyCount = groups => groups.submit.length + readyHeld(groups).length;
+/** The forms that reached Ready to send and are in any other state since (reopening, a question, a check, a press with no confirmation): drawn on Ready to send's own list, their
+ * row saying what each waits on (pipeline-stage.js readyLine); the reports read the other groups, never this one (Codex review on #4917). -> [{session}] */
+export const readyHeld = groups => groups.held || [];

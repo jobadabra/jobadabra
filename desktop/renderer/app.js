@@ -173,7 +173,8 @@ readyTab({sessions: () => sessionList, open: {   // Applying → Ready to send: 
 // Applying's sections open the verification drawer or the Applied list on Jobs.
 const showApplied = () => { openView('jobs'); const card = document.querySelector('[data-stat="applied"]'); if (card?.getAttribute('aria-pressed') !== 'true') card?.click(); };
 applyingPage({open: item => openSession(item.id), applied: showApplied});
-document.addEventListener('readiness-checked', showReady);
+// Why-changed: a finished check opened Ready to send — owner, 18 Dec 2026, via coordinator 27, "Yes, build it (Recommended)": Ready to send holds saved forms only, so a check ends on Jobs, its reads on the rows.
+document.addEventListener('readiness-checked', () => openView('jobs'));
 document.addEventListener('open-ready-tab', showReady);   // ⌘K (pages/nav.js)
 document.addEventListener('open-applying-stage', event => { openView('sessions'); showApplyingTab(event.detail); });   // ⌘K: Needs you, Filling, Sent (pages/nav.js)
 document.addEventListener('open-schedules', () => openSetting('schedule'));   // a scheduled run that waits for the browser, in Recent activity (pages/activity-render.js)
