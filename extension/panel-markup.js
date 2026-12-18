@@ -50,7 +50,8 @@
     .claude i { font-style: normal; flex: none; }
     .progress-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     .progress-line b { font-size: 22px; letter-spacing: -.01em; }
-    .progress-line span { color: var(--muted); font-size: 12px; }
+    .progress-line span, .progress-breakdown { color: var(--muted); font-size: 12px; }
+    .progress-breakdown { margin: 6px 0 0; }
     .bar { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; margin-top: 8px; }
     .bar i { display: block; height: 100%; width: 0; background: var(--signal-2); border-radius: 999px; transition: width .3s; }
     .ready .bar i { background: var(--good); }
@@ -149,7 +150,7 @@
       <div class="body">
         <div class="job" hidden><div class="job-title"></div><div class="job-meta"></div></div>
         <div class="claude" hidden><i>🤖</i><span></span></div>
-        <div class="progress"><div class="progress-line"><b></b><span></span></div><div class="bar"><i></i></div></div>
+        <div class="progress"><div class="progress-line"><b></b><span></span></div><div class="bar"><i></i></div><p class="progress-breakdown" hidden></p></div>
         <div class="stopped" hidden><span class="pause"><i></i><i></i></span><div><b data-jp-i18n="panel.stopped">Stopped by you</b><span class="s-text"></span></div></div>
         <div class="verify" hidden><span class="shield"></span><div class="v-body"><b class="v-title"></b><span class="v-text" data-jp-i18n="panel.finishPage">Finish it on the page, then press Check again.</span></div><button class="primary v-show" type="button" data-jp-i18n="panel.showForm">Show on form</button><button class="link v-again" type="button" data-jp-i18n="panel.checkAgain">Check again</button></div>
         <div class="letter-setup verify letter-notice" hidden><svg class="letter-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg><div class="letter-copy"><b class="letter-title"></b><span class="letter-reason"></span><button class="secondary letter-action" type="button" data-jp-i18n="panel.goLetter">Go to Profile → Cover letter</button></div></div>

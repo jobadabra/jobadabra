@@ -21,6 +21,7 @@ test('the status line, the list title and the bar say the same numbers', () => {
   assert.equal(words.status, 'Your turn: 2 answers, then submit in Chrome');
   assert.equal(words.title, 'Answer these 2');
   assert.equal(words.bar.text, '7/9');
+  assert.equal(words.bar.title, '7 of 9 form items complete');
   assert.equal(words.bar.width, '78%');
   const said = [words.status, words.title].map(text => Number(/\d+/.exec(text)[0]));
   assert.deepEqual(said, [counts.left, counts.left], 'the open rows are the fields left');

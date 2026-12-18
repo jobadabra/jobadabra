@@ -50,7 +50,7 @@ test('one table: the card\'s pill is the list\'s words, only more exact when the
   const done = {left: [], fields: 4, filled: 4, active: ''};
   assert.deepEqual(liveCard({state: 'ready_for_review'}, done).pill, ['Ready to submit', 'good'], 'the card knows no required field is left');
   assert.deepEqual(backgroundStatus({background: {state: 'ready_for_review'}}, {ready: true}), ['Ready to submit', 'good']);
-  assert.deepEqual(liveCard({state: 'filling'}, {left: [], fields: 4, filled: 2}).pill, ['Filling · 2 of 4 fields', 'info']);
+  assert.deepEqual(liveCard({state: 'filling'}, {left: [], fields: 4, filled: 2}).pill, ['Filling · 2 of 4 total fields', 'info']);
 });
 
 test('a queued hidden job gets the lowest urgency: it only waits its turn (Gitar, #2392)', async () => {

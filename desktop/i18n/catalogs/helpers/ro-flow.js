@@ -410,7 +410,7 @@ export const messages = {
     "other": "{count} de zile rămase"
   },
   "youFinish": {"one": "Termini tu: {count} câmp rămas", "few": "Termini tu: {count} câmpuri rămase", "other": "Termini tu: {count} de câmpuri rămase"},
-  "filledOf": "Jobadabra a completat {done} din {of}",
+  "filledOf": "{done} din {of} câmpuri completate în total",
   "showIt": "Arată",
   "showWindow": "Arată într-o fereastră",
   "windowOpening": "Se deschide fereastra…",

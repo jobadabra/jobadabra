@@ -283,7 +283,7 @@ export const messages = {
   "inCloud": "Отправка из нашего облака",
   "submitting": "Отправка…",
   "connectionOff": "Подключение отключено",
-  "fillingFields": "Заполнение · {done} из {total} полей",
+  "fillingFields": "Заполнение · {done} из {total} полей всего",
   "seePageAsks": "Посмотрите, что запрашивает страница",
   "accountPage": "Страница аккаунта",
   "countFieldsFilled": " из {total} полей заполнено",

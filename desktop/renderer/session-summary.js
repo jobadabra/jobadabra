@@ -1,11 +1,11 @@
-// One source for every count on a session page (owner, 9 Dec 2026: "the numbers don't add up"): the bar's 7/9, the status line's "2 answers", the list's
-// "Answer these 2" and "Filled answers (7)" all come from formCounts + listWords here. Pure, so test/unit/renderer/session-summary.test.js runs it without a window.
+// Session progress uses the form report for completion and the desktop list for open actions.
+// The report also supplies the named answers available in the history fold.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 
 /**
- * -> the form's counts as the extension's ring reports them (state: lib/review.js): total required fields, how many are filled, how many are left,
- * and the filled required fields by name (an optional field the fill also answered is listed under Optional questions, not here, so 7 + 2 = 9).
+ * The app's form report (lib/review.js) counts required fields and additional answers that need attention.
+ * The named filled answers are a history list supplied separately by the report.
  */
 export function formCounts(state) {
   const total = Math.max(0, Number(state?.total) || 0), left = Math.min(total, Math.max(0, Number(state?.left) || 0));

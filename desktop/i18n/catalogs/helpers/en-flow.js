@@ -412,7 +412,7 @@ export const messages = {
     "other": "{count} days left"
   },
   "youFinish": {"one": "You finish: {count} field left", "other": "You finish: {count} fields left"},
-  "filledOf": "Jobadabra filled {done} of {of}",
+  "filledOf": "{done} of {of} total fields filled",
   "showIt": "Show it",
   "showWindow": "Show in a window",
   "windowOpening": "Opening the window…",

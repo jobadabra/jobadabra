@@ -88,9 +88,11 @@ const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 
 function showBar(item, state, {gone, counts, account}) {
   const bar = !gone && state?.total ? listWords({open: 0, counts: account ? {total: account.total, done: account.done} : counts}).bar : null;
   show($('ss-needs-bar'), !!bar);
-  $('ss-needs-count').textContent = bar ? bar.text : '';
-  $('ss-needs-count').title = bar ? bar.title : '';
-  $('ss-needs-bar').title = bar ? `${bar.text} · ${bar.title}` : '';   // under the status line, the count is the bar's tooltip when the list's own head is folded away
+  const words = bar ? (account ? bar.text : bar.title) : '';
+  show($('ss-needs-count'), !!words);
+  $('ss-needs-count').textContent = words;
+  $('ss-needs-count').title = words;
+  $('ss-needs-bar').title = words;   // when the list is folded, the bar can still explain its count
   if (bar) $('ss-form-bar').style.width = bar.width;
   $('ss-needs-card').classList.toggle('is-ready', !!state?.ready && !gone);
 }

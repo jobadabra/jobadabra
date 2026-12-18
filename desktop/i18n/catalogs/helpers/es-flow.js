@@ -382,7 +382,7 @@ export const messages = {
   "requiredLeft": {"one":"Falta {count} campo obligatorio","other":"Faltan {count} campos obligatorios","many":"Faltan {count} campos obligatorios"},
   "licenseDays": {"one":"Queda {count} día","other":"Quedan {count} días","many":"Quedan {count} días"},
   "youFinish": {"one": "Te toca a ti: queda {count} campo", "other": "Te toca a ti: quedan {count} campos", "many": "Te toca a ti: quedan {count} campos"},
-  "filledOf": "Jobadabra rellenó {done} de {of}",
+  "filledOf": "{done} de {of} campos rellenados en total",
   "showIt": "Mostrar",
   "showWindow": "Mostrar en una ventana",
   "windowOpening": "Abriendo la ventana…",
