@@ -4,6 +4,16 @@
 // Pure (no DOM, no AI); guarded by test/unit/renderer/question-filter.test.js.
 export const keyOf = question => String(question || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+// The CV is a file, uploaded from your Profile on every form, never an answer to remember: a "CV file" row (the old Notion template
+// had one), or a fill that found "Resume/CV" unanswered, must not become a question (2 Oct 2026: a user was asked to type one).
+/** True for a label that asks for the saved CV file. */
+export const isFileQuestion = text => /^\s*(cv|c\.v\.|resume|r[ée]sum[ée]|curriculum vitae|lebenslauf)(\s*[/&,]\s*(cv|resume|r[ée]sum[ée]|cover letter))?(\s+(file|document|upload|attachment|pdf))?\s*[*:]*\s*$/i.test(String(text || '').replace(/^[\s*]+|[\s*]+$/g, ''));
+
+// A password, a captcha or a one-time code is never an answer to keep (owner, 13 Oct 2026: "Captcha", "Your password" and
+// "Repeat Password" were listed): a safety floor, for the labels as forms write them in any language.
+/** True for a challenge or secret that cannot be reused as a form answer. */
+export const isSecretQuestion = text => /pass\s*-?\s*(word|wort|phrase|code)|kennwort|mot de passe|contrase[ñn]a|senha|palavra-passe|password|passwort|passwd|\bpin\b|captcha|human verification|verify (?:that )?you are (?:a )?human|not a robot|kein roboter|security (code|question)|verification code|one[- ]time (code|password)|\botp\b|2fa|two[- ]factor|sms code|bot check/i.test(String(text || '').trim());   // words-ok: a safety floor for filtering reusable answers and their editors, never for deciding or filling a page
+
 // The answer "Keep as is" on an answer the AI found unclear (lib/details-review.js): never asked again for that value.
 export const KEEP_AS_IS = 'Keep as is';
 

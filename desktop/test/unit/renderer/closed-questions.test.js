@@ -10,3 +10,10 @@ test('a closed form keeps the questions it still asked, each named one once', ()
   assert.deepEqual(closedQuestions(null), []);
   assert.deepEqual(closedQuestions({pending: ['3 more fields']}), [], 'nothing named: nothing to ask');
 });
+
+test('the drawer offers answer controls only for reusable questions', () => {
+  const state = {pending: ['Confirm you are not a robot', 'Upload notice', 'CV file', 'Employment declaration', 'Notice period'],
+    personalChoices: ['* Employment declaration *', 'Upload notice']};
+  assert.deepEqual(closedQuestions(state), ['Notice period']);
+  assert.deepEqual(closedQuestions({missing: ['CAPTCHA', 'SMS code']}), []);
+});

@@ -160,3 +160,10 @@ test('a line the app wrote as an answer is an answered question, once; guidance 
   await page.append(['What is your notice period?: say it in months']);
   assert.equal((await answeredOf(s, await questions.standardAnswers(s))).length, 1, 'forgotten: a later line of the same words is the person\'s own text');
 });
+
+test('a human verification prompt cannot be saved as an answer', async () => {
+  const reads = [];
+  const fetcher = async url => { reads.push(url); throw new Error('Unexpected answer store access'); };
+  assert.equal((await questions.remember(storage(), 'Confirm you are not a robot', 'Yes', fetcher)).ok, false);
+  assert.deepEqual(reads, []);
+});
