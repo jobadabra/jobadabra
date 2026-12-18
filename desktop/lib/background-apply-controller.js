@@ -95,9 +95,9 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   const isTheirs = item => (latest.get(item.id) || item.background)?.manualOverride === true;
   // The filled form waits for the person's Submit: said when it becomes so, not at each judgment of the same page (`before`: its state until now).
   const tellFilled = (item, before) => { if (before !== 'ready_for_review') notify(activityText('readyTitle'), activityText('readyBody'), {view: 'sessions', session: item.id}, 'warn'); };
-  async function markManual(item, reason) {
+  async function markManual(item, reason, prepare) {
     const known = isTheirs(item);
-    const state = await store.handoff(item.url, item.id, owner, reason);
+    const state = await store.handoff(item.url, item.id, owner, reason, prepare);
     if (state.ok === false) return state;
     cloudAutoOf(storage)?.stopFor(item.id);   // the person's Stop or Cancel reaches the cloud too: it stops that job (cs 4/4). Asked of the persisted list, not of this run's cache: after a restart nothing is cached
     cache(item, state);
@@ -470,6 +470,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!event?.session || event.why !== 'no-form' || event.needs) return null;
     return handOverIf(String(event.session), beforeForm, 'no_form');   // filling: a form was reached, its steps stay the person's
   }
+
   async function page(id) { return itemFor(id) ? browserOf().pageSocket(id) : null; }   // The live view reads only this hidden session's own tab.
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off. With `press`, the Send itself, held as a press (store.personPress).
   async function submitControl(id, press = null) {
@@ -477,16 +478,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const state = await store.read(item.url);
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
-  // "Open in my browser": the held tab's hand-off (read(address) -> live.mjs handoffOf) is taken first, then the job is the person's and the hidden tab closes.
-  // `needed` (Show in a window): with no hand-off read, nothing changes and the tab stays held, since the window could not take the form.
-  async function handOver(id, read, {reason = 'opened_in_browser', needed = false} = {}) {
+  // A destination move runs before the hand-off commits so a failure leaves the original form open.
+  async function handOver(id, read, {reason = 'opened_in_browser', needed = false, prepare} = {}) {
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
       const address = await browserOf().pageSocket(id).catch(() => null);
       const handoff = address ? await read(address).catch(() => null) : null;
-      if (needed && !handoff) return {ok: false};
-      await markManual(item, reason);
+      if ((needed || prepare) && !handoff) return {ok: false};
+      const manual = await markManual(item, reason, prepare && (() => prepare(handoff)));
+      if (prepare && manual.ok === false) return {ok: false};
       await browserOf().closeSession(id).catch(() => false);
       log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff});
       return {ok: true, handoff};

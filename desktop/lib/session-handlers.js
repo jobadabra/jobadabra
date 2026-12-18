@@ -165,8 +165,8 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (kept) keepHandoff(kept.night ? kept : {...kept, night: {role: '', answers: answersFromSnapshot(kept.snapshot?.fields)}}, old.url);
     return restartAs(old, 'chrome');
   };
-  // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first, then the held tab's hand-off is read and the tab closes only with
-  // one in hand, then the form moves in: its address, cookies, storage, answers (typed back, no AI) and the CV it held. The job is the person's there; nothing is submitted.
+  // "Show in a window" (owner, 17 Dec 2026, D; "Ship it" on the render): a window opens first and receives the held tab's hand-off.
+  // The original closes only after the move succeeds. The job is the person's there; nothing is submitted.
   const cvFor = url => name => {
     const tailored = cv.forUrl(storage, url);
     const kits = [tailored && [cv.finalName(storage, tailored), cv.pdfPath(storage, tailored.job.code)], [storage.settings().cvName || 'CV.pdf', storage.path('cv.pdf')]];
@@ -178,12 +178,18 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (pressedUnsure(old.background)) return UNSURE;
     const opened = await formWindow().open().catch(error => ({ok: false, error: String(error?.message || error)}));
     if (!opened.ok) return {ok: false, error: opened.error || 'Jobadabra\'s browser did not open a window.'};
-    const handed = await background().handOver(old.id, readHandoff, {reason: 'opened_in_window', needed: true}).catch(() => null);
-    if (!handed?.ok) { opened.close(); return {ok: false, error: 'This form could not be moved to a window. It is still here.'}; }
-    const moved = await opened.move(handed.handoff, cvFor(old.url)).catch(error => ({ok: false, error: String(error?.message || error)}));
-    appLog('apply', 'background application shown in a window', {session: old.id, ok: !!moved.ok, kept: moved.kept ?? null, of: moved.of ?? null, files: moved.files ?? 0});
+    let moved;
+    const handed = await background().handOver(old.id, readHandoff, {
+      reason: 'opened_in_window',
+      needed: true,
+      prepare: async handoff => {
+        moved = await opened.move(handoff, cvFor(old.url)).catch(() => ({ok: false}));
+        return moved?.ok === true;
+      },
+    }).catch(() => null);
+    if (moved) appLog('apply', 'background application shown in a window', {session: old.id, ok: !!moved.ok, kept: moved.kept ?? null, of: moved.of ?? null, files: moved.files ?? 0});
     // A move that failed closes its blank or half-filled window, and the card does not say "in a window" (Claude review on #4838).
-    if (!moved.ok) { opened.close(); return {ok: false, error: 'The window opened, but the form did not load in it. Open in my browser opens the job again.'}; }
+    if (!handed?.ok || !moved?.ok) { opened.close(); return {ok: false, error: 'This form could not be moved to a window. It is still here.'}; }
     terminals.setStage(old.id, 'window');
     return {ok: true, kept: moved.kept, of: moved.of};
   });
