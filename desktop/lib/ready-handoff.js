@@ -22,6 +22,12 @@ export function nightOf(given) {
   return {role, answers};
 }
 
+function snapshotValue(field) {
+  // A placeholder with an empty value can clear a kept answer, but its displayed label is never an answer.
+  if (String(field.type).startsWith('select') && field.picked !== true) return field.value === '' ? '' : null;
+  return field.shown || (typeof field.value === 'string' ? field.value.trim() : null);
+}
+
 /** The answers a hidden-browser page already held (live.mjs SNAPSHOT fields), as the night's answers, so the person's browser types them back with no AI and no
  * retyping. Pure. Text, text area and dropdown with a value, and the checked radio of a group by its name; a checkbox (a consent box) stays the person's, as does
  * every empty field, and a dropdown still on its placeholder, a disabled or hidden option, or the option the page loaded with (live.mjs picked).
@@ -36,13 +42,8 @@ export function answersFromSnapshot(fields = [], {includeClears = false} = {}) {
     const key = each?.id || each?.name;
     if (!key || ['hidden', 'submit', 'button', 'checkbox', 'reset', 'image'].includes(each.type)) continue;
     if (each.type === 'radio') { if (each.value === true && each.name && each.shown) out.push(answer(each.name, each.label, each.shown)); continue; }
-    // A placeholder with an empty value can clear a kept answer, but its displayed label is never an answer.
-    if (String(each.type).startsWith('select') && each.picked !== true) {
-      if (includeClears && each.value === '') out.push(answer(key, each.label, ''));
-      continue;
-    }
-    const value = each.shown || (typeof each.value === 'string' ? each.value.trim() : '');
-    if (value || (includeClears && typeof each.value === 'string')) out.push(answer(key, each.label, value));
+    const value = snapshotValue(each);
+    if (value || (includeClears && value === '')) out.push(answer(key, each.label, value));
   }
   return includeClears ? out : out.slice(0, MAX_ANSWERS);
 }
