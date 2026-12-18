@@ -13,7 +13,16 @@
   const TEXT = 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input[type=search], textarea';
   const alnum = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const holds = (el, value) => { const want = alnum(value), now = alnum(el?.value); return !!want && (now === want || now.includes(want)); };
-  const byField = field => Array.from(D.all('input, textarea')).find(el => el.id === field || el.name === field);
+  const byField = field => {
+    const matches = D.all('input, textarea, select').filter(el => el.id === field || el.name === field);
+    // Why (#4879): typing recovery must never choose between components that reuse an answer key.
+    if (matches.length !== 1) {
+      notTaken.delete(field);
+      notedAt.delete(field);
+      return null;
+    }
+    return matches[0];
+  };
   const typable = el => !!el && el.matches(TEXT) && !el.disabled && !el.readOnly && el.getAttribute('role') !== 'combobox'
     && !!el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   // The fill gave this box an answer and the page did not take it: a bare mark (no value) so the judges' sketch says match "no" (extension/account-fill.js matchOf), a box the fill's own
@@ -21,7 +30,7 @@
   window.__jobadabraNoteNotTaken = (field, value) => {
     const el = byField(String(field));
     if (el && !el.hasAttribute('data-jobadabra-typed')) el.setAttribute('data-jobadabra-nottaken', '');
-    if (field && typeof value === 'string' && value.trim()) { notTaken.set(String(field), value); notedAt.set(String(field), Date.now()); }
+    if (el && field && typeof value === 'string' && value.trim()) { notTaken.set(String(field), value); notedAt.set(String(field), Date.now()); }
   };
   // A box a suggest-only widget was handled in (page/fill-menus.js suggestPick: a suggestion chosen, or the box left empty on purpose) is no longer one that "did not take its answer": typing the first text
   // over a chosen place, or into a box the page empties again, would undo or repeat what was just decided.

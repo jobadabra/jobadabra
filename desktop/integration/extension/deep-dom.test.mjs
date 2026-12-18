@@ -90,3 +90,25 @@ test('attaching a root to an existing host needs no unrelated document mutation'
     return deep.byId('hydrated') === host.shadowRoot.firstChild;
   }), true);
 });
+
+test('real typing never retries a key that was ambiguous when the answer was recorded', async () => {
+  await page.addScriptTag({content: fs.readFileSync(new URL('../../../extension/page/fill-verify.js', import.meta.url), 'utf8')});
+  const counts = await page.evaluate(() => {
+    const hosts = ['id', 'name'].map(key => {
+      const host = document.createElement('div');
+      host.attachShadow({mode: 'open'}).innerHTML = '<input ' + key + '="retry-key">';
+      document.body.append(host);
+      return host;
+    });
+    window.__jobadabraNoteNotTaken('retry-key', 'Test');
+    const count = () => window.__jobadabraNotTakenSpots().length;
+    const both = count();
+    hosts[1].remove();
+    const afterRemoval = count();
+    window.__jobadabraNoteNotTaken('retry-key', 'Test');
+    const unique = count();
+    document.body.append(hosts[1]);
+    return [both, afterRemoval, unique, count()];
+  });
+  assert.deepEqual(counts, [0, 0, 1, 0]);
+});
