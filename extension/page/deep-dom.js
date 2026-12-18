@@ -8,15 +8,23 @@
   const ours = el => /^jobadabra/.test(el.id || '');
   // The open shadow roots of the page, nested ones too, in document order; kept until the page's structure changes (a host added, removed or drawn again, in the page
   // or inside a root), as one fill asks many times in a row. Claude review on #4879: a kept list on a clock missed a component drawn right after a lookup.
-  let roots = null;
-  const forget = () => { roots = null; };
+  let roots = null, candidates = [];
+  // Why (#4879): attachShadow on an existing element emits no child-list mutation. Keep the unhosted elements to check for upgrades.
+  const upgraded = el => !!el.shadowRoot;
+  const forget = () => { roots = null; candidates = []; };
   const watcher = typeof MutationObserver === 'function' ? new MutationObserver(forget) : null;
   const watch = root => watcher?.observe(root, {childList: true, subtree: true});
   const shadowRoots = () => {
     if (watcher?.takeRecords().length) roots = null;   // a change in this same task: its record is not delivered yet
-    if (roots && watcher) return roots;
+    if (roots && watcher && !candidates.some(upgraded)) return roots;
+    candidates = [];
     const found = [];
-    const walk = root => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot && !ours(el)) { found.push(el.shadowRoot); walk(el.shadowRoot); } };
+    const walk = root => {
+      for (const el of root.querySelectorAll('*')) {
+        if (!el.shadowRoot) candidates.push(el);
+        else if (!ours(el)) { found.push(el.shadowRoot); walk(el.shadowRoot); }
+      }
+    };
     walk(document);
     watcher?.disconnect(); watch(document); found.forEach(watch);
     roots = found;
@@ -28,5 +36,5 @@
   };
   const one = selector => document.querySelector(selector) || shadowRoots().map(root => root.querySelector(selector)).find(Boolean) || null;
   const byId = id => (id ? document.getElementById(id) || shadowRoots().map(root => root.getElementById(id)).find(Boolean) || null : null);
-  window.__jobadabraDeep = {all, one, byId};
+  window.__jobadabraDeep = {all, one, byId, shadowRoots};
 })();

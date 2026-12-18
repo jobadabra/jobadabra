@@ -79,3 +79,14 @@ test('a checkbox key must identify a single box across components', async () => 
   });
   assert.deepEqual(result, [false, true, true, false, false]);
 });
+
+test('attaching a root to an existing host needs no unrelated document mutation', async () => {
+  assert.equal(await page.evaluate(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const deep = window.__jobadabraDeep;
+    if (deep.byId('hydrated')) return false;
+    host.attachShadow({mode: 'open'}).innerHTML = '<input id="hydrated">';
+    return deep.byId('hydrated') === host.shadowRoot.firstChild;
+  }), true);
+});

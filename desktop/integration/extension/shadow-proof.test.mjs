@@ -60,3 +60,26 @@ test('an answer in another shadow tree cannot satisfy a required radio group of 
   assert.equal(seen.snapshot.inputs, 4);
   assert.equal(seen.requiredComplete, false);
 });
+
+test('a starred legend inside each shadow tree needs its own answer', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/*', route => route.fulfill({contentType: 'text/html', body: FORM(true)})); await page.goto('https://jobs.example.com/apply');
+    for (const file of PAGE_FILES) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+    await page.evaluate(() => {
+      for (const checked of [true, false]) {
+        const host = window.document.createElement('div');
+        host.attachShadow({mode: 'open'}).innerHTML = '<fieldset><legend>Work permit *</legend><input type="radio" name="work"></fieldset>';
+        host.shadowRoot.querySelector('input').checked = checked;
+        window.document.body.append(host);
+      }
+    });
+    const inspect = () => page.evaluate(`(${submissionPage})('inspect', {control: 'Send application'})`);
+    const before = await inspect();
+    assert.equal(before.requiredComplete, false);
+    const press = await page.evaluate(`(${submissionPage})('press', {control: 'Send application', seal: ${JSON.stringify(before.seal)}, mode: 'auto'})`);
+    assert.equal(press.ready, false);
+    await page.evaluate(() => { window.__jobadabraDeep.all('[name=work]')[1].checked = true; });
+    assert.equal((await inspect()).requiredComplete, true);
+  } finally { await page.close(); }
+});
