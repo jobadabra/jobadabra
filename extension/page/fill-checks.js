@@ -8,9 +8,10 @@
   const {LEGAL, clean, norm, visible, labelOf, questionOf} = window.__jobadabraFillKit;
 
   // A group of checkboxes that is one question ("How did you hear about us?": LinkedIn / Careers website / …): tick the option whose label best matches the answer (exact, then contained either way, then shared words).
-  const pickCheckboxOption = (question, answer) => {
-    const boxes = Array.from(D.all('input[type=checkbox]')).filter(b => questionOf(b) === question);
-    if (!boxes.length || LEGAL.test(question)) return null;
+  const pickCheckboxOption = (field, answer) => {
+    const group = window.__jobadabraCheckboxQuestions().find(each => each.field === field);
+    if (!group) return null;
+    const {boxes} = group;
     const want = norm(answer), words = want.split(/\W+/).filter(w => w.length > 3);
     const score = b => { const l = norm(labelOf(b)); return l === want ? 3 : (l.includes(want) || want.includes(l)) ? 2 : words.some(w => l.includes(w)) ? 1 : 0; };
     const best = boxes.reduce((a, b) => (score(b) > score(a) ? b : a), boxes[0]);

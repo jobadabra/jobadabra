@@ -4,7 +4,7 @@
   if (window.__jobadabraFillPlanLoaded) return;
   window.__jobadabraFillPlanLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
-  const {LEGAL, norm, asksQuestion, PROFILE_LABELS, DIAL, dialOf, phoneParts, armCombo, radioOps, setCheckbox, pickCheckboxOption} = window.__jobadabraFillKit;
+  const {norm, asksQuestion, PROFILE_LABELS, DIAL, dialOf, phoneParts, armCombo, radioOps, setCheckbox, pickCheckboxOption} = window.__jobadabraFillKit;
 
   // Strip reminder lines before choosing answers that may be typed.
   const prepareAnswers = (all) => {
@@ -22,8 +22,8 @@
     // Kit answers name fields as the job board does (question_123[]); a checkbox group is matched by its question.
     for (const item of answers) {
       if (rowOf[item.field] || !item.question) continue;
-      const group = form.find(row => row.type === 'checkbox-group' && norm(row.question) === norm(item.question));
-      if (group) item.field = group.field;
+      const groups = form.filter(row => row.type === 'checkbox-group' && norm(row.question) === norm(item.question));
+      if (groups.length === 1) item.field = groups[0].field;
     }
   };
 
@@ -45,10 +45,7 @@
   const describePlan = async (all, answers) => {
     let proposedOf = {};   // built below, once the answers' fields are matched to the rows
     const form = await window.__jobadabraDescribeForm();
-    for (const group of window.__jobadabraCheckboxQuestions()) {
-      form.push({field: `group:${group.question}`, question: group.question, label: group.question, type: 'checkbox-group', options: group.options,
-        filled: false, legal: LEGAL.test(group.question)});
-    }
+    for (const {boxes: _boxes, members: _members, ...group} of window.__jobadabraCheckboxQuestions()) form.push(group);
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
     window.__jobadabraMarkCategories?.([...answers, ...(all || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(answers, form, rowOf);
@@ -107,7 +104,7 @@
   const pickAnswerChoice = (row, item) => {
     if (row.type === 'radio') return item.field.startsWith('aria:') ? radioOps.pickAriaRadio(item.field.slice(5), item.value) : radioOps.pickRadio(item.field.slice(6), item.value);
     if (row.type === 'checkbox') return setCheckbox(item.field, item.value);
-    if (row.type === 'checkbox-group') return pickCheckboxOption(row.question, item.value);
+    if (row.type === 'checkbox-group') return pickCheckboxOption(row.field, item.value);
     return null;
   };
 

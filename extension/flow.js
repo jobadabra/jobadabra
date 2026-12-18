@@ -218,8 +218,14 @@ export async function cachedAI(tab, open = null, testMode = false) {
 }
 export function forgetAI(tab) { return chrome.storage.session.remove(cacheKey(tab)); }
 // The form as the AI is told about it: its fields and its checkbox questions (page scripts loaded).
-const readForm = tab => inPage(tab.id, async () => [...await window.__jobadabraDescribeForm(),
-  ...window.__jobadabraCheckboxQuestions().map(g => ({field: `group:${g.question}`, label: g.question, type: 'checkbox-group', options: g.options}))]);
+const readForm = tab => inPage(tab.id, async () => {
+  const flat = await window.__jobadabraDescribeForm();
+  if (!Array.isArray(flat)) return null;
+  const groups = window.__jobadabraCheckboxQuestions();
+  const members = new Set(groups.flatMap(group => group.members));
+  return [...flat.filter(row => row.type !== 'checkbox' || row.legal || !members.has(row.field)),
+    ...groups.map(({boxes: _boxes, members: _members, ...group}) => group)];
+});
 // What goes to Claude is only what nothing else answers: not a field the kit covers (answered, or left empty on purpose: an optional question it
 // chose to skip), not your contact details and CV (the app's, filled by the fill itself), not a file. A form the kit was drafted from needs no call.
 async function openQuestions(tab, form, kitAnswers, me, config) {
@@ -228,7 +234,8 @@ async function openQuestions(tab, form, kitAnswers, me, config) {
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);
   const PERSONAL = /^(first_name|last_name|preferred_name|email|phone|resume|resume_text|cover_letter|cover_letter_text|longitude|latitude)$/;
-  const ask = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(({field, label, type, custom, required, options, multiple}) => ({field, label, type: custom ? 'combobox' : type, required, options, ...(multiple ? {multiple} : {})}));
+  const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(({field, label, type, custom, required, options, multiple}) => ({field, label, type: custom ? 'combobox' : type, required, options, ...(multiple ? {multiple} : {})}));
+  const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
   // Why (#2200; 30 Oct 2026, owner): contact boxes ride along only when other questions need AI; expose the same profile-covered ids for triage's saved-facts check without changing that call rule.
   return {fromKit, contact, open: ask.some(f => !contact.has(f.field)) ? ask : []};
 }
