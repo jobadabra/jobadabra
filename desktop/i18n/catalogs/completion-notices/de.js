@@ -29,9 +29,8 @@ export default {
   "limitTitle": "{name} am Zeitlimit beendet{where}",
   "noSiteTitle": "{name} hat keine Website gelesen{where}",
   "noSiteBody": "Die Zeit lief ab, bevor eine der {total} Arbeitgeber-Websites gelesen werden konnte. Drücken Sie „Jobs finden“, um es jetzt zu versuchen.",
-  "error": "⚠️ Jobadabra: Fehler beim Ausfüllen{host}{version}: {message}",
+  "error": "⚠️ Ein Formular wurde nicht ausgefüllt{host}\n{message}",
   "host": " auf {host}",
-  "version": " (Erweiterung {version})",
   "added": {
     "one": "{shown} Stelle zu deiner Liste hinzugefügt.",
     "other": "{shown} Stellen zu deiner Liste hinzugefügt."

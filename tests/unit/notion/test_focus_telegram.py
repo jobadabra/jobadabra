@@ -59,7 +59,7 @@ class Buttons(unittest.TestCase):
         data = {'today': {'applied': 0, 'target': 0}, 'items': [item('offer'), item('reply', page='local-1', company='Cedar Labs'), item('feedback', company='Maple Health'), item('feedback_review')]}
         people = [(each, focus._who(each)) for each in focus._answerable(data['items'])]
         card, presses = str(focus.reminder_card(data, mail=True)), focus_cards.mail_presses(people)
-        self.assertEqual(re.findall(r'<b>([^<]+)</b>\n[^\n]+\n\[\[press:(\d)\]\]', card), [('Birch Bank', '0'), ('Cedar Labs', '1'), ('Maple Health', '2'), ('Birch Bank', '3')])
+        self.assertEqual(re.findall(r'• <b>([^<]+)</b> · [^\n]+(?:\n[^•\n][^\n]*)?\n\[\[press:(\d)\]\]', card), [('Birch Bank', '0'), ('Cedar Labs', '1'), ('Maple Health', '2'), ('Birch Bank', '3')])
         self.assertEqual(presses, [{'page': BARE, 'who': 'Birch Bank', 'kinds': ['done', 'ask']}, None, {'page': BARE, 'who': 'Maple Health', 'kinds': ['req', 'skip']}, {'page': BARE, 'who': 'Birch Bank', 'kinds': ['rev']}])
         self.assertNotIn('press:', str(focus.reminder_card(data)))
 

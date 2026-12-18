@@ -107,10 +107,10 @@ def run(db, batch=DEFAULT_BATCH, stores=None, seeds=None, probe=ats.probe, harve
 
 
 def worth_sending(summary, results):
-    """Whether the run's summary goes to Telegram: only when it checked an employer or found a feed. A run that checked nothing
-    still shows its summary in the app and its run row. Why (owner, 2 Dec 2026, after two weeks of daily "0 checked · 0 new" cards:
-    "no 'New employer sources' when nothing was checked")."""
-    return bool(summary.get('checked')) or any(outcome['status'] == 'found' for _, outcome in results)
+    """Whether the run's summary goes to Telegram: only when it found a new source. Any other run still shows its summary in the app and its run row.
+    Why (owner, 2 Dec 2026, after two weeks of daily "0 checked · 0 new" cards: "no 'New employer sources' when nothing was checked"; 19 Dec 2026, via coordinator 27,
+    the one look of every Telegram message: nothing new, nothing sent; "64 checked · 0 new sources" told nothing)."""
+    return any(outcome['status'] == 'found' for _, outcome in results)
 
 
 def telegram_summary(summary, results):
@@ -140,8 +140,7 @@ def telegram_summary(summary, results):
         ideas = summary['ideas']
         blocks.append(cards.block(cards.words('scout.ideas'), cards.safe(cards.words('scout.ideasQueued', {'companies': ideas['companies'], 'directories': ideas['directories']})),
                                    escape(ideas['note'])))
-    rest = cards.dot(*detail, cards.words('scout.crawled', count=summary['total_feeds']), cards.words('scout.queued', count=summary['queued']),
-                      cards.words('scout.harvested', count=summary['harvested']) if summary['harvested'] else '')
+    rest = cards.dot(*detail)   # no "feeds crawled" or "candidates queued": the scout's own bookkeeping, not news (19 Dec 2026)
     blocks.append(cards.block(cards.words('scout.notAdded'), cards.safe(rest)))
     first = summary.get('first_time')
     again = summary['checked'] - first if first is not None else 0
@@ -149,7 +148,7 @@ def telegram_summary(summary, results):
     return cards.card(cards.words('scout.title'), cards.dot(cards.words('scout.checked', count=summary['checked']), cards.words('scout.first', count=first) if first is not None else '',
                                                          cards.words('scout.again', count=again) if again else '',
                                                          cards.words('scout.setAside', count=left) if left else '', cards.words('scout.found', count=len(found))), blocks,
-                       emoji='🔎', footer=cards.words('scout.footer'))
+                       emoji='🔎')
 
 
 def ai_cost_line(what, usd, api_calls, plan_calls, calls):

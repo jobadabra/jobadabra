@@ -43,8 +43,9 @@ class ScoutSilentWhenIdle(unittest.TestCase):
     def test_a_run_that_checked_nothing_is_not_sent(self):
         self.assertFalse(scout.worth_sending({'checked': 0}, []))
 
-    def test_a_run_that_checked_or_found_is_sent(self):
-        self.assertTrue(scout.worth_sending({'checked': 5}, []))
+    def test_only_a_run_that_found_a_source_is_sent(self):
+        # Owner, 19 Dec 2026 (via coordinator 27): nothing new, nothing sent; "64 checked · 0 new sources" came every day and told nothing.
+        self.assertFalse(scout.worth_sending({'checked': 64}, [({'company': 'X'}, {'status': 'none'})]))
         self.assertTrue(scout.worth_sending({'checked': 0}, [({'company': 'X'}, {'status': 'found'})]))
 
 

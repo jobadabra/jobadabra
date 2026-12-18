@@ -29,9 +29,8 @@ export default {
   "limitTitle": "{name}: limita de timp a fost atinsă{where}",
   "noSiteTitle": "{name} nu a citit niciun site{where}",
   "noSiteBody": "Timpul s-a terminat înainte să poată citi vreunul dintre cele {total} site-uri ale angajatorilor. Apasă Găsește joburi ca să încerci acum.",
-  "error": "⚠️ Jobadabra: eroare la completare{host}{version}: {message}",
+  "error": "⚠️ Un formular nu a fost completat{host}\n{message}",
   "host": " pe {host}",
-  "version": " (extensie {version})",
   "added": {
     "one": "{shown} loc de muncă adăugat în listă.",
     "other": "{shown} de locuri de muncă adăugate în listă.",

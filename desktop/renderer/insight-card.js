@@ -15,8 +15,9 @@
 // a number is not a measured figure, and its wording is not a source. Absent, the card simply does not draw them.
 const HEAD = /^💡\s*Insight(?:\s*·\s*(.+?))?\s*$/;   // the plain layout (src/tgcard.py) has the category on the next line
 const NEXT_HEAD = /^Next step\s*$/;                    // plain layout: a heading, the action on the next line
-const LEVEL = /^Confidence:\s*(\w+)\s*$/i;              // plain layout: the level, then "Based on jobs data, 12 jobs."
-const BASED = /^Based on\s+(\w+)\s+data,\s*(\d+)\s+(applications?|jobs?)\.?\s*$/i;
+const NEXT_LINE = /^Next step:\s*(.+)$/;                // since 19 Dec 2026: "Next step: <action>" on one line
+const LEVEL = /^Confidence:\s*(\w+)\s*(?:·\s*(.+))?$/i;   // the level, then "Based on jobs data, 12 jobs." on the next line, or after " · " (19 Dec 2026)
+const BASED = /^Based on\s+([\w ]+?)\s+data,\s*(\d+)\s+(applications?|jobs?)\.?\s*$/i;
 const BULLET = /^[•·]\s+(.+)$/;
 const ACTION = /^👉\s*(.+)$/;
 const CONFIDENCE = /^Confidence\s+(\w+)\s*·\s*(.*?)\s*data,\s*(\d+)\s+(applications|jobs)\s*$/i;
@@ -34,14 +35,7 @@ export function parseInsight(text, structured = {}) {
   for (const line of lines.slice(1)) {
     if (NEXT_HEAD.test(line)) { expectAction = true; continue; }
     if (expectAction) { insight.action = line; expectAction = false; continue; }
-    const level = line.match(LEVEL);
-    if (level) { insight.confidence = level[1].toLowerCase(); continue; }
-    const based = line.match(BASED);
-    if (based) {
-      const unit = /^app/i.test(based[3]) ? 'applications' : 'jobs';
-      Object.assign(insight, {basis: based[1].toLowerCase(), sample: Number(based[2]), sampleUnit: unit});
-      continue;
-    }
+    if (readFooter(line, insight)) continue;
     if (!insight.category) { insight.category = line; continue; }   // plain layout: the line under the title
     const confidence = line.match(CONFIDENCE);
     if (confidence) {
@@ -56,6 +50,21 @@ export function parseInsight(text, structured = {}) {
     if (!insight.headline) insight.headline = line;  // the first plain line under the head is the headline
   }
   return insight.headline ? insight : null;  // a head with nothing under it is not a card
+}
+
+// "Next step: …", "Confidence: high" and "Based on jobs data, 12 jobs." (alone or after " · "): fills the insight and
+// says whether the line was one of them.
+function readFooter(line, insight) {
+  const next = line.match(NEXT_LINE);
+  if (next) { insight.action = next[1].trim(); return true; }
+  const level = line.match(LEVEL);
+  if (level) insight.confidence = level[1].toLowerCase();
+  const based = (level ? level[2] || '' : line).match(BASED);
+  if (based) {
+    const unit = /^app/i.test(based[3]) ? 'applications' : 'jobs';
+    Object.assign(insight, {basis: based[1].toLowerCase(), sample: Number(based[2]), sampleUnit: unit});
+  }
+  return Boolean(level || based);
 }
 
 // The optional parts, only ever as given: a subtitle, the numbers behind the finding ({label, value} each) and

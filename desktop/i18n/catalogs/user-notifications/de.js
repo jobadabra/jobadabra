@@ -29,8 +29,8 @@ export default {
     "other": "Die letzte Suche fand {shown} neue Stellen. Sehen Sie, was mehr bringen würde, die einfachsten Schritte zuerst."
   },
   "fewTelegram": {
-    "one": "🔎 Ihre letzte Stellensuche fand {shown} neue Stelle. Öffnen Sie Jobadabra → Strategie: Filter lockern, Begriffe oder Orte ergänzen, Stellenquellen verbinden und Seiten öffnen, die nur Sie aufrufen können.",
-    "other": "🔎 Ihre letzte Stellensuche fand {shown} neue Stellen. Öffnen Sie Jobadabra → Strategie: Filter lockern, Begriffe oder Orte ergänzen, Stellenquellen verbinden und Seiten öffnen, die nur Sie aufrufen können."
+    "one": "🔎 Ihre letzte Stellensuche fand {shown} neue Stelle\nErweitern Sie die Suche in Jobadabra → Strategie: Filter, Begriffe, Orte oder Quellen.",
+    "other": "🔎 Ihre letzte Stellensuche fand {shown} neue Stellen\nErweitern Sie die Suche in Jobadabra → Strategie: Filter, Begriffe, Orte oder Quellen."
   },
   "linkedinTitleMissing": "LinkedIn-Jobs: keine Anmeldung gespeichert",
   "linkedinTitleSignedOut": "LinkedIn hat dich abgemeldet",

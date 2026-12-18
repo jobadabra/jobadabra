@@ -52,5 +52,7 @@ export default {
   "todo": "Heute zu tun",
   "whichLine": {"one": "{shown} E-Mail einer Stelle zuordnen", "other": "{shown} E-Mails einer Stelle zuordnen"},
   "replyTo": "{who} antworten",
-  "repliesButton": {"one": "Die {shown} Antwort ansehen", "other": "Die {shown} Antworten ansehen"}
+  "repliesButton": {"one": "Die {shown} Antwort ansehen", "other": "Die {shown} Antworten ansehen"},
+  "dayTitle": "Dein Tag",
+  "plusMore": "+ {shown} weitere"
 };

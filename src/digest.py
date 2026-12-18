@@ -6,7 +6,7 @@ import os
 import random
 import re
 
-from . import store, digest_render, my_places, notification_language, work_rights
+from . import store, digest_render, my_places, notification_language, tgcard, work_rights
 from .ai import enrich, score, score_evidence, score_search
 from .notion import client as notion
 from .paths import CONFIG, keyword_regex, load_search_config
@@ -259,7 +259,7 @@ def _job_facts(index, job):
     modes = {MODE_LABELS['onsite']: 'onsite', MODE_LABELS['hybrid']: 'hybrid', MODE_LABELS['remote']: 'remote',
              WORK_MODE_BADGES['Hybrid']: 'hybrid', WORK_MODE_BADGES['Remote mentioned']: 'remoteMaybe'}
     badges = _badge_facts(ai, job) if ai else _place_badges(job)
-    return (index, short_title(job['title']), job.get('url') or '', short_company(job['company']), job.get('location') or '',
+    return (index, tgcard.short_title(short_title(job['title'])), job.get('url') or '', short_company(job['company']), job.get('location') or '',
             seniority, modes.get(mode, ''), bool(job.get('saved')), (fit['score'], (fit.get('reason') or '')[:110]) if fit else (), badges)
 
 

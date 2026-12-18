@@ -87,8 +87,8 @@ class DigestNotificationLanguageTests(unittest.TestCase):
             for locale in notification_language.LOCALES:
                 shown, _ = digest.notification_projection(messages[0], keyboards[0], locale)
                 self.assertIn(notification_language.render('digest.new', locale=locale, count=count), shown)
-        self.assertEqual(notification_language.render('digest.jobs', locale='ro', count=19), '19 posturi')
-        self.assertEqual(notification_language.render('digest.jobs', locale='ro', count=20), '20 de posturi')
+        self.assertEqual(notification_language.render('focus.soonCount', locale='ro', count=19), '19 interviuri în curând')
+        self.assertEqual(notification_language.render('focus.soonCount', locale='ro', count=20), '20 de interviuri în curând')
 
     def test_enriched_facts_are_frozen_and_raw_ai_reason_is_escaped_once(self):
         reason = 'Fictional <AI> & {count} reason'
@@ -109,7 +109,7 @@ class DigestNotificationLanguageTests(unittest.TestCase):
             self.assertIn(notification_language.render('job.language.Portuguese', locale=locale), shown)
             self.assertIn(notification_language.render('job.saved', locale=locale), shown)
         job['fit']['reason'] = None
-        self.assertIn('87/100', digest._job_block(1, job))
+        self.assertIn('</b> · 87\n', digest._job_block(1, job))   # the score on the title line, no "Fit:" label (19 Dec 2026)
         with self.assertRaises(TypeError):
             notification_language.projected_text('canonical', job, lambda facts, locale: facts)
 

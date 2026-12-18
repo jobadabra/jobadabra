@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {dailyText} from '../i18n/daily-message.js';
 import {log as appLog} from './log.js';
 import {notificationLanguage} from './notification-language.js';
+import {companyName, shortTitle} from './tg-text.js';
 
 const HOUR_MS = 3600 * 1000, DAY = 24 * HOUR_MS;
 export const HOUR = 10, UNTIL = 21;   // Telegram: from 10:00; a computer that was off then says it at its next start the same day, not at night
@@ -51,16 +52,14 @@ export function botDue({now, cameAt, botAt, cadence}) {
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = (url, text) => (url ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${esc(text)}</a>` : esc(text));
 const TODO = ['reply', 'unsure', 'which', 'forms', 'questions', 'needs', 'tailored'];   // the person waiting comes first (owner, 15 Dec 2026)
-const SHOWN = 3;   // item lines a part shows in the chat; its one button opens the rest
-/** The parts as one Telegram message: {text (HTML), reply_markup}. Calm and scannable (owner, 16 Dec 2026: "this telegram message is too crowded"): one headline with the counts; "To do today" first;
- * at most SHOWN lines a part, one line an item (who · what happened; the AI's note stays in the app); matches as links with their score; ONE button a part, no button per item: an item's own
- * presses happen in the app or its page (the "See it" link). Pure. */
+const SHOWN = 3;   // item lines a part shows in the chat; "+ N more" opens the rest
+/** The parts as one Telegram message: {text (HTML), reply_markup}, in the one look of every Telegram message (src/tgcard.py; owner, 19 Dec 2026, via coordinator 27: "Yes, build it"):
+ * one emoji and a bold title, the counts on one plain line; "To do today" first, one line an item (company in bold, its name opening it, then what happened); a part of names only is its count;
+ * every other part a bold heading with its count, at most SHOWN lines (company · title · score) and "+ N more" as a link to the rest; ONE button, the first thing to do. Pure. */
 export function botMessage(parts, locale = 'en') {
   const say = (key, count, more = {}) => dailyText(locale, key, {...(count === undefined ? {} : {count}), ...more});
-  const rows = [], ordered = [...parts].sort((a, b) => rank(a) - rank(b));
-  const clip = (text, most = 60) => (String(text).length > most ? `${String(text).slice(0, most - 1).trimEnd()}…` : String(text));
-  const named = line => `<b>${line.url ? link(line.url, clip(line.text)) : esc(clip(line.text ?? line))}</b>`;
-  const one = line => `• ${[named(line), Number.isInteger(line.fit) ? line.sub && esc(clip(line.sub, 40)) : line.chip && esc(clip(line.chip, 40)), Number.isInteger(line.fit) && `<b>${line.fit}</b>`].filter(Boolean).join(' · ')}`;
+  const ordered = [...parts].sort((a, b) => rank(a) - rank(b));
+  const clip = (text, most) => (String(text).length > most ? `${String(text).slice(0, most - 1).trimEnd()}…` : String(text));
   const button = part => {   // the part's one button; one person waiting: "Reply to <them>", opening that reply
     if (part.id === 'reply') {
       const first = part.lines[0] || {}, who = first.press?.who || String(first.text ?? '').split(' · ')[0];
@@ -69,21 +68,42 @@ export function botMessage(parts, locale = 'en') {
     }
     return part.button;
   };
-  const shown = part => {
-    const it = button(part);
-    if (it?.url) rows.push([{text: it.text, url: it.url}]);
-    if (part.id === 'which') return [`• <b>${esc(say('whichLine', part.n))}</b>`];
-    if (!TODO.includes(part.id) && !part.lines.some(line => typeof line === 'object')) return part.lines.slice(0, SHOWN).map(line => `• ${esc(line.text ?? line)}`);   // under its own heading: the lines only ("Few new jobs")
-    if (!part.lines.some(line => typeof line === 'object')) {   // a few names on one line
-      const names = part.lines.map(line => esc(line.text ?? line)).join(', ');
-      return [`• <b>${esc(part.short || part.title)}</b>${names ? `: ${names}` : ''}`];
-    }
-    return part.lines.slice(0, SHOWN).map(one);
+  // "Harbour · Platform Engineer": the company in bold (opening the item when it has a page), the role after it, cut at a separator.
+  const named = (words, url) => {
+    const [who, ...role] = String(words).split(' · '), name = companyName(who) || who;
+    return [`<b>${url ? link(url, name) : esc(name)}</b>`, role.length && esc(shortTitle(role.join(' · ')))].filter(Boolean).join(' · ');
   };
-  const todo = ordered.filter(part => TODO.includes(part.id)).flatMap(shown);
-  const rest = ordered.filter(part => !TODO.includes(part.id)).map(part => (part.quiet ? `<i>${esc(part.title)}</i>` : [`<b>${esc(part.title)}</b>`, ...shown(part)].join('\n')));
-  const head = ordered.filter(part => part.short).slice(0, 3).map(part => part.short).join(' · ');
-  return {text: [head && `<b>${esc(head)}</b>`, todo.length && `<b>${esc(say('todo'))}</b>\n${todo.join('\n')}`, ...rest].filter(Boolean).join('\n\n'), reply_markup: {inline_keyboard: rows}};
+  const match = line => {   // a match: company, title (its link), score
+    const company = companyName(line.sub || '');
+    return [company && `<b>${esc(company)}</b>`, link(line.url, shortTitle(line.text)), Number.isInteger(line.fit) && String(line.fit)].filter(Boolean).join(' · ');
+  };
+  const item = line => (typeof line !== 'object' ? esc(line)
+    : Number.isInteger(line.fit) ? match(line) : [named(line.text ?? '', line.see?.url || line.url), line.chip && esc(clip(line.chip, 40))].filter(Boolean).join(' · '));
+  const moreOf = part => {   // "+ 9 more", opening the rest
+    const left = (part.n || part.lines.length) - Math.min(SHOWN, part.lines.length), to = (part.more || button(part))?.url;
+    return left > 0 && part.lines.length ? (to ? link(to, say('plusMore', left)) : esc(say('plusMore', left))) : '';
+  };
+  const objects = part => part.lines.some(line => typeof line === 'object');
+  // A part said only as its count still opens its own page: the message keeps one button, so the count is the way there (review, 19 Dec 2026).
+  const opens = (part, words) => link(button(part)?.url, words);
+  const todo = ordered.filter(part => TODO.includes(part.id)).flatMap(part => {
+    if (part.id === 'which') return [`• ${opens(part, say('whichLine', part.n))}`];
+    if (!objects(part)) {   // a part of names: its count, then the jobs; a form's question labels stay in the app (cut mid-sentence they read as noise)
+      const names = part.id === 'questions' ? '' : part.lines.map(line => esc(line.text ?? line)).join(', ');
+      return [`• ${opens(part, part.short || part.title)}${names ? `: ${names}` : ''}`];
+    }
+    return part.lines.slice(0, SHOWN).map(line => `• ${item(line)}`).concat(moreOf(part) ? [moreOf(part)] : []);
+  });
+  const rest = ordered.filter(part => !TODO.includes(part.id)).map(part => {
+    if (part.quiet) return esc(part.title);
+    if (!objects(part)) return [`<b>${opens(part, part.title)}</b>`, ...part.lines.slice(0, SHOWN).map(line => esc(line.text ?? line))].join('\n');   // under its own heading: the lines only ("Few new jobs")
+    return [`<b>${esc(part.title)}${part.n ? ` (${part.n})` : ''}</b>`, ...part.lines.slice(0, SHOWN).map(line => `• ${item(line)}`), moreOf(part)].filter(Boolean).join('\n');
+  });
+  const counts = ordered.filter(part => part.short).slice(0, 3).map(part => part.short).join(' · ');
+  const head = [`📋 <b>${esc(say('dayTitle'))}</b>`, counts && esc(counts)].filter(Boolean).join('\n');
+  const first = ordered.map(button).find(it => it?.url);
+  return {text: [head, todo.length && `<b>${esc(say('todo'))}</b>\n${todo.join('\n')}`, ...rest].filter(Boolean).join('\n\n'),
+    reply_markup: {inline_keyboard: first ? [[{text: first.text, url: first.url}]] : []}};
 }
 const rank = part => { const at = TODO.indexOf(part.id); return at < 0 ? TODO.length + (part.quiet ? 2 : part.id === 'updates' ? 1 : 0) : at; };
 

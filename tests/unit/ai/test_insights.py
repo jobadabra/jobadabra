@@ -219,7 +219,7 @@ class RunTests(unittest.TestCase):
         self.assertIn('Insight sent: Skills', summary)
         text, keyboard = sent[0]
         self.assertIn('&amp; not on your CV', text)  # HTML-escaped
-        self.assertIn('<b>Next step</b>\nAdd Prometheus', text)
+        self.assertIn('<b>Next step:</b> Add Prometheus', text)
         self.assertEqual([b['callback_data'] for b in keyboard['inline_keyboard'][0]],
                          [f'ins:{k}:4c79aec091df4dcc8a8827cd4d43a5ef' for k in 'una'])
         props = tracker.created[0][1]

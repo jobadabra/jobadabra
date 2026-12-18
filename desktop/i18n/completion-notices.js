@@ -26,8 +26,8 @@ export const completionWords = (locale, key, variables, canonical) => locale ===
 /** Surround already-scrubbed values with private-user framing without reading credentials, changing reports or rewriting values. */
 export function privateErrorNotice(locale, found) {
   const text = (key, variables) => completionText(locale, key, variables);
-  return text('error', {host: found.host ? text('host', {host: found.host}) : '',
-    version: found.extVersion ? text('version', {version: found.extVersion}) : '', message: found.message});
+  // Why (owner, 19 Dec 2026, via coordinator 27, the one look of every Telegram message): a title line, then what went wrong; the extension's version stays in the Sentry event.
+  return text('error', {host: found.host ? text('host', {host: found.host}) : '', message: found.message});
 }
 
 /** Supply the existing partial-result helper with explicit bundled guide copy and number formatting, without global locale mutation. */

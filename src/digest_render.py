@@ -23,22 +23,25 @@ def _plain_badge(text):
 
 
 def render_job(facts, locale):
-    """Pure rendering from frozen values: existing escaping, source values and numbered link identity stay intact."""
+    """Pure rendering from frozen values: existing escaping, source values and numbered link identity stay intact.
+    The one look of every Telegram message (src/tgcard.py; owner, 19 Dec 2026, via coordinator 27: "Yes, build it"): '1. Title · 72', then company · place · level · mode
+    (the company capitalised, a list of places as its first and a count, a mode said once), then the AI's reason, then what to check."""
     index, title, url, company, location, seniority, mode, saved, fit, badges = facts
     word = lambda key: notification_language.render(key, locale=locale)
     title = escape(title)
     if url:
         title = f'<a href="{escape(url, quote=True)}">{title}</a>'
-    summary = [escape(company), escape(location or word('job.locationMissing'))]
+    where = tgcard.places(location) if location else word('job.locationMissing')
+    summary = [escape(tgcard.company(company) or company), escape(where)]
     summary += [word('job.seniority.' + seniority)] if seniority else []
-    summary += [word('job.mode.' + mode)] if mode else []
+    summary += [word('job.mode.' + mode)] if mode and word('job.mode.' + mode).lower() not in where.lower() else []   # "Remote · Remote" said once
     summary += [word('job.saved')] if saved else []
-    lines = [' · '.join(summary)]
-    if fit:
-        lines.append(tgcard.fact(word('job.fit'), f"{fit[0]}/100" + (f' · {fit[1]}' if fit[1] else '')))
+    lines = [' · '.join(part for part in summary if part)]
+    if fit and fit[1]:
+        lines.append(escape(str(fit[1])))
     if badges:
         lines.append(tgcard.fact(word('job.check'), ' · '.join(_plain_badge(item) for item in render_badges(badges, locale))))
-    return tgcard.block(f'{index}. {title}', *lines)
+    return f'<b>{index}. {title}</b>' + (f' · {fit[0]}' if fit else '') + ''.join('\n' + line for line in lines)
 
 
 
@@ -65,10 +68,11 @@ def render_page(snapshot, locale):
     for kind, place, count, facts in rows:
         if (kind, place) != section:
             section = (kind, place)
-            # The one emoji in the digest besides its title: it makes the two groups easy to tell apart at a glance (owner, 5 Oct 2026).
-            heading = ('📍 ' if place else '🌍 ') + '<b>' + escape(word('digest.preferred' if place else 'digest.outside')) + '</b>'
-            blocks.append(heading + '\n' + word('digest.section.' + kind) + ' · ' + word('digest.jobs', count=count))
-        blocks.append(render_job(facts, locale))
+            # One bold heading a group, its count after it ("New in your places (2)"): no emoji per section and no heading said twice (owner, 19 Dec 2026, via coordinator 27,
+            # the one look of every Telegram message; it replaces the 📍/🌍 of 5 Oct 2026).
+            blocks.append(f"<b>{escape(word(f'digest.heading.{kind}.' + ('in' if place else 'out')))} ({count})</b>\n" + render_job(facts, locale))   # on top of its first job
+        else:
+            blocks.append(render_job(facts, locale))
     blocks.append(word('digest.tap') + (' ' + word('digest.more', count=remaining) if remaining else ''))
     keyboard = _keyboard(entries)
     if remaining:

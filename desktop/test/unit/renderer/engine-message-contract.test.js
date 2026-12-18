@@ -23,11 +23,11 @@ assert.equal(run.status, 0, run.stderr);
 const said = JSON.parse(run.stdout);
 const lookAt = name => `${name}: ${JSON.stringify(said[name])}`;
 
-test('weekly: headline, finding, summary, worked, change, focus', () => {
+test('weekly: headline, finding, worked, change, focus; no summary paragraph since 19 Dec 2026 (it stays in the full report)', () => {
   const weekly = parseWeekly(said.weekly);
   assert.ok(weekly, lookAt('weekly'));
   assert.deepEqual([weekly.headline, weekly.finding, weekly.summary, weekly.worked, weekly.change, weekly.focus],
-    ['Quiet week: 2 applications', 'Replies came from fresh jobs', 'You sent 2 applications.', ['Recruiter channel: 5 of 5'], ['Send the drafted kits', 'Log salary answers'], 'Send kits scored 60+']);
+    ['Quiet week: 2 applications', 'Replies came from fresh jobs', '', ['Recruiter channel: 5 of 5'], ['Send the drafted kits', 'Log salary answers'], 'Send kits scored 60+']);
 });
 
 test('insight: category, headline, evidence, next step, confidence', () => {

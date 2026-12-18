@@ -5,9 +5,9 @@
 // A "New since last run" line instead carries a title-match percentage after the title: "1. Title - 100% (https://…)".
 // Two different numbers: the percentage is not a fit score, and reading it as part of the title put "(Cloud + On-Prem,
 // Windows + Linux) - 100%" beside a "Not scored" pill.
-const DIGEST_ITEM = /^(\d+)\.\s+(?:⭐\s*)?(.+?)(?:\s+\((https?:\/\/[^)\s]+)\))?(?:\s+·\s+(?:🎯\s*(\d+)|(\d+)\/100))?\s*$/;   // the fit: "· 🎯 78" (older) or "· 78/100"
-// A section heading: "🆕 New since last run", "New since your last run · 2 jobs", "🎯 Best matches", "More to explore · 4 jobs" (src/digest.py SECTION_LABELS).
-const DIGEST_SECTION = /^(?:\S+\s+)?(New since (?:your )?last run|Best matches|More to explore)(?:\s+·\s+\d+ jobs?)?$/;
+const DIGEST_ITEM = /^(\d+)\.\s+(?:⭐\s*)?(.+?)(?:\s+\((https?:\/\/[^)\s]+)\))?(?:\s+·\s+(?:🎯\s*(\d+)|(\d{1,3})(?:\/100)?))?\s*$/;   // the fit: "· 🎯 78" (older), "· 78/100" or "· 78" (19 Dec 2026)
+// A section heading: "New in your places (2)", "🆕 New since last run", "New since your last run · 2 jobs", "🎯 Best matches", "More to explore · 4 jobs" (src/digest.py SECTION_LABELS).
+const DIGEST_SECTION = /^(?:\S+\s+)?(New since (?:your )?last run|Best matches|More to explore|(?:New|Best|More) (?:in your places|elsewhere) \(\d+\))(?:\s+·\s+\d+ jobs?)?$/;   // and "New in your places (2)" (19 Dec 2026)
 const TITLE_PERCENT = /\s+-\s+(\d+)%\s*$/;
 const SCOUT_ITEM = /^(\d+)\.\s+(.+?)\s+·\s+(\w[\w ]*?)\s+·\s+quality\s+(\d+)(?:\s+·\s+⭐\s*(.+))?$/;
 // Since the plain layout: "1. Acme · Source quality 82 · Tier 1", then "6 matching roles · 2 in preferred locations", "Platform: Greenhouse".

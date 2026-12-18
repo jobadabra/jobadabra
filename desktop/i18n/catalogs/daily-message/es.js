@@ -52,5 +52,7 @@ export default {
   "todo": "Pendiente hoy",
   "whichLine": {"one": "{shown} correo por asignar a una oferta", "many": "{shown} correos por asignar a una oferta", "other": "{shown} correos por asignar a una oferta"},
   "replyTo": "Responder a {who}",
-  "repliesButton": {"one": "Ver la {shown} respuesta", "many": "Ver las {shown} respuestas", "other": "Ver las {shown} respuestas"}
+  "repliesButton": {"one": "Ver la {shown} respuesta", "many": "Ver las {shown} respuestas", "other": "Ver las {shown} respuestas"},
+  "dayTitle": "Tu día",
+  "plusMore": "+ {shown} más"
 };

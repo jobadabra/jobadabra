@@ -32,9 +32,9 @@ export default {
     "many": "La última búsqueda encontró {shown} ofertas nuevas. Descubre cómo encontrar más, empezando por lo más sencillo."
   },
   "fewTelegram": {
-    "one": "🔎 Tu última búsqueda encontró {shown} oferta nueva. Abre Jobadabra → Estrategia: flexibiliza un filtro, añade palabras o lugares, conecta fuentes de ofertas y abre sitios a los que solo tú puedes acceder.",
-    "other": "🔎 Tu última búsqueda encontró {shown} ofertas nuevas. Abre Jobadabra → Estrategia: flexibiliza un filtro, añade palabras o lugares, conecta fuentes de ofertas y abre sitios a los que solo tú puedes acceder.",
-    "many": "🔎 Tu última búsqueda encontró {shown} ofertas nuevas. Abre Jobadabra → Estrategia: flexibiliza un filtro, añade palabras o lugares, conecta fuentes de ofertas y abre sitios a los que solo tú puedes acceder."
+    "one": "🔎 Tu última búsqueda encontró {shown} oferta nueva\nAmplía la búsqueda en Jobadabra → Estrategia: filtro, palabras, lugares o fuentes.",
+    "other": "🔎 Tu última búsqueda encontró {shown} ofertas nuevas\nAmplía la búsqueda en Jobadabra → Estrategia: filtro, palabras, lugares o fuentes.",
+    "many": "🔎 Tu última búsqueda encontró {shown} ofertas nuevas\nAmplía la búsqueda en Jobadabra → Estrategia: filtro, palabras, lugares o fuentes."
   },
   "linkedinTitleMissing": "Empleos de LinkedIn: no hay sesión guardada",
   "linkedinTitleSignedOut": "LinkedIn cerró tu sesión",

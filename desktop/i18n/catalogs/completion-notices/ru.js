@@ -29,9 +29,8 @@ export default {
   "limitTitle": "{name}: достигнут лимит времени{where}",
   "noSiteTitle": "{name}: ни один сайт не прочитан{where}",
   "noSiteBody": "Время закончилось раньше, чем удалось прочитать хотя бы один из {total} сайтов работодателей. Нажмите «Найти вакансии», чтобы попробовать сейчас.",
-  "error": "⚠️ Jobadabra: Ошибка заполнения{host}{version}: {message}",
+  "error": "⚠️ Форма не заполнена{host}\n{message}",
   "host": " на {host}",
-  "version": " (расширение {version})",
   "added": {
     "one": "В список добавлена {shown} вакансия.",
     "other": "В список добавлено {shown} вакансий.",

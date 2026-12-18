@@ -16,21 +16,24 @@ test('applications are grouped by what to do, the action said once with its coun
   const groups = groupWaiting(ITEMS);
   assert.deepEqual(groups.map(group => [group.key, group.items.map(item => item.company)]), [['captcha', ['Auterion', 'Scandit']], ['onSite', ['Elastic']]]);
   const plain = waitingPlain(groups, words('en'), 3);
-  assert.equal(plain, ['3 applications are waiting for you', '',
+  assert.equal(plain, ['⏸ 3 applications are waiting for you', '',
     'Solve the CAPTCHA, then Submit (2)', '• Auterion · DevOps Engineer', '• Scandit · Senior Backend Engineer (Python)', '',
     'Apply on the site yourself (1)', 'No form found:', '• Elastic · Senior Engineering Manager'].join('\n'));
 });
 
 test('the HTML form bolds the title, each heading and each company, and escapes what the sites wrote', () => {
   const html = waitingHtml(groupWaiting([job('A&B <Labs>', 'Engineer <Platform>', 'stopped')]), words('en'), 1);
-  assert.equal(html, ['<b>1 application is waiting for you</b>', '', '<b>Check the form, then Submit (1)</b>', '• <b>A&amp;B &lt;Labs&gt;</b> · Engineer &lt;Platform&gt;'].join('\n'));
+  assert.equal(html, ['⏸ <b>1 application is waiting for you</b>', '', '<b>Check the form, then Submit (1)</b>', '• <b>A&amp;B &lt;Labs&gt;</b> · Engineer &lt;Platform&gt;'].join('\n'));
 });
 
-test('a long title loses its team tail, then is cut at a word, near 40 characters', () => {
-  assert.equal(shortTitle('Staff Software Engineer - Databases SRE | Ireland'), 'Staff Software Engineer');
-  assert.equal(shortTitle('Site Reliability Engineer, Infrastructure Platforms — UK'), 'Site Reliability Engineer…');
+// Owner, 19 Dec 2026 (via coordinator 27, the one look of every Telegram message): "lyceum · Member of Technical Staff, GPU…" read as a cut thought and a board's slug.
+test('a long title loses its tail at a separator, never cut mid-thought; a lower-case company gets its capital', () => {
+  assert.equal(shortTitle('Staff Software Engineer - Databases SRE | Ireland | Remote'), 'Staff Software Engineer - Databases SRE');
+  assert.equal(shortTitle('Member of Technical Staff, GPU Infrastructure and Scheduling'), 'Member of Technical Staff');
+  assert.equal(shortTitle('Site Reliability Engineer, Infrastructure Platforms — UK'), 'Site Reliability Engineer');
   assert.equal(shortTitle('DevOps Engineer'), 'DevOps Engineer');
   assert.equal(shortTitle(''), '');
+  assert.equal(waitingPlain(groupWaiting([job('lyceum', 'Member of Technical Staff, GPU Infrastructure and Scheduling', 'app_updated')]), words('en'), 1).split('\n').at(-1), '• Lyceum · Member of Technical Staff');
 });
 
 test('every reason the app hands over has an action heading, in every language', async () => {

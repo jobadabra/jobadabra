@@ -81,9 +81,9 @@ test('Telegram only: one message at 10:00 from the app, and the list never goes 
   assert.equal(w.calls.length, 0);
   const [{text, parse_mode, reply_markup}] = w.bots;
   assert.equal(parse_mode, 'HTML');
-  assert.match(text, /^<b>1 reply · 1 form to send<\/b>/);   // the person waiting first (owner, 15 Dec 2026)
+  assert.match(text, /^📋 <b>Your day<\/b>\n1 reply · 1 form to send\n\n/);   // the person waiting first (owner, 15 Dec 2026)
   assert.ok(text.includes('Nurse · &lt;Demo&gt;'));
-  assert.deepEqual(reply_markup.inline_keyboard, [[REPLY.button], [FORMS.button]], 'one button a part; a reply without its own page opens Focus');
+  assert.deepEqual(reply_markup.inline_keyboard, [[REPLY.button]], 'one button, the first thing to do; a reply without its own page opens Focus');
   assert.ok(text.includes('• <b>Anna</b>'), text);
   await w.tick(15, 10, 1);
   assert.equal(w.bots.length, 1, 'nothing new: nothing sent');
@@ -146,41 +146,41 @@ test('never from the demo, a twin, a test or CI', () => {
   assert.equal(startDailyMessage(world().storage, {real: false, after: () => assert.fail('no timer'), every: () => assert.fail('no timer')}), null);
 });
 
-test('Telegram is calm: one headline with the counts, one line an item, matches with their score, one button a part and none an item', () => {
-  // Owner, 15 Dec 2026: "it's very hard to read"; 16 Dec 2026, of 4 numbered items with the AI's sentences, 5 matches and 15 buttons: "this telegram message is too crowded".
+test('Telegram reads in seconds: a title and the counts, one line an item, matches as company · title · score, "+ N more" as a link, one button', () => {
+  // Owner, 16 Dec 2026, of 4 numbered items, 5 matches and 15 buttons: "this telegram message is too crowded"; 19 Dec 2026 (via coordinator 27), the one look of every message: "Yes, build it".
   const E = 'e'.repeat(32), F = 'f'.repeat(32), url = 'https://www.jobadabra.top/open?view=jobs', see = {text: 'See it', url: `${url}&item=${E}`};
-  const asked = n => ({text: `Studio ${n}`, chip: 'Interview scheduled', sub: 'Jobadabra confirms application sent; not in tracked list. · No Studio application found.', see: {...see, text: 'Answer'}, press: {page: E, who: 'S', kinds: ['not', 'hide']}});
-  const match = n => ({text: `Nurse ${n}`, sub: 'Maple', fit: 80 - n, url: see.url});
+  const asked = n => ({text: `Studio ${n}`, chip: 'Interview scheduled', sub: 'Jobadabra confirms application sent; not in tracked list.', see: {...see, text: 'Answer'}, press: {page: E, who: 'S', kinds: ['not', 'hide']}});
+  const match = n => ({text: `Member of Technical Staff, GPU Infrastructure and Scheduling ${n}`, sub: n === 2 ? 'fa-x-prod1.ocs.CX_1' : 'maple', fit: 80 - n, url: see.url});
   const parts = [
     {id: 'which', n: 8, short: '8 questions', title: 'Which job is this for?', lines: [asked(1), asked(2), asked(3), asked(4)], button: {text: 'Answer the 8 questions', url}, keys: []},
-    {id: 'reply', n: 1, short: '1 reply waiting', title: 'Person waits', lines: [{text: 'Birch <Bank>', chip: 'Reply received', sub: 'Waiting since Tuesday · Asked about a call', when: 'Waiting since Tuesday', see, press: {page: F, who: 'Birch <Bank>', kinds: ['done', 'not', 'drop']}}], button: {text: 'Open Focus', url}, keys: []},
+    {id: 'questions', n: 5, short: '5 form questions', title: 'Questions that hold back 2 jobs', lines: ['What was your bachelor\'s university degree result, or expect', 'Data consent'], button: {text: 'Answer the 5 questions', url}, keys: []},
+    {id: 'reply', n: 1, short: '1 reply waiting', title: 'Person waits', lines: [{text: 'Birch <Bank> · Platform Engineer', chip: 'Reply received', sub: 'Waiting since Tuesday · Asked about a call', see, press: {page: F, who: 'Birch <Bank>', kinds: ['done', 'not', 'drop']}}], button: {text: 'Open Focus', url}, keys: []},
     {id: 'matches', n: 141, short: '141 new matches', title: 'New matches', lines: [1, 2, 3, 4, 5].map(match), button: {text: 'See the 141 new matches', url}, more: {text: 'See all 141', url}, keys: []},
     {id: 'updates', n: 1, short: '', title: 'Job emails', lines: [{text: 'Oak', chip: 'Rejected', sub: 'Oak regrets to inform you', see, press: {page: E, who: 'O', kinds: ['not', 'hide']}}], button: {text: 'Open Focus', url}, keys: []}];
   const {text, reply_markup: {inline_keyboard: rows}} = botMessage(parts);
-  assert.equal(text.split('\n\n')[0], '<b>1 reply waiting · 8 questions · 141 new matches</b>');
-  assert.ok(text.includes('<b>To do today</b>\n• <b>Birch &lt;Bank&gt;</b> · Reply received\n• <b>8 e-mails to match to a job</b>\n\n'), text);
-  assert.ok(text.includes(`• <b><a href="${url}&amp;item=${E}">Nurse 3</a></b> · Maple · <b>77</b>\n\n`), 'three matches, then the next part: no "See all" twice');
-  assert.ok(!text.includes('Nurse 4') && !text.includes('See all'), text);
-  assert.ok(text.includes('<b>Job emails</b>\n• <b>Oak</b> · Rejected'), text);
-  for (const said of ['Studio', 'tracked list', 'application found', 'Asked about a call', 'regrets', 'Waiting since']) assert.ok(!text.includes(said), said);
-  assert.deepEqual(rows.map(row => row.map(button => button.text)), [['Reply to Birch <Bank>'], ['Answer the 8 questions'], ['See the 141 new matches'], ['Open Focus']]);
-  assert.equal(rows[0][0].url, see.url, 'one person waiting: the button opens that reply');
-  assert.ok(rows.flat().every(button => button.url && !button.callback_data), 'no press of an item in the chat: the app or its page does that');
+  const link = (to, words) => `<a href="${to.replace(/&/g, '&amp;')}">${words}</a>`;
+  assert.equal(text.split('\n\n')[0], '📋 <b>Your day</b>\n1 reply waiting · 8 questions · 5 form questions');
+  assert.ok(text.includes(`<b>To do today</b>\n• <b>${link(see.url, 'Birch &lt;Bank&gt;')}</b> · Platform Engineer · Reply received\n• ${link(url, '8 e-mails to match to a job')}\n• ${link(url, '5 form questions')}\n\n`), text);   // a count is the way to its page (one button)
+  assert.ok(text.includes(`<b>New matches (141)</b>\n• <b>Maple</b> · ${link(see.url, 'Member of Technical Staff')} · 79\n• ${link(see.url, 'Member of Technical Staff')} · 78\n`), 'company first and capitalised; a system id is no company; the title cut at its comma');
+  assert.ok(text.includes(`${link(url, '+ 138 more')}\n\n`) && !text.includes('See all'), text);
+  assert.ok(text.includes(`<b>Job emails (1)</b>\n• <b>${link(see.url, 'Oak')}</b> · Rejected`), text);
+  for (const said of ['Studio', 'tracked list', 'Asked about a call', 'regrets', 'Waiting since', 'degree result', 'GPU', '…']) assert.ok(!text.includes(said), said);
+  assert.deepEqual(rows, [[{text: 'Reply to Birch <Bank>', url: see.url}]], 'one button: the first thing to do; one person waiting, it opens that reply');
 });
 
-test('more people waiting: three lines and one "See the N replies" button; a long name never breaks a button; a message of only a quiet line has no keyboard row', () => {
+test('more people waiting: three lines, "+ 2 more" and one "See the N replies" button; a long name never breaks a button; a message of only a quiet line has no keyboard row', () => {
   const person = n => ({text: `P${n}`, see: {text: 'See it', url: `https://x.test/${n}`}, press: {page: String(n).repeat(32), who: `P${n}`, kinds: ['done', 'drop']}});
   const {text, reply_markup: {inline_keyboard: rows}} = botMessage([{...REPLY, n: 5, lines: [1, 2, 3, 4, 5].map(person), more: {text: 'See all 5', url: 'https://www.jobadabra.top/open?view=jobs'}}]);
-  assert.ok(text.includes('• <b>P3</b>') && !text.includes('P4'), text);
+  assert.ok(text.includes('• <b><a href="https://x.test/3">P3</a></b>') && !text.includes('P4') && text.includes('>+ 2 more</a>'), text);
   assert.deepEqual(rows, [[{text: 'See the 5 replies', url: 'https://www.jobadabra.top/open?view=jobs'}]]);
   assert.ok(botMessage([{...REPLY, lines: [{text: 'N'.repeat(200), see: {text: 'See it', url: 'https://x.test'}, press: {page: 'b'.repeat(32), who: 'N'.repeat(60), kinds: ['done', 'ask']}}]}]).reply_markup.inline_keyboard.flat().every(button => button.text.length <= 40));
-  assert.deepEqual(botMessage([SENT]), {text: `<i>${SENT.title}</i>`, reply_markup: {inline_keyboard: []}});
+  assert.deepEqual(botMessage([SENT]), {text: `📋 <b>Your day</b>\n\n${SENT.title}`, reply_markup: {inline_keyboard: []}});
 });
 
 
 test('a part of plain lines under its own heading says its title once ("Few new jobs")', () => {
   const few = {id: 'few', n: 0, short: '', title: 'Few new jobs', lines: ['The last check found 2 new jobs.'], button: {text: 'Open Jobadabra', url: 'https://www.jobadabra.top/open?view=jobs'}, keys: ['f:1']};
   const {text, reply_markup} = botMessage([few]);
-  assert.equal(text, '<b>Few new jobs</b>\n• The last check found 2 new jobs.');
+  assert.equal(text, '📋 <b>Your day</b>\n\n<b><a href="https://www.jobadabra.top/open?view=jobs">Few new jobs</a></b>\nThe last check found 2 new jobs.');   // its heading opens it
   assert.deepEqual(reply_markup.inline_keyboard, [[few.button]]);
 });

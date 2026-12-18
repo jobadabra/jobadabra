@@ -215,7 +215,7 @@ class NotificationCardsTests(unittest.TestCase):
             self.assertIn('A&amp;B &lt;Labs&gt; {count}', shown)
             self.assertIn('Raw &lt;Place&gt;', shown)
             self.assertIn('Raw &lt;note&gt; {count}', shown)
-            self.assertIn(notification_language.render('scout.footer', locale=locale), shown)
+            self.assertNotIn('Source quality measures', shown)   # no footnote since 19 Dec 2026
 
 
     def test_typed_failed_run_email_localizes_raw_mode_url_once_and_generic_text_stays_english(self):
