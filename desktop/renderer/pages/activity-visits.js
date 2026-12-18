@@ -13,26 +13,9 @@ import {showJobsIn} from './jobs.js';
 import {openView} from './nav.js';
 import {openActivity} from './activity-panel.js';
 import {plainError} from '../run-warnings.js';
-// A button on a card Recent activity redraws (on every log line and refresh): what it is doing lives here by key, not on the button, so a redraw
-// keeps "Starting Claude…" or its "✓", and the outcome lands on the button now on screen (7 Oct 2026: Read with Claude, then the few-jobs box,
-// showed no loading: the busy button was replaced by a fresh one). Every such button goes through keepPress + pressWhile (a test checks).
-const presses = new Map();          // key -> {busy, done, text, error}
-const pressedButtons = new Map();   // key -> its button on screen now
-function paintPress(key) {
-  const state = presses.get(key), button = pressedButtons.get(key);
-  if (!state || !button) return;
-  if (state.text) button.textContent = state.text;
-  button.disabled = !!(state.busy || state.done);
-  button.toggleAttribute('aria-busy', !!state.busy);
-}
-export function keepPress(key, button) { pressedButtons.set(key, button); paintPress(key); return button; }
-export function setPress(key, state) { presses.set(key, {...presses.get(key), ...state}); paintPress(key); }
-export const pressedButton = key => pressedButtons.get(key);
-const pressError = key => presses.get(key)?.error || '';
-export async function pressWhile(key, busyText, work) {
-  setPress(key, {busy: true, error: '', ...(busyText ? {text: busyText} : {})});
-  try { return await work(); } finally { setPress(key, {busy: false}); }
-}
+// The busy-button memory (keepPress + pressWhile) moved to ../press-state.js, shared with Applying → Ready to send; re-exported for this page's importers.
+import {keepPress, presses, pressedButton, pressError, pressWhile, setPress} from '../press-state.js';
+export {keepPress, pressedButton, pressWhile, setPress};
 
 // A Read with Claude session that finished or stopped: its button comes back, with what it read in the row (owner, 7 Oct 2026: "the button
 // stays on 'Claude is reading in Chrome' even after the session ends"; "Read with Claude never reports back").

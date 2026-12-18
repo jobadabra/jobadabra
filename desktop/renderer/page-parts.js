@@ -40,7 +40,9 @@ export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty
       const primary = action.primary && !item.done && !lead && (lead = true);
       const look = action.link ? 'link small' : `${primary ? 'primary' : 'secondary'} small-btn`;
       // preventDefault: a button inside a row that folds its detail acts, it does not fold the row
-      actions.append(button(action.label, look, event => { event?.preventDefault?.(); action.run?.(item); }, action.aria));
+      const node = button(action.label, look, event => { event?.preventDefault?.(); action.run?.(item); }, action.aria);
+      action.made?.(node);   // the page keeps its button: a busy state that survives a redraw (press-state.js keepPress)
+      actions.append(node);
     }
     const parts = statusAt === 'first' ? [status, main] : statusAt === 'end' ? [main, status] : [main];
     if (!item.detail) { node.append(...parts, actions); return node; }

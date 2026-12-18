@@ -3,7 +3,7 @@
 // two new parts read the same check. renderer/apply-readiness-view.js.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accountOf, fixAllOf, menuItemOf, readinessOf} from '../../../renderer/apply-readiness-view.js';
+import {accountOf, fixAllOf, menuItemOf, queueRoute, readinessOf} from '../../../renderer/apply-readiness-view.js';
 
 const clean = {eligible: true, captcha: false, login: false, accountCreation: false};
 const READS = {
@@ -32,6 +32,15 @@ test('Apply readiness says what the check found and lists what is missing, from 
   assert.deepEqual(readinessOf(READS.details).missing, ['Salary expectation', 'How did you perform in mathematics at high school?']);
   assert.deepEqual(readinessOf(READS.ready).missing, []);
   assert.ok(readinessOf(READS.ready).found, 'a ready job still says what the check found');
+});
+
+test('a queue action keeps the full question while the row keeps its short fact label', () => {
+  const asked = 'What is your expected annual gross salary for this role, in your local currency?';
+  const read = {...clean, simple: true, questions: [asked], match: {missing: [{kind: 'detail', label: 'Salary expectation', asked}], unjudged: 0}};
+  const [todo] = readinessOf(read).todo;
+  assert.equal(todo.words, 'Salary expectation');
+  assert.deepEqual(todo.action, {type: 'queue', queue: 'details', label: 'Salary expectation', asked});
+  assert.deepEqual(fixAllOf([todo]).first, {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], asked: [asked], others: [], otherAsked: []});
 });
 
 test('Account / Credentials: what the site asks, and the saved sign-in by the job\'s link, then its host, then its company; never a password', () => {
@@ -72,10 +81,18 @@ test('every to-do gets its one button: the site for a sign-in, an account or a c
   const todo = readinessOf({...READS.details, login: true, captcha: true}).todo;
   assert.deepEqual(todo.map(item => [item.kind, item.action]), [
     ['sign-in', {type: 'site'}], ['check', {type: 'site'}],
-    ['detail', {type: 'queue', queue: 'details', label: 'Salary expectation'}],
-    ['answer', {type: 'queue', queue: 'learned', label: 'How did you perform in mathematics at high school?'}]]);
-  assert.deepEqual(fixAllOf(todo), {count: 2, first: {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], others: ['How did you perform in mathematics at high school?']}}, 'the first queue item, Your details before the questions; the other drawer\'s items follow in the same scope, so the count covers both (#4421 Gitar)');
-  assert.deepEqual(fixAllOf(todo.filter(item => item.kind === 'answer')), {count: 1, first: {queue: 'learned', label: 'How did you perform in mathematics at high school?', labels: ['How did you perform in mathematics at high school?'], others: []}});
+    ['detail', {type: 'queue', queue: 'details', label: 'Salary expectation', asked: 'Salary expectation'}],
+    ['answer', {type: 'queue', queue: 'learned', label: 'How did you perform in mathematics at high school?', asked: 'How did you perform in mathematics at high school?'}]]);
+  assert.deepEqual(fixAllOf(todo), {count: 2, first: {queue: 'details', label: 'Salary expectation', labels: ['Salary expectation'], asked: ['Salary expectation'], others: ['How did you perform in mathematics at high school?'], otherAsked: ['How did you perform in mathematics at high school?']}}, 'the first queue item, Your details before the questions; the other drawer\'s items follow in the same scope, so the count covers both (#4421 Gitar)');
+  assert.deepEqual(fixAllOf(todo.filter(item => item.kind === 'answer')), {count: 1, first: {queue: 'learned', label: 'How did you perform in mathematics at high school?', labels: ['How did you perform in mathematics at high school?'], asked: ['How did you perform in mathematics at high school?'], others: [], otherAsked: []}});
   assert.equal(fixAllOf(readinessOf(READS.login).todo), null, 'a sign-in alone has no queue to fix');
   assert.equal(readinessOf(READS.details).blocked, false, 'a question in the queue is not the posting that blocks');
+});
+
+test('a job mixing a form-only question with a queueable one still opens the queue, and names the other (#4850 review)', () => {
+  const fallback = () => {}, hidden = 'Please confirm your Data Consent choice for this application';
+  assert.equal(queueRoute({hidden, keys: ['q-hobbies'], fallback}), 'queue-and-name');
+  assert.equal(queueRoute({hidden, keys: [], fallback}), 'form');
+  assert.equal(queueRoute({hidden: undefined, keys: ['q-hobbies'], fallback}), 'queue');
+  assert.equal(queueRoute({hidden, keys: [], fallback: undefined}), 'elsewhere', 'the Jobs drawer without a fallback keeps its own way');
 });

@@ -20,6 +20,7 @@ const rows = {
   review: ["Review","Prüfen","Vérifier","Controlla","Revisar","Verifică","Проверить"],
   apply: ["Apply","Bewerben","Postuler","Candidati","Solicitar","Aplică","Откликнуться"],
   answer: ["Answer","Antworten","Répondre","Rispondi","Responder","Răspunde","Ответить"],
+  actionFailed: ["Couldn't complete this action","Diese Aktion konnte nicht abgeschlossen werden","Impossible de terminer cette action","Impossibile completare questa azione","No se pudo completar esta acción","Acțiunea nu a putut fi finalizată","Не удалось выполнить это действие"],
   openForm: ["Open form","Formular öffnen","Ouvrir le formulaire","Apri il modulo","Abrir formulario","Deschide formularul","Открыть форму"],
   formWaits: ["its filled form waits for you","das ausgefüllte Formular wartet auf Sie","son formulaire rempli vous attend","il modulo compilato ti aspetta","su formulario rellenado te espera","formularul completat te așteaptă","заполненная форма ждёт вас"],
   match: ["{fit} match","Übereinstimmung {fit}","compatibilité {fit}","compatibilità {fit}","afinidad {fit}","potrivire {fit}","совпадение {fit}"],

@@ -6,6 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {keyOf} from '../question-filter.js';
 import {jobPlace} from '../targets.js';
+import {queueRoute} from '../apply-readiness-view.js';
 import {nextPart} from '../job-drawer/drawer-actions.js';
 import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {openDetailsTab, openQuestionReview} from './question-review.js';
@@ -37,11 +38,13 @@ async function back(job, {away}) {
  * None of the items is in the queue. The check was read again: what it no longer lacks needs nothing; a detail that is still missing is typed in Profile → Your details, and a question that has no place there is said.
  * Why (13 Dec 2026, seen in the staging app): "Answer it" went back to the same drawer without a word.
  */
-async function elsewhere(job, queue, labels) {
-  const read = await back(job, {away: false});
+async function elsewhere(job, queue, labels, asked, fallback) {
+  const read = fallback ? await Promise.resolve().then(() => window.pilot.applyReadinessStored(job)).catch(() => null) : await back(job, {away: false});
+  if (read && typeof read === 'object') setRead(job.url, read);
   if (read === undefined) return;   // another job took over
-  const left = labels.find(label => !read || (read.match?.missing || []).some(item => item.label === label));
+  const left = [...labels, ...asked].find(label => !read || (read.match?.missing || []).some(item => item.label === label || item.asked === label));
   if (!left) return;
+  if (fallback) { const opened = await fallback(); if (opened?.ok === false) return; toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t('pagesReadinessTab.formOpened'), null, 'warn'); return; }
   if (queue === 'details') await openDetailsTab();
   toastMessage(t('pagesReadinessTab.notQueued', {question: left}), t(queue === 'details' ? 'pagesReadinessTab.typeInDetails' : 'pagesReadinessTab.answerOnForm'), queue === 'details' ? {view: 'settings', section: 'profile'} : jobPlace(job), 'warn');
 }
@@ -52,17 +55,23 @@ async function elsewhere(job, queue, labels) {
  * not hold (set aside, "Don't keep") is left out; none held = elsewhere().
  * Design (14 Nov 2026, owner: "Simple: open the queue at this job's first item (Recommended)" · "Close and return to the job (Recommended)"): one scope, no chain; the other drawer is one more press. Refined (owner, 14 Nov 2026): "The queue should have only the questions on this particular job" · "return back to the job apply readiness. or continue with other (general) questions".
  */
-export async function openReadinessQueue(job, {queue, labels, others = []}) {
+export async function openReadinessQueue(job, {queue, labels, asked = labels, others = [], otherAsked = others}, {fallback} = {}) {
   latest = job.url;
   const queued = await Promise.resolve().then(() => window.pilot.queueJobMissing(job)).catch(error => ({ok: false, reason: String(error?.message || error)}));   // written before the queue is read
   if (queued?.skipped?.length) window.pilot?.uiLog?.('readiness: questions with no stored verdict were not queued', String(queued.skipped.length));   // counts only, never the questions
+  if (queued?.unavailable?.length) window.pilot?.uiLog?.('readiness: questions hidden from the answer queue stay on the form', String(queued.unavailable.length));   // counts only, never the questions
   if (!queued?.ok) window.pilot?.uiLog?.('readiness: the job\'s questions were not added to the queue', String(queued?.reason || queued?.error || 'refused').slice(0, 200));   // the queue still opens as it is, never claiming the items are in it
   await loadQuestions({force: true});
+  const wanted = [...labels, ...asked, ...others, ...otherAsked];
+  const hidden = (queued?.unavailable || []).find(question => wanted.includes(question));   // held on the form only (a consent or one-job verdict)
   const other = queue === 'details' ? 'learned' : 'details';
-  const mine = labels.map(label => keyFor(questionsNow(), queue, label)).filter(Boolean);
-  const keys = [...mine, ...others.map(label => keyFor(questionsNow(), other, label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
-  // Why (14 Nov 2026, #4401 Gitar): nothing asked for is in the queue (set aside, "Don't keep"): never the whole queue; the check is read again and what is still missing is named (elsewhere(), 13 Dec 2026: a silent return looked broken).
-  if (!keys.length) { window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length)); await elsewhere(job, queue, labels); return; }
+  const mine = labels.map((label, at) => keyFor(questionsNow(), queue, label) || keyFor(questionsNow(), queue, asked[at] || label)).filter(Boolean);
+  const keys = [...mine, ...others.map((label, at) => keyFor(questionsNow(), other, label) || keyFor(questionsNow(), other, otherAsked[at] || label)).filter(Boolean)];   // Fix all: the other drawer's items of this job follow in the same scope
+  // Why (14 Nov 2026, #4401 Gitar; 17 Dec 2026): when nothing asked for is in the queue (set aside, "Don't keep"), never open the whole queue. Read the check again and name what is still missing (elsewhere(), 13 Dec 2026: a silent return looked broken); from Ready to send, where a drawer on Jobs is out of sight, `fallback` opens the form instead.
+  const route = queueRoute({hidden, keys, fallback});
+  if (route === 'elsewhere') window.pilot?.uiLog?.('readiness: none of the job\'s items is in the queue', String(labels.length));
+  if (route === 'form' || route === 'elsewhere') { await elsewhere(job, queue, labels, asked, fallback); return; }
+  if (route === 'queue-and-name') toastMessage(t('pagesReadinessTab.notQueued', {question: hidden}), t('pagesReadinessTab.answerOnForm'), null, 'warn');
   await openQuestionReview({queue: mine.length ? queue : other, start: keys[0] || '', jobKeys: keys, onClose: closed => back(job, closed)});
 }
 

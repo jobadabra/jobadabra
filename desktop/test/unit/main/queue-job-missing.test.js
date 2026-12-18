@@ -40,7 +40,7 @@ test('a missing question of the stored check is written to the answers page and 
 test('a job with no stored check queues nothing and says so (the drawer then offers Check again)', async () => {
   const s = fresh();
   s.saveSettings({questionVerdicts: judged});
-  assert.deepEqual(await queueMissing(s, JOB, parts(async () => null)), {ok: false, reason: 'no check', items: [], added: 0});
+  assert.deepEqual(await queueMissing(s, JOB, parts(async () => null)), {ok: false, reason: 'no check', items: [], added: 0, unavailable: []});
   assert.equal(await store.openStore(s).page('answers').text().then(text => text.includes(ASKED)), false);
 });
 
@@ -60,4 +60,23 @@ test('an asked question whose verdict the store no longer holds is reported as s
   const got = await queueMissing(s, JOB, parts());
   assert.deepEqual(got.skipped, [FACT_Q]);
   assert.equal(verdicts.cached(s)[keyOf(FACT_Q)], undefined);
+});
+
+test('a consent short label is left for the form while a long degree question is queued by its full asked wording', async () => {
+  const s = fresh(), consent = 'Please confirm your Data Consent choice for this application';
+  const degree = 'What was your bachelor’s university degree result, including the final classification you received?';
+  const known = {
+    [keyOf(consent)]: {reuse: 'consent', person_only: true, question: consent, asked: 1, v: 7},
+    [keyOf(degree)]: {reuse: 'reusable', topic: 'degree_result', question: degree, asked: 1, v: 7},
+  };
+  s.saveSettings({questionVerdicts: known});
+  const read = {questions: [consent, degree], match: {missing: [
+    {kind: 'answer', label: 'Data Consent', asked: consent}, {kind: 'answer', label: degree, asked: degree},
+  ], unjudged: 0, unnamed: 0}};
+  const got = await queueMissing(s, JOB, parts(async () => read));
+  assert.deepEqual(got.unavailable, [consent], 'the consent verdict is hidden from the learned queue by design');
+  assert.equal(got.added, 1);
+  const text = await store.openStore(s).page('answers').text();
+  assert.equal(text.includes(consent), false, 'do not leave a dead ❓ line that the person cannot open');
+  assert.ok(text.includes(degree), 'write the full form wording for the question the answer queue can hold');
 });
