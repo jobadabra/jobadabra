@@ -86,7 +86,7 @@ async function findRow(env, url) {
   if (exact.results.length) return exact.results[0];
   const key = jobKey(url), ids = key ? [] : queryIdsOf(url);   // no key: the job id in the query string, kept only as a whole value (job-id.js)
   if (!key && !ids.length) return null;
-  const loose = await query({ property: 'Job URL', url: { contains: key || ids[0] } });
+  const loose = await query(key ? { property: 'Job URL', url: { contains: key } } : { or: ids.slice(0, 5).map(id => ({ property: 'Job URL', url: { contains: id } })) });
   return (key ? loose.results[0] : byQueryId(loose.results, url, row => row.properties?.['Job URL']?.url)) || null;
 }
 

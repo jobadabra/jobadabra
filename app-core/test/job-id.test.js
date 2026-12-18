@@ -19,3 +19,13 @@ test('an id-shaped tracking value that matches no tracked job is a miss, never a
   assert.equal(byQueryId(jobs, 'https://careers.example.org/?lang=en&page=2'), null, 'a short number or a word is no id');
   assert.equal(byQueryId(jobs, 'not an address'), null);
 });
+
+// Codex on #4931: a value two tracked jobs share (a campaign or referral id) says nothing about which job it is: only a value one tracked job alone carries is its id.
+test('a query value two tracked jobs share is no identity; the value one job alone carries decides', () => {
+  const shared = [{url: 'https://careers.example.org/?job=8812345&campaign=123456', title: 'A'}, {url: 'https://careers.example.org/?job=9912345&campaign=123456', title: 'B'}];
+  assert.equal(byQueryId(shared, 'https://apply.example.org/form?job=9912345&campaign=123456').title, 'B');
+  assert.equal(byQueryId(shared, 'https://apply.example.org/form?campaign=123456'), null, 'only a shared value: no job');
+  assert.equal(byQueryId(jobs, 'https://apply.example.org/form?ts=1734567890&job=7712345').title, 'SRE', 'a leading tracking value does not hide the id');
+  const two = [{url: 'https://a.example/?job=1111111'}, {url: 'https://b.example/?job=2222222'}];
+  assert.equal(byQueryId(two, 'https://c.example/?a=1111111&b=2222222'), null, 'two values naming two different jobs: no job');
+});
