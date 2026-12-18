@@ -13,7 +13,7 @@ import {icon} from '../icons.js';
 import {answerControl} from '../question-control.js';
 import {markFor} from '../question-kind.js';
 import {needsCheck} from '../question-values.js';
-import {salaryForJob} from '../salary-market.js';
+import {marketAsk, salaryForJob} from '../salary-market.js';
 import {KEEP_AS_IS} from '../question-filter.js';
 import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
@@ -266,6 +266,19 @@ function finishCard() {
   return el('div', 'jd-body qr-body', stateCard({icon: 'check', tone: 'good', title: t('pagesReadinessTab.jobDone'), text: t(state.readFailed ? 'pagesReadinessTab.jobDoneUnread' : 'pagesReadinessTab.jobDoneText'), actions}));
 }
 
+// The AI's market for a job's place (lib/salary-markets.js), asked once per place and labels while the app runs; its answer draws the drawer again.
+const markets = new Map();
+function marketOf(q, job, facts) {
+  const ask = marketAsk(q, job, facts), key = ask && JSON.stringify(ask);
+  if (!ask) return '';
+  if (!markets.has(key)) {
+    markets.set(key, '');
+    // A failed read leaves the market unknown: the control asks for the currency (never the Profile's), as before the answer.
+    window.pilot.salaryMarketFor?.(ask.place, ask.labels).then(label => { if (label) { markets.set(key, label); draw(); } }, () => markets.delete(key));
+  }
+  return markets.get(key);
+}
+
 export function draw() {
   const panel = $('review-panel');
   if (!panel || !state.open) return;
@@ -294,7 +307,7 @@ export function draw() {
     return;
   }
   const job = state.aside ? null : state.scope?.job;
-  const {body, confirm} = question(salaryForJob(q, job, questionsNow().salaryFacts));
+  const facts = questionsNow().salaryFacts, {body, confirm} = question(salaryForJob(q, job, facts, marketOf(q, job, facts)));
   panel.replaceChildren(header(), body, footer(confirm));
 }
 

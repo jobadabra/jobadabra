@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
-import {salaryForJob} from '../../../renderer/salary-market.js';
+import {marketAsk, salaryForJob} from '../../../renderer/salary-market.js';
 
 install();
 const {answerControl} = await import('../../../renderer/question-control.js');
@@ -36,4 +36,21 @@ test('a scoped generic, mismatched currency, remote role or disputed market neve
   assert.equal(salaryForJob(question, job, [berlin, {...berlin, value: '115000 EUR/year'}]).proposal, '');
   assert.equal(salaryForJob(question, {location: 'Hamburg, Germany'}, [berlin, germany]).answerKey, germany.key);
   assert.equal(salaryForJob(question, null, [berlin]), question);
+});
+
+// Owner's 0.9.71 retest A11: "London" never matched "Salary expectation, United Kingdom"; the AI's market (lib/salary-markets.js) decides then.
+test('a London job asks which fact is its market, then uses the one the AI named; unknown asks for the currency', () => {
+  const uk = {label: 'Salary expectation, United Kingdom', value: '90000 GBP/year gross', key: 'uk-fact'};
+  const london = {location: 'London', work_mode: 'hybrid'};
+  assert.deepEqual(marketAsk(question, london, [generic, uk]), {place: 'London', labels: [generic.label, uk.label]});
+  const before = salaryForJob(question, london, [generic, uk]);
+  assert.equal(before.proposal, '');
+  const control = answerControl(before.format, before.proposal, () => {}, {ariaLabel: before.question});
+  assert.equal(control.querySelectorAll('select')[0].value, '', 'no currency is taken from the Profile while the market is unknown');
+  const after = salaryForJob(question, london, [generic, uk], uk.label);
+  assert.equal(after.proposal, uk.value);
+  assert.equal(after.answerKey, uk.key);
+  assert.equal(salaryForJob(question, london, [generic, uk], 'Salary expectation, Mars').proposal, '', 'a label that is no fact is no market');
+  assert.equal(marketAsk(question, job, [berlin]), null, 'the words already decide: nothing is asked');
+  assert.equal(marketAsk(question, {...london, work_mode: 'remote'}, [uk]), null);
 });
