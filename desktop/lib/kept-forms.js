@@ -10,6 +10,7 @@ import path from 'node:path';
 import {answersFromSnapshot, matchAnswers, pageKey} from './ready-handoff.js';
 import {linkedinAddress} from './submit-proof.js';
 import {settable} from './form-window.js';
+import {writePrivate} from './private-file.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
 const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
@@ -52,9 +53,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
-    const temporary = `${file(session)}.${process.pid}.tmp`;   // a quit mid-write never leaves half a file
-    fs.writeFileSync(temporary, JSON.stringify(next), {mode: 0o600});
-    fs.renameSync(temporary, file(session));
+    writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
     return next;
   }
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
