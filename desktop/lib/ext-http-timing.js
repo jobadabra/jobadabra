@@ -44,6 +44,8 @@ export function createConnections() {
     end(id) { running.delete(id); },
     /** Whether a request the app has to work on is open: the tab report and a background application's own channel are the extension's news, not its questions. */
     answering() { return [...running.values()].some(route => route.startsWith('/extension/') && !NEWS.has(route)); },
+    /** Whether a request of this route is open now (lib/browser-unanswered.js: the hidden browser's poll that the app is still serving). */
+    serving(route) { return [...running.values()].includes(route); },
   };
 }
 const shared = createConnections();
@@ -51,6 +53,8 @@ const shared = createConnections();
 export const answeringNow = () => shared.answering();
 /** Tell the slow-request line about a connection the moment the server accepts it. */
 export const noteConnection = (socket, at) => shared.opened(socket, at);
+/** Whether the app is serving a request of this route now. */
+export const servingNow = route => shared.serving(route);
 
 /**
  * Run `handle(req, res)` as one timed extension request. A request still open after SLOW_MS writes "phase=open" once; a request that took SLOW_MS or more

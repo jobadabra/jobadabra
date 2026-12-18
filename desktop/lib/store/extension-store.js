@@ -3,6 +3,7 @@
 // fill logs the same thing in either store. Guarded by test/unit/extension/extension-store.test.js.
 import * as engine from './engine.js';
 import {jobKey, runRecord} from '../../shared/app-core/extension.js';
+import {byQueryId, queryIdsOf} from '../../shared/app-core/job-id.js';
 import {KIT_SECTION, kitOf} from './kit-section.js';
 import {JOB_ANSWERS_SECTION, jobAnswersOf} from '../../shared/app-core/job-answers.js';
 
@@ -14,6 +15,7 @@ export function extensionStore(storage, {call = engine.call} = {}) {
     let app = await store('applications', 'get', {url});
     const key = !app && jobKey(url);
     if (key) app = (await store('applications', 'list', {}) || []).find(each => String(each.url || '').includes(key)) || null;
+    else if (!app && queryIdsOf(url).length) app = byQueryId(await store('applications', 'list', {}), url);   // the job id in the query string, as a whole value (job-id.js)
     return app ? {id: app.id, title: app.title || '', company: app.company || '', stage: app.stage || '', url: app.url || '', notion_url: ''} : null;
   }
   return {

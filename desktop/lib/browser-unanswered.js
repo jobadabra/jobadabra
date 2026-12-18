@@ -4,6 +4,10 @@
 // 30 s tab report, which a hung browser never sends, so nothing restarted it and the jobs said "Filling in the background" for good.
 // Guard: test/unit/main/browser-unanswered.test.js (a wake that times out while the process lives).
 
+import {servingNow} from './ext-http-timing.js';
+
+/** The hidden browser's own poll of the app (extension/background-apply.js pollBackgroundApply). */
+const POLL_ROUTE = '/extension/background-apply';
 /** Two unanswered asks in a row make a hung browser (one may be a slow start). */
 export const MISSES = 2;
 /** How long a job may wait in queued/preflight with no state change before the browser is checked: a healthy job leaves queued within seconds. */
@@ -21,8 +25,10 @@ export const BUSY_MS = 2 * 60000;
  * (the hung one stopped, lib/background-browser.js start), false when it could not be (not ours, or it did not start).
  * wake(what): the controller's own wake, logged as before, counted. check() -> 'ok' | 'missed' | 'restarted' | 'down'.
  * busy() -> true while the browser must not be stopped: a Submit in flight, or a fill that moved within BUSY_MS (Claude review on #4842: a kill there loses the fill and the receipt).
+ * held() -> true while the app is still serving the browser's own poll: the browser answered and the app is slow, so a timed-out wake is no miss.
+ * Why (19 Dec 2026, owner's retest via 27): "the hidden browser could not be woken" at 16:21:01 while its poll had reached the app at 16:20:31 and was held there 78 s.
  */
-export function createBrowserHealth({wake, restart, busy = () => false, now = Date.now, log = () => {}, misses: limit = MISSES}) {
+export function createBrowserHealth({wake, restart, busy = () => false, held = () => servingNow(POLL_ROUTE), now = Date.now, log = () => {}, misses: limit = MISSES}) {
   let misses = 0, restarting = null, lastMiss = -Infinity;
   const again = () => (restarting ||= Promise.resolve().then(restart).catch(error => { log('apply', 'the hidden browser could not be restarted', {error: String(error?.message || error).slice(0, 120)}); return false; })
     .then(ok => { misses = 0; log('apply', ok ? 'the hidden browser did not answer: restarted it' : 'the hidden browser did not answer and could not be restarted', {}); return ok; })
@@ -34,6 +40,7 @@ export function createBrowserHealth({wake, restart, busy = () => false, now = Da
       misses = 0;
       return 'ok';
     } catch (error) {
+      if (held()) { if (what) log('apply', `${what}: the hidden browser answered; the app is still serving its poll`, {}); return 'ok'; }
       if (what) log('apply', `${what}: the hidden browser could not be woken`, {error: String(error?.message || error).slice(0, 120)});
       if (now() - lastMiss >= MISS_GAP_MS) { misses += 1; lastMiss = now(); }
       if (misses < limit || busy()) return 'missed';

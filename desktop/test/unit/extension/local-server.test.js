@@ -189,3 +189,33 @@ test('the kit look-up answers from the list the window last read, and reads afre
   assert.equal((await env.localJob('https://jobs.example.com/acme/8')).title, 'SRE', 'a job added since the window last read is still found');
   assert.equal(fresh, 1);
 });
+
+// Why (19 Dec 2026, owner's retest of 0.9.71 via 27: seven reopened forms got their kits in waves, each wave released as a whole job-list read ended, five reads back to back of 49-77 s):
+// every kit request that missed the list started a read of its own once the one before it ended.
+test('forms that miss the job list share one fresh read for a minute; none starts a read of its own', async () => {
+  const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p), readText: () => { throw new Error('not kept'); }, writeText: () => {}};
+  let fresh = 0, clock = Date.parse('2026-12-18T16:21:54Z');
+  const readJobs = async () => { fresh += 1; return {jobs: [{url: 'https://jobs.example.com/acme/8', title: 'SRE', company: 'Acme', status: 'saved'}]}; };
+  const envNow = () => server.localEnv(storage, undefined, {readJobs, now: () => clock});   // one env per request, as server.js builds it
+  const first = await Promise.all(['a', 'b', 'c'].map(part => envNow().localJob(`https://forms.example.com/${part}`)));
+  assert.deepEqual(first, [null, null, null]);
+  assert.equal(fresh, 1, 'the first wave shares one read');
+  clock += 50000;
+  assert.equal(await envNow().localJob('https://forms.example.com/d'), null);
+  assert.equal((await envNow().localJob('https://jobs.example.com/acme/8')).title, 'SRE', 'a job in that read is still found from it');
+  assert.equal(fresh, 1, 'a miss within the minute uses the read just made: no second wave');
+  clock += 11000;
+  await envNow().localJob('https://forms.example.com/e');
+  assert.equal(fresh, 2, 'after the minute a miss reads afresh (a job added since)');
+});
+
+// The same retest: the form's job id sits in its query string (app-core/src/job-id.js). Claude's review on #4931: a tracking value must be a miss, never another job's kit.
+test('a form finds its job by the whole id in its query string; a tracking id finds none', async () => {
+  const kept = {at: '2026-12-18T16:00:00Z', workspace: '', result: {jobs: [{url: 'https://careers.example.org/?job=8812345', title: 'SRE', company: 'Acme', status: 'saved'},
+    {url: 'https://jobs.example.com/acme/17345678901', title: 'Data', company: 'Acme', status: 'saved'}]}};
+  const storage = {settings: () => ({}), secret: () => 't', setSecret: strictSetSecret(), path: (...p) => path.join(os.tmpdir(), ...p),
+    readText: name => { if (name === 'view-cache/jobs.json') return JSON.stringify(kept); throw new Error('not kept'); }, writeText: () => {}};
+  const env = server.localEnv(storage, undefined, {readJobs: async () => kept.result});
+  assert.equal((await env.localJob('https://apply.example.org/form?lang=en&job=8812345')).title, 'SRE');
+  assert.equal(await env.localJob('https://careers.example.org/?ts=1734567890'), null, 'a timestamp, a substring of another job\'s id, is no match');
+});

@@ -134,3 +134,20 @@ test('a dead browser (killed, none running, not this app\'s own child) is starte
   await controller.sweepStalled();
   assert.deepEqual(calls, ['start'], 'no kill needed: a fresh browser is started');
 });
+
+// Why (19 Dec 2026, owner's retest of 0.9.71 via 27): "reopened forms: the hidden browser could not be woken" at 16:21:01, while the browser's own poll had reached the app at 16:20:31 and was
+// held there until 16:21:49 (78 s, the app's turn was busy). A browser whose poll the app is still serving answered: no miss, no restart, no retry.
+test('a wake whose poll the app is still serving is no miss: the browser answered, the app is slow', async () => {
+  const calls = [], lines = [];
+  let at = 0, serving = true;
+  const health = createBrowserHealth({wake: () => { at += MISS_GAP_MS; return HUNG(); }, restart: async () => { calls.push('restart'); return true; }, now: () => at, held: () => serving,
+    log: (area, text) => lines.push(text)});
+  assert.equal(await health.wake('reopened forms'), 'ok');
+  assert.equal(await health.wake('reopened forms'), 'ok');
+  assert.equal(await health.check(), 'ok');
+  assert.deepEqual(calls, [], 'never restarted under a poll it is serving');
+  assert.ok(!lines.some(line => /could not be woken/.test(line)), 'never says the browser could not be woken');
+  assert.ok(lines.some(line => /still serving/.test(line)));
+  serving = false;
+  assert.equal(await health.check(), 'missed', 'with no poll of its being served, a timeout is a miss as before');
+});

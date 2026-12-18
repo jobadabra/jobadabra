@@ -458,3 +458,27 @@ test('a preference question the AI proposed nothing for comes back as a kind (th
   assert.deepEqual(result.answers.map((a) => [a.field, a.value, a.use, a.category]),
     [['sms', 'No', 'propose', 'preference'], ['city', 'Zurich', 'fill', 'contact'], ['messenger', '', 'kind', 'preference']]);
 });
+
+// Claude's review on #4931: the Notion look-up asked only for the first id-shaped value, so a leading tracking value hid the job's row (app-core/src/job-id.js).
+test('the Notion look-up finds a job whose id follows a tracking value in the query string', async () => {
+  const rows = [{ ...row, id: 'page9', properties: { ...row.properties, 'Job URL': { url: 'https://careers.example.org/?job=7712345' } } }];
+  const filters = [];
+  const has = (filter, url) => filter.or ? filter.or.some(each => has(each, url)) : filter.url?.equals ? url === filter.url.equals : url.includes(filter.url?.contains ?? '\u0000');
+  const notionCall = async (path, method, body) => {
+    if (path.includes('/query')) { filters.push(body.filter); const found = rows.filter(each => has(body.filter, each.properties['Job URL'].url)); return { results: found.slice(0, body.page_size), has_more: found.length > body.page_size }; }
+    return { results: [], has_more: false };
+  };
+  const form = 'https://apply.example.org/form?ts=1734567890&job=7712345';
+  const response = await worker.fetch(new Request(`https://bot.test/extension/kit?url=${encodeURIComponent(form)}`, { headers: { Authorization: 'Bearer ext-secret' } }), { ...env, notionCall }, {});
+  const data = await response.json();
+  assert.equal(data.job?.url, 'https://careers.example.org/?job=7712345');
+  assert.ok(filters.some(filter => JSON.stringify(filter).includes('7712345')), 'the job id was asked for, not only the first value');
+  // Claude's review on #4931: rows sharing a campaign id must not crowd the job's own row out of a capped answer, and a shared value names no job.
+  rows.push(...Array.from({ length: 7 }, (_, n) => ({ ...rows[0], id: `c${n}`, properties: { ...rows[0].properties, 'Job URL': { url: `https://careers.example.org/?job=${6600000 + n}&campaign=123456` } } })));
+  rows[0] = { ...rows[0], properties: { ...rows[0].properties, 'Job URL': { url: 'https://careers.example.org/?job=7712345&campaign=123456' } } };
+  rows.push(rows.shift());   // the job's own row last: a capped answer would leave it out
+  const kitOf = async form => worker.fetch(new Request(`https://bot.test/extension/kit?url=${encodeURIComponent(form)}`, { headers: { Authorization: 'Bearer ext-secret' } }), { ...env, notionCall }, {});
+  assert.equal((await (await kitOf('https://apply.example.org/form?campaign=123456&job=7712345')).json()).job?.url, 'https://careers.example.org/?job=7712345&campaign=123456',
+    'eight rows sharing the campaign id do not hide the job');
+  assert.equal((await kitOf('https://apply.example.org/form?campaign=123456')).status, 404, 'a value eight rows share names no job');
+});
