@@ -25,7 +25,13 @@ const has = (list, pid, event) => list.some(each => each.pid === pid && each.eve
 function copies(folder, holdMs = 0) {
   const {ELECTRON_RUN_AS_NODE: _, ...env} = process.env;
   const start = () => spawn(electron(), [main], {cwd: desktop, stdio: 'ignore', env: {...env, SECOND_PROBE_DIR: folder, SECOND_PROBE_HOLD_MS: String(holdMs)}});
-  const end = () => { for (const pid of new Set(events(folder).map(each => each.pid))) if (alive(pid)) process.kill(pid, 'SIGKILL'); };
+  // Why (#4880): Linux saw ENOTEMPTY in user-data. A signal only requests termination, so wait for every copy, including the relaunch, before removing its profile.
+  const end = async () => {
+    const pids = [...new Set(events(folder).map(each => each.pid))];
+    for (const pid of pids) if (alive(pid)) process.kill(pid, 'SIGKILL');
+    assert.ok(await until(() => !pids.some(alive), 10000), 'the test copies exited before removing user-data');
+    fs.rmSync(folder, {recursive: true, force: true});
+  };
   return {start, end};
 }
 
@@ -39,7 +45,7 @@ test('a copy opened beside a running one quits at once; the running one keeps it
     assert.equal(second.exitCode, 0);
     assert.ok(await until(() => has(events(folder), first.pid, 'second copy seen'), 5000), 'the first copy heard of it (it brings its window forward)');
     assert.ok(alive(first.pid), 'the first copy goes on');
-  } finally { run.end(); fs.rmSync(folder, {recursive: true, force: true}); }
+  } finally { await run.end(); }
 });
 
 test('a copy opened while the app quits ends with exactly one copy and its window', needsElectron, async () => {
@@ -58,5 +64,5 @@ test('a copy opened while the app quits ends with exactly one copy and its windo
     const running = [...new Set(events(folder).map(each => each.pid))].filter(alive);
     assert.deepEqual(running, [fresh()[0].pid], 'exactly one copy runs');
     assert.ok(has(events(folder), running[0], 'window'), 'and it has its window');
-  } finally { run.end(); fs.rmSync(folder, {recursive: true, force: true}); }
+  } finally { await run.end(); }
 });
