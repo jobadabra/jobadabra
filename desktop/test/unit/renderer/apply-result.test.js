@@ -16,7 +16,7 @@ test('the owner\'s batch (one already open, two started): three rows, "2 started
   assert.deepEqual(view.rows.map(row => row.reason), ['', '', ''], 'the chip says it; the engine sentence is only its tooltip');
   assert.equal(view.rows[0].detail, OPEN);
   assert.equal(view.note, null, 'the batch\'s own message is not repeated above the rows');
-  assert.equal(view.hint, 'Follow them in Sessions.');
+  assert.equal(view.hint, 'Follow them in Applying.');
 });
 
 test('every status is one row with a tone and an icon; the counts add up to the rows; an unknown status is "Skipped"', () => {
@@ -79,7 +79,7 @@ test('a click opens the job as the engine named it: the company is never passed 
 });
 
 test('no outcomes: nothing to show', () => {
-  assert.deepEqual(resultView(null), {rows: [], counts: [], hint: '', note: null});
+  assert.deepEqual(resultView(null), {rows: [], counts: [], leftOut: '', hint: '', note: null});
 });
 
 test('the result words exist in all seven languages, with the same keys and the count kept', () => {
@@ -93,4 +93,18 @@ test('the result words exist in all seven languages, with the same keys and the 
       if (key.endsWith('Count')) assert.ok(forms.every(form => form.includes('{count}')), `${locale}.${key} keeps {count}`);
     }
   }
+});
+
+// Owner, 18 Dec 2026 (via coordinator 27): a batch of 7 got 4 and nothing said why. The jobs a batch did not take again are said once, under the counts: a form waiting for the person
+// "waiting for you in Applying", one still filling "already applying".
+test('the jobs a batch left to their open forms are said: waiting for you in Applying, already applying', () => {
+  const view = resultView({ok: true, waitingForYou: 3, alreadyApplying: 1, outcomes: [job(1, 'started'), job(2, 'started')]});
+  assert.equal(view.leftOut, 'Not taken again: 3 waiting for you in Applying, 1 already applying.');
+  assert.equal(view.note, null, 'said under the counts, not in the note above them (owner, 18 Dec 2026)');
+  assert.equal(resultView({ok: true, waitingForYou: 1, outcomes: [job(1, 'started')]}).leftOut, 'Not taken again: 1 waiting for you in Applying.');
+  assert.equal(resultView({ok: true, outcomes: [job(1, 'started')]}).leftOut, '', 'positive control: a batch that took every job says nothing more');
+});
+
+test('every language has the words for the jobs a batch left', () => {
+  for (const locale of SUPPORTED_LOCALES) for (const key of ['waitingForYou', 'alreadyApplying', 'leftOut']) assert.ok(messages[locale]?.[key], `${locale}.${key}`);
 });

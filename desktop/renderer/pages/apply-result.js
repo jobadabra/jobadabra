@@ -19,11 +19,12 @@ export function outcomeRow(row, openJob) {
 }
 
 /** Fills the dialog's summary and list from a view (resultView). An empty view hides both. */
-export function drawResult({summary, counts, hint, list}, view, openJob) {
+export function drawResult({summary, counts, left, hint, list}, view, openJob) {
   list.replaceChildren(...view.rows.map(row => outcomeRow(row, openJob)));
   list.hidden = !view.rows.length;
   summary.hidden = !view.rows.length;
   counts.textContent = view.counts.map(item => item.text).join(' · ');
+  if (left) { left.textContent = view.leftOut || ''; left.hidden = !view.leftOut; }
   hint.textContent = view.hint;
   hint.hidden = !view.hint;
 }
