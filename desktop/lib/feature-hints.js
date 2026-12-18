@@ -33,8 +33,8 @@ const coming = (storage, now, days) => jobsOf(storage).filter(job => job.next_in
 const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: storage.settings().questionVerdicts, never: storage.settings().missingFacts?.never, languages: listed(storage, 'jobs')?.languages_asked});
 
 /**
- * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses})` -> what the words and the button need, or a falsy value.
- * `many`: one hint for several things (a Profile fact each), so no one use ends it; `when` then gives the `key` the limits count by.
+ * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses, eligible})` -> what the words and the button need, or a falsy value.
+ * `many`: one hint for several things (a Profile fact each), so no one use ends it; `eligible(key)` filters the candidates and `when` returns the chosen key.
  * `weekly`: its moment for the Monday report, which has no open job (else `when` says it).
  * Not here on purpose: what already has its own notice at the right moment (Re-score, Ready to send, Gmail, LinkedIn, Telegram, Always on, the extension).
  */
@@ -49,7 +49,7 @@ export const HINTS = {
     const job = strongLeft(storage).find(one => one.url === ctx.url), {from, to} = ctx;
     return job?.code && !job.tailored && Number.isInteger(from) && Number.isInteger(to) && to > from && strongLeft(storage).length >= 3 && {from, to};
   }},
-  fact: {at: 'jobs', many: true, when: ({storage, ctx}) => { const fact = stillMissing(factsAsked(storage), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url, language: fact.language}; }},
+  fact: {at: 'jobs', many: true, when: ({storage, ctx, eligible}) => { const fact = stillMissing(factsAsked(storage).filter(each => eligible(`fact ${each.id}`)), ctx.held); return fact && {key: `fact ${fact.id}`, fact: fact.id, label: fact.label, count: fact.count, url: fact.url, language: fact.language}; }},
   batch: {at: 'jobs', when: ({storage, uses}) => { const count = Math.min(uses('apply'), jobsOf(storage).filter(applied).length); return count >= 3 && strongLeft(storage).length >= 3 && {count}; }},
   match: {at: 'job', weekly: ({seen}) => seen.panels.length >= PANELS, when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
@@ -72,7 +72,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
   if (!state.news && quietly(() => !storage.settings().setupDone)) { state.news = [...newsIds]; save(); }   // a fresh install: nothing is new to it
   /** Notes that the app is used today (the first days only: the conditions count to IMPORT_DAYS). */
   function noteDay() { if (state.days.length < IMPORT_DAYS && !state.days.includes(today())) { state.days.push(today()); save(); } }
-  const wanted = (name, place, ctx) => hints[name].at === place && (hints[name].many || !steps.isUsed(name)) && quietly(() => hints[name].when({storage, now: now(), ctx, seen: state, uses: steps.uses})) || null;
+  const wanted = (name, place, ctx, eligible = mayShow) => hints[name].at === place && (hints[name].many || !steps.isUsed(name)) && quietly(() => hints[name].when({storage, now: now(), ctx, seen: state, uses: steps.uses, eligible})) || null;
   function mayShow(key) {
     const {times = 0, day = ''} = state.shown[key] || {};
     return times < MAX_SHOWN && (!day || today() >= dayOf(new Date(`${day}T12:00:00`).getTime() + AGAIN_DAYS * DAY_MS));
@@ -87,7 +87,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
     if (state.days.length < 2) return null;
     const used = taken();
     if (used) {   // the day's one thing: the same hint again while it waits for an answer (the page was drawn again, another job was opened), else nothing
-      const words = used.by === 'hint' && !used.done && Object.hasOwn(hints, used.feature) && wanted(used.feature, place, ctx);
+      const words = used.by === 'hint' && !used.done && Object.hasOwn(hints, used.feature) && wanted(used.feature, place, ctx, key => key === used.key);
       return words && (words.key || used.feature) === (used.key || used.feature) ? {feature: used.feature, ...words} : null;
     }
     for (const name of Object.keys(hints)) {
